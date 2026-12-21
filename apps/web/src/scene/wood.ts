@@ -16,7 +16,7 @@
 
 import { Rng, mixSeeds, terrainHeight, type Obstacle, type WaterBasin } from '@somemore/sim';
 import { KITS_WITHIN_TREES, KIT_SPECIES, SPECIES_SPEC, type SpeciesId } from '../render/floraSpecies.js';
-import { LAYOUT, WATERLINE, treesForCover, type TreeCover } from './layout.js';
+import { LAYOUT, isWater, treesForCover, type TreeCover } from './layout.js';
 
 /** One of the manifest's vegetation kits, as much of it as planting needs. */
 export interface WoodKit {
@@ -192,7 +192,7 @@ export function plantWood(options: WoodOptions): Wood {
     for (const thing of keepOut) {
       if (Math.hypot(thing.x - x, thing.z - z) < thing.radius + need.trunk + (need.brush ?? 0) * 0.6 + 0.35) return false;
     }
-    if (!need.wade && ground(x, z) < WATERLINE) return false;
+    if (!need.wade && isWater(basin, x, z, ground(x, z))) return false;
     if (!need.closesGap && distance < reach * 0.72 && inWindow(x, z)) return false;
     for (let i = 0; i < trees.length; i++) {
       const other = trees[i] as WoodTree;
@@ -305,7 +305,7 @@ export function plantWood(options: WoodOptions): Wood {
       const x = Math.cos(bearing) * at;
       const z = Math.sin(bearing) * at;
       // In the water as readily as out of it: "going straight into the water".
-      if (!fits('cypress', x, z, { trunk, spacing: 4, wade: true, closesGap: ground(x, z) < WATERLINE && at > 13 })) return false;
+      if (!fits('cypress', x, z, { trunk, spacing: 4, wade: true, closesGap: isWater(basin, x, z, ground(x, z)) && at > 13 })) return false;
       stand('cypress', x, z, height, { tilt: rng.range(-0.02, 0.02) });
       return true;
     });

@@ -13,7 +13,9 @@
 
 import { describe, expect, it } from 'vitest';
 import { ENVIRONMENTS } from '@somemore/content';
+import { createSpeciesGeometries } from '../src/render/flora.js';
 import { treesForCover, type TreeCover } from '../src/scene/layout.js';
+import { EVERY_CAMP, camp } from './camp.js';
 
 const canopyDensity = (id: string): number => {
   const environment = ENVIRONMENTS.find((e) => e.id === id);
@@ -89,15 +91,28 @@ describe('the treeline a cover value means', () => {
   });
 
   /*
-   * A campsite is a place with trees around a clearing, and the whole treeline
-   * is instanced across four shared geometries — so the cost of the change is
-   * triangles, not draw calls. At roughly fifty triangles a tree, the biggest
-   * increase in the catalogue is about three thousand against a sixty
-   * thousand budget.
+   * What a wood costs is triangles, and it is the real wood that costs them:
+   * counted from the shapes as built, on the trees as planted. This used to
+   * cap the number of trees asked for, at a figure worked out when every tree
+   * was the same fifty-triangle cone.
+   *
+   * Only what is in front of the camera is sent (`render/inView.ts`), which is
+   * about a third of it, against the middle tier's 75,000 for everything.
    */
-  it('never asks for more trees than the scene budget can carry', () => {
-    for (const environment of ENVIRONMENTS) {
-      expect(drawnFor(environment.id), environment.id).toBeLessThanOrEqual(110);
+  it('never plants more wood than the scene can afford to draw', () => {
+    for (const [id, seed] of EVERY_CAMP) {
+      const { wood, world } = camp(id, seed);
+      const cost = new Map<string, number[]>();
+      let triangles = 0;
+      for (const tree of wood!.trees) {
+        let shapes = cost.get(tree.species);
+        if (!shapes) {
+          shapes = createSpeciesGeometries(tree.species, world.seed).map((shape) => shape.index!.count / 3);
+          cost.set(tree.species, shapes);
+        }
+        triangles += shapes[tree.variant]!;
+      }
+      expect(triangles, `${id} (${seed})`).toBeLessThanOrEqual(32_000);
     }
   });
 });

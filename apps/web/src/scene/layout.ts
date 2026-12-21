@@ -9,6 +9,8 @@
  * be impossible without importing the renderer into the state layer.
  */
 
+import type { WaterBasin } from '@somemore/sim';
+
 /** Where everything stands. The fire pit is the origin of the world. */
 export const LAYOUT = {
   /** The player's bearing around the fire, radians. */
@@ -27,8 +29,32 @@ export const LAYOUT = {
   trailStart: [7.5, 0, 6.2] as [number, number, number],
 };
 
-/** Ground lower than this is under water. Just above the surface, which laps. */
+/**
+ * How low the ground is where the water covers it. Just above the surface,
+ * which laps. Only where there is any water: see `isWater`.
+ */
 export const WATERLINE = -0.14;
+
+/** Metres from the water's edge: positive on land, on either bank of a creek. */
+export function bankDistance(basin: WaterBasin, x: number, z: number): number {
+  const past = x * Math.cos(basin.bearing) + z * Math.sin(basin.bearing) - basin.distanceM;
+  if (basin.halfWidthM === undefined) return -past;
+  return Math.abs(past - basin.halfWidthM) - basin.halfWidthM;
+}
+
+/**
+ * Whether there is water over this ground, rather than the ground being low.
+ *
+ * The land rolls, and in a hollow forty metres from any lake it goes further
+ * down than the lake's surface does. Everything that kept out of the water by
+ * asking only how low the ground was left those hollows bare, and the one
+ * thing that looks for water, the duckweed, went and floated in them.
+ */
+export function isWater(basin: WaterBasin | undefined, x: number, z: number, ground: number): boolean {
+  if (!basin || ground >= WATERLINE) return false;
+  // As far up its own bank as the surface is drawn: `plan` in `Shore.tsx`.
+  return bankDistance(basin, x, z) < (basin.halfWidthM === undefined ? 1.5 : 0.45);
+}
 
 /** Transforms a point in the machine's local frame into world space. */
 export function machineToWorld(local: [number, number, number]): [number, number, number] {

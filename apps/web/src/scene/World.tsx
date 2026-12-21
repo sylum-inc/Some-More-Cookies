@@ -55,6 +55,7 @@ import {
 import { beginRoasting, layFuel, operateMachine, stepRitual, tendFire } from '../net/shared.js';
 import { getEnvironment } from '@somemore/content';
 import { LAYOUT, machineToWorld, hashSeed, campFurniture } from './layout.js';
+import type { Campground } from './campground.js';
 import { isPlantedAsWood, type Wood } from './wood.js';
 // Re-exported because half the app imports them from here and the split is a
 // tidying, not a change of address.
@@ -679,6 +680,8 @@ export interface WorldProps {
   walkable: WalkableWorld;
   /** The trees standing in it. The walkable world already has their trunks. */
   wood?: Wood;
+  /** What stands at the campsite already, for the undergrowth to keep off. */
+  keepOut: Campground['keepOut'];
   /** Reports what the player can act on, so the interface can offer it. */
   onReachChange?: (interactable: Interactable | null) => void;
   /**
@@ -740,6 +743,7 @@ export function World({
   inspectingRef,
   walkable,
   wood,
+  keepOut,
   onReachChange,
   onBite,
   onFootfall,
@@ -876,6 +880,40 @@ export function World({
    * at one fire (ADR-0006).
    */
   const undergrowth = useMemo(() => tonightsUndergrowth(ritual.variations), [ritual.variations]);
+  /*
+   * Everything that grows here and is not a tree.
+   *
+   * The line between the two used to be a height, two and a half metres, and
+   * it lost five kinds of plant: a kit whose tallest example cleared the line
+   * counted toward how many trees to draw and was then never drawn itself.
+   * Spanish moss, alder, willow, young fir, dead juniper and devil's club were
+   * all specified and none of them was ever anywhere. The question is whether
+   * the wood plants it, so that is what is asked.
+   *
+   * And on a weak device, without the ones the catalogue says it can spare.
+   */
+  const undergrowthKits = useMemo(
+    () =>
+      (environment?.scene.vegetation ?? [])
+        .filter((kit) => !isPlantedAsWood(kit.kitId) && !(quality === 'low' && kit.lowTierDrop))
+        .map((kit) => ({
+          kitId: kit.kitId,
+          /*
+           * Thicker or thinner tonight (§5.4).
+           *
+           * Seven campsites declare a variation that is about exactly this —
+           * bracken density, grass height, Spanish moss coverage, the wrack
+           * line's contents, leaf fall on the platform, foxglove spires, how
+           * far the thermal moss rings reach — and the meltwater cirque
+           * declares its inverse, in snow lying over the ground. All of them
+           * rolled the same number every visit until now.
+           */
+          density: kit.density * undergrowth,
+          minHeight: kit.heightRange.min,
+          maxHeight: kit.heightRange.max,
+        })),
+    [environment, undergrowth, quality],
+  );
 
   // Shadows are a quality-tier decision, applied once.
   useEffect(() => {
@@ -1622,37 +1660,8 @@ export function World({
               },
               // Which wood this campsite offers, in the order the pile shows it.
               fuelIds: environment.fuel.sources.map((source) => source.woodId),
-              /*
-               * Everything that is not a tree.
-               *
-               * The line between the two used to be a height, two and a half
-               * metres, and it lost five kinds of plant: a kit whose tallest
-               * example cleared the line counted toward how many trees to draw
-               * and was then never drawn itself. Spanish moss, alder, willow,
-               * young fir, dead juniper and devil's club were all specified
-               * and none of them was ever anywhere. The question is whether
-               * the wood plants it, so that is what is asked.
-               */
-              understorey: environment.scene.vegetation
-                .filter((kit) => !isPlantedAsWood(kit.kitId))
-                .map((kit) => ({
-                  kitId: kit.kitId,
-                  /*
-                   * Thicker or thinner tonight (§5.4).
-                   *
-                   * Seven campsites declare a variation that is about exactly
-                   * this — bracken density, grass height, Spanish moss
-                   * coverage, the wrack line's contents, leaf fall on the
-                   * platform, foxglove spires, how far the thermal moss rings
-                   * reach — and the meltwater cirque declares its inverse, in
-                   * snow lying over the ground. All of them rolled the same
-                   * number every visit until now.
-                   */
-                  density: kit.density * undergrowth,
-                  minHeight: kit.heightRange.min,
-                  maxHeight: kit.heightRange.max,
-                  lowTierDrop: kit.lowTierDrop,
-                })),
+              understorey: undergrowthKits,
+              keepOut,
             }
           : {})}
       />

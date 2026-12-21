@@ -1,12 +1,12 @@
 /**
- * What the trees are drawn with.
+ * What everything that grows is drawn with.
  *
- * One material per species, all of them sharing one set of uniforms for the
- * things that happen to a whole wood at once: the wind, the snow, the wet, and
- * the colour of the air a tall tree stands in.
+ * One material per kind of tree and one for all the undergrowth, sharing one
+ * set of uniforms for the things that happen to a whole campsite at once: the
+ * wind, the snow, the wet, and the colour of the air a tall tree stands in.
  *
  * It is the same PS1 material as everything else (ADR-0003), patched further.
- * Four things a tree needs that a rock does not:
+ * Five things a plant needs that a rock does not:
  *
  *   - Two colours in one draw call. The tile's bark half carries its own
  *     colour; the foliage half is grey and takes the campsite's.
@@ -14,11 +14,14 @@
  *   - Its own idea of which way it faces. A bough quad is lit as the part of
  *     the crown it stands for, from both sides, or half of every tree is lit
  *     from behind.
+ *   - Light through it. A frond between you and the fire is the brightest
+ *     green in the picture, and with ordinary lighting it is black.
  *   - Fog that knows how high it is looking. See `floraAloft`.
  */
 
 import * as THREE from 'three';
 import { DOME_ALOFT, mix } from './daylight.js';
+import { paintBrushAtlas, type BrushKind } from './brushAtlas.js';
 import {
   ATLAS_SIZE,
   floraMips,
@@ -37,6 +40,8 @@ export interface FloraUniforms {
   uFloraSnow: THREE.IUniform<number>;
   /** What the air is the colour of above the treeline, already in output space. */
   uFloraAloft: THREE.IUniform<THREE.Vector3>;
+  /** Where somebody is wading through it, as x and z. */
+  uWalker: THREE.IUniform<THREE.Vector2>;
 }
 
 export function createFloraUniforms(): FloraUniforms {
@@ -45,6 +50,7 @@ export function createFloraUniforms(): FloraUniforms {
     uFloraTime: { value: 0 },
     uFloraSnow: { value: 0 },
     uFloraAloft: { value: new THREE.Vector3(0.05, 0.07, 0.1) },
+    uWalker: { value: new THREE.Vector2(1e4, 1e4) },
   };
 }
 
@@ -80,19 +86,17 @@ export function floraAloft(look: { sky: number; haze: number; fog: number }, clo
 /* Textures                                                                   */
 /* -------------------------------------------------------------------------- */
 
-interface FloraTile {
+export interface FloraTile {
   readonly texture: THREE.DataTexture;
   readonly leafMean: number;
 }
 
 const tiles = new Map<string, FloraTile>();
 
-/** The painted tile for a kind of tree. Painted once and kept. */
-export function getFloraTile(bark: BarkKind, leaf: LeafKind, seed: number): FloraTile {
-  const key = `${bark}/${leaf}/${seed}`;
+function keep(key: string, paint: () => { data: Uint8Array; leafMean: number }): FloraTile {
   const known = tiles.get(key);
   if (known) return known;
-  const atlas = paintFloraAtlas(bark, leaf, seed);
+  const atlas = paint();
   const texture = new THREE.DataTexture(atlas.data, ATLAS_SIZE, ATLAS_SIZE, THREE.RGBAFormat);
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.magFilter = THREE.NearestFilter;
@@ -108,6 +112,16 @@ export function getFloraTile(bark: BarkKind, leaf: LeafKind, seed: number): Flor
   return tile;
 }
 
+/** The painted tile for a kind of tree. Painted once and kept. */
+export function getFloraTile(bark: BarkKind, leaf: LeafKind, seed: number): FloraTile {
+  return keep(`${bark}/${leaf}/${seed}`, () => paintFloraAtlas(bark, leaf, seed));
+}
+
+/** One tile for everything low that grows at a campsite. */
+export function getBrushTile(kinds: readonly BrushKind[], seed: number): FloraTile {
+  return keep(`brush/${kinds.join('/')}/${seed}`, () => paintBrushAtlas(kinds, seed));
+}
+
 /* -------------------------------------------------------------------------- */
 /* The material                                                               */
 /* -------------------------------------------------------------------------- */
@@ -115,11 +129,15 @@ export function getFloraTile(bark: BarkKind, leaf: LeafKind, seed: number): Flor
 const FLORA_VERTEX = /* glsl */ `
 attribute vec3 aFlora;
 uniform vec3 uWind;
+uniform vec2 uWalker;
 uniform float uFloraTime;
+uniform float uField;
+uniform float uReach;
 varying vec3 vFlora;
 varying vec3 vAirRay;
 varying float vSkyward;
 varying float vRootPhase;
+varying float vBow;
 
 /*
  * A tree in wind, in world space so a whole wood leans one way.
@@ -138,6 +156,34 @@ vec3 floraWind(vec3 world, vec3 root) {
   world.y -= uWind.z * aFlora.y * 0.4 * whip;
   return world;
 }
+
+/*
+ * Low growth in wind, and under somebody's boots.
+ *
+ * "It has to move as one surface or the whole place dies." So the gust is a
+ * front that runs downwind across the whole field at about walking pace, its
+ * line bent so that it is not a ripple tank, and every plant bows as it goes
+ * by and stands up behind it. How far over it is goes to the fragment stage:
+ * a field in wind is seen as bands of light more than as movement.
+ */
+vec3 fieldWind(vec3 world, vec3 root) {
+  float h = max(world.y - root.y, 0.0);
+  float downwind = dot(root.xz, uWind.xy);
+  float abeam = dot(root.xz, vec2(-uWind.y, uWind.x));
+  float front = sin(downwind * 0.8 - uFloraTime * 2.3 + 1.4 * sin(abeam * 0.33 + downwind * 0.1));
+  float rush = pow(0.5 + 0.5 * front, 1.7);
+  float shiver = sin(uFloraTime * 6.1 + dot(root.xz, vec2(3.1, 4.7)) + h * 3.0);
+  vBow = uWind.z * rush;
+  float over = uWind.z * (0.3 + 1.5 * rush + 0.16 * shiver);
+  world.xz += uWind.xy * aFlora.y * over;
+  world.y -= aFlora.y * 0.45 * over * over;
+  // Parted by whoever is walking through it, and closed again behind them.
+  vec2 off = root.xz - uWalker;
+  float near = 1.0 - smoothstep(0.2, 1.15, length(off));
+  world.xz += normalize(off + vec2(1e-3)) * near * h * 0.6;
+  world.y -= near * h * 0.4;
+  return world;
+}
 `;
 
 const FLORA_PROJECT = /* glsl */ `
@@ -149,7 +195,10 @@ vec4 floraRoot = vec4( 0.0, 0.0, 0.0, 1.0 );
 #endif
 mvPosition = modelMatrix * mvPosition;
 floraRoot = modelMatrix * floraRoot;
-mvPosition.xyz = floraWind( mvPosition.xyz, floraRoot.xyz );
+vBow = 0.0;
+mvPosition.xyz = uField > 0.5 ? fieldWind( mvPosition.xyz, floraRoot.xyz ) : floraWind( mvPosition.xyz, floraRoot.xyz );
+/* Sinks into the ground at the edge of what is drawn, instead of winking out. */
+mvPosition.xyz = mix( floraRoot.xyz, mvPosition.xyz, 1.0 - smoothstep( uReach - 5.0, uReach, distance( floraRoot.xz, cameraPosition.xz ) ) );
 vFlora = aFlora;
 vAirRay = mvPosition.xyz - cameraPosition;
 vRootPhase = fract( dot( floraRoot.xz, vec2( 0.173, 0.291 ) ) );
@@ -165,13 +214,30 @@ gl_Position = projectionMatrix * mvPosition;
 const FLORA_FRAGMENT = /* glsl */ `
 uniform float uFloraTime;
 uniform float uFloraSnow;
+uniform float uSnowHold;
 uniform float uLeafGain;
 uniform float uBarkGain;
+uniform vec2 uThin;
 uniform vec3 uFloraAloft;
 varying vec3 vFlora;
 varying vec3 vAirRay;
 varying float vSkyward;
 varying float vRootPhase;
+varying float vBow;
+`;
+
+/**
+ * Light that comes through instead of bouncing off.
+ *
+ * Strongest looking straight into it, which is where the fire is when you are
+ * the one in the ferns, and yellower than the leaf is, because that is the
+ * part of firelight a leaf lets by.
+ */
+const THIN_LIGHT = /* glsl */ `
+	float floraFacing = dot( geometryNormal, directLight.direction );
+	float floraInto = saturate( - dot( geometryViewDir, directLight.direction ) );
+	float floraThrough = mix( uThin.x, uThin.y, vFlora.x ) * saturate( 0.3 - 0.7 * floraFacing ) * ( 0.55 + 1.1 * floraInto * floraInto );
+	reflectedLight.directDiffuse += floraThrough * vec3( 1.2, 1.08, 0.55 ) * directLight.color * BRDF_Lambert( material.diffuseContribution );
 `;
 
 const FLORA_MAP = /* glsl */ `
@@ -189,6 +255,8 @@ if ( vFlora.z > 0.0 ) {
   float own = fract( sin( dot( leaf, vec2( 12.9898, 78.233 ) ) + vRootPhase * 40.0 ) * 43758.5453 );
   diffuseColor.rgb *= 1.0 + vFlora.z * 0.55 * sin( uFloraTime * ( 2.2 + own * 2.6 ) + own * 40.0 );
 }
+/* Bent over, a blade shows its pale side: the bands that cross a field. */
+diffuseColor.rgb *= 1.0 + vBow * min( vFlora.y * 5.0, 1.0 ) * 0.55;
 `;
 
 const FLORA_SNOW = /* glsl */ `
@@ -196,7 +264,7 @@ const FLORA_SNOW = /* glsl */ `
 if ( uFloraSnow > 0.0 ) {
   float lying = smoothstep( -0.1, 0.65, vSkyward );
   float tip = smoothstep( 0.12, 0.5, ps1Sampled.g );
-  float load = uFloraSnow * lying * mix( 0.8, 0.35 + 0.65 * tip, vFlora.x );
+  float load = uFloraSnow * uSnowHold * lying * mix( 0.8, 0.35 + 0.65 * tip, vFlora.x );
   diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.42, 0.47, 0.55 ), load );
 }
 `;
@@ -210,18 +278,22 @@ const FLORA_FOG = /* glsl */ `
 `;
 
 export interface FloraMaterialOptions {
-  bark: BarkKind;
-  leaf: LeafKind;
-  seed: number;
+  tile: FloraTile;
   settings: RenderSettings;
   shared: FloraUniforms;
-  /** Brightness on the bark tile, which is painted at its real albedo. */
-  barkGain?: number;
+  /** How much light comes through it: what has its own colour, then leaves. */
+  thin?: readonly [number, number];
+  /** Low enough to wade through. Bends as a field and parts for a walker. */
+  field?: boolean;
+  /** Metres from the eye at which it has sunk into the ground. */
+  reach?: number;
+  /** How much of the snow stays on it, 0..1. */
+  snowHold?: number;
 }
 
-/** Builds one species' material. `material.color` is the foliage's colour. */
+/** Builds one material. `material.color` is the foliage's colour. */
 export function createFloraMaterial(options: FloraMaterialOptions): THREE.MeshStandardMaterial {
-  const tile = getFloraTile(options.bark, options.leaf, options.seed);
+  const { tile } = options;
   const material = createPs1Material({
     settings: options.settings,
     map: tile.texture,
@@ -237,7 +309,12 @@ export function createFloraMaterial(options: FloraMaterialOptions): THREE.MeshSt
 
   const own = {
     uLeafGain: { value: 1 / tile.leafMean },
-    uBarkGain: { value: options.barkGain ?? 1 },
+    // What the tile painted in its own colours is painted at its real albedo.
+    uBarkGain: { value: 1 },
+    uThin: { value: new THREE.Vector2(...(options.thin ?? [0, 0.4])) },
+    uField: { value: options.field ? 1 : 0 },
+    uReach: { value: options.reach ?? 1e6 },
+    uSnowHold: { value: options.snowHold ?? 1 },
   };
   material.userData['uBarkGain'] = own.uBarkGain;
 
@@ -248,7 +325,16 @@ export function createFloraMaterial(options: FloraMaterialOptions): THREE.MeshSt
     shader.vertexShader = replaceOnce(shader.vertexShader, 'void main() {', `${FLORA_VERTEX}\nvoid main() {`);
     shader.vertexShader = replaceOnce(shader.vertexShader, '#include <project_vertex>', FLORA_PROJECT);
     let fragment = shader.fragmentShader;
-    fragment = replaceOnce(fragment, 'void main() {', `${FLORA_FRAGMENT}\nvoid main() {`);
+    fragment = replaceOnce(fragment, '#include <common>', `#include <common>\n${FLORA_FRAGMENT}`);
+    fragment = replaceOnce(
+      fragment,
+      '#include <lights_physical_pars_fragment>',
+      replaceOnce(
+        THREE.ShaderChunk.lights_physical_pars_fragment,
+        'float dotNL = saturate( dot( geometryNormal, directLight.direction ) );',
+        `${THIN_LIGHT}\n\tfloat dotNL = saturate( floraFacing );`,
+      ),
+    );
     fragment = replaceOnce(fragment, 'diffuseColor *= ps1Sampled;', FLORA_MAP);
     fragment = replaceOnce(fragment, '#include <color_fragment>', `#include <color_fragment>\n${FLORA_SNOW}`);
     fragment = replaceOnce(

@@ -11,26 +11,13 @@ import { describe, expect, it } from 'vitest';
 import { ENVIRONMENTS, getEnvironment } from '@somemore/content';
 import { LOCOMOTION, createRitual, terrainHeight } from '@somemore/sim';
 import { KIT_SPECIES, SPECIES_SPEC } from '../src/render/floraSpecies.js';
-import { buildCampground, type Campground } from '../src/scene/campground.js';
-import { LAYOUT, WATERLINE } from '../src/scene/layout.js';
+import { buildCampground } from '../src/scene/campground.js';
+import { LAYOUT, isWater } from '../src/scene/layout.js';
 import { CLEARING_M, TRAIL_BEARING, TREE_LANDMARKS, isPlantedAsWood } from '../src/scene/wood.js';
 import { worldContentFor } from '../src/state/worldContent.js';
+import { EVERY_CAMP, SEEDS, camp } from './camp.js';
 
-const SEEDS = ['hollow', 'camp-night', 'a third place'];
-
-const built = new Map<string, Campground & { landmarks: { id: string; x: number; z: number }[] }>();
-function camp(id: string, seed: string) {
-  const key = `${id}/${seed}`;
-  const known = built.get(key);
-  if (known) return known;
-  const environment = getEnvironment(id)!;
-  const ritual = createRitual({ campsiteSeed: seed, environmentId: id, world: worldContentFor(environment) });
-  const made = { ...buildCampground(id, seed, ritual), landmarks: ritual.landmarks };
-  built.set(key, made);
-  return made;
-}
 const trees = (id: string, seed: string) => camp(id, seed).wood!.trees;
-const every = ENVIRONMENTS.flatMap((e) => SEEDS.map((seed) => [e.id, seed] as const));
 
 const turn = (a: number, b: number): number => {
   const d = Math.abs(a - b) % (Math.PI * 2);
@@ -45,7 +32,7 @@ describe('the wood a campsite is described as having', () => {
     expect(again()).toEqual(again());
   });
 
-  it.each(every)('%s (%s) grows its trees at the heights written', (id, seed) => {
+  it.each(EVERY_CAMP)('%s (%s) grows its trees at the heights written', (id, seed) => {
     const kits = getEnvironment(id)!.scene.vegetation;
     for (const tree of trees(id, seed)) {
       if (tree.species === 'nurse_log') continue;
@@ -57,7 +44,7 @@ describe('the wood a campsite is described as having', () => {
     }
   });
 
-  it.each(every)('%s (%s) plants every tall kit it lists', (id, seed) => {
+  it.each(EVERY_CAMP)('%s (%s) plants every tall kit it lists', (id, seed) => {
     const present = new Set(trees(id, seed).map((tree) => tree.species));
     for (const kit of getEnvironment(id)!.scene.vegetation) {
       const species = KIT_SPECIES[kit.kitId];
@@ -122,7 +109,7 @@ describe('the wood a campsite is described as having', () => {
 });
 
 describe('what a tree may not stand in', () => {
-  it.each(every)('%s (%s): the clearing, the trail, the water', (id, seed) => {
+  it.each(EVERY_CAMP)('%s (%s): the clearing, the trail, the water', (id, seed) => {
     const { world, wood } = camp(id, seed);
     for (const tree of wood!.trees) {
       if (tree.landmarkId) continue;
@@ -133,7 +120,7 @@ describe('what a tree may not stand in', () => {
       const aside = Math.abs(-tree.x * Math.sin(TRAIL_BEARING) + tree.z * Math.cos(TRAIL_BEARING));
       if (along > 0) expect(aside, `${tree.species} in the way in`).toBeGreaterThan(1.7);
       if (tree.species !== 'cypress') {
-        expect(terrainHeight(tree.x, tree.z, world.seed, 0.7, world.basin), `${tree.species} in the water`).toBeGreaterThanOrEqual(WATERLINE);
+        expect(isWater(world.basin, tree.x, tree.z, terrainHeight(tree.x, tree.z, world.seed, 0.7, world.basin)), `${tree.species} in the water`).toBe(false);
       }
     }
   });
@@ -141,14 +128,14 @@ describe('what a tree may not stand in', () => {
   it('puts the cypress in the water, which is where they grow', () => {
     for (const seed of SEEDS) {
       const { world, wood } = camp('cicada_bottoms', seed);
-      const wet = wood!.trees.filter((t) => terrainHeight(t.x, t.z, world.seed, 0.7, world.basin) < WATERLINE);
+      const wet = wood!.trees.filter((t) => isWater(world.basin, t.x, t.z, terrainHeight(t.x, t.z, world.seed, 0.7, world.basin)));
       expect(wet.length).toBeGreaterThan(3);
     }
   });
 });
 
 describe('the trees you can bump into', () => {
-  it.each(every)('%s (%s): a trunk you can see is a trunk in the way', (id, seed) => {
+  it.each(EVERY_CAMP)('%s (%s): a trunk you can see is a trunk in the way', (id, seed) => {
     const { world, wood } = camp(id, seed);
     for (const tree of wood!.trees) {
       const trunk = SPECIES_SPEC[tree.species].trunkM * tree.scale;
@@ -159,7 +146,7 @@ describe('the trees you can bump into', () => {
     }
   });
 
-  it.each(every)('%s (%s): everything can still be walked to', (id, seed) => {
+  it.each(EVERY_CAMP)('%s (%s): everything can still be walked to', (id, seed) => {
     /*
      * Flooded from the trail, a step at a time, by a body as wide as the
      * player's. A stand of trees that walls something in would otherwise be

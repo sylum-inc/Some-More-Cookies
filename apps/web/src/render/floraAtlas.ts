@@ -70,8 +70,16 @@ export interface FloraAtlas {
   readonly barkMean: readonly [number, number, number];
 }
 
+/** A cell, as texture coordinates. */
+export interface CellRect {
+  readonly u0: number;
+  readonly v0: number;
+  readonly u1: number;
+  readonly v1: number;
+}
+
 /** Where a cell sits, as texture coordinates pulled just inside its own edge. */
-export function cellRect(cell: FloraCell): { u0: number; v0: number; u1: number; v1: number } {
+export function cellRect(cell: FloraCell): CellRect {
   const index = FLORA_CELLS.indexOf(cell);
   const inset = 0.04;
   const x = BARK_WIDTH + (index % 2) * CELL_SIZE;
@@ -99,7 +107,7 @@ export function toLinear(byte: number): number {
   return s <= 0.04045 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
 }
 
-type Rgb = readonly [number, number, number];
+export type Rgb = readonly [number, number, number];
 
 /**
  * A foliage tone, 0..1 in linear light, as a colour.
@@ -109,12 +117,12 @@ type Rgb = readonly [number, number, number];
  * thing it adds is a drift, cool in the shadows and yellow in the lit tips,
  * which is what a leaf does and what stops a crown being one green.
  */
-function leafRgb(tone: number): Rgb {
+export function leafRgb(tone: number): Rgb {
   const t = Math.min(1, Math.max(0, tone));
   return [toByte(t * (0.84 + 0.3 * t)), toByte(t), toByte(t * (1.16 - 0.5 * t))];
 }
 
-function hexRgb(hex: number): Rgb {
+export function hexRgb(hex: number): Rgb {
   return [(hex >> 16) & 0xff, (hex >> 8) & 0xff, hex & 0xff];
 }
 
@@ -131,23 +139,28 @@ function blend(a: number, b: number, t: number, steps = 5): Rgb {
 /* -------------------------------------------------------------------------- */
 
 /** One 32-pixel square of foliage. Anything never painted stays a hole. */
-class CellPaint {
+export class CellPaint {
   constructor(
     private readonly data: Uint8Array,
     private readonly x0: number,
     private readonly y0: number,
   ) {}
 
-  put(x: number, y: number, tone: number): void {
+  /** A pixel in a colour of its own. */
+  dot(x: number, y: number, [r, g, b]: Rgb): void {
     const px = Math.round(x);
     const py = Math.round(y);
     if (px < 0 || py < 0 || px >= CELL_SIZE || py >= CELL_SIZE) return;
     const i = ((this.y0 + py) * ATLAS_SIZE + this.x0 + px) * 4;
-    const [r, g, b] = leafRgb(tone);
     this.data[i] = r;
     this.data[i + 1] = g;
     this.data[i + 2] = b;
     this.data[i + 3] = 255;
+  }
+
+  /** A pixel of leaf, as bright as `tone`, in whatever green this campsite is. */
+  put(x: number, y: number, tone: number): void {
+    this.dot(x, y, leafRgb(tone));
   }
 
   /** A stroke whose tone runs from one end to the other. */
@@ -197,7 +210,7 @@ function paintSpray(cell: CellPaint, rng: Rng, thick: number, droop: number, twi
 }
 
 /** Pine: bottle-brush tufts at the ends of a forking twig. */
-function paintTuft(cell: CellPaint, rng: Rng, tufts: number): void {
+export function paintTuft(cell: CellPaint, rng: Rng, tufts: number): void {
   cell.stroke(0, 14, 25, 17, 0.2, 0.3);
   for (let k = 0; k < tufts; k++) {
     const along = (k + 0.7) / tufts;
@@ -319,7 +332,7 @@ function paintWillow(cell: CellPaint, rng: Rng): void {
 }
 
 /** Bare twigs, forking. Dead limbs, and the lower trunks of live pines. */
-function paintTwigs(cell: CellPaint, rng: Rng): void {
+export function paintTwigs(cell: CellPaint, rng: Rng): void {
   const branch = (x: number, y: number, angle: number, length: number, depth: number): void => {
     const x1 = x + Math.cos(angle) * length;
     const y1 = y + Math.sin(angle) * length;

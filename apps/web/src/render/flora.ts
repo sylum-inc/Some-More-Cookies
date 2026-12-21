@@ -19,28 +19,28 @@
 
 import * as THREE from 'three';
 import { Rng } from '@somemore/sim';
-import { ATLAS_SIZE, BARK_WIDTH, cellRect, type FloraCell } from './floraAtlas.js';
+import { ATLAS_SIZE, BARK_WIDTH, cellRect, type CellRect, type FloraCell } from './floraAtlas.js';
 import { SPECIES, SPECIES_SPEC, type SpeciesId, type SpeciesSpec, type Tone } from './floraSpecies.js';
 
-type V3 = readonly [number, number, number];
+export type V3 = readonly [number, number, number];
 
 /* -------------------------------------------------------------------------- */
 /* Small vectors                                                              */
 /* -------------------------------------------------------------------------- */
 
 const add = (a: V3, b: V3, k = 1): V3 => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
-const cross = (a: V3, b: V3): V3 => [
+export const cross = (a: V3, b: V3): V3 => [
   a[1] * b[2] - a[2] * b[1],
   a[2] * b[0] - a[0] * b[2],
   a[0] * b[1] - a[1] * b[0],
 ];
-const unit = (a: V3): V3 => {
+export const unit = (a: V3): V3 => {
   const l = Math.hypot(a[0], a[1], a[2]) || 1;
   return [a[0] / l, a[1] / l, a[2] / l];
 };
 const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
 /** A direction from a bearing and a rise, both in radians. */
-const heading = (bearing: number, rise = 0): V3 => [
+export const heading = (bearing: number, rise = 0): V3 => [
   Math.cos(bearing) * Math.cos(rise),
   Math.sin(rise),
   Math.sin(bearing) * Math.cos(rise),
@@ -67,8 +67,12 @@ interface TubeOptions {
   whip?: number;
 }
 
-interface CardOptions {
-  cell: FloraCell;
+/** A cell of a tree's tile by name, or a rectangle of anybody's. */
+type Cell = FloraCell | CellRect;
+const rectOf = (cell: Cell): CellRect => (typeof cell === 'string' ? cellRect(cell) : cell);
+
+export interface CardOptions {
+  cell: Cell;
   /** Where the bough leaves the tree. */
   at: V3;
   /** Which way it goes, and which way its width runs. */
@@ -170,7 +174,7 @@ export class FloraSurfaces {
   card(options: CardOptions): void {
     const { at, out, across, length, normal } = options;
     const width = options.width ?? length;
-    const rect = cellRect(options.cell);
+    const rect = rectOf(options.cell);
     const tint = options.tint ?? WHITE;
     const inner = options.inner ?? 0.62;
     const outer = options.outer ?? 1;
@@ -199,12 +203,12 @@ export class FloraSurfaces {
   }
 
   /** Two quads crossed on a vertical, standing on or hung from a point. */
-  standing(cell: FloraCell, foot: V3, width: number, height: number, bearing: number, options: {
+  standing(cell: Cell, foot: V3, width: number, height: number, bearing: number, options: {
     shade?: [number, number]; tint?: Tone; leaf?: number; whip?: number; flutter?: number; planes?: number; lean?: V3; up?: number;
     /** Width at the top as a share of the width at the foot. */
     taper?: number;
   } = {}): void {
-    const rect = cellRect(cell);
+    const rect = rectOf(cell);
     const planes = options.planes ?? 2;
     const [low, high] = options.shade ?? [0.7, 1];
     const tint = options.tint ?? WHITE;
@@ -222,6 +226,34 @@ export class FloraSurfaces {
       const d = this.vertex(add(top, side, crown / 2), normal, rect.u1, rect.v1, tint, high, options.leaf ?? 1, options.whip ?? 0, options.flutter ?? 0);
       this.index.push(a, c, b, b, c, d);
     }
+  }
+
+  /**
+   * A square lying on the ground, or, given a `dome`, humped in the middle.
+   *
+   * Four triangles rather than two when it is humped. Moss and lichen are not
+   * decals, and at a low angle the hump is the only thing that says so.
+   */
+  mat(cell: Cell, at: V3, size: number, bearing: number, options: { dome?: number; shade?: [number, number]; tint?: Tone; leaf?: number } = {}): void {
+    const rect = rectOf(cell);
+    const [edge, middle] = options.shade ?? [0.8, 1];
+    const tint = options.tint ?? WHITE;
+    const leaf = options.leaf ?? 1;
+    const dome = options.dome ?? 0;
+    const corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, j]) => {
+      const x = (i as number) * size * 0.5;
+      const z = (j as number) * size * 0.5;
+      const p: V3 = [at[0] + x * Math.cos(bearing) - z * Math.sin(bearing), at[1], at[2] + x * Math.sin(bearing) + z * Math.cos(bearing)];
+      const n = unit([(p[0] - at[0]) * (dome > 0 ? 0.9 : 0), size * 0.5, (p[2] - at[2]) * (dome > 0 ? 0.9 : 0)]);
+      return this.vertex(p, n, i === -1 ? rect.u0 : rect.u1, j === -1 ? rect.v0 : rect.v1, tint, edge, leaf, 0, 0);
+    }) as [number, number, number, number];
+    const [a, b, c, d] = corners;
+    if (dome <= 0) {
+      this.index.push(a, d, b, b, d, c);
+      return;
+    }
+    const top = this.vertex(add(at, [0, 1, 0], dome), [0, 1, 0], (rect.u0 + rect.u1) / 2, (rect.v0 + rect.v1) / 2, tint, middle, leaf, 0, 0);
+    this.index.push(a, top, b, b, top, c, c, top, d, d, top, a);
   }
 
   geometry(): THREE.BufferGeometry {

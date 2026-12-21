@@ -19,7 +19,6 @@ export type TextureKey =
   | 'marshmallow'
   | 'bark'
   | 'charCracks'
-  | 'foliage'
   | 'dirt'
   | 'duff'
   | 'trodden'
@@ -357,18 +356,6 @@ const GENERATORS: Record<TextureKey, (ctx: Ctx2D, size: number, rng: Rng, colors
    * the spread the old tile had and is what puts a second value inside the
    * mass of a tree.
    */
-  foliage: (ctx, size, rng) => {
-    fill(ctx, size, '#233d27');
-    // The holes: a conifer is mostly the shadow between its boughs.
-    blotches(ctx, size, rng, ['#0f2015', '#14261a', '#122616'], 15, size / 13, size / 5);
-    // And the boughs that catch the light on top of them.
-    blotches(ctx, size, rng, ['#39632f', '#2f5733', '#44743a'], 13, size / 15, size / 7);
-    // Needles. Angled, so the tile has a direction and reads as growth.
-    strokes(ctx, size, rng, ['#2b5030', '#17301c', '#4d8244'], size * 1.4, size / 22, size / 9);
-    // Sparse: a bright single pixel is a highlight at one density and a
-    // firefly at three times it.
-    speckle(ctx, size, rng, ['#5e8a4d', '#1a3320'], 0.05);
-  },
 
   /**
    * Compacted soil, for the sides of the pit and for the terrain past the mats.

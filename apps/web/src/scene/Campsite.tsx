@@ -7,7 +7,7 @@
  */
 
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
-import { useFrame } from '@react-three/fiber';
+import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import {
   clamp01,
@@ -31,20 +31,16 @@ import {
   type SkyLook,
 } from '../render/daylight.js';
 import { TIER_TINT, starTier } from './NightSky.js';
-import { LAYOUT, WATERLINE } from './layout.js';
+import { LAYOUT, isWater } from './layout.js';
 import { meshKey } from './meshKey.js';
 import { useWood } from './Trees.js';
 import type { Wood } from './wood.js';
 import { SPECIES_SPEC } from '../render/floraSpecies.js';
 import { floraAloft } from '../render/floraMaterial.js';
+import { InView } from '../render/inView.js';
+import { useBrush } from './Brush.js';
+import { plantUndergrowth, type BrushKit } from './undergrowth.js';
 
-/**
- * How far out from the fire the camp is trodden clear.
- *
- * Wide enough that the fire, the machine, the woodpile and the log are never
- * behind a fern, and narrow enough that the wood still feels close.
- */
-const CLEARING_RADIUS = 3.4;
 import { createPs1Material, setSheen, type RenderSettings } from '../render/ps1.js';
 import { getTexture } from '../render/textures.js';
 import { createLandmarkGeometry, isPlaceable } from '../render/landmarks.js';
@@ -55,11 +51,12 @@ import {
   createLogGeometry,
   createRockGeometry,
   createTerrainGeometry,
-  createUnderstoreyGeometry,
   drawnTerrainHeight,
-  understoreyFamily,
   type TerrainGrid,
 } from '../render/geometry.js';
+
+/** One empty list, so that a default is not a new one every render. */
+const NOTHING: readonly never[] = [];
 
 export interface CampsiteProps {
   seed: number;
@@ -122,21 +119,15 @@ export interface CampsiteProps {
    */
   wood?: Wood;
   /**
-   * Everything growing under the canopy, straight from the manifest.
+   * What grows here that is not a tree, from the environment manifest.
    *
-   * Densities are the catalogue's own, in instances per hundred square metres.
-   * `lowTierDrop` is the content author's call about what a weak device can
-   * lose without losing the environment's identity — the cedar switchback
-   * marks its ferns droppable and its Spanish moss not, because the moss *is*
-   * the place.
+   * Each has a density, a range of heights and a sentence saying where it
+   * grows. Must be the same array from one render to the next: a new one
+   * plants the campsite again. See `undergrowth.ts`.
    */
-  understorey?: readonly {
-    kitId: string;
-    density: number;
-    minHeight: number;
-    maxHeight: number;
-    lowTierDrop: boolean;
-  }[];
+  understorey?: readonly BrushKit[];
+  /** Everything already standing here, which nothing may grow through. */
+  keepOut?: readonly { readonly x: number; readonly z: number; readonly radius: number }[];
   /**
    * The ground going down to the water, where this campsite has any.
    *
@@ -163,135 +154,6 @@ export interface CampsiteProps {
  * `bodyPosition`, and `e2e/night.spec.ts` for the line this holds.
  */
 const MOON_FLOOR = 12;
-
-/**
- * Where the undergrowth goes: clumps, three sizes, thicker under the trees.
- *
- * Two art reviews in a row have called the undergrowth "one Y-shaped sprite
- * repeated at near-identical scale and spacing", and all three halves of that
- * were true. Every instance was placed independently at a uniform angle and a
- * square-rooted radius, which is the definition of an even scatter; every scale
- * was a single roll over a 1.6x range, which at a metre from the knee is no
- * range at all; and nothing anywhere consulted where the trees were.
- *
- * Plants do not grow like that. They grow from where a parent dropped its
- * spores, in patches with bare ground between them, at whatever size the light
- * where they landed allowed — and bracken in particular is thickest exactly
- * where the canopy breaks. So:
- *
- *   - a handful of **clump centres** are drawn first and every instance belongs
- *     to one, scattered around it with a triangular falloff. The gaps between
- *     clumps are as much of the read as the clumps are;
- *   - **three scale classes** rather than one continuous roll, because a ratio
- *     of two between neighbours is what the eye picks up as different ages of
- *     the same plant, while a smooth spread of scales averages back to one size;
- *   - **canopy proximity** decides how many take, so the fringe under the trees
- *     is dense and the middle of the clearing is thin.
- *
- * All of it is placement, which is free: the same two geometries, the same two
- * draw calls, the same instance count.
- *
- * Lifted out of the component so it can be *measured* rather than looked at.
- * "Clumpier than a uniform scatter" and "three distinct sizes" are properties
- * with numbers attached, and a change like this one has now twice been made,
- * shipped, and reported as not having happened — see `campsite-scatter.test.ts`.
- */
-export function plantUnderstorey(options: {
-  rng: () => number;
-  /** How many to plant. The loop stops when it has them. */
-  count: number;
-  /** The disc to fill, from `CLEARING_RADIUS` out. */
-  radius: number;
-  /** Two of them, because instancing wants one mesh per geometry variant. */
-  buckets: ScatterItem[][];
-  /** 0..1, how likely a plant is to take here. See `understoreyDensity`. */
-  density: (x: number, z: number) => number;
-  height: (x: number, z: number) => number;
-  underwater: (y: number) => boolean;
-}): number {
-  const { rng, count, radius, buckets, density, height, underwater } = options;
-  // The trail keeps the same corridor the trees already respect.
-  const trailAngle = Math.atan2(6.2, 7.5);
-
-  const clumps = Math.max(4, Math.round(count / 14));
-  const centres: { angle: number; distance: number }[] = [];
-  for (let c = 0; c < clumps; c++) {
-    centres.push({
-      angle: rng() * Math.PI * 2,
-      distance: CLEARING_RADIUS + Math.sqrt(rng()) * Math.max(0, radius - CLEARING_RADIUS),
-    });
-  }
-
-  /*
-   * Attempts, not instances.
-   *
-   * Two of the filters below — the clearing's soft edge and the canopy term —
-   * reject, and rejecting inside a fixed-length loop would have quietly halved
-   * the undergrowth as a side effect of making it clumpy. So the loop runs
-   * until it has planted what the catalogue asked for, with a hard attempt
-   * ceiling so a kit whose whole disc is inside the clearing cannot spin. Same
-   * instance count as before, and therefore the same triangles and draw calls.
-   */
-  let planted = 0;
-  for (let i = 0; i < count * 4 && planted < count; i++) {
-    /*
-     * Most of it belongs to a patch and a fifth of it does not.
-     *
-     * Rendered from above, clump-only placement came out as polka dots: thirty
-     * tight blobs with bare ground between every one of them, which is a
-     * different wrong answer from an even sprinkle rather than a right one. A
-     * real stand has patches *and* the odd plant out on its own, and the
-     * strays are what stop the gaps reading as mown.
-     */
-    let distance: number;
-    let angle: number;
-    if (rng() < 0.2) {
-      angle = rng() * Math.PI * 2;
-      distance = CLEARING_RADIUS + Math.sqrt(rng()) * Math.max(0, radius - CLEARING_RADIUS);
-    } else {
-      const centre = centres[Math.floor(rng() * centres.length)] as {
-        angle: number;
-        distance: number;
-      };
-      // Two rolls added is a triangular distribution: most of a clump sits near
-      // its centre and a few stragglers reach out, which is what a patch is.
-      const spread = 0.9 + rng() * 3.2;
-      const off = (rng() + rng() - 1) * spread;
-      const offAngle = ((rng() + rng() - 1) * spread) / Math.max(1.5, centre.distance);
-      distance = Math.max(CLEARING_RADIUS, centre.distance + off);
-      angle = centre.angle + offAngle;
-    }
-    // A soft edge to the clearing: right at its lip almost nothing takes, and a
-    // couple of metres out everything does. A hard ring reads as a mown lawn,
-    // which is the opposite of a wood.
-    const establish = clamp01((distance - CLEARING_RADIUS) / 2.4);
-    if (rng() > establish * 0.85 + 0.15) continue;
-    let delta = Math.abs(angle - trailAngle) % (Math.PI * 2);
-    if (delta > Math.PI) delta = Math.PI * 2 - delta;
-    if (delta < 0.3 && distance < 12) continue;
-    const x = Math.cos(angle) * distance;
-    const z = Math.sin(angle) * distance;
-    if (rng() > density(x, z)) continue;
-    const y = height(x, z);
-    // Nothing grows in the fire or underwater.
-    if (underwater(y)) continue;
-    // Three ages of the same plant: seedling, established, and the one that got
-    // the light. Roughly 3 : 5 : 2, so the big ones read as landmarks.
-    const roll = rng();
-    const scale = roll < 0.3 ? 0.52 : roll < 0.82 ? 0.9 : 1.55;
-    const bucket = buckets[rng() < 0.5 ? 0 : 1] as ScatterItem[];
-    bucket.push({
-      x,
-      y,
-      z,
-      // A little jitter inside each class, so a class is a size and not a stamp.
-      scale: scale * (0.88 + rng() * 0.24),
-      rotationY: rng() * Math.PI * 2,
-    });
-    planted++;
-  }
-  return planted;
-}
 
 /**
  * How thick the field stars are in a given direction, 0..1.
@@ -328,7 +190,6 @@ export function starDrift(x: number, y: number, z: number): number {
 const TMP_COLOR = new THREE.Color();
 /** A second one: the hour now moves four albedos, not one. */
 const TMP_COLOR_B = new THREE.Color();
-const WHITE = new THREE.Color(0xffffff);
 /**
  * Where the palette goes as the weather closes in.
  *
@@ -432,7 +293,8 @@ export function Campsite({
   sky: liveSky,
   palette = DEFAULT_PALETTE,
   wood,
-  understorey = [],
+  understorey = NOTHING,
+  keepOut = NOTHING,
   onTakeWood,
   fuelPatches,
   onGather,
@@ -1042,7 +904,7 @@ export function Campsite({
       const x = Math.cos(angle) * distance;
       const z = Math.sin(angle) * distance;
       const y = groundAt(x, z);
-      if (basin && y < WATERLINE) continue;
+      if (isWater(basin, x, z, y)) continue;
       const item: ScatterItem = {
         x,
         // On the mat, which is itself a centimetre and a half over the ground.
@@ -1087,7 +949,7 @@ export function Campsite({
       const x = Math.cos(angle) * distance;
       const z = Math.sin(angle) * distance;
       const y = groundAt(x, z);
-      if (basin && y < WATERLINE) continue;
+      if (isWater(basin, x, z, y)) continue;
       candidates.push({ x, y, z });
     }
     candidates.sort((a, b) => a.y - b.y);
@@ -1135,81 +997,51 @@ export function Campsite({
   );
 
   /** The trees themselves. `wood.ts` says where, `flora.ts` says what shape. */
-  const woodScene = useWood(wood, { seed, settings, foliage: palette.foliage });
+  const inView = useMemo(() => new InView(), []);
+  const woodScene = useWood(wood, { seed, settings, foliage: palette.foliage, inView });
 
-  /**
-   * The undergrowth's three colours: night, day, and the hour in between.
-   *
-   * Written for the canopy, which has its own now (`Trees.tsx`); the reasoning
-   * holds for anything green.
-   *
-   * The ground has moved with the sun since the daylight ramp was written and
-   * the canopy never has. So at noon the trees kept an albedo authored to be
-   * lit by a campfire — `#1e2a20` at the pine hollow, a green with sixteen
-   * units of chroma in it — under nine and a half units of sun and two and a
-   * half of blue-grey ambient. The result is what a fourth art review called
-   * it: grey cones. Nothing was broken; the trees were simply the only large
-   * surface in the scene still painted for midnight at noon.
-   *
-   * Two axes move, not one:
-   *
-   *   - **Value**, so a conifer in full sun is not a hole. Less than the
-   *     ground gets, because a canopy really is darker than the floor it
-   *     shades and because the treeline has to stay darker than the sky behind
-   *     it — that is the aerial-perspective law, and lifting the trees past
-   *     the horizon would invert it again.
-   *   - **Hue**, which is what "the forest is achromatic" is actually about.
-   *     Conifers go blue-green under a high sun and olive under a low one,
-   *     because the light itself does. So the day tone is nudged cool and the
-   *     golden-hour tone warm, and the frame loop crossfades between them on
-   *     the sun's own colour temperature rather than on the clock.
-   */
-  const foliageTones = useMemo(() => {
-    const night = new THREE.Color(palette.foliage);
-    const day = sunlit(night, 0.31, 1.3);
-    return {
-      night,
-      // High sun: the sky is the fill and the sky is blue.
-      day: day.clone().lerp(new THREE.Color(0x4e7a68), 0.4),
-      // Low sun: the same canopy under a warm key goes olive.
-      golden: sunlit(night, 0.29, 1.4).lerp(new THREE.Color(0x7a7440), 0.3),
-    };
-  }, [palette.foliage]);
-
-  /**
-   * The understorey's own material, double-sided and a touch lighter.
-   *
-   * Fronds, grass blades and hanging moss are built from planes, and a plane
-   * is invisible from behind under `FrontSide`. Instanced at random rotations
-   * that means roughly half of every plant is simply not drawn, which is why
-   * the first render of the forest floor read as thin spiky silhouettes rather
-   * than as mass.
-   *
-   * The colour is lifted off the canopy's, too. `palette.foliage` is chosen
-   * for a treeline seen at distance through fog; the same value on something
-   * a metre from your knee reads as a black cut-out, and the catalogue's own
-   * note for the cedar switchback is that firelight through fern fronds is the
-   * best-looking thing in the environment. It cannot be, if the fronds cannot
-   * take a highlight.
-   */
-  const understoreyTones = useMemo(
-    () => ({
-      night: new THREE.Color(palette.foliage).lerp(new THREE.Color(0x8fa86a), 0.34),
-    }),
-    [palette.foliage],
-  );
-
-  const understoreyMaterial = useMemo(
+  /** And everything below them: `undergrowth.ts` for where, `brush.ts` for what. */
+  const plantings = useMemo(
     () =>
-      createPs1Material({
-        settings,
-        map: getTexture('foliage', { size: 64, seed }),
-        color: understoreyTones.night.getHex(),
-        roughness: 0.92,
-        side: THREE.DoubleSide,
+      plantUndergrowth({
+        seed,
+        radius: walkableRadius,
+        kits: understorey,
+        ground: groundAt,
+        ...(basin ? { basin } : {}),
+        trees: (wood?.trees ?? []).map((tree) => ({
+          x: tree.x,
+          z: tree.z,
+          trunk: SPECIES_SPEC[tree.species].trunkM * tree.scale,
+          crown: SPECIES_SPEC[tree.species].crownM * tree.scale,
+        })),
+        keepOut,
+        landmarks: landmarks ?? [],
       }),
-    [settings, seed, understoreyTones],
+    [seed, walkableRadius, understorey, groundAt, basin, wood, keepOut, landmarks],
   );
+  const brushScene = useBrush(plantings, {
+    seed,
+    settings,
+    foliage: palette.foliage,
+    shared: woodScene.uniforms,
+    inView,
+    // Out to where the fog has most of it anyway.
+    reach: drawDistance * 0.8,
+  });
+
+  /*
+   * What is in front of the camera, worked out by whichever camera is about to
+   * take the picture. From a frame callback it would be a frame behind on a
+   * quick turn, and would not run at all for a photograph.
+   */
+  const scene = useThree((three) => three.scene);
+  useEffect(() => {
+    scene.onBeforeRender = (_renderer, _scene, camera) => inView.update(camera);
+    return () => {
+      scene.onBeforeRender = () => {};
+    };
+  }, [scene, inView]);
 
   /*
    * Deadfall wood: greyer and cooler than a fresh log, because it has been
@@ -1298,124 +1130,6 @@ export function Campsite({
 
   /** One trunk, reused for all seven at different lengths and angles. */
   const deadfallGeometry = useMemo(() => createLogGeometry(2.6, 0.19), []);
-
-  /**
-   * How likely a plant is to have taken at a point, 0..1, from the wood above it.
-   *
-   * The undergrowth and the canopy were placed by two functions that had never
-   * heard of each other, so the fern density in the open middle of the clearing
-   * was the same as the fern density under a closed stand — which is the
-   * "near-identical spacing" note from two different reviews, seen from the
-   * other end. In a real wood the two are tightly coupled: bracken is thickest
-   * at the canopy edge, sparse in full shade, and sparse again in the open.
-   *
-   * A coarse grid rather than a distance query per plant. Four hundred and
-   * sixty instances against two hundred and forty trees is a hundred thousand
-   * distance tests every time the campsite is built; a 24×24 lattice with a
-   * splat per tree is two hundred and forty writes and a bilinear read, and at
-   * two metres a cell it is finer than anything the eye can resolve on a
-   * scatter this dense.
-   */
-  const understoreyDensity = useMemo(() => {
-    const cells = 24;
-    const half = Math.max(12, extent);
-    const step = (half * 2) / cells;
-    const field = new Float32Array(cells * cells);
-    for (const tree of wood?.trees ?? []) {
-      // The crown, not the trunk.
-      const reach = Math.min(6, Math.max(step, SPECIES_SPEC[tree.species].crownM * tree.scale));
-      const minI = Math.max(0, Math.floor((tree.x - reach + half) / step));
-      const maxI = Math.min(cells - 1, Math.floor((tree.x + reach + half) / step));
-      const minJ = Math.max(0, Math.floor((tree.z - reach + half) / step));
-      const maxJ = Math.min(cells - 1, Math.floor((tree.z + reach + half) / step));
-      for (let i = minI; i <= maxI; i++) {
-        for (let j = minJ; j <= maxJ; j++) {
-          const cx = (i + 0.5) * step - half;
-          const cz = (j + 0.5) * step - half;
-          const d = Math.hypot(cx - tree.x, cz - tree.z);
-          if (d > reach) continue;
-          field[j * cells + i] = (field[j * cells + i] as number) + (1 - d / reach);
-        }
-      }
-    }
-    return (x: number, z: number): number => {
-      const i = Math.min(cells - 1, Math.max(0, Math.floor((x + half) / step)));
-      const j = Math.min(cells - 1, Math.max(0, Math.floor((z + half) / step)));
-      const shade = field[j * cells + i] as number;
-      /*
-       * A hump, not a ramp. Nothing much grows in the open and nothing much
-       * grows under a closed stand; the fringe between them is where the wood
-       * is impassable, and putting the peak there is the whole point of
-       * consulting the trees at all.
-       */
-      const t = Math.min(1, shade / 2.2);
-      return 0.22 + Math.sin(t * Math.PI) * 0.78;
-    };
-  }, [wood, extent]);
-
-  /**
-   * The understorey, placed from the manifest's own densities.
-   *
-   * Two geometry variants per kit rather than one per plant: instancing needs
-   * shared geometry, and at these counts the difference between two fern
-   * shapes and two hundred is invisible in firelight and the difference in
-   * draw calls is not.
-   *
-   * `drawDistance` stands in for the device budget here. It already arrives
-   * capped by the quality tier, so a weak device gets a smaller disc to fill
-   * and — through `lowTierDrop` — loses the kits the content author marked as
-   * losable rather than the ones that carry the environment's identity.
-   */
-  const understoreyLayers = useMemo(() => {
-    const radius = Math.max(6, Math.min(drawDistance, 22));
-    const area = Math.PI * radius * radius;
-    const keep = understorey.filter((kit) => !(kit.lowTierDrop && drawDistance < 18));
-
-    return keep.map((kit, kitIndex) => {
-      const rng = mulberry(seed ^ (0x9e37 + kitIndex * 7919));
-      // Per hundred square metres, which is the unit the catalogue is written
-      // in. Capped so a moss at density 70 cannot alone spend the frame.
-      const wanted = Math.round((kit.density / 100) * area);
-      const count = Math.min(460, wanted);
-      const buckets: ScatterItem[][] = [[], []];
-
-      /*
-       * The clearing, and the trail through it.
-       *
-       * Planted from 1.7 m out, sword fern at its catalogue height of 0.6-1.4 m
-       * stands chest-high exactly where the player stands, and the first render
-       * buried the campfire — the opening image of the whole product — behind a
-       * wall of fronds. Density was not the mistake; the catalogue says "wall to
-       * wall on the slope" and it is right. The mistake was planting it in the
-       * camp.
-       *
-       * People clear the ground they camp on, so the fire gets a real clearing
-       * that thins rather than ends, and the trail keeps the same corridor the
-       * trees already respect. Both are the environment being sensible about
-       * itself rather than the renderer hiding its own content.
-       */
-      plantUnderstorey({
-        rng,
-        count,
-        radius,
-        buckets,
-        density: understoreyDensity,
-        height: (x, z) => terrainHeight(x, z, seed, 0.7, basin),
-        underwater: basin ? (y) => y < WATERLINE : () => false,
-      });
-
-      const height = (kit.minHeight + kit.maxHeight) / 2;
-      const family = understoreyFamily(kit.kitId);
-      return {
-        kitId: kit.kitId,
-        buckets,
-        geometries: [
-          createUnderstoreyGeometry(family, seed + kitIndex * 5171, height),
-          createUnderstoreyGeometry(family, seed + kitIndex * 5171 + 31, height),
-        ],
-      };
-    });
-  }, [understorey, drawDistance, seed, basin, understoreyDensity]);
 
   /**
    * Four rock shapes rather than fourteen.
@@ -2441,12 +2155,11 @@ export function Campsite({
     const warmth = clamp01(
       ((((look.sunColor >> 16) & 0xff) - (look.sunColor & 0xff)) / 120) * (0.35 + look.sunShare * 0.65),
     );
-    TMP_COLOR.copy(foliageTones.golden).lerp(foliageTones.day, 1 - warmth);
     // Weather reaches the wood too: it goes dark and shiny in rain, takes the
     // snow on top of its boughs, and bends when there is wind to bend it.
     // Reduced motion stops the clock the swaying runs on rather than the lean
     // itself, so a gale still looks like one.
-    woodScene.update({
+    const growing = {
       lift: canopyLift,
       warmth,
       wet: surfaces.wet,
@@ -2460,16 +2173,11 @@ export function Campsite({
         (domeMaterial.uniforms.uCloud!.value as THREE.Color).getHex(),
         weather.cloudCover,
       ),
-    });
-    // The understorey rides the same ramp from its own, lighter, night colour:
-    // it is a metre from the player's knee and cannot go where the treeline
-    // goes without turning into a black cut-out at the one distance it is
-    // meant to catch firelight.
-    understoreyMaterial.color
-      .copy(understoreyTones.night)
-      .lerp(TMP_COLOR_B.copy(TMP_COLOR).lerp(WHITE, 0.16), canopyLift);
+    };
+    woodScene.update(growing);
+    brushScene.update(growing, state.camera.position.x, state.camera.position.z);
     /*
-     * Undergrowth goes *dark* under snow, not white, and that is the read.
+     * The litter goes *dark* under snow, not white, and that is the read.
      *
      * A field of white ground with black stalks sticking out of it is what a
      * snowed clearing looks like from standing height; white ground with white
@@ -2483,12 +2191,10 @@ export function Campsite({
     sprigMaterial.color.setHex(SPRIG_TONE);
     pebbleMaterial.color.setHex(PEBBLE_TONE);
     if (lying > 0.004) {
-      understoreyMaterial.color.multiplyScalar(1 - lying * 0.45);
       sprigMaterial.color.multiplyScalar(1 - lying * 0.5);
       pebbleMaterial.color.lerp(SNOW_LYING, lying * 0.75);
     }
     if (surfaces.wet > 0) {
-      understoreyMaterial.color.multiplyScalar(1 - surfaces.wet * 0.2);
       sprigMaterial.color.multiplyScalar(1 - surfaces.wet * 0.3);
       pebbleMaterial.color.multiplyScalar(1 - surfaces.wet * 0.25);
     }
@@ -2801,20 +2507,8 @@ export function Campsite({
       {/* The wood: a draw call per shape, not one per trunk. */}
       {woodScene.element}
 
-      {/* The understorey the manifest asked for, two draw calls per kit. */}
-      {understoreyLayers.map((layer) =>
-        layer.buckets.map((items, i) =>
-          items.length === 0 ? null : (
-            <Scatter
-              key={`${layer.kitId}-${i}`}
-              geometry={layer.geometries[i] ?? (layer.geometries[0] as THREE.BufferGeometry)}
-              material={understoreyMaterial}
-              items={items}
-              castShadow={false}
-            />
-          ),
-        ),
-      )}
+      {/* And everything under it: two draw calls a kind. */}
+      {brushScene.element}
 
       {/* Deadfall in the middle distance. See the note where it is placed. */}
       <Scatter

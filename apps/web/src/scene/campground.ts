@@ -11,13 +11,15 @@
 import { getEnvironment } from '@somemore/content';
 import { basinFor, createWorld, shoreFor, type Interactable, type RitualState, type WalkableWorld } from '@somemore/sim';
 import { campsiteRadiusM } from '../state/worldContent.js';
-import { LAYOUT, hashSeed } from './layout.js';
+import { LAYOUT, campFurniture, hashSeed } from './layout.js';
 import { TRAIL_BEARING, plantWood, type Wood } from './wood.js';
 
 export interface Campground {
   readonly world: WalkableWorld;
   /** The trees, or null somewhere the catalogue does not know. */
   readonly wood: Wood | null;
+  /** Everything standing or reachable here, and the room each needs. */
+  readonly keepOut: readonly { readonly x: number; readonly z: number; readonly radius: number }[];
 }
 
 export function buildCampground(
@@ -162,6 +164,7 @@ export function buildCampground(
    * a trunk is planted round the firewood and the bear box, not through
    * them. The scene draws this same list.
    */
+  const keepOut = interactables.map((thing) => ({ x: thing.x, z: thing.z, radius: 0.9 }));
   const wood = environment
     ? plantWood({
         seed,
@@ -175,13 +178,14 @@ export function buildCampground(
           maxHeight: kit.heightRange.max,
         })),
         ...(basin ? { basin } : {}),
-        keepOut: interactables.map((thing) => ({ x: thing.x, z: thing.z, radius: 0.9 })),
+        keepOut,
         landmarks: ritual.landmarks,
       })
     : null;
 
   return {
     wood,
+    keepOut: [...keepOut, ...campFurniture()],
     world: createWorld({
       seed,
       radius,

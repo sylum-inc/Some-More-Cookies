@@ -416,4 +416,46 @@ test.describe('what the renderer is actually being told', () => {
       expect((await emitter()).visible, `still clear after ${(i + 1) * 250} ms`).toBe(false);
     }
   });
+
+  /*
+   * Nothing is piled up in the middle of the fire.
+   *
+   * An instanced mesh whose matrices were never written draws every instance
+   * at the origin, and here the origin is the campfire. See `scene/meshKey.ts`.
+   * Checked in ordinary play and again after a display setting changes, because
+   * different meshes were broken by each.
+   */
+  test('no scatter is stacked at the origin', async ({ page }) => {
+    await openWorld(page, 'invariants', 'pine_hollow', 'mid');
+    await act(page, 'arrive');
+    await waitForWorld(page, "r.stage === 'at-fire'", 'at fire', 40_000);
+
+    const stacked = (): Promise<string[]> =>
+      page.evaluate(() => {
+        const found: string[] = [];
+        window.__someMore!.three!.scene.traverse((object) => {
+          const mesh = object as unknown as {
+            isInstancedMesh?: boolean;
+            name: string;
+            visible: boolean;
+            count: number;
+            instanceMatrix: { array: ArrayLike<number> };
+          };
+          // Pools park their spares underground and hidden, which is fine.
+          if (!mesh.isInstancedMesh || !mesh.visible || mesh.count < 2) return;
+          const at = mesh.instanceMatrix.array;
+          for (let i = 0; i < mesh.count; i++) {
+            if (at[i * 16 + 12] !== 0 || at[i * 16 + 14] !== 0) return;
+          }
+          found.push(`${mesh.name || '(unnamed)'}: all ${mesh.count} instances`);
+        });
+        return found;
+      });
+
+    await page.waitForTimeout(3000);
+    expect(await stacked(), 'in ordinary play').toEqual([]);
+    await page.evaluate(() => window.__someMore!.store.updateRender({ dither: 0.5 }));
+    await page.waitForTimeout(3000);
+    expect(await stacked(), 'after changing a display setting').toEqual([]);
+  });
 });

@@ -6,7 +6,7 @@
  * PS1 work while also being the reason the world is cheap to render.
  */
 
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import {
@@ -32,6 +32,7 @@ import {
 } from '../render/daylight.js';
 import { TIER_TINT, starTier } from './NightSky.js';
 import { LAYOUT } from './layout.js';
+import { meshKey } from './meshKey.js';
 
 /** Ground below this is under water, so nothing is planted in it. */
 const WATERLINE = -0.14;
@@ -42,7 +43,7 @@ const WATERLINE = -0.14;
  * behind a fern, and narrow enough that the wood still feels close.
  */
 const CLEARING_RADIUS = 3.4;
-import { createPs1Material, type RenderSettings } from '../render/ps1.js';
+import { createPs1Material, setSheen, type RenderSettings } from '../render/ps1.js';
 import { getTexture } from '../render/textures.js';
 import { createLandmarkGeometry, isPlaceable } from '../render/landmarks.js';
 import { createCurioGeometry, curioMaterial } from '../render/curios.js';
@@ -337,6 +338,60 @@ const GROUND_CHILL = new THREE.Color(0x6a7686);
  * frame rather than a surface.
  */
 const SNOW_LYING = new THREE.Color(0xd2dae4);
+
+/**
+ * How shiny dry ground is, as a share of three's fixed 4% reflection.
+ *
+ * That reflection ignores the surface's colour, and the ground's own albedo
+ * was smaller than it, so most of what reached the screen at night was a grey
+ * sheet with no ground in it. Snow, scorch and worn paths were all painted
+ * correctly underneath and none of them could be seen.
+ */
+const DRY_GROUND_SHEEN = 0.08;
+/** And soaked. Enough to throw the fire back in a streak under the pit. */
+const WET_GROUND_SHEEN = 0.65;
+
+/**
+ * What the ground reflects by itself, now that sheen is not standing in for it.
+ *
+ * Linear multipliers on the painted colour. Night needs far more than day: its
+ * palette is a near-black meant to be lit from two metres, and the sheen was
+ * supplying nearly all of its brightness. These hold a clear noon floor where
+ * it was (78 of 255) and keep the moonless treeline above the D7 floor of 6.
+ */
+const GROUND_GAIN_NIGHT = 28;
+const GROUND_GAIN_DAY = 2;
+/** The ground `GROUND_GAIN_NIGHT` was measured on: pine hollow's `#2b2119`, linear. */
+const GROUND_GAIN_REFERENCE = 0.0167;
+
+/**
+ * How much of its reflectance soaked ground loses. Water fills the gaps that
+ * scatter light back out of dry earth, so rain darkens a floor and makes it
+ * shine at once; `DRY_GROUND_SHEEN` is the other half.
+ */
+const WET_DARKENING = 0.5;
+
+/**
+ * The ground tile's own brown, turned inside out.
+ *
+ * Every campsite's floor is its manifest colour multiplied by the same brown
+ * tile, so the brown was applied to all of them and applied twice to the ones
+ * that were brown already: pine duff by firelight was the surface of Mars, and
+ * a salt flat was dirt. Multiplying this in first leaves the tile its grain
+ * and gives the hue back to the manifest.
+ */
+const TILE_HUE_UNDONE = new THREE.Color(0.69, 1.07, 1.57);
+
+/**
+ * Lying snow, as paint for the *ground*.
+ *
+ * Ground colours are multiplied by a tile whose mean is 0.034, so `SNOW_LYING`
+ * itself came out reflecting two and a half per cent and snow fell without
+ * ever landing: a snowed noon floor measured 69 against bare earth at 78. This
+ * is the same colour raised past the tile and cleared of its brown, without
+ * which the snow is pink.
+ */
+const SNOW_ON_GROUND = SNOW_LYING.clone().multiply(TILE_HUE_UNDONE).multiplyScalar(7.5);
 /** The stones lying in the dirt, and the sticks. See their materials. */
 const PEBBLE_TONE = 0x4a453e;
 const SPRIG_TONE = 0x6b5a44;
@@ -762,7 +817,16 @@ export function Campsite({
    */
   const groundTones = useMemo(() => {
     const night = new THREE.Color(palette.ground);
-    return { night, day: sunlit(night, 0.46, 0.82) };
+    const value = 0.2126 * night.r + 0.7152 * night.g + 0.0722 * night.b;
+    return {
+      night,
+      day: sunlit(night, 0.46, 0.82),
+      // `sunlit` already puts every campsite's day tone at one lightness; the
+      // night ones differ by four and a half to one between a pine wood and a
+      // salt flat. Mostly evened out, so that pale ground is still paler and
+      // is not a lamp.
+      nightGain: GROUND_GAIN_NIGHT * (GROUND_GAIN_REFERENCE / Math.max(1e-3, value)) ** 0.75,
+    };
   }, [palette.ground]);
 
   /**
@@ -1797,9 +1861,8 @@ export function Campsite({
    * location: a real sky for a plausible place at a plausible hour, rather
    * than a made-up one (spec §5.5).
    */
-  const moonlight = useMemo(() => {
+  const moon = useMemo(() => {
     const moon = sky.moon;
-    const clear = 1 - weather.cloudCover * 0.85;
     // Below the horizon there is no moon, and the night is starlight only.
     const above = Math.max(0, Math.sin(moon.altitude));
     const strength = moon.visible ? moon.illumination * above : 0;
@@ -1827,10 +1890,33 @@ export function Campsite({
        * sky behind it (which is the property just bought), and unlike ambient
        * it does not flatten the shapes the floor exists to protect.
        */
-      intensity: (1.75 + strength * 3.9) * clear,
-      ambient: clamp01(sky.ambientLight * clear),
+      /*
+       * And rebalanced, so that a full moon gives less than no moon does.
+       *
+       * Which sounds backwards and is about angle. With the moon down, this
+       * light stands in for dark-adapted eyes and is held just above the
+       * horizon, raking across the ground; a high full moon strikes the same
+       * ground square on, and the same number lands several times as bright.
+       * At the old 1.75 + 3.9, putting the fire out took a full-moon frame
+       * from 36.5 to only 31.4 of 255: past the 30 that `e2e/night.spec.ts`
+       * calls the limit of night, with the fire barely mattering. Nobody saw
+       * it because the sky uses the real date, so the suite was green on
+       * moonless nights and went red on 28 September, when the moon was full.
+       */
+      full: 2.3 - strength * 0.9,
+      ambient: sky.ambientLight,
     };
-  }, [sky, weather.cloudCover]);
+  }, [sky]);
+  /** The moon through this much cloud. A function so the frame loop can ask again. */
+  const moonThrough = (cloudCover: number): { intensity: number; ambient: number } => {
+    // Less than cloud takes from the moon itself, because most of this light is
+    // not the moon: it is a person's eyes having got used to the dark.
+    return {
+      intensity: moon.full * (1 - cloudCover * 0.68),
+      ambient: clamp01(moon.ambient * (1 - cloudCover * 0.85)),
+    };
+  };
+  const moonlight = moonThrough(weather.cloudCover);
 
   /*
    * The anonymous field stars, in three tiers like the named ones.
@@ -2064,6 +2150,18 @@ export function Campsite({
 
   useFrame((state, delta) => {
     /*
+     * The weather, read now rather than at the last React render.
+     *
+     * The simulation mutates `weather` in place, and this callback closes over
+     * whatever the enclosing render computed from it. Between renders the
+     * ground, the sky and the lights were therefore painted from an older
+     * state: a contact-sheet frame labelled snow was drawn with the storm's
+     * colours. All three are pure arithmetic on a handful of numbers.
+     */
+    const surfaces = weatherLook(weather);
+    const look = skyLook((sky.sun.altitude * 180) / Math.PI, nightColors, weather.cloudCover, surfaces.gloom);
+    const moonlight = moonThrough(weather.cloudCover);
+    /*
      * The hour, walked toward rather than jumped to.
      *
      * One-second time constant: fast enough that a player fast-forwarding an
@@ -2245,7 +2343,9 @@ export function Campsite({
        */
       const target =
         (1.28 + moonlight.ambient * 1.35 * (1 - look.sunShare) + look.sunShare * 1.1) *
-        surfaces.topLight;
+        surfaces.topLight *
+        // A storm's lid is deep as well as wide, and lets less through it.
+        (1 - surfaces.gloom * 0.3);
       hemisphere.intensity += (target - hemisphere.intensity) * k;
       /*
        * And the weather's own colour on the tops of things, which is where the
@@ -2263,7 +2363,10 @@ export function Campsite({
       TMP_COLOR.copy(ease.sky);
       if (surfaces.topColor !== 0) {
         TMP_COLOR.lerp(
-          TMP_COLOR_B.setHex(surfaces.topColor),
+          // These colours were chosen in daylight, and a lid of cloud at
+          // midnight has no daylight above it: at full strength a rainy night
+          // was brighter than a clear one with the fire lit.
+          TMP_COLOR_B.setHex(surfaces.topColor).multiplyScalar(0.28 + 0.72 * look.sunShare),
           Math.max(surfaces.settling, surfaces.wet * 0.7, surfaces.chill * 0.4),
         );
       }
@@ -2340,6 +2443,12 @@ export function Campsite({
       // and the light that comes back is the sky's, not the ground's.
       if (surfaces.groundValue !== 1) colour.multiplyScalar(surfaces.groundValue);
       if (surfaces.chill > 0) colour.lerp(GROUND_CHILL, surfaces.chill * 0.42);
+      colour.multiply(TILE_HUE_UNDONE);
+      colour.multiplyScalar(
+        (groundTones.nightGain +
+          (GROUND_GAIN_DAY - groundTones.nightGain) * clamp01(look.surfaceLift / 0.64)) *
+          (1 - surfaces.wet * WET_DARKENING),
+      );
       /*
        * Broken white over dark duff, rather than a white floor.
        *
@@ -2347,7 +2456,7 @@ export function Campsite({
        * and the fire has been burning a hole in, and a snowed campsite reads as
        * snowed *because* there is bare trodden earth at the middle of it.
        */
-      if (lying > 0.004) colour.lerp(SNOW_LYING, lying * (wornRing ? 0.55 : 1));
+      if (lying > 0.004) colour.lerp(SNOW_ON_GROUND, lying * (wornRing ? 0.55 : 1));
     };
     // Fire ring, duff, wood — brightest, middle, darkest. The step the frame
     // has never had. Lying snow inverts it on its own, because the worn ring
@@ -2368,6 +2477,10 @@ export function Campsite({
     groundMaterial.roughness = wetRoughness;
     wornMaterial.roughness = wetRoughness;
     duffMaterial.roughness = wetRoughness;
+    // Roughness only shapes a reflection; `sheen` is whether there is one. Dry
+    // litter has next to none.
+    const sheen = DRY_GROUND_SHEEN + (WET_GROUND_SHEEN - DRY_GROUND_SHEEN) * surfaces.wet;
+    for (const m of [groundMaterial, wornMaterial, duffMaterial]) setSheen(m, sheen);
     // Stone and fallen wood soak too, and stone shows it most.
     rockMaterial.roughness = 1 - surfaces.wet * 0.62;
     deadfallMaterial.roughness = 1 - surfaces.wet * 0.5;
@@ -2461,7 +2574,7 @@ export function Campsite({
       const disc = moonDiscRef.current;
       const target = look.moonDisc * 0.65;
       disc.visible = target > 0.01;
-      disc.position.set(moonlight.position[0], moonlight.position[1], moonlight.position[2]);
+      disc.position.set(moon.position[0], moon.position[1], moon.position[2]);
       disc.lookAt(0, 1.6, 0);
       const material = disc.material as THREE.MeshBasicMaterial;
       material.opacity += (target - material.opacity) * k;
@@ -2576,9 +2689,22 @@ export function Campsite({
           let y = positions.getY(head) - fall * delta;
           let x = positions.getX(head) + (0.4 + surfaces.shear * 5.2) * delta;
           if (y < 0 || y > ceiling) {
-            // Rain re-enters at the top of its column; litter is not falling
-            // from anywhere, so it re-enters anywhere in the band.
-            y = blowing > 0 ? 0.2 + Math.random() * (ceiling - 0.2) : ceiling;
+            /*
+             * Rain re-enters at the top of its column, less however far past
+             * the ground it had already fallen; litter is not falling from
+             * anywhere, so it re-enters anywhere in the band.
+             *
+             * Re-entering at exactly the top is right for one drop and wrong
+             * for a slow frame. Half a second is most of the column, so every
+             * drop landed at once and came back as one horizontal sheet, and
+             * stayed one: rain that flashed on and off instead of falling. The
+             * last metre and a half is there to dissolve a sheet that has
+             * already formed.
+             */
+            y =
+              blowing > 0
+                ? 0.2 + Math.random() * (ceiling - 0.2)
+                : ceiling + (Math.min(0, y) % ceiling) - Math.random() * 1.5;
             // A drop that lands is a new drop somewhere else. Presentation
             // only, so `Math.random` is allowed here (ADR-0001 is about
             // `packages/sim`); making rain deterministic would make it
@@ -2609,7 +2735,8 @@ export function Campsite({
             positions.getX(i) +
             (surfaces.shear * 6.5 + Math.sin(state.clock.elapsedTime * 0.8 + i) * 0.22) * delta;
           if (y < 0) {
-            y = 12;
+            // Carrying the overshoot, for the same reason the rain does.
+            y = 12 + (y % 12);
             x = (Math.random() - 0.5) * 26;
           }
           if (x > 13) x -= 26;
@@ -2994,7 +3121,7 @@ export function Campsite({
       <ambientLight ref={ambientRef} intensity={1 + moonlight.ambient * 0.5} color={0x33445f} />
       <directionalLight
         ref={moonRef}
-        position={moonlight.position}
+        position={moon.position}
         intensity={moonlight.intensity}
         color={0xa8bcd8}
       />
@@ -3203,7 +3330,9 @@ function ContactPools({
   );
   useEffect(() => () => { geometry.dispose(); material.dispose(); }, [geometry, material]);
 
-  useEffect(() => {
+  const identity = meshKey(geometry, material, items.length);
+  // Layout, so there is no frame in which they are all at the origin.
+  useLayoutEffect(() => {
     const mesh = meshRef.current;
     if (!mesh) return;
     for (let i = 0; i < items.length; i++) {
@@ -3216,11 +3345,12 @@ function ContactPools({
     }
     mesh.instanceMatrix.needsUpdate = true;
     mesh.computeBoundingSphere();
-  }, [items, dummy, height]);
+  }, [items, dummy, height, identity]);
 
   if (items.length === 0 || texture === null) return null;
   return (
     <instancedMesh
+      key={identity}
       name="contact-pools"
       ref={meshRef}
       args={[geometry, material, items.length]}
@@ -3286,7 +3416,8 @@ function Scatter({
   const meshRef = innerRef ?? ownRef;
   const dummy = useMemo(() => new THREE.Object3D(), []);
 
-  useEffect(() => {
+  const identity = meshKey(geometry, material, items.length);
+  useLayoutEffect(() => {
     const mesh = meshRef.current;
     if (!mesh) return;
     for (let i = 0; i < items.length; i++) {
@@ -3299,12 +3430,13 @@ function Scatter({
     }
     mesh.instanceMatrix.needsUpdate = true;
     mesh.computeBoundingSphere();
-  }, [items, dummy, geometry]);
+  }, [items, dummy, identity]);
 
   if (items.length === 0) return null;
 
   return (
     <instancedMesh
+      key={identity}
       ref={meshRef}
       args={[geometry, material, items.length]}
       castShadow={castShadow}

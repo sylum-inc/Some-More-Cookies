@@ -63,7 +63,8 @@ function findChromium(): string | undefined {
     .filter((entry) => entry.startsWith('chromium-'))
     .sort()
     .reverse()
-    .map((entry) => join(root, entry, 'chrome-linux', 'chrome'));
+    // Newer builds unpack into `chrome-linux64`; both layouts are in the wild.
+    .flatMap((entry) => ['chrome-linux64', 'chrome-linux'].map((dir) => join(root, entry, dir, 'chrome')));
   return candidates.find((candidate) => existsSync(candidate));
 }
 

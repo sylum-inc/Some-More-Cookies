@@ -167,6 +167,7 @@ export const PS1_FRAGMENT_CHUNK = /* glsl */ `
 uniform float uAffineness;
 uniform float uDither;
 uniform float uColorDepth;
+uniform float uSheen;
 varying vec2 vAffineUv;
 varying float vAffineW;
 varying float vViewDepth;
@@ -224,6 +225,18 @@ export interface Ps1MaterialOptions {
   roughness?: number;
   metalness?: number;
   flatShading?: boolean;
+  /**
+   * How much of three's fixed dielectric reflection survives, 0..1. Default 1.
+   *
+   * `MeshStandardMaterial` gives every non-metal a 4% mirror term that no
+   * colour can influence. On a pale prop it is a highlight. On ground whose
+   * own albedo is about one per cent it was most of the light coming back: 82
+   * to 99 per cent of the floor at dusk and at night, so the forest floor was
+   * a grey sheet and nothing painted on it -- snow, scorch, a worn path --
+   * could be seen. Dry earth and needles do not shine; wet ones do. See
+   * `setSheen`.
+   */
+  sheen?: number;
 }
 
 /** Uniforms shared by every PS1 material, so settings can be updated globally. */
@@ -233,6 +246,7 @@ export interface Ps1Uniforms {
   uAffineness: THREE.IUniform<number>;
   uDither: THREE.IUniform<number>;
   uColorDepth: THREE.IUniform<number>;
+  uSheen: THREE.IUniform<number>;
 }
 
 const materialRegistry = new Set<{ material: THREE.Material; uniforms: Ps1Uniforms; tier: MaterialTier }>();
@@ -271,7 +285,9 @@ export function createPs1Material(options: Ps1MaterialOptions = {}): THREE.MeshS
     uAffineness: { value: params.affineness * settings.affine },
     uDither: { value: settings.dither },
     uColorDepth: { value: settings.colorDepth },
+    uSheen: { value: options.sheen ?? 1 },
   };
+  material.userData['uSheen'] = uniforms.uSheen;
 
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
@@ -306,6 +322,14 @@ export function createPs1Material(options: Ps1MaterialOptions = {}): THREE.MeshS
         diffuseColor *= ps1Sampled;
       #endif`,
     );
+    // Both ends of the Fresnel ramp: scaling the head-on value alone would
+    // leave a grazing floor -- which is most of the floor -- as bright as ever.
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <lights_physical_fragment>',
+      `#include <lights_physical_fragment>
+      material.specularColorBlended *= uSheen;
+      material.specularF90 *= uSheen;`,
+    );
     // Quantise and dither at the very end, in screen space.
     shader.fragmentShader = shader.fragmentShader.replace(
       '#include <dithering_fragment>',
@@ -318,6 +342,12 @@ export function createPs1Material(options: Ps1MaterialOptions = {}): THREE.MeshS
   material.customProgramCacheKey = () => `ps1-${tier}`;
   materialRegistry.add({ material, uniforms, tier });
   return material;
+}
+
+/** Changes a PS1 material's sheen after creation, for surfaces that get wet. */
+export function setSheen(material: THREE.Material, sheen: number): void {
+  const uniform = material.userData['uSheen'] as THREE.IUniform<number> | undefined;
+  if (uniform) uniform.value = sheen;
 }
 
 /** Applies updated settings to every material built by `createPs1Material`. */

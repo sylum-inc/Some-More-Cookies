@@ -69,6 +69,55 @@ export function readWorld(page: Page): Promise<{
   });
 }
 
+/** Two real nights, for suites whose answer depends on the moon. */
+export const MOONLESS = '2026-09-12T21:00:00Z';
+export const FULL_MOON = '2026-09-28T21:00:00Z';
+
+/**
+ * Starts the page's clock on a given date, and lets it run from there.
+ *
+ * The sky is computed from the real date on purpose, so tonight's moon is
+ * tonight's moon. That also means a suite measuring brightness was measuring
+ * the calendar: `night` was green in CI under a 1% moon and red under a 98%
+ * one with no change to the renderer in between. Call before `goto`.
+ */
+export async function pinNight(page: Page, iso: string): Promise<void> {
+  await page.addInitScript((start) => {
+    const Real = Date;
+    const offset = start - Real.now();
+    class Pinned extends Real {
+      constructor(...args: unknown[]) {
+        if (args.length === 0) super(Real.now() + offset);
+        else super(...(args as [number]));
+      }
+      static override now(): number {
+        return Real.now() + offset;
+      }
+    }
+    window.Date = Pinned as DateConstructor;
+  }, Date.parse(iso));
+}
+
+/** Holds the sky at one weather kind, with every scalar that kind implies. */
+export async function holdWeather(
+  page: Page,
+  kind: string,
+  scalars: { precipitation: number; fog: number; cloudCover: number; windSpeed: number },
+): Promise<void> {
+  await page.evaluate(
+    ([k, values]) => {
+      const { store } = window.__someMore!;
+      Object.assign(store.state.ritual.weather, values, {
+        kind: k,
+        nextKind: k,
+        transition: 1,
+        secondsUntilTransition: 1_000_000,
+      });
+    },
+    [kind, scalars] as const,
+  );
+}
+
 /** Polls a predicate in the page. Simulation timing is not wall-clock exact. */
 export async function waitForWorld(
   page: Page,

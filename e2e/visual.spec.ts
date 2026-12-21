@@ -2,6 +2,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { expect, test } from '@playwright/test';
 
+import { MOONLESS, pinNight } from './helpers.js';
 import { sampleFrame, type FrameMetrics } from './instrument.js';
 import { driveRitual, openWorld, type RoastOutcome, type StageId } from './stages.js';
 import { HEALTH, TOLERANCE, checkFrameHealth } from '../tools/visual/rules.mjs';
@@ -65,6 +66,8 @@ test.describe('visual regression', () => {
     let roast: RoastOutcome | null = null;
     const warnings: string[] = [];
 
+    // The moon is tonight's real moon, and a baseline cannot be of every night.
+    await pinNight(page, MOONLESS);
     await openWorld(page, 'camp-visual');
 
     await driveRitual(

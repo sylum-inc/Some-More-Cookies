@@ -47,7 +47,8 @@
  *     instead of at a knife edge.
  */
 
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
+import { meshKey } from './meshKey.js';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import {
@@ -442,7 +443,8 @@ export function Shore({
 
   // The loose stones are laid out once: the same handful on every visit, in
   // the same places, because that is what a shore is.
-  useEffect(() => {
+  const stoneKey = meshKey(stoneGeometry, shingleMaterial, STONE_POOL);
+  useLayoutEffect(() => {
     const mesh = stoneRef.current;
     if (!mesh || !water || !shore) return;
     for (let i = 0; i < STONE_POOL; i++) {
@@ -456,7 +458,7 @@ export function Shore({
       mesh.setMatrixAt(i, dummy.matrix);
     }
     mesh.instanceMatrix.needsUpdate = true;
-  }, [water, shore, walkable, dummy]);
+  }, [water, shore, walkable, dummy, stoneKey]);
 
   /**
    * The bank.
@@ -472,7 +474,8 @@ export function Shore({
    * so the bank is the same bank on every visit — the same discipline the
    * skipping stones already keep.
    */
-  useEffect(() => {
+  const bankKey = meshKey(stoneGeometry, wetMaterial, BANK_POOL.high);
+  useLayoutEffect(() => {
     const mesh = bankRef.current;
     if (!mesh || !water || !shore || !plan) return;
     const count = BANK_POOL[quality];
@@ -508,7 +511,7 @@ export function Shore({
     mesh.count = count;
     mesh.visible = count > 0;
     mesh.instanceMatrix.needsUpdate = true;
-  }, [water, shore, plan, walkable, dummy, quality]);
+  }, [water, shore, plan, walkable, dummy, quality, bankKey]);
 
   useFrame(({ camera }) => {
     if (!water || !shore || !plan) return;
@@ -691,6 +694,7 @@ export function Shore({
       {/* The bank. Wet stones along the waterline, so the water ends
           somewhere. */}
       <instancedMesh
+        key={bankKey}
         ref={bankRef}
         args={[stoneGeometry, wetMaterial, BANK_POOL.high]}
         castShadow
@@ -711,7 +715,7 @@ export function Shore({
           event.stopPropagation();
           onTouch?.('stones');
         }}
-        
+        key={stoneKey}
         ref={stoneRef}
         args={[stoneGeometry, shingleMaterial, STONE_POOL]}
         castShadow

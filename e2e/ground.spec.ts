@@ -470,50 +470,21 @@ test.describe('the clearing floor', () => {
       (clear.r - clear.b) * 0.75,
     );
 
-    /*
-     * Snow's lift is the one thing here that does not hold, and it is asserted
-     * in its own test below rather than folded in here, so that this one can
-     * guard what does.
-     */
-    expect(snow.lum, 'recorded so a change in either direction shows up').toBeLessThan(clear.lum);
+    // And snow lies: the brightest floor of the three, in its own test below.
+    expect(snow.lum, 'snow falls on this campsite and none of it lands').toBeGreaterThan(clear.lum);
   });
 
   test('snow lies on the ground and lifts it', async ({ page }) => {
     /*
-     * Known broken, and kept red on purpose.
+     * This was a `test.fail()` for three months, with the wrong cause written
+     * on it: that an overcast sky took away more light than snow gave back.
      *
-     * `test.fail()` inside the body means "this is expected to fail": the run
-     * stays green while it does, and it fails the build the day it starts
-     * passing. That is the only form of a recorded gap that cannot quietly
-     * become a recorded lie -- it is not a skipped test, and it is not an
-     * assertion weakened until it matched the bug.
-     *
-     * All three critics on the panel reported that snow does not accumulate --
-     * "overcast with dandruff", "snow is a ground event before it is a
-     * particle event", one of them measuring the ground at RGB (39,23,16)
-     * against overcast's (36,19,10). They are right, and the cause is NOT the
-     * failure this codebase usually finds. The albedo works: `Campsite.paint`
-     * takes the duff material from ab907b to bcbcc1, 26 per cent brighter and
-     * properly cool, and `lying` eases 0.56 of the way to `SNOW_LYING` exactly
-     * as written. Measured here, the floor's warmth does collapse, from 28.1
-     * to 17.9.
-     *
-     * The light is what fails. A snow sky in this renderer is a sky with its
-     * sun switched off: cloud cover of 0.95 kills the direct term, and the
-     * hemisphere gain meant to compensate (`topLight` 2.1) does not come
-     * close. The floor lands at 54.0 against a clear day's 64.6, so a surface
-     * 26 per cent brighter renders 16 per cent darker. An overcast snow sky in
-     * the world is not a dark one -- it is an enormous bright diffuser, and
-     * that is the whole reason a snowfield is dazzling under cloud.
-     *
-     * Fixing it is a change to the lighting model rather than to the ground,
-     * and it needs the night and visual suites re-measured against the D7
-     * floor afterwards. Picking a multiplier and raising it until this
-     * assertion goes green is exactly the mistake already made once this
-     * session, on the haze, where a number tuned against a failing test simply
-     * broke somewhere else instead.
+     * The floor was not reflecting snow at all. Ground colours are multiplied
+     * by a tile whose mean is 0.034, so white paint came out at two and a half
+     * per cent, and what the camera saw was mostly the fixed grey sheen every
+     * standard material carries, which no paint can change. See `sheen` in
+     * `render/ps1.ts` and `SNOW_ON_GROUND` in `scene/Campsite.tsx`.
      */
-    test.fail();
 
     await openWorld(page, 'ground', 'pine_hollow', 'mid');
     await act(page, 'arrive');

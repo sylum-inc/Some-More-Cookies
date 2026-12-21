@@ -514,6 +514,43 @@ instrument used on a question it has never been calibrated against is not
 evidence.** Every scene set now carries controls: a single non-repeating buffer
 as a floor and a deliberately looped one as a ceiling.
 
+### 4.1i The ground had no colour of its own
+
+Three complaints turned out to be one fault: snow that fell without landing, a
+night floor crushed into a few grey steps, and ten weather states that left the
+same ground behind.
+
+`MeshStandardMaterial` gives every non-metal a fixed 4% reflection that ignores
+the surface's colour. The forest floor is a dark paint multiplied by a tile
+whose mean is 0.034, so its own reflectance was around one per cent and the
+fixed term was most of what reached the screen. Everything painted on the
+ground was correct and invisible. Three things follow, and all three are in
+`Campsite.tsx` and `ps1.ts`:
+
+- **Sheen is a property of the material.** `createPs1Material({ sheen })` scales
+  that reflection, and `setSheen` changes it as the ground gets wet. Dry litter
+  keeps 8% of it, soaked litter 65%. It is a patch on three's shader source, so
+  `apps/web/test/sheen.test.ts` fails if an upgrade renames what it hooks.
+- **Ground paint is lifted past the tile.** `GROUND_GAIN_*` and
+  `SNOW_ON_GROUND` are linear multipliers well above 1. The tile's brown is
+  divided out once (`TILE_HUE_UNDONE`), so a salt flat is grey-violet and a mesa
+  is red rather than both being dirt.
+- **The night gain is normalised per campsite.** Manifest ground colours differ
+  by 4.5 to 1 in linear light. A gain tuned on one site has to be checked on the
+  palest.
+
+Two rules for the next person who touches this:
+
+- **Anything read from `weather` in `useFrame` must be computed in `useFrame`.**
+  The simulation mutates it in place, so a value derived during a React render
+  is a snapshot of an older sky.
+- **Suites that measure light must pin the date** (`pinNight` in
+  `e2e/helpers.ts`). The sky is the real one, so an unpinned brightness test
+  passes or fails with the phase of the moon. CI did exactly that.
+
+An instanced mesh placed by an effect needs `key={meshKey(...)}`. See
+`scene/meshKey.ts`; without it the litter ends up in the fire.
+
 ### 4.2 The fidelity bump
 
 Implemented as a **material tier** rather than a separate renderer, so the world stays cohesive:

@@ -31,11 +31,13 @@ import {
   type SkyLook,
 } from '../render/daylight.js';
 import { TIER_TINT, starTier } from './NightSky.js';
-import { LAYOUT } from './layout.js';
+import { LAYOUT, WATERLINE } from './layout.js';
 import { meshKey } from './meshKey.js';
+import { useWood } from './Trees.js';
+import type { Wood } from './wood.js';
+import { SPECIES_SPEC } from '../render/floraSpecies.js';
+import { floraAloft } from '../render/floraMaterial.js';
 
-/** Ground below this is under water, so nothing is planted in it. */
-const WATERLINE = -0.14;
 /**
  * How far out from the fire the camp is trodden clear.
  *
@@ -53,7 +55,6 @@ import {
   createLogGeometry,
   createRockGeometry,
   createTerrainGeometry,
-  createTreeGeometrySet,
   createUnderstoreyGeometry,
   drawnTerrainHeight,
   understoreyFamily,
@@ -113,8 +114,13 @@ export interface CampsiteProps {
     fog: string;
     sky: string;
   };
-  /** How many trees to scatter, derived from the manifest's canopy kits. */
-  treeCount?: number;
+  /**
+   * Every tree here and where it stands, planted by `plantWood`.
+   *
+   * Handed in rather than worked out here, because the walkable world bumps
+   * into the same trunks and there must only be one answer.
+   */
+  wood?: Wood;
   /**
    * Everything growing under the canopy, straight from the manifest.
    *
@@ -425,7 +431,7 @@ export function Campsite({
   walkableRadius,
   sky: liveSky,
   palette = DEFAULT_PALETTE,
-  treeCount = 54,
+  wood,
   understorey = [],
   onTakeWood,
   fuelPatches,
@@ -1128,25 +1134,14 @@ export function Campsite({
     [settings],
   );
 
-  const treeMaterial = useMemo(
-    () =>
-      createPs1Material({
-        settings,
-        map: getTexture('foliage', { size: 64, seed }),
-        color: palette.foliage,
-        roughness: 1,
-        // The conifer's three tone bands, which `createTreeGeometry` bakes in
-        // as multipliers rather than as colours — so the manifest's own
-        // foliage colour still decides what a pine hollow's canopy IS, and
-        // this only says which parts of it catch the light. Without the flag
-        // the bands are computed and thrown away.
-        vertexColors: true,
-      }),
-    [settings, seed, palette.foliage],
-  );
+  /** The trees themselves. `wood.ts` says where, `flora.ts` says what shape. */
+  const woodScene = useWood(wood, { seed, settings, foliage: palette.foliage });
 
   /**
-   * The wood's three colours: night, day, and the hour in between.
+   * The undergrowth's three colours: night, day, and the hour in between.
+   *
+   * Written for the canopy, which has its own now (`Trees.tsx`); the reasoning
+   * holds for anything green.
    *
    * The ground has moved with the sun since the daylight ramp was written and
    * the canopy never has. So at noon the trees kept an albedo authored to be
@@ -1256,74 +1251,6 @@ export function Campsite({
     [settings, seed],
   );
 
-  // Trees are placed in a ring with a clearing in the middle. Deterministic
-  // from the seed, so a campsite looks the same on every visit.
-  const trees = useMemo(() => {
-    const rng = mulberry(seed ^ 0x51ed);
-    const result: { x: number; z: number; scale: number; rotation: number; geometryIndex: number }[] = [];
-    // The trail the player walks in along. Trees are kept out of a corridor
-    // either side of it, so the approach frames the fire instead of burying
-    // the camera inside a trunk.
-    const trailAngle = Math.atan2(6.2, 7.5);
-    // A treeless salt flat and a closed-canopy forest are the same code path,
-    // differing only in this number from the manifest.
-    /*
-     * The ring reaches as far as the world does. It used to stop at 21 m
-     * whatever the campsite was, so raising the fence would have walked the
-     * player out through the last of the trees and into open fog.
-     *
-     * `sqrt` because a uniform roll on the radius crowds the middle: the area
-     * of a ring grows with its distance, so the same count spread evenly by
-     * radius reads as a thicket around the fire and parkland beyond it.
-     */
-    const CLEARING = 6;
-    const treeline = Math.max(CLEARING + 15, extent);
-    /*
-     * The count follows the ring's area, or the same trees spread over a
-     * bigger world would read as a thinning forest rather than a larger one —
-     * `treeCount` is the manifest's canopy density, not a fixed population.
-     * Capped so a 34 m closed canopy cannot alone spend the triangle budget.
-     */
-    const area = (treeline * treeline - CLEARING * CLEARING) / (21 * 21 - CLEARING * CLEARING);
-    const wanted = Math.min(240, Math.round(treeCount * Math.max(1, area)));
-    for (let i = 0; i < wanted; i++) {
-      const angle = rng() * Math.PI * 2;
-      const distance = CLEARING + Math.sqrt(rng()) * (treeline - CLEARING);
-      let delta = Math.abs(angle - trailAngle) % (Math.PI * 2);
-      if (delta > Math.PI) delta = Math.PI * 2 - delta;
-      // Widen the gap nearer the camera's start so nothing clips the lens.
-      if (delta < 0.34 && distance < 13) continue;
-      const x = Math.cos(angle) * distance;
-      const z = Math.sin(angle) * distance;
-      // Nothing grows below the waterline. Without this a full pine stands in
-      // the middle of the lake, which is the first thing anybody notices.
-      if (basin && terrainHeight(x, z, seed, 0.7, basin) < WATERLINE) continue;
-      result.push({
-        x,
-        z,
-        scale: 0.7 + rng() * 0.8,
-        rotation: rng() * Math.PI * 2,
-        geometryIndex: Math.floor(rng() * 6),
-      });
-    }
-    return result;
-  }, [seed, treeCount, basin, extent]);
-
-  /*
-   * Six shapes, dealt from a deck rather than rolled six times.
-   *
-   * Four was a quarter of the wood per shape, and with a dead snag in the set
-   * that reads as a burn scar rather than as a forest — so the snag only
-   * enters the deck at six. `createTreeGeometrySet` takes the same
-   * `seed + i * 977` step the four independent calls used, so a campsite that
-   * already existed keeps the same trees standing in the same places.
-   *
-   * Two more draw calls out of about 120, and about 23k triangles across 240
-   * instances against the 60k budget in ARCHITECTURE §10 — up from 13k, which
-   * is what a silhouette that is not a triangle costs.
-   */
-  const treeGeometries = useMemo(() => createTreeGeometrySet(seed, 4.2, 6), [seed]);
-
   /*
    * Deadfall, out where there is nothing else.
    *
@@ -1345,7 +1272,12 @@ export function Campsite({
     const rng = mulberry(seed ^ 0x51d3);
     const inner = Math.max(5.5, extent * 0.55);
     const outer = Math.max(inner + 3, extent * 0.95);
-    return Array.from({ length: 7 }, () => {
+    // Only where there is a wood for them to have fallen out of. There were
+    // seven at every campsite, the salt flat among them. The rainforest's own
+    // fallen giants are planted with its trees and leave less room for these.
+    const standing = wood?.trees.length ?? 0;
+    const down = wood?.trees.some((tree) => tree.species === 'nurse_log') ? 2 : Math.min(7, Math.ceil(standing / 14));
+    return Array.from({ length: standing < 12 ? 0 : down }, () => {
       const angle = rng() * Math.PI * 2;
       const radius = inner + rng() * (outer - inner);
       const x = Math.cos(angle) * radius;
@@ -1362,7 +1294,7 @@ export function Campsite({
         scale: 0.8 + rng() * 1.5,
       };
     });
-  }, [seed, extent, basin]);
+  }, [seed, extent, basin, wood]);
 
   /** One trunk, reused for all seven at different lengths and angles. */
   const deadfallGeometry = useMemo(() => createLogGeometry(2.6, 0.19), []);
@@ -1389,10 +1321,9 @@ export function Campsite({
     const half = Math.max(12, extent);
     const step = (half * 2) / cells;
     const field = new Float32Array(cells * cells);
-    for (const tree of trees) {
-      // The crown, not the trunk: a tree shades a disc about as wide as it is
-      // tall, and `scale` is the only thing here that knows how big it is.
-      const reach = 2.4 * tree.scale;
+    for (const tree of wood?.trees ?? []) {
+      // The crown, not the trunk.
+      const reach = Math.min(6, Math.max(step, SPECIES_SPEC[tree.species].crownM * tree.scale));
       const minI = Math.max(0, Math.floor((tree.x - reach + half) / step));
       const maxI = Math.min(cells - 1, Math.floor((tree.x + reach + half) / step));
       const minJ = Math.max(0, Math.floor((tree.z - reach + half) / step));
@@ -1420,7 +1351,7 @@ export function Campsite({
       const t = Math.min(1, shade / 2.2);
       return 0.22 + Math.sin(t * Math.PI) * 0.78;
     };
-  }, [trees, extent]);
+  }, [wood, extent]);
 
   /**
    * The understorey, placed from the manifest's own densities.
@@ -1559,21 +1490,6 @@ export function Campsite({
     return out;
   }, [rocks, deadfall]);
 
-  /** The trees, grouped by which of the six shapes they use. */
-  const treeBuckets = useMemo(() => {
-    const buckets: ScatterItem[][] = [[], [], [], [], [], []];
-    for (const tree of trees) {
-      (buckets[tree.geometryIndex] ?? (buckets[0] as ScatterItem[])).push({
-        x: tree.x,
-        y: 0,
-        z: tree.z,
-        rotationY: tree.rotation,
-        scale: tree.scale,
-      });
-    }
-    return buckets;
-  }, [trees]);
-
   /** The woodpile, as one instanced stack. */
   const woodpileItems = useMemo<ScatterItem[]>(
     () =>
@@ -1622,17 +1538,24 @@ export function Campsite({
    * of procedural kits by rule (ADR-0003), and forty-eight bespoke props is
    * not that. What makes it the bear box rather than a box is that you can
    * walk up to it and it tells you, in the words the catalogue wrote.
+   *
+   * Four of them are trees, and those are grown with the rest of the wood. All
+   * that is left of them here is something to tap, which is never drawn.
    */
   const landmarkProps = useMemo(() => {
     if (!landmarks || landmarks.length === 0) return [];
     return landmarks
       .filter((landmark) => isPlaceable(landmark.kind))
-      .map((landmark) => ({
-        landmark,
-        geometry: createLandmarkGeometry(landmark.kind, landmark.seed),
-        y: terrainHeight(landmark.x, landmark.z, seed, 0.7, basin),
-      }));
-  }, [landmarks, seed, basin]);
+      .map((landmark) => {
+        const grown = wood?.trees.some((tree) => tree.landmarkId === landmark.id) ?? false;
+        return {
+          landmark,
+          drawn: !grown,
+          geometry: grown ? new THREE.CylinderGeometry(1.6, 1.6, 9, 6) : createLandmarkGeometry(landmark.kind, landmark.seed),
+          y: terrainHeight(landmark.x, landmark.z, seed, 0.7, basin),
+        };
+      });
+  }, [landmarks, seed, basin, wood]);
 
   /*
    * And the small things you find by crouching over them.
@@ -2519,12 +2442,25 @@ export function Campsite({
       ((((look.sunColor >> 16) & 0xff) - (look.sunColor & 0xff)) / 120) * (0.35 + look.sunShare * 0.65),
     );
     TMP_COLOR.copy(foliageTones.golden).lerp(foliageTones.day, 1 - warmth);
-    treeMaterial.color.copy(foliageTones.night).lerp(TMP_COLOR, canopyLift);
-    // Weather reaches the wood too. A soaked canopy is darker and colder; a
-    // snowed one is not white — the crowns catch it and the sides do not, which
-    // the hemisphere term above is already doing — but it does go grey-blue.
-    if (surfaces.chill > 0) treeMaterial.color.lerp(GROUND_CHILL, surfaces.chill * 0.3);
-    if (surfaces.wet > 0) treeMaterial.color.multiplyScalar(1 - surfaces.wet * 0.16);
+    // Weather reaches the wood too: it goes dark and shiny in rain, takes the
+    // snow on top of its boughs, and bends when there is wind to bend it.
+    // Reduced motion stops the clock the swaying runs on rather than the lean
+    // itself, so a gale still looks like one.
+    woodScene.update({
+      lift: canopyLift,
+      warmth,
+      wet: surfaces.wet,
+      chill: surfaces.chill,
+      snow: lying,
+      windSpeed: weather.windSpeed,
+      windBearing: weather.windDirection,
+      delta: settings.reducedMotion ? 0 : delta,
+      aloft: floraAloft(
+        { sky: ease.sky.getHex(), haze: ease.haze.getHex(), fog: ease.fog.getHex() },
+        (domeMaterial.uniforms.uCloud!.value as THREE.Color).getHex(),
+        weather.cloudCover,
+      ),
+    });
     // The understorey rides the same ramp from its own, lighter, night colour:
     // it is a metre from the player's knee and cannot go where the treeline
     // goes without turning into a black cut-out at the one distance it is
@@ -2862,17 +2798,8 @@ export function Campsite({
         receiveShadow={false}
       />
 
-      {/* Trees — four draw calls for the whole wood, not one per trunk. */}
-      {/* The wood receives shadow but does not cast it. See `Scatter`. */}
-      {treeBuckets.map((items, i) => (
-        <Scatter
-          key={`tree-${i}`}
-          geometry={treeGeometries[i] ?? (treeGeometries[0] as THREE.BufferGeometry)}
-          material={treeMaterial}
-          items={items}
-          castShadow={false}
-        />
-      ))}
+      {/* The wood: a draw call per shape, not one per trunk. */}
+      {woodScene.element}
 
       {/* The understorey the manifest asked for, two draw calls per kit. */}
       {understoreyLayers.map((layer) =>
@@ -2954,10 +2881,13 @@ export function Campsite({
         walks on, and each one reachable — which is the whole difference
         between a campsite that was described and a campsite that is there.
       */}
-      {landmarkProps.map(({ landmark, geometry, y }) => (
+      {landmarkProps.map(({ landmark, drawn, geometry, y }) => (
         <mesh
           key={landmark.id}
           name={landmark.id}
+          // The raycaster does not care whether a thing is visible, so a tree
+          // can still be tapped.
+          visible={drawn}
           geometry={geometry}
           material={
             landmark.kind === 'built' || landmark.kind === 'signage'

@@ -27,6 +27,9 @@ export const LAYOUT = {
   trailStart: [7.5, 0, 6.2] as [number, number, number],
 };
 
+/** Ground lower than this is under water. Just above the surface, which laps. */
+export const WATERLINE = -0.14;
+
 /** Transforms a point in the machine's local frame into world space. */
 export function machineToWorld(local: [number, number, number]): [number, number, number] {
   const yaw = LAYOUT.machineRotation;

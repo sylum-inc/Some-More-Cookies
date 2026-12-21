@@ -54,7 +54,8 @@ import {
  */
 import { beginRoasting, layFuel, operateMachine, stepRitual, tendFire } from '../net/shared.js';
 import { getEnvironment } from '@somemore/content';
-import { LAYOUT, machineToWorld, hashSeed, campFurniture, treesForCover } from './layout.js';
+import { LAYOUT, machineToWorld, hashSeed, campFurniture } from './layout.js';
+import { isPlantedAsWood, type Wood } from './wood.js';
 // Re-exported because half the app imports them from here and the split is a
 // tidying, not a change of address.
 export { LAYOUT, machineToWorld, hashSeed, campFurniture };
@@ -676,6 +677,8 @@ export interface WorldProps {
   inspectingRef?: React.MutableRefObject<string | null>;
   /** Walkable world, derived from the environment manifest. */
   walkable: WalkableWorld;
+  /** The trees standing in it. The walkable world already has their trunks. */
+  wood?: Wood;
   /** Reports what the player can act on, so the interface can offer it. */
   onReachChange?: (interactable: Interactable | null) => void;
   /**
@@ -736,6 +739,7 @@ export function World({
   intentRef,
   inspectingRef,
   walkable,
+  wood,
   onReachChange,
   onBite,
   onFootfall,
@@ -1607,6 +1611,7 @@ export function World({
           store.touch();
         }}
         {...(walkable.basin ? { basin: walkable.basin } : {})}
+        {...(wood ? { wood } : {})}
         {...(environment
           ? {
               palette: {
@@ -1618,35 +1623,18 @@ export function World({
               // Which wood this campsite offers, in the order the pile shows it.
               fuelIds: environment.fuel.sources.map((source) => source.woodId),
               /*
-               * How closed the horizon is, from the axis the catalogue grades
-               * campsites on rather than from a sum over the kit list.
+               * Everything that is not a tree.
                *
-               * The old rule summed the density of every vegetation kit over
-               * 2.5 m and drew that many trees, which read as sensible and was
-               * wrong wherever it mattered: the cedar switchback is authored
-               * `canopy` — the densest cover in the catalogue, sky openness
-               * 0.08 — and was drawn with half the trees of a `moderate` lake
-               * shore. The kits still decide where in a cover band a campsite
-               * sits, so two dense woods are still two different woods.
-               */
-              treeCount: treesForCover(
-                environment.character.treeCover,
-                environment.scene.vegetation
-                  .filter((kit) => kit.heightRange.max >= 2.5)
-                  .reduce((total, kit) => total + kit.density, 0),
-              ),
-              /*
-               * And everything below that line, which used to be thrown away.
-               *
-               * The filter above answers "what is a tree", and its complement
-               * was answering "what is nothing at all". Sword fern at seventy
-               * per hundred square metres, Spanish moss at thirty-four,
-               * bracken, heather, devil's club, cryptobiotic crust — all of it
-               * specified, none of it drawn, which is most of why walking away
-               * from the fire found six cones and four rocks.
+               * The line between the two used to be a height, two and a half
+               * metres, and it lost five kinds of plant: a kit whose tallest
+               * example cleared the line counted toward how many trees to draw
+               * and was then never drawn itself. Spanish moss, alder, willow,
+               * young fir, dead juniper and devil's club were all specified
+               * and none of them was ever anywhere. The question is whether
+               * the wood plants it, so that is what is asked.
                */
               understorey: environment.scene.vegetation
-                .filter((kit) => kit.heightRange.max < 2.5)
+                .filter((kit) => !isPlantedAsWood(kit.kitId))
                 .map((kit) => ({
                   kitId: kit.kitId,
                   /*
@@ -1691,7 +1679,7 @@ export function World({
 
       {/* The named constellations, at the real altitude and azimuth for the
           session's date, and whatever is streaking across them. */}
-      <NightSky ritual={ritual} quality={quality} />
+      <NightSky ritual={ritual} />
 
       {/* The torch. One spot light, and only while it is lit. */}
       <Torch

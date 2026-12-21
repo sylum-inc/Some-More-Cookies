@@ -12,7 +12,6 @@ import type * as THREE from 'three';
 import { Vector3 as ThreeVector3 } from 'three';
 import {
   approachPoint,
-  basinFor,
   bearingFromFire,
   surveySurroundings,
   castLine,
@@ -27,13 +26,11 @@ import {
   visitLandmark,
   lieBack,
   lookDirection,
-  createWorld,
   offered,
   rainIsComing,
   raiseBinoculars,
   releaseCatch,
   setTorchFocus,
-  shoreFor,
   sitOnSeat,
   skipStone,
   standFromSeat,
@@ -85,7 +82,8 @@ import {
   layFuel,
 } from './net/shared.js';
 import { World, isAnchored } from './scene/World.js';
-import { LAYOUT, campFurniture, hashSeed } from './scene/layout.js';
+import { LAYOUT, hashSeed } from './scene/layout.js';
+import { buildCampground } from './scene/campground.js';
 import { KeyboardMovement, MovementController, marchToGround } from './interaction/movementControl.js';
 import { getEnvironment, inWorld } from '@somemore/content';
 import { campsiteRadiusM, worldContentFor } from './state/worldContent.js';
@@ -172,156 +170,16 @@ export function App({ store }: AppProps): React.ReactElement {
   }, []);
 
   /**
-   * The walkable campsite.
+   * The walkable campsite, and the trees standing in it.
    *
-   * Obstacles and interactables are placed from the same LAYOUT the scene
-   * uses, so what you can walk into and what you can reach are derived from
-   * where things actually are rather than maintained separately.
+   * Patch positions are fixed for the life of a campsite, so this stays a
+   * function of the seed even though it reads the simulation.
    */
-  const walkable = useMemo(() => {
-    const environment = getEnvironment(state.environmentId);
-    const seed = hashSeed(state.campsiteSeed);
-    const radius = campsiteRadiusM(environment);
-    // Where the water is, if this campsite has any. Everything at the water —
-    // the shore you walk to, the stones you reach down for, the rod leaning on
-    // the bank — hangs off this one point, and it is derived from the seed so
-    // it is in the same place on every visit.
-    const spec = environment?.scene.water;
-    const shore = spec ? shoreFor(seed, radius) : null;
-    const basin = spec && shore ? basinFor(spec, shore) : null;
-    const shoreX = shore ? Math.cos(shore.bearing) * (shore.distanceM - 0.7) : 0;
-    const shoreZ = shore ? Math.sin(shore.bearing) * (shore.distanceM - 0.7) : 0;
-
-    return createWorld({
-      seed,
-      radius,
-      ...(basin ? { basin } : {}),
-      obstacles: [
-        { id: 'fire', x: 0, z: 0, radius: 0.62, soft: true },
-        { id: 'machine', x: LAYOUT.machine[0], z: LAYOUT.machine[2], radius: 0.62 },
-        { id: 'stump', x: LAYOUT.assemblyTable[0], z: LAYOUT.assemblyTable[2], radius: 0.3 },
-        { id: 'log', x: -1.5, z: 0.9, radius: 0.4 },
-        { id: 'woodpile', x: 1.7, z: -0.9, radius: 0.35 },
-      ],
-      interactables: [
-        /*
-         * The way out, which is the way you came in.
-         *
-         * §5.4 says every player must eventually be able to discover every
-         * core environment and that region never locks content; the device
-         * was pinned to one of twelve for the life of a localStorage entry.
-         * It needed a diegetic exit, and the spec forbids the obvious ones —
-         * no menus, no maps, no level select, no quest markers. Cedar
-         * Switchback's own manifest is explicit that the trail sign carries
-         * "distances in miles to places you will not be going. The game never
-         * shows those places."
-         *
-         * So you leave the way you arrived: up the trail, at the edge of the
-         * clearing, on the bearing the arrival walk brought you down. It sits
-         * at the fence rather than at a fixed distance, so it moves outward
-         * with the campsite's authored radius instead of standing in the
-         * middle of a larger world.
-         */
-        {
-          id: 'trailhead',
-          x: Math.cos(TRAIL_BEARING) * (radius - 1.4),
-          z: Math.sin(TRAIL_BEARING) * (radius - 1.4),
-          reach: 1.6,
-          arc: 1.5,
-          label: 'the trail out',
-        },
-        { id: 'fire', x: 0, z: 0, reach: 1.45 },
-        // An arc, so "Take a log" is offered only while facing the pile: it
-        // was offered with the pile behind you and out of the frame.
-        { id: 'woodpile', x: 1.7, z: -0.9, reach: 1.15, arc: 1.4 },
-        { id: 'machine', x: LAYOUT.machine[0], z: LAYOUT.machine[2], reach: 1.5 },
-        { id: 'marshmallows', x: LAYOUT.assemblyTable[0] - 0.16, z: LAYOUT.assemblyTable[2] - 0.16, reach: 1.1 },
-        { id: 'plate', x: LAYOUT.assemblyTable[0], z: LAYOUT.assemblyTable[2], reach: 1.1 },
-        { id: 'log-seat', x: -1.5, z: 0.9, reach: 1.0 },
-        { id: 'radio', x: LAYOUT.radio[0], z: LAYOUT.radio[2], reach: 0.95 },
-        // The torch lives on the log with the radio. You pick it up by
-        // reaching for it, the same as everything else here.
-        // A little more reach than the radio: the torch lies low on the log,
-        // and at 0.9 m you are standing over it and looking past it.
-        { id: 'torch', x: LAYOUT.torch[0], z: LAYOUT.torch[2], reach: 1.35 },
-        // Everything at the water only exists where there is water.
-        ...(shore && spec
-          ? ([
-              { id: 'water-edge', x: shoreX, z: shoreZ, reach: 1.9 },
-              ...(spec.skippable
-                ? [
-                    {
-                      id: 'stones',
-                      x: shoreX - Math.sin(shore.bearing) * 0.6,
-                      z: shoreZ + Math.cos(shore.bearing) * 0.6,
-                      reach: 1.2,
-                    },
-                  ]
-                : []),
-              ...(spec.fishable
-                ? [
-                    {
-                      id: 'rod',
-                      x: shoreX + Math.sin(shore.bearing) * 0.7,
-                      z: shoreZ - Math.cos(shore.bearing) * 0.7,
-                      reach: 1.2,
-                    },
-                  ]
-                : []),
-            ] as Interactable[])
-          : []),
-        /*
-         * The places at this campsite where there is wood.
-         *
-         * Positions come from the simulation rather than being invented here,
-         * because the same list decides where the sticks are drawn and how wet
-         * what you pick up is — the catalogue's own account of the firewood at
-         * this site, which until now nothing had ever shown anybody.
-         */
-        ...ritual.gathering.patches.map((patch) => ({
-          id: patch.id,
-          x: patch.x,
-          z: patch.z,
-          reach: 1.3,
-          arc: 1.4,
-        })),
-        /*
-         * And the named things that make this campsite this campsite.
-         *
-         * Reachable for the same reason the firewood is: the catalogue wrote a
-         * sentence about each of them, and a sentence nobody can get to is not
-         * content, it is a comment.
-         */
-        ...ritual.landmarks.map((landmark) => ({
-          id: landmark.id,
-          x: landmark.x,
-          z: landmark.z,
-          reach: landmark.kind === 'natural' ? 2 : 1.5,
-          label: landmark.label,
-        })),
-        /*
-         * And the small things you only find by crouching over them.
-         *
-         * Prefixed, because a curio's id is its *secret's* id and the id space
-         * has to stay disjoint from the landmarks, the fuel patches and the
-         * fixed names above. An arc, because a thing this size is not
-         * something you notice with your back to it.
-         */
-        ...ritual.curios.map((curio) => ({
-          id: `look:${curio.secretId}`,
-          x: curio.x,
-          z: curio.z,
-          // Matches `CURIO_STOOP_M` in World, which is what makes the prompt
-          // and the stoop that brings the thing into frame arrive together.
-          reach: 1.35,
-          arc: 1.3,
-          label: curio.label,
-        })),
-      ],
-    });
-    // Patch positions are fixed for the life of a campsite, so this stays a
-    // function of the seed even though it reads the simulation.
-  }, [state.environmentId, state.campsiteSeed, ritual.gathering.patches, ritual.landmarks, ritual.curios]);
+  const { world: walkable, wood } = useMemo(
+    () => buildCampground(state.environmentId, state.campsiteSeed, ritual),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [state.environmentId, state.campsiteSeed, ritual.gathering.patches, ritual.landmarks, ritual.curios],
+  );
 
   const player = useMemo(() => {
     // Starts out on the trail, walking in.
@@ -2271,6 +2129,7 @@ export function App({ store }: AppProps): React.ReactElement {
           player={player}
           intentRef={intentRef}
           walkable={walkable}
+          {...(wood ? { wood } : {})}
           onReachChange={setReach}
           grabbedFuelRef={grabbedFuel}
         />
@@ -2701,15 +2560,6 @@ export function App({ store }: AppProps): React.ReactElement {
 }
 
 /** Shared, never mutated: the simulation only ever reads a look rate. */
-/**
- * The bearing the trail runs on, from the fire out.
- *
- * The same value `worldContent.ts` hands the simulation, so the trailhead,
- * the arrival walk and the landmark placement that keeps the signage facing
- * whoever is arriving all agree about which way "out" is.
- */
-const TRAIL_BEARING = Math.atan2(LAYOUT.trailStart[2], LAYOUT.trailStart[0]);
-
 const NO_LOOK = { yaw: 0, pitch: 0 } as const;
 
 function SideButton({ label, onClick, textScale }: { label: string; onClick: () => void; textScale: number }): React.ReactElement {

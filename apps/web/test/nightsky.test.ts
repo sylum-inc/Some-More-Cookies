@@ -56,6 +56,17 @@ describe('the fog that was eating the sky', () => {
     }
   });
 
+  it('only ever adds light, so nothing up there can fade into a black dot', () => {
+    // Everything here fades by having its colour go to zero. Blended the
+    // ordinary way that is a black pixel at 95% opacity, and there was a
+    // scatter of them down the low end of the Milky Way.
+    const materials = createSkyMaterials();
+    for (const [name, material] of Object.entries(materials)) {
+      expect(material.blending, `${name} can darken the sky behind it`).toBe(THREE.AdditiveBlending);
+      material.dispose();
+    }
+  });
+
   it('shows what fog would have done, which is why the flag matters', () => {
     /*
      * Not a tautology: this is the mechanism, from Three's own shader source.

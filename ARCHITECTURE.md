@@ -532,8 +532,8 @@ ground was correct and invisible. Three things follow, and all three are in
   keeps 8% of it, soaked litter 65%. It is a patch on three's shader source, so
   `apps/web/test/sheen.test.ts` fails if an upgrade renames what it hooks.
 - **Ground paint is lifted past the tile.** `GROUND_GAIN_*` and
-  `SNOW_ON_GROUND` are linear multipliers well above 1. The tile's brown is
-  divided out once (`TILE_HUE_UNDONE`), so a salt flat is grey-violet and a mesa
+  `SNOW_ON_GROUND` are linear multipliers well above 1. Most of each tile's
+  brown is divided back out (`TILE_UNDONE`), so a salt flat is grey-violet and a mesa
   is red rather than both being dirt.
 - **The night gain is normalised per campsite.** Manifest ground colours differ
   by 4.5 to 1 in linear light. A gain tuned on one site has to be checked on the

@@ -9,7 +9,7 @@
  * tests are about whether a player meets any of it.
  */
 import { expect, test } from '@playwright/test';
-import { act, capture } from './helpers.js';
+import { act, advanceUntil, capture } from './helpers.js';
 
 interface LandmarkReadout {
   id: string;
@@ -300,7 +300,18 @@ test.describe('the firelight is this campsite’s firelight', () => {
     await page.waitForFunction(() => window.__someMore!.store.state.stage !== 'arriving', null, {
       timeout: 20_000,
     });
-    await page.waitForTimeout(900);
+    /*
+     * With a fire to be lit by. Whether the pit is burning or down to coals on
+     * arrival depends on the camp, and at Ashfall it was coals: this measured
+     * a clouded moon for months and called it firelight, and passed because
+     * the ground was painted brown underneath.
+     */
+    await act(page, 'rake');
+    await act(page, 'rake');
+    await act(page, 'addLog', 'cedar');
+    await act(page, 'addLog', 'cedar');
+    await advanceUntil(page, 'r.fire.flame > 0.4', 'a flame to see by', 300);
+    await page.waitForTimeout(1500);
     await capture(page, `54-firelight-${env}`);
 
     // The lit ground around the pit, which is firelight and almost nothing else.

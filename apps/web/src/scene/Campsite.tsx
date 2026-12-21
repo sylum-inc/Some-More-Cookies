@@ -372,15 +372,29 @@ const GROUND_GAIN_REFERENCE = 0.0167;
 const WET_DARKENING = 0.5;
 
 /**
- * The ground tile's own brown, turned inside out.
+ * The ground tiles' own browns, most of the way undone.
  *
- * Every campsite's floor is its manifest colour multiplied by the same brown
- * tile, so the brown was applied to all of them and applied twice to the ones
- * that were brown already: pine duff by firelight was the surface of Mars, and
- * a salt flat was dirt. Multiplying this in first leaves the tile its grain
- * and gives the hue back to the manifest.
+ * Every campsite's floor is its manifest colour multiplied by a brown tile, so
+ * the brown was applied to all of them and applied twice to the ones that were
+ * brown already: pine duff by firelight was the surface of Mars, and a salt
+ * flat was dirt. Multiplying these in first leaves the tile its grain and
+ * gives the hue back to the manifest.
+ *
+ * Each is the tile's mean luminance over its mean colour, measured from the
+ * drawn tile in linear light. They differ -- trodden earth is greyer than
+ * litter -- and one value for all three turned the ring round the fire blue.
+ * `KEPT` leaves some brown in, because under cloud and moonlight a floor with
+ * none is slate rather than earth.
  */
-const TILE_HUE_UNDONE = new THREE.Color(0.69, 1.07, 1.57);
+const undoTile = (r: number, g: number, b: number): THREE.Color => {
+  const KEPT = 0.3;
+  return new THREE.Color(r, g, b).lerp(new THREE.Color(1, 1, 1), KEPT);
+};
+const TILE_UNDONE = {
+  terrain: undoTile(0.76, 1.07, 1.49),
+  duff: undoTile(0.62, 1.16, 1.9),
+  worn: undoTile(0.79, 1.05, 1.49),
+} as const;
 
 /**
  * Lying snow, as paint for the *ground*.
@@ -391,7 +405,7 @@ const TILE_HUE_UNDONE = new THREE.Color(0.69, 1.07, 1.57);
  * is the same colour raised past the tile and cleared of its brown, without
  * which the snow is pink.
  */
-const SNOW_ON_GROUND = SNOW_LYING.clone().multiply(TILE_HUE_UNDONE).multiplyScalar(7.5);
+const SNOW_ON_GROUND = SNOW_LYING.clone().multiply(new THREE.Color(0.69, 1.07, 1.57)).multiplyScalar(7.5);
 /** The stones lying in the dirt, and the sticks. See their materials. */
 const PEBBLE_TONE = 0x4a453e;
 const SPRIG_TONE = 0x6b5a44;
@@ -2432,9 +2446,10 @@ export function Campsite({
      */
     const paint = (
       material: THREE.MeshStandardMaterial,
-      wornRing: boolean,
+      tile: keyof typeof TILE_UNDONE,
       shade = 1,
     ): void => {
+      const wornRing = tile === 'worn';
       const colour = material.color;
       colour.copy(groundTones.night).lerp(groundTones.day, look.surfaceLift);
       // Under the canopy edge rather than under the sky. See `CANOPY_SHADE`.
@@ -2443,7 +2458,7 @@ export function Campsite({
       // and the light that comes back is the sky's, not the ground's.
       if (surfaces.groundValue !== 1) colour.multiplyScalar(surfaces.groundValue);
       if (surfaces.chill > 0) colour.lerp(GROUND_CHILL, surfaces.chill * 0.42);
-      colour.multiply(TILE_HUE_UNDONE);
+      colour.multiply(TILE_UNDONE[tile]);
       colour.multiplyScalar(
         (groundTones.nightGain +
           (GROUND_GAIN_DAY - groundTones.nightGain) * clamp01(look.surfaceLift / 0.64)) *
@@ -2461,9 +2476,9 @@ export function Campsite({
     // Fire ring, duff, wood — brightest, middle, darkest. The step the frame
     // has never had. Lying snow inverts it on its own, because the worn ring
     // takes less of it than the ground around it does.
-    paint(wornMaterial, true, 1.06);
-    paint(duffMaterial, false, 1);
-    paint(groundMaterial, false, CANOPY_SHADE);
+    paint(wornMaterial, 'worn', 1.06);
+    paint(duffMaterial, 'duff', 1);
+    paint(groundMaterial, 'terrain', CANOPY_SHADE);
     /*
      * And what a wet surface does that a dark one does not: come back at you.
      *

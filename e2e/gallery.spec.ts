@@ -231,12 +231,11 @@ interface Claim {
   /**
    * The clearing floor must actually be showing lying snow.
    *
-   * Asserted on the duff material's colour rather than on the internal
-   * accumulation counter, because what a grader sees is the floor. Bare duff
-   * is warm -- measured ab907b, red well ahead of blue -- and a snowed one is
-   * cool, bcbcc1, with blue ahead of red. So "is there snow on the ground" is
-   * exactly "has blue overtaken red", which no amount of easing part-way can
-   * fake.
+   * Asserted on the paint on the ground rather than on the internal
+   * accumulation counter, because what a grader sees is the floor. Ground
+   * paint is linear and goes well above 1 to clear the dark tile it is
+   * multiplied by, so it is read as numbers: a hex string clamps snow and
+   * bare earth in daylight to the same white.
    */
   readonly snowed?: boolean;
   /** A world point that must be inside the camera's frustum. */
@@ -267,10 +266,12 @@ async function proveClaim(page: Page, name: string, claim: Claim): Promise<strin
         stage: string;
         weather: { kind: string };
       };
-      let duff = null as string | null;
+      let duff = null as number | null;
       handle.three!.scene.traverse((object) => {
         if (object.name !== 'ground-duff') return;
-        duff = (object as unknown as { material: { color: { getHexString(): string } } }).material.color.getHexString();
+        const { r, g, b } = (object as unknown as { material: { color: { r: number; g: number; b: number } } })
+          .material.color;
+        duff = 0.2126 * r + 0.7152 * g + 0.0722 * b;
       });
       let onScreen: boolean | null = null;
       if (want.shows) {
@@ -293,28 +294,14 @@ async function proveClaim(page: Page, name: string, claim: Claim): Promise<strin
     wrong.push(`${name}.png claims weather ${claim.weather}; the scene has ${found.weather}`);
   }
   if (claim.snowed === true) {
-    const hex: string | null = found.duff;
-    if (hex === null) {
+    if (found.duff === null) {
       wrong.push(`${name}.png claims snow but there is no clearing floor to check`);
     } else {
-      const red = parseInt(hex.slice(0, 2), 16);
-      const blue = parseInt(hex.slice(4, 6), 16);
-      /*
-       * A measurement against a floor, not a boolean.
-       *
-       * Written first as "blue must have overtaken red", which is the right
-       * idea and sat exactly on the line: the snowed floor measures #4e4c4e,
-       * red 78 against blue 78, so the check passed or failed depending on
-       * which campsite the run rolled. A guard that flakes is a guard people
-       * learn to re-run. `SNOW_COOLING` records how cool the floor actually
-       * goes today and can only be raised by hand, so the flake becomes a
-       * number and the number becomes the thing to improve.
-       */
       // eslint-disable-next-line no-console
-      console.log(`    ${name}: floor #${hex}, blue ${blue} against red ${red} (cooling ${blue - red})`);
-      if (blue - red < SNOW_COOLING) {
+      console.log(`    ${name}: ground paint ${found.duff.toFixed(2)}`);
+      if (found.duff < SNOW_PAINT) {
         wrong.push(
-          `${name}.png claims snow on the ground; the floor cools by ${blue - red}, floor is ${SNOW_COOLING}`,
+          `${name}.png claims snow on the ground; the paint is ${found.duff.toFixed(2)}, floor is ${SNOW_PAINT}`,
         );
       }
     }
@@ -383,19 +370,13 @@ function signatureDistance(a: number[], b: number[]): number {
  * day one of them is fixed, this file has to be edited too.
  */
 /**
- * How cool the clearing floor must go under snow, in RGB steps of blue over red.
+ * How bright the paint on the ground must be, in linear light, to count as snow.
  *
- * Snow is an accumulation medium and its entire visual job is to re-value the
- * world. Measured today the floor reaches #4e4c4e -- blue 78 against red 78,
- * dead neutral -- so it does not go cool at all, which is precisely what all
- * three art directors on the panel reported and what `e2e/ground.spec.ts`
- * predicted from the other end: the albedo is written correctly and the light
- * under an overcast sky takes away more than the hemisphere gain puts back.
- *
- * Zero is therefore the honest floor and a bad target. Raise it when the
- * lighting pass lands.
+ * Bare earth is painted at about 0.5 whatever the hour, and settled snow at
+ * nearly 3, so this sits clear of both. `e2e/ground.spec.ts` is what checks
+ * that the paint then reaches the screen.
  */
-const SNOW_COOLING = 0;
+const SNOW_PAINT = 1.5;
 
 const SET_APART: Readonly<Record<string, number>> = {
   /*
@@ -408,7 +389,7 @@ const SET_APART: Readonly<Record<string, number>> = {
    * five weather states at one hour, further still.
    */
   hour: 4,
-  weather: 0.5,
+  weather: 1.5,
 };
 
 test.describe('gallery', () => {

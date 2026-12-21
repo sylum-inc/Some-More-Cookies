@@ -1688,7 +1688,7 @@ export function World({
 
       {/* The named constellations, at the real altitude and azimuth for the
           session's date, and whatever is streaking across them. */}
-      <NightSky ritual={ritual} />
+      <NightSky ritual={ritual} still={settings.reducedMotion} />
 
       {/* The torch. One spot light, and only while it is lit. */}
       <Torch

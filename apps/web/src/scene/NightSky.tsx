@@ -1,26 +1,25 @@
 /**
- * The night sky: the constellations, the galaxy, and the light around the moon.
+ * The night sky: every star, the galaxy, the meteors and the light round the
+ * moon.
  *
- * `Campsite.tsx` draws the field stars — the anonymous ones, scattered, which
- * is what they are. This draws the *named* ones, at the real altitude and
- * azimuth the astronomy model computes for the session's date and place, the
- * Milky Way at the real position of the galactic plane, the meteors, and the
- * halo the moon disc sits inside.
+ * All of it is where it really is. The stars and the galaxy are fixed in their
+ * own frame, with the pole up, and one rotation worked out from the date and
+ * the place carries the lot. So the Plough wheels round the north, Orion rises
+ * on his side and sets on the other, and nothing drifts against anything else.
  *
  * Two rules from the spec are the whole design:
  *
  * - **Findable, not labelled.** A constellation is drawn as stars and nothing
  *   else. Once a player has held it in view long enough for it to resolve, its
- *   lines are drawn in faintly — which is what recognising a constellation
+ *   lines are drawn in faintly -- which is what recognising a constellation
  *   actually feels like, and is as close to a label as this ever gets. There
  *   is no marker, no name floating in the sky and no list (§5.3).
  * - **Rare sky is a gift, never a gate.** Meteors are drawn when there are
  *   meteors. An ordinary night is a complete night.
  *
- * Six draw calls, up from two, on an arrival frame measured at about 107 of
- * the 120 the mid tier allows (ARCHITECTURE §10). That is the budget spent
- * deliberately: for a game whose premise is sitting outside at night, the sky
- * is the headline asset, and it was 80% of the frame with nothing in it.
+ * Six draw calls. The anonymous stars used to be two more, in `Campsite.tsx`,
+ * turning about a different axis from these. The moon itself is part of the
+ * dome (`render/moon.ts`), where a cloud can go in front of it.
  */
 
 import { useEffect, useMemo, useRef } from 'react';
@@ -28,11 +27,14 @@ import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import {
   CONSTELLATIONS,
+  clamp01,
   createRng,
   horizonPositionOf,
   skyTargets,
   type RitualState,
 } from '@somemore/sim';
+import { MOON_APPARENT_RADIUS } from '../render/moon.js';
+import { aroundTheEye, hangMoon, skyDirection } from '../render/sky.js';
 
 /** Radius of the celestial dome, metres. Beyond every fog distance. */
 const DOME = 118;
@@ -42,6 +44,18 @@ const METEOR_SEGMENTS = 8;
 
 export interface NightSkyProps {
   ritual: RitualState;
+  /** Reduced motion: the stars hold still instead of twinkling. */
+  still?: boolean;
+}
+
+const DEG = Math.PI / 180;
+
+/** A unit vector among the stars: +X at 0h on the equator, +Y at 6h, +Z at the pole. */
+function equatorialVector(raHours: number, decDeg: number): [number, number, number] {
+  const ra = (raHours / 24) * Math.PI * 2;
+  const dec = decDeg * DEG;
+  const cosDec = Math.cos(dec);
+  return [cosDec * Math.cos(ra), cosDec * Math.sin(ra), Math.sin(dec)];
 }
 
 /* -------------------------------------------------------------------------- */
@@ -58,9 +72,9 @@ export interface NightSkyProps {
  * Rigel and Betelgeuse are in the top tier because they are the two brightest
  * things in Orion.
  *
- * The cuts fall at 1.8 and 2.4, which over the catalogue's thirty-one named
- * stars gives eleven in the bright tier — the "dozen" — thirteen in the
- * middle and seven at the bottom.
+ * The cuts fall at 1.8 and 2.4, which over the catalogue's thirty-five named
+ * stars gives ten in the bright tier -- the "dozen" -- twelve in the middle and
+ * thirteen at the bottom.
  */
 const TIER_BRIGHT_MAGNITUDE = 1.8;
 const TIER_MID_MAGNITUDE = 2.4;
@@ -80,10 +94,7 @@ const TINT_BRIGHT = new THREE.Color(0xffffff);
  * decoration rolled from a seed: Betelgeuse and Antares are red supergiants
  * and look it, and the rest of Orion is a nursery of hot blue B-type stars,
  * which is why Orion is the constellation everyone can see is two colours.
- * Keyed by catalogue position, and only where the identification is certain
- * from the magnitude and the shape — the Plough is not in here because the
- * catalogue's seven entries do not carry the real magnitudes in an order that
- * says which one is Dubhe.
+ * Keyed by catalogue position.
  *
  * Every cast is normalised to unit luminance before use (see `castOf`), so a
  * star's *colour* changes and its *value* does not. That is both correct — a
@@ -99,6 +110,9 @@ const SPECTRAL_CAST: Record<string, string> = {
   'orion:5': '#c2d4ff', // Saiph, B0
   'orion:6': '#cedcff', // Rigel, B8: the blue foot
   'scorpius:0': '#ffa878', // Antares, M1: the red heart
+  'ursa-major:6': '#ffdcb0', // Dubhe, K0: the one of the seven that is not white
+  'cassiopeia:3': '#ffd6a6', // Schedar, K0
+  'cygnus:3': '#ffcf8c', // Albireo, K3: gold
 };
 
 const WHITE = new THREE.Color(1, 1, 1);
@@ -125,10 +139,8 @@ export function starTier(magnitude: number): StarTier {
   return magnitude <= TIER_MID_MAGNITUDE ? 'mid' : 'faint';
 }
 
-/** The colour a tier is drawn in. Exported so the anonymous field stars in
- *  `Campsite` can be tiered against the same three values — one sky, one set
- *  of steps, rather than a tiered constellation layer over an untiered wash. */
-export const TIER_TINT: Record<StarTier, THREE.Color> = {
+/** The colour a tier is drawn in, for the named stars and the rest alike. */
+const TIER_TINT: Record<StarTier, THREE.Color> = {
   faint: TINT_FAINT,
   mid: TINT_MID,
   bright: TINT_BRIGHT,
@@ -138,6 +150,8 @@ export const TIER_TINT: Record<StarTier, THREE.Color> = {
 const TIER_SPAN: Record<StarTier, number> = { bright: 1.8, mid: 2.4, faint: 3.6 };
 
 export interface StarSlot {
+  /** Where it is, as a unit vector among the stars. */
+  readonly at: readonly [number, number, number];
   /** Which of the two point clouds this star lives in. */
   readonly bright: boolean;
   /** Its index within that cloud. */
@@ -147,7 +161,7 @@ export interface StarSlot {
   /**
    * The star's own colour, as a unit-luminance multiplier on its tier's tint.
    *
-   * White for all but the eight in `SPECTRAL_CAST`. Kept apart from `tint`
+   * White for all but the ones in `SPECTRAL_CAST`. Kept apart from `tint`
    * rather than folded into it so that the tier a star is drawn at stays a
    * pure function of its magnitude — the separation between the three tiers is
    * the fix that made the sky a sky, and a hue must not be able to erode it.
@@ -183,6 +197,7 @@ export const STAR_SLOTS: ReadonlyMap<string, readonly StarSlot[]> = (() => {
       const tier = starTier(magnitude);
       const isBright = tier === 'bright';
       row.push({
+        at: equatorialVector(star[0], star[1]),
         bright: isBright,
         index: isBright ? bright++ : soft++,
         tier,
@@ -197,17 +212,172 @@ export const STAR_SLOTS: ReadonlyMap<string, readonly StarSlot[]> = (() => {
   return slots;
 })();
 
-const BRIGHT_COUNT = [...STAR_SLOTS.values()].reduce(
-  (total, row) => total + row.filter((slot) => slot.bright).length,
-  0,
-);
-const SOFT_COUNT = [...STAR_SLOTS.values()].reduce(
-  (total, row) => total + row.filter((slot) => !slot.bright).length,
-  0,
-);
+/** The figures' lines, all of them. */
+const JOIN_COUNT = CONSTELLATIONS.reduce((total, c) => total + c.joins.length, 0);
 
-/** Joins between consecutive stars within each constellation. */
-const JOIN_COUNT = CONSTELLATIONS.reduce((total, c) => total + Math.max(0, c.stars.length - 1), 0);
+/* -------------------------------------------------------------------------- */
+/* The rest of the stars                                                      */
+/* -------------------------------------------------------------------------- */
+
+/** How many anonymous stars there are over the whole sphere. Half are up. */
+const FIELD_COUNT = 1100;
+
+/**
+ * How thick the stars are in a direction, 0..1.
+ *
+ * Placed evenly they are a scanner's noise floor: "uniformly sized, uniformly
+ * bright 1px dots, sensor noise, not a sky". A real sky thickens toward the
+ * galaxy, has lumps and thin places in it, and the eye reads that long before
+ * it reads any one star. So this is the real galactic latitude, with two long
+ * waves over it.
+ *
+ * Never zero. The thin places are thin, not empty: a sky with clean holes in it
+ * reads as torn.
+ */
+export function starDrift(x: number, y: number, z: number): number {
+  const fromPlane = Math.abs(x * NGP[0] + y * NGP[1] + z * NGP[2]);
+  const band = Math.exp(-((fromPlane / 0.34) ** 2));
+  const lumps = Math.sin(x * 7.3 + z * 4.4) * 0.5 + Math.sin(z * 11.3 - y * 6.2) * 0.5;
+  return clamp01(0.32 + band * 0.55 + lumps * 0.17);
+}
+
+export interface FieldStar {
+  readonly at: readonly [number, number, number];
+  readonly magnitude: number;
+}
+
+/**
+ * The stars nobody has named.
+ *
+ * Each gets a magnitude rather than a brightness, and the count climbs steeply
+ * toward the faint end, as it does up there: a handful you could name, a few
+ * dozen you can see plainly, and a haze you only catch with the corner of your
+ * eye. A flat roll gives as many bright ones as dim ones.
+ */
+export function fieldStars(): FieldStar[] {
+  const rng = createRng('field-stars');
+  const out: FieldStar[] = [];
+  for (let attempt = 0; attempt < FIELD_COUNT * 8 && out.length < FIELD_COUNT; attempt++) {
+    const z = rng.next() * 2 - 1;
+    const around = rng.next() * Math.PI * 2;
+    const level = Math.sqrt(1 - z * z);
+    const at = [level * Math.cos(around), level * Math.sin(around), z] as const;
+    const kept = rng.next();
+    const magnitude = 1.5 + Math.pow(rng.next(), 0.35) * 3.4;
+    if (kept <= starDrift(...at)) out.push({ at, magnitude });
+  }
+  return out;
+}
+
+/**
+ * How much of a star there is to see, 0..1, on a night this clear.
+ *
+ * `visibility` is the sky's own answer, dusk and moonlight and cloud together.
+ * It used to be a volume knob on the lot. What a brighter sky really does is
+ * put a floor under them: the faint ones go and the bright ones stay. So they
+ * come out one at a time at dusk, brightest first, and a full moon leaves you
+ * the constellations and takes the dust.
+ */
+export function starShows(magnitude: number, visibility: number): number {
+  const faintest = -1.6 + 7.8 * Math.pow(clamp01(visibility), 0.4);
+  return clamp01((faintest - magnitude) / 1.5);
+}
+
+/** Every star there is, in the two clouds they are drawn as. */
+export function buildStars(): { bright: THREE.BufferGeometry; soft: THREE.BufferGeometry } {
+  interface Entry {
+    at: readonly [number, number, number];
+    magnitude: number;
+    colour: readonly [number, number, number];
+  }
+  const bright: Entry[] = [];
+  const soft: Entry[] = [];
+  // The named ones first, in the slots the catalogue gave them.
+  for (const constellation of CONSTELLATIONS) {
+    STAR_SLOTS.get(constellation.id)?.forEach((slot, i) => {
+      const { tint, cast, nudge } = slot;
+      (slot.bright ? bright : soft)[slot.index] = {
+        at: slot.at,
+        magnitude: constellation.stars[i]![2],
+        colour: [tint.r * cast.r * nudge, tint.g * cast.g * nudge, tint.b * cast.b * nudge],
+      };
+    });
+  }
+  for (const { at, magnitude } of fieldStars()) {
+    const tier = starTier(magnitude);
+    const tint = TIER_TINT[tier];
+    // The faint tier is nine in ten of them and goes on down from its own tint,
+    // or the whole background is one grey.
+    const level = tier === 'faint' ? 1.1 - 0.26 * (magnitude - TIER_MID_MAGNITUDE) : 1;
+    (tier === 'bright' ? bright : soft).push({
+      at,
+      magnitude,
+      colour: [tint.r * level, tint.g * level, tint.b * level],
+    });
+  }
+  const cloud = (stars: readonly Entry[]): THREE.BufferGeometry => {
+    const geometry = new THREE.BufferGeometry();
+    const attribute = (name: string, size: number, of: (star: Entry) => readonly number[]): void => {
+      geometry.setAttribute(name, new THREE.Float32BufferAttribute(stars.flatMap(of), size));
+    };
+    attribute('position', 3, ({ at }) => at.map((n) => n * DOME));
+    attribute('baked', 3, ({ colour }) => colour);
+    attribute('magnitude', 1, ({ magnitude }) => [magnitude]);
+    attribute('color', 3, () => [0, 0, 0]);
+    return geometry;
+  };
+  return { bright: cloud(bright), soft: cloud(soft) };
+}
+
+/** How far up a star is out of the thick air along the ground, as a sine. */
+const CLEAR_OF_THE_AIR = Math.sin(16 * DEG);
+
+/**
+ * Lights every star for this moment.
+ *
+ * `time` drives the twinkling, or is null to hold them still. A star twinkles
+ * because of the air it is seen through, so one overhead is steady and one just
+ * over the trees is not.
+ */
+export function lightStars(
+  geometry: THREE.BufferGeometry,
+  basis: THREE.Matrix4,
+  visibility: number,
+  time: number | null,
+  moonward: THREE.Vector3 | null,
+): void {
+  const at = geometry.getAttribute('position').array;
+  const baked = geometry.getAttribute('baked').array;
+  const magnitude = geometry.getAttribute('magnitude').array;
+  const colour = geometry.getAttribute('color') as THREE.BufferAttribute;
+  const out = colour.array;
+  const e = basis.elements;
+  for (let i = 0; i < magnitude.length; i++) {
+    const x = (at[i * 3] as number) / DOME;
+    const y = (at[i * 3 + 1] as number) / DOME;
+    const z = (at[i * 3 + 2] as number) / DOME;
+    const height = e[1] * x + e[5] * y + e[9] * z;
+    let level = 0;
+    if (height > 0) {
+      const clear = clamp01(height / CLEAR_OF_THE_AIR);
+      level = starShows(magnitude[i] as number, visibility) * clear * (2 - clear);
+      if (level > 0 && time !== null) {
+        const restless = 0.1 + 0.4 * (1 - Math.min(1, height * 1.6)) ** 2;
+        level *= 1 - restless * (0.5 + 0.5 * Math.sin(time * (4 + (i % 7) * 0.8) + i * 2.4));
+      }
+      // Nothing shines through the moon.
+      if (level > 0 && moonward) {
+        const east = e[0] * x + e[4] * y + e[8] * z;
+        const south = e[2] * x + e[6] * y + e[10] * z;
+        if (east * moonward.x + height * moonward.y + south * moonward.z > MOON_EDGE) level = 0;
+      }
+    }
+    for (let k = 0; k < 3; k++) out[i * 3 + k] = (baked[i * 3 + k] as number) * level;
+  }
+  colour.needsUpdate = true;
+}
+
+const MOON_EDGE = Math.cos(MOON_APPARENT_RADIUS * 1.05);
 
 /* -------------------------------------------------------------------------- */
 /* The galaxy                                                                 */
@@ -225,10 +395,10 @@ const JOIN_COUNT = CONSTELLATIONS.reduce((total, c) => total + Math.max(0, c.sta
  */
 const NGP_RA_DEG = 192.85948;
 const NGP_DEC_DEG = 27.12825;
+/** The same pole as a direction, for asking how far off the plane something is. */
+const NGP = equatorialVector(NGP_RA_DEG / 15, NGP_DEC_DEG);
 /** Galactic longitude of the north celestial pole. */
 const NCP_GALACTIC_LON_DEG = 122.93192;
-
-const DEG = Math.PI / 180;
 
 /** Galactic (l, b) to equatorial, both in degrees in and hours/degrees out. */
 export function galacticToEquatorial(lDeg: number, bDeg: number): { raHours: number; decDeg: number } {
@@ -242,14 +412,6 @@ export function galacticToEquatorial(lDeg: number, bDeg: number): { raHours: num
   const x = Math.cos(decNgp) * Math.sin(b) - Math.sin(decNgp) * Math.cos(b) * Math.cos(lNcp - l);
   const ra = NGP_RA_DEG * DEG + Math.atan2(y, x);
   return { raHours: (((ra / (Math.PI * 2)) % 1) + 1) * 24 % 24, decDeg: dec / DEG };
-}
-
-/** A unit vector in the equatorial frame: +X at 0h on the equator, +Z at the pole. */
-function equatorialVector(raHours: number, decDeg: number): [number, number, number] {
-  const ra = (raHours / 24) * Math.PI * 2;
-  const dec = decDeg * DEG;
-  const cosDec = Math.cos(dec);
-  return [cosDec * Math.cos(ra), cosDec * Math.sin(ra), Math.sin(dec)];
 }
 
 /**
@@ -322,38 +484,27 @@ const HORIZON_FADE = Math.sin(12 * DEG) * DOME;
 /* The moon's halo                                                            */
 /* -------------------------------------------------------------------------- */
 
-/*
- * These four numbers have to agree with the moon disc in `Campsite.tsx`,
- * which owns the disc itself: same distance, same horizon floor, and a radius
- * this is a multiple of. If that file moves its moon, this halo has to move
- * with it.
- */
-const MOON_DISTANCE = 90;
-const MOON_FLOOR = 12;
-const MOON_RADIUS = 3.6;
-
 /**
  * Two steps, not a gradient.
  *
- * "A moon with a two-step halo rather than a hard disc." Two flat annuli is
- * the literal reading and also the right one for the idiom: the hardware this
- * is pretending to be could not have drawn a smooth glow, and a dithered
- * two-step ring is what its games did instead. The inner step is roughly the
- * disc again and the outer roughly twice that, which at 3.87 pixels per
- * degree puts the whole halo at about 50 pixels across against an 18-pixel
- * moon.
+ * "A moon with a two-step halo rather than a hard disc." The hardware this is
+ * pretending to be could not have drawn a smooth glow, and a stepped ring is
+ * what its games did instead. The inner step covers the moon as well as going
+ * round it: the light is in the air on this side of it, and a ring that stopped
+ * at the rim left the dark part of a half moon looking like a bite.
  */
 const HALO_STEPS = [
-  // Nearly flat across the step, then a hard drop to the next one. Flat is
-  // the point: a halo that ramps smoothly from the disc to nothing is a glow,
-  // and a glow is what the direction said this was not.
-  { inner: 1.0, outer: 1.85, innerLevel: 0.3, outerLevel: 0.26 },
-  // The outer step fades to nothing at its rim rather than ending. A hard
-  // outer edge at this brightness draws a 50-pixel circle in the sky, which
-  // is a weather effect — a lunar corona — and not what a clear night does.
-  { inner: 1.85, outer: 3.1, innerLevel: 0.105, outerLevel: 0 },
+  // Nearly flat across the step, then a hard drop to the next one. A halo that
+  // ramps smoothly to nothing is a glow, which is what this was asked not to be.
+  { inner: 0, outer: 1.85, innerLevel: 0.15, outerLevel: 0.13 },
+  // The outer one fades out. A hard rim at this brightness draws a circle in
+  // the sky, and that is a weather effect.
+  { inner: 1.85, outer: 3.1, innerLevel: 0.05, outerLevel: 0 },
 ] as const;
 const HALO_SEGMENTS = 18;
+/** How far off it hangs, and the size of the moon it goes round at that distance. */
+const HALO_DISTANCE = 100;
+const HALO_UNIT = Math.sin(MOON_APPARENT_RADIUS) * HALO_DISTANCE;
 
 /* -------------------------------------------------------------------------- */
 
@@ -441,238 +592,139 @@ export function createSkyMaterials(): SkyMaterials {
   };
 }
 
-export function NightSky({ ritual }: NightSkyProps): React.ReactElement {
-  const brightRef = useRef<THREE.Points>(null);
-  const softRef = useRef<THREE.Points>(null);
+export function NightSky({ ritual, still = false }: NightSkyProps): React.ReactElement {
+  const turningRef = useRef<THREE.Group>(null);
   const linesRef = useRef<THREE.LineSegments>(null);
-  const galaxyRef = useRef<THREE.Group>(null);
   const haloRef = useRef<THREE.Mesh>(null);
 
-  const brightGeometry = useMemo(() => pointCloud(BRIGHT_COUNT), []);
-  useEffect(() => () => brightGeometry.dispose(), [brightGeometry]);
-  const softGeometry = useMemo(() => pointCloud(SOFT_COUNT), []);
-  useEffect(() => () => softGeometry.dispose(), [softGeometry]);
-
-  const lineGeometry = useMemo(() => pointCloud((JOIN_COUNT + METEOR_SEGMENTS) * 2), []);
-  useEffect(() => () => lineGeometry.dispose(), [lineGeometry]);
-
-  const galaxy = useMemo(() => buildGalaxy(), []);
-  useEffect(
-    () => () => {
-      galaxy.band.dispose();
-      galaxy.grain.dispose();
-    },
-    [galaxy],
+  const built = useMemo(
+    () => ({ stars: buildStars(), galaxy: buildGalaxy(), halo: buildHalo(), lines: segments(JOIN_COUNT + METEOR_SEGMENTS) }),
+    [],
   );
-
-  const halo = useMemo(() => buildHalo(), []);
-  useEffect(() => () => halo.dispose(), [halo]);
-
   const materials = useMemo(() => createSkyMaterials(), []);
   useEffect(
     () => () => {
+      const { stars, galaxy, halo, lines } = built;
+      for (const part of [stars.bright, stars.soft, galaxy.band, galaxy.grain, halo, lines]) part.dispose();
       for (const material of Object.values(materials)) material.dispose();
     },
-    [materials],
+    [built, materials],
   );
 
-  useFrame(({ camera }) => {
+  useFrame(({ clock }) => {
+    const { stars, galaxy, lines } = built;
     const stargazing = ritual.stargazing;
+    const { moon } = stargazing.sky;
     const cloud = ritual.weather.cloudCover;
-    const targets = skyTargets(stargazing, cloud);
 
-    const brightPositions = brightGeometry.getAttribute('position') as THREE.BufferAttribute;
-    const brightColours = brightGeometry.getAttribute('color') as THREE.BufferAttribute;
-    const softPositions = softGeometry.getAttribute('position') as THREE.BufferAttribute;
-    const softColours = softGeometry.getAttribute('color') as THREE.BufferAttribute;
-    const linePositions = lineGeometry.getAttribute('position') as THREE.BufferAttribute;
-    const lineColours = lineGeometry.getAttribute('color') as THREE.BufferAttribute;
-
-    let segment = 0;
-    let anythingVisible = false;
-
-    for (const target of targets) {
-      const constellation = CONSTELLATIONS.find((candidate) => candidate.id === target.id);
-      const slots = STAR_SLOTS.get(target.id);
-      if (!constellation || !slots) continue;
-      // Binoculars gather more light, so faint stars come up through them.
-      const gain = stargazing.binoculars ? 1.5 : 1;
-      const clarity = Math.min(1, target.clarity * gain);
-      const visible = target.up && clarity > 0.015;
-      if (visible) anythingVisible = true;
-
-      let previousX = 0;
-      let previousY = 0;
-      let previousZ = 0;
-      for (let i = 0; i < constellation.stars.length; i++) {
-        const entry = constellation.stars[i]!;
-        const slot = slots[i]!;
-        // The catalogue's star offsets are a local frame in degrees-ish; they
-        // are applied around the constellation's own alt/az so the shape stays
-        // the shape while the whole thing rises and sets.
-        const azimuth = target.azimuth + entry[0] * 0.14;
-        const altitude = target.altitude + entry[1] * 0.14;
-        const cosAlt = Math.cos(altitude);
-        const x = Math.sin(azimuth) * cosAlt * DOME;
-        const y = Math.sin(altitude) * DOME;
-        const z = Math.cos(azimuth) * cosAlt * DOME;
-
-        const positions = slot.bright ? brightPositions : softPositions;
-        const colours = slot.bright ? brightColours : softColours;
-        positions.setXYZ(slot.index, x, visible ? y : -DOME, z);
-        // The tier owns the colour; clarity owns whether it is there at all.
-        const level = visible ? slot.nudge * clarity : 0;
-        colours.setXYZ(
-          slot.index,
-          slot.tint.r * slot.cast.r * level,
-          slot.tint.g * slot.cast.g * level,
-          slot.tint.b * slot.cast.b * level,
-        );
-
-        if (i > 0 && segment < JOIN_COUNT) {
-          // The joins only exist once a player has picked this one out. That
-          // is as close to a label as a constellation ever gets here.
-          const known = target.known && visible;
-          const faint = known ? 0.16 * clarity : 0;
-          linePositions.setXYZ(segment * 2, previousX, known ? previousY : -DOME, previousZ);
-          linePositions.setXYZ(segment * 2 + 1, x, known ? y : -DOME, z);
-          lineColours.setXYZ(segment * 2, faint, faint * 1.05, faint * 1.2);
-          lineColours.setXYZ(segment * 2 + 1, faint, faint * 1.05, faint * 1.2);
-          segment++;
-        }
-        previousX = x;
-        previousY = y;
-        previousZ = z;
-      }
-    }
-
-    // Any unused join is parked below the horizon.
-    for (let i = segment; i < JOIN_COUNT; i++) {
-      linePositions.setXYZ(i * 2, 0, -DOME, 0);
-      linePositions.setXYZ(i * 2 + 1, 0, -DOME, 0);
-      lineColours.setXYZ(i * 2, 0, 0, 0);
-      lineColours.setXYZ(i * 2 + 1, 0, 0, 0);
-    }
-
-    // --- Meteors ------------------------------------------------------------
-    for (let i = 0; i < METEOR_SEGMENTS; i++) {
-      const index = JOIN_COUNT + i;
-      const meteor = stargazing.meteors[i];
-      if (!meteor) {
-        linePositions.setXYZ(index * 2, 0, -DOME, 0);
-        linePositions.setXYZ(index * 2 + 1, 0, -DOME, 0);
-        lineColours.setXYZ(index * 2, 0, 0, 0);
-        lineColours.setXYZ(index * 2 + 1, 0, 0, 0);
-        continue;
-      }
-      anythingVisible = true;
-      // The streak is where it has been, not where it is: a meteor is a line.
-      const tail = 0.12;
-      const headAz = meteor.azimuth;
-      const headAlt = meteor.altitude;
-      const tailAz = headAz - Math.cos(meteor.heading) * meteor.speed * tail;
-      const tailAlt = headAlt - Math.sin(meteor.heading) * meteor.speed * tail;
-      const life = Math.max(0, 1 - meteor.age / meteor.lifeSeconds);
-      const bright = meteor.brightness * life;
-      linePositions.setXYZ(index * 2, ...domePoint(headAz, headAlt));
-      linePositions.setXYZ(index * 2 + 1, ...domePoint(tailAz, tailAlt));
-      lineColours.setXYZ(index * 2, bright, bright * 0.97, bright * 0.9);
-      // The tail fades to nothing, which is what makes it read as motion.
-      lineColours.setXYZ(index * 2 + 1, 0, 0, 0);
-    }
-
-    brightPositions.needsUpdate = true;
-    brightColours.needsUpdate = true;
-    softPositions.needsUpdate = true;
-    softColours.needsUpdate = true;
-    linePositions.needsUpdate = true;
-    lineColours.needsUpdate = true;
-
-    if (brightRef.current) brightRef.current.visible = anythingVisible;
-    if (softRef.current) softRef.current.visible = anythingVisible;
-    if (linesRef.current) linesRef.current.visible = anythingVisible;
-
-    // --- The galaxy ---------------------------------------------------------
     /*
-     * The sky is rigid, so the band does not have to be recomputed: the whole
-     * equatorial frame rotates into the horizon frame as one, and the mesh
-     * carries that rotation on its own transform.
-     *
-     * The basis is *measured* rather than derived — the images of two points
-     * on the celestial equator, through the same `horizonPositionOf` the
-     * stars go through, and the third axis from their cross product. Deriving
-     * the matrix by hand would have meant re-deriving the sim's azimuth
-     * convention (which is measured from the south, not the north, whatever
-     * the old comment in this file said) and getting it wrong silently. Two
-     * calls a frame buys a guarantee that the galaxy cannot drift away from
-     * the constellations.
+     * The sky is rigid, so it is turned rather than recomputed. Everything that
+     * is fixed among the stars hangs under one group, and that group's matrix is
+     * where the whole of it is tonight.
      */
-    if (galaxyRef.current) {
-      const date = new Date(stargazing.epochMs + stargazing.elapsed * 1000 * stargazing.timeScale);
-      skyBasis(date, stargazing.latitudeDeg, stargazing.longitudeDeg, BASIS);
-      galaxyRef.current.matrix.copy(BASIS);
-      galaxyRef.current.matrixWorldNeedsUpdate = true;
-
-      /*
-       * How much galaxy there is tonight.
-       *
-       * `starVisibility` already folds in twilight and the moon's own wash;
-       * cloud is applied here, once, exactly as `skyTargets` does it. Squared,
-       * because the band is a low-contrast object and is the first thing a
-       * hazy sky takes away — long before it takes the stars.
-       */
-      const visibility = Math.max(
-        0,
-        Math.min(1, stargazing.sky.starVisibility * (1 - cloud * 0.95) * stargazing.skyOpenness),
-      ) ** 2;
-      fadeAtHorizon(galaxy.band, BASIS, visibility);
-      fadeAtHorizon(galaxy.grain, BASIS, visibility);
-      galaxyRef.current.visible = visibility > 0.01;
+    const date = new Date(stargazing.epochMs + stargazing.elapsed * 1000 * stargazing.timeScale);
+    skyBasis(date, stargazing.latitudeDeg, stargazing.longitudeDeg, BASIS);
+    if (turningRef.current) {
+      turningRef.current.matrix.copy(BASIS);
+      turningRef.current.matrixWorldNeedsUpdate = true;
     }
 
-    // --- The moon's halo ----------------------------------------------------
+    // --- The moon -----------------------------------------------------------
+    MOONWARD.set(...skyDirection(moon.azimuth, moon.altitude));
+    hangMoon([MOONWARD.x, MOONWARD.y, MOONWARD.z], POLE.setFromMatrixColumn(BASIS, 2));
     if (haloRef.current) {
-      const moon = stargazing.sky.moon;
-      const above = Math.max(0, Math.sin(moon.altitude));
       /*
        * A thin moon has a small halo and a full one has a large one, because
-       * the halo is the moon's own light scattered in the air. The horizon
-       * floor matches the disc's: `Campsite.tsx` parks the moon above the
-       * treeline rather than letting it set into the ground, and a halo that
-       * did not do the same would slide off it.
+       * the halo is the moon's own light scattered in the air.
        */
-      const strength = moon.visible ? moon.illumination * (0.35 + above * 0.65) : 0;
-      const level = strength * (1 - cloud * 0.6);
+      const above = Math.max(0, MOONWARD.y);
+      const level = moon.illumination * (0.35 + above * 0.65) * (1 - cloud * 0.6) * clamp01(above * 12);
       haloRef.current.visible = level > 0.02;
-      if (haloRef.current.visible) {
-        const horizontal = Math.cos(moon.altitude) * MOON_DISTANCE;
-        haloRef.current.position.set(
-          Math.sin(moon.azimuth) * horizontal,
-          Math.max(MOON_FLOOR, Math.sin(moon.altitude) * MOON_DISTANCE),
-          Math.cos(moon.azimuth) * horizontal,
-        );
-        // Flat, and turned to face the eye — the disc it wraps does the same.
-        haloRef.current.lookAt(camera.position);
-        (haloRef.current.material as THREE.MeshBasicMaterial).opacity = level;
+      haloRef.current.position.copy(MOONWARD).multiplyScalar(HALO_DISTANCE);
+      // Flat, and turned to face the eye, which is always at the middle.
+      haloRef.current.lookAt(0, 0, 0);
+      materials.halo.opacity = level;
+    }
+
+    // --- The stars, and the galaxy behind them ------------------------------
+    /*
+     * One number for how clear a night it is. It is the same one the simulation
+     * uses to decide whether you could pick a constellation out, cloud and
+     * canopy and moonlight and dusk together, so what is drawn and what can be
+     * found are the same sky. Binoculars gather more of it.
+     */
+    const visibility = clamp01(
+      stargazing.sky.starVisibility * (1 - cloud * 0.95) * stargazing.skyOpenness * (stargazing.binoculars ? 1.5 : 1),
+    );
+    const time = still ? null : clock.elapsedTime;
+    const moonward = moon.altitude > -MOON_APPARENT_RADIUS ? MOONWARD : null;
+    lightStars(stars.bright, BASIS, visibility, time, moonward);
+    lightStars(stars.soft, BASIS, visibility, time, moonward);
+    // Squared, because the band is a low-contrast thing and is the first a hazy
+    // sky takes away, long before it takes the stars.
+    fadeAtHorizon(galaxy.band, BASIS, visibility ** 2);
+    fadeAtHorizon(galaxy.grain, BASIS, visibility ** 2);
+    if (turningRef.current) turningRef.current.visible = visibility > 0.001;
+
+    // --- Lines: the figures you know, and the meteors ------------------------
+    const positions = lines.getAttribute('position') as THREE.BufferAttribute;
+    const colours = lines.getAttribute('color') as THREE.BufferAttribute;
+    let segment = 0;
+    const draw = (from: THREE.Vector3, to: THREE.Vector3, head: number, tail: number): void => {
+      positions.setXYZ(segment * 2, from.x * DOME, from.y * DOME, from.z * DOME);
+      positions.setXYZ(segment * 2 + 1, to.x * DOME, to.y * DOME, to.z * DOME);
+      colours.setXYZ(segment * 2, head * 0.95, head * 0.97, head);
+      colours.setXYZ(segment * 2 + 1, tail * 0.95, tail * 0.97, tail);
+      segment++;
+    };
+    for (const target of skyTargets(stargazing, cloud)) {
+      // The joins only exist once a player has picked this one out. That is as
+      // close to a label as a constellation ever gets here.
+      const slots = target.known ? STAR_SLOTS.get(target.id) : undefined;
+      const joins = CONSTELLATIONS.find((candidate) => candidate.id === target.id)?.joins;
+      if (!slots || !joins) continue;
+      for (const [a, b] of joins) {
+        FROM.set(...slots[a]!.at).applyMatrix4(BASIS);
+        TO.set(...slots[b]!.at).applyMatrix4(BASIS);
+        const lit = (height: number): number => 0.17 * visibility * clamp01(height / CLEAR_OF_THE_AIR);
+        draw(FROM, TO, lit(FROM.y), lit(TO.y));
       }
     }
+    for (const meteor of stargazing.meteors.slice(0, METEOR_SEGMENTS)) {
+      // The streak is where it has been, not where it is: a meteor is a line.
+      const tail = meteor.speed * 0.12;
+      const bright = meteor.brightness * Math.max(0, 1 - meteor.age / meteor.lifeSeconds);
+      FROM.set(...skyDirection(meteor.azimuth, meteor.altitude));
+      TO.set(
+        ...skyDirection(
+          meteor.azimuth - Math.cos(meteor.heading) * tail,
+          meteor.altitude - Math.sin(meteor.heading) * tail,
+        ),
+      );
+      // The tail fades to nothing, which is what makes it read as motion.
+      draw(FROM, TO, bright, 0);
+    }
+    lines.setDrawRange(0, segment * 2);
+    positions.needsUpdate = true;
+    colours.needsUpdate = true;
+    if (linesRef.current) linesRef.current.visible = segment > 0;
   });
 
+  /*
+   * All of it is light added to the sky, so the order it goes on in does not
+   * matter, and none of it writes depth: it is one surface, behind everything.
+   */
+  const { stars, galaxy, halo, lines } = built;
   return (
     <group name="night-sky">
-      <points ref={softRef} geometry={softGeometry} material={materials.soft} frustumCulled={false} />
-      <points ref={brightRef} geometry={brightGeometry} material={materials.bright} frustumCulled={false} />
-      <lineSegments ref={linesRef} geometry={lineGeometry} material={materials.line} frustumCulled={false} />
-      {/*
-        Drawn before the stars so the stars sit on top of it rather than in
-        it, and never written to the depth buffer — the whole sky is one
-        surface as far as depth is concerned.
-      */}
-      <group ref={galaxyRef} name="milky-way" renderOrder={-2} matrixAutoUpdate={false}>
-        <mesh geometry={galaxy.band} material={materials.band} frustumCulled={false} />
-        <points geometry={galaxy.grain} material={materials.grain} frustumCulled={false} />
+      <group ref={turningRef} name="fixed-stars" renderOrder={-2} matrixAutoUpdate={false}>
+        <mesh name="milky-way" geometry={galaxy.band} material={materials.band} frustumCulled={false} onBeforeRender={aroundTheEye} />
+        <points geometry={galaxy.grain} material={materials.grain} frustumCulled={false} onBeforeRender={aroundTheEye} />
+        <points geometry={stars.soft} material={materials.soft} frustumCulled={false} onBeforeRender={aroundTheEye} />
+        <points geometry={stars.bright} material={materials.bright} frustumCulled={false} onBeforeRender={aroundTheEye} />
       </group>
-      <mesh ref={haloRef} geometry={halo} material={materials.halo} frustumCulled={false} renderOrder={-1} />
+      <lineSegments ref={linesRef} geometry={lines} material={materials.line} frustumCulled={false} renderOrder={-1} onBeforeRender={aroundTheEye} />
+      <mesh ref={haloRef} geometry={halo} material={materials.halo} frustumCulled={false} renderOrder={-1} onBeforeRender={aroundTheEye} />
     </group>
   );
 }
@@ -681,31 +733,36 @@ export function NightSky({ ritual }: NightSkyProps): React.ReactElement {
 /* Building                                                                   */
 /* -------------------------------------------------------------------------- */
 
-/** Scratch, so a frame allocates nothing. */
+/** Scratch, so a frame allocates next to nothing. */
 const BASIS = new THREE.Matrix4();
 const AXIS_A = new THREE.Vector3();
 const AXIS_B = new THREE.Vector3();
 const AXIS_C = new THREE.Vector3();
+const POLE = new THREE.Vector3();
+const MOONWARD = new THREE.Vector3();
+const FROM = new THREE.Vector3();
+const TO = new THREE.Vector3();
 
-function pointCloud(count: number): THREE.BufferGeometry {
+/** Room for so many separate lines. How many are drawn is the draw range. */
+function segments(count: number): THREE.BufferGeometry {
   const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(count * 3), 3));
-  geometry.setAttribute('color', new THREE.BufferAttribute(new Float32Array(count * 3), 3));
+  geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(count * 6), 3));
+  geometry.setAttribute('color', new THREE.BufferAttribute(new Float32Array(count * 6), 3));
   return geometry;
 }
 
-/** Alt/az to a point on the dome. */
-function domePoint(azimuth: number, altitude: number): [number, number, number] {
-  const cosAlt = Math.cos(altitude);
-  return [Math.sin(azimuth) * cosAlt * DOME, Math.sin(altitude) * DOME, Math.cos(azimuth) * cosAlt * DOME];
-}
-
 /**
- * The rotation that takes the equatorial frame to this place and moment.
+ * The rotation that takes the stars' own frame to this place and moment.
  *
- * Measured, not derived: see the note at the call site. `horizonPositionOf`
- * is never asked for the pole itself, because the sim's azimuth formula has a
- * `tan(declination)` in it and the pole is exactly where that blows up.
+ * Measured rather than derived: the images of two points on the celestial
+ * equator, through the same `horizonPositionOf` everything else in the sky goes
+ * through, and the pole from their cross product. It is never asked for the
+ * pole itself, because the sim's azimuth has a `tan(declination)` in it and the
+ * pole is exactly where that blows up.
+ *
+ * It is a rotation. For a long time it had to be built as a reflection to agree
+ * with where the stars were being drawn, and a comment here explained why, at
+ * length. It was the stars that were wrong: see `skyDirection`.
  */
 export function skyBasis(
   date: Date,
@@ -715,21 +772,9 @@ export function skyBasis(
 ): THREE.Matrix4 {
   const first = horizonPositionOf(0, 0, date, latitudeDeg, longitudeDeg);
   const second = horizonPositionOf(6, 0, date, latitudeDeg, longitudeDeg);
-  AXIS_A.set(...domePoint(first.azimuth, first.altitude)).normalize();
-  AXIS_B.set(...domePoint(second.azimuth, second.altitude)).normalize();
-  /*
-   * B cross A, not A cross B.
-   *
-   * The sim measures azimuth from the south and increasing westward, so
-   * equatorial-to-horizon is a *reflection* rather than a rotation: its
-   * determinant is -1. Taking the cross product the other way round gives a
-   * proper rotation that agrees with `horizonPositionOf` on the two axes it
-   * was built from and disagrees with it on everything else — which is
-   * exactly what the first version did, and the band came out mirrored
-   * through the meridian while still looking entirely plausible. The
-   * materials here are `DoubleSide`, so the flipped winding costs nothing.
-   */
-  AXIS_C.crossVectors(AXIS_B, AXIS_A).normalize();
+  AXIS_A.set(...skyDirection(first.azimuth, first.altitude));
+  AXIS_B.set(...skyDirection(second.azimuth, second.altitude));
+  AXIS_C.crossVectors(AXIS_A, AXIS_B).normalize();
   return out.makeBasis(AXIS_A, AXIS_B, AXIS_C);
 }
 
@@ -883,12 +928,12 @@ export function buildHalo(): THREE.BufferGeometry {
   const indices: number[] = [];
   for (const step of HALO_STEPS) {
     const base = positions.length / 3;
+    const [inner, outer] = [step.inner * HALO_UNIT, step.outer * HALO_UNIT];
     for (let i = 0; i <= HALO_SEGMENTS; i++) {
       const angle = (i / HALO_SEGMENTS) * Math.PI * 2;
       const cos = Math.cos(angle);
       const sin = Math.sin(angle);
-      positions.push(cos * step.inner * MOON_RADIUS, sin * step.inner * MOON_RADIUS, 0);
-      positions.push(cos * step.outer * MOON_RADIUS, sin * step.outer * MOON_RADIUS, 0);
+      positions.push(cos * inner, sin * inner, 0, cos * outer, sin * outer, 0);
       // Faintly cold, the way moonlight scattered through air actually is.
       colours.push(step.innerLevel, step.innerLevel, step.innerLevel * 1.06);
       colours.push(step.outerLevel, step.outerLevel, step.outerLevel * 1.06);

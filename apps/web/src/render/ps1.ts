@@ -20,6 +20,7 @@
  */
 
 import * as THREE from 'three';
+import { SUNWARD } from './daylight.js';
 
 /** Material fidelity tiers (ARCHITECTURE §4.2). */
 export type MaterialTier = 'ps1' | 'ps1Plus' | 'hero';
@@ -168,6 +169,9 @@ uniform float uAffineness;
 uniform float uDither;
 uniform float uColorDepth;
 uniform float uSheen;
+uniform vec2 uAirSun;
+uniform vec3 uAirToward;
+uniform vec3 uAirAway;
 varying vec2 vAffineUv;
 varying float vAffineW;
 varying float vViewDepth;
@@ -187,6 +191,18 @@ float bayer4(vec2 pixel) {
   return v / 16.0;
 }
 
+/*
+ * The air in front of a thing, which is the colour of the sky behind it.
+ *
+ * Fog in three.js is one colour. The sky at sunrise is two, one on each side,
+ * so with one fog a tree in the west faded to the orange of the east.
+ */
+vec3 ps1Air(vec3 viewPosition) {
+  vec3 ray = (vec4(-viewPosition, 0.0) * viewMatrix).xyz;
+  float across = dot(ray.xz, uAirSun) / max(length(ray.xz), 1e-4);
+  return mix(uAirAway, uAirToward, smoothstep(${SUNWARD.from.toFixed(3)}, ${SUNWARD.to.toFixed(3)}, across));
+}
+
 vec2 ps1Uv(vec2 perspectiveUv) {
   if (uAffineness <= 0.0) return perspectiveUv;
   vec2 affine = vAffineUv / max(vAffineW, 0.0001);
@@ -200,6 +216,11 @@ vec3 ps1Quantise(vec3 color, vec2 fragCoord) {
   return floor(clamp(color + threshold, 0.0, 1.0) * levels + 0.5) / levels;
 }
 `;
+
+/** In place of three's own fog. Exported because what grows patches it again. */
+export const PS1_FOG = /* glsl */ `#ifdef USE_FOG
+  gl_FragColor.rgb = mix(gl_FragColor.rgb, ps1Air(vViewPosition), smoothstep(fogNear, fogFar, vFogDepth));
+#endif`;
 
 export interface Ps1MaterialOptions {
   tier?: MaterialTier;
@@ -249,6 +270,32 @@ export interface Ps1Uniforms {
   uSheen: THREE.IUniform<number>;
 }
 
+/**
+ * What distance fades to, on the sun's side and on the other.
+ *
+ * One object for every material, because there is one sky. The colours are in
+ * the space the fog is mixed in, which is the framebuffer's.
+ */
+export const AIR = {
+  /** Which way the sun is, as a unit x and z. */
+  uAirSun: { value: new THREE.Vector2(0, 1) } as THREE.IUniform<THREE.Vector2>,
+  uAirToward: { value: new THREE.Vector3() } as THREE.IUniform<THREE.Vector3>,
+  uAirAway: { value: new THREE.Vector3() } as THREE.IUniform<THREE.Vector3>,
+};
+
+/** Sets the air for this frame. Every material reads it. */
+export function setAir(sunX: number, sunZ: number, toward: THREE.Color, away: THREE.Color): void {
+  const length = Math.hypot(sunX, sunZ);
+  // Straight up is no direction. Any will do: at that hour there is one colour.
+  if (length > 1e-4) AIR.uAirSun.value.set(sunX / length, sunZ / length);
+  toward.getRGB(AIR_SCRATCH, THREE.SRGBColorSpace);
+  AIR.uAirToward.value.set(AIR_SCRATCH.r, AIR_SCRATCH.g, AIR_SCRATCH.b);
+  away.getRGB(AIR_SCRATCH, THREE.SRGBColorSpace);
+  AIR.uAirAway.value.set(AIR_SCRATCH.r, AIR_SCRATCH.g, AIR_SCRATCH.b);
+}
+
+const AIR_SCRATCH = { r: 0, g: 0, b: 0 };
+
 const materialRegistry = new Set<{ material: THREE.Material; uniforms: Ps1Uniforms; tier: MaterialTier }>();
 
 /**
@@ -290,7 +337,7 @@ export function createPs1Material(options: Ps1MaterialOptions = {}): THREE.MeshS
   material.userData['uSheen'] = uniforms.uSheen;
 
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, uniforms);
+    Object.assign(shader.uniforms, uniforms, AIR);
 
     shader.vertexShader = shader.vertexShader.replace(
       '#include <common>',
@@ -329,6 +376,10 @@ export function createPs1Material(options: Ps1MaterialOptions = {}): THREE.MeshS
       `#include <lights_physical_fragment>
       material.specularColorBlended *= uSheen;
       material.specularF90 *= uSheen;`,
+    );
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <fog_fragment>',
+      PS1_FOG,
     );
     // Quantise and dither at the very end, in screen space.
     shader.fragmentShader = shader.fragmentShader.replace(

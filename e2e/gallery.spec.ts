@@ -627,13 +627,20 @@ test.describe('gallery', () => {
     await page.waitForTimeout(900);
     await shot('explore-looking-back');
 
+    /*
+     * By name, from the game. This was a pattern for "anything not on this list
+     * of props", with no underscore in it, and every landmark's id has one: so it
+     * matched the ground, and the landmark frame was a picture of some dirt.
+     */
+    const landmarks = await page.evaluate(() => window.__someMore!.store.state.ritual.landmarks.map((l) => l.id));
+    expect(landmarks.length, 'this campsite has no landmarks').toBeGreaterThan(0);
     for (const [name, match, options] of [
       ['woodpile', 'woodpile', { distance: 2.2 }],
       ['creek', 'shore', { distance: 1.6, pitch: -0.2 }],
       ['radio', 'radio', { distance: 1.2, pitch: -0.3 }],
       ['machine', 'sm-01', { distance: 2.6 }],
       ['curio', '^look:', { distance: 1.4, pitch: -0.35 }],
-      ['landmark', '^(?!look:|sm-01|shore|radio|woodpile|torch|sandwich|wildlife|night-sky|milky-way|offering|placed-stack|assembly-table|campfire-people$)[a-z][a-z0-9-]{3,}$', { distance: 4.5 }],
+      ['landmark', `^(${landmarks.join('|')})$`, { distance: 4.5 }],
       ['wildlife', 'wildlife', { distance: 3.5, pitch: -0.1 }],
     ] as const) {
       const found = await standNear(page, match, options);

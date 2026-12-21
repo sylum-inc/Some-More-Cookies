@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
+  fogAt,
   lightningStrike,
   luminance,
   mix,
   skyAt,
   skyLook,
+  sunwardness,
   weatherLook,
 } from '../src/render/daylight.js';
 
@@ -253,23 +255,32 @@ describe('aerial perspective points the right way', () => {
   const TREELINE = [0, 2, 4, 6, 8, 10, 12, 14, 16, 18].map((deg) => Math.sin((deg * Math.PI) / 180));
 
   it('never draws a fogged tree brighter than the sky immediately behind it', () => {
+    const worst: string[] = [];
     for (const place of PLACES) {
       for (const altitude of [-40, -18, -12, -6, -2, 0, 4, 10, 25, 45, 60]) {
         for (const cloud of [0, 0.3, 0.5, 0.92, 1]) {
           for (const gloom of [0, 0.34, 1]) {
-            const look = skyLook(altitude, place.night, cloud, gloom);
-            const fog = luminance(look.fog);
-            for (const h of TREELINE) {
-              const sky = luminance(skyAt(look, h));
-              expect(
-                fog,
-                `${place.name} ${altitude}deg cloud ${cloud} gloom ${gloom}: fog ${(fog * 255).toFixed(1)} over sky ${(sky * 255).toFixed(1)} at sin ${h.toFixed(3)}`,
-              ).toBeLessThanOrEqual(sky + 0.006);
+            for (const rising of [false, true]) {
+              const look = skyLook(altitude, place.night, cloud, gloom, rising);
+              // Every way there is to look, from straight at the sun to straight
+              // away from it. The law used to be asked facing one way only,
+              // because the sky was the same all the way round.
+              for (const facing of [1, 0.8, 0.5, 0.2, -0.2, -1]) {
+                const fog = luminance(fogAt(look, facing));
+                for (const h of TREELINE) {
+                  const sky = luminance(skyAt(look, h, facing));
+                  if (fog <= sky + 0.006) continue;
+                  worst.push(
+                    `${place.name} ${altitude}deg ${rising ? 'rising' : 'setting'} cloud ${cloud} gloom ${gloom} facing ${facing}: fog ${(fog * 255).toFixed(1)} over sky ${(sky * 255).toFixed(1)} at sin ${h.toFixed(3)}`,
+                  );
+                }
+              }
             }
           }
         }
       }
     }
+    expect(worst).toEqual([]);
   });
 
   it('paints the dome and the fog out of the same numbers', () => {
@@ -305,6 +316,74 @@ describe('aerial perspective points the right way', () => {
     expect(luminance(skyLook(50, PLACES[0]!.night, 1, 1).sky)).toBeLessThan(
       luminance(skyLook(50, PLACES[0]!.night, 1, 0).sky) * 0.55,
     );
+  });
+});
+
+describe('which way the sun is', () => {
+  /*
+   * "The sky has a dawn, and it has no east." One horizon colour for the whole
+   * circle meant the west lit up orange at sunrise as brightly as the east did,
+   * and with the sun's own disc painted out by the fog there was nothing in the
+   * picture to say which way was which, or whether it was coming or going.
+   */
+  const warmth = (colour: number): number => ((colour >> 16) & 0xff) - (colour & 0xff);
+  const night = PINE;
+
+  it('burns on one side at sunset and is blue on the other', () => {
+    for (const rising of [false, true]) {
+      const look = skyLook(0, night, 0, 0, rising);
+      expect(warmth(look.horizon), 'no fire in it').toBeGreaterThan(60);
+      expect(warmth(look.horizonAway), 'the far side is on fire too').toBeLessThan(-15);
+      expect(luminance(look.horizon)).toBeGreaterThan(luminance(look.horizonAway) * 1.5);
+      // And a pink band stands over the blue, which is the shadow of the ground
+      // you are on with the last of the light above it.
+      expect(warmth(look.hazeAway)).toBeGreaterThan(warmth(look.horizonAway) + 20);
+      expect(luminance(look.hazeAway)).toBeGreaterThan(luminance(look.horizonAway));
+      // So the trees on one side stand in a different air from the other's.
+      expect(warmth(look.fog)).toBeGreaterThan(warmth(look.fogAway) + 60);
+    }
+  });
+
+  it('has no side to it at midnight, at noon, or under a lid of cloud', () => {
+    for (const altitude of [-40, -18, 45, 70]) {
+      const look = skyLook(altitude, night);
+      expect(look.horizonAway, `${altitude}deg`).toBe(look.horizon);
+      expect(look.hazeAway, `${altitude}deg`).toBe(look.haze);
+    }
+    // An overcast sunset is grey all round, more or less.
+    const grey = skyLook(0, night, 1);
+    const clear = skyLook(0, night, 0);
+    const side = (look: typeof grey): number => luminance(look.horizon) - luminance(look.horizonAway);
+    expect(side(grey)).toBeLessThan(side(clear) * 0.3);
+    expect(grey.glowStrength).toBeLessThan(clear.glowStrength * 0.15);
+  });
+
+  it('goes from one to the other without a seam', () => {
+    // Walked round the horizon a degree at a time, no step is big enough to see.
+    const look = skyLook(0, night);
+    let last = luminance(skyAt(look, 0, 1));
+    for (let degrees = 1; degrees <= 180; degrees++) {
+      const now = luminance(skyAt(look, 0, Math.cos((degrees * Math.PI) / 180)));
+      expect(now, `${degrees}deg round`).toBeLessThanOrEqual(last + 1e-9);
+      expect(last - now, `a step at ${degrees}deg`).toBeLessThan(0.012);
+      last = now;
+    }
+    // The sun's side is about a third of the circle, not half of it.
+    expect(sunwardness(Math.cos(Math.PI / 3))).toBeLessThan(0.8);
+    expect(sunwardness(Math.cos(Math.PI / 2))).toBeLessThan(0.3);
+    expect(sunwardness(-1)).toBe(0);
+    expect(sunwardness(1)).toBe(1);
+  });
+
+  it('can be told apart from the other end of the day', () => {
+    // The sun is at the same height at both. A sunrise is pinker and cleaner,
+    // because the dust has had all night to come down.
+    const [dawn, dusk] = [true, false].map((rising) => skyLook(0, night, 0, 0, rising));
+    const blue = (colour: number): number => (colour & 0xff) / ((colour >> 16) & 0xff);
+    expect(blue(dawn!.horizon)).toBeGreaterThan(blue(dusk!.horizon) * 1.6);
+    expect(blue(dawn!.fog)).toBeGreaterThan(blue(dusk!.fog) * 1.2);
+    // And at noon there is no such difference left.
+    expect(skyLook(45, night, 0, 0, true)).toEqual(skyLook(45, night, 0, 0, false));
   });
 });
 

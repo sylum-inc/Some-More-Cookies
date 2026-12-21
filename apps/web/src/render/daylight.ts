@@ -70,6 +70,22 @@ export interface SkyLook {
   readonly haze: number;
   /** Fog colour. Tracks the airlight, or the treeline reads as a cutout. */
   readonly fog: number;
+  /**
+   * The same three with your back to the sun.
+   *
+   * For an hour either side of sunrise and sunset the two halves of the sky are
+   * different colours: fire on one side, and on the other the slate-blue shadow
+   * of the ground you are standing on, with a band of pink above it. The ramp
+   * had one horizon for the whole circle, so it had a dawn and no east.
+   *
+   * Equal to the three above at night and at noon, when there is no side.
+   */
+  readonly horizonAway: number;
+  readonly hazeAway: number;
+  readonly fogAway: number;
+  /** The light scattered round the sun, and how much of it there is, 0..1. */
+  readonly glow: number;
+  readonly glowStrength: number;
   /** Ambient fill colour and how much of it. */
   readonly ambient: number;
   readonly ambientIntensity: number;
@@ -110,7 +126,17 @@ interface Stop {
   /** Sun altitude in degrees. */
   readonly at: number;
   readonly sky: number;
+  /** The strip on the sun's side, at sunset. */
   readonly horizon: number;
+  /** And at sunrise: a night's worth of settled dust, so pinker and cleaner. */
+  readonly dawn: number;
+  /** The strip on the other side of the sky. */
+  readonly away: number;
+  /** The pink that stands on top of that strip, and how strongly, 0..1. */
+  readonly belt: number;
+  readonly beltStrength: number;
+  readonly glow: number;
+  readonly glowStrength: number;
   readonly fog: number;
   readonly ambient: number;
   readonly ambientIntensity: number;
@@ -130,6 +156,12 @@ const NIGHT: Stop = {
   at: -18,
   sky: 0x070a0f,
   horizon: 0x0c1119,
+  dawn: 0x0c1119,
+  away: 0x0c1119,
+  belt: 0x0c1119,
+  beltStrength: 0,
+  glow: 0x000000,
+  glowStrength: 0,
   fog: 0x0b1016,
   ambient: 0x33445f,
   ambientIntensity: 1,
@@ -171,6 +203,12 @@ const STOPS: readonly Stop[] = [
     sky: 0x0d1420,
     // The east is not as black as the west, and this is where that shows.
     horizon: 0x18202e,
+    dawn: 0x1a2032,
+    away: 0x0f1622,
+    belt: 0x0f1622,
+    beltStrength: 0,
+    glow: 0x6a4a44,
+    glowStrength: 0.1,
     fog: 0x111a26,
     ambient: 0x3a4a66,
     ambientIntensity: 1.05,
@@ -186,6 +224,12 @@ const STOPS: readonly Stop[] = [
     sky: 0x18243c,
     // Blue hour: the band above the trees is the brightest thing in the sky.
     horizon: 0x36405e,
+    dawn: 0x3e4164,
+    away: 0x1f2942,
+    belt: 0x4a4258,
+    beltStrength: 0.35,
+    glow: 0xc4663a,
+    glowStrength: 0.42,
     fog: 0x1f2a42,
     ambient: 0x4a5c80,
     ambientIntensity: 1.25,
@@ -209,6 +253,12 @@ const STOPS: readonly Stop[] = [
      * ruins, and without it there is no dusk in the build at all.
      */
     horizon: 0xd4703a,
+    dawn: 0xd07c70,
+    away: 0x4a4b68,
+    belt: 0x96687c,
+    beltStrength: 0.8,
+    glow: 0xffa050,
+    glowStrength: 0.9,
     fog: 0x453f4a,
     ambient: 0x525068,
     ambientIntensity: 1.32,
@@ -224,6 +274,12 @@ const STOPS: readonly Stop[] = [
     sky: 0x6b7590,
     // Golden hour: still warm at the bottom, cooling fast overhead.
     horizon: 0xc99a6e,
+    dawn: 0xd8aa90,
+    away: 0x8c8c9e,
+    belt: 0xb4929c,
+    beltStrength: 0.4,
+    glow: 0xffcb8e,
+    glowStrength: 0.7,
     fog: 0x7d7a78,
     ambient: 0x74809c,
     ambientIntensity: 1.6,
@@ -238,6 +294,12 @@ const STOPS: readonly Stop[] = [
     at: 18,
     sky: 0x8ba2c0,
     horizon: 0xbcc6cf,
+    dawn: 0xbfc8d0,
+    away: 0xb4c0cc,
+    belt: 0xb4c0cc,
+    beltStrength: 0,
+    glow: 0xffeccc,
+    glowStrength: 0.42,
     fog: 0xb2bfcc,
     ambient: 0x9fb2cc,
     ambientIntensity: 2.1,
@@ -253,6 +315,12 @@ const STOPS: readonly Stop[] = [
     sky: 0x92a9cd,
     // Noon: pale and hazy at the bottom, which is what distance does.
     horizon: 0xcdd6de,
+    dawn: 0xcdd6de,
+    away: 0xcdd6de,
+    belt: 0xcdd6de,
+    beltStrength: 0,
+    glow: 0xfff8ec,
+    glowStrength: 0.34,
     fog: 0xc2ceda,
     ambient: 0xa8bcd6,
     ambientIntensity: 2.4,
@@ -286,12 +354,16 @@ const STOPS: readonly Stop[] = [
  * only version of "darkest state in the set" that does not put the ground
  * through the D7 legibility floor. See `weatherLook`, which is where the number
  * per kind lives.
+ *
+ * `rising` tells a sunrise from a sunset. The sun is at the same height in
+ * both, and the air is not the same air.
  */
 export function skyLook(
   sunAltitudeDeg: number,
   night: { readonly sky: number; readonly fog: number },
   cloudCover = 0,
   gloom = 0,
+  rising = false,
 ): SkyLook {
   /*
    * The manifest's night fog stands in as the night HORIZON as well.
@@ -304,9 +376,27 @@ export function skyLook(
    * With this substitution the far treeline at midnight resolves to exactly
    * the colour the pine hollow asked for, and the mesa's to the mesa's.
    */
-  const stops = STOPS.map((stop) =>
-    stop === NIGHT ? { ...stop, sky: night.sky, horizon: night.fog, fog: night.fog } : stop,
-  );
+  /*
+   * And the two twilight stops are never darker than it. They are shared, and
+   * a moor whose night fog is paler than most dusks went dark as the sun came
+   * up, then light again.
+   */
+  const stops = STOPS.map((stop) => {
+    if (stop === NIGHT) {
+      const own = night.fog;
+      return { ...stop, sky: night.sky, horizon: own, dawn: own, away: own, belt: own, fog: own };
+    }
+    if (stop.at > -3) return stop;
+    return {
+      ...stop,
+      sky: lighter(stop.sky, night.sky),
+      horizon: lighter(stop.horizon, night.fog),
+      dawn: lighter(stop.dawn, night.fog),
+      away: lighter(stop.away, night.fog),
+      belt: lighter(stop.belt, night.fog),
+      fog: lighter(stop.fog, night.fog),
+    };
+  });
   const altitude = Number.isFinite(sunAltitudeDeg) ? sunAltitudeDeg : -90;
   const blended = sample(stops, altitude);
   const cloud = clamp01(cloudCover);
@@ -336,7 +426,9 @@ export function skyLook(
    *
    * One line, six frames.
    */
-  const horizon = mix(blended.horizon, flat, cloud * 0.82);
+  const strip = rising ? blended.dawn : blended.horizon;
+  const horizon = mix(strip, flat, cloud * 0.82);
+  const horizonAway = mix(blended.away, flat, cloud * 0.82);
   /*
    * How far off the horizon the airlight is measured, which is not zero.
    *
@@ -428,7 +520,18 @@ export function skyLook(
    * legibility floor. `daylight.test.ts` asserts `lid.fog === calm.fog` and
    * caught it on the first run. A storm is a roof over a lit band, not night.
    */
-  const haze = mix(mix(horizon, flat, towardAloft), flat, HAZE_LIFT * airlight);
+  const hazeOver = (low: number): number => mix(mix(low, flat, towardAloft), flat, HAZE_LIFT * airlight);
+  const haze = hazeOver(horizon);
+  /*
+   * The campsite's own authored haze goes in *before* the cloud pull, on the
+   * same side of it as the horizon. Blended in afterwards it was untouched by
+   * cloud while the horizon was pulled toward the flat, so a site whose night
+   * fog is much brighter than its night sky -- the meltwater cirque, the salt
+   * flat -- inverted by a couple of luminance steps under partial cover.
+   */
+  const fogOver = (low: number): number =>
+    hazeOver(mix(mix(low, blended.fog, 0.25 * (1 - airlight)), flat, cloud * 0.82));
+  const hazeAway = mix(hazeOver(horizonAway), blended.belt, blended.beltStrength * (1 - cloud));
   return {
     // A lid is a lid: thickness comes off the ceiling and leaves the strip
     // under it alone. That strip is also the only thing keeping the far side of
@@ -470,23 +573,17 @@ export function skyLook(
      * `daylight.test.ts` asserts as an equality. There is no airlight at
      * midnight and this ramp says so rather than approximating it.
      */
-    fog: mix(
-      // The campsite's own authored haze goes in *before* the cloud pull, on
-      // the same side of it as the horizon. Blending it in afterwards left the
-      // manifest colour untouched by cloud while the horizon was pulled toward
-      // the flat, so a site whose night fog is much brighter than its night sky
-      // — the meltwater cirque, the salt flat — inverted by a couple of
-      // luminance steps under partial cover. Two steps is invisible and it is
-      // still the wrong sign, and the whole reason this module is being rebuilt
-      // is that nobody could see the last one either.
-      mix(
-        mix(mix(blended.horizon, blended.fog, 0.25 * (1 - airlight)), flat, cloud * 0.82),
-        flat,
-        towardAloft,
-      ),
-      flat,
-      HAZE_LIFT * airlight,
-    ),
+    fog: fogOver(strip),
+    /*
+     * With your back to the sun the strip is the darkest part of the sky and
+     * the pink stands above it, the other way up from the lit side. A tree has
+     * to be darker than all of it, so the fog takes whichever is darker.
+     */
+    horizonAway,
+    hazeAway,
+    fogAway: darker(fogOver(blended.away), horizonAway),
+    glow: rising ? mix(blended.glow, 0xffb4a4, 0.35 * (1 - clamp01(altitude / 18))) : blended.glow,
+    glowStrength: blended.glowStrength * (1 - cloud * 0.92) * (1 - clamp01(gloom)),
     ambient: blended.ambient,
     // A grey lid is a huge diffuse source: less direct light, slightly more fill.
     ambientIntensity: blended.ambientIntensity * (1 + cloud * 0.18),
@@ -566,14 +663,26 @@ const TREELINE_TOP = 0.309;
  */
 export const DOME_BAND = Object.freeze({ from: 0, to: 0.09 });
 /*
- * `to` was 0.85 — `asin(0.85)` is fifty-eight degrees, which at this lens is
- * above the top of the frame at every pitch a player actually stands at. So
- * the zenith colour existed and was never in shot, and the sky the game
- * showed ran from the horizon to the haze and stopped. Thirty-three degrees
- * puts the whole ramp on screen while still being slow enough not to be the
- * eight-degree wash this replaced.
+ * `to` was 0.85, which is above the top of the frame at every pitch a player
+ * actually stands at, so the zenith colour existed and was never in shot. Then
+ * it was 0.55, which got the whole ramp on screen by running it so quickly that
+ * its top edge showed: a dark lid with a curved rim, at every hour. This is
+ * forty-four degrees, just past the top of the frame from standing.
  */
-export const DOME_ALOFT = Object.freeze({ from: TREELINE_TOP, to: 0.55 });
+export const DOME_ALOFT = Object.freeze({ from: TREELINE_TOP, to: 0.7 });
+
+/**
+ * How the sky turns from one side to the other, on the cosine of the angle from
+ * the sun. A sunset takes up about a third of the horizon and there is nothing
+ * left of it a little past a right angle. Shared by the dome, the fog and the
+ * water, which is what keeps a tree the colour of the sky it stands in.
+ */
+export const SUNWARD = Object.freeze({ from: -0.35, to: 0.92 });
+
+/** 1 looking at the sun, 0 with your back to it. */
+export function sunwardness(cosine: number): number {
+  return smoothstep(SUNWARD.from, SUNWARD.to, cosine);
+}
 
 function smoothstep(from: number, to: number, x: number): number {
   const t = clamp01((x - from) / (to - from));
@@ -590,8 +699,19 @@ function smoothstep(from: number, to: number, x: number): number {
  * zenith and fogged toward the horizon, and that is exactly the defect that
  * shipped.
  */
-export function skyAt(look: SkyLook, sinElevation: number): number {
-  return domeGradient(look.horizon, look.haze, look.sky, sinElevation);
+export function skyAt(look: SkyLook, sinElevation: number, cosFromSun = 1): number {
+  const toward = sunwardness(cosFromSun);
+  return domeGradient(
+    mix(look.horizonAway, look.horizon, toward),
+    mix(look.hazeAway, look.haze, toward),
+    look.sky,
+    sinElevation,
+  );
+}
+
+/** What distance fades to, looking at this angle from the sun. */
+export function fogAt(look: SkyLook, cosFromSun: number): number {
+  return mix(look.fogAway, look.fog, sunwardness(cosFromSun));
 }
 
 function domeGradient(horizon: number, haze: number, zenith: number, sinElevation: number): number {
@@ -603,6 +723,19 @@ function domeGradient(horizon: number, haze: number, zenith: number, sinElevatio
 
 function clamp01(value: number): number {
   return value < 0 ? 0 : value > 1 ? 1 : value;
+}
+
+/** The lighter of two colours, channel by channel, and the darker. */
+function lighter(a: number, b: number): number {
+  return pick(a, b, Math.max);
+}
+
+function darker(a: number, b: number): number {
+  return pick(a, b, Math.min);
+}
+
+function pick(a: number, b: number, of: (x: number, y: number) => number): number {
+  return [16, 8, 0].reduce((out, shift) => out | (of((a >> shift) & 0xff, (b >> shift) & 0xff) << shift), 0);
 }
 
 /** Multiplies a packed colour's channels, clamped. */
@@ -630,6 +763,12 @@ function sample(stops: readonly Stop[], altitude: number): Stop {
       at: altitude,
       sky: mix(a.sky, b.sky, t),
       horizon: mix(a.horizon, b.horizon, t),
+      dawn: mix(a.dawn, b.dawn, t),
+      away: mix(a.away, b.away, t),
+      belt: mix(a.belt, b.belt, t),
+      beltStrength: lerp(a.beltStrength, b.beltStrength, t),
+      glow: mix(a.glow, b.glow, t),
+      glowStrength: lerp(a.glowStrength, b.glowStrength, t),
       fog: mix(a.fog, b.fog, t),
       ambient: mix(a.ambient, b.ambient, t),
       ambientIntensity: lerp(a.ambientIntensity, b.ambientIntensity, t),

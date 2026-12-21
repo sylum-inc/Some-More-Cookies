@@ -29,7 +29,7 @@ import {
   type BarkKind,
   type LeafKind,
 } from './floraAtlas.js';
-import { createPs1Material, type RenderSettings } from './ps1.js';
+import { PS1_FOG, createPs1Material, type RenderSettings } from './ps1.js';
 
 /** The things that happen to every tree at once. One object, shared by reference. */
 export interface FloraUniforms {
@@ -272,7 +272,7 @@ if ( uFloraSnow > 0.0 ) {
 const FLORA_FOG = /* glsl */ `
 #ifdef USE_FOG
   float floraRise = clamp( normalize( vAirRay ).y, 0.0, 1.0 );
-  vec3 floraAir = mix( fogColor, uFloraAloft, smoothstep( ${DOME_ALOFT.from.toFixed(3)}, ${DOME_ALOFT.to.toFixed(3)}, floraRise ) );
+  vec3 floraAir = mix( ps1Air( vViewPosition ), uFloraAloft, smoothstep( ${DOME_ALOFT.from.toFixed(3)}, ${DOME_ALOFT.to.toFixed(3)}, floraRise ) );
   gl_FragColor.rgb = mix( gl_FragColor.rgb, floraAir, smoothstep( fogNear, fogFar, vFogDepth ) );
 #endif
 `;
@@ -344,7 +344,7 @@ export function createFloraMaterial(options: FloraMaterialOptions): THREE.MeshSt
       // crown's normals and are right from either side, so it is turned back.
       '#include <normal_fragment_begin>\nnormal *= faceDirection;\nnonPerturbedNormal = normal;',
     );
-    fragment = replaceOnce(fragment, '#include <fog_fragment>', FLORA_FOG);
+    fragment = replaceOnce(fragment, PS1_FOG, FLORA_FOG);
     shader.fragmentShader = fragment;
   };
   material.customProgramCacheKey = () => 'ps1-flora';

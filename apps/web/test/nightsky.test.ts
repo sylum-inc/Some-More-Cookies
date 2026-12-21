@@ -25,13 +25,20 @@ import {
   bandHalfWidth,
   buildGalaxy,
   buildHalo,
+  buildStars,
   fadeAtHorizon,
+  fieldStars,
   createSkyMaterials,
   galacticToEquatorial,
+  lightStars,
   skyBasis,
+  starDrift,
+  starShows,
   starTier,
   type StarTier,
 } from '../src/scene/NightSky.js';
+import { MOON_APPARENT_RADIUS } from '../src/render/moon.js';
+import { skyDirection } from '../src/render/sky.js';
 
 const DOME = 118;
 /**
@@ -185,11 +192,8 @@ describe('the Milky Way is where the Milky Way is', () => {
      * equator; this checks it against `horizonPositionOf` for points it was
      * *not* built from, at four latitudes and three epochs.
      *
-     * The first version took the cross product the other way round and got a
-     * proper rotation instead of the reflection the sim's south-reckoned
-     * azimuth actually is. It agreed on the two axes it was built from and
-     * mirrored everything else through the meridian — and looked completely
-     * plausible.
+     * And it has to be a rotation. A sky that is turned cannot come out back to
+     * front; for a long time this one was, and the test here held it to it.
      */
     const basis = new THREE.Matrix4();
     const equatorial = (raHours: number, decDeg: number): THREE.Vector3 => {
@@ -205,14 +209,10 @@ describe('the Milky Way is where the Milky Way is', () => {
       for (const offset of [0, 3.7e7, 9.1e8]) {
         const date = new Date(Date.UTC(2024, 7, 12, 3, 0, 0) + offset);
         skyBasis(date, latitude, longitude, basis);
+        expect(basis.determinant(), 'the sky is a mirror image').toBeCloseTo(1, 6);
         for (const [ra, dec] of [[12, 45], [18, -30], [3, 80], [21, -75], [9, 12]] as const) {
           const { altitude, azimuth } = horizonPositionOf(ra, dec, date, latitude, longitude);
-          const cosAlt = Math.cos(altitude);
-          const expected = new THREE.Vector3(
-            Math.sin(azimuth) * cosAlt,
-            Math.sin(altitude),
-            Math.cos(azimuth) * cosAlt,
-          );
+          const expected = new THREE.Vector3(...skyDirection(azimuth, altitude));
           const got = equatorial(ra, dec).applyMatrix4(basis).normalize();
           expect(
             expected.distanceTo(got),
@@ -420,15 +420,132 @@ describe('the moon has a halo rather than an edge', () => {
     for (let i = 0; i < position.count; i++) {
       outer = Math.max(outer, Math.hypot(position.getX(i), position.getY(i)));
     }
-    // The disc `Campsite.tsx` draws is 3.6 at 90 m. Anything under about twice
-    // that is a rim on the moon rather than light around it; much over three
-    // times and it is a weather effect.
-    expect(outer / 3.6).toBeGreaterThan(2.4);
-    expect(outer / 3.6).toBeLessThan(4);
+    // Hung at a hundred metres. Anything under about twice the moon is a rim on
+    // it rather than light around it; much over three times and it is weather.
+    const across = Math.atan(outer / 100);
+    expect(across / MOON_APPARENT_RADIUS).toBeGreaterThan(2.4);
+    expect(across / MOON_APPARENT_RADIUS).toBeLessThan(4);
     // In pixels: an 18-pixel moon inside a halo about 50 across.
-    const degrees = (Math.atan(outer / 90) * 180) / Math.PI;
+    const degrees = (across * 180) / Math.PI;
     expect(degrees * 2 * PX_PER_DEGREE).toBeGreaterThan(40);
     expect(degrees * 2 * PX_PER_DEGREE).toBeLessThan(70);
     halo.dispose();
+  });
+});
+
+describe('the stars nobody has named', () => {
+  const field = fieldStars();
+
+  it('has drifts and voids in it, and no holes', () => {
+    /*
+     * Placed evenly, a few hundred points are what a scanner's noise floor looks
+     * like, and that is what the first art review called them. A uniform
+     * sprinkle has a spread of exactly zero here.
+     */
+    const values: number[] = [];
+    for (let i = 0; i < 1800; i++) {
+      const z = 1 - (2 * (i + 0.5)) / 1800;
+      const level = Math.sqrt(1 - z * z);
+      values.push(starDrift(level * Math.cos(i * 2.399963), level * Math.sin(i * 2.399963), z));
+    }
+    const mean = values.reduce((a, b) => a + b, 0) / values.length;
+    const spread = Math.sqrt(values.reduce((a, b) => a + (b - mean) ** 2, 0) / values.length);
+    expect(spread, 'the sky is uniform').toBeGreaterThan(0.12);
+    expect(Math.max(...values) - Math.min(...values)).toBeGreaterThan(0.4);
+    // Thin rather than empty: clean holes read as broken geometry.
+    expect(Math.min(...values)).toBeGreaterThan(0.12);
+    expect(Math.max(...values)).toBeLessThanOrEqual(1);
+  });
+
+  it('is thickest where the galaxy is', () => {
+    const plane = (lon: number, lat: number): number => {
+      const { raHours, decDeg } = galacticToEquatorial(lon, lat);
+      const [ra, dec] = [(raHours / 12) * Math.PI, (decDeg * Math.PI) / 180];
+      return starDrift(Math.cos(dec) * Math.cos(ra), Math.cos(dec) * Math.sin(ra), Math.sin(dec));
+    };
+    const along = (lat: number): number =>
+      Array.from({ length: 24 }, (_, i) => plane(i * 15, lat)).reduce((a, b) => a + b, 0) / 24;
+    expect(along(0)).toBeGreaterThan(along(60) * 1.8);
+    expect(along(0)).toBeGreaterThan(along(-60) * 1.8);
+  });
+
+  it('is mostly faint, and the same tonight as it was last night', () => {
+    const count = (tier: StarTier): number => field.filter((star) => starTier(star.magnitude) === tier).length;
+    expect(field.length).toBeGreaterThan(1000);
+    expect(count('faint')).toBeGreaterThan(count('mid') * 12);
+    expect(count('mid')).toBeGreaterThan(count('bright') * 2);
+    // Few enough bright ones that the constellations still stand out.
+    expect(count('bright')).toBeLessThan(12);
+    expect(fieldStars()).toEqual(field);
+  });
+});
+
+describe('how much of a star there is to see', () => {
+  it('brings them out one at a time, brightest first', () => {
+    // The first star at dusk is a thing people wait for. All of them on one dimmer
+    // is a planetarium.
+    const out = (magnitude: number): number => {
+      for (let v = 0; v <= 1; v += 0.01) if (starShows(magnitude, v) > 0.5) return v;
+      return Infinity;
+    };
+    const order = [0.1, 1.5, 2.5, 3.5, 4.5].map(out);
+    for (let i = 1; i < order.length; i++) expect(order[i]).toBeGreaterThan(order[i - 1]!);
+    expect(order[0], 'the first one is early').toBeLessThan(0.1);
+    expect(order[4], 'and the last is late').toBeGreaterThan(0.5);
+    for (const magnitude of [-1, 0.1, 3]) expect(starShows(magnitude, 0), 'a star by day').toBe(0);
+  });
+
+  it('leaves the constellations out under a full moon, and takes the dust', () => {
+    const fullMoon = 0.45;
+    for (const { id, stars } of CONSTELLATIONS) {
+      const showing = stars.filter((star) => starShows(star[2], fullMoon) > 0.35).length;
+      expect(showing / stars.length, id).toBeGreaterThan(0.75);
+    }
+    const dust = fieldStars().filter((star) => starShows(star.magnitude, fullMoon) > 0.05).length;
+    expect(dust).toBeLessThan(fieldStars().length / 2);
+  });
+
+  it('puts none of them below the ground, or in front of the moon', () => {
+    const { bright, soft } = buildStars();
+    const basis = skyBasis(new Date(Date.UTC(2024, 7, 12, 3)), 44, -73, new THREE.Matrix4());
+    const at = new THREE.Vector3();
+    // A moon parked on top of a star, so there is one to hide.
+    const position = bright.getAttribute('position') as THREE.BufferAttribute;
+    const deneb = STAR_SLOTS.get('cygnus')![0]!.index;
+    const moon = at.fromBufferAttribute(position, deneb).normalize().applyMatrix4(basis).clone();
+    const lit = (geometry: THREE.BufferGeometry, i: number): number =>
+      (geometry.getAttribute('color') as THREE.BufferAttribute).getY(i);
+
+    lightStars(bright, basis, 1, null, null);
+    expect(lit(bright, deneb), 'Deneb is up and it is a clear night').toBeGreaterThan(0.5);
+    for (const [geometry, atLeast] of [[bright, 3], [soft, 300]] as const) {
+      lightStars(geometry, basis, 1, null, moon);
+      const stars = geometry.getAttribute('position') as THREE.BufferAttribute;
+      let up = 0;
+      for (let i = 0; i < stars.count; i++) {
+        at.fromBufferAttribute(stars, i).normalize().applyMatrix4(basis);
+        if (at.y <= 0 || at.angleTo(moon) < MOON_APPARENT_RADIUS) expect(lit(geometry, i)).toBe(0);
+        else if (lit(geometry, i) > 0) up++;
+      }
+      expect(up, 'and the rest are out').toBeGreaterThan(atLeast);
+    }
+    for (const part of [bright, soft]) part.dispose();
+  });
+
+  it('twinkles, but only when it is allowed to, and never so much as to go out', () => {
+    const { bright } = buildStars();
+    const basis = skyBasis(new Date(Date.UTC(2024, 7, 12, 3)), 44, -73, new THREE.Matrix4());
+    const level = (time: number | null): number[] => {
+      lightStars(bright, basis, 1, time, null);
+      return Array.from((bright.getAttribute('color') as THREE.BufferAttribute).array);
+    };
+    const still = level(null);
+    expect(level(null)).toEqual(still);
+    const [then, now] = [level(3), level(3.3)];
+    expect(now).not.toEqual(then);
+    still.forEach((full, i) => {
+      if (full > 0) expect(now[i]! / full).toBeGreaterThan(0.45);
+    });
+    bright.dispose();
   });
 });

@@ -23,23 +23,17 @@ export function reclineLift(ritual: RitualState): number {
 /**
  * The player's facing as a sky azimuth.
  *
- * Azimuth is measured from north, and +Z is north in this scene (the same
- * convention `Campsite.tsx` places the moon with), while a yaw of 0 looks
- * along +X. So the two are a quarter turn apart, and this is that quarter turn
- * written down once instead of three times.
+ * The inverse of `skyDirection` in `render/sky.ts`, which is where the
+ * convention is written down: azimuth runs from the south toward the west,
+ * south is +Z and west is -X, and a yaw of 0 looks along +X.
  */
 export function skyAzimuth(facing: number): number {
-  return Math.atan2(Math.cos(facing), Math.sin(facing));
+  return Math.atan2(-Math.cos(facing), Math.sin(facing));
 }
 
-/**
- * The facing that puts a sky azimuth straight ahead.
- *
- * The quarter turn is its own inverse — both directions are `π/2 − angle` —
- * so this is {@link skyAzimuth} again, named for what it is being used for.
- */
+/** The facing that puts a sky azimuth straight ahead. */
 export function facingForSkyAzimuth(azimuth: number): number {
-  return Math.atan2(Math.cos(azimuth), Math.sin(azimuth));
+  return Math.atan2(Math.cos(azimuth), -Math.sin(azimuth));
 }
 
 /**

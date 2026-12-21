@@ -12,6 +12,7 @@ import * as THREE from 'three';
 import {
   clamp01,
   curatedSky,
+  isRising,
   terrainHeight,
   WOOD_TYPES,
   type FuelPatch,
@@ -22,15 +23,14 @@ import {
   type WeatherState,
 } from '@somemore/sim';
 import {
-  DOME_ALOFT,
-  DOME_BAND,
   lightningStrike,
   luminance,
   skyLook,
+  sunwardness,
   weatherLook,
   type SkyLook,
 } from '../render/daylight.js';
-import { TIER_TINT, starTier } from './NightSky.js';
+import { SKY, aroundTheEye, createDomeMaterial, skyDirection } from '../render/sky.js';
 import { LAYOUT, isWater } from './layout.js';
 import { meshKey } from './meshKey.js';
 import { useWood } from './Trees.js';
@@ -41,7 +41,7 @@ import { InView } from '../render/inView.js';
 import { useBrush } from './Brush.js';
 import { plantUndergrowth, type BrushKit } from './undergrowth.js';
 
-import { createPs1Material, setSheen, type RenderSettings } from '../render/ps1.js';
+import { createPs1Material, setAir, setSheen, type RenderSettings } from '../render/ps1.js';
 import { getTexture } from '../render/textures.js';
 import { createLandmarkGeometry, isPlaceable } from '../render/landmarks.js';
 import { createCurioGeometry, curioMaterial } from '../render/curios.js';
@@ -151,45 +151,15 @@ export interface CampsiteProps {
  *
  * Dark adaptation, which the renderer has no model of, plus the fact that a
  * light at grazing elevation puts almost nothing on flat ground. See
- * `bodyPosition`, and `e2e/night.spec.ts` for the line this holds.
+ * `lightPosition`, and `e2e/night.spec.ts` for the line this holds.
  */
 const MOON_FLOOR = 12;
-
-/**
- * How thick the field stars are in a given direction, 0..1.
- *
- * The critic's item 13, the half of it that was left. The magnitudes and the
- * tiers were fixed a round ago and the *placement* was not: four hundred and
- * twenty points at a uniform angle over a uniform solid angle is a Poisson
- * field, and a Poisson field on a dome is exactly what a scanner's noise floor
- * looks like — which is what "uniformly sized, uniformly bright 1px dots,
- * sensor noise, not a sky" was about in the first place.
- *
- * A real sky is nothing like even. The galactic plane runs across it, there are
- * dark lanes where the dust is, and the count thins toward the pole; the eye
- * reads that structure long before it reads any individual star. A tilted band
- * plus two long-wavelength sines gives it for nothing: the placement loop rolls
- * a direction, samples this, and keeps the star in proportion. Same count, same
- * two clouds, same draw calls — a redistribution, not an addition.
- *
- * Never returns zero. The voids are thin, not empty; a sky with holes punched
- * clean through it reads as torn rather than as deep.
- */
-export function starDrift(x: number, y: number, z: number): number {
-  // `y * 2.1` tilts the plane so it crosses the sky at an angle rather than
-  // lying along the horizon, which is where a treeline already is.
-  const plane = Math.abs(x * 0.55 + y * 2.1 - z * 0.42) / 120;
-  const band = 1 - Math.min(1, plane * 1.35);
-  const lumps = Math.sin(x * 0.061 + z * 0.037) * 0.5 + Math.sin(z * 0.094 - y * 0.052) * 0.5;
-  // The constant is the floor and it is chosen rather than left over: the
-  // thinnest part of the sky still keeps about one star in seven.
-  return clamp01(0.32 + band * 0.55 + lumps * 0.18);
-}
 
 /** Scratch, so easing the sky every frame allocates nothing. */
 const TMP_COLOR = new THREE.Color();
 /** A second one: the hour now moves four albedos, not one. */
 const TMP_COLOR_B = new THREE.Color();
+const TMP_VECTOR = new THREE.Vector3();
 /**
  * Where the palette goes as the weather closes in.
  *
@@ -318,16 +288,20 @@ export function Campsite({
   const hemisphereRef = useRef<THREE.HemisphereLight>(null);
   const sunRef = useRef<THREE.DirectionalLight>(null);
   const moonRef = useRef<THREE.DirectionalLight>(null);
-  const sunDiscRef = useRef<THREE.Mesh>(null);
-  const moonDiscRef = useRef<THREE.Mesh>(null);
   /** Standing water in the low ground. One instanced mesh; see `puddles`. */
   const puddleRef = useRef<THREE.InstancedMesh>(null);
   /** Where the colours actually are, as opposed to where they are headed. */
   const eased = useRef({
-    haze: new THREE.Color(),
     sky: new THREE.Color(),
     horizon: new THREE.Color(),
+    haze: new THREE.Color(),
     fog: new THREE.Color(),
+    horizonAway: new THREE.Color(),
+    hazeAway: new THREE.Color(),
+    fogAway: new THREE.Color(),
+    glow: new THREE.Color(),
+    /** The cloud deck, before it has a lit side. */
+    deck: new THREE.Color(),
     started: false,
   });
   /*
@@ -342,213 +316,10 @@ export function Campsite({
    * writes all worked; they were simply landing on an object nothing renders
    * from.
    */
-  /*
-   * The sky, as a gradient rather than as one colour.
-   *
-   * `scene.background` is a single flat colour and always was, which is why an
-   * art review found midday and dusk indistinguishable: a sunset is an orange
-   * band under an indigo one, and a flat field has nowhere to put the band. So
-   * a dome goes over the background, mixing horizon into zenith by the view
-   * direction's own Y.
-   *
-   * Three colours and a dozen lines of GLSL rather than a texture, because
-   * ADR-0002 says everything is procedural and because a gradient texture at
-   * this resolution would band worse than the shader does. `smoothstep` and a
-   * pinch toward the horizon keep the interesting part — the two or three
-   * degrees above the treeline — from being squeezed into nothing.
-   *
-   * **The whole sky was being drawn in the wrong colour space, and this is the
-   * ninth thing this session to have been written, computed and then thrown
-   * away one stage later.**
-   *
-   * A `ShaderMaterial` that writes `gl_FragColor` itself gets no
-   * `<colorspace_fragment>` unless it asks for one, and its `Color` uniforms
-   * are uploaded in the renderer's *working* space, which is linear. So every
-   * colour this dome has ever painted went into an sRGB framebuffer as a linear
-   * number — and linear-as-sRGB is roughly half the value. The ramp's noon
-   * zenith is `#92a9cd`; measured on the midday capture it arrives as
-   * `#4a679c`, which is exactly `sRGBToLinear(#92a9cd)` rounded, to the byte,
-   * on all three channels.
-   *
-   * That one missing include is most of the "pale ghost trees" an art director
-   * found in the mid-distance. Distance fog is applied *after*
-   * `<colorspace_fragment>` in Three's own fragment order and its colour
-   * uniform is converted to the output space on the way in, so fogged geometry
-   * resolves to exactly the value `daylight.ts` asks for — while the sky behind
-   * it was arriving at half of it. A tree at the treeline was not too bright;
-   * the sky was too dark, by a factor of two, at every hour since the dome was
-   * written. Measured: crowns at 169–183 against a sky at 100.7.
-   *
-   * It is worth recording how well it hid. Every screenshot looked like a
-   * plausible dusk, because halving a sky in linear light is very close to what
-   * a darker sky looks like — and the ramp had been re-tuned twice *against*
-   * these frames, so two rounds of art direction were spent compensating for a
-   * missing five words.
-   */
-  const domeMaterial = useMemo(
-    () =>
-      new THREE.ShaderMaterial({
-        uniforms: {
-          uHorizon: { value: new THREE.Color(0x0c1119) },
-          uZenith: { value: new THREE.Color(0x070a0f) },
-          /** The airlight: what the sky is at the treeline. See `daylight.ts`. */
-          uHaze: { value: new THREE.Color(0x0b1016) },
-          uCloud: { value: new THREE.Color(0x4a4f58) },
-          /** 0..1 cover, and a slow drift so the deck is not a painting. */
-          uCover: { value: 0 },
-          uTime: { value: 0 },
-          /** Full-frame lightning, 0..1. Zero whenever motion is reduced. */
-          uFlash: { value: 0 },
-        },
-        vertexShader: `
-          varying vec3 vDirection;
-          void main() {
-            vDirection = normalize(position);
-            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-          }
-        `,
-        fragmentShader: `
-          uniform vec3 uHorizon;
-          uniform vec3 uZenith;
-          uniform vec3 uHaze;
-          uniform vec3 uCloud;
-          uniform float uCover;
-          uniform float uTime;
-          uniform float uFlash;
-          varying vec3 vDirection;
-
-          /*
-           * A cloud deck, because the sky had none.
-           *
-           * \`cloudCover\` moved the sky's colour and its fog and the sun's
-           * intensity, and never drew a cloud — so overcast, rain, storm and
-           * snow all rendered as the same empty gradient with a different
-           * icon in the HUD corner. Three octaves of value noise on a plane
-           * the view direction is projected onto, which is a flat deck seen
-           * in perspective: cells crowd together toward the horizon exactly
-           * the way real cloud does, and that convergence is most of what
-           * says "sky" rather than "texture".
-           */
-          float hash(vec2 p) {
-            return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
-          }
-
-          float noise(vec2 p) {
-            vec2 i = floor(p);
-            vec2 f = fract(p);
-            vec2 u = f * f * (3.0 - 2.0 * f);
-            return mix(
-              mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x),
-              mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x),
-              u.y
-            );
-          }
-
-          float clouds(vec3 dir) {
-            // Below the horizon there is no deck to see.
-            if (dir.y < 0.02) return 0.0;
-            // Project onto a plane a little above the eye. The divide is what
-            // crowds the cells toward the horizon.
-            vec2 p = dir.xz / dir.y;
-            p += vec2(uTime * 0.004, uTime * 0.0015);
-            float f = noise(p * 0.55) * 0.55;
-            f += noise(p * 1.3) * 0.28;
-            f += noise(p * 2.9) * 0.17;
-            // Cover opens and closes the gaps rather than fading the whole
-            // deck: at 0.3 you get scattered cloud with sky between, at 0.95
-            // an unbroken lid, which is the difference between high-cloud and
-            // overcast and cannot be done with opacity alone.
-            float edge = mix(0.86, 0.12, uCover);
-            return smoothstep(edge, edge + 0.34, f) * smoothstep(0.02, 0.30, dir.y);
-          }
-
-          void main() {
-            /*
-             * Two ramps, because a sky has two things going on in it.
-             *
-             * \`band\` is the sunset strip. Narrow on purpose: the first version
-             * ramped over the first 25 degrees, and because the camera sits
-             * pitched down at a fire the whole visible sky is inside that — so
-             * a sunset came out as a uniformly red dome rather than as a red
-             * strip under a violet one, which is a different and much worse
-             * thing.
-             *
-             * \`aloft\` is the aerial gradient above it, and it is the one that
-             * was missing. With the band as the *only* ramp, everything above
-             * eight degrees was painted the flat zenith colour and there was no
-             * haze in the sky at all — while distance fog went on resolving to
-             * the horizon for geometry at every height. A conifer crown eleven
-             * degrees up was therefore fogged toward a strip it was nowhere
-             * near, and drawn against a zenith with nothing between them. Both
-             * edges come from \`daylight.ts\` (\`DOME_BAND\`, \`DOME_ALOFT\`),
-             * which is also where \`uHaze\` and the fog colour are derived from
-             * them, so the two cannot drift apart.
-             */
-            float h = clamp(vDirection.y, 0.0, 1.0);
-            float band = smoothstep(${DOME_BAND.from.toFixed(3)}, ${DOME_BAND.to.toFixed(3)}, h);
-            float aloft = smoothstep(${DOME_ALOFT.from.toFixed(3)}, ${DOME_ALOFT.to.toFixed(3)}, h);
-            vec3 sky = mix(uHorizon, mix(uHaze, uZenith, aloft), band);
-            // The deck's whole colour arrives ready-made now, rather than
-            // being mixed toward the horizon here: a storm lid has to be able
-            // to go dark *including* its warm belly, and mixing a fixed 28 %
-            // of the horizon back in at this end put a floor under how dark
-            // any cloud could be. See where the uniform is set.
-            vec3 colour = mix(sky, uCloud, clouds(vDirection));
-            /*
-             * Lightning, as the sky rather than as a filter.
-             *
-             * The critic asked for "periodic full-frame value inversion", and
-             * that is what a bolt does: for two frames the sky is the brightest
-             * thing in the world instead of the darkest, and every tree in front
-             * of it becomes a black cut-out. Done here, it costs one uniform and
-             * no post-process — and because it is only ever the *sky* that goes
-             * white, the ground stays exactly as legible as it was, which is what
-             * D7 needs and what a screen-wide white flash would not give.
-             *
-             * \`uFlash\` is held at zero whenever reduced motion is on; see the
-             * frame loop, where the storm keeps its other four signatures.
-             */
-            colour = mix(colour, vec3(0.86, 0.90, 1.0), uFlash);
-            gl_FragColor = vec4(colour, 1.0);
-            /*
-             * And out into the space the framebuffer is actually in.
-             *
-             * See the note where this material is built: without this the dome
-             * writes linear light into an sRGB buffer and the entire sky is
-             * drawn at about half the value the ramp asks for, which is most of
-             * what "pale ghost trees in the mid-distance" turned out to be.
-             */
-            #include <colorspace_fragment>
-          }
-        `,
-        side: THREE.BackSide,
-        /*
-         * Neither writes depth nor tests it.
-         *
-         * Not writing keeps the dome from occluding anything. Not *testing* is
-         * what lets it sit inside the far plane without the geometry beyond it
-         * punching through — it is drawn first (`renderOrder` below) and
-         * everything else paints over it, which is how a sky has always been
-         * done and is why its radius can be a number that fits the frustum.
-         *
-         * The first version of this was a 420-metre sphere against a camera
-         * whose far plane is 200, so it was clipped in its entirety and the
-         * sky stayed exactly as flat as it had been. The screenshots looked
-         * plausible — the flat background is the dome's own zenith colour —
-         * and it took measuring the horizon strip against the zenith strip to
-         * see that the two were the same number.
-         */
-        depthWrite: false,
-        depthTest: false,
-        fog: false,
-        toneMapped: false,
-      }),
-    [],
-  );
+  const domeMaterial = useMemo(() => createDomeMaterial(), []);
+  useEffect(() => () => domeMaterial.dispose(), [domeMaterial]);
   const sceneFog = useMemo(() => new THREE.Fog(0x0b1016, 2.5, 30), []);
   const sceneBackground = useMemo(() => new THREE.Color(0x070a0f), []);
-  const starsRef = useRef<THREE.Points>(null);
-  const brightStarsRef = useRef<THREE.Points>(null);
   const rainRef = useRef<THREE.LineSegments>(null);
   /** How much snow is lying, eased so a squall whitens the ground over seconds. */
   const snowCover = useRef(0);
@@ -1495,13 +1266,13 @@ export function Campsite({
   const surfaces = weatherLook(weather);
 
   const look = useMemo(
-    () => skyLook((sky.sun.altitude * 180) / Math.PI, nightColors, weather.cloudCover, surfaces.gloom),
-    [sky.sun.altitude, nightColors, weather.cloudCover, surfaces.gloom],
+    () => lookOf(sky, nightColors, weather.cloudCover, surfaces.gloom),
+    [sky, nightColors, weather.cloudCover, surfaces.gloom],
   );
 
   /** Where the sun is. Its light is `look.sunIntensity`, which is zero when it is down. */
   const sunPosition = useMemo(
-    () => bodyPosition(sky.sun.altitude, sky.sun.azimuth),
+    () => lightPosition(sky.sun.altitude, sky.sun.azimuth),
     [sky.sun.altitude, sky.sun.azimuth],
   );
 
@@ -1518,7 +1289,7 @@ export function Campsite({
     const above = Math.max(0, Math.sin(moon.altitude));
     const strength = moon.visible ? moon.illumination * above : 0;
     return {
-      position: bodyPosition(moon.altitude, moon.azimuth, MOON_FLOOR),
+      position: lightPosition(moon.altitude, moon.azimuth, MOON_FLOOR),
       // The floor stands for dark adaptation, which the renderer has no
       // model of: a person who has been sitting by a fire for ten minutes can
       // genuinely see the treeline. Without it a moonless night is a black
@@ -1568,152 +1339,6 @@ export function Campsite({
     };
   };
   const moonlight = moonThrough(weather.cloudCover);
-
-  /*
-   * The anonymous field stars, in three tiers like the named ones.
-   *
-   * These were 420 points at one size with a random brightness, which is what
-   * an art review meant by "uniformly sized, uniformly bright 1px dots —
-   * sensor noise, not a sky". Two things were wrong and only one of them was
-   * the art: the material's `fog` flag (see below) was repainting every one of
-   * them the same colour anyway, so the random brightness never reached the
-   * screen either.
-   *
-   * A real sky is not a uniform sprinkle. It is a handful of stars you could
-   * name, a few dozen you can see plainly, and a haze of ones you only catch
-   * with the corner of your eye — and the count goes up steeply as they get
-   * fainter. So each star gets a magnitude drawn from a distribution with that
-   * shape, and lands in one of the three tiers `NightSky` already defines for
-   * the named stars, drawn in the same three tints. One sky with one set of
-   * steps, rather than a tiered constellation layer over an untiered wash.
-   *
-   * Two clouds, because point size is a property of the material and not of
-   * the point: the bright tier is drawn at two internal pixels and the other
-   * two at one. At 320x240 that is the entire difference between a star and a
-   * bright star, and it is the whole reason the tiers are worth having.
-   */
-  const starLayers = useMemo(() => {
-    const count = 420;
-    const rng = mulberry(0x57a5);
-    const soft: number[] = [];
-    const softColors: number[] = [];
-    const bright: number[] = [];
-    const brightColors: number[] = [];
-
-    /*
-     * Drifts and voids, which is the half of "uniformly sized, uniformly
-     * bright" that the tiering did not answer.
-     *
-     * The magnitudes were fixed a round ago and the *placement* was not: four
-     * hundred and twenty points at a uniform angle over a uniform solid angle
-     * is a Poisson field, and a Poisson field on a dome is exactly what a
-     * scanner's noise floor looks like. A real sky is nothing like even. It has
-     * the galactic plane running through it, dark lanes where the dust is, and
-     * a general thinning toward the pole — so the eye reads structure long
-     * before it reads any individual star.
-     *
-     * Two octaves of value noise over the sphere gives that for nothing: a
-     * candidate direction is rolled, the field is sampled there, and the star
-     * is kept in proportion. No extra points, no extra buffers, no extra draw
-     * calls — the same two clouds, redistributed. Rejection sampling with an
-     * attempt ceiling, so the count is unchanged and a pathological field
-     * cannot spin.
-     */
-    let placed = 0;
-    for (let attempt = 0; attempt < count * 6 && placed < count; attempt++) {
-      // Upper hemisphere only.
-      const theta = rng() * Math.PI * 2;
-      const phi = Math.acos(rng() * 0.95);
-      const r = 120;
-      const x = Math.sin(phi) * Math.cos(theta) * r;
-      const y = Math.cos(phi) * r + 20;
-      const z = Math.sin(phi) * Math.sin(theta) * r;
-      if (rng() > starDrift(x, y, z)) continue;
-      placed++;
-
-      /*
-       * A magnitude, not a brightness. Raised to a power so the count climbs
-       * steeply toward the faint end — a flat random gives as many bright
-       * stars as dim ones, which is the sprinkle this is replacing. The range
-       * puts roughly a dozen in the bright tier out of four hundred, which is
-       * about what a dark sky gives you.
-       */
-      const magnitude = 1.4 + Math.pow(rng(), 0.35) * 3.4;
-      const tier = starTier(magnitude);
-      const tint = TIER_TINT[tier];
-      // A small nudge off the tier's own value, so three tiers do not read as
-      // three colours.
-      const nudge = 0.88 + rng() * 0.24;
-
-      const target = tier === 'bright' ? bright : soft;
-      const colors = tier === 'bright' ? brightColors : softColors;
-      target.push(x, y, z);
-      colors.push(tint.r * nudge, tint.g * nudge, tint.b * nudge);
-    }
-
-    // The named constellations are *not* here. They used to be scattered
-    // around the dome by a decorative formula that had nothing to do with
-    // where they are, which meant they could not be found and so could not be
-    // looked for. `NightSky.tsx` draws them at the real altitude and azimuth
-    // the astronomy model computes; these are the anonymous ones.
-    const build = (positions: number[], colors: number[]): THREE.BufferGeometry => {
-      const geometry = new THREE.BufferGeometry();
-      geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-      geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-      return geometry;
-    };
-    return { soft: build(soft, softColors), bright: build(bright, brightColors) };
-  }, []);
-
-  /** The bright tier, at two internal pixels. See the note where they are built. */
-  const brightStarMaterial = useMemo(
-    () =>
-      new THREE.PointsMaterial({
-        size: 2,
-        sizeAttenuation: false,
-        vertexColors: true,
-        transparent: true,
-        opacity: 0,
-        depthWrite: false,
-        toneMapped: false,
-        fog: false,
-      }),
-    [],
-  );
-
-  const starMaterial = useMemo(
-    () =>
-      new THREE.PointsMaterial({
-        size: 0.85,
-        sizeAttenuation: false,
-        vertexColors: true,
-        transparent: true,
-        opacity: 0.9,
-        depthWrite: false,
-        toneMapped: false,
-        /*
-         * The single most consequential defaulted boolean in this codebase.
-         *
-         * `PointsMaterial.fog` defaults to TRUE, the scene's fog is linear
-         * with a far plane well inside the star dome, and three.js's
-         * `fog_fragment` chunk does not tint at a fog factor of 1 — it
-         * replaces the fragment colour outright. So every one of these four
-         * hundred and twenty stars was drawn at exactly the campsite's fog
-         * colour, whatever its own brightness, and the per-star brightness two
-         * lines above was computed and then thrown away one stage later.
-         *
-         * An art director's verdict on the night sky was "uniformly sized,
-         * uniformly bright 1px dots — sensor noise, not a sky", and that is
-         * what one default did to code that was otherwise working. It is worth
-         * recording how invisible it was: a screenshot cannot tell a star
-         * field that was drawn flat from one that was authored flat, and the
-         * only reason it was found at all is that somebody went looking for
-         * the mechanism rather than adjusting the art.
-         */
-        fog: false,
-      }),
-    [],
-  );
 
   /* --- Precipitation ------------------------------------------------------
    *
@@ -1810,7 +1435,7 @@ export function Campsite({
      * colours. All three are pure arithmetic on a handful of numbers.
      */
     const surfaces = weatherLook(weather);
-    const look = skyLook((sky.sun.altitude * 180) / Math.PI, nightColors, weather.cloudCover, surfaces.gloom);
+    const look = lookOf(sky, nightColors, weather.cloudCover, surfaces.gloom);
     const moonlight = moonThrough(weather.cloudCover);
     /*
      * The hour, walked toward rather than jumped to.
@@ -1823,14 +1448,20 @@ export function Campsite({
     const ease = eased.current;
     const k = ease.started ? Math.min(1, delta * 1.6) : 1;
     ease.started = true;
-    ease.sky.lerp(TMP_COLOR.setHex(look.sky), k);
-    ease.horizon.lerp(TMP_COLOR.setHex(look.horizon), k);
-    ease.haze.lerp(TMP_COLOR.setHex(look.haze), k);
-    (domeMaterial.uniforms.uHorizon!.value as THREE.Color).copy(ease.horizon);
-    (domeMaterial.uniforms.uZenith!.value as THREE.Color).copy(ease.sky);
-    (domeMaterial.uniforms.uHaze!.value as THREE.Color).copy(ease.haze);
-    domeMaterial.uniforms.uCover!.value = weather.cloudCover;
-    domeMaterial.uniforms.uTime!.value = state.clock.elapsedTime;
+    for (const part of SKY_PARTS) ease[part].lerp(TMP_COLOR.setHex(look[part]), k);
+    ease.glow.lerp(TMP_COLOR.setHex(look.glow).multiplyScalar(look.glowStrength), k);
+    const sunWay = SKY.uSunWay.value.set(...skyDirection(sky.sun.azimuth, sky.sun.altitude));
+    SKY.uHorizon.value.copy(ease.horizon);
+    SKY.uHaze.value.copy(ease.haze);
+    SKY.uHorizonAway.value.copy(ease.horizonAway);
+    SKY.uHazeAway.value.copy(ease.hazeAway);
+    SKY.uZenith.value.copy(ease.sky);
+    SKY.uGlow.value.copy(ease.glow);
+    SKY.uCover.value = weather.cloudCover;
+    SKY.uSkyTime.value = settings.reducedMotion ? 0 : state.clock.elapsedTime;
+    SKY.uSunDisc.value.lerp(TMP_COLOR.setHex(look.sunColor).multiplyScalar(look.sunDisc), k);
+    // `NightSky.tsx` hangs it. This is only how much sky there is in front of it.
+    SKY.uMoonLight.value += (look.moonDisc - SKY.uMoonLight.value) * k;
     /*
      * The bolt, computed once and used by everything that reacts to it.
      *
@@ -1842,7 +1473,7 @@ export function Campsite({
      */
     const flash =
       surfaces.lightning && !settings.reducedMotion ? lightningStrike(state.clock.elapsedTime) : 0;
-    domeMaterial.uniforms.uFlash!.value = flash;
+    SKY.uFlash.value = flash;
     /*
      * The deck's own colour, which is the sky's plus a lift.
      *
@@ -1850,10 +1481,13 @@ export function Campsite({
      * at midnight is a slightly paler black against black, and a constant
      * would make the night sky look like it had a fog bank painted on it. So
      * it tracks the zenith and lifts by an amount that falls off as the sky
-     * darkens.
+     * darkens. The lift is in linear light, where a sixth of the way to white
+     * is a mid grey: that is right for an afternoon and it made an overcast
+     * midnight paler than the snow lying under it.
      */
-    const lift = 0.16 + luminance(ease.sky.getHex()) * 0.55;
-    (domeMaterial.uniforms.uCloud!.value as THREE.Color)
+    const above = luminance(ease.sky.getHex());
+    const lift = (0.16 + above * 0.55) * (0.2 + 0.8 * clamp01((above - 0.05) / 0.2));
+    ease.deck
       .copy(ease.sky)
       .lerp(TMP_COLOR.setHex(0xffffff), lift)
       // Cloud is lit from below at dusk and from above at noon; rather than
@@ -1878,7 +1512,29 @@ export function Campsite({
        * while the storm is being the darkest state in the set.
        */
       .multiplyScalar(1 - surfaces.gloom * 0.72);
-    ease.fog.lerp(TMP_COLOR.setHex(look.fog), k);
+    /*
+     * And which side of it is lit.
+     *
+     * By the sun while there is one, by the moon when there is not. A deck with
+     * one colour is a stain on the sky; the same deck with the light getting in
+     * at one edge of every cloud is weather, and it says where the sun is on a
+     * day you cannot see it.
+     *
+     * The other side is darkest when the light is coming in flat, and on a
+     * night with no moon, when a cloud is only somewhere there are no stars.
+     */
+    const byDay = clamp01(look.sunShare * 1.3);
+    const byNight = (1 - byDay) * look.moonDisc * sky.moon.illumination * clamp01(Math.sin(sky.moon.altitude) * 6);
+    const flat = clamp01(1 - Math.abs((sky.sun.altitude * 180) / Math.PI - 1) / 12);
+    const unlit = (1 - byDay) * (1 - byNight);
+    const shade = Math.max(flat * 0.62, unlit * 0.75) * (1 - weather.cloudCover ** 2);
+    SKY.uCloud.value.copy(ease.deck).lerp(ease.sky, shade).multiplyScalar(1 - 0.2 * byDay);
+    SKY.uCloudLit.value
+      .copy(ease.deck)
+      .lerp(TMP_COLOR.setHex(look.sunColor), byDay * 0.6 * (1 - surfaces.gloom))
+      .lerp(TMP_COLOR.setHex(0x8fa2bd), byNight * 0.4 * (1 - surfaces.gloom));
+    if (byNight > byDay) SKY.uLitFrom.value.copy(SKY.uMoonWay.value);
+    else SKY.uLitFrom.value.copy(sunWay);
 
     if (state.scene.background !== sceneBackground) state.scene.background = sceneBackground;
     if (state.scene.fog !== sceneFog) state.scene.fog = sceneFog;
@@ -1911,7 +1567,14 @@ export function Campsite({
      */
     sceneFog.near = Math.max(1.2, drawDistance * 0.32 * (1 - reduction * 0.85));
     sceneFog.far = Math.max(6, drawDistance * 1.35 * (1 - reduction * 0.72));
-    sceneFog.color.copy(ease.fog);
+    // What stands in the air takes its colour from the side of the sky it is on
+    // (`setAir`). Rain and sparks have one colour each, so they get the side you
+    // are facing.
+    setAir(sunWay.x, sunWay.z, ease.fog, ease.fogAway);
+    state.camera.getWorldDirection(TMP_VECTOR);
+    const level = Math.hypot(TMP_VECTOR.x, TMP_VECTOR.z) * Math.hypot(sunWay.x, sunWay.z);
+    const facingSun = (TMP_VECTOR.x * sunWay.x + TMP_VECTOR.z * sunWay.z) / Math.max(level, 1e-4);
+    sceneFog.color.lerpColors(ease.fogAway, ease.fog, sunwardness(facingSun));
 
     /*
      * The key light changes hands.
@@ -2170,7 +1833,7 @@ export function Campsite({
       delta: settings.reducedMotion ? 0 : delta,
       aloft: floraAloft(
         { sky: ease.sky.getHex(), haze: ease.haze.getHex(), fog: ease.fog.getHex() },
-        (domeMaterial.uniforms.uCloud!.value as THREE.Color).getHex(),
+        ease.deck.getHex(),
         weather.cloudCover,
       ),
     };
@@ -2215,51 +1878,6 @@ export function Campsite({
       puddleRef.current.visible = shown > 0.02;
       puddleMaterial.opacity = Math.min(0.92, 0.25 + shown * 0.67);
       puddleMaterial.color.copy(ease.haze).multiplyScalar(0.55);
-    }
-
-    // The two discs. Neither is a light; both are just something to look at.
-    if (sunDiscRef.current) {
-      const disc = sunDiscRef.current;
-      disc.visible = look.sunDisc > 0.01;
-      disc.position.set(sunPosition[0], sunPosition[1], sunPosition[2]);
-      disc.lookAt(0, 1.6, 0);
-      const material = disc.material as THREE.MeshBasicMaterial;
-      material.opacity += (look.sunDisc - material.opacity) * k;
-      material.color.lerp(TMP_COLOR.setHex(look.sunColor), k);
-    }
-    if (moonDiscRef.current) {
-      const disc = moonDiscRef.current;
-      const target = look.moonDisc * 0.65;
-      disc.visible = target > 0.01;
-      disc.position.set(moon.position[0], moon.position[1], moon.position[2]);
-      disc.lookAt(0, 1.6, 0);
-      const material = disc.material as THREE.MeshBasicMaterial;
-      material.opacity += (target - material.opacity) * k;
-    }
-
-    if (starsRef.current) {
-      /*
-       * And out entirely once the sun is up.
-       *
-       * `starVisibility` is the astronomy module's answer to "how faint a star
-       * could you see", which folds in moonlight and twilight but not the one
-       * thing that settles it — a midday screenshot had a field of stars in a
-       * blue sky. Civil twilight is where the last of them go, so the fade
-       * runs from -6 degrees to zero and nothing survives a risen sun.
-       */
-      const sunDeg = (sky.sun.altitude * 180) / Math.PI;
-      const daylightWash = Math.max(0, Math.min(1, (sunDeg + 6) / 6));
-      const visibility = sky.starVisibility * (1 - weather.cloudCover * 0.95) * (1 - daylightWash);
-      starMaterial.opacity = Math.max(0, visibility * 0.95);
-      starsRef.current.visible = visibility > 0.02;
-      brightStarMaterial.opacity = Math.max(0, visibility * 0.98);
-      if (brightStarsRef.current) {
-        brightStarsRef.current.visible = visibility > 0.02;
-        // Turned with the other cloud, or the two skies drift apart.
-        brightStarsRef.current.rotation.y = starsRef.current.rotation.y;
-      }
-      // Very slow rotation — the sky turns over the course of a long session.
-      starsRef.current.rotation.y += delta * 0.0016;
     }
 
     const isSnow = weather.kind === 'snow' || weather.kind === 'snow-squall';
@@ -2412,35 +2030,8 @@ export function Campsite({
         culled — it is the inside of a sphere with the camera at its centre, so
         the frustum test has nothing useful to say about it.
       */}
-      <mesh material={domeMaterial} renderOrder={-1} frustumCulled={false}>
+      <mesh name="sky" material={domeMaterial} renderOrder={-1} frustumCulled={false} onBeforeRender={aroundTheEye}>
         <sphereGeometry args={[160, 32, 16]} />
-      </mesh>
-
-      {/* Night sky */}
-      {/* Two clouds, one per point size. See the note where they are built. */}
-      <points ref={starsRef} geometry={starLayers.soft} material={starMaterial} frustumCulled={false} />
-      <points
-        ref={brightStarsRef}
-        geometry={starLayers.bright}
-        material={brightStarMaterial}
-        frustumCulled={false}
-      />
-
-      {/*
-        Moon and sun — flat discs, which is exactly what PS1 ones were.
-
-        Both are placed from the real azimuth and altitude in the frame loop
-        rather than pinned to a spot in the scene. The moon used to sit at a
-        fixed `[38, 46, -70]` for ever, which was fine while the sky was also
-        fixed for ever and is not fine now that the night turns.
-      */}
-      <mesh ref={moonDiscRef}>
-        <circleGeometry args={[3.6, 12]} />
-        <meshBasicMaterial color={0xd8dfe8} toneMapped={false} transparent opacity={0} />
-      </mesh>
-      <mesh ref={sunDiscRef} visible={false}>
-        <circleGeometry args={[2.6, 14]} />
-        <meshBasicMaterial color={0xffd9a8} toneMapped={false} transparent opacity={0} />
       </mesh>
 
       {/* Ground */}
@@ -2788,7 +2379,7 @@ export function Campsite({
         `BasicShadowMap` is a hard crunchy edge — which is the correct look
         here — and stretching it to the treeline would make it mush.
 
-        The near and far planes are around `bodyPosition`'s 90-metre distance,
+        The near and far planes are around `lightPosition`'s 90-metre distance,
         not around zero. A directional light's shadow camera sits AT the light
         and looks toward its target, so a far plane of 90 puts the campsite
         exactly on the clip plane and everything in it either side: the first
@@ -2849,10 +2440,21 @@ function hexOf(color: string): number {
   return Number.isFinite(parsed) ? parsed : 0;
 }
 
+/** The parts of the sky that are eased from one hour to the next. */
+const SKY_PARTS = ['sky', 'horizon', 'haze', 'fog', 'horizonAway', 'hazeAway', 'fogAway'] as const;
+
+/** The sky's colours for where the sun is, which way it is going, and the weather. */
+function lookOf(
+  sky: SkyState,
+  night: { readonly sky: number; readonly fog: number },
+  cloudCover: number,
+  gloom: number,
+): SkyLook {
+  return skyLook((sky.sun.altitude * 180) / Math.PI, night, cloudCover, gloom, isRising(sky.sun.azimuth));
+}
+
 /**
- * Where a body in the sky sits in the scene, from its altitude and azimuth.
- *
- * Azimuth is measured from north and +Z is north here.
+ * Where the light of a body in the sky comes from.
  *
  * `floor` is the one cheat and it matters more than it looks. A light below
  * the horizon would rake the scene from underneath, which reads as a bug
@@ -2863,19 +2465,13 @@ function hexOf(color: string): number {
  * the clearing from a dark wood to a black rectangle: 10.7 to 5.4 against the
  * D7 legibility floor of 6. The moon keeps twelve. The sun does not need one,
  * because when the sun is down its intensity is zero.
+ *
+ * It is the light that is pinned. The sun and moon you can see are drawn where
+ * they are, and set.
  */
-function bodyPosition(
-  altitude: number,
-  azimuth: number,
-  floor = 6,
-  distance = 90,
-): [number, number, number] {
-  const horizontal = Math.cos(altitude) * distance;
-  return [
-    Math.sin(azimuth) * horizontal,
-    Math.max(floor, Math.sin(altitude) * distance),
-    Math.cos(azimuth) * horizontal,
-  ];
+function lightPosition(altitude: number, azimuth: number, floor = 6, distance = 90): [number, number, number] {
+  const [x, y, z] = skyDirection(azimuth, altitude);
+  return [x * distance, Math.max(floor, y * distance), z * distance];
 }
 
 /** A stable small hash of a patch id, so each place scatters differently. */

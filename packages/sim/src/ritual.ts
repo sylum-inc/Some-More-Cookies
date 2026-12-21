@@ -601,15 +601,6 @@ export function epochForWindow(
 }
 
 /**
- * Hours of dark at the reference latitude, and how long that should take.
- *
- * The night is the product, so its length is chosen and the rest of the cycle
- * follows from it: about an hour of play from dusk to first light, which is
- * what it has always been and what "leaves an evening long enough to have one"
- * measures. A whole turn of the sky is therefore a little over two hours, most
- * of it daylight — which is the price of a wasted night, and a payable one.
- */
-/**
  * The date a campsite gets when nobody says otherwise.
  *
  * A real one, so the fallback sky is a real sky — mid-August at the reference
@@ -618,6 +609,21 @@ export function epochForWindow(
  */
 const REFERENCE_NIGHT = Date.UTC(2024, 7, 12);
 
+/**
+ * Hours of dark at the reference latitude, and how long that should take.
+ *
+ * The night is the product, so its length is chosen and the rest of the cycle
+ * follows from it: about an hour of play from dusk to first light, which is
+ * what it has always been and what "leaves an evening long enough to have one"
+ * measures. A whole turn of the sky is therefore a little over two hours, most
+ * of it daylight — which is the price of a wasted night, and a payable one.
+ *
+ * This fixes the *rate*, not the length. The date is real, so the length moves
+ * with the season: from the middle of the evening to first light is about 38
+ * minutes in June, 60 at the equinoxes and 79 in December. Nothing counts
+ * minutes to decide the night is over; the sun decides, and it decides about
+ * four minutes before it rises on every date there is.
+ */
 const DARK_HOURS = 10.2;
 const NIGHT_MINUTES = 60;
 const SKY_TIME_SCALE = (DARK_HOURS * 3600 * 1000) / (NIGHT_MINUTES * 60 * 1000);

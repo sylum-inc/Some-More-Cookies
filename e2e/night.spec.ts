@@ -218,10 +218,11 @@ test.describe('the night is dark and legible', () => {
    */
   test('the sky moves through the night, and the night ends', async ({ page }) => {
     /*
-     * An autumn night. The session is a fixed length and sunrise is not: at
-     * the winter solstice this ends with the evening declared over and the sky
-     * still dark, which is a question about the game rather than about whether
-     * the sky moves.
+     * An autumn night, because this samples at fixed minutes and nights are not
+     * all one length. The last frame is taken 81 minutes in: well into the
+     * morning in September, and still three minutes short of sunrise in
+     * December, when the night runs twenty minutes longer. The night itself
+     * always ends by the sun; `sunclock.test.ts` holds that for every month.
      */
     await pinNight(page, MOONLESS);
     await page.goto('/?camp=camp-arc&env=pine_hollow');

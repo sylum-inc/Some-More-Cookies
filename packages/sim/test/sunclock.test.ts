@@ -175,6 +175,50 @@ describe('a session on that clock', () => {
     expect(ritual.nightOver, 'the night was over before anyone could use it').toBe(false);
   });
 
+  it('ends every night just before sunrise, whatever the date', () => {
+    /*
+     * The calendar is real, so nights are not all one length — and it would be
+     * easy to conclude from a December night still running at eighty minutes
+     * that a session is a fixed length and winter ends in the dark. That
+     * conclusion was reached, written into the plan as an open question, and
+     * wrong. What ends a night is the sun, so it is the sun that is checked:
+     * where it stands when the night is called over, and how long until it is up.
+     */
+    const lengths: number[] = [];
+    for (let month = 0; month < 12; month++) {
+      const { stargazing } = createRitual({
+        campsiteSeed: 'clock',
+        environmentId: 'pine_hollow',
+        walkableRadiusM: 20,
+        startWindow: 'early-night',
+        skyEpochMs: Date.UTC(2026, month, 21, 7),
+      });
+      const sunAt = (minute: number) =>
+        sunState(
+          new Date(stargazing.epochMs + minute * 60_000 * stargazing.timeScale),
+          stargazing.latitudeDeg,
+          stargazing.longitudeDeg,
+        );
+
+      let over = 0;
+      while (isNight(windowFromSun(sunAt(over).altitude, sunAt(over).azimuth))) {
+        over += 0.25;
+        expect(over, `month ${month + 1}: the night never ended`).toBeLessThan(150);
+      }
+      let sunrise = over;
+      while (sunAt(sunrise).altitude < 0) sunrise += 0.25;
+
+      const height = (sunAt(over).altitude * 180) / Math.PI;
+      expect(height, `month ${month + 1}: ended with the sun in the wrong place`).toBeGreaterThan(-6.1);
+      expect(height, `month ${month + 1}: ended with the sun in the wrong place`).toBeLessThan(-5);
+      expect(sunrise - over, `month ${month + 1}: ended, and then stayed dark`).toBeLessThan(5);
+      lengths.push(over);
+    }
+    // Seasons are real, and the shortest of them is still several rituals long.
+    expect(Math.min(...lengths), 'a summer night too short to use').toBeGreaterThan(30);
+    expect(Math.max(...lengths) - Math.min(...lengths), 'every night is the same length').toBeGreaterThan(30);
+  });
+
   it('is warm in the day and coldest before it gets light', { timeout: 20_000 }, () => {
     const readings = new Map<ActivityWindow, number>();
     const ritual = camp('dusk');

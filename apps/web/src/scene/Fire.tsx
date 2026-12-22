@@ -391,10 +391,19 @@ export interface FireProps {
    * swallowed the tap that was trying to walk the player over to it.
    */
   canTouch?: () => boolean;
+  /**
+   * The wind that everything else here is standing in.
+   *
+   * The fire keeps a breeze of its own for the burning, with its own bearing,
+   * and the picture was drawn from that: in a gale the trees went over one way
+   * and the flames the other, and the sparks went straight up.
+   */
+  wind: { readonly windSpeed: number; readonly windDirection: number };
 }
 
 export function Fire({
   fire,
+  wind,
   settings,
   maxParticles,
   shadows = false,
@@ -706,6 +715,10 @@ export function Fire({
      */
     stoneMaterial.emissiveIntensity = (0.24 + Math.min(1, intensity + emberGlow * 0.6) * 0.62) * brightness;
 
+    // In the lee of the stones and the people, until it leaves them.
+    const windSpeed = Math.max(fire.windSpeed, wind.windSpeed * 0.75);
+    const [downwindX, downwindZ] = [Math.cos(wind.windDirection), Math.sin(wind.windDirection)];
+
     // --- Flames -----------------------------------------------------------
     const flames = flamesRef.current;
     if (flames) {
@@ -752,7 +765,7 @@ export function Fire({
         const sway =
           Math.sin(t * 3 * flicker * motion + p.offset) *
           0.05 *
-          (0.3 + fire.windSpeed * 0.2) *
+          (0.3 + windSpeed * 0.2) *
           motion;
         /*
          * The lean, which the prose has always claimed and the picture never
@@ -767,16 +780,16 @@ export function Fire({
          * into a bend. An art review's note was blunt: "you already write 'the
          * flames lean with it'; the flames do not lean."
          */
-        const lean = fire.windSpeed * 0.115 * height * height * 2.4;
+        const lean = windSpeed * 0.115 * height * height * 2.4;
         // How far out from the axis this tongue sits. `huddle` is the near
         // term: walk up to the fire and the column packs in rather than
         // spreading, which is what stops it fanning across the whole frame.
         const radius = p.radius * (1 - life * 0.5) * huddle;
 
         dummy.position.set(
-          Math.cos(p.angle) * radius + sway + Math.cos(fire.windDirection) * lean,
+          Math.cos(p.angle) * radius + sway + downwindX * lean,
           height + 0.012,
-          Math.sin(p.angle) * radius + Math.sin(fire.windDirection) * lean,
+          Math.sin(p.angle) * radius + downwindZ * lean,
         );
         // The tongue is a unit shape, so its height and its width are set
         // separately: a flame is narrow, and a uniform scale is what made the
@@ -792,7 +805,7 @@ export function Fire({
          * is a picket fence, which is what the close-range fire read as even
          * on the frames where nothing else was wrong with it.
          */
-        const tilt = (p.slenderness - 0.34) * 1.6 + fire.windSpeed * 0.05 * motion;
+        const tilt = (p.slenderness - 0.34) * 1.6 + windSpeed * 0.05 * motion;
         dummy.rotation.set(
           Math.sin(p.yaw) * tilt,
           p.yaw + sway * 2,
@@ -851,12 +864,13 @@ export function Fire({
         const p = phases[i] ?? FALLBACK_PHASE;
         const life = (t * p.speed * 0.35 + p.offset) % 1;
         const rise = life * (1.4 + fire.flame * 1.2);
-        const drift = life * fire.windSpeed * 0.35;
+        // Straight up out of the pit, and then the wind has it.
+        const drift = rise * rise * wind.windSpeed * 0.24;
         positions.setXYZ(
           i,
-          Math.cos(p.angle) * p.radius * (1 + life) + Math.cos(fire.windDirection) * drift,
+          Math.cos(p.angle) * p.radius * (1 + life) + downwindX * drift,
           0.1 + rise,
-          Math.sin(p.angle) * p.radius * (1 + life) + Math.sin(fire.windDirection) * drift,
+          Math.sin(p.angle) * p.radius * (1 + life) + downwindZ * drift,
         );
       }
       positions.needsUpdate = true;

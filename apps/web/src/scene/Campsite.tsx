@@ -45,6 +45,7 @@ import { useBrush } from './Brush.js';
 import { Horizon } from './Horizon.js';
 import { skylineFor } from './skylines.js';
 import { TRUNK, type Trunk } from './fallen.js';
+import { Blown } from './Blown.js';
 import { BOX_M, COLUMN_M, rainFalls, snowFalls } from './falling.js';
 import { rockOf, stoneColour, type Stone } from './stones.js';
 import { plantUndergrowth, type BrushKit } from './undergrowth.js';
@@ -1957,49 +1958,9 @@ export function Campsite({
     const isSnow = weather.kind === 'snow' || weather.kind === 'snow-squall';
     const falling = weather.precipitation;
 
-    /*
-     * What is in the air when nothing is falling out of it.
-     *
-     * `wind` was the one state in the set with no signature at all. Its cloud
-     * is 0.3, its fog is 0.03 and its precipitation is zero, so every channel
-     * the renderer had was showing it as a slightly hazier clear night — and a
-     * gale that looks like a calm one is the plainest possible case of "the
-     * player cannot name the weather from the picture". Its own caption says
-     * "you hear wind before you feel it", which is fine as a line and is not a
-     * picture.
-     *
-     * A wood in a gale has things flying through it: needles off the crowns,
-     * dust off the trodden ring, last year's leaves. Drawn on the emitter the
-     * rain already owns — the same 420 segments, the same one draw call, warm
-     * brown instead of blue-grey and nearly flat instead of nearly vertical —
-     * so a state that had nothing now has motes streaking across the clearing
-     * and costs the frame nothing it was not already paying.
-     */
-    /*
-     * Keyed on `gale` and not on `shear`, and the difference is a bug.
-     *
-     * `shear` takes the greater of the kind's lean and the live wind, so that a
-     * lull in a storm still lays the rain over. Asked "is this a gale", it
-     * answers for the gust: the simulation's wind swings to roughly one and a
-     * half of the base at all times, so a clear night whose authored shear is
-     * 0.08 was crossing a 0.45 threshold several times a minute and drawing
-     * windblown litter in still air. It showed up in the gallery as thin pale
-     * diagonals across the stars and through the crowns and took a while to
-     * recognise, because every other bug of the year has been a thing that was
-     * computed and never reached the screen; this is the one that reached it
-     * and should not have.
-     *
-     * `gale` is the kind's own lean with no gust in it. The threshold sits
-     * above `rain`'s 0.52 as well, so a rain state captured without its
-     * scalars — which is exactly what the harness does when it sets a kind and
-     * no precipitation — stays empty rather than quietly filling with leaves.
-     * Only `wind` (0.95) and `storm` (1) are above it, and the storm is raining.
-     */
-    const blowing = falling < 0.02 ? clamp01((surfaces.gale - 0.6) / 0.35) : 0;
     if (rainRef.current) {
-      const strength = isSnow ? 0 : Math.max(falling, blowing * 0.55);
-      rainMaterial.opacity = blowing > 0 ? 0.35 + blowing * 0.5 : strength * 0.62;
-      rainMaterial.color.setHex(blowing > 0 ? 0x8a7047 : 0x8fa3b8);
+      const strength = isSnow ? 0 : falling;
+      rainMaterial.opacity = strength * 0.62;
       rainRef.current.visible = strength > 0.02;
       if (strength > 0.02) {
         const positions = rainGeometry.getAttribute('position') as THREE.BufferAttribute;
@@ -2013,17 +1974,12 @@ export function Campsite({
          * which weather it was. `shear` takes the greater of what the *kind*
          * asks for and what the wind is actually doing, so a storm is always
          * hard over and a gale still lays the drizzle down.
-         *
-         * Blowing litter is almost flat and much slower to lose height; rain is
-         * steep. What separates them is how much of the streak is horizontal.
          */
         rainFalls(positions.array as Float32Array, state.camera.position, delta, {
           drift: 0.4 + surfaces.shear * 5.2,
-          ...(blowing > 0
-            ? // A leaf goes a hand's breadth or two while you look at it. These were
-              // four metres long, and out over the lake there was a hayfield.
-              { fall: 1.1, length: 0.055, lean: 2.6 + blowing * 3.4, ceiling: 2.6, over: overLand }
-            : { fall: 9 + strength * 7, length: 0.26 + strength * 0.34 + surfaces.shear * 0.3, lean: 0.06 + surfaces.shear * 0.62 }),
+          fall: 9 + strength * 7,
+          length: 0.26 + strength * 0.34 + surfaces.shear * 0.3,
+          lean: 0.06 + surfaces.shear * 0.62,
         });
         positions.needsUpdate = true;
       }
@@ -2297,6 +2253,7 @@ export function Campsite({
         material={snowMaterial}
         frustumCulled={false}
       />
+      <Blown environmentId={environmentId} weather={weather} settings={settings} drawDistance={drawDistance} over={overLand} />
 
       {/*
         Night light.

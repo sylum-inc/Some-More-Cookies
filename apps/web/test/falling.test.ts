@@ -2,7 +2,7 @@
  * Rain falls round whoever is looking, and they can walk through it.
  */
 import { describe, expect, it } from 'vitest';
-import { BOX_M, COLUMN_M, rainFalls, snowFalls, type Eye } from '../src/scene/falling.js';
+import { BOX_M, COLUMN_M, GALE_M, HANDFUL, LEAVES_TOP_M, leavesBlow, rainFalls, snowFalls, type Eye } from '../src/scene/falling.js';
 
 const STEADY = { fall: 12, drift: 1.4, length: 0.5, lean: 0.4 };
 const camp = (stride: number): Float32Array =>
@@ -62,15 +62,76 @@ describe('a streak', () => {
     }
     expect(checked).toBeGreaterThan(200);
   });
+});
 
-  it('of blown leaf is over the land, and there are none out on the water', () => {
-    const drops = camp(6);
-    rainFalls(drops, eye, 1 / 60, { ...STEADY, ceiling: 2.6, over: (x) => x < 3 });
-    const long = (i: number): number => Math.hypot(drops[i + 3]! - drops[i]!, drops[i + 4]! - drops[i + 1]!);
-    const [land, water] = [[] as number[], [] as number[]];
-    for (let i = 0; i < drops.length; i += 6) (drops[i]! < 3 ? land : water).push(long(i));
-    expect(Math.min(...land)).toBeGreaterThan(0.3);
-    expect(Math.max(...water)).toBe(0);
-    expect(water.length).toBeGreaterThan(40);
+describe('a leaf in a gale', () => {
+  const eye = { x: 4, y: 1.6, z: -3 };
+  const HOW = { speed: 5, bearing: 0.7, seconds: 0, over: (_x: number, _z: number): boolean => true };
+  const some = (): [Float32Array, Float32Array] => [
+    Float32Array.from({ length: 40 * 2 }, (_, i) => (((i * 0.7548) % 1) - 0.5) * GALE_M),
+    new Float32Array(40 * HANDFUL * 4),
+  ];
+  const blow = ([flurries, leaves]: [Float32Array, Float32Array], how: Partial<typeof HOW>, steps: number): void => {
+    for (let i = 0; i < steps; i += 1) leavesBlow(flurries, leaves, eye, 1 / 60, { ...HOW, ...how, seconds: i / 60 });
+  };
+
+  it('goes the way the wind is going', () => {
+    const all = some();
+    const before = Float32Array.from(all[0]);
+    blow(all, {}, 30);
+    const went: number[] = [];
+    for (let i = 0; i < before.length; i += 2) {
+      const [x, z] = [all[0][i]! - before[i]!, all[0][i + 1]! - before[i + 1]!];
+      if (Math.hypot(x, z) < 5) went.push(x * Math.cos(0.7) + z * Math.sin(0.7));
+    }
+    expect(went.length).toBeGreaterThan(20);
+    expect(Math.min(...went)).toBeGreaterThan(0);
+  });
+
+  it('is about knee height, and never over the trees', () => {
+    const all = some();
+    for (const steps of [1, 200, 600]) {
+      blow(all, {}, steps);
+      const up = at(all[1], 4, 1);
+      expect(Math.max(...up)).toBeLessThanOrEqual(LEAVES_TOP_M);
+      expect(Math.min(...up)).toBeGreaterThan(-0.2);
+      // Two in five along the ground.
+      expect(up.filter((y) => y < 0.2).length / up.length).toBeGreaterThan(0.3);
+    }
+  });
+
+  it('goes by in a handful', () => {
+    const all = some();
+    blow(all, {}, 120);
+    for (let f = 0; f < 40; f += 1) {
+      for (let k = 0; k < HANDFUL; k += 1) {
+        const i = (f * HANDFUL + k) * 4;
+        expect(Math.hypot(all[1][i]! - all[0][f * 2]!, all[1][i + 2]! - all[0][f * 2 + 1]!)).toBeLessThan(2.4);
+      }
+    }
+  });
+
+  it('is over the land, and there are none out on the water', () => {
+    const all = some();
+    blow(all, { over: (x) => x < 3 }, 60);
+    let water = 0;
+    for (let i = 0; i < all[1].length; i += 4) {
+      if (all[1][i]! < 3) continue;
+      water += 1;
+      expect(all[1][i + 3]).toBe(0);
+    }
+    expect(water).toBeGreaterThan(40);
+  });
+
+  it('is not drawn in front of anybody’s nose', () => {
+    const all = some();
+    blow(all, {}, 300);
+    let near = 0;
+    for (let i = 0; i < all[1].length; i += 4) {
+      const off = Math.hypot(all[1][i]! - eye.x, all[1][i + 1]! - eye.y, all[1][i + 2]! - eye.z);
+      if (off < 0.9) near += 1;
+      expect(all[1][i + 3]! > 0, `${off.toFixed(2)} m off`).toBe(off >= 0.9);
+    }
+    expect(near).toBeGreaterThan(0);
   });
 });

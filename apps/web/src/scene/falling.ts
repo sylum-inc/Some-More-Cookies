@@ -34,30 +34,19 @@ export interface Rainfall {
   /** How far down a streak goes, metres, and how far along for each of those. */
   readonly length: number;
   readonly lean: number;
-  /**
-   * Set for litter, which blows through the clearing and does not cross the sky.
-   *
-   * Borrowing the rain's twelve metres put warm streaks over the stars and
-   * through the crowns, which reads as a scratch on the lens. Needles and last
-   * year's leaves come off the duff and out of the low branches.
-   */
-  readonly ceiling?: number;
-  /** Where there is any. Leaves do not come off a lake. */
-  readonly over?: (x: number, z: number) => boolean;
 }
 
 /** Moves every drop. Two vertices each, where it was and where it has got to. */
 export function rainFalls(positions: Float32Array, eye: Eye, dt: number, how: Rainfall): void {
   const floor = eye.y - HEAD_M;
-  const { ceiling = COLUMN_M, fall, drift, length, lean } = how;
+  const { fall, drift, length, lean } = how;
   for (let i = 0; i < positions.length; i += 6) {
     let x = positions[i]! + drift * dt;
     let y = positions[i + 1]! - fall * dt - floor;
-    if (y < 0 || y > ceiling) {
+    if (y < 0 || y > COLUMN_M) {
       /*
        * Rain comes in at the top of its column, less however far past the
-       * ground it had already fallen; litter is not falling from anywhere, so
-       * it comes in anywhere in the band.
+       * ground it had already fallen.
        *
        * Coming in at exactly the top is right for one drop and wrong for a slow
        * frame. Half a second is most of the column, so every drop landed at
@@ -65,10 +54,7 @@ export function rainFalls(positions: Float32Array, eye: Eye, dt: number, how: Ra
        * flashed on and off. The last metre and a half dissolves a sheet that
        * has already formed.
        */
-      y =
-        how.ceiling === undefined
-          ? ceiling + (Math.min(0, y) % ceiling) - Math.random() * 1.5
-          : 0.2 + Math.random() * (ceiling - 0.2);
+      y = COLUMN_M + (Math.min(0, y) % COLUMN_M) - Math.random() * 1.5;
       // A drop that lands is a new drop somewhere else.
       x = anywhere(eye.x);
     }
@@ -79,9 +65,8 @@ export function rainFalls(positions: Float32Array, eye: Eye, dt: number, how: Ra
     positions[i + 2] = z;
     // Further along at the bottom than at the top, that being the way it is
     // going. All the rain there has been here leaned into the wind.
-    const drawn = how.over === undefined || how.over(x, z) ? length : 0;
-    positions[i + 3] = x + lean * drawn;
-    positions[i + 4] = y + floor - drawn;
+    positions[i + 3] = x + lean * length;
+    positions[i + 4] = y + floor - length;
     positions[i + 5] = z;
   }
 }
@@ -101,5 +86,65 @@ export function snowFalls(positions: Float32Array, eye: Eye, dt: number, shear: 
     positions[i] = round(x, eye.x);
     positions[i + 1] = y + floor;
     positions[i + 2] = round(positions[i + 2]!, eye.z);
+  }
+}
+
+/** What a gale is doing to everything loose. */
+export interface Blow {
+  /** Metres a second across, and which way that is, radians. */
+  readonly speed: number;
+  readonly bearing: number;
+  readonly seconds: number;
+  /** Where there is any. Leaves do not come off a lake. */
+  readonly over: (x: number, z: number) => boolean;
+}
+
+/** Nothing blows higher than this: it comes off the duff and out of the low branches. */
+export const LEAVES_TOP_M = 2.6;
+/** And nothing is drawn in front of anybody's nose, where a leaf is a wall. */
+const NOSE_M = 0.9;
+/** How many go by together, and how far across the ground they come round again. */
+export const HANDFUL = 22;
+export const GALE_M = 18;
+
+/**
+ * Moves every leaf. `flurries` is two numbers each, where the middle of one is;
+ * `leaves` is four, where it is and how big, which is nothing at all over water
+ * or within a hand of the lens.
+ *
+ * Leaves do not cross a clearing evenly spaced. They go by in handfuls, each
+ * turning about its own middle, and a gust hurries a handful along when it gets
+ * to it and not before. Two leaves in five never leave the ground, and hop.
+ */
+export function leavesBlow(flurries: Float32Array, leaves: Float32Array, eye: Eye, dt: number, how: Blow): void {
+  const floor = eye.y - HEAD_M;
+  const [east, south] = [Math.cos(how.bearing), Math.sin(how.bearing)];
+  const home = (at: number, middle: number): number => at - GALE_M * Math.round((at - middle) / GALE_M);
+  for (let f = 0; f * 2 < flurries.length; f += 1) {
+    const own = (f * 0.618) % 1;
+    const along = flurries[f * 2]! * east + flurries[f * 2 + 1]! * south;
+    const gust = 0.62 + 0.38 * Math.sin(how.seconds * 1.7 - along * 0.42);
+    const went = how.speed * gust * (0.8 + own * 0.45) * dt;
+    const midX = (flurries[f * 2] = home(flurries[f * 2]! + east * went, eye.x));
+    const midZ = (flurries[f * 2 + 1] = home(flurries[f * 2 + 1]! + south * went, eye.z));
+    for (let k = 0; k < HANDFUL; k += 1) {
+      const i = (f * HANDFUL + k) * 4;
+      const [lot, more] = [(i * 0.1887) % 1, (i * 0.1425) % 1];
+      const turn = how.seconds * (2.6 - lot) * (f % 2 === 0 ? 1 : -1) + k * 2.4;
+      // Drawn out along the wind, as everything in it is.
+      const [ahead, aside] = [Math.cos(turn) * (0.3 + lot * 1.7), Math.sin(turn) * (0.2 + lot * 0.9)];
+      const x = midX + east * ahead - south * aside;
+      const z = midZ + south * ahead + east * aside;
+      const y =
+        floor +
+        (more < 0.4
+          ? 0.04 + 0.2 * Math.abs(Math.sin(turn * 2.3)) * gust
+          : 0.3 + (more - 0.4) * 2.9 * gust + 0.3 * Math.sin(turn * 0.8 + k));
+      leaves[i] = x;
+      leaves[i + 1] = y;
+      leaves[i + 2] = z;
+      const near = Math.hypot(x - eye.x, y - eye.y, z - eye.z) < NOSE_M;
+      leaves[i + 3] = near || !how.over(x, z) ? 0 : 0.7 + lot * 0.7;
+    }
   }
 }

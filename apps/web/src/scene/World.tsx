@@ -1433,6 +1433,7 @@ export function World({
 
       <Fire
         fire={ritual.fire}
+        wind={ritual.weather}
         settings={settings}
         maxParticles={qualitySettings.maxParticles}
         /*

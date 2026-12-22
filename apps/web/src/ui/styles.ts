@@ -322,5 +322,19 @@ export const GLOBAL_CSS = `
   .sm-hud-chrome { filter: brightness(var(--hud-key, 1)); }
   .sm-hud-chrome:has(:focus-visible), .sm-hud-chrome:has(:active) { filter: none; }
   .sm-focus:focus-visible { outline: 3px solid ${TOKENS.amber}; outline-offset: 2px; }
+  /*
+    There is another line, and the same press will say it. Three rows of square
+    pixels, nodding a pixel at a time, which is how a handheld's text box has
+    always said so.
+  */
+  .sm-more {
+    display: inline-block; width: 10px; height: 6px; margin-left: 9px; vertical-align: 1px;
+    background:
+      linear-gradient(${TOKENS.amber}, ${TOKENS.amber}) 0 0 / 10px 2px no-repeat,
+      linear-gradient(${TOKENS.amber}, ${TOKENS.amber}) 2px 2px / 6px 2px no-repeat,
+      linear-gradient(${TOKENS.amber}, ${TOKENS.amber}) 4px 4px / 2px 2px no-repeat;
+    animation: sm-more 1s steps(1) infinite;
+  }
+  @keyframes sm-more { 50% { transform: translateY(2px); } }
   @media (prefers-reduced-motion: reduce) { * { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; } }
 `;

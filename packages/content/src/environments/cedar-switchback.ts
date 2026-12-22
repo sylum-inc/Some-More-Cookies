@@ -263,7 +263,7 @@ export const CEDAR_SWITCHBACK: EnvironmentManifest = {
       title: 'The signal on the bridge',
       discovery: 'Stand on the plank bridge with the radio on, tuned to the very top of the AM band.',
       telling:
-        'A four-note music-box figure with this creek audible behind it. Walk twenty metres off the bridge and it is gone. Nobody ever finds a transmitter, and the game never brings it up again.',
+        'A four-note music-box figure with this creek audible behind it. Walk twenty metres off the bridge and it is gone. Nobody ever finds a transmitter.',
       channels: ['radio', 'distant-sounds'],
       oneTime: false,
       leavesEvidence: null,

@@ -207,7 +207,7 @@ export const MIRROR_FLATS: EnvironmentManifest = {
     stations: [
       { id: 'ksal_1078', dial: 107.8, band: 'fm', name: 'KSAL — Automated', character: 'ambient', reception: 0.68, note: 'An unattended transmitter playing a four-hour playlist that has been on shuffle since before you were born. Station ident every twenty minutes, in a voice recorded once.' },
       { id: 'border_blaster', dial: 1570, band: 'am', name: 'A very large transmitter, somewhere south', character: 'community', reception: 0.8, note: 'Enormous signal, in another language, playing brass band music and then a man talking for a very long time, warmly.' },
-      { id: 'the_beacon_310', dial: 310, band: 'am', name: 'NDB — three letters', character: 'environmental', reception: 0.85, note: 'A non-directional beacon repeating three letters in Morse forever. It is the loudest, clearest and least informative signal in the entire product.' },
+      { id: 'the_beacon_310', dial: 310, band: 'am', name: 'NDB — three letters', character: 'environmental', reception: 0.85, note: 'A non-directional beacon repeating three letters in Morse forever. It is the loudest, clearest and least informative signal on the dial.' },
       { id: 'empty_band', dial: 98.1, band: 'fm', name: 'A carrier with nothing on it', character: 'strange', reception: 0.4, note: 'A dead-flat carrier that suppresses the static entirely. You tune to it and the radio goes silent in a way that is different from being off.' },
     ],
     baseReception: 0.72,

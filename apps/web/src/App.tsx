@@ -98,7 +98,7 @@ import { CARRIED_UP, LOWERED, atTheStump, onBench, setDown, stackTop, stepOnBenc
 import { LAYOUT, hashSeed } from './scene/layout.js';
 import { buildCampground } from './scene/campground.js';
 import { KeyboardMovement, MovementController, marchToGround } from './interaction/movementControl.js';
-import { getEnvironment, inWorld } from '@somemore/content';
+import { getEnvironment, inTurns, opening } from '@somemore/content';
 import { campsiteRadiusM, worldContentFor } from './state/worldContent.js';
 import { nextCampsite, rootSeed, settleAt } from './state/journey.js';
 import { Hud, changesByItself } from './ui/Hud.js';
@@ -107,6 +107,7 @@ import { Settings } from './ui/Settings.js';
 import { Terminal } from './ui/Terminal.js';
 import { RadioDial } from './ui/RadioDial.js';
 import { FONT_STACK, GLOBAL_CSS, SR_ONLY, TOKENS } from './ui/styles.js';
+import { saidOnTheWay, walkMs } from './state/arrival.js';
 import { Store } from './state/store.js';
 import {
   AdaptiveQuality,
@@ -670,58 +671,40 @@ export function App({ store }: AppProps): React.ReactElement {
   const arrival = useMemo(() => getEnvironment(state.environmentId)?.arrival ?? null, [state.environmentId]);
 
   /*
-   * Filtered on the way to the screen, like every other line the catalogue
-   * says out loud.
-   *
-   * Foxglove Fells' first-heard beat used to end "the single most evocative
-   * sound in the catalogue", which is a true and useful sentence to have
-   * written down and not one to read to somebody walking in through fog.
+   * One sentence before the first tap and one thing said on the way in, both
+   * filtered on the way to the screen like every other line the catalogue says
+   * out loud. See `state/arrival.ts` for why it is one and not four.
    */
-  const arrivalLines = useMemo(
-    () =>
-      arrival
-        ? [arrival.firstHeard, arrival.firstSeen, arrival.underfoot, arrival.arrivalBeat]
-            .filter((line): line is string => typeof line === 'string' && line.length > 0)
-            .map((line) => inWorld(line))
-            .filter((line) => line.length > 0)
-        : [],
-    [arrival],
+  const approachLine = useMemo(() => (arrival ? opening(arrival.approach) : ''), [arrival]);
+  const walkFor = walkMs(arrival, state.render.reducedMotion);
+  const wayLine = useMemo(
+    () => (arrival ? saidOnTheWay(arrival, ritual.options.visitIndex, walkFor) : ''),
+    [arrival, ritual, walkFor],
   );
 
-  /** The path in, shown before the first tap. Filtered the same way. */
-  const approachLine = useMemo(() => (arrival ? inWorld(arrival.approach) : ''), [arrival]);
-
-  const [arrivalLine, setArrivalLine] = useState(-1);
+  const [walking, setWalking] = useState(false);
 
   const beginArrival = useCallback(() => {
     if (arrivingRef.current || ritual.stage !== 'arriving') return;
     arrivingRef.current = true;
+    setWalking(true);
     let last = performance.now();
     let walked = 0;
-    // A real walk in is half a minute. This is the part of it worth watching.
-    const walk = arrival ? clamp01((arrival.walkSeconds.min - 12) / 30) : 0;
-    const duration = state.render.reducedMotion ? 4200 : 6800 + walk * 6000;
-    // One picture takes up no more of the walk than one line does, so that a
-    // stall cannot end it with things unsaid. No less than that either: at a
-    // quarter of a second each, a device that draws two a second walked in at
-    // half the speed.
-    const longest = duration / (arrivalLines.length + 1);
+    // One picture takes up no more than a fifth of the walk, so that a stall
+    // cannot swallow it. No less than that either: at a quarter of a second
+    // each, a device that draws two a second walked in at half the speed.
+    const longest = walkFor / 5;
     const tick = () => {
       if (skipArrival.current) arrivalRef.current = 1;
       const now = performance.now();
       walked += Math.min(longest, now - last);
       last = now;
-      const t = skipArrival.current ? 1 : Math.min(1, walked / duration);
+      const t = skipArrival.current ? 1 : Math.min(1, walked / walkFor);
       arrivalRef.current = easeInOut(t);
-      // Beats spread across the walk, the last one landing as the place opens.
-      if (arrivalLines.length > 0) {
-        const index = Math.min(arrivalLines.length - 1, Math.floor(t * arrivalLines.length * 1.02));
-        setArrivalLine((previous) => (previous === index ? previous : index));
-      }
       if (t < 1) {
         requestAnimationFrame(tick);
       } else {
-        setArrivalLine(-1);
+        setWalking(false);
         // World places the player at the fireside on the stage change, so
         // every route in lands identically.
         arriveAction(ritual);
@@ -729,7 +712,7 @@ export function App({ store }: AppProps): React.ReactElement {
       }
     };
     requestAnimationFrame(tick);
-  }, [ritual, store, arrival, arrivalLines, state.render.reducedMotion]);
+  }, [ritual, store, walkFor]);
 
   /** Set by a tap during the walk. Nobody is held in a title sequence. */
   const skipArrival = useRef(false);
@@ -898,8 +881,7 @@ export function App({ store }: AppProps): React.ReactElement {
 
     const met = visitLandmark(ritual, id);
     if (met) {
-      if (met.telling) store.setNotice(met.telling);
-      else store.setSubtitle(`[${met.label}]`);
+      if (!store.tell(id, met.telling ? inTurns(met.telling) : [])) store.setSubtitle(`[${met.label}]`);
       audioRef.current?.playFoley('stick');
       store.touch();
       return;
@@ -984,8 +966,8 @@ export function App({ store }: AppProps): React.ReactElement {
           operateMachine(ritual, { type: 'load' });
         } else if (ritual.stage === 'at-fire' || ritual.stage === 'after') {
           /*
-           * What this site's unit is like, said once, the first time you come
-           * to it.
+           * What this site's unit is like, a sentence each time you ask, until
+           * it has all been said.
            *
            * The catalogue writes a line about every campsite's SM-01 — the
            * concrete pad older than the machine, the damp in the door gasket
@@ -995,12 +977,7 @@ export function App({ store }: AppProps): React.ReactElement {
            * something nobody ever described to you.
            */
           const note = ritual.options.world.machine?.flavourNote;
-          if (note && !metTheMachine.current) {
-            metTheMachine.current = true;
-            store.setNotice(note);
-          } else {
-            store.setSubtitle('[the SM-01 is idle]');
-          }
+          if (!store.tell('machine', note ? inTurns(note) : [])) store.setSubtitle('[the SM-01 is idle]');
         }
         break;
       case 'log-seat':
@@ -1743,8 +1720,6 @@ export function App({ store }: AppProps): React.ReactElement {
   const toldFireLow = useRef(false);
   /** The pit is remarked on once, on the way in, or not at all. */
   const saidHearth = useRef(false);
-  /** Whether this site's unit has introduced itself yet. */
-  const metTheMachine = useRef(false);
   /** Which of this campsite's activities have introduced themselves. */
   const activitiesMet = useRef<Set<string>>(new Set());
 
@@ -1823,7 +1798,7 @@ export function App({ store }: AppProps): React.ReactElement {
       if (doingNow && !activitiesMet.current.has(doingNow)) {
         activitiesMet.current.add(doingNow);
         const entry = getEnvironment(state.environmentId)?.activities.find((a) => a.id === doingNow);
-        const note = entry ? inWorld(entry.note) : '';
+        const note = entry ? opening(entry.note) : '';
         if (note) store.setNotice(note);
       }
 
@@ -1837,10 +1812,11 @@ export function App({ store }: AppProps): React.ReactElement {
        * is: a sound, which somebody who cannot hear it still has to be told
        * about (§12).
        */
-      if (r.place.remark) store.setNotice(r.place.remark.telling);
+      if (r.place.remark) store.setNotice(opening(r.place.remark.telling));
       if (r.place.heard) {
-        lastSubtitle.current = { text: `[${r.place.heard.note}]`, shown: 0 };
-        store.setSubtitle(`[${r.place.heard.note}]`);
+        const heard = `[${opening(r.place.heard.note)}]`;
+        lastSubtitle.current = { text: heard, shown: 0 };
+        store.setSubtitle(heard);
       }
 
       /*
@@ -2414,6 +2390,7 @@ export function App({ store }: AppProps): React.ReactElement {
         subtitle={state.subtitle}
         controls={state.controls}
         notice={state.notice}
+        noticeMore={state.noticeMore}
         withdraw={withdraw}
         survey={state.survey}
         textScale={state.accessibility.textScale}
@@ -2728,13 +2705,12 @@ export function App({ store }: AppProps): React.ReactElement {
             {/*
               This campsite's own arrival, in its own words.
 
-              Before you tap, the path in. Once you are walking, the four beats
-              the manifest wrote for this place: what you hear before anything
-              is visible, what resolves out of the dark, what the ground does
-              underfoot, and the moment the site is finally there. Announced as
-              well as drawn, because nothing here is delivered through one
-              channel (§12) — and a walk in the dark is exactly the moment a
-              player who cannot see the screen has least else to go on.
+              Before you tap, the path in. Once you are walking, one of the
+              four things the manifest wrote for the walk, and the next of them
+              next time. Announced as well as drawn, because nothing here is
+              delivered through one channel (§12) — and a walk in the dark is
+              exactly the moment a player who cannot see the screen has least
+              else to go on.
             */}
             <div
               aria-live="polite"
@@ -2750,7 +2726,7 @@ export function App({ store }: AppProps): React.ReactElement {
                 transition: state.render.reducedMotion ? 'none' : 'opacity 420ms ease',
               }}
             >
-              {arrivingRef.current ? (arrivalLine >= 0 ? arrivalLines[arrivalLine] : '') : approachLine}
+              {walking ? wayLine : approachLine}
             </div>
             <div
               style={{

@@ -105,7 +105,7 @@ export const ASHFALL_BARRENS: EnvironmentManifest = {
       { woodId: 'driftwood', weight: 2, foundAs: 'Pieces washed down the melt channel and dried on the warm ground beside a vent.', moistureBias: -0.12 },
     ],
     note:
-      'Anything left on the warm ground by a vent for an hour comes out drier than it went in, which is a genuinely useful trick and one the environment never explains. Birch bark from the tarp stack lights in a breath, even in rain.',
+      'Anything left on the warm ground by a vent for an hour comes out drier than it went in, which is a genuinely useful trick and one nobody tells you. Birch bark from the tarp stack lights in a breath, even in rain.',
   },
   wildlife: [
     {
@@ -177,7 +177,7 @@ export const ASHFALL_BARRENS: EnvironmentManifest = {
   ambience: {
     wind: { character: 'buffeting', baseLevel: 0.44, gustiness: 0.7, material: 'ash grit against ash grit, and one bent pine' },
     insectDensity: 0.12,
-    insectNote: 'Only the midge columns over the vents, and they are visual rather than audible — the insect layer in the mix is almost nothing.',
+    insectNote: 'Only the midge columns over the vents, and you see them rather than hear them.',
     waterPresence: 0.35,
     reverb: 'snowfield',
     reverbNote:
@@ -211,7 +211,7 @@ export const ASHFALL_BARRENS: EnvironmentManifest = {
     ],
     baseReception: 0.48,
     receptionNote: 'Flat ground and no obstruction, but the geomagnetic latitude is high and the band goes strange without warning. When the aurora shows, the radio hears it first.',
-    betweenStations: 'Hissy, with slow rising and falling swells that track the aurora exactly, which players will notice and be delighted by.',
+    betweenStations: 'Hissy, with slow rising and falling swells that track the aurora exactly.',
   },
   secrets: [
     {
@@ -245,7 +245,7 @@ export const ASHFALL_BARRENS: EnvironmentManifest = {
       title: 'The night the vents go quiet',
       discovery: 'All three fumaroles stop, together, for about ninety seconds.',
       telling:
-        'The steam columns collapse, the midges scatter, the reverb of the whole environment changes because the hiss that was masking everything is gone — and you discover you can hear the fire from thirty metres. Then it comes back on, all three at once.',
+        'The steam columns collapse, the midges scatter, the whole plain sounds different because the hiss that lay over everything is gone — and you discover you can hear the fire from thirty metres. Then it comes back on, all three at once.',
       channels: ['distant-sounds', 'campsite-changes'],
       oneTime: true,
       leavesEvidence: 'Afterwards a thin new vent opens beside the tub, hissing quietly, and it is there on every future visit.',

@@ -65,6 +65,8 @@ export interface HudProps {
   controls: 'pointer' | 'keyboard';
   /** A report that must reach the player whether or not subtitles are on. */
   notice: string | null;
+  /** Whether asking again would be told more than the notice says. */
+  noticeMore: boolean;
   /** How far the roasting stick has been pulled back toward the plate, 0..1. */
   withdraw: number;
   /** What is around the player, when they have asked. Null when they have not. */
@@ -807,6 +809,7 @@ export function Hud(props: HudProps): React.ReactElement {
         style={surveyOpen ? SR_ONLY : plate(textScale, highContrast)}
       >
         {props.notice}
+        {props.noticeMore && <span aria-hidden="true" data-testid="notice-more" className="sm-more" />}
       </div>
     ) : null;
 

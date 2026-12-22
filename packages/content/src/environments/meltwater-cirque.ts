@@ -49,7 +49,7 @@ export const MELTWATER_CIRQUE: EnvironmentManifest = {
     landmarks: [
       { id: 'headwall', label: 'The headwall', kind: 'natural', handcrafted: true, stands: { from: 'shore', outM: 1.6, asideM: -3.4, roomM: 1.2 }, note: 'Four hundred metres of grey rock closing the bowl. It is the ceiling, the wall, and the reason for the echo.' },
       { id: 'the_tarn', label: 'The tarn', kind: 'water', handcrafted: true, stands: { from: 'shore', outM: 0.4, asideM: 3, roomM: 0.9 }, note: 'Perfectly still, absurdly clear, and cold enough that your hand aches in four seconds. Reflects the headwall like a hinge.' },
-      { id: 'shelter_wall', label: 'The stacked shelter wall', kind: 'built', handcrafted: true, stands: { from: 'across', outM: 6.6, roomM: 2.4, behindM: 1.5 }, note: 'A waist-high horseshoe of dry-stacked rocks built by climbers, with a flat capstone that is the best seat in the environment.' },
+      { id: 'shelter_wall', label: 'The stacked shelter wall', kind: 'built', handcrafted: true, stands: { from: 'across', outM: 6.6, roomM: 2.4, behindM: 1.5 }, note: 'A waist-high horseshoe of dry-stacked rocks built by climbers, with a flat capstone that is the best seat in the cirque.' },
       { id: 'snow_patches', label: 'The three snowfields', kind: 'natural', handcrafted: true, stands: { from: 'anywhere', outM: 17, roomM: 2.4, behindM: 1.4 }, note: 'High on the headwall. They shrink and grow between visits and never disappear.' },
       { id: 'boot_cache', label: 'The cache under the capstone', kind: 'abandoned', handcrafted: true, stands: { from: 'beside', beside: 'shelter_wall', outM: 0.3, asideM: 1.9, roomM: 0.3 }, note: 'A tin under the flat rock with a pencil and a register book in it.' },
     ],
@@ -270,7 +270,7 @@ export const MELTWATER_CIRQUE: EnvironmentManifest = {
   machine: {
     quirkWeights: { 'early-frost': 3.5, 'sticky-door': 2.5, 'slow-amber': 2, 'rough-fan': 1.5 },
     flavourNote:
-      'This unit barely has to work. In air this cold the chamber is already halfway there, the compressor loafs, and the whole run sounds noticeably lazier than it does anywhere else — which regular players notice immediately and find oddly touching.',
+      'This unit barely has to work. In air this cold the chamber is already halfway there, the compressor loafs, and the whole run sounds noticeably lazier than it does anywhere else — which people who come back notice at once and find oddly touching.',
     stickerHint: 'TESTED · PASSED with a second, older inspection tag underneath showing through the frost.',
     frostNote: 'Frost never leaves. It builds through the run, survives the door opening, and is still on the left panel an hour later.',
   },

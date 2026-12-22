@@ -472,7 +472,7 @@ test.describe('what a slow device is given', () => {
         `longest still picture ${Math.round(longestGapMs)} ms`,
     );
     expect(Math.max(...heights), 'a slow device was given more to draw').toBe(heights[0]);
-    expect(lines, 'the path in, and the four things written to be said along it').toHaveLength(5);
+    expect(lines, 'the path in, and the one thing said along it').toHaveLength(2);
     expect(longestGapMs, 'the walk in stopped dead').toBeLessThan(2000);
   });
 

@@ -56,7 +56,7 @@ import {
  * direct mutations (ADR-0006). See `net/shared.ts`.
  */
 import { beginRoasting, layFuel, operateMachine, stepRitual, tendFire } from '../net/shared.js';
-import { getEnvironment } from '@somemore/content';
+import { getEnvironment, inTurns } from '@somemore/content';
 import {
   BENCH_STAND,
   LAYOUT,
@@ -1320,7 +1320,7 @@ export function World({
           if (Math.hypot(player.position.x - landmark.x, player.position.z - landmark.z) > reach) return;
           const met = visitLandmark(ritual, id);
           if (!met) return;
-          if (met.telling) store.setNotice(met.telling);
+          store.tell(id, met.telling ? inTurns(met.telling) : []);
           store.touch();
         }}
         onGather={(patchId) => {
@@ -1357,7 +1357,7 @@ export function World({
            * rate off a panel.
            */
           const wood = WOOD_TYPES[woodId];
-          if (wood) store.setNotice(`${wood.label}. ${wood.note}`);
+          if (wood) store.tell(`wood:${woodId}`, [`${wood.label}. ${wood.note}`]);
           store.touch();
         }}
         {...(walkable.basin ? { basin: walkable.basin } : {})}

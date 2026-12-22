@@ -1343,7 +1343,6 @@ const placeScratch: PlaceConditions = {
   temperatureC: 12,
   windSpeed: 0,
   precipitation: 0,
-  distanceFromFire: 0,
   fireHarried: false,
 };
 
@@ -1467,13 +1466,11 @@ const SILENT_STAGES: ReadonlySet<RitualStage> = new Set<RitualStage>(['arriving'
 
 /** The campsite's own voice, conditioned on the night the player is in. */
 function stepThePlace(ritual: RitualState, dt: number): void {
-  const presence = ritual.presence;
   placeScratch.elapsed = ritual.elapsed;
   placeScratch.deepNight = ritual.window === 'deep-night' || ritual.window === 'pre-dawn';
   placeScratch.temperatureC = ritual.weather.temperatureC;
   placeScratch.windSpeed = ritual.weather.windSpeed;
   placeScratch.precipitation = ritual.weather.precipitation;
-  placeScratch.distanceFromFire = Math.hypot(presence.position.x, presence.position.z);
   // "Harried" means the weather is actually taking the fire apart, which is
   // when a campsite's own line about how exposed it is means anything.
   placeScratch.fireHarried =

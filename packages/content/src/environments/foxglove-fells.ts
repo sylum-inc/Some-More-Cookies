@@ -97,7 +97,7 @@ export const FOXGLOVE_FELLS: EnvironmentManifest = {
       'Cold in a way that is entirely about being wet. Nothing here is ever quite dry, including you, and the fire matters more than at any other site.',
     windNote:
       'Constant over the wall and completely absent inside it. The wall is doing a job it has been doing for two hundred years and you can feel exactly where it stops working.',
-    exposureNote: 'The fastest-changing weather in the catalogue — transitions every two minutes on average. Fog can arrive and leave inside a single roasting session.',
+    exposureNote: 'The fastest-changing weather in the catalogue — transitions every two minutes on average. Fog can arrive and leave while one marshmallow is on the stick.',
     nightRangeC: { min: 2, max: 12 },
   },
   fuel: {
@@ -134,7 +134,7 @@ export const FOXGLOVE_FELLS: EnvironmentManifest = {
       canPersist: true,
       investigatesObjects: false,
       traces: ['long curved bill probe marks in soft peat'],
-      note: 'Never seen. The call comes out of the fog from a different direction each time and is the single sound most likely to make a player stop what they are doing.',
+      note: 'Never seen. The call comes out of the fog from a different direction each time and is the one sound most likely to make you stop what you are doing.',
     },
     {
       id: 'hill_sheep',
@@ -179,11 +179,11 @@ export const FOXGLOVE_FELLS: EnvironmentManifest = {
   ambience: {
     wind: { character: 'gusting', baseLevel: 0.55, gustiness: 0.8, material: 'heather, cotton grass and the top course of a drystone wall' },
     insectDensity: 0.3,
-    insectNote: 'Midges in still damp air, which is often, and nothing else. They are audible as a fine high shimmer near the ears and they hate smoke, which is a real and usable mechanic.',
+    insectNote: 'Midges in still damp air, which is often, and nothing else. You hear them as a fine high shimmer near the ears, and they hate smoke, which is worth knowing.',
     waterPresence: 0.45,
     reverb: 'openForest',
     reverbNote:
-      'Outside the wall, nothing at all — open moor absorbs everything. Inside the fold there is a tight little stone slap-back, and crossing the gap in the wall audibly changes the room. It is the only environment where you can hear yourself enter shelter.',
+      'Outside the wall, nothing at all — open moor absorbs everything. Inside the fold there is a tight little stone slap-back, and crossing the gap in the wall audibly changes the room. You can hear yourself walk into shelter.',
     distantEvents: [
       { id: 'curlew_far', label: 'A curlew, further out', weight: 6, minGapSeconds: 110, note: 'The rising bubble, from somewhere in the fog, answered once from much further away.' },
       { id: 'stone_falls', label: 'A stone comes off the wall', weight: 3, minGapSeconds: 400, note: 'One clack and a small settle from a stretch of wall you cannot see. Two hundred years of this.' },
@@ -206,7 +206,7 @@ export const FOXGLOVE_FELLS: EnvironmentManifest = {
   ],
   radio: {
     stations: [
-      { id: 'lw_198', dial: 198, band: 'am', name: 'Long wave, national', character: 'community', reception: 0.86, note: 'Shipping forecast at the top of the hour: sea areas, wind, sea state, visibility, read in a level voice. The best radio in the entire product and it is not close.' },
+      { id: 'lw_198', dial: 198, band: 'am', name: 'Long wave, national', character: 'community', reception: 0.86, note: 'Shipping forecast at the top of the hour: sea areas, wind, sea state, visibility, read in a level voice. Nothing else on the dial comes close.' },
       { id: 'kfel_1027', dial: 102.7, band: 'fm', name: 'Dales FM overnight', character: 'lofi', reception: 0.44, note: 'Automated overnight from a transmitter on the next fell. Fades entirely when the cloud comes down, which it does.' },
       { id: 'moor_repeater', dial: 145.6, band: 'fm', name: 'Hill repeater', character: 'environmental', reception: 0.58, note: 'A courtesy beep and long silences. Two people who cannot see each other, checking they still can.' },
       { id: 'fog_station', dial: 1278, band: 'am', name: 'The station that is only there in fog', character: 'strange', reception: 0.3, note: 'A dance band recording with a lot of surface noise, and once, faintly, someone in the room where it is playing moving a chair. Gone the moment the fog lifts. This is a propagation effect. It is also not.' },
@@ -247,7 +247,7 @@ export const FOXGLOVE_FELLS: EnvironmentManifest = {
       title: 'When the cairn is not there',
       discovery: 'You walk up to the rise in thick fog and the waymark cairn is not on it.',
       telling:
-        'Ten metres further on, it is. You misjudged the distance in fog, which is exactly what fog does and exactly what the cairn is for. It is the most reassuring frightening thing in the game.',
+        'Ten metres further on, it is. You misjudged the distance in fog, which is exactly what fog does and exactly what the cairn is for. It is a most reassuring kind of fright.',
       channels: ['campsite-changes'],
       oneTime: false,
       leavesEvidence: null,

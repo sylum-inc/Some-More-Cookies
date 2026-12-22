@@ -191,7 +191,7 @@ export const SWEETGRASS_COULEE: EnvironmentManifest = {
   ambience: {
     wind: { character: 'steady', baseLevel: 0.48, gustiness: 0.4, material: 'a hundred metres of grass, and one strand of barbed wire' },
     insectDensity: 0.82,
-    insectNote: 'Enormous. Layered cricket and katydid chorus with distinct near and far fields, and a single mosquito that finds the microphone about once a minute.',
+    insectNote: 'Enormous. Crickets and katydids in layers, some near and some a long way off, and a single mosquito that finds your ear about once a minute.',
     waterPresence: 0.18,
     reverb: 'clearing',
     reverbNote: 'Almost none. The grass eats every reflection, so voices sound close and small and the silence between them is total.',

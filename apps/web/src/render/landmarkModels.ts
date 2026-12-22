@@ -325,7 +325,7 @@ const shelterWall: Build = (m) => {
     return [1.62 * Math.sin(a), -1.55 - 1.45 * Math.cos(a)];
   });
   m.wall(arc, (t) => 0.98 * Math.min(1, 0.62 + 2.6 * Math.min(t, 1 - t)), 0.5);
-  // "A flat capstone that is the best seat in the environment."
+  // "A flat capstone that is the best seat in the cirque."
   const [x, z] = CAPSTONE;
   for (const side of [-0.36, 0.36]) m.rock(x + side, z + side * 0.2, [0.34, 0.42, 0.5], { sides: 6, sink: 0.1 });
   m.rock(x, z, [1.2, 0.13, 0.78], { flat: true, sides: 9, from: m.ground(x, z) + 0.38, sink: 0, turn: 0.2 });

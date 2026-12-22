@@ -86,7 +86,7 @@ export const COPPERLINE_HALT: EnvironmentManifest = {
     temperatureNote:
       'Mild and dry, with the concrete and the rails giving back the day’s heat for hours. Sitting on the platform edge is warm long after the air is not.',
     windNote: 'Steady across the scrub, and the gantry turns it into a note. The aspens move constantly whether there is wind or not.',
-    exposureNote: 'Open, but the hut is a real windbreak and there is a fire ring both inside and outside it — the player chooses which fire to have.',
+    exposureNote: 'Open, but the hut is a real windbreak and there is a fire ring both inside and outside it, so you choose which fire to have.',
     nightRangeC: { min: 6, max: 20 },
   },
   fuel: {
@@ -136,7 +136,7 @@ export const COPPERLINE_HALT: EnvironmentManifest = {
       canPersist: true,
       investigatesObjects: true,
       traces: ['a nest in the hut wall full of foil, wire, a spoon and a rail spike', 'a small bright object swapped for a different small bright object'],
-      note: 'Trades. It takes something shiny and leaves something else shiny in its place, every time, without fail. Players work this out on their own and then start bringing things deliberately.',
+      note: 'Trades. It takes something shiny and leaves something else shiny in its place, every time, without fail. Sooner or later you work this out, and start bringing things on purpose.',
     },
     {
       id: 'nighthawk_halt',
@@ -217,7 +217,7 @@ export const COPPERLINE_HALT: EnvironmentManifest = {
     ],
     baseReception: 0.82,
     receptionNote:
-      'The best reception in the catalogue. A long-wire aerial already strung, kilometres of steel rail acting as a ground plane, no terrain, and no local noise floor whatsoever. Everything gets in.',
+      'The best reception anywhere. A long-wire aerial already strung, kilometres of steel rail acting as a ground plane, no terrain, and no local noise floor whatsoever. Everything gets in.',
     betweenStations: 'A busy, layered static full of half-signals, with the 50 Hz hum from the carrier bleeding faintly across two channels either side of it.',
   },
   secrets: [
@@ -265,7 +265,7 @@ export const COPPERLINE_HALT: EnvironmentManifest = {
       title: 'The night the lamp is lit',
       discovery: 'You come up the line and there is a light on the lamp post, which has had no lamp for decades.',
       telling:
-        'It is a hurricane lantern, hung on the bracket, burning steadily, with a fresh wick and a full reservoir. Nobody is there. It burns all night and it is genuinely the warmest the environment ever looks.',
+        'It is a hurricane lantern, hung on the bracket, burning steadily, with a fresh wick and a full reservoir. Nobody is there. It burns all night and it is genuinely the warmest the halt ever looks.',
       channels: ['campsite-changes', 'recurring-figures'],
       oneTime: true,
       leavesEvidence: 'The lantern stays on the bracket afterwards, unlit, and the glass is clean on every visit no matter how long you leave it.',

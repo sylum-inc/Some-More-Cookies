@@ -267,6 +267,8 @@ export interface AppState {
    * switched them off. This channel is never optional.
    */
   notice: string | null;
+  /** Whether asking again would be told more than `notice` says. */
+  noticeMore: boolean;
   /** Whether audio has been unlocked by a user gesture. */
   audioReady: boolean;
   environmentId: string;
@@ -541,6 +543,7 @@ export class Store {
       overlay: 'none',
       subtitle: null,
       notice: null,
+      noticeMore: false,
       audioReady: false,
       environmentId: options.environmentId,
       campsiteSeed: options.campsiteSeed,
@@ -662,21 +665,40 @@ export class Store {
    * describing its own topography, and a fixed timer is either too short for
    * the long ones or too long for the short ones.
    */
-  setNotice(line: string | null): void {
+  setNotice(line: string | null, more = false): void {
     if (this.noticeTimer !== null) {
       clearTimeout(this.noticeTimer);
       this.noticeTimer = null;
     }
-    if (this.state.notice !== line) this.set({ notice: line });
+    if (this.state.notice !== line || this.state.noticeMore !== more) this.set({ notice: line, noticeMore: more });
     if (line === null) return;
     // Roughly 12 characters a second with a floor of four seconds, capped so
     // the longest note in the catalogue cannot camp on the screen either.
     const dwell = Math.min(11_000, Math.max(4_000, line.length * 85));
     this.noticeTimer = setTimeout(() => {
       this.noticeTimer = null;
-      if (this.state.notice === line) this.set({ notice: null });
+      if (this.state.notice === line) this.set({ notice: null, noticeMore: false });
     }, dwell);
   }
+
+  /**
+   * The next thing there is to say about something, for somebody who has gone
+   * up to it and asked. False once it has all been said.
+   *
+   * The SM-01's own note is up to sixty-five words and it used to arrive in one
+   * piece. It is told the way a handheld tells it: a line, a mark that there is
+   * another, and the same press again.
+   */
+  tell(about: string, turns: readonly string[]): boolean {
+    const [line, ...rest] = this.untold.get(about) ?? turns;
+    this.untold.set(about, rest);
+    if (line === undefined) return false;
+    this.setNotice(line, rest.length > 0);
+    return true;
+  }
+
+  /** What is left to say, by what it is about. For this visit only. */
+  private readonly untold = new Map<string, readonly string[]>();
 
   /** Cleared when the notice's dwell expires, so a report does not camp. */
   private noticeTimer: ReturnType<typeof setTimeout> | null = null;

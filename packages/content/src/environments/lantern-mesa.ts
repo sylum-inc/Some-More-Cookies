@@ -26,7 +26,7 @@ export const LANTERN_MESA: EnvironmentManifest = {
     approach:
       'A two-track that stops being a road somewhere behind you. You walk the last stretch on bare sandstone, following cairns, and the rock is still warm through your shoes at midnight.',
     firstHeard:
-      'Nothing. Genuinely nothing, for long enough that you check whether the audio is working — and then a single cricket, very far away, alone.',
+      'Nothing. Genuinely nothing, for long enough that you wonder about your ears — and then a single cricket, very far away, alone.',
     firstSeen:
       'The Milky Way, before you see the ground. You look up first here, every time.',
     underfoot:
@@ -160,7 +160,7 @@ export const LANTERN_MESA: EnvironmentManifest = {
       canPersist: false,
       investigatesObjects: false,
       traces: ['none — they leave nothing at all'],
-      note: 'Only visible if the player switches the flashlight to its UV setting, at which point six of them light up cyan across the rock. Harmless, uninterested, and startlingly beautiful. They do not approach the camp.',
+      note: 'You would never know, until the flashlight is on its UV setting and six of them light up cyan across the rock. Harmless, uninterested, and startlingly beautiful. They do not approach the camp.',
     },
   ],
   ambience: {
@@ -181,7 +181,7 @@ export const LANTERN_MESA: EnvironmentManifest = {
   activities: [
     { id: 'fire-tending', label: 'Tend the fire', prominence: 'signature', note: 'The best ember bed available. Rake it wide and flat and the roasting window opens up enormously.' },
     { id: 'stargazing', label: 'Stargaze', prominence: 'signature', note: 'The reference implementation. Naked-eye Milky Way structure, zodiacal light before dawn, satellites, and meteors often enough to be worth lying down for.' },
-    { id: 'telescope', label: 'Telescope', prominence: 'notable', note: 'A small refractor on the flat rock. Saturn is a genuine gasp at PS1 resolution.' },
+    { id: 'telescope', label: 'Telescope', prominence: 'notable', note: 'A small refractor on the flat rock. Saturn is a genuine gasp.' },
     { id: 'binoculars', label: 'Binoculars', prominence: 'available', note: 'Better than the telescope for the Milky Way and for finding the eyes at the edge of the firelight.' },
     { id: 'photography', label: 'Photograph', prominence: 'notable', note: 'Hard shadows and a black sky. The sandwich lit only by the machine, on red rock, is the cleanest product shot in the catalogue.' },
     { id: 'radio', label: 'Radio', prominence: 'available', note: 'Almost nothing on FM and the entire continent on AM after midnight.' },
@@ -193,7 +193,7 @@ export const LANTERN_MESA: EnvironmentManifest = {
   radio: {
     stations: [
       { id: 'kmsa_1017', dial: 101.7, band: 'fm', name: 'KMSA — Overnight', character: 'lofi', reception: 0.35, note: 'Drifts in and out with the temperature inversion. Slow dusty instrumentals and a station ident that has not been re-recorded since the nineties.' },
-      { id: 'clear_channel_1030', dial: 1030, band: 'am', name: 'A 50 kW clear channel', character: 'community', reception: 0.88, note: 'Arrives from a thousand miles away like it is next door. Overnight call-in show about nothing at all. The most companionable sound in the game.' },
+      { id: 'clear_channel_1030', dial: 1030, band: 'am', name: 'A 50 kW clear channel', character: 'community', reception: 0.88, note: 'Arrives from a thousand miles away like it is next door. Overnight call-in show about nothing at all. The most companionable sound on the dial.' },
       { id: 'obs_net', dial: 162.4, band: 'fm', name: 'Observatory net', character: 'environmental', reception: 0.6, note: 'Seeing conditions, humidity, a dome closing. Two people who work nights, talking the way people do at 3am.' },
       { id: 'sw_5915', dial: 5915, band: 'shortwave', name: '5915 kHz', character: 'strange', reception: 0.42, note: 'An interval signal — nine notes on something like a xylophone — repeating for eleven minutes and then stopping without ever announcing anything.' },
     ],
@@ -218,7 +218,7 @@ export const LANTERN_MESA: EnvironmentManifest = {
       id: 'lm_pothole_sky',
       title: 'The pothole full of sky',
       discovery: 'When the pothole holds water and the air is still, it takes the entire sky in one dish.',
-      telling: 'Kneel over it and there are stars underneath you. A meteor crossing while you are looking down into it is the single most-photographed moment this environment produces.',
+      telling: 'Kneel over it and there are stars underneath you. A meteor crossing while you are looking down into it goes by under your hands.',
       channels: ['campsite-changes'],
       oneTime: false,
       leavesEvidence: null,
@@ -242,7 +242,7 @@ export const LANTERN_MESA: EnvironmentManifest = {
       id: 'lm_lit_window',
       title: 'The light on the butte',
       discovery: 'Very occasionally, through binoculars, there is a single warm light near the top of the far butte.',
-      telling: 'It is on for a while. Then it is not. There is no road up there and the game never mentions it again, which is exactly the right amount of mention.',
+      telling: 'It is on for a while. Then it is not. There is no road up there.',
       channels: ['recurring-figures'],
       oneTime: false,
       leavesEvidence: null,

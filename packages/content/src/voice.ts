@@ -43,7 +43,7 @@
  * sense, and the pinned test above is what keeps that true.
  */
 const OUT_OF_WORLD =
-  /\b(the game|the catalogue|the product|this environment|the audio engine|reference|people will|people love|experience)\b/i;
+  /\b(the game|the catalogue|(?:the|entire|whole) product|product (?:shot|photography)|product-photography|environments?|players?|mechanic|tutorial|PS1|low-poly|the audio engine|reference|people will|people love|experience)\b/i;
 
 /**
  * Splits on sentence ends, keeping the punctuation with its sentence.
@@ -78,4 +78,60 @@ export function inWorld(note: string): string {
 /** True when a note carries a sentence that is addressed to the team. */
 export function hasAuthorAside(note: string): boolean {
   return sentences(note).some((sentence) => OUT_OF_WORLD.test(sentence));
+}
+
+const wordsIn = (text: string): number => text.split(/\s+/).filter((word) => word.length > 0).length;
+
+/** Every sentence of a note a player may be shown, in the order it was written. */
+export function sentencesOf(note: string): string[] {
+  return sentences(inWorld(note));
+}
+
+/**
+ * A note as it is told to somebody who goes on asking: a sentence at a time.
+ *
+ * One that opens on a word or two ("Enormous.", "Seven of them.") has not said
+ * anything yet, so the sentence after it comes too.
+ */
+export function inTurns(note: string): string[] {
+  const turns: string[] = [];
+  let turn = '';
+  for (const sentence of sentencesOf(note)) {
+    turn = turn === '' ? sentence : `${turn} ${sentence}`;
+    if (wordsIn(turn) < 4) continue;
+    turns.push(turn);
+    turn = '';
+  }
+  // Two words left over at the end belong to what was said before them.
+  if (turn !== '') turns.push([turns.pop(), turn].filter(Boolean).join(' '));
+  return turns;
+}
+
+/**
+ * As much of a note as anybody is told who has not asked: its first sentence.
+ *
+ * The campsites were written in paragraphs, and the paragraphs were put on the
+ * screen: a hundred and eighty words in the first half minute at Pine Hollow,
+ * over a picture of the things they describe. What a place says for itself is
+ * one sentence. The rest is there for whoever asks, a sentence to a press, and
+ * all of it at once for whoever asks what is around them.
+ */
+export function opening(note: string): string {
+  return inTurns(note)[0] ?? '';
+}
+
+/**
+ * The whole sentences from the start of a note that come to no more than this
+ * many words, or nothing when the first of them is already longer.
+ *
+ * For a line with only so long on the screen. Half a sentence is not a shorter
+ * sentence, so what does not fit is left for another time.
+ */
+export function asMuchAs(note: string, words: number): string {
+  const said: string[] = [];
+  for (const sentence of sentencesOf(note)) {
+    if (wordsIn([...said, sentence].join(' ')) > words) break;
+    said.push(sentence);
+  }
+  return said.join(' ');
 }

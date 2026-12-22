@@ -94,7 +94,7 @@ export const CICADA_BOTTOMS: EnvironmentManifest = {
   },
   weatherCharacter: {
     temperatureNote:
-      'Warm all night and never dropping. The fire is not for heat here — it is for light and for the ritual, and it is the only environment where that is true.',
+      'Warm all night and never dropping. The fire is not for heat here. It is for light, and for the doing of it.',
     windNote: 'Effectively none. Smoke goes straight up until it hits the canopy and then spreads out flat underneath it.',
     exposureNote: 'The most sheltered pit in the catalogue. Rain reaches the water long before it reaches the fire.',
     nightRangeC: { min: 21, max: 31 },
@@ -133,7 +133,7 @@ export const CICADA_BOTTOMS: EnvironmentManifest = {
       canPersist: false,
       investigatesObjects: false,
       traces: ['none — they are simply fewer later in the night'],
-      note: 'Hundreds, at knee height, in a synchronising pattern that almost locks and then falls apart. Turning the flashlight off is the mechanic.',
+      note: 'Hundreds, at knee height, in a synchronising pattern that almost locks and then falls apart. They come when the flashlight goes off.',
     },
     {
       id: 'barred_owl',
@@ -196,7 +196,7 @@ export const CICADA_BOTTOMS: EnvironmentManifest = {
     waterPresence: 0.3,
     reverb: 'indoorSmall',
     reverbNote:
-      'Genuinely small and close. The canopy and the water make a low flat room with early reflections off the deck, and a voice at normal volume sounds like it is indoors — which is why the environment feels sheltered rather than exposed despite being outdoors on a plank over a swamp.',
+      'Genuinely small and close. The canopy and the water make a low flat room, and a voice at normal volume sounds like it is indoors — which is why you feel sheltered here, out on a plank over a swamp.',
     distantEvents: [
       { id: 'insect_dropout', label: 'Everything stops at once', weight: 3, minGapSeconds: 340, note: 'Two seconds of total silence, then it all resumes. Nothing caused it. Nothing follows it.' },
       { id: 'far_dogs', label: 'Dogs, across the water', weight: 4, minGapSeconds: 260, note: 'Two of them, from the direction of the far light, briefly, and then somebody calls them in.' },

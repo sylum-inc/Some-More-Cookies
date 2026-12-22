@@ -67,6 +67,7 @@ import {
   type MachineEvent,
   type MoveIntent,
   type SkipEvent,
+  type RitualStage,
   type RitualState,
 } from '@somemore/sim';
 /*
@@ -93,6 +94,7 @@ import {
   layFuel,
 } from './net/shared.js';
 import { isAnchored } from './scene/framing.js';
+import { Swing } from './scene/Swing.js';
 import { World } from './scene/World.js';
 import { CARRIED_UP, LOWERED, atTheStump, onBench, setDown, stackTop, stepOnBench } from './scene/bench.js';
 import { LAYOUT, hashSeed } from './scene/layout.js';
@@ -2090,11 +2092,14 @@ export function App({ store }: AppProps): React.ReactElement {
 
   /** Whether they have found their feet, on this visit or an earlier one. */
   const steps = useRef(0);
-  const [onFoot, setOnFoot] = useState(ritual.options.visitIndex > 0);
+  const [onFoot, setOnFoot] = useState(ritual.options.visitIndex > 1);
 
   const handleFootfall = useCallback(
     (weight: number) => {
       audioRef.current?.playFootstep(footstepMaterial(), weight);
+      // Theirs, and not the last of the walk in, which nobody is pressing anything for.
+      const { forward = 0, strafe = 0 } = intentRef.current.move ?? {};
+      if (forward === 0 && strafe === 0) return;
       steps.current += 1;
       if (steps.current === FOUND_THEIR_FEET) setOnFoot(true);
     },
@@ -2371,6 +2376,7 @@ export function App({ store }: AppProps): React.ReactElement {
           grabbedFuelRef={grabbedFuel}
           onTheMachineRef={onTheMachine}
         />
+        <Swing settings={state.render} onFoot={ON_THEIR_FEET.has(ritual.stage)} />
 
         {/* The other people, when there are any. Nothing is constructed and
             nothing is drawn at a campsite of one. */}
@@ -2764,6 +2770,9 @@ const NOTHING_NEW: readonly never[] = [];
 
 /** Steps somebody takes before nobody has to tell them how. */
 const FOUND_THEIR_FEET = 5;
+
+/** When what is in front of them is the place, and not something in their hands. */
+const ON_THEIR_FEET: ReadonlySet<RitualStage> = new Set(['arriving', 'at-fire', 'after']);
 
 function SideButton({ label, onClick, textScale }: { label: string; onClick: () => void; textScale: number }): React.ReactElement {
   return (

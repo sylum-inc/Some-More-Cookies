@@ -12,6 +12,7 @@
  */
 
 import * as THREE from 'three';
+import { LITTER_BEARINGS, type LitterEdge } from './geometry.js';
 import type { Country } from './skyline.js';
 import { LAND, LAND_EXPOSURE } from './skyline.js';
 
@@ -103,30 +104,31 @@ export function goOverToCountry(material: THREE.MeshStandardMaterial): void {
  * Litter that thins out, a scrap at a time, where it stops: over the trodden
  * ground it was swept off, and over the bare ground beyond the clearing.
  *
- * The two pieces of `createGroundCoverGeometry` share the ring where one gives
- * way to the other, and between them these draw every bit of it exactly once.
- * The smallest scrap is a texel of the ground's own tile.
+ * Both pieces of `createGroundCoverGeometry` ask the same question of the same
+ * spot, so between them they draw it once. The smallest scrap is a texel of
+ * the ground's own tile.
  */
-export function thinLitter(material: THREE.MeshStandardMaterial, piece: 'litter' | 'bare'): void {
+export function thinLitter(material: THREE.MeshStandardMaterial, piece: 'litter' | 'bare', edge: LitterEdge): void {
   const base = material.onBeforeCompile;
   const key = material.customProgramCacheKey();
+  const uniforms = { uWornEdge: { value: edge.worn }, uLitterEnds: { value: new THREE.Vector3(edge.inM, edge.outer, edge.outM) } };
   material.onBeforeCompile = (shader, renderer) => {
     base.call(material, shader, renderer);
-    shader.vertexShader = swap(shader.vertexShader, 'void main() {', 'attribute float aLitter;\nvarying float vLitter;\nvarying vec2 vLitterAt;\nvoid main() {\n\tvLitter = aLitter;\n\tvLitterAt = position.xz;');
+    Object.assign(shader.uniforms, uniforms);
+    shader.vertexShader = swap(shader.vertexShader, 'void main() {', 'varying vec2 vLitterAt;\nvoid main() {\n\tvLitterAt = position.xz;');
     shader.fragmentShader = swap(
       shader.fragmentShader,
       'void main() {',
-      `varying float vLitter;
-varying vec2 vLitterAt;
-${SCRAPS}
-void main() {
-	if (${piece === 'litter' ? 'vLitter < 0.999 && !litterLies(vLitterAt, vLitter)' : 'vLitter > 0.001 && litterLies(vLitterAt, vLitter)'}) discard;`,
+      `varying vec2 vLitterAt;\n${SCRAPS}\nvoid main() {\n\tif (${piece === 'litter' ? '!' : ''}litterLies(vLitterAt)) discard;`,
     );
   };
   material.customProgramCacheKey = () => `${key}-${piece}`;
 }
 
 const SCRAPS = /* glsl */ `
+uniform float uWornEdge[${LITTER_BEARINGS}];
+uniform vec3 uLitterEnds;
+
 vec2 scrapLot(vec2 at) {
   return fract(sin(vec2(dot(at, vec2(127.1, 311.7)), dot(at, vec2(269.5, 183.3)))) * 43758.5453);
 }
@@ -139,7 +141,14 @@ float scrapDrift(vec2 p) {
 }
 
 /* Drifts of it a foot or two across, and the odd needle by itself. */
-bool litterLies(vec2 at, float thick) {
+bool litterLies(vec2 at) {
+  float r = length(at);
+  float turn = fract(atan(at.y, at.x) / 6.2831853 + 1.0) * ${LITTER_BEARINGS}.0;
+  int one = int(turn) % ${LITTER_BEARINGS};
+  float from = mix(uWornEdge[one], uWornEdge[(one + 1) % ${LITTER_BEARINGS}], fract(turn));
+  float thick = min((r - from) / uLitterEnds.x, (uLitterEnds.y - r) / uLitterEnds.z);
+  if (thick >= 1.0) return true;
+  if (thick <= 0.0) return false;
   float drift = 0.62 * scrapDrift(at * 1.9) + 0.2 * scrapDrift(at * 6.0 + 31.0) + 0.18 * scrapLot(floor(at * 32.0)).y;
   return drift < thick * 1.04 - 0.02;
 }

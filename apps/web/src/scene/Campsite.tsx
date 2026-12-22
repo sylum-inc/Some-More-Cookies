@@ -66,7 +66,7 @@ import {
 } from '../render/geometry.js';
 import { createSplitLogGeometry, createWholeLogGeometry, woodTexture } from '../render/firewood.js';
 import { Landmarks, touch } from './Landmarks.js';
-import { standLandmarks } from './landmarks.js';
+import { earthOver, standLandmarks } from './landmarks.js';
 
 /** One empty list, so that a default is not a new one every render. */
 const NOTHING: readonly never[] = [];
@@ -478,6 +478,11 @@ export function Campsite({
       vertexColors: true,
     });
     goOverToCountry(material);
+    // Everything that lies on it is a centimetre or two above it, which is less
+    // than its corners are moved by being snapped to the picture.
+    material.polygonOffset = true;
+    material.polygonOffsetFactor = 1;
+    material.polygonOffsetUnits = 1;
     return material;
   }, [settings, groundTexture, palette.ground]);
 
@@ -604,9 +609,10 @@ export function Campsite({
         spokes: drawDistance < 26 ? 14 : drawDistance < 36 ? 20 : 26,
         outerRadius: 9.4,
         height: groundAt,
+        grid: terrainGrid,
         lanes: wornLanes,
       }),
-    [seed, groundAt, drawDistance, wornLanes],
+    [seed, groundAt, terrainGrid, drawDistance, wornLanes],
   );
   useEffect(
     () => () => {
@@ -667,9 +673,9 @@ export function Campsite({
       roughness: 1,
       vertexColors: true,
     });
-    thinLitter(material, 'litter');
+    thinLitter(material, 'litter', groundCover.edge);
     return material;
-  }, [settings, coverTextures.duff, palette.ground]);
+  }, [settings, coverTextures.duff, palette.ground, groundCover]);
 
   /*
    * The worn ring wears the campsite's own ground colour, exactly like the
@@ -691,9 +697,9 @@ export function Campsite({
       roughness: 1,
       vertexColors: true,
     });
-    thinLitter(material, 'bare');
+    thinLitter(material, 'bare', groundCover.edge);
     return material;
-  }, [settings, coverTextures.trodden, palette.ground]);
+  }, [settings, coverTextures.trodden, palette.ground, groundCover]);
 
   /**
    * What is lying on it.
@@ -832,6 +838,19 @@ export function Campsite({
   const inView = useMemo(() => new InView(), []);
   const woodScene = useWood(wood, { seed, settings, foliage: palette.foliage, inView, mirrored: basin ? groundAt : undefined });
 
+  /*
+   * The named things, each made to its own sentence and standing on the ground
+   * as it is drawn. What stops you at them and what you can stand on is worked
+   * out from the same models by `buildCampground`.
+   *
+   * Four of them are trees, and those are grown with the rest of the wood. All
+   * that is left of them here is something to tap, which is never drawn.
+   */
+  const standing = useMemo(
+    () => standLandmarks({ environmentId: environmentId ?? '', seed, radius: walkableRadius, basin, ground: groundAt, floor: skyline?.floor, landmarks: landmarks ?? [] }),
+    [environmentId, seed, walkableRadius, basin, groundAt, skyline, landmarks],
+  );
+
   /** And everything below them: `undergrowth.ts` for where, `brush.ts` for what. */
   const plantings = useMemo(
     () =>
@@ -839,7 +858,7 @@ export function Campsite({
         seed,
         radius: walkableRadius,
         kits: understorey,
-        ground: groundAt,
+        ground: earthOver(standing, groundAt),
         ...(basin ? { basin } : {}),
         trees: (wood?.trees ?? []).map((tree) => ({
           x: tree.x,
@@ -850,7 +869,7 @@ export function Campsite({
         keepOut,
         landmarks: landmarks ?? [],
       }),
-    [seed, walkableRadius, understorey, groundAt, basin, wood, keepOut, landmarks],
+    [seed, walkableRadius, understorey, standing, groundAt, basin, wood, keepOut, landmarks],
   );
   const brushScene = useBrush(plantings, {
     seed,
@@ -1042,18 +1061,6 @@ export function Campsite({
     }));
   }, [woodpileItems, fuelIds, settings]);
 
-  /*
-   * The named things, each made to its own sentence and standing on the ground
-   * as it is drawn. What stops you at them and what you can stand on is worked
-   * out from the same models by `buildCampground`.
-   *
-   * Four of them are trees, and those are grown with the rest of the wood. All
-   * that is left of them here is something to tap, which is never drawn.
-   */
-  const standing = useMemo(
-    () => standLandmarks({ environmentId: environmentId ?? '', seed, radius: walkableRadius, basin, ground: groundAt, floor: skyline?.floor, landmarks: landmarks ?? [] }),
-    [environmentId, seed, walkableRadius, basin, groundAt, skyline, landmarks],
-  );
   const grown = useMemo(() => (landmarks ?? []).filter((landmark) => wood?.trees.some((tree) => tree.landmarkId === landmark.id)), [landmarks, wood]);
   const weathered = useRef({ wet: 0, snow: 0 });
 

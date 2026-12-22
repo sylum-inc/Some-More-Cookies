@@ -572,8 +572,9 @@ const BUILDERS: Record<SpeciesId, Builder> = {
       flute: (bearing, t) => 1 + Math.cos(bearing * lobes + turn) * 0.17 * Math.max(0.18, 1 - t * 4.2),
       tone: (t, bearing) => {
         const groove = 0.8 + 0.2 * Math.cos(bearing * lobes + turn);
-        const moss = Math.max(0, Math.cos(bearing - mossy)) * Math.max(0, 1 - t * 3.4) * 0.75;
-        return [groove * lerp(1, 0.62, moss), groove * lerp(1, 1.42, moss), groove * lerp(1, 0.55, moss)];
+        // Up one side of it, and green. It was lighter than the bark, which is not moss but a yellow tree.
+        const moss = Math.max(0, Math.cos(bearing - mossy)) ** 1.3 * Math.max(0, 1 - t * 3.4);
+        return [groove * lerp(1, 0.13, moss), groove * lerp(1, 0.72, moss), groove * lerp(1, 0.24, moss)];
       },
     }, rng);
     if (hollow) {

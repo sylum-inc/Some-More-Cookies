@@ -44,6 +44,8 @@ export interface Round {
   readonly x: number;
   readonly z: number;
   readonly radius: number;
+  /** Part of some earth, and things grow on it. See `Made.earth`. */
+  readonly earth?: true;
 }
 
 /** Still water somebody has collected. */
@@ -59,6 +61,7 @@ export interface Tread {
   readonly to: Point;
   readonly wide: number;
   readonly round?: number;
+  readonly earth?: true;
 }
 
 /** A part of it that moves: what it is hung from, and the axis it goes round. */
@@ -114,11 +117,14 @@ export class Made extends Solid {
   readonly steam: { at: Point; much: number }[] = [];
   /** What you can stand on. */
   readonly treads: Tread[] = [];
+  /** The top of any earth there is in it, three corners to a triangle. */
+  readonly earthTop: Point[] = [];
   /** Where nothing else of any size grows or lies, although nothing stops you walking there. */
   readonly clears: Round[] = [];
   /** A gate on its hinges. */
   swings: Moving | null = null;
   private frame: THREE.Matrix4 | null = null;
+  private isEarth = false;
 
   constructor(readonly spot: Spot) {
     super(LANDMARK_SHEET);
@@ -148,6 +154,7 @@ export class Made extends Solid {
   override triangle(a: Point, b: Point, c: Point, ua: Point, ub: Point, uc: Point, from: Point): void {
     if (this.spot.planOnly) return;
     super.triangle(this.out(a), this.out(b), this.out(c), ua, ub, uc, this.out(from));
+    if (this.isEarth) this.earthTop.push(this.out(a), this.out(b), this.out(c));
   }
 
   /** How far out from here the water is this deep, as somewhere to stand something. */
@@ -171,7 +178,14 @@ export class Made extends Solid {
 
   stop(x: number, z: number, radius: number): void {
     const [ox, oz] = this.flat(x, z);
-    this.stops.push({ x: ox, z: oz, radius });
+    this.stops.push({ x: ox, z: oz, radius, ...(this.isEarth ? { earth: true as const } : {}) });
+  }
+
+  /** Earth, heaped up or left standing: what grows round here grows on this as well. */
+  earth(build: () => void): void {
+    this.isEarth = true;
+    build();
+    this.isEarth = false;
   }
 
   clear(x: number, z: number, radius: number): void {
@@ -185,7 +199,7 @@ export class Made extends Solid {
 
   /** Something to stand on, along the middle of it from `from` to `to`. */
   tread(from: Point, to: Point, wide: number, round?: number): void {
-    this.treads.push({ from: this.out(from), to: this.out(to), wide, ...(round === undefined ? {} : { round }) });
+    this.treads.push({ from: this.out(from), to: this.out(to), wide, ...(round === undefined ? {} : { round }), ...(this.isEarth ? { earth: true as const } : {}) });
   }
 
   steams(at: Point, much = 1): void {

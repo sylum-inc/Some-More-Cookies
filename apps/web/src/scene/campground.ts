@@ -22,7 +22,7 @@ import {
 } from '@somemore/sim';
 import { campsiteRadiusM } from '../state/worldContent.js';
 import { layTrunks, trunksInTheWay, type Trunk } from './fallen.js';
-import { landmarksInTheWay, landmarksKeepClear, landmarksUnderfoot, standLandmarks } from './landmarks.js';
+import { landmarksCover, landmarksInTheWay, landmarksKeepClear, landmarksUnderfoot, standLandmarks } from './landmarks.js';
 import { BAG_AT, LAYOUT, benchToWorld, campFurniture, hashSeed } from './layout.js';
 import { layStones, rockOf, stonesInTheWay, type Stone } from './stones.js';
 import { TRAIL_BEARING, plantWood, type Wood } from './wood.js';
@@ -208,7 +208,7 @@ export function buildCampground(
     : null;
 
   // What grows low can grow on the line and in the wash, and does.
-  const keepOut = [...reachables, ...inTheWay, ...campFurniture()];
+  const keepOut = [...reachables, ...landmarksCover(standing), ...campFurniture()];
   const taken = [...clear, ...keepOut];
   /** Whether something this wide could lie there: not in the water, not on the way in, not in the machine. */
   const free = (x: number, z: number, room: number): boolean => {

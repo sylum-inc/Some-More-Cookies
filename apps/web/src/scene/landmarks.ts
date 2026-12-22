@@ -17,7 +17,7 @@ import {
   type PlacedLandmark,
   type WaterBasin,
 } from '@somemore/sim';
-import { Made, type Flat, type Spot } from '../render/landmarkMaker.js';
+import { Made, type Flat, type Round, type Spot } from '../render/landmarkMaker.js';
 import { layTrack, makeLandmark } from '../render/landmarkModels.js';
 import type { Point } from '../render/tubes.js';
 import { LAYOUT } from './layout.js';
@@ -126,23 +126,69 @@ export function landmarksInTheWay(standing: readonly StandingLandmark[]): Obstac
   );
 }
 
-/**
- * Where none of the wood, the rocks or the fallen trees may go: in anything you
- * walk into or stand on, and on the line, the bed of the wash and the like.
- */
-export function landmarksKeepClear(standing: readonly StandingLandmark[]): { x: number; z: number; radius: number }[] {
-  return standing.flatMap((one) => {
-    const rounds = [...one.made.stops, ...one.made.clears];
-    for (const { from, to, wide } of one.made.treads) {
-      const long = Math.hypot(to[0] - from[0], to[2] - from[2]);
-      const every = Math.max(1, Math.ceil(long / wide));
-      for (let i = 0; i <= every; i++) rounds.push({ x: from[0] + ((to[0] - from[0]) * i) / every, z: from[2] + ((to[2] - from[2]) * i) / every, radius: wide / 2 });
-    }
-    return rounds.map((round) => {
+const roundsOf = (standing: readonly StandingLandmark[], of: (made: Made) => readonly Round[]): Round[] =>
+  standing.flatMap((one) =>
+    of(one.made).map((round) => {
       const [x, z] = outOf(one, [round.x, round.z]);
-      return { x, z, radius: round.radius };
-    });
+      return { ...round, x, z };
+    }),
+  );
+
+/** All of what you can stand on, in rounds: close enough together to have its edges in as well. */
+const deckRounds = ({ treads }: Made): Round[] =>
+  treads.flatMap(({ from, to, wide, earth }) => {
+    const long = Math.hypot(to[0] - from[0], to[2] - from[2]);
+    const every = Math.max(1, Math.ceil((long * 2) / wide));
+    return Array.from({ length: every + 1 }, (_, i) => ({
+      x: from[0] + ((to[0] - from[0]) * i) / every,
+      z: from[2] + ((to[2] - from[2]) * i) / every,
+      radius: wide * 0.56,
+      ...(earth ? { earth } : {}),
+    }));
   });
+
+/** All of what there is to walk into and to stand on. */
+const landmarksFill = (standing: readonly StandingLandmark[]): Round[] => roundsOf(standing, (made) => [...made.stops, ...deckRounds(made)]);
+
+/**
+ * Where nothing at all may grow: in anything you walk into, and up through the
+ * boards and the concrete. On the peat and the dunes it may, on top of them:
+ * see `earthOver`.
+ */
+export function landmarksCover(standing: readonly StandingLandmark[]): Round[] {
+  return landmarksFill(standing).filter((round) => !round.earth);
+}
+
+/** The ground, and over it whatever earth there is in the landmarks. */
+export function earthOver(standing: readonly StandingLandmark[], ground: (x: number, z: number) => number): (x: number, z: number) => number {
+  const heaps = standing
+    .filter((one) => one.made.earthTop.length > 0)
+    .map((one) => ({ one, top: one.made.earthTop, reach: Math.max(...one.made.earthTop.map(([x, , z]) => Math.hypot(x, z))) }));
+  if (heaps.length === 0) return ground;
+  return (x, z) => {
+    let high = ground(x, z);
+    for (const { one, top, reach } of heaps) {
+      if (Math.hypot(x - one.x, z - one.z) > reach) continue;
+      const [px, pz] = into(one, { x, z });
+      for (let t = 0; t < top.length; t += 3) {
+        const [a, b, c] = [top[t]!, top[t + 1]!, top[t + 2]!];
+        const area = (b[0] - a[0]) * (c[2] - a[2]) - (c[0] - a[0]) * (b[2] - a[2]);
+        if (Math.abs(area) < 1e-6) continue;
+        const v = ((px - a[0]) * (c[2] - a[2]) - (c[0] - a[0]) * (pz - a[2])) / area;
+        const w = ((b[0] - a[0]) * (pz - a[2]) - (px - a[0]) * (b[2] - a[2])) / area;
+        if (v >= 0 && w >= 0 && v + w <= 1) high = Math.max(high, one.y + a[1] + (b[1] - a[1]) * v + (c[1] - a[1]) * w);
+      }
+    }
+    return high;
+  };
+}
+
+/**
+ * Where none of the wood, the rocks or the fallen trees may go: any of that,
+ * and on the line, the bed of the wash and the like.
+ */
+export function landmarksKeepClear(standing: readonly StandingLandmark[]): Round[] {
+  return [...landmarksFill(standing), ...roundsOf(standing, (made) => made.clears)];
 }
 
 /** And what you can stand on. */

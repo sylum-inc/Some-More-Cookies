@@ -746,13 +746,29 @@ export function drawnTerrainHeight(x: number, z: number, grid: TerrainGrid): num
  * concentrated in the two metres in front of your feet.
  */
 export interface GroundCover {
-  /** Compacted bare soil, from the fire out to the ragged boundary. */
+  /** Compacted bare soil, from the fire out to the ragged boundary, and on under the litter. */
   readonly worn: THREE.BufferGeometry;
   /** Needle litter, from the boundary out to where the mat fades away. */
   readonly duff: THREE.BufferGeometry;
+  /** Where the one gives way to the other. For `thinLitter`, which is what draws that. */
+  readonly edge: LitterEdge;
   /** Triangles in both pieces together, for budgeting. */
   readonly triangles: number;
 }
+
+/** How the litter lies: how far out it starts, all the way round, and where it has gone. */
+export interface LitterEdge {
+  /** Metres from the fire to the end of the trodden ground, evenly round from +X towards +Z. */
+  readonly worn: Float32Array;
+  /** Over how many metres it gets to its full thickness. */
+  readonly inM: number;
+  /** Where there is no more of it, and over how many metres it goes. */
+  readonly outer: number;
+  readonly outM: number;
+}
+
+/** How many ways round `LitterEdge.worn` looks. */
+export const LITTER_BEARINGS = 64;
 
 /**
  * How far the burnt ground reaches past the ring stones, in metres.
@@ -912,8 +928,10 @@ export function createGroundCoverGeometry(options: {
   outerRadius?: number;
   /** Radial spokes. The quality tier's dial: fewer is coarser, not smaller. */
   spokes?: number;
-  /** Ground height at a point — the same analytic function the player walks. */
+  /** Ground height at a point, as it is drawn. */
   height: (x: number, z: number) => number;
+  /** The grid it is drawn on. The litter is laid on the same triangles. */
+  grid?: Pick<TerrainGrid, 'size' | 'segments' | 'basin'>;
   /** Metres per texture tile, per piece. */
   wornTile?: number;
   duffTile?: number;
@@ -952,18 +970,17 @@ export function createGroundCoverGeometry(options: {
    * long lobes — the sides people come in from are worn further out than the
    * side with the woodpile against it.
    */
-  const boundary = new Float64Array(spokes);
   const phaseA = valueNoise2D(seed * 0.017, 3.1, seed) * Math.PI * 2;
   const phaseB = valueNoise2D(seed * 0.031, 7.7, seed ^ 0x2f11) * Math.PI * 2;
-  for (let s = 0; s < spokes; s++) {
-    const angle = (s / spokes) * Math.PI * 2;
+  const boundaryAt = (angle: number): number => {
     const lobe = Math.sin(angle * 2 + phaseA) * 0.42 + Math.sin(angle * 3 + phaseB) * 0.26;
     const grain = valueNoise2D(Math.cos(angle) * 4, Math.sin(angle) * 4, seed ^ 0x77a3) - 0.5;
     // And the paths, which is what turns a ring into a camp. The lobes above
     // are still there: a lane is where people go *most*, not the only place
     // the ground is bare.
-    boundary[s] = wornRadius * (1 + lobe * 0.22) + grain * 0.5 + laneReach(angle, lanes);
-  }
+    return wornRadius * (1 + lobe * 0.22) + grain * 0.5 + laneReach(angle, lanes);
+  };
+  const boundary = Array.from({ length: spokes }, (_, s) => boundaryAt((s / spokes) * Math.PI * 2));
 
   /** Radii for one piece, packed toward the inside so the near ground is finer. */
   const ringsBetween = (inner: number, outer: number, count: number, bias: number): number[] => {
@@ -980,24 +997,25 @@ export function createGroundCoverGeometry(options: {
    *
    * Both pieces used to end at straight edges three metres long, from one
    * spoke to the next, and from most of what there is to walk to at a campsite
-   * that is what you saw on the ground: a corner. So the two of them overlap
-   * for the first ring of the litter, on the same vertices, and `aLitter` says
-   * how thickly it lies; `thinLitter` draws one or the other of them, scrap by
-   * scrap. At the outside it thins away to nothing over the ground beyond.
+   * that is what you saw on the ground: a corner. So the trodden ground goes on
+   * under the first of the litter, and `thinLitter` draws one or the other of
+   * them, scrap by scrap. At the outside it thins away to nothing.
    */
-  const litterRings = (s: number): number[] => ringsBetween(boundary[s] as number, outerRadius, 4, 1.25);
-  const litterThickness = [0, 1, 1, 1, 0];
+  const edge: LitterEdge = {
+    worn: Float32Array.from({ length: LITTER_BEARINGS }, (_, i) => boundaryAt((i / LITTER_BEARINGS) * Math.PI * 2)),
+    inM: 1.1,
+    outer: outerRadius,
+    outM: 1.9,
+  };
 
   const build = (
     radiiAt: (spoke: number) => number[],
-    thickness: readonly number[],
+    steps: number,
     tile: number,
     tone: (x: number, z: number, radial: number, along: number) => Tone,
   ): THREE.BufferGeometry => {
-    const steps = thickness.length - 1;
     const surfaces: Surfaces = { positions: [], normals: [], uvs: [], colors: [] };
-    const litter: number[] = [];
-    const at = (spoke: number, step: number): [number, number, number, Tone, number, number, number] => {
+    const at = (spoke: number, step: number): [number, number, number, Tone, number, number] => {
       const s = spoke % spokes;
       const angle = (s / spokes) * Math.PI * 2;
       const r = radiiAt(s)[step] as number;
@@ -1008,7 +1026,7 @@ export function createGroundCoverGeometry(options: {
       // small enough that the lip is under a pixel at the distance the mat
       // ends.
       const y = height(x, z) + 0.015;
-      return [x, y, z, tone(x, z, step / steps, s / spokes), x / tile, z / tile, thickness[step] as number];
+      return [x, y, z, tone(x, z, step / steps, s / spokes), x / tile, z / tile];
     };
 
     for (let s = 0; s < spokes; s++) {
@@ -1022,7 +1040,6 @@ export function createGroundCoverGeometry(options: {
           surfaces.normals.push(0, 1, 0);
           surfaces.uvs.push(p[4], p[5]);
           surfaces.colors.push(p[3][0], p[3][1], p[3][2]);
-          litter.push(p[6]);
         };
         /*
          * Wound so the mat faces up, which is the only way it is ever seen.
@@ -1039,12 +1056,15 @@ export function createGroundCoverGeometry(options: {
       }
     }
 
+    return wrap(surfaces);
+  };
+
+  const wrap = (surfaces: Surfaces): THREE.BufferGeometry => {
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position', new THREE.Float32BufferAttribute(surfaces.positions, 3));
     geometry.setAttribute('normal', new THREE.Float32BufferAttribute(surfaces.normals, 3));
     geometry.setAttribute('uv', new THREE.Float32BufferAttribute(surfaces.uvs, 2));
     geometry.setAttribute('color', new THREE.Float32BufferAttribute(surfaces.colors, 3));
-    geometry.setAttribute('aLitter', new THREE.Float32BufferAttribute(litter, 1));
     geometry.computeBoundingSphere();
     return geometry;
   };
@@ -1067,8 +1087,8 @@ export function createGroundCoverGeometry(options: {
      * however hard it was authored. Above one is inward: 1.6 places four of
      * the six rings inside 1.7 m. The seventh is the one under the litter.
      */
-    (s) => [...ringsBetween(innerRadius, boundary[s] as number, 6, 1.6), litterRings(s)[1] as number],
-    [0, 0, 0, 0, 0, 0, 0, 1],
+    (s) => [...ringsBetween(innerRadius, boundary[s] as number, 6, 1.6), (boundary[s] as number) + edge.inM + 0.15],
+    7,
     wornTile,
     (x, z) => {
       const grain = valueNoise2D(x / 1.7, z / 1.7, seed ^ 0x51ab) - 0.5;
@@ -1117,10 +1137,44 @@ export function createGroundCoverGeometry(options: {
     },
   );
 
-  const duff = build(
-    litterRings,
-    litterThickness,
-    duffTile,
+  /*
+   * The litter is the ground's own triangles, a centimetre and a half up.
+   *
+   * It used to be a wheel of its own, four rings of long triangles from one
+   * height to the next, and the ground between them did as it liked: at every
+   * campsite there is, a seventh of the litter was underneath it, by up to
+   * nineteen centimetres, and some of the rest was eleven above.
+   */
+  const grid = options.grid ?? { size: 46, segments: 26 };
+  const cell = grid.size / grid.segments;
+  const laid: Surfaces = { positions: [], normals: [], uvs: [], colors: [] };
+  const layLitter = (tone: (x: number, z: number, radial: number) => Tone): void => {
+    const reach = Math.ceil(outerRadius / cell) + 1;
+    const line = (k: number): number => k * cell - grid.size / 2;
+    const middle = Math.round(grid.segments / 2);
+    for (let i = middle - reach; i < middle + reach; i++) {
+      for (let j = middle - reach; j < middle + reach; j++) {
+        const corners = [[i, j], [i, j + 1], [i + 1, j], [i, j + 1], [i + 1, j + 1], [i + 1, j]] as const;
+        for (const three of [corners.slice(0, 3), corners.slice(3)]) {
+          const at = three.map(([a, b]) => [line(a), line(b)] as const);
+          const radii = at.map(([x, z]) => Math.hypot(x, z));
+          if (Math.min(...radii) > outerRadius) continue;
+          if (at.every(([x, z], k) => (radii[k] as number) < boundaryAt(Math.atan2(z, x)) - 0.3)) continue;
+          // The creek has been cut out of it, and has a floor of its own.
+          if (at.some(([x, z]) => inCreek(grid.basin, x, z))) continue;
+          for (const [k, [x, z]] of at.entries()) {
+            const from = boundaryAt(Math.atan2(z, x));
+            laid.positions.push(x, height(x, z) + 0.015, z);
+            laid.normals.push(0, 1, 0);
+            laid.uvs.push(x / duffTile, z / duffTile);
+            laid.colors.push(...tone(x, z, clamp01(((radii[k] as number) - from) / (outerRadius - from))));
+          }
+        }
+      }
+    }
+  };
+
+  layLitter(
     (x, z, radial) => {
       const grain = valueNoise2D(x / 2.2, z / 2.2, seed ^ 0x5bd1) - 0.5;
       const broad = valueNoise2D(x / 7.4, z / 7.4, seed) - 0.5;
@@ -1174,11 +1228,8 @@ export function createGroundCoverGeometry(options: {
     },
   );
 
-  return {
-    worn,
-    duff,
-    triangles: spokes * (7 + 4) * 2,
-  };
+  const duff = wrap(laid);
+  return { worn, duff, edge, triangles: (worn.getAttribute('position').count + duff.getAttribute('position').count) / 3 };
 }
 
 /**

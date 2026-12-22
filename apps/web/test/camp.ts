@@ -9,6 +9,7 @@ import { ENVIRONMENTS, getEnvironment } from '@somemore/content';
 import { createRitual, terrainHeight, type RitualState } from '@somemore/sim';
 import { SPECIES_SPEC, trunkOf } from '../src/render/floraSpecies.js';
 import { buildCampground, type Campground } from '../src/scene/campground.js';
+import { earthOver, standLandmarks, type StandingLandmark } from '../src/scene/landmarks.js';
 import { plantUndergrowth, type Planting } from '../src/scene/undergrowth.js';
 import { isPlantedAsWood } from '../src/scene/wood.js';
 import { campsiteRadiusM, worldContentFor } from '../src/state/worldContent.js';
@@ -63,12 +64,25 @@ export function growUndergrowth(id: string, seed: string): Planting[] {
     kits: getEnvironment(id)!
       .scene.vegetation.filter((kit) => !isPlantedAsWood(kit.kitId))
       .map((kit) => ({ kitId: kit.kitId, density: kit.density, minHeight: kit.heightRange.min, maxHeight: kit.heightRange.max })),
-    ground: groundOf(id, seed),
+    ground: earthOver(models(id, seed), groundOf(id, seed)),
     ...(world.basin ? { basin: world.basin } : {}),
     trees: standing(id, seed),
     keepOut,
     landmarks,
   });
+}
+
+const made = new Map<string, StandingLandmark[]>();
+
+/** The landmarks, modelled. `buildCampground` has only the plan of them. */
+export function models(id: string, seed: string): StandingLandmark[] {
+  const key = `${id}/${seed}`;
+  const known = made.get(key);
+  if (known) return known;
+  const { world, landmarks } = camp(id, seed);
+  const built = standLandmarks({ environmentId: id, seed: world.seed, radius: world.radius, basin: world.basin, ground: groundOf(id, seed), landmarks });
+  made.set(key, built);
+  return built;
 }
 
 export function groundOf(id: string, seed: string): (x: number, z: number) => number {

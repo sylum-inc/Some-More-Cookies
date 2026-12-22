@@ -1,9 +1,11 @@
 import { expect, test } from '@playwright/test';
 
+import { CELLS } from '../apps/web/src/render/landmarkSheet.js';
 import { campFurniture } from '../apps/web/src/scene/layout.js';
+import { TRAIL_BEARING } from '../apps/web/src/scene/wood.js';
 import { decodePng } from './strip.js';
 import { act, waitForWorld } from './helpers.js';
-import { openWorld } from './stages.js';
+import { openWorld, waitForCameraStill } from './stages.js';
 
 /**
  * Whether the clearing floor is a place or a surface, measured.
@@ -569,4 +571,118 @@ test.describe('the clearing floor', () => {
     expect(snow - clear, 'snow falls on this campsite and none of it lands').toBeGreaterThan(8);
   });
 
+});
+
+test.describe('what is underfoot', () => {
+  test('is drawn as sharply in the clearing as beyond it', async ({ page }) => {
+    /*
+     * The litter's scale was divided out twice, once in its geometry and once
+     * on its texture, and either half of that was right. So this asks the two
+     * of them together, for a texel of each of the three grounds.
+     */
+    await openWorld(page, 'ground', 'pine_hollow', 'mid');
+    const sharpness = await page.evaluate(() => {
+      interface Ground {
+        name: string;
+        geometry: { index: { getX(i: number): number } | null; attributes: Record<'position' | 'uv', { getX(i: number): number; getY(i: number): number; getZ(i: number): number }> };
+        material: { map: { repeat: { x: number; y: number }; image: { width: number } } };
+      }
+      const found: Record<string, number> = {};
+      window.__someMore!.three!.scene.traverse((object) => {
+        const ground = object as unknown as Ground;
+        if (!/^ground-(terrain|duff|worn)$/.test(ground.name)) return;
+        const { index, attributes } = ground.geometry;
+        const { repeat, image } = ground.material.map;
+        const [a, b] = index ? [index.getX(0), index.getX(1)] : [0, 1];
+        const { position: at, uv } = attributes;
+        const long = Math.hypot(at.getX(a) - at.getX(b), at.getY(a) - at.getY(b), at.getZ(a) - at.getZ(b));
+        found[ground.name] = (Math.hypot((uv.getX(a) - uv.getX(b)) * repeat.x, (uv.getY(a) - uv.getY(b)) * repeat.y) * image.width) / long;
+      });
+      return found;
+    });
+    expect(sharpness['ground-terrain'], 'texels to a metre').toBeGreaterThan(30);
+    expect(sharpness['ground-duff']! / sharpness['ground-terrain']!).toBeCloseTo(1, 1);
+    expect(sharpness['ground-worn']! / sharpness['ground-terrain']!, 'the trodden ground has a finer grain').toBeGreaterThan(2);
+  });
+
+  test('is never what is next to it on the sheet', async ({ page }) => {
+    /*
+     * The warp in the textures divides by how far off a polygon's corners are.
+     * With one behind you it divided by next to nothing, the picture ran off
+     * its own place on the sheet, and standing on the platform at Copperline
+     * you stood on brick, or on stripes.
+     *
+     * So: one slab of concrete, from sixteen metres behind you to sixteen in
+     * front, which is as bad as that gets, on a sheet where concrete is grey
+     * and everything else is red.
+     */
+    await openWorld(page, 'ground', 'copperline_halt', 'mid');
+    await act(page, 'arrive');
+    await page.evaluate((bearing) => {
+      const player = window.__someMore!.player!;
+      Object.assign(player.position, { x: 1.4 * Math.cos(bearing), z: 1.4 * Math.sin(bearing) });
+      Object.assign(player, { facing: bearing, pitch: -0.75, moveTarget: null });
+    }, TRAIL_BEARING);
+    await waitForCameraStill(page);
+    await page.evaluate(
+      ({ concrete, bearing }) => {
+        type Numbers = { array: Float32Array; itemSize: number };
+        interface Thing {
+          clone(): Thing;
+          geometry: { constructor: new () => Thing['geometry']; attributes: Record<string, Numbers>; setAttribute(name: string, value: Numbers): void };
+          material: { map: { image: { data: Uint8Array; width: number }; needsUpdate: boolean } };
+          frustumCulled: boolean;
+          position: { set(x: number, y: number, z: number): void };
+          rotation: { set(x: number, y: number, z: number): void };
+        }
+        const someMore = window.__someMore!;
+        const sky = (someMore.store.state.ritual as unknown as { stargazing: { epochMs: number; elapsed: number; secondsUntilSkyRefresh: number } }).stargazing;
+        const noon = new Date(sky.epochMs);
+        noon.setUTCHours(19, 0, 0, 0);
+        Object.assign(sky, { epochMs: noon.getTime(), elapsed: 0, secondsUntilSkyRefresh: 0 });
+
+        const scene = someMore.three!.scene as unknown as { getObjectByName(name: string): Thing; add(thing: Thing): void };
+        const platform = scene.getObjectByName('the_platform');
+        const { map } = platform.material;
+        const { data, width } = map.image;
+        for (let row = 0; row < width; row++) {
+          for (let at = 0; at < width; at++) {
+            const inside = at >= concrete.x && at < concrete.x + concrete.w && row >= concrete.y && row < concrete.y + concrete.h;
+            // The first row in the picture is the last one in the texture.
+            data.set(inside ? [150, 150, 150] : [255, 0, 0], ((width - 1 - row) * width + at) * 4);
+          }
+        }
+        map.needsUpdate = true;
+
+        const slab = platform.clone();
+        const geometry = new platform.geometry.constructor();
+        const [cos, sin] = [Math.cos(bearing), Math.sin(bearing)];
+        // Clear of the ground, which is not as flat as it is.
+        const up = someMore.three!.camera.position.y - 1.1;
+        const corners = [[-16, -4], [-16, 4], [16, 4], [-16, -4], [16, 4], [16, -4]] as const;
+        const filled: Record<string, number[]> = {
+          position: corners.flatMap(([along, aside]) => [cos * along - sin * aside, up, sin * along + cos * aside]),
+          normal: corners.flatMap(() => [0, 1, 0]),
+          uv: corners.flatMap(([along, aside]) => [(concrete.x + (aside > 0 ? concrete.w - 1 : 1)) / width, 1 - (concrete.y + (along > 0 ? concrete.h - 1 : 1)) / width]),
+        };
+        for (const [name, { constructor, itemSize }] of Object.entries(platform.geometry.attributes)) {
+          const values = filled[name] ?? corners.flatMap(() => Array.from({ length: itemSize }, () => 1));
+          geometry.setAttribute(name, new (constructor as unknown as new (values: Float32Array, size: number) => Numbers)(Float32Array.from(values), itemSize));
+        }
+        slab.geometry = geometry;
+        slab.frustumCulled = false;
+        slab.position.set(0, 0, 0);
+        slab.rotation.set(0, 0, 0);
+        scene.add(slab);
+      },
+      { concrete: CELLS.concrete, bearing: TRAIL_BEARING },
+    );
+    await page.waitForTimeout(700);
+    const size = page.viewportSize()!;
+    const clip = { x: Math.round(size.width * 0.36), y: Math.round(size.height * 0.3), width: Math.round(size.width * 0.28), height: Math.round(size.height * 0.64) };
+    const { width, height, data } = decodePng(await page.screenshot({ clip }));
+    let concrete = 0;
+    for (let i = 0; i < width * height; i += 1) if (data[i * 3 + 1]! > 90 && data[i * 3]! - data[i * 3 + 1]! < 40) concrete += 1;
+    expect(concrete / (width * height), 'how much of the concrete underfoot is concrete').toBeGreaterThan(0.99);
+  });
 });

@@ -575,10 +575,17 @@ export class Store {
     for (const listener of this.listeners) listener();
   }
 
+  /**
+   * What was around you is about where you were, so it goes with the stage.
+   *
+   * Except when the stage is the walk in ending. This runs a frame after it
+   * has, and that is just when anybody first asks: on a slow machine the
+   * answer was wiped off before it had been drawn.
+   */
   setStageFromRitual(): void {
-    if (this.state.ritual.stage !== this.state.stage) {
-      this.set({ stage: this.state.ritual.stage });
-    }
+    const { ritual, stage: was, survey } = this.state;
+    if (ritual.stage === was) return;
+    this.set({ stage: ritual.stage, survey: was === 'arriving' ? survey : null });
   }
 
   /**
@@ -660,8 +667,7 @@ export class Store {
       clearTimeout(this.noticeTimer);
       this.noticeTimer = null;
     }
-    if (this.state.notice === line) return;
-    this.set({ notice: line });
+    if (this.state.notice !== line) this.set({ notice: line });
     if (line === null) return;
     // Roughly 12 characters a second with a floor of four seconds, capped so
     // the longest note in the catalogue cannot camp on the screen either.

@@ -32,7 +32,7 @@ import {
   type FireState,
 } from './fire.js';
 import { NEW_HEARTH, restHearth, wakeFire, wetnessOf, type Hearth } from './hearth.js';
-import type { Familiarity } from './familiarity.js';
+import { rememberOffering, type Familiarity } from './familiarity.js';
 import {
   createMarshmallow,
   stepRoast,
@@ -219,7 +219,8 @@ import {
   type FishingEvent,
   type FishingState,
 } from './fishing.js';
-import { createTrace, type Trace } from './significance.js';
+import { sunState } from './astronomy.js';
+import { createEvidence, createTrace, type Trace } from './significance.js';
 import { rollVariations, type SeededVariationSpec, type VariationSet } from './variation.js';
 import {
   tonightsStillness,
@@ -281,7 +282,19 @@ export interface RitualOptions {
   familiarity?: Familiarity;
   /** What this player already found here, restored from the Passport. */
   knownSecrets?: readonly DiscoveryRecord[];
-  /** Which part of the night the session opens in. */
+/**
+   * Which part of the day the session opens in.
+   *
+   * Defaults to `early-night`, which is where a session has always effectively
+   * opened: the old clock wound back three hours from two in the morning, so a
+   * player arrived at about eleven, into the dark, with the fire already the
+   * brightest thing in the frame. That arrival *is* the product's look, and
+   * `dusk` — which the sun-based clock briefly made the default — replaced it
+   * with a light sky the fire had to compete with.
+   *
+   * Nothing is lost by starting after dusk now that the sky comes round: a
+   * player who wants a whole evening can wait for the next one.
+   */
   startWindow?: ActivityWindow;
   /**
    * Approximate latitude and longitude, for the sky.
@@ -463,11 +476,64 @@ function createPresence(): PresenceInput {
   };
 }
 
-/** The order the night moves through. */
-const WINDOW_ORDER: readonly ActivityWindow[] = ['dusk', 'early-night', 'deep-night', 'pre-dawn', 'dawn'];
+/** The parts of the day the ritual belongs to. Everything else is daylight. */
+const NIGHT_WINDOWS: ReadonlySet<ActivityWindow> = new Set<ActivityWindow>([
+  'dusk',
+  'early-night',
+  'deep-night',
+  'pre-dawn',
+]);
 
-/** Real minutes of play before the night moves on one window. */
-const WINDOW_SECONDS = 14 * 60;
+/**
+ * Whether it is dark enough to be the evening rather than the day after it.
+ *
+ * `dawn` is deliberately not night. It is the turn — the world says "that is
+ * the night gone" there — and it is the first window in which the ritual is
+ * refused.
+ */
+export function isNight(window: ActivityWindow): boolean {
+  return NIGHT_WINDOWS.has(window);
+}
+
+/**
+ * What time of day it is, from where the sun actually is.
+ *
+ * This replaces a stopwatch. `windowAt` counted fourteen-minute windows from
+ * whichever one the session started in and clamped at dawn for ever, while the
+ * astronomy module advanced a real sun on its own schedule — two clocks, and
+ * they disagreed. Measured: the stopwatch declared the night over with the sun
+ * still 7.6° below the horizon and every star at full brightness, so the world
+ * said "the sky has gone grey behind the trees" into a pitch-black sky.
+ *
+ * Altitude alone cannot tell morning from afternoon — the sun is at the same
+ * height either side of noon — so which half of the sky it is in says which
+ * way it is going. Which half that is was established against the model rather
+ * than assumed: the first version had it backwards and labelled a climbing sun
+ * `dusk`, and `windowFromSun` was walking the day in reverse. `sunclock.test.ts`
+ * checks the two agree by sampling the real sun an hour apart and comparing
+ * the direction it actually moved, so nobody has to reason about the
+ * convention again.
+ */
+/** Whether a body at this azimuth is on its way up. See `windowFromSun`. */
+export function isRising(azimuthRad: number): boolean {
+  return Math.sin(azimuthRad) < 0;
+}
+
+export function windowFromSun(altitudeRad: number, azimuthRad: number): ActivityWindow {
+  const altitude = Number.isFinite(altitudeRad) ? (altitudeRad * 180) / Math.PI : -90;
+  const rising = isRising(azimuthRad);
+  if (altitude > 20) return 'midday';
+  if (rising) {
+    if (altitude < -18) return 'deep-night';
+    if (altitude < -6) return 'pre-dawn';
+    if (altitude < 3) return 'dawn';
+    return 'morning';
+  }
+  if (altitude > 3) return 'afternoon';
+  if (altitude > -6) return 'dusk';
+  if (altitude > -18) return 'early-night';
+  return 'deep-night';
+}
 
 /**
  * How much of a real night a session carries you across.
@@ -481,17 +547,86 @@ const WINDOW_SECONDS = 14 * 60;
 const NIGHT_SPAN_MS = 6 * 3600 * 1000;
 
 /**
- * Where in the night a session starts and where it has got to.
+ * When the sun is actually in a given window, on a given date and at a given
+ * place.
  *
- * 0 is the start of dusk and 1 is full dawn; the windows divide it evenly.
- * The same number drives the sky, the cold, and which animals are about, so
- * they cannot drift apart.
+ * `startWindow` used to wind a stopwatch. Now that the sun is the clock it has
+ * to place the *sun*, and the obvious way to do that — map each window to a
+ * clock hour — is wrong, because the same hour is a different part of the day
+ * in a different month. Half past eight in the evening is dusk in August, full
+ * dark in March and broad daylight in June. Asking for dusk and being given
+ * night is not a rounding error; it is the wrong window.
+ *
+ * So it is solved rather than tabulated: walk the real sky in five-minute
+ * steps, find the stretch that is the window being asked for, and start in the
+ * middle of it. Two days of scanning, so a window that straddles midnight is
+ * still found whole, and the midpoint so a session does not begin half a step
+ * from the next boundary.
+ *
+ * This runs once, when a campsite is made.
+ *
+ * Exported because the screenshot harness needs the same answer for the same
+ * reason: a contact sheet that advances a fixed number of minutes and hopes it
+ * lands on dusk does not land on dusk. The first grade of the gallery reported
+ * "there is no dusk in this build", and it was right — but the cause was the
+ * capture, which reached `midday` twice in a row and labelled the second one
+ * dusk. A harness that asks for an hour by name cannot make that mistake.
  */
-export function nightProgress(startWindow: ActivityWindow, elapsedSeconds: number): number {
-  const start = Math.max(0, WINDOW_ORDER.indexOf(startWindow));
-  const span = (WINDOW_ORDER.length - 1) * WINDOW_SECONDS;
-  return clamp01((start * WINDOW_SECONDS + elapsedSeconds) / span);
+export function epochForWindow(
+  baseMs: number,
+  latitudeDeg: number,
+  longitudeDeg: number,
+  window: ActivityWindow,
+): number {
+  const base = new Date(baseMs);
+  // Start half a day early so the first run of any window is a complete one.
+  const from = Date.UTC(base.getUTCFullYear(), base.getUTCMonth(), base.getUTCDate()) - 12 * 3600_000;
+  const STEP_MS = 5 * 60_000;
+  const STEPS = (48 * 3600_000) / STEP_MS;
+
+  let runStart = -1;
+  let previous = false;
+  for (let i = 0; i <= STEPS; i++) {
+    const at = from + i * STEP_MS;
+    const sun = sunState(new Date(at), latitudeDeg, longitudeDeg);
+    const inside = windowFromSun(sun.altitude, sun.azimuth) === window;
+    if (inside && !previous) runStart = at;
+    // The first run that both began and ended inside the scan is the one.
+    if (!inside && previous && runStart > from) return runStart + (at - runStart) / 2;
+    previous = inside;
+  }
+  // A window this date never reaches — a polar summer has no deep night — so
+  // the campsite gets the date it was given and whatever sky that is.
+  return baseMs;
 }
+
+/**
+ * The date a campsite gets when nobody says otherwise.
+ *
+ * A real one, so the fallback sky is a real sky — mid-August at the reference
+ * latitude, which is the same night `curatedSky` is built on and a good one:
+ * clear, a modest moon, the Perseids running.
+ */
+const REFERENCE_NIGHT = Date.UTC(2024, 7, 12);
+
+/**
+ * Hours of dark at the reference latitude, and how long that should take.
+ *
+ * The night is the product, so its length is chosen and the rest of the cycle
+ * follows from it: about an hour of play from dusk to first light, which is
+ * what it has always been and what "leaves an evening long enough to have one"
+ * measures. A whole turn of the sky is therefore a little over two hours, most
+ * of it daylight — which is the price of a wasted night, and a payable one.
+ *
+ * This fixes the *rate*, not the length. The date is real, so the length moves
+ * with the season: from the middle of the evening to first light is about 38
+ * minutes in June, 60 at the equinoxes and 79 in December. Nothing counts
+ * minutes to decide the night is over; the sun decides, and it decides about
+ * four minutes before it rises on every date there is.
+ */
+const DARK_HOURS = 10.2;
+const NIGHT_MINUTES = 60;
+const SKY_TIME_SCALE = (DARK_HOURS * 3600 * 1000) / (NIGHT_MINUTES * 60 * 1000);
 
 /**
  * How much colder it is than the weather alone would make it.
@@ -504,18 +639,120 @@ export function nightChill(progress: number): number {
   return -7.5 * smoothstep(0, 0.82, progress) + 1.8 * smoothstep(0.84, 1, progress);
 }
 
+/**
+ * How far through the dark it is, 0 at dusk and 1 at first light.
+ *
+ * Taken from the sun rather than from elapsed session time, for the same
+ * reason the window is. During daylight this sits at one end or the other and
+ * `airChill` overrides it anyway, which is why it does not need a day branch.
+ */
+export function nightProgressFromSun(altitudeRad: number, azimuthRad: number): number {
+  const altitude = Number.isFinite(altitudeRad) ? (altitudeRad * 180) / Math.PI : -90;
+  const rising = isRising(azimuthRad);
+  // 0 with the sun just above the horizon, 1 with it deep under.
+  const depth = clamp01((3 - altitude) / 21);
+  return rising ? clamp01(1 - depth * 0.5) : clamp01(depth * 0.5);
+}
+
+/**
+ * What the air is doing to the temperature, given the hour.
+ *
+ * The night curve is unchanged: the cold comes on through the dark, is worst
+ * just before it gets light, and eases at dawn. What is new is that the day
+ * exists, and a day is warmer than the baseline rather than merely less cold —
+ * so a player who waits out an afternoon is genuinely warm, and the fire is
+ * something they keep for later rather than something they need.
+ *
+ * `daylight` is the sun model's own 0..1 term, which crosses from nothing to
+ * everything between six degrees below the horizon and six above.
+ */
+export function airChill(daylight: number, progress: number): number {
+  const cold = nightChill(progress);
+  return cold + (DAY_WARMTH - cold) * clamp01(daylight);
+}
+
+/** How much warmer than the weather's own baseline a sunlit afternoon is. */
+const DAY_WARMTH = 3;
+
+/**
+ * What the world says when the fire has got away from you.
+ *
+ * An observation about the pit, not an instruction and not an alarm: a player
+ * who would rather stay at the water is allowed to, and the line does not
+ * follow them there a second time.
+ */
+export function describeFailingFire(fire: { emberMass: number; ashCover: number }): string {
+  if (fire.ashCover > 0.6) return 'The fire has gone down to a grey lid with the heat still under it.';
+  if (fire.emberMass > 0.25) return 'The flames have dropped away. There is a good bed of coals under there and nothing on top of them.';
+  return 'The fire is down to a few coals.';
+}
+
+/**
+ * What the world says as the light comes up.
+ *
+ * Never a score and never a summary of the evening. It is an observation, and
+ * it is the same observation whether you made a sandwich or spent the whole
+ * night at the water — because the world does not know which of those was the
+ * point, and neither does this.
+ */
+export function describeDaybreak(): string {
+  return 'The sky has gone grey behind the trees, and the cold has that early edge to it. That is the night gone.';
+}
+
+/** What reaching for the marshmallows by day gets you. Not a refusal: a time. */
+export function describeTooEarly(): string {
+  return 'Not in daylight. That is for after dark, with the fire down to coals.';
+}
+
+/**
+ * What took the s'more.
+ *
+ * Names the animal and says nothing about what it means. There is no thank
+ * you, no acknowledgement, no counter going up — an animal that took food off
+ * a stump is not grateful and does not know it has been given anything, and a
+ * line that implied otherwise would turn the one place the ritual touches the
+ * wildlife model into a transaction. §5.3: nothing here is a score.
+ */
+export function describeOffering(taken: { readonly label: string }): string {
+  return `${capitalise(taken.label)} took it, and went with it into the dark.`;
+}
+
+function capitalise(text: string): string {
+  return text.length === 0 ? text : text[0]!.toUpperCase() + text.slice(1);
+}
+
 /** Said once, as the night turns over into its next part. */
 export function describeWindow(window: ActivityWindow): string | null {
   switch (window) {
+    case 'dawn':
+      return 'There is grey in the east. That went quickly.';
+    case 'morning':
+      return 'The sun is properly up, and the cold is coming out of everything.';
+    case 'midday':
+      return 'The light is straight down and the wood has gone quiet. Not much moves at this hour.';
+    case 'afternoon':
+      return 'The shadows have started to lean the other way.';
+    case 'dusk':
+      /*
+       * Dusk speaks now, and did not used to.
+       *
+       * While the night was the whole world, dusk was only ever where a
+       * session began — something you arrived after rather than something that
+       * happened to you, so it said nothing. With the sky going all the way
+       * round it is something a player can sit through and wait for, and it is
+       * the moment the evening comes back. It carries that without instructing:
+       * a player knows what dark is for here.
+       *
+       * A session that *starts* at dusk still hears nothing, because
+       * `windowChangedTo` only fires on a change.
+       */
+      return 'The light is going out of the day. Whatever you meant to do before dark, it is now.';
     case 'early-night':
       return 'The last of the light has gone out of the sky.';
     case 'deep-night':
       return 'It is properly late now, and properly cold.';
     case 'pre-dawn':
       return 'The coldest part of it. Everything has gone quiet.';
-    case 'dawn':
-      return 'There is grey in the east. That went quickly.';
-    case 'dusk':
     default:
       return null;
   }
@@ -665,6 +902,67 @@ export interface RitualState {
    * again stops counting at all.
    */
   hearth: Hearth;
+  /**
+   * Whether the night has run out.
+   *
+   * Latched: once it is morning it stays morning, and nothing in a session
+   * turns it back into night.
+   */
+  nightOver: boolean;
+  /**
+   * Whether the fire has dropped to needing you, over a bed still worth
+   * saving.
+   *
+   * The fire has always burned down — left alone it loses its flame inside
+   * five minutes and is a bare bed by morning — and nothing ever said so. That
+   * was survivable while the night was endless: you would notice eventually,
+   * and eventually was free. With the night finite, a fire that went out while
+   * you were at the water is twenty minutes you cannot have back, and the
+   * difference between a mechanic and a gotcha is whether the world mentioned
+   * it.
+   *
+   * Latched, and released well above where it is set, so a fire hovering at
+   * the line is one remark rather than one every four seconds. A *state* and
+   * not a one-step flag, for the same reason `offeringTaken` is: the client
+   * reads the world once a frame over a simulation that may have stepped many
+   * times since, and a rare thing true for exactly one step is a line the
+   * player is not guaranteed to be shown.
+   */
+  fireLow: boolean;
+  /**
+   * The sandwich set down and walked away from, if there is one.
+   *
+   * The whole ritual — gather, roast, assemble, transform, reveal — produced
+   * exactly one object, and its only use was to disappear into the player.
+   * The most elaborate system in the product terminated in nothing and
+   * connected to nothing else in it.
+   *
+   * Left out, it becomes an unattended thing that smells of food, in a model
+   * that has always known what animals do about those. Cleared when something
+   * takes it.
+   */
+  offering: {
+    readonly id: string;
+    readonly x: number;
+    readonly z: number;
+    /** The s'more itself, so what is lying there is the one you made. */
+    readonly sandwich: SandwichRecord;
+  } | null;
+  /**
+   * What took the last offering, and it stays set.
+   *
+   * Not a one-step flag, and that is deliberate rather than lazy. The client
+   * reads the world once a frame while the simulation steps thirty times a
+   * second and can be fast-forwarded through a whole evening in one call — so
+   * anything true for exactly one step is a line the player is not guaranteed
+   * to be told. Every other rare thing here is read the same way, from a log
+   * or a count against a remembered one (see `discoveryEvents` in `App`).
+   */
+  offeringTaken: { readonly speciesId: string; readonly individualId: string; readonly label: string } | null;
+  /** How many have been carried off this session. Rises once each time. */
+  offeringsTaken: number;
+  /** How many of those the campsite has already written down. */
+  offeringsTraced: number;
   /** Stage-change flag for one step, consumed by audio and UI. */
   stageChangedTo: RitualStage | null;
 }
@@ -835,14 +1133,21 @@ export function createRitual(options: RitualOptions): RitualState {
        * `skyEpochMs` is the middle of the night by construction — see
        * `nightEpoch` — so half the span back from it is late evening.
        */
-      epochMs:
-        (options.skyEpochMs ?? 0) > 0
-          ? (options.skyEpochMs as number) -
-            NIGHT_SPAN_MS / 2 +
-            nightProgress(options.startWindow ?? 'dusk', 0) * NIGHT_SPAN_MS
-          : 0,
-      // Six hours of sky over fifty-six minutes of session.
-      timeScale: NIGHT_SPAN_MS / ((WINDOW_ORDER.length - 1) * WINDOW_SECONDS * 1000),
+      /*
+       * Tonight's real date, at the hour the session asked to start at.
+       *
+       * This used to wind a stopwatch back from the middle of the night, and
+       * to fall back to epoch zero when no date was supplied — which put a
+       * test's sun somewhere in 1970 and, now that the sun is the clock, meant
+       * a ritual created without a date started at an arbitrary time of day.
+       */
+      epochMs: epochForWindow(
+        (options.skyEpochMs ?? 0) > 0 ? (options.skyEpochMs as number) : REFERENCE_NIGHT,
+        options.latitudeDeg ?? 44,
+        options.longitudeDeg ?? -73,
+        options.startWindow ?? 'early-night',
+      ),
+      timeScale: SKY_TIME_SCALE,
       latitudeDeg: options.latitudeDeg ?? 44,
       longitudeDeg: options.longitudeDeg ?? -73,
       skyOpenness: world.skyOpenness ?? 0.6,
@@ -889,6 +1194,12 @@ export function createRitual(options: RitualOptions): RitualState {
       world,
     },
     hearth: rested ?? NEW_HEARTH,
+    nightOver: false,
+    fireLow: false,
+    offering: null,
+    offeringTaken: null,
+    offeringsTaken: 0,
+    offeringsTraced: 0,
     stageChangedTo: null,
   };
 }
@@ -945,7 +1256,11 @@ export function stepRitual(ritual: RitualState, dt: number = SIM_DT): void {
    * four in the morning than it did at ten — the same fire, the same wood, a
    * night that has got about eight degrees harder to sit out in.
    */
-  ritual.weather.nightChill = nightChill(nightProgress(ritual.options.startWindow, ritual.elapsed));
+  const sun = ritual.stargazing.sky.sun;
+  ritual.weather.nightChill = airChill(
+    sun.daylight,
+    nightProgressFromSun(sun.altitude, sun.azimuth),
+  );
 
   // Weather first: it feeds the fire.
   stepWeather(ritual.weather, dt, stream(ritual, 'weather-step'));
@@ -957,7 +1272,11 @@ export function stepRitual(ritual: RitualState, dt: number = SIM_DT): void {
   // watching it go out.
   ritual.fire.rain = clamp01(ritual.weather.precipitation);
   if (ritual.weather.changedTo) {
-    const telling = describeWeatherChange(ritual.weather.kind, ritual.weather.changedTo);
+    const telling = describeWeatherChange(
+      ritual.weather.kind,
+      ritual.weather.changedTo,
+      ritual.stargazing.sky.sun.daylight,
+    );
     if (telling) {
       ritual.weatherEvents.push({
         at: ritual.elapsed,
@@ -1034,19 +1353,6 @@ export function machineNoise(machine: MachineState): number {
   return clamp01(machine.compressor * 0.75 + machine.fan * 0.3 + machine.vapour * 0.2);
 }
 
-/**
- * Which part of the night it is.
- *
- * A session drifts forward through the windows rather than sitting in one:
- * stay out long enough and the animals that come change, which is the only
- * "progression" this product has and is never announced.
- */
-export function windowAt(startWindow: ActivityWindow, elapsedSeconds: number): ActivityWindow {
-  const start = Math.max(0, WINDOW_ORDER.indexOf(startWindow));
-  const advanced = Math.floor(elapsedSeconds / WINDOW_SECONDS);
-  const index = Math.min(WINDOW_ORDER.length - 1, start + advanced);
-  return WINDOW_ORDER[index] ?? startWindow;
-}
 
 /**
  * The cues the world is giving off this step.
@@ -1068,8 +1374,18 @@ export function worldCues(ritual: RitualState, out: WildlifeCueField = {}): Wild
   out.warmth = clamp01(fire.flame * 0.6 + clamp01(fire.emberMass * 1.5) * 0.4);
   // Sugar that is browning is sugar you can smell from thirty metres.
   out['marshmallow-smell'] = ritual.stage === 'roasting' ? browningSmell(ritual.marshmallow) : 0;
+  /*
+   * A whole s'more sitting on the ground outsmells everything else here, and
+   * `food-smell` is what half this roster is `attractedBy`. This is the line
+   * that makes leaving one out an act rather than a discard: the camp starts
+   * smelling of food to exactly the animals that care about that.
+   */
   out['food-smell'] = clamp01(
-    Math.max(out['marshmallow-smell'] ?? 0, ritual.stage === 'assembling' ? 0.45 : 0),
+    Math.max(
+      out['marshmallow-smell'] ?? 0,
+      ritual.stage === 'assembling' ? 0.45 : 0,
+      ritual.offering ? 0.8 : 0,
+    ),
   );
   out.crumbs = ritual.stage === 'eating' || ritual.stage === 'after' ? 0.6 : 0;
   // The torch is the real source now. `presence.lightSweep` is still honoured
@@ -1155,8 +1471,40 @@ function stepThePlace(ritual: RitualState, dt: number): void {
 function stepWorld(ritual: RitualState, dt: number): void {
   const presence = ritual.presence;
   const previousWindow = ritual.window;
-  ritual.window = windowAt(ritual.options.startWindow, ritual.elapsed);
+  /*
+   * What time it is, from the sun rather than from a stopwatch.
+   *
+   * The sky is stepped further down this function, so this reads the one the
+   * last step left — a thirtieth of a second stale, against a sun that takes
+   * an hour to cross a window boundary.
+   */
+  ritual.window = windowFromSun(
+    ritual.stargazing.sky.sun.altitude,
+    ritual.stargazing.sky.sun.azimuth,
+  );
   ritual.windowChangedTo = ritual.window === previousWindow ? null : ritual.window;
+
+  /*
+   * And whether the evening is over — a phase, not a terminus.
+   *
+   * It used to latch: once it was morning it was morning for ever, because the
+   * clock stopped at dawn and there was nothing after it. The sky goes all the
+   * way round now, so a player who waits out a day gets another night and
+   * another evening. What a wasted night costs is therefore a whole turn of
+   * the sky rather than the session, which is a real price and a payable one.
+   */
+  ritual.nightOver = !isNight(ritual.window);
+
+  /*
+   * And the fire asking for you.
+   *
+   * Set while there is still something to save — a bed this warm takes a log,
+   * not a rebuild — which is the whole point of saying anything at all. Held
+   * until the fire is genuinely back up, well above where it is set, so a fire
+   * hovering at the line is not a state that flickers.
+   */
+  if (ritual.fire.flame < 0.12 && ritual.fire.emberMass > 0.02) ritual.fireLow = true;
+  else if (ritual.fire.flame > 0.3) ritual.fireLow = false;
 
   /*
    * The campsite, remarking on itself when the remark is true — once you are
@@ -1242,7 +1590,25 @@ function stepWorld(ritual: RitualState, dt: number): void {
   wildlifeScratch.lightSweep = clamp01(presence.lightSweep);
   wildlifeScratch.startle = clamp01(presence.startle);
   wildlifeScratch.window = ritual.window;
-  wildlifeScratch.objects = presence.objects;
+  /*
+   * The offering joins whatever else is lying about the camp.
+   *
+   * Rebuilt each step rather than pushed once, because `presence.objects` is
+   * the caller's list and this must not quietly grow it. `food` and `portable`
+   * are both true, which is the whole of why something comes for it — the
+   * steal chance in `stepWildlife` is built from exactly those two.
+   */
+  wildlifeScratch.objects = ritual.offering
+    ? [
+        ...presence.objects,
+        {
+          id: ritual.offering.id,
+          position: vec3(ritual.offering.x, 0.3, ritual.offering.z),
+          portable: true,
+          food: true,
+        },
+      ]
+    : presence.objects;
   wildlifeScratch.weather = ritual.weather;
   // Sitting is the strongest stillness there is, and it settles the camp
   // around you as well as settling you (spec §7).
@@ -1260,6 +1626,44 @@ function stepWorld(ritual: RitualState, dt: number): void {
   // bolting comes to know the person holding it.
   wildlifeScratch.photographed = presence.photographed;
   stepWildlife(ritual.wildlife, wildlifeScratch, dt, stream(ritual, 'wildlife'));
+
+  /*
+   * And something carrying it off.
+   *
+   * The bond with *that animal* moves, and the species floor does not — which
+   * is the honest reading of what leaving food out does. It is not how you
+   * befriend a species; it is how one particular animal learns that this camp
+   * is worth coming back to. §7 is explicit that these are not collectible
+   * pets and there is no feeding quest, and a mechanic where food bought
+   * general tameness would be exactly that.
+   */
+  if (ritual.offering && ritual.wildlife.takenObjectIds.includes(ritual.offering.id)) {
+    /*
+     * Matched on the target rather than on `tookObject` alone: anything the
+     * player left lying about the camp is stealable, so an animal that
+     * carried off a dropped torch three minutes ago still reads as a thief,
+     * and crediting it for the s'more would credit the wrong animal.
+     * `targetObjectId` survives the steal, so this is exact.
+     */
+    const offeringId = ritual.offering.id;
+    const thief =
+      ritual.wildlife.animals.find(
+        (animal) => animal.tookObject && animal.targetObjectId === offeringId,
+      ) ?? null;
+    ritual.offering = null;
+    if (thief) {
+      ritual.offeringTaken = {
+        speciesId: thief.species.id,
+        individualId: thief.individual.id,
+        label: thief.species.label,
+      };
+      ritual.offeringsTaken++;
+      ritual.wildlife.familiarity = rememberOffering(
+        ritual.wildlife.familiarity,
+        thief.individual.id,
+      );
+    }
+  }
 
   // --- discovery -----------------------------------------------------------
   const observation = ritual.observationScratch;
@@ -1318,6 +1722,38 @@ function harvestWorldEvents(ritual: RitualState): void {
           individualId: event.individualId,
           trace: event.trace,
           visits: event.visits,
+        },
+      ),
+    );
+  }
+
+  /*
+   * The s'more that walked off.
+   *
+   * A `sandwich` trace rather than a `wildlife-encounter` one, because what
+   * the campsite is keeping is the thing the whole ritual made and where it
+   * ended up — not another sighting. It is the only path by which the deepest
+   * system in the product leaves a mark on the place, which is worth the
+   * kind's weight in the significance model.
+   */
+  if (ritual.offeringTaken && ritual.offeringsTraced < ritual.offeringsTaken) {
+    const taken = ritual.offeringTaken;
+    ritual.offeringsTraced = ritual.offeringsTaken;
+    ritual.traces.push(
+      createTrace(
+        `offering:${taken.individualId}:${Math.round(ritual.elapsed * 60)}`,
+        createEvidence('sandwich', {
+          rarity: 0.55,
+          isFirst: ritual.offeringsTaken <= 1,
+          photographed: ritual.presence.photographed.includes(taken.speciesId),
+          dwellSeconds: ritual.wildlife.stillnessSeconds,
+        }),
+        now,
+        {
+          speciesId: taken.speciesId,
+          speciesLabel: taken.label,
+          individualId: taken.individualId,
+          telling: describeOffering(taken),
         },
       ),
     );
@@ -1446,8 +1882,15 @@ function buildSandwich(ritual: RitualState): SandwichRecord {
 // Each is a small, replicable action (ADR-0006): multiplayer sends these, not
 // simulation state.
 
+/**
+ * The walk in is over.
+ *
+ * Only ever out of `arriving`. The walk ends on the walker's own clock, and by
+ * then a friend at the same fire may have a marshmallow over it: put back to
+ * `at-fire`, this copy of the world would stop cooking it.
+ */
 export function arrive(ritual: RitualState): void {
-  setStage(ritual, 'at-fire');
+  if (ritual.stage === 'arriving') setStage(ritual, 'at-fire');
 }
 
 /** Everything a player can do to a fire with their hands. */
@@ -1536,8 +1979,25 @@ export function offered(
       if (candidate.interactable.id === 'rod') return candidate.interactable;
     }
   }
+  /*
+   * And with a finished s'more in hand there is one place it goes. Offered
+   * from further back than an arm's length, because that is where the player
+   * stands to see the whole of the machine; and only while they are looking at
+   * it, because they can still go anywhere they like.
+   */
+  if (ritual.stage === 'machine' && ritual.machine.stage === 'idle') {
+    const machine = world.interactables.find(({ id }) => id === 'machine');
+    if (!machine) return null;
+    const dx = machine.x - player.position.x;
+    const dz = machine.z - player.position.z;
+    const off = Math.cos(Math.atan2(dz, dx) - player.facing);
+    return Math.hypot(dx, dz) < LOADS_FROM_M && off > 0.6 ? machine : null;
+  }
   return focused(player, world);
 }
+
+/** How far off somebody can be and still be about to put a s'more in it. */
+const LOADS_FROM_M = 2.9;
 
 /**
  * Walking up to one of the named things at this campsite.
@@ -1588,6 +2048,16 @@ export function layFuel(
 }
 
 export function beginRoasting(ritual: RitualState): void {
+  /*
+   * Not in the morning.
+   *
+   * The one place the night ending is enforced rather than merely described:
+   * you cannot start the evening's ritual after the evening. Everything
+   * already in flight is left alone — a marshmallow on a stick at daybreak is
+   * still yours to finish — because taking something out of somebody's hands
+   * is a different thing from the night being over.
+   */
+  if (ritual.nightOver) return;
   ritual.marshmallow = createMarshmallow();
   setStage(ritual, 'roasting');
 }
@@ -1658,6 +2128,56 @@ export function takeSandwich(ritual: RitualState): SandwichRecord | null {
   ritual.sandwichAge = 0;
   setStage(ritual, 'eating');
   return ritual.sandwich;
+}
+
+/** The id the offering carries into the wildlife model's object list. */
+export const OFFERING_ID = 'offering:sandwich';
+
+/** How far from the middle of the pit a s'more has to land to survive. */
+const PIT_CLEARANCE_M = 0.95;
+
+/**
+ * Sets the sandwich down and walks away from it.
+ *
+ * The other thing a s'more can be for. Everything the ritual does produced one
+ * object whose only use was to vanish into the player, and nothing in the rest
+ * of the product ever touched it — the deepest system here terminated in
+ * nothing and connected to nothing.
+ *
+ * What it becomes is an unattended thing that smells of food, in a model that
+ * has always known exactly what animals do about those: `WildlifeObject`
+ * carries `portable` and `food`, and the steal chance is built from both.
+ * Nothing new was needed for something to take it.
+ *
+ * Refused once it has been bitten, because half a s'more left on a stump is
+ * litter rather than an offering. Not refused at daybreak, though: this is the
+ * tail of a ritual already begun rather than a new one, and the last thing you
+ * do before you go is exactly when a person would do it.
+ */
+export function leaveSandwich(ritual: RitualState, x: number, z: number): boolean {
+  if (!ritual.sandwich || ritual.offering !== null) return false;
+  if (ritual.bite.bites > 0) return false;
+  /*
+   * Not in the fire.
+   *
+   * Where it lands is the player's, but "on the coals" is not a placement
+   * anybody means — and it has to be refused here rather than in the interface
+   * because at a shared fire the position arrives over the wire from somebody
+   * else's client, and §9's rule is that no message exists that can destroy
+   * another player's work.
+   */
+  const distance = Math.hypot(x, z);
+  const clear = Math.max(distance, PIT_CLEARANCE_M);
+  const bearing = distance > 1e-4 ? { x: x / distance, z: z / distance } : { x: 1, z: 0 };
+  ritual.offering = {
+    id: OFFERING_ID,
+    x: bearing.x * clear,
+    z: bearing.z * clear,
+    sandwich: ritual.sandwich,
+  };
+  ritual.sandwich = null;
+  setStage(ritual, 'after');
+  return true;
 }
 
 export function bite(ritual: RitualState, position: number): BiteState | null {

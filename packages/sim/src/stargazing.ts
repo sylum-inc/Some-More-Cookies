@@ -75,7 +75,7 @@ export interface Meteor {
 export interface SkyTarget {
   readonly id: string;
   readonly label: string;
-  /** Radians. Azimuth from north, altitude above the horizon. */
+  /** Radians. Azimuth from the south going west, altitude above the horizon. */
   readonly azimuth: number;
   readonly altitude: number;
   /** 0..1 how well it is showing through cloud and canopy. */
@@ -84,7 +84,7 @@ export interface SkyTarget {
   readonly up: boolean;
   /** True once this player has held it in view and it resolved. */
   readonly known: boolean;
-  readonly stars: readonly (readonly [number, number, number])[];
+  readonly stars: Constellation['stars'];
 }
 
 export type StargazingEventKind = 'looked-up' | 'recognised' | 'meteor' | 'meteor-seen';

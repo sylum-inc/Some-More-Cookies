@@ -89,6 +89,8 @@ Late-1990s industrial refrigeration + early-Y2K technology + restrained Dieter-R
 
 No RGB. No rainbow. No decorative light shows.
 
+**It can be found and worked in the dark.** A sign on top has the game's name on it, lit by one white tube on a photocell. The rating plate, the readout and the controls are above the door, in front of whoever is standing at it.
+
 ### 3.2 The signature ritual
 
 Every stage is operable and every stage has a sound:
@@ -96,7 +98,7 @@ Every stage is operable and every stage has a sound:
 1. **Load** the s'more onto the tray, into the chamber
 2. **Close** the heavy door (weighted, resists, settles)
 3. **Engage** the latch (two-stage clunk)
-4. **Set/confirm** controls (detented switches, a dial, a confirm)
+4. **Set/confirm** controls (three programme keys, a confirm, a readout that says what it is doing)
 5. **Pull** the lever (the commitment moment — physical throw with resistance)
 6. **Amber processing** — the chamber works while still warm
 7. **Relays / compressor / fans engage** — audible mechanical sequence
@@ -106,6 +108,10 @@ Every stage is operable and every stage has a sound:
 11. **Release latch**
 12. **Cold vapour** falls out of the opening door
 13. **Reveal** the sandwich
+
+**One thing is lit at a time, and it is the next thing.** Every control can be seen from where the player stands when they need it, and pressed with a mouse, a finger or a key.
+
+**The s'more is never out of the player's sight.** Between the plate and the tray it is in their hand.
 
 **Timing target:** the full run is ~45–75 seconds. Long enough to feel like real refrigeration work, short enough to want to do again. The player may watch through the window, walk away and tend the fire, or talk to friends during the run — the machine does not demand attention, it rewards it.
 
@@ -175,7 +181,7 @@ Roasting is the tactile heart of the game and must be systemic, not a timer.
 
 The hot s'more is physically assembled in 3D: graham cracker → chocolate → roasted marshmallow → graham cracker.
 
-**Method:** freeform placement with subtle magnetic assistance. Placement genuinely matters (offset, rotation, tilt are recorded and visible in the final sandwich) but never becomes fiddly on a phone. Assist strength is an accessibility setting.
+**Method:** freeform placement with subtle magnetic assistance. A piece is picked up off the stump and set down on the plate, by dragging it, by a tap to take it and a tap to put it down, or from the keyboard. Placement genuinely matters (offset, rotation, tilt are recorded and visible in the final sandwich) but never becomes fiddly on a phone. Assist strength is an accessibility setting.
 
 **Materials respond:** chocolate softens and slumps against a hot marshmallow · marshmallow squishes when the top cracker presses down · graham crumbs shed at the edges · smears and drips appear where hot meets cool · a badly aligned stack leans and stays leaning.
 
@@ -218,6 +224,20 @@ The finished object carries its history:
 ### 5.1 Shape of a session
 
 The core ritual takes **~5–8 minutes**. The campsite is open-ended before and after — arriving early to explore and staying after to sit by the fire are both first-class.
+
+**And the night ends.** About an hour of dark, and then the sky genuinely goes
+grey and the sun comes up. This is what makes everything else cost something:
+time spent at the water is time the fire spends burning down, and wood is a
+walk away. Tending well buys a better tomorrow, never a longer tonight. Nothing
+is taken out of the player's hands at daybreak; what ends is the ability to
+start the evening over.
+
+**And then the day comes round.** The sky turns all the way through — morning,
+midday, afternoon, dusk — and night returns, so a player is never ejected and
+can camp at whatever hour they arrive at. The ritual stays a night thing, which
+is what keeps it an occasion: a wasted evening costs a whole turn of the sky
+rather than the session. A turn is a little over two hours, most of it
+daylight, and its length varies with the season because the astronomy is real.
 
 Campsites are **compact but genuinely explorable**: a walkable area with real corners, not a corridor and not an open world.
 
@@ -289,6 +309,31 @@ The persistent player identity is the **Campfire Passport**: a hybrid of field j
 
 **Boot goes toward the world,** not toward the Passport. The Passport is opened, not landed on.
 
+**Amendment — the overlays are drawn, not styled.** This section previously described the Passport, Settings and the spoken survey as a *warm paper field journal* and left the medium implicit, and the build read that as licence to style them in the browser: anti-aliased Georgia and system sans at device resolution, `rgba()` washes the compositor invents colours for, `border-radius`, `linear-gradient`, `box-shadow`. The world behind them is a 426x240 internal buffer upscaled by a whole number, quantised against a 4x4 Bayer matrix, with a hand-authored 5x9 bitmap face. Two rendering languages in one window: the shipped captures (`artifacts/gallery/overlay-*.png`) read as a browser dialog dropped on top of a game, which is a stronger signal to a player than anything either half was trying to say.
+
+So the *material* stands and the *medium* changes. The overlays are drawn into the pixel buffer, in the game's own eleven colours, in the game's own font, with ordered dithering instead of gradients — the field journal, the campground booklet, the stamps, the polaroids and the weathered paper are all still there, made of pixels this time. The one visual language wins over the one metaphor, because a metaphor a player cannot see past is not doing any work.
+
+Four consequences are binding, not incidental:
+
+- **The DOM is not optional.** A canvas has one node in the accessibility tree. Every heading, paragraph, stamp, photograph and control on a drawn panel is also a real element, positioned exactly over the pixels that stand for it and painted out with `opacity: 0` — never `display: none`, `visibility: hidden`, `aria-hidden` or a one-pixel clip. Focus lives in the DOM; the canvas draws a ring around whatever the DOM says has it (§12).
+- **Photographs are developed, not displayed.** A photograph is a runtime capture with no palette. It is box-filtered down to a print about eighty pixels across and ordered-dithered onto the panel's own paper-to-ink ramp — a halftone print in the booklet's ink, which is what a photograph in a campground scrapbook is. It is never an `<img>` floating over the buffer.
+- **Type has two sizes, and the text slider still has twenty stops.** A five-pixel bitmap face has 1x and 2x and nothing between. Inside a drawn panel the accessibility dial lands on those; the rest of its range buys line spacing and page margin, which is the half of "larger text" a bitmap face can actually deliver. Everywhere else in the interface it still scales continuously, so nothing about the setting is lost.
+- **§5.3 is unchanged and unrelaxed.** The Passport is a record of sandwiches. Moving it into the buffer is not an invitation to add a number to it.
+
+**The conversion is complete.** It shipped in two parts, and the second part matters because a half-converted set of overlays is the same defect as none of them: the Passport, Settings and the spoken survey moved first, and the code reader (§14), the order terminal (§11) and the fireside panel (§9) followed. Every overlay in the product is now drawn in the same eleven colours and the same 5x9 face, and the CSS that used to make them — `.sm-overlay`, `.sm-panel`, the frame-and-scroll-region pair, the mark at the cut, the repainted range input — is deleted rather than left shipped.
+
+Three things the second part had to add, each recorded here because each is a decision rather than a translation:
+
+- **The terminal is a plate, not a page.** Paper is for a booklet you have stopped to read; the terminal is an appliance printing an order at you, so it is drawn as a dark case with an amber rule down its edge and cream type reversed out of it. Its former green CRT (`#5affbe` on `#0d1512`) was two colours nobody chose from a palette with no green in it. **Nothing about §11 changes**: commerce stays subordinate, no purchase surface exists before the reveal, and no raw card data is collected anywhere — the fields are an address and an email.
+- **A live camera is not developed, it is framed.** The code reader's viewfinder is the one rectangle on any drawn panel that the game does not draw into. `developPhoto` is a treatment for a capture that has stopped moving; running it per frame would be an animation on a panel whose rule is that nothing animates (§12), on a picture whose whole job is to be a lens. So the kit draws the instrument — a sunken aperture with reticle corners — and a real `<video>` sits inside it, clipped to the drawn window.
+- **A field is a well with a real input over it, and a caret the canvas draws.** The browser's own caret is inside an element at `opacity: 0` and never reaches the screen, so a drawn panel that did not draw one would leave a typist with no idea where their next character was going. It is solid and still, because there is no blinking anywhere on these panels. A long line folds inside the well, and what is selected is drawn as selected.
+
+And three rules for any page longer than its window, found by reading them on a phone:
+
+- **Every line can be read and every control reached**, at every window and every text size. A page comes to rest on a whole line, never past one nobody has seen.
+- **The page stays where you are.** What you are using stays on it when it changes underneath you, and otherwise the line at the top does.
+- **People can write their own names.** The face has accented letters. A word in an alphabet it does not have is set whole in the device's own type, in the panel's pixels, rather than as a row of boxes.
+
 ### 6.3 Persistent campsites
 
 Campsites remember: moved objects · photos taken · discoveries · notes left · machine history · wildlife relationships · environmental traces · sandwich memories.
@@ -314,6 +359,17 @@ Lightweight ecosystem behaviour. Animals respond to sound, fire, food, flashligh
 - Persistent individual animals may recur at a campsite and be recognised by the world (and eventually by the player).
 - **Quiet behaviour reveals rarer wildlife** — stillness is a mechanic.
 - Animals may investigate or steal objects and leave tracks or unusual traces.
+- **A day roster as well as a night one.** Each campsite has one or two
+  daylight species — a camp-robbing grey jay, a canyon wren off the rock, an
+  oystercatcher objecting at length — and they are deliberately sparse. The
+  morning after is meant to be mostly evidence: prints in the ash, a s'more
+  gone, a stripped cone on the table.
+- **A s'more can be left out for them.** Set it on the ground and walk away and
+  something may, eventually, come for it — the one thing the ritual's output is
+  for besides being eaten. It buys the bond with *that animal* and nothing at
+  all for the species: this is not how you get good with foxes, it is how one
+  fox learns that this fire is worth visiting. There is no thank you and no
+  counter; the world names what took it and stops.
 - **Not collectible pets.** No taming meter, no feeding quests, no compendium completion.
 
 ---
@@ -438,6 +494,8 @@ Accessibility is part of the architecture, not a settings screen bolted on.
 
 **Scaled per tier:** internal resolution · lighting · shadows · particles · texture quality · draw distance · physics complexity · post-processing · environment density.
 
+**What a device is given is decided by how long it takes to draw it**, timed while the title is up. After that it is only ever given less.
+
 **Rules:** profile real bottlenecks, never guess. **Responsiveness during tactile interactions is prioritised over visual fidelity** — if a frame must be dropped, drop it in the trees, never in the player's hands.
 
 Budgets live in [`ARCHITECTURE.md`](./ARCHITECTURE.md#performance-budgets).
@@ -518,8 +576,8 @@ Recorded honestly, with reasoning, as permitted by the brief's creative authorit
 | D2 | **Rapier is deferred behind a physics abstraction**; the shipped loop uses purpose-built deterministic solvers. | Every P1 interaction (roasting, assembly, machine, eating) needs *deterministic, tuned, networkable* behaviour, which general rigid-body physics makes harder, not easier. Rapier's real value is secondary props (tossed sticks, skipped stones, crumbs). Adding a WASM physics engine before it is needed costs bundle size and startup time against zero P1 benefit. See ADR-0004. |
 | D3 | **Eating removes real geometry** rather than swapping bite-state meshes. | Directly serves "eating should be tactile" and costs little. |
 | D4 | The **ember bed is the superior roasting surface**, discoverable rather than taught. | Gives roasting genuine skill depth without a tutorial, and rewards fire tending — linking two systems that would otherwise be independent. Measured: over coals there is a wide window between golden and charred; in the flame column there is almost none. |
-| D5 | **The SM-01 lights its own chamber and control panel.** | Not in the original design language, but a real freezer does exactly this, and without it the machine is unreadable in a dark campsite. Functional lighting, consistent with §3.1 — it is not decorative. |
+| D5 | **The SM-01 lights its own chamber, control panel and sign.** | Not in the original design language, but a real freezer does exactly this, and without it the machine is unreadable in a dark campsite. Functional lighting, consistent with §3.1 — it is not decorative. |
 | D6 | **The sandwich carries its own key/fill/rim lighting.** | The spec permits "improved local lighting" as part of the fidelity bump. Without it the finished product rendered as a black silhouette, which is the one thing this object may never be. |
-| D7 | **The night has a light floor that is not physically justified.** Ambient and hemisphere terms sit well above what moonlight alone would give. | The PS1 pipeline quantises to 5 bits per channel, so anything under about 8/255 renders as pure black rather than as very dark. A physically honest moonless night therefore renders as a black rectangle, not a dark wood. The floor stands for dark adaptation, which the renderer has no model of and a person sitting by a fire for ten minutes genuinely has. Everything above the floor is still the real moon: altitude, azimuth and illuminated fraction for the date, attenuated by the weather's own cloud cover, so the *difference* between nights remains physical. |
+| D7 | **The night has a light floor that is not physically justified.** Ambient and hemisphere terms sit well above what moonlight alone would give. | The PS1 pipeline quantises to 5 bits per channel, so anything under about 8/255 renders as pure black rather than as very dark. A physically honest moonless night therefore renders as a black rectangle, not a dark wood. The floor stands for dark adaptation, which the renderer has no model of and a person sitting by a fire for ten minutes genuinely has. Everything above the floor is still the real moon: altitude, azimuth and illuminated fraction for the date, attenuated by the weather's own cloud cover. The difference between nights is real but compressed: the ground by a dead fire reads about 13/255 with no moon and 19 under a full one, because at the honest ratio a full moon left the fire with nothing to do. The floor holds in bad weather as well as clear (`e2e/night.spec.ts` measures both). |
 | D8 | **The order terminal asks the service what it can take, rather than knowing.** | The client reads `paymentsConfigured` and the provider name off `/v1/meta` and shows what that implies. It means a deployment with no processor says so truthfully instead of the client guessing, and the day credentials are configured the terminal starts taking payments with no client change. |
 | D9 | **Radio station names are truncated to their leading token on the dial face, and a crowded station is not printed at all.** | Three names centred on the same few millimetres of glass print as an unreadable smear — on a real dial and on this one. A set from 1974 has three local stations screened onto the glass and bare scale everywhere else, which is both what happens here and what the fiction wants. |

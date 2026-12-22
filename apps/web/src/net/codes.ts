@@ -460,10 +460,6 @@ export function cameraScanSupported(): boolean {
 
 export type CameraFailure = 'unsupported' | 'denied' | 'no_camera' | 'failed';
 
-export interface CameraScanner {
-  stop(): void;
-}
-
 /**
  * Open the camera and watch for a code.
  *
@@ -472,6 +468,10 @@ export interface CameraScanner {
  * for a camera unprompted is a game people close. Denial is handled as an
  * ordinary answer — `onFailure('denied')` and the typed field is still right
  * there.
+ *
+ * It is stopped through a signal rather than by something it returns, because
+ * the time it most needs stopping is before it has returned: somebody thinks
+ * about the prompt, shuts the page, and then says yes.
  */
 export async function startCameraScan(
   video: HTMLVideoElement,
@@ -479,10 +479,11 @@ export async function startCameraScan(
     onCode: (value: string) => void;
     onFailure: (reason: CameraFailure) => void;
   },
-): Promise<CameraScanner | null> {
+  signal: AbortSignal,
+): Promise<void> {
   if (!cameraScanSupported()) {
     handlers.onFailure('unsupported');
-    return null;
+    return;
   }
 
   let stream: MediaStream;
@@ -500,8 +501,20 @@ export async function startCameraScan(
           ? 'no_camera'
           : 'failed',
     );
-    return null;
+    return;
   }
+
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  const stop = (): void => {
+    if (timer !== null) clearTimeout(timer);
+    for (const track of stream.getTracks()) track.stop();
+    video.srcObject = null;
+  };
+  if (signal.aborted) {
+    stop();
+    return;
+  }
+  signal.addEventListener('abort', stop, { once: true });
 
   const Detector = (window as unknown as { BarcodeDetector: new (init: { formats: string[] }) => {
     detect(source: CanvasImageSource): Promise<{ rawValue: string }[]>;
@@ -511,9 +524,9 @@ export async function startCameraScan(
   try {
     detector = new Detector({ formats: ['qr_code'] });
   } catch {
-    for (const track of stream.getTracks()) track.stop();
+    stop();
     handlers.onFailure('unsupported');
-    return null;
+    return;
   }
 
   video.srcObject = stream;
@@ -525,14 +538,12 @@ export async function startCameraScan(
     /* Autoplay policy; the frames still arrive once the element is visible. */
   }
 
-  let stopped = false;
-  let timer: ReturnType<typeof setTimeout> | null = null;
-
   const tick = async (): Promise<void> => {
-    if (stopped) return;
+    if (signal.aborted) return;
     try {
       const found = await detector.detect(video);
       const first = found[0];
+      if (signal.aborted) return;
       if (first !== undefined && first.rawValue.length > 0) {
         handlers.onCode(first.rawValue);
         return;
@@ -545,13 +556,4 @@ export async function startCameraScan(
     timer = setTimeout(() => void tick(), 250);
   };
   void tick();
-
-  return {
-    stop() {
-      stopped = true;
-      if (timer !== null) clearTimeout(timer);
-      for (const track of stream.getTracks()) track.stop();
-      video.srcObject = null;
-    },
-  };
 }

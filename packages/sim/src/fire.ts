@@ -218,14 +218,28 @@ export interface LogSpot {
   lean: number;
 }
 
+/** A piece leaning this much or more has its end right in over the coals. */
+const PROPPED = 0.42;
+
+/**
+ * Which way a piece lies, from which side of the pit it is on and how much it
+ * leans: a direction in the ground, the way bearings are.
+ *
+ * Wood laid on a bed lies across the radius. Wood propped on other wood is
+ * propped by the end that is over the coals, so it points at the middle, and it
+ * does that as soon as it is propped at all: turned a little for every little
+ * bit of lean, the opening pair lay side by side and not against each other.
+ */
+function lying(bearing: number, lean: number): number {
+  return bearing + lerp(Math.PI / 2, Math.PI, clamp01(lean / PROPPED));
+}
+
 /** A spot at a bearing and distance from the centre of the pit. */
 export function spotFrom(radius: number, bearing: number, lean = 0): LogSpot {
   return {
     x: Math.cos(bearing) * radius,
     z: Math.sin(bearing) * radius,
-    // Wood laid on a bed lies across the radius; wood leaned in points at the
-    // middle. Everything between is between.
-    angle: bearing + lerp(Math.PI / 2, Math.PI, clamp01(lean)),
+    angle: lying(bearing, lean),
     lean: clamp01(lean),
   };
 }
@@ -513,14 +527,16 @@ export function createEstablishedFire(config: Partial<FireConfig> = {}): FireSta
   // from burn *rate*, not fuel mass, so a smaller load burns just as
   // brightly, for less long.
   // Leaned in against each other over the bed: what a fire someone has been
-  // tending for a few minutes actually looks like.
+  // tending for a few minutes actually looks like. Across the view of whoever
+  // has just walked up, not along it: at 0.4 the bigger one pointed straight at
+  // where they are put down, so it was seen end on with the fire behind it.
   fire.logs.push(
     createLog('oak', {
       mass: 0.2,
       moisture: 0.04,
       ignition: 0.95,
       burnedFor: 300,
-      spot: spotFrom(0.12, 0.4, 0.5),
+      spot: spotFrom(0.12, 1.9, 0.5),
     }),
   );
   fire.logs.push(
@@ -529,7 +545,7 @@ export function createEstablishedFire(config: Partial<FireConfig> = {}): FireSta
       moisture: 0.03,
       ignition: 0.9,
       burnedFor: 240,
-      spot: spotFrom(0.12, 3.6, 0.5),
+      spot: spotFrom(0.12, 5.1, 0.5),
     }),
   );
   fire.emberMass = 0.55;
@@ -641,7 +657,7 @@ export function addLog(fire: FireState, woodId: string, options: AddFuelOptions 
   const spot: LogSpot = {
     x: placed.x,
     z: placed.z,
-    angle: placed.angle ?? Math.atan2(placed.z, placed.x) + lerp(Math.PI / 2, Math.PI, lean),
+    angle: placed.angle ?? lying(Math.atan2(placed.z, placed.x), lean),
     lean: clamp01(lean),
   };
   const log = createLog(woodId, {
@@ -735,7 +751,7 @@ export function repositionLog(fire: FireState, logId: string, spot: Partial<LogS
   // in the pit makes it lie: across the pile it rides up, on bare ash it lies
   // down. Nobody sets a lean; they set a place.
   const lean = spot.lean === undefined ? restingLean(fire, x, z, log.id) : clamp01(spot.lean);
-  const angle = spot.angle ?? Math.atan2(z, x) + lerp(Math.PI / 2, Math.PI, lean);
+  const angle = spot.angle ?? lying(Math.atan2(z, x), lean);
   log.spot = { x, z, angle, lean };
 }
 

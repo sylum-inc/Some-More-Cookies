@@ -43,6 +43,43 @@ export const STAGE_IDS = [
 
 export type StageId = (typeof STAGE_IDS)[number];
 
+/**
+ * The simulation stage each captured frame must be standing in.
+ *
+ * The capture labels are finer than the ritual's own stages on purpose --
+ * `fire-tended`, `ember-bed` and `at-fire` are three different pictures of one
+ * `at-fire`, which is the whole reason the sheet is worth having. That makes
+ * "the frame is named X so the stage should be X" wrong for most of them, and
+ * the gallery's first attempt at proving its claims duly reported that
+ * `ritual-arrival.png` was captured at `arriving`, which is correct and not a
+ * defect.
+ *
+ * So the mapping is written down rather than inferred. Its value is in the
+ * many-to-one entries: it says that `machine-armed` and `freezing` are both
+ * `machine`, and it will fail loudly on the day a capture is taken at a stage
+ * that has moved on without it -- which is the failure that put a snow frame
+ * under a storm glyph and a "heavy rain" frame with no rain in it.
+ */
+export const STAGE_SIM: Readonly<Record<StageId, string>> = {
+  arrival: 'arriving',
+  'at-fire': 'at-fire',
+  'fire-tended': 'at-fire',
+  'ember-bed': 'at-fire',
+  roasting: 'roasting',
+  roasted: 'roasting',
+  assembling: 'assembling',
+  // The sandwich is built and you have carried it to the SM-01.
+  assembled: 'machine',
+  'machine-idle': 'machine',
+  'machine-armed': 'machine',
+  processing: 'machine',
+  freezing: 'machine',
+  complete: 'machine',
+  reveal: 'reveal',
+  eating: 'eating',
+  bitten: 'eating',
+};
+
 /** Called once the world has settled into each stage. */
 export type StageVisitor = (stage: StageId, page: Page) => Promise<void>;
 
@@ -84,8 +121,18 @@ export async function readRoast(page: Page): Promise<RoastOutcome> {
 }
 
 /** Loads the world with a pinned campsite and environment and waits for WebGL. */
-export async function openWorld(page: Page, camp: string, env = 'pine_hollow'): Promise<void> {
-  await page.goto(`/?camp=${camp}&env=${env}`);
+export async function openWorld(
+  page: Page,
+  camp: string,
+  env = 'pine_hollow',
+  /*
+   * The quality tier, which a harness build holds still (see `App.tsx`): `mid`
+   * unless a check asks for another. `auto` is what a visitor gets, a tier that
+   * is guessed at and then put right.
+   */
+  quality?: 'low' | 'mid' | 'high' | 'auto',
+): Promise<void> {
+  await page.goto(`/?camp=${camp}&env=${env}${quality ? `&quality=${quality}` : ''}`);
   await page.waitForFunction(() => Boolean(window.__someMore?.three));
   // Procedural textures are generated on first use; give the first frames time
   // to build them so the first capture is not of a half-dressed world.
@@ -204,7 +251,7 @@ export async function driveRitual(
   page: Page,
   visit: StageVisitor,
   settleMs = 900,
-  onRoast?: (outcome: RoastOutcome) => void,
+  onRoast?: (outcome: RoastOutcome, turns: number) => void,
 ): Promise<void> {
   const at = async (stage: StageId): Promise<void> => {
     await page.waitForTimeout(settleMs);
@@ -337,10 +384,12 @@ export async function driveRitual(
    * a stopwatch is what anybody does, and it keeps this driver measuring the
    * ritual instead of measuring the weather.
    */
-  for (let turn = 0; turn < 90; turn += 1) {
+  let turns = 0;
+  while (turns < 90) {
     await page.keyboard.press('ArrowRight');
+    turns += 1;
     await act(page, 'advanceSeconds', 1.6);
-    if (turn < 11) continue;
+    if (turns < 12) continue;
     const done = await page.evaluate(() => {
       const m = (window.__someMore!.store.state.ritual as unknown as {
         marshmallow: { patches: { brown: number; char: number }[]; burning: boolean };
@@ -355,7 +404,7 @@ export async function driveRitual(
   // Measured, not assumed. See `RoastOutcome`: the suites that use this driver
   // report the result so a roasting stage that has stopped roasting shows up as
   // a number rather than as a slightly different picture nobody looks at.
-  onRoast?.(await readRoast(page));
+  onRoast?.(await readRoast(page), turns);
   await at('roasted');
 
   // --- Assembly ----------------------------------------------------------

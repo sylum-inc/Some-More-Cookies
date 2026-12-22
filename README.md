@@ -19,7 +19,7 @@ npm run dev          # the world, at http://127.0.0.1:5173
 ```
 
 ```bash
-npm test             # 700+ unit and integration tests
+npm test             # 2,800+ unit and integration tests
 npm run typecheck    # project-wide TypeScript
 npm run build        # build every package
 npm run test:e2e     # drives the whole ritual in Chromium, capturing screenshots
@@ -82,10 +82,11 @@ the art direction: a PS1 look wants 64-pixel textures. See
 
 **The PS1 look is structural, not a filter.** Vertex jitter comes from snapping
 clip-space positions to a virtual raster before the perspective divide; texture
-swim comes from actually interpolating UVs affinely; the picture is rendered at
-320×240 and upscaled with nearest-neighbour. Each effect is per-material and
-per-tier, which is what lets the finished sandwich receive a fidelity bump and
-lets a player turn any of it down. See
+swim comes from actually interpolating UVs affinely; the picture is drawn 180,
+240 or 360 lines high, whichever the device can keep up with, and scaled up
+without smoothing. Each effect is per-material and per-tier, which is what lets
+the finished sandwich receive a fidelity bump and lets a player turn any of it
+down. See
 [ADR-0003](./docs/adr/0003-ps1-render-pipeline.md).
 
 **The simulation is deterministic and separate.** No DOM, no Three.js, no wall

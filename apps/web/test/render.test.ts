@@ -1,15 +1,21 @@
+import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { printedStations } from '../src/ui/RadioDial.js';
 import {
   AdaptiveQuality,
   bayer4x4,
+  createPs1Material,
   DEFAULT_RENDER_SETTINGS,
   internalRenderSize,
+  LIGHTS_THAT_REACH,
+  pointSize,
   probeQualityTier,
   QUALITY,
   quantiseChannel,
+  rendererSettings,
   snapNdc,
   TIER_PARAMS,
+  type QualityTier,
 } from '../src/render/ps1.js';
 
 describe('PS1 material tiers', () => {
@@ -29,6 +35,59 @@ describe('PS1 material tiers', () => {
     expect(TIER_PARAMS.hero.jitterAmount).toBe(0);
     expect(TIER_PARAMS.hero.affineness).toBe(0);
     expect(TIER_PARAMS.hero.fogFar).toBeGreaterThan(TIER_PARAMS.ps1.fogFar);
+  });
+});
+
+describe('the one shader everything painted is drawn with', () => {
+  /** What three.js would be given to compile. */
+  const written = (material: THREE.Material) => {
+    const shader = {
+      uniforms: {} as Record<string, THREE.IUniform>,
+      vertexShader: THREE.ShaderLib.standard.vertexShader,
+      fragmentShader: THREE.ShaderLib.standard.fragmentShader,
+    };
+    material.onBeforeCompile(shader as never, undefined as never);
+    return shader;
+  };
+  const texture = new THREE.DataTexture(new Uint8Array(16), 2, 2);
+
+  it('is the same one, whatever it is asked for', () => {
+    // Every other one is a third of a second before anybody sees anything.
+    const plain = createPs1Material();
+    for (const options of [
+      { tier: 'ps1Plus' },
+      { tier: 'hero' },
+      { vertexColors: true },
+      { emissive: 0xff8800 },
+      { emissive: 0xff8800, emissiveMap: texture },
+    ] as const) {
+      const other = createPs1Material(options);
+      const label = JSON.stringify(Object.keys(options));
+      expect(other.customProgramCacheKey(), label).toBe(plain.customProgramCacheKey());
+      // The two things about a material, of all of these, that three.js writes another for.
+      expect(other.vertexColors, label).toBe(plain.vertexColors);
+      expect(other.emissiveMap === null, label).toBe(plain.emissiveMap === null);
+      expect(written(other).vertexShader, label).toBe(written(plain).vertexShader);
+      expect(written(other).fragmentShader, label).toBe(written(plain).fragmentShader);
+    }
+  });
+
+  it('is told which things have colours of their own, because the rest would come out black', () => {
+    // three.js multiplies by the colour at the corner, and one that is not there reads as nothing.
+    expect(written(createPs1Material()).vertexShader).not.toMatch(/vColor(\.rgb)? \*= color;/);
+    expect(written(createPs1Material()).vertexShader).toMatch(/mix\( vec\d\( 1\.0 \), color, uPainted \)/);
+    for (const [vertexColors, is] of [[undefined, 0], [false, 0], [true, 1]] as const) {
+      const material = createPs1Material({ vertexColors });
+      expect(written(material).uniforms['uPainted']?.value).toBe(is);
+      // And so is anything that wants to know.
+      expect(material.userData['uPainted']).toBe(written(material).uniforms['uPainted']);
+    }
+  });
+
+  it('glows all over by what it is given, and in places only with a map that says where', () => {
+    const map = createPs1Material({ emissive: 0xff8800 }).emissiveMap as THREE.DataTexture;
+    expect([...(map.image.data as Uint8Array)]).toEqual([255, 255, 255, 255]);
+    expect(createPs1Material({ emissiveMap: texture }).emissiveMap).toBe(texture);
   });
 });
 
@@ -134,6 +193,30 @@ describe('internal resolution', () => {
     expect(high.height).toBeGreaterThan(low.height);
   });
 
+  it('gives an upright phone as much to draw with as anybody else', () => {
+    // It had 110 pixels across: a quarter of what the same tier drew on a desk.
+    const square = internalRenderSize(1024, 768, QUALITY.mid);
+    for (const [width, height] of [[390, 844], [375, 667], [412, 915], [768, 1024]] as const) {
+      const drawn = internalRenderSize(width, height, QUALITY.mid);
+      expect(drawn.width / drawn.height).toBeCloseTo(width / height, 1);
+      expect(Math.abs(drawn.width * drawn.height - square.width * square.height)).toBeLessThan(square.height + square.width);
+    }
+    expect(internalRenderSize(390, 844, QUALITY.mid).width).toBeGreaterThan(180);
+  });
+
+  it('is the console’s own number of lines on anything wider than one, and gets there gradually', () => {
+    for (const aspect of [4 / 3, 1.5, 16 / 9, 21 / 9]) {
+      expect(internalRenderSize(1000 * aspect, 1000, QUALITY.mid).height).toBe(QUALITY.mid.internalHeight);
+    }
+    // Dragging the edge of a window is not a reason for the picture to jump.
+    let last = internalRenderSize(1400, 1000, QUALITY.mid).height;
+    for (let width = 1400; width > 600; width -= 1) {
+      const { height } = internalRenderSize(width, 1000, QUALITY.mid);
+      expect(Math.abs(height - last)).toBeLessThanOrEqual(1);
+      last = height;
+    }
+  });
+
   it('never collapses to nothing', () => {
     const tiny = internalRenderSize(0, 0, QUALITY.low, { ...DEFAULT_RENDER_SETTINGS, resolutionScale: 0.01 });
     expect(tiny.width).toBeGreaterThanOrEqual(160);
@@ -154,6 +237,44 @@ describe('internal resolution', () => {
   });
 });
 
+describe('what the renderer is told', () => {
+  it('is all of it, by the canvas, with no shadows where they are not wanted', () => {
+    for (const quality of Object.values(QUALITY)) {
+      const { gl, shadows } = rendererSettings(quality);
+      expect(gl.toneMapping).toBe(THREE.ReinhardToneMapping);
+      expect(gl.toneMappingExposure).toBeGreaterThan(1);
+      expect(shadows).toEqual({ enabled: quality.enableShadows, type: THREE.BasicShadowMap });
+    }
+    // Set by hand, the library switched these back on for the weakest devices
+    // the first time anything changed.
+    expect(rendererSettings(QUALITY.low).shadows.enabled).toBe(false);
+  });
+
+  it('works a light out only where it gets to', () => {
+    const asked = LIGHTS_THAT_REACH.match(/RE_Direct\( directLight,/g)!;
+    const guarded = LIGHTS_THAT_REACH.match(/if \( directLight\.color != vec3\( 0\.0 \) \) RE_Direct\( directLight,/g)!;
+    // Point, spot and directional. A new three.js that spells it another way
+    // would quietly put a third of the frame back.
+    expect(asked.length).toBeGreaterThanOrEqual(3);
+    expect(guarded.length).toBe(asked.length);
+  });
+
+  it('draws a speck the size it is, through any lens', () => {
+    const lines = 240;
+    for (const fov of [17, 22, 46, 68]) {
+      const camera = new THREE.PerspectiveCamera(fov, 1.5, 0.05, 50);
+      camera.updateMatrixWorld(true);
+      for (const away of [0.6, 1.4, 5]) {
+        const top = new THREE.Vector3(0, 0.05, -away).project(camera);
+        const bottom = new THREE.Vector3(0, -0.05, -away).project(camera);
+        // What three.js makes of a size: half the lines, over how far off it is.
+        const drawn = (pointSize(0.1, camera) * lines) / 2 / away;
+        expect(drawn).toBeCloseTo(((top.y - bottom.y) / 2) * lines, 4);
+      }
+    }
+  });
+});
+
 describe('quality probe', () => {
   it('picks low for a weak device', () => {
     expect(probeQualityTier({ deviceMemoryGb: 2, hardwareConcurrency: 2 })).toBe('low');
@@ -170,69 +291,119 @@ describe('quality probe', () => {
   });
 });
 
-describe('adaptive quality', () => {
-  const fill = (adaptive: AdaptiveQuality, ms: number, count = 90) => {
-    let tier = adaptive.tier;
-    for (let i = 0; i < count; i++) tier = adaptive.sample(ms);
-    return tier;
+describe('how much a device is given to draw', () => {
+  /**
+   * A device, by how long a whole frame of each tier takes it, and how often it
+   * is willing to start one. It works out the rest the way a browser does: the
+   * next frame starts on the first beat after this one is out of the way.
+   */
+  const device = (cost: Record<QualityTier, number>, { beat = 1000 / 60, cold = 0 } = {}) => {
+    let asked = 0;
+    const seen: QualityTier[] = [];
+    const run = (quality: AdaptiveQuality, frames: number) => {
+      for (let i = 0; i < frames; i++) {
+        const ms = cost[quality.tier] * (seen.length < cold ? 8 : 1);
+        seen.push(quality.sample(Math.ceil(ms / beat - 1e-9) * beat, () => ((asked += 1), ms)));
+      }
+      return quality.tier;
+    };
+    return { run, seen, asked: () => asked, changes: () => seen.filter((tier, i) => i > 0 && tier !== seen[i - 1]).length };
   };
+  const SOFTWARE = { low: 60, mid: 100, high: 210 };
+  const OLD_PHONE = { low: 9, mid: 24, high: 50 };
+  const PHONE = { low: 5, mid: 9, high: 15 };
+  const GOOD_PHONE = { low: 2, mid: 3.5, high: 7 };
 
-  it('holds steady at the target frame time', () => {
-    const adaptive = new AdaptiveQuality('mid');
-    expect(fill(adaptive, 16)).toBe('mid');
+  it('gives less to one that is slow because of the drawing, which it used to give more', () => {
+    // No graphics card at all, and ten frames a second.
+    const none = device(SOFTWARE);
+    expect(none.run(new AdaptiveQuality('mid'), 200)).toBe('low');
+    expect(none.seen).not.toContain('high');
+    // Three seconds in, which is still the title or not far past it.
+    expect(none.seen.indexOf('low')).toBeLessThanOrEqual(30);
   });
 
-  it('drops a tier when frames are slow', () => {
-    const adaptive = new AdaptiveQuality('high');
-    expect(fill(adaptive, 40)).toBe('mid');
+  it('gives more to one with room for it, before anybody has got past the title', () => {
+    const good = device(GOOD_PHONE);
+    expect(good.run(new AdaptiveQuality('mid'), 600)).toBe('high');
+    expect(good.seen.indexOf('high')).toBeLessThan(30);
+    expect(good.changes()).toBe(1);
   });
 
-  it('raises a tier when there is headroom', () => {
-    const adaptive = new AdaptiveQuality('low');
-    expect(fill(adaptive, 6)).toBe('mid');
+  it('is not put off by how slowly anything runs to begin with', () => {
+    const good = device(GOOD_PHONE, { cold: 20 });
+    expect(good.run(new AdaptiveQuality('mid'), 600)).toBe('high');
+    const phone = device(PHONE, { cold: 20 });
+    expect(phone.run(new AdaptiveQuality('mid'), 600)).toBe('mid');
+    expect(phone.changes()).toBe(0);
   });
 
-  it('never drops below low or rises above high', () => {
-    const low = new AdaptiveQuality('low');
-    for (let i = 0; i < 400; i++) low.sample(80);
-    expect(low.tier).toBe('low');
-    const high = new AdaptiveQuality('high');
-    for (let i = 0; i < 400; i++) high.sample(3);
-    expect(high.tier).toBe('high');
+  it('leaves alone one that is managing, with nothing much to spare', () => {
+    const phone = device(PHONE);
+    expect(phone.run(new AdaptiveQuality('mid'), 4000)).toBe('mid');
+    expect(phone.changes()).toBe(0);
   });
 
-  it('does not oscillate — a change costs a visible resolution pop', () => {
-    const adaptive = new AdaptiveQuality('high');
-    let changes = 0;
-    let previous = adaptive.tier;
-    // Frame times right on the boundary.
-    for (let i = 0; i < 900; i++) {
-      const tier = adaptive.sample(i % 2 === 0 ? 8 : 30);
-      if (tier !== previous) changes++;
-      previous = tier;
+  it('gives less to one that cannot keep up, once it has been seen not to', () => {
+    const old = device(OLD_PHONE);
+    expect(old.run(new AdaptiveQuality('mid'), 400)).toBe('low');
+    expect(old.changes()).toBe(1);
+  });
+
+  it('gives less to one that was managing and has stopped', () => {
+    const quality = new AdaptiveQuality('high');
+    device(PHONE).run(quality, 1000);
+    expect(quality.tier).toBe('high');
+    // Too hot to go on like that.
+    device({ low: 9, mid: 15, high: 26 }).run(quality, 300);
+    expect(quality.tier).toBe('mid');
+  });
+
+  it('does not blame the drawing for a phone that is saving its battery', () => {
+    // Every other beat, however little there is to do.
+    const saving = device(PHONE, { beat: 1000 / 30 });
+    expect(saving.run(new AdaptiveQuality('mid'), 4000)).toBe('mid');
+  });
+
+  it('never goes back up, because each change builds the whole picture again', () => {
+    const quality = new AdaptiveQuality('high');
+    device({ low: 9, mid: 15, high: 26 }).run(quality, 400);
+    expect(quality.tier).toBe('mid');
+    const cooler = device(GOOD_PHONE);
+    cooler.run(quality, 4000);
+    expect(cooler.changes()).toBe(0);
+  });
+
+  it('stops asking, because being answered holds everything else up', () => {
+    const phone = device(PHONE);
+    const quality = new AdaptiveQuality('mid');
+    phone.run(quality, 120);
+    const early = phone.asked();
+    expect(early).toBeLessThanOrEqual(90);
+    phone.run(quality, 4000);
+    expect(phone.asked()).toBe(early);
+  });
+
+  it('makes nothing of a clock that does not say', () => {
+    for (const blurred of [0, Number.NaN, -1]) {
+      const quality = new AdaptiveQuality('mid');
+      let asked = 0;
+      for (let i = 0; i < 1000; i++) quality.sample(blurred, () => ((asked += 1), blurred));
+      expect(quality.tier).toBe('mid');
+      expect(asked).toBeLessThanOrEqual(90);
     }
-    expect(changes).toBeLessThanOrEqual(2);
   });
 
-  it('ignores rubbish samples', () => {
-    const adaptive = new AdaptiveQuality('mid');
-    for (let i = 0; i < 50; i++) adaptive.sample(Number.NaN);
-    for (let i = 0; i < 50; i++) adaptive.sample(-1);
-    expect(adaptive.sampleCount).toBe(0);
-    expect(adaptive.tier).toBe('mid');
-  });
-
-  it('waits for a full window before deciding', () => {
-    const adaptive = new AdaptiveQuality('high');
-    for (let i = 0; i < 40; i++) adaptive.sample(60);
-    expect(adaptive.tier).toBe('high');
-  });
-
-  it('reacts to the 90th percentile, not the mean', () => {
+  it('goes by the slowest tenth, not the mean', () => {
     // A smooth average hides the stutters players actually feel.
-    const adaptive = new AdaptiveQuality('high');
-    for (let i = 0; i < 90; i++) adaptive.sample(i < 80 ? 8 : 90);
-    expect(adaptive.tier).toBe('mid');
+    const stutters = (every: number) => {
+      const quality = new AdaptiveQuality('high');
+      device(PHONE).run(quality, 200);
+      for (let i = 0; i < 400; i++) quality.sample(i % every === 0 ? 90 : 16.7, () => 30);
+      return quality.tier;
+    };
+    expect(stutters(6)).not.toBe('high');
+    expect(stutters(20)).toBe('high');
   });
 });
 

@@ -2,12 +2,20 @@
  * The Some More SM-01 transformation freezer (spec §3).
  *
  * Late-1990s industrial refrigeration, early-Y2K technology, restrained
- * functional minimalism. Silver aluminium, industrial white enamel, smoked
- * translucent plastic, dark rubber. Colour is functional only: amber while
- * hot and processing, icy blue while freezing and transforming.
+ * functional minimalism. Silver aluminium, chipped institutional enamel,
+ * smoked translucent plastic, dark rubber. Colour is functional only: amber
+ * while hot and processing, icy blue while freezing and transforming.
  *
  * Every control is a real object the player operates. There is no "run" button
- * anywhere in this file.
+ * anywhere in this file, and there is no readout of anything countable: the
+ * machine says what it is doing in words for a screen reader, and in light and
+ * motion for everybody else (spec §5.3).
+ *
+ * The cabinet's shape and its unwrap live in `render/machineShell.ts`, which
+ * has no React in it and can therefore be built and photographed offline. That
+ * is deliberate: the unwrap is the part of this object most likely to be
+ * silently wrong, and a render feature that is silently discarded looks
+ * exactly like one that was never written.
  */
 
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -21,9 +29,69 @@ import {
   type MachineAction,
   type MachineState,
 } from '@somemore/sim';
-import { createPs1Material, type RenderSettings } from '../render/ps1.js';
-import { mergePlaced, type PlacedPart } from '../render/geometry.js';
-import { createMachineDecal, getTexture } from '../render/textures.js';
+import {
+  RIME_SHEET,
+  chamberTexture,
+  createLinerGeometry,
+  createRimeGeometry,
+  createTrayGeometry,
+  puffTexture,
+} from '../render/chamber.js';
+import {
+  CONFIRM,
+  DESK_AT,
+  DESK_LEAN,
+  KEY,
+  LAMP,
+  PROGRAM_KEYS,
+  READOUT,
+  createConfirmGeometry,
+  createKeyGeometry,
+  createLensGeometry,
+  keyTexture,
+} from '../render/controlDesk.js';
+import { createPs1Material, pointSize, type RenderSettings } from '../render/ps1.js';
+import {
+  BODY,
+  CHAMBER,
+  DOOR,
+  DOOR_HINGE,
+  GASKET,
+  LEVER_AT,
+  LEVER_BALL,
+  PANEL,
+  TUBE,
+  WINDOW,
+  buildAluminiumTrim,
+  buildDoorHandle,
+  buildDoorLeaf,
+  buildEnamelShell,
+  buildGrilleSlats,
+  buildLatch,
+  buildLever,
+  buildRubberTrim,
+  buildSlabFrame,
+} from '../render/machineShell.js';
+import { createPlateTexture, createReadoutTexture, paintReadout } from '../render/machinePrint.js';
+import { DOOR_RIME, createRimeTexture, doorPanes, rimeAt } from '../render/rime.js';
+import {
+  MACHINE_ATLAS_SIZE,
+  MACHINE_DOOR_ATLAS_SIZE,
+  createMachineBodyEmissive,
+  createMachineBodyTexture,
+  createMachineDoorTexture,
+  getTexture,
+} from '../render/textures.js';
+import {
+  GO_TARGET,
+  LATCH_AT,
+  LATCH_TARGET,
+  LEVER_TARGET,
+  MOUTH_TARGET,
+  PROGRAM_TARGET,
+  nextControl,
+  type MachineControl,
+} from './machineControls.js';
 
 export interface MachineProps {
   machine: MachineState;
@@ -31,223 +99,199 @@ export interface MachineProps {
   onAction: (action: MachineAction) => void;
   /** Highlights whichever control the player should operate next. */
   hintEnabled?: boolean;
-}
-
-/** Body dimensions in metres — roughly an upright freezer on rubber feet. */
-const BODY = { width: 0.86, height: 1.02, depth: 0.62 };
-
-/** The chamber mouth cut into the front face, and the shell around it. */
-const CHAMBER = {
-  width: 0.52,
-  height: 0.42,
-  /** Height of the opening's centre above the floor. */
-  centreY: 0.56,
-  /** Wall thickness of the cabinet shell. */
-  shell: 0.06,
-  /** Depth of the front frame. */
-  frontDepth: 0.06,
-};
-
-/** A rectangle in the door's own frame: centre, extent, and where it sits in depth. */
-interface Slab {
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-  z: number;
-  depth: number;
-}
-
-/** The door leaf, hinged at the group origin on its left edge. */
-const DOOR: Slab = { x: 0.29, y: 0, width: 0.58, height: 0.48, z: 0.012, depth: 0.055 };
-/** The rubber seal on its inner face. */
-const GASKET: Slab = { x: 0.29, y: 0, width: 0.56, height: 0.46, z: -0.016, depth: 0.012 };
-/** The smoked window cut through both. */
-const WINDOW = { x: 0.29, y: 0.03, width: 0.34, height: 0.24 };
-
-/* -------------------------------------------------------------------------- */
-/* The static shell                                                           */
-/*                                                                            */
-/* Built once and merged by material. Nothing below moves, nothing below is    */
-/* a raycast target, and everything below is flat-shaded — which is why the    */
-/* merge is expected to be pixel-identical (see `mergePlaced`).                */
-/* -------------------------------------------------------------------------- */
-
-const box = (w: number, h: number, d: number): THREE.BufferGeometry => new THREE.BoxGeometry(w, h, d);
-
-/** Merges the parts and disposes the sources, which exist only to be merged. */
-function bake(parts: readonly PlacedPart[]): THREE.BufferGeometry {
-  const merged = mergePlaced(parts);
-  for (const part of parts) part.geometry.dispose();
-  return merged;
+  /** How dark it is out, 0..1, asked every frame. The light over it is on a photocell. */
+  darkness?: () => number;
 }
 
 /**
- * The enamel cabinet: back, sides, top, bottom, and the front face built as a
- * frame around the chamber mouth.
+ * How big the painted skin is drawn.
  *
- * Built as a shell with a real opening rather than one solid box. A single box
- * has no hole in it, so opening the door revealed the machine's own front
- * panel with the sandwich sealed inside the geometry — the reveal could not
- * work until the chamber had a mouth.
+ * `low` used to get half, on the reasoning that a buffer 180 lines tall could
+ * not show more. From where somebody stands to work it that is still 128 lines
+ * to the metre, and half the sheet has 71: the name on the sign came out as
+ * bars. The whole of it is a quarter of a megabyte.
  */
-function buildEnamelShell(): THREE.BufferGeometry {
-  const z = BODY.depth / 2 - CHAMBER.frontDepth / 2;
-  const sideWidth = (BODY.width - CHAMBER.width) / 2;
-  const above = BODY.height - (CHAMBER.centreY + CHAMBER.height / 2);
-  const below = CHAMBER.centreY - CHAMBER.height / 2;
-  const parts: PlacedPart[] = [
-    { geometry: box(BODY.width, BODY.height, CHAMBER.shell), position: [0, BODY.height / 2, -BODY.depth / 2 + CHAMBER.shell / 2] },
-    { geometry: box(BODY.width, CHAMBER.shell, BODY.depth), position: [0, BODY.height - CHAMBER.shell / 2, 0] },
-    { geometry: box(BODY.width, CHAMBER.shell, BODY.depth), position: [0, CHAMBER.shell / 2, 0] },
-    { geometry: box(CHAMBER.width, above, CHAMBER.frontDepth), position: [0, BODY.height - above / 2, z] },
-    { geometry: box(CHAMBER.width, below, CHAMBER.frontDepth), position: [0, below / 2, z] },
-  ];
-  for (const side of [-1, 1]) {
-    parts.push({ geometry: box(CHAMBER.shell, BODY.height, BODY.depth), position: [side * (BODY.width / 2 - CHAMBER.shell / 2), BODY.height / 2, 0] });
-    parts.push({ geometry: box(sideWidth, BODY.height, CHAMBER.frontDepth), position: [side * (BODY.width / 2 - sideWidth / 2), BODY.height / 2, z] });
-  }
-  return bake(parts);
-}
+const ATLAS_SIZE = MACHINE_ATLAS_SIZE;
+const DOOR_ATLAS_SIZE = MACHINE_DOOR_ATLAS_SIZE;
 
 /**
- * Everything aluminium: plinth, top cap, chamber bezel, condenser fins,
- * corner posts and the grille surround.
+ * The two colours light leaks from the vents in, per §3.1's table.
  *
- * The front used to be one large enamel plane with everything on it lying
- * flush: the decal, the readout, the door. A flat plane facing the camera has
- * no internal form no matter how it is lit or what material it wears — which
- * is why this cabinet rendered as a single beige silhouette despite being
- * built from twenty-three boxes in four materials, and why relighting the
- * campsite did nothing for it. Everything here faces a different way from the
- * panel behind it, or is made of something with a different roughness, or
- * both. That is what a surface needs in order to be read as a surface.
+ * Built once from hex, which `THREE.Color` reads as sRGB and converts into the
+ * renderer's linear working space. Setting `.setRGB` with hand-mixed sRGB
+ * ratios instead is the mistake this codebase has now made twice: the numbers
+ * look right in the source and arrive about a stop and a half too dark.
  */
-function buildAluminiumTrim(): THREE.BufferGeometry {
-  const lip = 0.038;
-  const bezelZ = BODY.depth / 2 + 0.014;
-  const halfW = CHAMBER.width / 2 + lip / 2;
-  const halfH = CHAMBER.height / 2 + lip / 2;
-  const parts: PlacedPart[] = [
-    { geometry: box(BODY.width + 0.03, 0.09, BODY.depth + 0.03), position: [0, 0.045, 0] },
-    { geometry: box(BODY.width + 0.04, 0.05, BODY.depth + 0.04), position: [0, BODY.height + 0.025, 0] },
-    // The grille surround, low on the back where the cold plant breathes.
-    { geometry: box(0.6, 0.2, 0.012), position: [0, 0.16, -BODY.depth / 2 - 0.004] },
-  ];
-  // A bezel standing proud around the chamber mouth, so the door reads as set
-  // into a frame rather than painted onto a wall.
-  for (const sy of [1, -1]) {
-    parts.push({ geometry: box(CHAMBER.width + lip * 2, lip, 0.03), position: [0, CHAMBER.centreY + sy * halfH, bezelZ] });
-  }
-  for (const sx of [1, -1]) {
-    parts.push({ geometry: box(lip, CHAMBER.height, 0.03), position: [sx * halfW, CHAMBER.centreY, bezelZ] });
-  }
-  /*
-   * Condenser fins, low on the front where the cold plant would sit.
-   * Horizontal edges against a vertical panel: the one arrangement that
-   * catches a low moon and a fire at the same time.
-   */
-  for (let i = 0; i < 7; i++) {
-    parts.push({ geometry: box(0.34, 0.011, 0.022), position: [0, 0.15 + i * 0.026, BODY.depth / 2 + 0.009] });
-  }
-  /*
-   * Corner posts down the front edges. They break the silhouette, which is
-   * the only thing that reads at all once you are more than a couple of
-   * metres away and the panel detail has gone.
-   */
-  for (const sx of [-1, 1]) {
-    parts.push({ geometry: box(0.03, BODY.height - 0.14, 0.03), position: [sx * (BODY.width / 2 - 0.012), BODY.height / 2 + 0.03, BODY.depth / 2 - 0.012] });
-  }
-  return bake(parts);
-}
+const VENT_AMBER = new THREE.Color(0xff8b33);
+const VENT_ICE = new THREE.Color(0x9fd8ff);
+
+/** Every shade a control can be lit, by what it is waiting for. */
+const RESTING = 0;
+const WAITING = 0.95;
+const UNDER_THE_HAND = 1.7;
+
+/** The colour of anything on it that is only saying it is ready (§3.1). */
+const READY = 0xfff3df;
+/** And of the lamp in it with the door open. */
+const OPEN_DOOR = new THREE.Color(0xfff4e2);
+
+/** How much air comes out of it at a time, and how big a breath is. */
+const BREATHS = 44;
+const BREATH_M = 0.17;
 
 /**
- * The rubber: a shadow gap under the top cap, and four feet.
+ * Where each breath of the cold has got to: standing in the chamber, out over
+ * the lip, down the front of the machine, and away along the ground.
  *
- * A recess reads as a seam between two pressings; without one the cabinet is
- * a single extrusion.
+ * It is lit by the lamp in there, so it is white where it comes out and hardly
+ * there by the time it is at anybody's feet. And what is in the chamber thins
+ * faster than what has left it, because what they opened the door for is
+ * behind it.
  */
-function buildRubberTrim(): THREE.BufferGeometry {
-  const parts: PlacedPart[] = [
-    { geometry: box(BODY.width - 0.05, 0.014, 0.02), position: [0, BODY.height - 0.055, BODY.depth / 2 - 0.006] },
-  ];
-  for (const sx of [-1, 1]) {
-    for (const sz of [-1, 1]) {
-      parts.push({
-        geometry: new THREE.CylinderGeometry(0.04, 0.045, 0.024, 8),
-        position: [sx * (BODY.width / 2 - 0.08), 0.012, sz * (BODY.depth / 2 - 0.08)],
-      });
-    }
+function spill(geometry: THREE.BufferGeometry, t: number, strength: number, day: number): void {
+  const position = geometry.getAttribute('position') as THREE.BufferAttribute;
+  const color = geometry.getAttribute('color') as THREE.BufferAttribute;
+  const breadth = geometry.getAttribute('breadth') as THREE.BufferAttribute;
+  const part = (from: number, to: number, at: number): number => Math.min(1, Math.max(0, (at - from) / (to - from)));
+  for (let i = 0; i < BREATHS; i++) {
+    const along = (t * 0.26 + i / BREATHS) % 1;
+    const [side, own] = [((i * 0.618034) % 1) * 2 - 1, (i * 0.754878) % 1];
+    const out = part(0.12, 0.42, along);
+    const down = part(0.34, 0.66, along);
+    const away = part(0.56, 1, along);
+    position.setXYZ(
+      i,
+      side * (0.2 + down * 0.08 + away * (0.2 + own * 0.3)),
+      0.42 + own * 0.24 * (1 - out) - down * down * 0.36,
+      0.02 + own * 0.12 + out * 0.26 + down * 0.06 + away * (0.25 + own * 0.35),
+    );
+    const lit = 1 - down * 0.72 * (1 - day);
+    const thick = Math.min(1, along / 0.06) * (1 - away) * (strength * strength + (strength - strength * strength) * out);
+    color.setXYZW(i, 0.86 * lit, 0.95 * lit, lit, thick * (0.62 - down * 0.24));
+    breadth.setX(i, 0.9 + own * 0.3 + down * 0.5 + away * 1.1);
   }
-  return bake(parts);
+  position.needsUpdate = true;
+  color.needsUpdate = true;
+  breadth.needsUpdate = true;
 }
 
-/** The seven grille slats over the vent, which share one dark plastic. */
-function buildGrilleSlats(): THREE.BufferGeometry {
-  const parts: PlacedPart[] = [];
-  for (let i = 0; i < 7; i++) {
-    parts.push({ geometry: box(0.56, 0.008, 0.006), position: [0, 0.09 + i * 0.026, -BODY.depth / 2 - 0.012] });
-  }
-  return bake(parts);
-}
-
-/** A door slab's four enamel pieces, or its gasket's four, as one geometry. */
-function buildSlabFrame(slab: Slab, hole: { x: number; y: number; width: number; height: number }): THREE.BufferGeometry {
-  return bake(
-    doorFrame(slab, hole).map((piece) => ({
-      geometry: box(piece.width, piece.height, slab.depth),
-      position: [piece.x, piece.y, slab.z] as const,
-    })),
-  );
-}
-
-/**
- * A slab with a rectangular hole in it, as four boxes: a band above the hole,
- * a band below, and a jamb either side between them.
- */
-function doorFrame(
-  slab: Slab,
-  hole: { x: number; y: number; width: number; height: number },
-): ReadonlyArray<{ x: number; y: number; width: number; height: number }> {
-  const top = slab.y + slab.height / 2;
-  const bottom = slab.y - slab.height / 2;
-  const left = slab.x - slab.width / 2;
-  const right = slab.x + slab.width / 2;
-  const holeTop = hole.y + hole.height / 2;
-  const holeBottom = hole.y - hole.height / 2;
-  const holeLeft = hole.x - hole.width / 2;
-  const holeRight = hole.x + hole.width / 2;
-  return [
-    { x: slab.x, y: (top + holeTop) / 2, width: slab.width, height: top - holeTop },
-    { x: slab.x, y: (bottom + holeBottom) / 2, width: slab.width, height: holeBottom - bottom },
-    { x: (left + holeLeft) / 2, y: hole.y, width: holeLeft - left, height: hole.height },
-    { x: (right + holeRight) / 2, y: hole.y, width: right - holeRight, height: hole.height },
-  ];
-}
-
-export function Machine({ machine, settings, onAction, hintEnabled = true }: MachineProps): React.ReactElement {
+export function Machine({
+  machine,
+  settings,
+  onAction,
+  hintEnabled = true,
+  darkness = () => 1,
+}: MachineProps): React.ReactElement {
   const doorRef = useRef<THREE.Group>(null);
   const leverRef = useRef<THREE.Group>(null);
   const latchRef = useRef<THREE.Group>(null);
-  const indicatorRef = useRef<THREE.Mesh>(null);
+  const keyRefs = useRef<(THREE.Mesh | null)[]>([]);
+  const confirmRef = useRef<THREE.Mesh>(null);
+  const workLightRef = useRef<THREE.SpotLight>(null);
   const indicatorLightRef = useRef<THREE.PointLight>(null);
-  const frostRef = useRef<THREE.Mesh>(null);
-  const windowFrostRef = useRef<THREE.Mesh>(null);
+  const chamberLightRef = useRef<THREE.PointLight>(null);
+  const doorRimeRef = useRef<THREE.Mesh>(null);
+  const rimeRef = useRef<THREE.Mesh>(null);
   const vapourRef = useRef<THREE.Points>(null);
-  const displayRef = useRef<THREE.Mesh>(null);
   const [hovered, setHovered] = useState<string | null>(null);
 
+  /*
+   * The painted cabinet.
+   *
+   * This used to be `getTexture('enamel')` — a 128 px tile of near-white noise
+   * — multiplied by a warm grey, on geometry whose UVs run 0..1 across every
+   * box face. Three separate things were wrong with that and only the first
+   * was visible in a screenshot.
+   *
+   * The colour put the machine within a few per cent of the handheld's own
+   * cream bezel, so at any distance where the panel detail had gone the SM-01
+   * dissolved into the frame around the screen. The tile carried no wear, no
+   * graphic and no information about *where* anything was, so the machine the
+   * game is named after had no food cue anywhere on it: it read as a kiosk, an
+   * ATM, a small appliance. And the 0..1-per-face UVs meant the same tile was
+   * stretched over the 0.86 m front and over a 0.03 m corner post, which is
+   * the texel-density bug that made the grille slats read as a flat dark
+   * rectangle until somebody looked at them.
+   *
+   * All three are the same fix: unwrap the cabinet onto its own elevations at
+   * one honest scale, and paint the elevations.
+   */
+  const bodyTexture = useMemo(
+    () =>
+      createMachineBodyTexture({
+        serial: machine.identity.serial,
+        wear: machine.identity.wear,
+        size: ATLAS_SIZE,
+      }),
+    [machine.identity.serial, machine.identity.wear],
+  );
+  const ventGlow = useMemo(() => createMachineBodyEmissive(ATLAS_SIZE), []);
+  const doorTexture = useMemo(
+    () =>
+      createMachineDoorTexture({
+        serial: machine.identity.serial,
+        wear: machine.identity.wear,
+        size: DOOR_ATLAS_SIZE,
+      }),
+    [machine.identity.serial, machine.identity.wear],
+  );
+
   const enamel = useMemo(
-    () => createPs1Material({ tier: 'ps1Plus', settings, map: getTexture('enamel', { size: 128 }), color: 0xb2afa7, roughness: 0.55, metalness: 0.05 }),
-    [settings],
+    () =>
+      createPs1Material({
+        tier: 'ps1Plus',
+        settings,
+        map: bodyTexture,
+        emissive: 0xff8b33,
+        emissiveMap: ventGlow,
+        // Off at rest. The frame loop raises it while the machine works and
+        // swings it from amber to ice as the transformation turns real.
+        emissiveIntensity: 0,
+        roughness: 0.62,
+        metalness: 0.04,
+      }),
+    [bodyTexture, ventGlow, settings],
+  );
+  const doorEnamel = useMemo(
+    () => createPs1Material({ tier: 'ps1Plus', settings, map: doorTexture, roughness: 0.62, metalness: 0.04 }),
+    [doorTexture, settings],
   );
   const aluminium = useMemo(
-    () => createPs1Material({ tier: 'ps1Plus', settings, map: getTexture('aluminium', { size: 128 }), color: 0x8e9195, roughness: 0.35, metalness: 0.75 }),
+    () => createPs1Material({ tier: 'ps1Plus', settings, map: getTexture('aluminium', { size: 128 }), color: 0x8e9195, roughness: 0.52, metalness: 0.7 }),
     [settings],
   );
   const rubber = useMemo(
     () => createPs1Material({ tier: 'ps1Plus', settings, map: getTexture('rubber', { size: 64 }), roughness: 0.95 }),
     [settings],
+  );
+  /*
+   * What a hand takes hold of, each with a light of its own.
+   *
+   * The one to use next used to have a pale see-through box drawn over it: a
+   * pane the size of the door, a slab standing in the air round the lever. Now
+   * the thing itself lights up, which is what it would do if somebody had
+   * thought about it, and it is three fewer things to draw.
+   */
+  const grips = useMemo(() => {
+    const metal = (): THREE.MeshStandardMaterial => {
+      const map = getTexture('aluminium', { size: 128 });
+      return createPs1Material({
+        tier: 'ps1Plus', settings, map, color: 0x8e9195, roughness: 0.52, metalness: 0.7,
+        emissive: READY, emissiveMap: map, emissiveIntensity: 0,
+      });
+    };
+    const key = (): THREE.MeshStandardMaterial =>
+      createPs1Material({
+        tier: 'ps1Plus', settings, map: keyTexture(), vertexColors: true, roughness: 0.6,
+        emissive: READY, emissiveMap: keyTexture(), emissiveIntensity: 0,
+      });
+    return { door: metal(), latch: metal(), lever: metal(), confirm: key(), programs: PROGRAM_KEYS.map(key) };
+  }, [settings]);
+  useEffect(
+    () => () => {
+      for (const material of [grips.door, grips.latch, grips.lever, grips.confirm, ...grips.programs]) material.dispose();
+    },
+    [grips],
   );
   const smokedPlastic = useMemo(
     () =>
@@ -266,47 +310,49 @@ export function Machine({ machine, settings, onAction, hintEnabled = true }: Mac
     [settings],
   );
 
-  const decalTexture = useMemo(
-    () =>
-      createMachineDecal({
-        serial: machine.identity.serial,
-        built: machine.identity.built,
-        wear: machine.identity.wear,
-        decalFade: machine.identity.decalFade,
-        stickers: machine.identity.stickers,
-      }),
-    [machine.identity],
+  const plateTexture = useMemo(() => createPlateTexture(machine.identity), [machine.identity]);
+  useEffect(() => () => plateTexture.dispose(), [plateTexture]);
+  const plateMaterial = useMemo(
+    () => createPs1Material({ tier: 'ps1Plus', settings, map: plateTexture, roughness: 0.6 }),
+    [plateTexture, settings],
   );
+  useEffect(() => () => plateMaterial.dispose(), [plateMaterial]);
 
-  const decalMaterial = useMemo(
-    () => createPs1Material({ tier: 'ps1Plus', settings, map: decalTexture, roughness: 0.6 }),
-    [decalTexture, settings],
+  const steel = useMemo(
+    () => createPs1Material({ tier: 'ps1Plus', settings, map: chamberTexture(), roughness: 0.92 }),
+    [settings],
   );
-
-  const windowFrostMaterial = useMemo(
-    () =>
-      new THREE.MeshStandardMaterial({
-        map: getTexture('frost', { size: 64, seed: `${machine.identity.serial}-window` }),
-        transparent: true,
-        opacity: 0,
-        roughness: 0.9,
-        metalness: 0,
-        depthWrite: false,
-      }),
-    [machine.identity.serial],
+  useEffect(() => () => steel.dispose(), [steel]);
+  /*
+   * The frost, on the door and in behind it. Two sheets of it, because the door
+   * swings and because each machine freezes its own way.
+   */
+  const rime = useMemo(() => {
+    const grown = (map: THREE.DataTexture): THREE.MeshStandardMaterial => {
+      const material = createPs1Material({ tier: 'ps1Plus', settings, map, roughness: 0.55 });
+      material.alphaTest = rimeAt(0);
+      return material;
+    };
+    const { serial } = machine.identity;
+    return {
+      door: grown(createRimeTexture(DOOR_RIME.across, DOOR_RIME.down, `${serial}-door`, doorPanes())),
+      chamber: grown(createRimeTexture(RIME_SHEET.across, RIME_SHEET.down, serial)),
+    };
+  }, [machine.identity, settings]);
+  useEffect(
+    () => () => {
+      for (const material of [rime.door, rime.chamber]) {
+        material.map?.dispose();
+        material.dispose();
+      }
+    },
+    [rime],
   );
-  const frostMaterial = useMemo(
-    () =>
-      new THREE.MeshStandardMaterial({
-        map: getTexture('frost', { size: 128, seed: machine.identity.serial }),
-        transparent: true,
-        opacity: 0,
-        roughness: 0.25,
-        metalness: 0,
-        depthWrite: false,
-      }),
-    [machine.identity.serial],
+  const inside = useMemo(
+    () => ({ liner: createLinerGeometry(), tray: createTrayGeometry(), rime: createRimeGeometry() }),
+    [],
   );
+  useEffect(() => () => Object.values(inside).forEach((geometry) => geometry.dispose()), [inside]);
 
   /*
    * The cabinet's static geometry, merged by material.
@@ -322,53 +368,123 @@ export function Machine({ machine, settings, onAction, hintEnabled = true }: Mac
   const aluminiumTrim = useMemo(() => buildAluminiumTrim(), []);
   const rubberTrim = useMemo(() => buildRubberTrim(), []);
   const grilleSlats = useMemo(() => buildGrilleSlats(), []);
-  const doorLeaf = useMemo(() => buildSlabFrame(DOOR, WINDOW), []);
+  const doorLeaf = useMemo(() => buildDoorLeaf(), []);
   const doorGasket = useMemo(() => buildSlabFrame(GASKET, WINDOW), []);
-  /** One material for the seven slats, which used to carry seven identical ones. */
+  /**
+   * One material for the seven slats, which used to carry seven identical ones.
+   *
+   * And a bare `MeshStandardMaterial` with no map, which is the last one in the
+   * world scene: every other surface on this cabinet goes through
+   * `createPs1Material` and wears a tile, so the grille was the one part of the
+   * SM-01 that had no affine swim, no jitter-consistent shading and no grain —
+   * a flat dark rectangle in the middle of a textured machine.
+   */
   const grillePlastic = useMemo(
-    () => new THREE.MeshStandardMaterial({ color: 0x2c2e31, roughness: 0.9 }),
+    () =>
+      createPs1Material({
+        tier: 'ps1Plus',
+        settings,
+        map: getTexture('smokedPlastic', { size: 64 }),
+        color: 0x6e737a,
+        roughness: 0.9,
+      }),
+    [settings],
+  );
+  const deskParts = useMemo(
+    () => ({
+      programs: ([0, 1, 2] as const).map((which) => createKeyGeometry(which)),
+      confirm: createConfirmGeometry(),
+      lens: createLensGeometry(),
+      handle: buildDoorHandle(),
+      latch: buildLatch(),
+      lever: buildLever(),
+    }),
     [],
   );
   useEffect(() => {
-    const owned = [enamelShell, aluminiumTrim, rubberTrim, grilleSlats, doorLeaf, doorGasket];
+    const owned = [
+      enamelShell, aluminiumTrim, rubberTrim, grilleSlats, doorLeaf, doorGasket,
+      ...deskParts.programs, deskParts.confirm, deskParts.lens, deskParts.handle, deskParts.latch, deskParts.lever,
+    ];
     return () => {
       for (const geometry of owned) geometry.dispose();
       grillePlastic.dispose();
     };
-  }, [enamelShell, aluminiumTrim, rubberTrim, grilleSlats, doorLeaf, doorGasket, grillePlastic]);
+  }, [enamelShell, aluminiumTrim, rubberTrim, grilleSlats, doorLeaf, doorGasket, deskParts, grillePlastic]);
 
-  const indicatorMaterial = useMemo(
-    () => new THREE.MeshBasicMaterial({ color: 0x111111, toneMapped: false }),
-    [],
+  /**
+   * The lamp's glass.
+   *
+   * It was a flat colour, and with nothing lit behind it that colour was black:
+   * a hole in the front of the machine. Unlit it is dark amber glass, which the
+   * light over the desk finds the edge of.
+   */
+  const lensMaterial = useMemo(
+    () =>
+      createPs1Material({
+        tier: 'ps1Plus', settings, map: keyTexture(), color: 0x4a2c14, roughness: 0.18,
+        emissive: 0x000000, emissiveMap: keyTexture(), emissiveIntensity: 1.5,
+      }),
+    [settings],
+  );
+  useEffect(() => () => lensMaterial.dispose(), [lensMaterial]);
+  /*
+   * What the tube's light points at, which has to be in the scene to be
+   * anywhere. A light's own target is not, unless somebody puts it there: this
+   * one was given a place and left out, so it stayed at the middle of the
+   * world, and the light meant for the controls shone at the campfire.
+   */
+  const workLightAim = useMemo(() => new THREE.Object3D(), []);
+  const tubeMaterial = useMemo(() => new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false }), []);
+  useEffect(() => () => tubeMaterial.dispose(), [tubeMaterial]);
+
+  const readout = useMemo(() => createReadoutTexture(), []);
+  const readoutMaterial = useMemo(() => new THREE.MeshBasicMaterial({ map: readout, toneMapped: false }), [readout]);
+  useEffect(
+    () => () => {
+      readout.dispose();
+      readoutMaterial.dispose();
+    },
+    [readout, readoutMaterial],
+  );
+  const flickers = useMemo(
+    () => machine.identity.quirks.some((quirk) => quirk.id === 'flicker-segment'),
+    [machine.identity],
   );
 
-  const displayMaterial = useMemo(
-    () => new THREE.MeshBasicMaterial({ color: 0x0a1410, toneMapped: false }),
-    [],
-  );
-
-  // Cold vapour that spills out when the door opens.
-  const vapourCount = 40;
+  // Cold air that spills out when the door opens.
   const vapourGeometry = useMemo(() => {
     const geometry = new THREE.BufferGeometry();
-    geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(vapourCount * 3), 3));
+    geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(BREATHS * 3), 3));
+    geometry.setAttribute('color', new THREE.BufferAttribute(new Float32Array(BREATHS * 4), 4));
+    geometry.setAttribute('breadth', new THREE.BufferAttribute(new Float32Array(BREATHS), 1));
     return geometry;
   }, []);
-  const vapourMaterial = useMemo(
-    () =>
-      new THREE.PointsMaterial({
-        color: 0xd8ecf8,
-        size: 0.07,
-        sizeAttenuation: true,
-        transparent: true,
-        opacity: 0,
-        depthWrite: false,
-      }),
-    [],
+  const vapourMaterial = useMemo(() => {
+    const material = new THREE.PointsMaterial({
+      map: puffTexture(),
+      vertexColors: true,
+      sizeAttenuation: true,
+      transparent: true,
+      depthWrite: false,
+      // three's own fog paints a thing out where this game's hazes it.
+      fog: false,
+    });
+    // It opens out as it goes, which a point has no way of doing by itself.
+    material.onBeforeCompile = (shader) => {
+      shader.vertexShader = `attribute float breadth;\n${shader.vertexShader.replace('gl_PointSize = size;', 'gl_PointSize = size * breadth;')}`;
+    };
+    return material;
+  }, []);
+  useEffect(
+    () => () => {
+      vapourGeometry.dispose();
+      vapourMaterial.dispose();
+    },
+    [vapourGeometry, vapourMaterial],
   );
 
-  const displayCanvas = useRef<{ canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D; texture: THREE.CanvasTexture } | null>(null);
-  const lastDisplayText = useRef('');
+  const shownRef = useRef('');
 
   useFrame((state, delta) => {
     const t = state.clock.elapsedTime;
@@ -380,7 +496,7 @@ export function Machine({ machine, settings, onAction, hintEnabled = true }: Mac
       // upright freezer actually opens. At 90° the door sits square across
       // the opening and hides the chamber from anyone standing in front of
       // it, which is exactly where the player stands for the reveal.
-      door.rotation.y = -machine.door * 2.15;
+      door.rotation.y = -machine.door * DOOR_HINGE.swing;
     }
 
     // --- Latch and lever --------------------------------------------------
@@ -393,72 +509,118 @@ export function Machine({ machine, settings, onAction, hintEnabled = true }: Mac
     const [r, g, b] = indicatorColor(machine);
     // The amber lamp is an incandescent: it breathes rather than switching.
     const breathe = machine.amber > 0.1 ? 0.92 + Math.sin(t * 2.2) * 0.08 * settings.flicker : 1;
-    if (indicatorRef.current) {
-      (indicatorRef.current.material as THREE.MeshBasicMaterial).color.setRGB(
-        r * breathe,
-        g * breathe,
-        b * breathe,
-      );
-    }
+    lensMaterial.emissive.setRGB(r * breathe, g * breathe, b * breathe);
     if (indicatorLightRef.current) {
       indicatorLightRef.current.color.setRGB(
         r || 0.001,
         g || 0.001,
         b || 0.001,
       );
-      indicatorLightRef.current.intensity = Math.max(r, g, b) * 2.4;
+      // Dim white is a lamp that is on. It is not one that lights anything.
+      indicatorLightRef.current.intensity = Math.max(0, Math.max(r, g, b) - 0.4) * 0.33;
+    }
+
+    /*
+     * --- Vent light -------------------------------------------------------
+     *
+     * The condenser bay, the drip-tray slot and the plant vents at the back,
+     * lit through the emissive mask. This is the machine's only readable state
+     * from more than three metres away: a run takes the better part of a
+     * minute and, before this, a working SM-01 and a dead one were the same
+     * object from across the clearing. It is light and colour, not a bar and
+     * not a countdown — §5.3 leaves that as the only honest option, and §3.1's
+     * table already says what the two colours mean.
+     */
+    const cold = coldness(machine);
+    const level = Math.max(machine.amber, cold * 0.85);
+    // Reduced motion gets the same light, held still (PRODUCT_SPEC §12).
+    const shimmer = settings.reducedMotion ? 1 : 0.88 + Math.sin(t * 1.7) * 0.12 * settings.flicker;
+    enamel.emissive.lerpColors(VENT_AMBER, VENT_ICE, cold > 0 ? cold / (cold + machine.amber + 1e-6) : 0);
+    // `fireBrightness` is the accessibility control for how hard anything in
+    // this world is allowed to glow, and this glows.
+    enamel.emissiveIntensity = level * 0.85 * settings.fireBrightness * shimmer;
+
+    // --- What is waiting for a hand ---------------------------------------
+    const pulse = settings.reducedMotion ? 1 : 0.8 + 0.2 * Math.sin(t * 3.1);
+    const next = nextControl(machine);
+    const lit = (id: MachineControl): number =>
+      !hintEnabled || next !== id ? RESTING : hovered === id ? UNDER_THE_HAND : WAITING * pulse;
+    const ease = settings.reducedMotion ? 1 : 1 - Math.exp(-14 * delta);
+    grips.door.emissiveIntensity = lit('door');
+    grips.latch.emissiveIntensity = lit('latch');
+    grips.lever.emissiveIntensity = lit('lever');
+    const choosing = canPerform(machine, 'set-program');
+    PROGRAM_KEYS.forEach(({ program }, i) => {
+      // Like the keys on an old radio: the one that is in stays in, with its
+      // light on, until another one goes down.
+      const chosen = machine.program === program;
+      const material = grips.programs[i];
+      if (material) {
+        const under = choosing && hintEnabled && hovered === `program-${program}`;
+        material.emissiveIntensity = under ? 0.8 : chosen ? 0.42 : choosing && hintEnabled ? 0.1 : RESTING;
+      }
+      const cap = keyRefs.current[i];
+      if (cap) cap.position.z += ((chosen ? -KEY.travel : 0) - cap.position.z) * ease;
+    });
+    grips.confirm.emissiveIntensity = machine.confirmed ? 0.42 : lit('confirm') * 0.8;
+    if (confirmRef.current) {
+      confirmRef.current.position.z += ((machine.confirmed ? -CONFIRM.travel : 0) - confirmRef.current.position.z) * ease;
+    }
+
+    // --- The tube over the sign -------------------------------------------
+    // On a photocell, like every light that is left on in a wood.
+    const night = Math.min(1, Math.max(0, darkness() * 1.4 - 0.1));
+    if (workLightRef.current) workLightRef.current.intensity = 0.25 + night * 1.95;
+    tubeMaterial.color.setScalar(0.5 + night * 0.5);
+
+    // --- In the chamber ---------------------------------------------------
+    // White when the door is open, like any freezer. Shut, it is whatever the
+    // machine is doing in there, which is what the window is for.
+    if (chamberLightRef.current) {
+      const working = (1 - machine.door) * level * 3 * settings.fireBrightness * shimmer;
+      chamberLightRef.current.color.copy(enamel.emissive).lerp(OPEN_DOOR, machine.door);
+      chamberLightRef.current.intensity = machine.door * 0.22 + working;
     }
 
     // --- Frost ------------------------------------------------------------
-    if (frostRef.current) {
-      const material = frostRef.current.material as THREE.MeshStandardMaterial;
-      // Capped: a full-strength frost sheet over the whole shell washes the
-      // machine out to a white slab and buries the chamber behind it.
-      material.opacity = Math.min(0.5, machine.frost * 0.62);
-      frostRef.current.visible = machine.frost > 0.01;
-    }
-    if (windowFrostRef.current) {
-      const material = windowFrostRef.current.material as THREE.MeshStandardMaterial;
-      material.opacity = Math.min(0.88, machine.frost * 1.25);
-      windowFrostRef.current.visible = machine.frost > 0.01;
-    }
+    rime.door.alphaTest = rimeAt(machine.frost);
+    // Less of it in there, so that there is somewhere for the s'more to be.
+    rime.chamber.alphaTest = rimeAt(machine.frost * 0.72);
+    if (doorRimeRef.current) doorRimeRef.current.visible = machine.frost > 0.01;
+    if (rimeRef.current) rimeRef.current.visible = machine.frost > 0.01;
 
-    // --- Vapour -----------------------------------------------------------
+    // --- Cold air -----------------------------------------------------------
     const vapour = vapourRef.current;
     if (vapour) {
-      const strength = machine.vapour;
-      vapourMaterial.opacity = strength * 0.55;
-      vapour.visible = strength > 0.01;
-      if (strength > 0.01) {
-        const positions = vapourGeometry.getAttribute('position') as THREE.BufferAttribute;
-        for (let i = 0; i < vapourCount; i++) {
-          const phase = (t * 0.4 + i * 0.137) % 1;
-          const spread = phase * 0.55;
-          const angle = i * 2.399963229728653;
-          // Cold vapour falls and spreads along the ground.
-          positions.setXYZ(
-            i,
-            Math.cos(angle) * spread * 0.7,
-            Math.max(0.02, 0.42 - phase * 0.45),
-            0.35 + Math.sin(angle) * spread * 0.5 + phase * 0.3,
-          );
-        }
-        positions.needsUpdate = true;
+      vapour.visible = machine.vapour > 0.01;
+      if (vapour.visible) {
+        vapourMaterial.size = pointSize(BREATH_M, state.camera);
+        spill(vapourGeometry, settings.reducedMotion ? 0 : t, machine.vapour, 1 - night);
       }
     }
 
-    // --- VFD display ------------------------------------------------------
+    // --- Readout ------------------------------------------------------------
+    // A worn unit's log says one segment is intermittent. A few times a minute,
+    // for a fifth of a second, it is.
     const text = displayText(machine);
-    if (displayRef.current && text !== lastDisplayText.current) {
-      lastDisplayText.current = text;
-      updateDisplay(displayCanvas, displayRef.current, text, machine);
+    const dropped = flickers && !settings.reducedMotion && Math.sin(Math.floor(t * 5) * 12.9898) > 0.93;
+    if (`${text}${dropped}` !== shownRef.current) {
+      shownRef.current = `${text}${dropped}`;
+      paintReadout(readout, text, dropped);
     }
-    void delta;
   });
 
-  const act = (action: MachineAction) => () => onAction(action);
-  const highlight = (id: string, enabled: boolean): number =>
-    hintEnabled && enabled && hovered === id ? 0.35 : hintEnabled && enabled ? 0.12 : 0;
+  /*
+   * Pressing one thing presses one thing.
+   *
+   * A ray goes on through whatever it meets, and everything along it that
+   * answers to a press is told. That is how the programmes could be pressed
+   * through a shut door, by somebody who knew where on it to press.
+   */
+  const act = (action: MachineAction) => (event: { stopPropagation: () => void }) => {
+    event.stopPropagation();
+    onAction(action);
+  };
 
   const canClose = canPerform(machine, 'close-door');
   const canLatch = canPerform(machine, 'engage-latch');
@@ -499,12 +661,6 @@ export function Machine({ machine, settings, onAction, hintEnabled = true }: Mac
 
   return (
     <group name="sm-01">
-      {/* --- Body -------------------------------------------------------
-          Built as a shell with a real opening rather than one solid box.
-          A single box has no hole in it, so opening the door revealed the
-          machine's own front panel with the sandwich sealed inside the
-          geometry — the reveal could not work until the chamber had a
-          mouth. */}
       {/*
         The cabinet's static shell, merged.
 
@@ -514,62 +670,61 @@ export function Machine({ machine, settings, onAction, hintEnabled = true }: Mac
         transform inside this group and none of them is a pointer target, so
         they are three meshes now. What moves (the door, the latch, the
         lever), what is touched (the tray, the programmes, the confirm) and
-        what is transparent (the frost, the window, the hints) is untouched
+        what comes and goes (the frost, the window, the hints) is untouched
         below.
+
+        Everything added since — the crown board, the hinges, the drip tray,
+        the placard's mounting plate — went into these same three geometries
+        for the same reason. The budget the SM-01 has left is triangles, not
+        draw calls, so detail is bought with paint and with merged boxes and
+        never with another mesh.
       */}
       <mesh material={enamel} geometry={enamelShell} castShadow receiveShadow />
       <mesh material={aluminium} geometry={aluminiumTrim} castShadow />
       <mesh material={rubber} geometry={rubberTrim} />
 
-      {/* Frost shell, grown during freezing */}
-      <mesh ref={frostRef} material={frostMaterial} position={[0, BODY.height / 2, 0]}>
-        <boxGeometry args={[BODY.width + 0.012, BODY.height + 0.012, BODY.depth + 0.012]} />
-      </mesh>
-
       {/* --- Chamber and door ------------------------------------------- */}
-      {/* Dark interior so the reveal reads against it */}
-      <mesh position={[0, CHAMBER.centreY, BODY.depth / 2 - 0.2]}>
-        <boxGeometry args={[CHAMBER.width - 0.005, CHAMBER.height - 0.005, 0.34]} />
-        <meshStandardMaterial color={0x14181c} side={THREE.BackSide} roughness={1} />
-      </mesh>
+      <mesh material={steel} geometry={inside.liner} />
+      <mesh ref={rimeRef} material={rime.chamber} geometry={inside.rime} visible={false} />
 
-      {/* Tray. Also the target for setting the s'more down inside. */}
-      <mesh
-        material={aluminium}
-        position={[0, CHAMBER.centreY - CHAMBER.height / 2 + 0.015, BODY.depth / 2 - 0.18]}
-        receiveShadow
-        onClick={canLoad ? act({ type: 'load' }) : undefined}
-        {...(canLoad ? pointerProps('tray') : {})}
-      >
-        <boxGeometry args={[CHAMBER.width - 0.06, 0.012, 0.3]} />
-      </mesh>
+      <mesh name="tray" material={steel} geometry={inside.tray} receiveShadow />
 
       {/*
-        A lit pad on the tray while it is waiting to be loaded.
-        
+        A lit pad on the tray while it is waiting to be loaded, and the whole of
+        the open mouth to press.
+
         The tray is a thin aluminium shelf inside a dark box, and "click the
         shelf" is not a thing anybody guesses. This is the same hint treatment
         the lever and the latch get, on the one control that needed it most and
         did not have it.
       */}
       {canLoad && (
-        <mesh
-          position={[0, CHAMBER.centreY - CHAMBER.height / 2 + 0.023, BODY.depth / 2 - 0.18]}
-          rotation={[-Math.PI / 2, 0, 0]}
-          onClick={act({ type: 'load' })}
-          {...pointerProps('tray')}
-        >
-          <planeGeometry args={[CHAMBER.width - 0.09, 0.26]} />
-          <meshBasicMaterial
-            color={0xffd9a0}
-            transparent
-            opacity={hintEnabled ? (hovered === 'tray' ? 0.3 : 0.14) : 0.06}
-            toneMapped={false}
-          />
-        </mesh>
+        <>
+          <mesh
+            position={[0, CHAMBER.centreY - CHAMBER.height / 2 + 0.023, BODY.depth / 2 - 0.18]}
+            rotation={[-Math.PI / 2, 0, 0]}
+          >
+            <planeGeometry args={[CHAMBER.width - 0.09, 0.26]} />
+            <meshBasicMaterial
+              color={0xffd9a0}
+              transparent
+              opacity={hintEnabled ? (hovered === 'tray' ? 0.34 : 0.2) : 0.06}
+              toneMapped={false}
+            />
+          </mesh>
+          <mesh
+            name="target-mouth"
+            visible={false}
+            position={[...MOUTH_TARGET.at]}
+            onClick={act({ type: 'load' })}
+            {...pointerProps('tray')}
+          >
+            <boxGeometry args={[...MOUTH_TARGET.size]} />
+          </mesh>
+        </>
       )}
 
-      <group ref={doorRef} position={[-0.29, 0.56, BODY.depth / 2 + 0.005]}>
+      <group ref={doorRef} position={[...DOOR_HINGE.at]}>
         {/*
           The door is a frame around the window, not a slab with a pane glued
           to its face.
@@ -581,9 +736,16 @@ export function Machine({ machine, settings, onAction, hintEnabled = true }: Mac
           was a description of an intention. The same is true of the gasket
           behind it, which was a second solid sheet. Both are cut the way the
           chamber mouth is cut into the front face above.
+
+          Its skin is its own texture rather than the body atlas, because the
+          leaf swings 120° away from everything else on the cabinet and its UVs
+          are in its own frame. Same material count, so it costs nothing — and
+          it is where the best wear on the whole object lives, since the door
+          is the part the player's own hand is about to be all over.
         */}
         <mesh
-          material={enamel}
+          name="door"
+          material={doorEnamel}
           geometry={doorLeaf}
           castShadow
           onClick={canClose ? act({ type: 'close-door' }) : canOpen ? act({ type: 'open-door' }) : undefined}
@@ -598,212 +760,170 @@ export function Machine({ machine, settings, onAction, hintEnabled = true }: Mac
         >
           <boxGeometry args={[WINDOW.width, WINDOW.height, 0.048]} />
         </mesh>
-        {/* Rime on the glass. The shell's frost sheet is capped so the
-            cabinet does not wash out to a white slab, which left "complete"
-            indistinguishable from "freezing" except for the readout. The
-            window is where frost is legible, and where it grows first. */}
-        <mesh ref={windowFrostRef} material={windowFrostMaterial} position={[WINDOW.x, WINDOW.y, 0.0495]}>
-          <planeGeometry args={[WINDOW.width, WINDOW.height]} />
+        {/* Frost, on the glass and then on the enamel round it. A sheet over
+            the whole cabinet washed it out to a white slab, and it is the door
+            that somebody is looking at. */}
+        <mesh
+          ref={doorRimeRef}
+          material={rime.door}
+          position={[DOOR.x, DOOR.y, DOOR.z + DOOR.depth / 2 + 0.0015]}
+          visible={false}
+        >
+          <planeGeometry args={[DOOR.width, DOOR.height]} />
         </mesh>
         {/* Door gasket, a rubber frame with the same hole in it */}
         <mesh material={rubber} geometry={doorGasket} />
         {/* Handle */}
-        <mesh material={aluminium} position={[0.53, 0, 0.06]} castShadow>
-          <boxGeometry args={[0.035, 0.2, 0.035]} />
-        </mesh>
-        {(canClose || canOpen) && hintEnabled && (
-          <mesh position={[0.29, 0, 0.05]}>
-            <boxGeometry args={[0.6, 0.5, 0.005]} />
-            <meshBasicMaterial
-              color={0xbfe6ff}
-              transparent
-              opacity={highlight('door', true)}
-              depthWrite={false}
-              toneMapped={false}
-            />
-          </mesh>
-        )}
+        <mesh material={grips.door} geometry={deskParts.handle} position={[0.53, 0, 0.062]} castShadow />
       </group>
 
       {/* --- Latch ------------------------------------------------------- */}
-      <group ref={latchRef} position={[0.33, 0.56, BODY.depth / 2 + 0.055]}>
+      <group ref={latchRef} position={[...LATCH_AT]}>
+        <mesh material={grips.latch} geometry={deskParts.latch} castShadow />
         <mesh
-          material={aluminium}
-          position={[0, -0.06, 0]}
-          castShadow
+          name="target-latch"
+          visible={false}
+          position={[...LATCH_TARGET.at]}
           onClick={canLatch ? act({ type: 'engage-latch' }) : canRelease ? act({ type: 'release-latch' }) : undefined}
           {...pointerProps('latch')}
         >
-          <boxGeometry args={[0.05, 0.14, 0.045]} />
+          <boxGeometry args={[...LATCH_TARGET.size]} />
         </mesh>
-        {(canLatch || canRelease) && hintEnabled && (
-          <mesh position={[0, -0.06, 0.03]}>
-            <boxGeometry args={[0.07, 0.16, 0.005]} />
-            <meshBasicMaterial color={0xbfe6ff} transparent opacity={highlight('latch', true)} depthWrite={false} toneMapped={false} />
-          </mesh>
-        )}
       </group>
 
-      {/* --- Control panel ----------------------------------------------- */}
-      <group position={[0, 0.86, BODY.depth / 2 + 0.002]}>
-        {/* Decal plate: brand, model, serial, warnings */}
-        <mesh material={decalMaterial} position={[-0.2, 0.02, 0.004]}>
-          <planeGeometry args={[0.4, 0.2]} />
-        </mesh>
+      {/* --- Rating plate ------------------------------------------------- */}
+      {/* On the aluminium plate that is part of the trim, a millimetre proud. */}
+      <mesh
+        material={plateMaterial}
+        position={[
+          PANEL.plate.x,
+          PANEL.plate.y,
+          BODY.depth / 2 + PANEL.plate.depth - 0.007 + PANEL.decal.standoff,
+        ]}
+      >
+        <planeGeometry args={[PANEL.decal.width, PANEL.decal.height]} />
+      </mesh>
 
-        {/* Status indicator */}
-        <mesh ref={indicatorRef} material={indicatorMaterial} position={[0.24, 0.06, 0.008]}>
-          <cylinderGeometry args={[0.028, 0.028, 0.012, 12]} />
-        </mesh>
-        <pointLight ref={indicatorLightRef} position={[0.24, 0.06, 0.1]} distance={1.4} decay={2} />
+      {/*
+        --- The desk ---------------------------------------------------------
 
-        {/* VFD display */}
-        <mesh ref={displayRef} material={displayMaterial} position={[0.24, -0.02, 0.006]}>
-          <planeGeometry args={[0.2, 0.055]} />
+        What answers to a press is not what is drawn: see `PressTarget`.
+        `visible={false}` keeps it out of the picture and not out of the way of
+        a ray.
+      */}
+      <group position={[DESK_AT[0], DESK_AT[1], DESK_AT[2]]} rotation={[-DESK_LEAN, 0, 0]} name="desk">
+        <mesh material={readoutMaterial} position={[READOUT.x, READOUT.y, 0.002]}>
+          <planeGeometry args={[READOUT.width, READOUT.height]} />
         </mesh>
+        <mesh material={lensMaterial} geometry={deskParts.lens} position={[LAMP.x, LAMP.y, 0.008]} />
+        <pointLight ref={indicatorLightRef} position={[LAMP.x, LAMP.y, 0.2]} distance={2.2} decay={1.4} />
 
-        {/* Program selector — three detented positions */}
-        {(['soft-set', 'standard', 'deep-freeze'] as const).map((program, i) => {
-          const selected = machine.program === program;
-          const enabled = canPerform(machine, 'set-program');
-          return (
+        {PROGRAM_KEYS.map(({ program, x }, i) => (
+          <group key={program} position={[x, KEY.y, 0]}>
             <mesh
-              key={program}
-              position={[-0.28 + i * 0.08, -0.07, 0.01]}
-              onClick={enabled ? act({ type: 'set-program', program }) : undefined}
+              ref={(mesh) => {
+                keyRefs.current[i] = mesh;
+              }}
+              geometry={deskParts.programs[i]}
+              material={grips.programs[i]}
+            />
+            <mesh
+              name={`target-${program}`}
+              visible={false}
+              position={[...PROGRAM_TARGET.at]}
+              onClick={canPerform(machine, 'set-program') ? act({ type: 'set-program', program }) : undefined}
               {...pointerProps(`program-${program}`)}
             >
-              <cylinderGeometry args={[0.019, 0.019, 0.016, 10]} />
-              <meshStandardMaterial
-                color={selected ? 0xe8e5de : 0x8b8880}
-                emissive={selected ? 0x554422 : 0x000000}
-                emissiveIntensity={selected ? 0.35 : 0}
-                roughness={0.5}
-              />
+              <boxGeometry args={[...PROGRAM_TARGET.size]} />
             </mesh>
-          );
-        })}
+          </group>
+        ))}
 
-        {/* Confirm */}
-        <mesh
-          position={[0.02, -0.07, 0.012]}
-          onClick={canConfirm ? act({ type: 'confirm' }) : undefined}
-          {...pointerProps('confirm')}
-        >
-          <cylinderGeometry args={[0.024, 0.024, 0.018, 12]} />
-          <meshStandardMaterial
-            color={machine.confirmed ? 0xd8d4c8 : 0x9a968c}
-            emissive={canConfirm && hintEnabled ? 0x335544 : 0x000000}
-            emissiveIntensity={canConfirm ? 0.4 : 0}
-            roughness={0.45}
-          />
-        </mesh>
+        <group position={[CONFIRM.x, CONFIRM.y, 0.006]}>
+          <mesh ref={confirmRef} geometry={deskParts.confirm} material={grips.confirm} />
+          <mesh
+            name="target-confirm"
+            visible={false}
+            position={[...GO_TARGET.at]}
+            onClick={canConfirm ? act({ type: 'confirm' }) : undefined}
+            {...pointerProps('confirm')}
+          >
+            <boxGeometry args={[...GO_TARGET.size]} />
+          </mesh>
+        </group>
       </group>
 
       {/* --- Lever: the commitment moment -------------------------------- */}
-      <group ref={leverRef} position={[0.46, 0.72, BODY.depth / 2 - 0.02]}>
+      <group ref={leverRef} position={[LEVER_AT.x, LEVER_AT.y, LEVER_AT.z]}>
+        <mesh material={grips.lever} geometry={deskParts.lever} castShadow />
+        <mesh material={rubber} position={[0, LEVER_BALL.y, LEVER_BALL.z]}>
+          <sphereGeometry args={[0.032, 8, 6]} />
+        </mesh>
         <mesh
-          material={aluminium}
-          position={[0, 0.09, 0.06]}
-          castShadow
+          name="target-lever"
+          visible={false}
+          position={[...LEVER_TARGET.at]}
           onClick={canPull ? act({ type: 'pull-lever' }) : undefined}
           {...pointerProps('lever')}
         >
-          <boxGeometry args={[0.028, 0.2, 0.028]} />
+          <boxGeometry args={[...LEVER_TARGET.size]} />
         </mesh>
-        <mesh material={rubber} position={[0, 0.19, 0.06]}>
-          <sphereGeometry args={[0.032, 8, 6]} />
-        </mesh>
-        {canPull && hintEnabled && (
-          <mesh position={[0, 0.14, 0.06]}>
-            <boxGeometry args={[0.07, 0.28, 0.07]} />
-            <meshBasicMaterial color={0xffcc88} transparent opacity={highlight('lever', true)} depthWrite={false} toneMapped={false} />
-          </mesh>
-        )}
       </group>
 
       {/* --- Grille and service panel ------------------------------------ */}
-      <mesh material={aluminium} position={[0, 0.16, -BODY.depth / 2 - 0.004]}>
-        <boxGeometry args={[0.6, 0.2, 0.012]} />
-      </mesh>
       <mesh geometry={grilleSlats} material={grillePlastic} />
 
       {/* Chamber lamp. A freezer lights its own interior when the door opens —
           functional, diegetic, and the only reason the tray and the sandwich
           are legible standing in a dark campsite. */}
       <pointLight
-        position={[0, CHAMBER.centreY + 0.13, BODY.depth / 2 - 0.14]}
+        ref={chamberLightRef}
+        position={[0, CHAMBER.centreY + 0.15, BODY.depth / 2 - 0.1]}
         distance={1.1}
-        decay={2}
-        intensity={machine.door * 0.9}
-        color={0xfff4e2}
+        decay={1.4}
+        intensity={0}
       />
 
-      {/* Panel work light over the controls, on whenever the unit is awake. */}
+      {/*
+        The tube over the sign, and what it throws.
+
+        Down and a little back: on the sign, on the desk, down the door and on
+        the ground somebody stands on, and not on the trees behind it, which the
+        hood is between. It falls off with distance and not with the square of
+        it, which is what a tube does. Set a little in front of the glass, so
+        that a door standing under it is lit and not only grazed.
+      */}
+      <mesh material={tubeMaterial} position={[0, TUBE.y, TUBE.z]} rotation={[0, 0, Math.PI / 2]}>
+        <cylinderGeometry args={[TUBE.radius, TUBE.radius, TUBE.length, 6]} />
+      </mesh>
+      <primitive object={workLightAim} position={[0, 0.6, 0.25]} />
       <spotLight
-        position={[0, 1.42, BODY.depth / 2 + 0.42]}
-        target-position={[0, 0.86, BODY.depth / 2]}
-        angle={0.85}
-        penumbra={0.9}
-        distance={2.4}
-        decay={1.5}
-        intensity={1.5}
-        color={0xe8ecf2}
+        ref={workLightRef}
+        position={[0, TUBE.y - 0.01, TUBE.z + 0.17]}
+        target={workLightAim}
+        angle={1.08}
+        penumbra={0.6}
+        distance={4.5}
+        decay={1}
+        intensity={0}
+        color={0xe9efe6}
       />
 
-      {/* Cold pool of light on the floor while the machine runs */}
+      {/* Cold pool of light on the floor while the machine runs. Up at the
+          vents it comes out of: at the height of a boot it was a white spot
+          the size of one. */}
       <pointLight
-        position={[0, 0.06, BODY.depth / 2 + 0.2]}
+        position={[0, 0.26, BODY.depth / 2 + 0.42]}
         distance={2.4}
         decay={2}
-        intensity={coldness(machine) * 1.6}
+        intensity={coldness(machine) * 1.1}
         color={0x9fd8ff}
       />
 
-      <points ref={vapourRef} geometry={vapourGeometry} material={vapourMaterial} position={[0, 0, 0]} />
+      {/* Never left out for being out of the picture. That is worked out once,
+          from where the points were to begin with, which is the floor, and at
+          the reveal nobody is looking at the floor: it was never drawn. */}
+      <points ref={vapourRef} geometry={vapourGeometry} material={vapourMaterial} frustumCulled={false} />
     </group>
   );
-}
-
-/** Draws the vacuum-fluorescent display text onto a small canvas texture. */
-function updateDisplay(
-  ref: React.MutableRefObject<{ canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D; texture: THREE.CanvasTexture } | null>,
-  mesh: THREE.Mesh,
-  text: string,
-  machine: MachineState,
-): void {
-  if (typeof document === 'undefined') return;
-  if (!ref.current) {
-    const canvas = document.createElement('canvas');
-    canvas.width = 256;
-    canvas.height = 64;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-    const texture = new THREE.CanvasTexture(canvas);
-    texture.magFilter = THREE.NearestFilter;
-    texture.minFilter = THREE.NearestFilter;
-    texture.generateMipmaps = false;
-    ref.current = { canvas, ctx, texture };
-    const material = mesh.material as THREE.MeshBasicMaterial;
-    material.map = texture;
-    material.color.set(0xffffff);
-    material.needsUpdate = true;
-  }
-
-  const { ctx, texture } = ref.current;
-  ctx.fillStyle = '#08120e';
-  ctx.fillRect(0, 0, 256, 64);
-  // A dim seven-segment ghost, the way a real VFD shows unlit segments.
-  ctx.fillStyle = 'rgba(90,255,190,0.08)';
-  ctx.font = 'bold 40px "Courier New", monospace';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText('█'.repeat(9), 128, 34);
-
-  ctx.fillStyle = '#5affbe';
-  const flickers = machine.identity.quirks.some((q) => q.id === 'flicker-segment');
-  ctx.globalAlpha = flickers && Math.random() < 0.08 ? 0.35 : 1;
-  ctx.fillText(text, 128, 32);
-  ctx.globalAlpha = 1;
-  texture.needsUpdate = true;
 }

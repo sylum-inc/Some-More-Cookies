@@ -1,0 +1,206 @@
+/**
+ * The campsite as somewhere to walk: what is in the way and what you can reach.
+ *
+ * Built from the same `LAYOUT` the scene draws from and the same planted wood,
+ * so what you bump into and what you can put a hand on are derived from where
+ * things actually are rather than maintained separately. A function rather
+ * than a hook, so that "can you still get to everything" is a question a test
+ * can ask.
+ */
+
+import { getEnvironment } from '@somemore/content';
+import { basinFor, createWorld, shoreFor, type Interactable, type RitualState, type WalkableWorld } from '@somemore/sim';
+import { campsiteRadiusM } from '../state/worldContent.js';
+import { BAG_AT, LAYOUT, benchToWorld, campFurniture, hashSeed } from './layout.js';
+import { TRAIL_BEARING, plantWood, type Wood } from './wood.js';
+
+export interface Campground {
+  readonly world: WalkableWorld;
+  /** The trees, or null somewhere the catalogue does not know. */
+  readonly wood: Wood | null;
+  /** Everything standing or reachable here, and the room each needs. */
+  readonly keepOut: readonly { readonly x: number; readonly z: number; readonly radius: number }[];
+}
+
+export function buildCampground(
+  environmentId: string,
+  campsiteSeed: string,
+  ritual: Pick<RitualState, 'gathering' | 'landmarks' | 'curios'>,
+): Campground {
+  const environment = getEnvironment(environmentId);
+  const seed = hashSeed(campsiteSeed);
+  const radius = campsiteRadiusM(environment);
+  // Where the water is, if this campsite has any. Everything at the water —
+  // the shore you walk to, the stones you reach down for, the rod leaning on
+  // the bank — hangs off this one point, and it is derived from the seed so
+  // it is in the same place on every visit.
+  const spec = environment?.scene.water;
+  const shore = spec ? shoreFor(seed, radius) : null;
+  const basin = spec && shore ? basinFor(spec, shore) : null;
+  const shoreX = shore ? Math.cos(shore.bearing) * (shore.distanceM - 0.7) : 0;
+  const shoreZ = shore ? Math.sin(shore.bearing) * (shore.distanceM - 0.7) : 0;
+
+  const bag = benchToWorld(BAG_AT);
+
+  const interactables: Interactable[] = [
+    /*
+     * The way out, which is the way you came in.
+     *
+     * §5.4 says every player must eventually be able to discover every
+     * core environment and that region never locks content; the device
+     * was pinned to one of twelve for the life of a localStorage entry.
+     * It needed a diegetic exit, and the spec forbids the obvious ones —
+     * no menus, no maps, no level select, no quest markers. Cedar
+     * Switchback's own manifest is explicit that the trail sign carries
+     * "distances in miles to places you will not be going. The game never
+     * shows those places."
+     *
+     * So you leave the way you arrived: up the trail, at the edge of the
+     * clearing, on the bearing the arrival walk brought you down. It sits
+     * at the fence rather than at a fixed distance, so it moves outward
+     * with the campsite's authored radius instead of standing in the
+     * middle of a larger world.
+     */
+    {
+      id: 'trailhead',
+      x: Math.cos(TRAIL_BEARING) * (radius - 1.4),
+      z: Math.sin(TRAIL_BEARING) * (radius - 1.4),
+      reach: 1.6,
+      arc: 1.5,
+      label: 'the trail out',
+    },
+    { id: 'fire', x: 0, z: 0, reach: 1.45 },
+    // An arc, so "Take a log" is offered only while facing the pile: it
+    // was offered with the pile behind you and out of the frame.
+    { id: 'woodpile', x: 1.7, z: -0.9, reach: 1.15, arc: 1.4 },
+    { id: 'machine', x: LAYOUT.machine[0], z: LAYOUT.machine[2], reach: 1.5 },
+    { id: 'marshmallows', x: bag[0], z: bag[2], reach: 1.1 },
+    { id: 'plate', x: LAYOUT.assemblyTable[0], z: LAYOUT.assemblyTable[2], reach: 1.1 },
+    { id: 'log-seat', x: -1.5, z: 0.9, reach: 1.0 },
+    { id: 'radio', x: LAYOUT.radio[0], z: LAYOUT.radio[2], reach: 0.95 },
+    // The torch lives on the log with the radio. You pick it up by
+    // reaching for it, the same as everything else here.
+    // A little more reach than the radio: the torch lies low on the log,
+    // and at 0.9 m you are standing over it and looking past it.
+    { id: 'torch', x: LAYOUT.torch[0], z: LAYOUT.torch[2], reach: 1.35 },
+    // Everything at the water only exists where there is water.
+    ...(shore && spec
+      ? ([
+          { id: 'water-edge', x: shoreX, z: shoreZ, reach: 1.9 },
+          ...(spec.skippable
+            ? [
+                {
+                  id: 'stones',
+                  x: shoreX - Math.sin(shore.bearing) * 0.6,
+                  z: shoreZ + Math.cos(shore.bearing) * 0.6,
+                  reach: 1.2,
+                },
+              ]
+            : []),
+          ...(spec.fishable
+            ? [
+                {
+                  id: 'rod',
+                  x: shoreX + Math.sin(shore.bearing) * 0.7,
+                  z: shoreZ - Math.cos(shore.bearing) * 0.7,
+                  reach: 1.2,
+                },
+              ]
+            : []),
+        ] as Interactable[])
+      : []),
+    /*
+     * The places at this campsite where there is wood.
+     *
+     * Positions come from the simulation rather than being invented here,
+     * because the same list decides where the sticks are drawn and how wet
+     * what you pick up is — the catalogue's own account of the firewood at
+     * this site, which until now nothing had ever shown anybody.
+     */
+    ...ritual.gathering.patches.map((patch) => ({
+      id: patch.id,
+      x: patch.x,
+      z: patch.z,
+      reach: 1.3,
+      arc: 1.4,
+    })),
+    /*
+     * And the named things that make this campsite this campsite.
+     *
+     * Reachable for the same reason the firewood is: the catalogue wrote a
+     * sentence about each of them, and a sentence nobody can get to is not
+     * content, it is a comment.
+     */
+    ...ritual.landmarks.map((landmark) => ({
+      id: landmark.id,
+      x: landmark.x,
+      z: landmark.z,
+      reach: landmark.kind === 'natural' ? 2 : 1.5,
+      label: landmark.label,
+    })),
+    /*
+     * And the small things you only find by crouching over them.
+     *
+     * Prefixed, because a curio's id is its *secret's* id and the id space
+     * has to stay disjoint from the landmarks, the fuel patches and the
+     * fixed names above. An arc, because a thing this size is not
+     * something you notice with your back to it.
+     */
+    ...ritual.curios.map((curio) => ({
+      id: `look:${curio.secretId}`,
+      x: curio.x,
+      z: curio.z,
+      // Matches `CURIO_STOOP_M` in World, which is what makes the prompt
+      // and the stoop that brings the thing into frame arrive together.
+      reach: 1.35,
+      arc: 1.3,
+      label: curio.label,
+    })),
+  ];
+
+  /*
+   * The trees, which are planted here because this is where they can be
+   * bumped into.
+   *
+   * Last, so that they can keep out of the way of everything you can reach:
+   * a trunk is planted round the firewood and the bear box, not through
+   * them. The scene draws this same list.
+   */
+  const keepOut = interactables.map((thing) => ({ x: thing.x, z: thing.z, radius: 0.9 }));
+  const wood = environment
+    ? plantWood({
+        seed,
+        radius,
+        cover: environment.character.treeCover,
+        skyOpenness: environment.scene.skyOpenness,
+        kits: environment.scene.vegetation.map((kit) => ({
+          kitId: kit.kitId,
+          density: kit.density,
+          minHeight: kit.heightRange.min,
+          maxHeight: kit.heightRange.max,
+        })),
+        ...(basin ? { basin } : {}),
+        keepOut,
+        landmarks: ritual.landmarks,
+      })
+    : null;
+
+  return {
+    wood,
+    keepOut: [...keepOut, ...campFurniture()],
+    world: createWorld({
+      seed,
+      radius,
+      ...(basin ? { basin } : {}),
+      obstacles: [
+        { id: 'fire', x: 0, z: 0, radius: 0.62, soft: true },
+        { id: 'machine', x: LAYOUT.machine[0], z: LAYOUT.machine[2], radius: 0.62 },
+        { id: 'stump', x: LAYOUT.assemblyTable[0], z: LAYOUT.assemblyTable[2], radius: 0.3 },
+        { id: 'log', x: -1.5, z: 0.9, radius: 0.4 },
+        { id: 'woodpile', x: 1.7, z: -0.9, radius: 0.35 },
+        ...(wood?.obstacles ?? []),
+      ],
+      interactables,
+    }),
+  };
+}

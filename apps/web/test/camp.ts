@@ -1,0 +1,78 @@
+/**
+ * A campsite, built the way the game builds one.
+ *
+ * For tests that ask where things are. Kept between tests, because planting a
+ * whole wood for every assertion is most of what they would otherwise do.
+ */
+
+import { ENVIRONMENTS, getEnvironment } from '@somemore/content';
+import { createRitual, terrainHeight } from '@somemore/sim';
+import { SPECIES_SPEC } from '../src/render/floraSpecies.js';
+import { buildCampground, type Campground } from '../src/scene/campground.js';
+import { plantUndergrowth, type Planting } from '../src/scene/undergrowth.js';
+import { isPlantedAsWood } from '../src/scene/wood.js';
+import { worldContentFor } from '../src/state/worldContent.js';
+
+export const SEEDS = ['hollow', 'camp-night', 'a third place'];
+
+/** Every campsite in the catalogue, on three different visits. */
+export const EVERY_CAMP = ENVIRONMENTS.flatMap((e) => SEEDS.map((seed) => [e.id, seed] as const));
+
+export interface Camp extends Campground {
+  readonly landmarks: readonly { readonly id: string; readonly x: number; readonly z: number }[];
+}
+
+const camps = new Map<string, Camp>();
+
+export function camp(id: string, seed: string): Camp {
+  const key = `${id}/${seed}`;
+  const known = camps.get(key);
+  if (known) return known;
+  const ritual = createRitual({ campsiteSeed: seed, environmentId: id, world: worldContentFor(getEnvironment(id)!) });
+  const made = { ...buildCampground(id, seed, ritual), landmarks: ritual.landmarks };
+  camps.set(key, made);
+  return made;
+}
+
+const gardens = new Map<string, Planting[]>();
+
+export function undergrowth(id: string, seed: string): Planting[] {
+  const key = `${id}/${seed}`;
+  const known = gardens.get(key);
+  if (known) return known;
+  const made = growUndergrowth(id, seed);
+  gardens.set(key, made);
+  return made;
+}
+
+/** The same, planted again rather than remembered. */
+export function growUndergrowth(id: string, seed: string): Planting[] {
+  const { world, wood, keepOut, landmarks } = camp(id, seed);
+  return plantUndergrowth({
+    seed: world.seed,
+    radius: world.radius,
+    kits: getEnvironment(id)!
+      .scene.vegetation.filter((kit) => !isPlantedAsWood(kit.kitId))
+      .map((kit) => ({ kitId: kit.kitId, density: kit.density, minHeight: kit.heightRange.min, maxHeight: kit.heightRange.max })),
+    ground: groundOf(id, seed),
+    ...(world.basin ? { basin: world.basin } : {}),
+    trees: standing(id, seed),
+    keepOut,
+    landmarks,
+  });
+}
+
+export function groundOf(id: string, seed: string): (x: number, z: number) => number {
+  const { world } = camp(id, seed);
+  return (x, z) => terrainHeight(x, z, world.seed, 0.7, world.basin);
+}
+
+/** What the undergrowth is told about the trees. */
+export function standing(id: string, seed: string): { x: number; z: number; trunk: number; crown: number }[] {
+  return camp(id, seed).wood!.trees.map((tree) => ({
+    x: tree.x,
+    z: tree.z,
+    trunk: SPECIES_SPEC[tree.species].trunkM * tree.scale,
+    crown: SPECIES_SPEC[tree.species].crownM * tree.scale,
+  }));
+}

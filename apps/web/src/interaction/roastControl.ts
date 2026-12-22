@@ -235,22 +235,6 @@ export function applyRoastPose(
 }
 
 /**
- * Maps a pointer position on screen to an assembly offset on the table plane.
- *
- * Kept separate from the 3D raycast so the mapping itself is testable and so
- * a keyboard or gamepad can drive the same path.
- */
-export function screenToTableOffset(
-  pointerX: number,
-  pointerY: number,
-  anchorX: number,
-  anchorY: number,
-  metresPerPixel = 0.00035,
-): Vec3 {
-  return vec3((pointerX - anchorX) * metresPerPixel, 0.01, (pointerY - anchorY) * metresPerPixel);
-}
-
-/**
  * Detects a blow-out gesture: a fast shake or a quick upward flick.
  *
  * Real blowing needs microphone permission, which must never be required

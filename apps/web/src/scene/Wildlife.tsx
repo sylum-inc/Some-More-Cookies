@@ -138,6 +138,9 @@ export function Wildlife({ ritual, settings, walkable }: WildlifeProps): React.R
         blending: THREE.AdditiveBlending,
         depthWrite: false,
         toneMapped: false,
+        // They are seen at the treeline, where three's fog would add its own
+        // colour to the dark in the shape of a square instead of an eye.
+        fog: false,
       });
       const eyes = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), eyeMaterial);
       head.add(eyes);

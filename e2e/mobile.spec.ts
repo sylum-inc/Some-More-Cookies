@@ -19,8 +19,9 @@
  */
 
 import { expect, test, type Page } from '@playwright/test';
-import { SHOTS, hudBoxes, hudCollisions } from './helpers.js';
+import { SHOTS, act, hudBoxes, hudCollisions } from './helpers.js';
 import { advanceUntil } from './helpers.js';
+import { waitForCameraStill } from './stages.js';
 
 interface Device {
   id: string;
@@ -311,6 +312,33 @@ for (const device of DEVICES) {
       const stacked = hudCollisions(await hudBoxes(page));
       expect(stacked, `${device.label} portrait:\n${stacked.join('\n')}`).toEqual([]);
 
+      /*
+       * Nor over the marshmallow. Anything said while it is over the fire is
+       * across the whole width of a phone, and for as long as it was up nobody
+       * could see how brown it was.
+       */
+      await waitForCameraStill(page);
+      const [marshmallow, words] = await page.evaluate(async () => {
+        const { store, three } = window.__someMore!;
+        store.setControls('pointer');
+        store.setNotice(
+          'It is going the wrong way for a car and too steadily for a person. It passes and the crickets pick up again immediately, which is somehow the reassuring part.',
+        );
+        await new Promise((drawn) => requestAnimationFrame(() => requestAnimationFrame(drawn)));
+        const { scene, camera } = three!;
+        const at = scene.getObjectByName('roasting-stick')!.getWorldPosition(camera.position.clone());
+        at.y -= 0.018;
+        const measured = [
+          ((1 - at.project(camera).y) / 2) * window.innerHeight,
+          document.querySelector('[data-testid="notice"]')!.getBoundingClientRect().top,
+        ];
+        // Back to the keys the rest of this is done with.
+        store.setNotice(null);
+        store.setControls('keyboard');
+        return measured;
+      });
+      expect(marshmallow, 'something said across the marshmallow').toBeLessThan(words!);
+
       const unsafe = await edgeControlsWithoutInsets(page);
       expect(unsafe, `portrait:\n${unsafe.join('\n')}`).toEqual([]);
 
@@ -333,7 +361,11 @@ for (const device of DEVICES) {
       await page.waitForTimeout(400);
       await shoot(page, 'settings', device);
       const panel = await page.evaluate(() => {
-        const element = document.querySelector('.sm-panel');
+        // The panel is drawn into the pixel buffer now (spec §6.2), so there is
+        // no `.sm-panel` box to measure: the canvas covers the whole viewport
+        // and would answer "does it fit" with "yes" whatever the page did. This
+        // element is the page's own rectangle, published for exactly this.
+        const element = document.querySelector('[data-testid="pixel-panel"]');
         if (!element) return null;
         const box = element.getBoundingClientRect();
         return {
@@ -649,6 +681,75 @@ test.describe('the pad you walk with', () => {
     expect(drift, 'the pad vanished and left the player walking').toBeLessThan(0.5);
   });
 
+});
+
+test.describe('two thumbs', () => {
+  test.use({ viewport: { width: 852, height: 393 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true });
+
+  /*
+   * Which is how a phone is held. Everything else here has one pointer, so
+   * nothing here could see that each thumb's movement was being measured from
+   * where the other one was.
+   */
+  test('one walks while the other looks, and neither undoes the other', async ({ page }) => {
+    await page.goto('/?camp=camp-stick&env=pine_hollow');
+    await page.waitForFunction(() => Boolean(window.__someMore?.three));
+    await act(page, 'arrive');
+    await waitForCameraStill(page);
+    const pad = (await page.getByTestId('stick').boundingBox())!;
+    const cdp = await page.context().newCDPSession(page);
+    const left = { id: 1, x: pad.x + pad.width / 2, y: pad.y + pad.height / 2 };
+    const right = { id: 2, x: 600, y: 150 };
+    const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', points: (typeof left)[]) =>
+      cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points.map((point) => ({ ...point })) });
+    const body = () =>
+      page.evaluate(() => {
+        const { facing, position, speed } = window.__someMore!.player!;
+        return { facing, x: position.x, z: position.z, speed };
+      });
+    const turned = (from: number, to: number): number => Math.abs(Math.atan2(Math.sin(to - from), Math.cos(to - from)));
+
+    await touch('touchStart', [left]);
+    await touch('touchStart', [left, right]);
+    const start = await body();
+    let last = start;
+    let widest = 0;
+    for (let i = 0; i < 24; i++) {
+      left.y = Math.max(pad.y + 6, left.y - 2);
+      right.x += 3;
+      await touch('touchMove', [left, right]);
+      await page.waitForTimeout(40);
+      const now = await body();
+      widest = Math.max(widest, turned(last.facing, now.facing));
+      last = now;
+    }
+    // eslint-disable-next-line no-console
+    console.log(`  widest turn between two frames: ${((widest * 180) / Math.PI).toFixed(1)} degrees`);
+    expect(widest, 'the view was thrown round').toBeLessThan(0.35);
+    expect(turned(start.facing, last.facing), 'the right thumb did not look').toBeGreaterThan(0.05);
+
+    // Lift the looking thumb, which is said by leaving it out: the walking one
+    // is still walking.
+    await touch('touchMove', [left]);
+    const from = await body();
+    await expect
+      .poll(async () => Math.hypot((await body()).x - from.x, (await body()).z - from.z), { timeout: 15_000 })
+      .toBeGreaterThan(0.3);
+    await touch('touchEnd', []);
+    await expect.poll(async () => (await body()).speed, { timeout: 10_000 }).toBeLessThan(0.05);
+  });
+
+  test('what was around you is put away when you start a roast', async ({ page }) => {
+    await page.goto('/?camp=camp-stick&env=pine_hollow');
+    await page.waitForFunction(() => Boolean(window.__someMore?.three));
+    await act(page, 'arrive');
+    await waitForCameraStill(page);
+    await page.getByTestId('act-survey').tap();
+    await expect(page.getByTestId('survey')).toBeVisible();
+    await act(page, 'beginRoasting');
+    await expect.poll(() => page.evaluate(() => window.__someMore!.store.state.stage)).toBe('roasting');
+    await expect(page.getByTestId('survey')).toHaveCount(0);
+  });
 });
 
 test.describe('and no pad where there is no thumb', () => {

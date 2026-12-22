@@ -9,7 +9,7 @@
  * tests are about whether a player meets any of it.
  */
 import { expect, test } from '@playwright/test';
-import { act, capture } from './helpers.js';
+import { act, advanceUntil, capture } from './helpers.js';
 
 interface LandmarkReadout {
   id: string;
@@ -41,33 +41,37 @@ test.describe('the arrival is this campsite’s arrival', () => {
     await expect(body).toContainText('gravel spur', { timeout: 10_000 });
     await capture(page, '50-arrival-approach');
 
-    // Walking: the beats, in order, one at a time.
+    /*
+     * Walking: the beats, in order, one at a time.
+     *
+     * Written down by the page as each is put up. Asked for from out here every
+     * so often, the last two could come and go while the picture of the second
+     * was being taken.
+     */
+    const seen = await page.evaluateHandle(() => {
+      const line = document.querySelector('[data-testid="arrival-beat"]')!;
+      const beats: string[] = [];
+      new MutationObserver(() => {
+        const said = line.textContent ?? '';
+        if (said !== '' && said !== beats[beats.length - 1]) beats.push(said);
+      }).observe(line, { childList: true, characterData: true, subtree: true });
+      return beats;
+    });
     await page.locator('canvas').click({ position: { x: 640, y: 400 } });
-    const beats: string[] = [];
-    for (let i = 0; i < 40; i += 1) {
-      const stage = await page.evaluate(() => window.__someMore!.store.state.ritual.stage);
-      if (stage !== 'arriving') break;
-      const line = await page.evaluate(
-        () => document.querySelector('[data-testid="arrival-beat"]')?.textContent ?? '',
-      );
-      if (line.length > 0 && beats[beats.length - 1] !== line) {
-        beats.push(line);
-        if (beats.length === 2) await capture(page, '51-arrival-beat');
-      }
-      await page.waitForTimeout(400);
-    }
+    await page.waitForFunction((beats) => beats.length >= 2, seen, { timeout: 40_000 });
+    await capture(page, '51-arrival-beat');
+    await page.waitForFunction(() => window.__someMore!.store.state.ritual.stage !== 'arriving', null, {
+      timeout: 40_000,
+    });
 
     // Four beats were written for this place. A player should meet them.
-    expect(beats.length, `beats seen: ${JSON.stringify(beats)}`).toBeGreaterThanOrEqual(3);
+    const beats = await seen.jsonValue();
+    expect(beats, `beats seen: ${JSON.stringify(beats)}`).toHaveLength(4);
     const all = beats.join(' ');
     // The creek you hear before you see anything, and the reflector that is
     // the first thing to resolve out of the dark. Pine Hollow's own words.
     expect(all).toMatch(/creek|white noise/i);
     expect(all).toMatch(/reflector|needles|bowl/i);
-
-    await page.waitForFunction(() => window.__someMore!.store.state.ritual.stage !== 'arriving', null, {
-      timeout: 40_000,
-    });
   });
 
   test('the walk in can be skipped by anybody who has seen it', async ({ page }) => {
@@ -152,9 +156,22 @@ test.describe('the named things', () => {
     }, { x: target.x, z: target.z });
     await page.waitForTimeout(700);
 
-    // The world offers it by name.
+    /*
+     * The world offers it by name — as an accessible name now, not as visible
+     * text.
+     *
+     * The reach prompt used to be a sentence. It is a drawn icon with the
+     * phrase on `aria-label`, because seven stacked blocks of system font over
+     * the campsite was the look this build spent a session removing. What must
+     * not change is that the thing is *named*: §12 requires every verb to have
+     * a channel that is not the picture, and a screen reader, a keyboard
+     * player and this assertion all read the same one.
+     */
     await expect(page.getByTestId('reach')).toBeVisible();
-    await expect(page.getByTestId('reach')).toContainText(new RegExp(target.label.split(' ')[0]!, 'i'));
+    await expect(page.getByTestId('reach')).toHaveAttribute(
+      'aria-label',
+      new RegExp(target.label.split(' ')[0]!, 'i'),
+    );
     await page.getByTestId('reach').click();
     await page.waitForTimeout(300);
 
@@ -287,7 +304,18 @@ test.describe('the firelight is this campsite’s firelight', () => {
     await page.waitForFunction(() => window.__someMore!.store.state.stage !== 'arriving', null, {
       timeout: 20_000,
     });
-    await page.waitForTimeout(900);
+    /*
+     * With a fire to be lit by. Whether the pit is burning or down to coals on
+     * arrival depends on the camp, and at Ashfall it was coals: this measured
+     * a clouded moon for months and called it firelight, and passed because
+     * the ground was painted brown underneath.
+     */
+    await act(page, 'rake');
+    await act(page, 'rake');
+    await act(page, 'addLog', 'cedar');
+    await act(page, 'addLog', 'cedar');
+    await advanceUntil(page, 'r.fire.flame > 0.4', 'a flame to see by', 300);
+    await page.waitForTimeout(1500);
     await capture(page, `54-firelight-${env}`);
 
     // The lit ground around the pit, which is firelight and almost nothing else.
@@ -500,7 +528,10 @@ test.describe('the survey says what a campsite is for', () => {
 test.describe('the treeline is as closed as the manifest says', () => {
   async function trianglesAt(page: import('@playwright/test').Page, env: string): Promise<number> {
     await page.goto(`/?camp=camp-cover&env=${env}`);
-    await page.waitForFunction(() => Boolean(window.__someMore?.three));
+    await page.waitForFunction(() => {
+      const gl = window.__someMore?.three?.gl as { info: { render: { frame: number } } } | undefined;
+      return (gl?.info.render.frame ?? 0) > 3;
+    });
     await page.waitForTimeout(1200);
     return page.evaluate(() => {
       const gl = window.__someMore!.three!.gl as { info: { render: { triangles: number } } };

@@ -597,38 +597,43 @@ function describeRoast(descriptors: readonly RoastDescriptor[], marshmallow: Mar
   return 'Lightly toasted';
 }
 
+type Shade = readonly [number, number, number];
+const CREAM: Shade = [0.97, 0.94, 0.86];
+const GOLD: Shade = [0.83, 0.58, 0.25];
+const DEEP: Shade = [0.42, 0.22, 0.09];
+const BLACK: Shade = [0.09, 0.07, 0.06];
+
 /**
- * Per-patch colour used by the renderer's vertex colours.
+ * What colour a patch is, as it would be painted: sRGB, 0..1.
  * Kept in the simulation package so browning is defined once and the
  * headless tests can assert on the same values the player sees.
  */
-export function patchColor(patch: Patch, out: [number, number, number]): [number, number, number] {
+export function patchColor(
+  patch: Pick<Patch, 'brown' | 'char' | 'aflame'>,
+  out: [number, number, number],
+): [number, number, number] {
   // Cream → gold → deep brown → black, then a glowing overlay when aflame.
   const brown = patch.brown;
   const char = patch.char;
-  const cream: [number, number, number] = [0.97, 0.94, 0.86];
-  const gold: [number, number, number] = [0.83, 0.58, 0.25];
-  const deep: [number, number, number] = [0.42, 0.22, 0.09];
-  const black: [number, number, number] = [0.09, 0.07, 0.06];
 
   let r: number;
   let g: number;
   let b: number;
   if (brown < 0.5) {
     const t = inverseLerp(0, 0.5, brown);
-    r = lerp(cream[0], gold[0], t);
-    g = lerp(cream[1], gold[1], t);
-    b = lerp(cream[2], gold[2], t);
+    r = lerp(CREAM[0], GOLD[0], t);
+    g = lerp(CREAM[1], GOLD[1], t);
+    b = lerp(CREAM[2], GOLD[2], t);
   } else {
     const t = inverseLerp(0.5, 1, brown);
-    r = lerp(gold[0], deep[0], t);
-    g = lerp(gold[1], deep[1], t);
-    b = lerp(gold[2], deep[2], t);
+    r = lerp(GOLD[0], DEEP[0], t);
+    g = lerp(GOLD[1], DEEP[1], t);
+    b = lerp(GOLD[2], DEEP[2], t);
   }
   const charT = smoothstep(0.1, 0.85, char);
-  r = lerp(r, black[0], charT);
-  g = lerp(g, black[1], charT);
-  b = lerp(b, black[2], charT);
+  r = lerp(r, BLACK[0], charT);
+  g = lerp(g, BLACK[1], charT);
+  b = lerp(b, BLACK[2], charT);
 
   if (patch.aflame > 0) {
     const glow = patch.aflame * 0.7;

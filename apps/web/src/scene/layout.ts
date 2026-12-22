@@ -9,13 +9,19 @@
  * be impossible without importing the renderer into the state layer.
  */
 
+import { bankDistance, type WaterBasin } from '@somemore/sim';
+
 /** Where everything stands. The fire pit is the origin of the world. */
 export const LAYOUT = {
   /** The player's bearing around the fire, radians. */
   playerBearing: 0.42,
   /** How far the player stands from the fire while roasting. */
   playerDistance: 1.5,
-  assemblyTable: [1.42, 0.34, 1.32] as [number, number, number],
+  /*
+   * The stump. Off to one side of the way in: it stood exactly between the
+   * trail and the pit, and the first thing anybody saw was a burning stump.
+   */
+  assemblyTable: [0.7, 0.34, 1.81] as [number, number, number],
   /** The log people sit on, and where the radio has been left. */
   logSeat: [-1.5, 0, 0.9] as [number, number, number],
   radio: [-1.72, 0.36, 0.54] as [number, number, number],
@@ -26,6 +32,27 @@ export const LAYOUT = {
   machineRotation: 1.03,
   trailStart: [7.5, 0, 6.2] as [number, number, number],
 };
+
+/**
+ * How low the ground is where the water covers it. Just above the surface,
+ * which laps. Only where there is any water: see `isWater`.
+ */
+export const WATERLINE = -0.14;
+
+
+/**
+ * Whether there is water over this ground, rather than the ground being low.
+ *
+ * The land rolls, and in a hollow forty metres from any lake it goes further
+ * down than the lake's surface does. Everything that kept out of the water by
+ * asking only how low the ground was left those hollows bare, and the one
+ * thing that looks for water, the duckweed, went and floated in them.
+ */
+export function isWater(basin: WaterBasin | undefined, x: number, z: number, ground: number): boolean {
+  if (!basin || ground >= WATERLINE) return false;
+  // As far up its own bank as the surface is drawn: `plan` in `Shore.tsx`.
+  return bankDistance(basin, x, z) < (basin.halfWidthM === undefined ? 1.5 : 0.45);
+}
 
 /** Transforms a point in the machine's local frame into world space. */
 export function machineToWorld(local: [number, number, number]): [number, number, number] {
@@ -40,7 +67,59 @@ export function machineToWorld(local: [number, number, number]): [number, number
 }
 
 /**
- * The things that stand at every campsite, whatever environment it is.
+ * Which way somebody working at the stump is facing: across it, at the fire.
+ *
+ * They used to stand between the two, with their back to the only thing worth
+ * looking at, and build a s'more against a patch of dark ground.
+ */
+export const BENCH_FACING = Math.atan2(-LAYOUT.assemblyTable[2], -LAYOUT.assemblyTable[0]);
+
+/**
+ * The stump's own frame, which is that person's: +X is their right, −Z is away
+ * from them, and nothing is the middle of the top of it. Everything on it is
+ * written this way, and so is where a piece of a s'more has been put down.
+ */
+export const BENCH_YAW = Math.atan2(-Math.cos(BENCH_FACING), -Math.sin(BENCH_FACING));
+
+export function benchToWorld([right, up, near]: readonly [number, number, number]): [number, number, number] {
+  const cos = Math.cos(BENCH_FACING);
+  const sin = Math.sin(BENCH_FACING);
+  return [
+    LAYOUT.assemblyTable[0] - sin * right - cos * near,
+    LAYOUT.assemblyTable[1] + up,
+    LAYOUT.assemblyTable[2] + cos * right - sin * near,
+  ];
+}
+
+/** And back: where on it this is, as (right, near). */
+export function worldToBench(x: number, z: number): { x: number; z: number } {
+  const cos = Math.cos(BENCH_FACING);
+  const sin = Math.sin(BENCH_FACING);
+  const dx = x - LAYOUT.assemblyTable[0];
+  const dz = z - LAYOUT.assemblyTable[2];
+  return { x: -sin * dx + cos * dz, z: -cos * dx - sin * dz };
+}
+
+/** On the stump, in its own frame. */
+export const LANTERN_AT = [-0.15, 0, -0.112] as const;
+export const BAG_AT = [0.152, 0, -0.11] as const;
+
+/** Where the feet go for each of the two jobs that have a place. */
+export const BENCH_STAND = benchToWorld([0, 0, 0.66]);
+
+/**
+ * Far enough back to see all of it at once, which is what a machine with a
+ * dozen things to do on it needs. A phone held upright sees half as wide, so it
+ * is held from further back still.
+ */
+export function machineStand(aspect: number): [number, number, number] {
+  const upright = Math.max(0, Math.min(1, (1.15 - aspect) / 0.65));
+  return machineToWorld([0.06 - upright * 0.04, 0, 1.98 + upright * 0.27]);
+}
+
+/**
+ * The things that stand at every campsite, whatever environment it is, and the
+ * two places somebody has to be able to stand.
  *
  * One list, used for what you can walk into and for where a landmark may not
  * be put. They were two lists until a bear box was placed inside the SM-01.
@@ -52,6 +131,8 @@ export function campFurniture(): readonly { x: number; z: number; radius: number
     { x: LAYOUT.assemblyTable[0], z: LAYOUT.assemblyTable[2], radius: 0.5 },
     { x: LAYOUT.logSeat[0], z: LAYOUT.logSeat[2], radius: 1.1 },
     { x: 1.7, z: -0.9, radius: 0.6 },
+    { x: BENCH_STAND[0], z: BENCH_STAND[2], radius: 0.4 },
+    ...[1.6, 0.5].map((aspect) => ({ x: machineStand(aspect)[0], z: machineStand(aspect)[2], radius: 0.4 })),
   ];
 }
 

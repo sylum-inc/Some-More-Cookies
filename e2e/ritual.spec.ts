@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { act, advanceUntil, capture, readWorld, runMachine, waitForWorld } from './helpers.js';
+import { waitForCameraStill } from './stages.js';
 
 /**
  * The Priority 1 acceptance test.
@@ -206,7 +207,63 @@ test.describe('the ritual', () => {
     await page.waitForTimeout(6000);
     await capture(page, '16-sandwich-in-hand');
 
-    await act(page, 'bite', 0);
+    /*
+     * The first bite is taken by touching the sandwich, not by pressing a
+     * button — because that is now the only way a thumb or a mouse can take
+     * one, and until this session nothing had ever wired it.
+     *
+     * `Sandwich` had always carried a handler that works out which of its
+     * eight sides a ray hit. Nothing passed it anywhere to send the answer
+     * while the thing was in the player's hands, so the sole pointer path was
+     * the HUD's ring of eight buttons — which two art reviews then read as
+     * debris lying in the middle of the payoff shot. The ring is painted out
+     * now and comes back only under keyboard focus, which makes this click the
+     * load-bearing path and worth a test of its own rather than a mention.
+     *
+     * Aimed by projecting the sandwich's own world position rather than by
+     * guessing at the middle of the screen: it is held off to one side, and a
+     * test that clicks the centre would pass on an empty frame.
+     */
+    const aim = await page.evaluate(() => {
+      const three = window.__someMore!.three!;
+      const cam = three.camera as unknown as {
+        matrixWorldInverse: { elements: number[] };
+        projectionMatrix: { elements: number[] };
+        updateMatrixWorld(force?: boolean): void;
+      };
+      cam.updateMatrixWorld(true);
+      const scene = three.scene as unknown as { traverse(fn: (o: Record<string, unknown>) => void): void };
+      let found: number[] | null = null;
+      scene.traverse((o) => {
+        if (found !== null || o['name'] !== 'sandwich' || o['visible'] !== true) return;
+        const e = (o['matrixWorld'] as { elements: number[] }).elements;
+        found = [e[12]!, e[13]!, e[14]!];
+      });
+      if (found === null) return null;
+      const mul = (m: number[], v: number[]): number[] => [
+        m[0]! * v[0]! + m[4]! * v[1]! + m[8]! * v[2]! + m[12]! * v[3]!,
+        m[1]! * v[0]! + m[5]! * v[1]! + m[9]! * v[2]! + m[13]! * v[3]!,
+        m[2]! * v[0]! + m[6]! * v[1]! + m[10]! * v[2]! + m[14]! * v[3]!,
+        m[3]! * v[0]! + m[7]! * v[1]! + m[11]! * v[2]! + m[15]! * v[3]!,
+      ];
+      const p = found as number[];
+      const clip = mul(cam.projectionMatrix.elements, mul(cam.matrixWorldInverse.elements, [p[0]!, p[1]!, p[2]!, 1]));
+      const w = clip[3]! === 0 ? 1e-6 : clip[3]!;
+      const canvas = document.querySelector('canvas')!.getBoundingClientRect();
+      return {
+        x: canvas.left + ((clip[0]! / w) * 0.5 + 0.5) * canvas.width,
+        y: canvas.top + (0.5 - (clip[1]! / w) * 0.5) * canvas.height,
+      };
+    });
+    expect(aim, 'the sandwich should be on screen while it is being eaten').not.toBeNull();
+    const before = (await readWorld(page)).eaten;
+    await page.mouse.click(aim!.x, aim!.y);
+    await page.waitForTimeout(400);
+    expect(
+      (await readWorld(page)).eaten,
+      'touching the sandwich should take a bite out of it',
+    ).toBeGreaterThan(before);
+
     await act(page, 'bite', 1);
     await act(page, 'bite', 2);
     await page.waitForTimeout(800);
@@ -217,8 +274,20 @@ test.describe('the ritual', () => {
     await page.getByRole('button', { name: 'Photo' }).click();
     await page.waitForTimeout(1200);
     await capture(page, '18-passport');
-    // The photo really was developed and saved.
-    await expect(page.locator('.sm-panel img')).toHaveCount(1);
+    /*
+     * The photo really was developed and saved.
+     *
+     * There is no `<img>` in the booklet any more: a photograph is
+     * box-filtered and ordered-dithered onto the panel's own paper-to-ink ramp
+     * and drawn into the pixel buffer (spec §6.2), so what the document carries
+     * is the print's caption and the bytes are checked where they live.
+     */
+    await expect(page.getByRole('heading', { name: /^Photographs$/i })).toBeVisible();
+    expect(
+      await page.evaluate(
+        () => (window.__someMore!.store.state.passport as unknown as { photos: unknown[] }).photos.length,
+      ),
+    ).toBe(1);
     await expect(page.getByRole('heading', { name: /Record of sandwiches/i })).toBeVisible();
 
     await page.keyboard.press('Escape');
@@ -246,6 +315,27 @@ test.describe('the ritual', () => {
     await expect(page.getByRole('heading', { name: 'Picture' })).toBeVisible();
 
     expect(errors, `page errors: ${errors.join(' | ')}`).toEqual([]);
+  });
+});
+
+test.describe('the title', () => {
+  test('goes away for somebody who is there before the world is', async ({ page }) => {
+    // The interface was told about a change of stage only by a world that saw it
+    // happen. Arrive while that is still being built, and it never had.
+    await page.addInitScript(() => {
+      let handle: typeof window.__someMore;
+      Object.defineProperty(window, '__someMore', {
+        get: () => handle,
+        set: (made: NonNullable<typeof handle>) => {
+          handle = made;
+          queueMicrotask(() => (made.actions['arrive'] as () => void)());
+        },
+      });
+    });
+    await page.goto('/?camp=camp-early&env=pine_hollow');
+    await page.waitForFunction(() => Boolean(window.__someMore?.three));
+    await expect(page.getByTestId('arrival-beat')).toHaveCount(0);
+    expect((await readWorld(page)).stage).toBe('at-fire');
   });
 });
 
@@ -646,7 +736,9 @@ test.describe('the machine can be loaded by hand', () => {
     await page.waitForFunction(() => window.__someMore!.store.state.ritual.machine.door > 0.9, null, {
       timeout: 30_000,
     });
-    await page.waitForTimeout(1200);
+    // Their own feet take them there, and a press on the ground in the meantime
+    // is somebody changing their mind.
+    await waitForCameraStill(page, 30_000);
 
     expect(
       await page.evaluate(() => window.__someMore!.store.state.ritual.machine.stage),
@@ -695,5 +787,168 @@ test.describe('the machine can be loaded by hand', () => {
     // And it is genuinely in, not merely a stage that ticked over: `loaded` is
     // the stage the machine reaches once the s'more is on the tray.
     expect(await page.evaluate(() => window.__someMore!.store.state.ritual.machine.stage)).toBe('loaded');
+  });
+});
+
+/**
+ * The other thing a s'more can be for.
+ *
+ * The ritual is the deepest system here and until this existed it terminated
+ * in nothing: the object it produced had exactly one use, vanishing into the
+ * player, and no other system ever touched it. The unit tests cover what the
+ * wildlife model does with an offering. This covers the part only a browser
+ * answers — whether a person can actually do it, with a control they can see,
+ * and whether the world says so afterwards.
+ */
+test.describe('leaving the s’more out', () => {
+  test('is offered with it in hand, sets it on the ground, and something takes it', async ({
+    page,
+  }) => {
+    await page.goto('/?camp=offering-camp&env=pine_hollow');
+    await page.waitForFunction(() => Boolean(window.__someMore?.three));
+    await act(page, 'arrive');
+    await act(page, 'beginRoasting');
+    await act(page, 'finishRoasting');
+    await waitForWorld(page, "r.stage === 'assembling'", 'assembling');
+    await page.evaluate(() => {
+      const a = window.__someMore!.actions;
+      for (let i = 0; i < 4; i += 1) {
+        a['holdComponent']!();
+        a['placeComponent']!();
+      }
+    });
+    await waitForWorld(page, "r.stage === 'machine'", 'machine');
+    await runMachine(page);
+
+    // Nothing to leave out while it is still on the tray: this is a thing you
+    // do with a s'more in your hands.
+    await expect(page.getByTestId('leave-control')).toHaveCount(0);
+    await act(page, 'takeSandwich');
+    await waitForWorld(page, "r.stage === 'eating'", 'eating');
+
+    const leave = page.getByRole('button', { name: 'Leave it out' });
+    await expect(leave).toBeVisible();
+    await leave.click();
+    await page.waitForTimeout(300);
+
+    const set = await page.evaluate(() => {
+      const r = window.__someMore!.store.state.ritual;
+      return { offering: r.offering, sandwich: r.sandwich !== null };
+    });
+    expect(set.offering, 'nothing was put on the ground').not.toBeNull();
+    expect(set.sandwich, 'it was left out and still in hand').toBe(false);
+    // And it cannot be left out twice.
+    await expect(page.getByTestId('leave-control')).toHaveCount(0);
+
+    /*
+     * And it is really there, as the s'more that was made rather than as a
+     * marker: the group is in the scene at the spot the simulation recorded.
+     */
+    const placed = await page.evaluate(() => {
+      const found = window.__someMore!.three!.scene.getObjectByName('offering');
+      return found ? { x: found.position.x, z: found.position.z } : null;
+    });
+    expect(placed, 'the s’more was set down and nothing was drawn there').not.toBeNull();
+    expect(Math.hypot(placed!.x - set.offering!.x, placed!.z - set.offering!.z)).toBeLessThan(0.01);
+    // Never on the coals, wherever the player was standing when they let go.
+    expect(Math.hypot(placed!.x, placed!.z), 'it went in the fire').toBeGreaterThan(0.9);
+
+    /*
+     * Then turned to look at it, with the keys a player would use.
+     *
+     * Worth doing rather than screenshotting whatever the body happened to be
+     * facing: the first version of this photographed the treeline, and the
+     * thing being examined — a s'more lying in the duff, lit by a fire a metre
+     * away — was behind the camera the whole time.
+     */
+    for (let turn = 0; turn < 30; turn++) {
+      const off = await page.evaluate(
+        ([x, z]) => {
+          const player = window.__someMore!.player!;
+          const wanted = Math.atan2((z as number) - player.position.z, (x as number) - player.position.x);
+          let delta = wanted - player.facing;
+          while (delta > Math.PI) delta -= Math.PI * 2;
+          while (delta < -Math.PI) delta += Math.PI * 2;
+          return delta;
+        },
+        [placed!.x, placed!.z] as const,
+      );
+      if (Math.abs(off) < 0.12) break;
+      await page.keyboard.down(off > 0 ? 'ArrowLeft' : 'ArrowRight');
+      await page.waitForTimeout(Math.min(400, Math.max(60, Math.abs(off) * 260)));
+      await page.keyboard.up(off > 0 ? 'ArrowLeft' : 'ArrowRight');
+      await page.waitForTimeout(90);
+    }
+    // And down, because that is where the ground is.
+    await page.keyboard.down('ArrowDown');
+    await page.waitForTimeout(1400);
+    await page.keyboard.up('ArrowDown');
+    await page.waitForTimeout(400);
+    await capture(page, 'offering-left');
+
+    /*
+     * Every line the world says, kept as it is said.
+     *
+     * Sampling the notice does not work, and the reason is worth writing down:
+     * the world goes on talking — the weather, the fire, a car on the loop
+     * road — so reading the channel a minute after the s'more went got the
+     * rain, and reading it ten seconds after was the same mistake with better
+     * odds. The channel is recorded rather than sampled.
+     */
+    await page.evaluate(() => {
+      const store = window.__someMore!.store as unknown as {
+        setNotice: (line: string | null) => void;
+      };
+      const said: string[] = [];
+      (window as unknown as { __said: string[] }).__said = said;
+      const original = store.setNotice.bind(store);
+      store.setNotice = (line: string | null): void => {
+        if (line !== null) said.push(line);
+        original(line);
+      };
+    });
+
+    /*
+     * The evening, fast-forwarded through the same `stepRitual` the render loop
+     * steps. Something coming for it is not instant and should not be: it has
+     * to be drawn in, settle, and decide it is brave enough.
+     */
+    let gone = false;
+    for (let slice = 0; slice < 40 && !gone; slice++) {
+      gone = await page.evaluate(() => {
+        window.__someMore!.actions['advanceSeconds']!(60);
+        return window.__someMore!.store.state.ritual.offering === null;
+      });
+    }
+    expect(gone, 'nothing came for it all night').toBe(true);
+
+    /*
+     * Then waited for rather than read straight away. The simulation records
+     * what took it; the interface says so on its next frame, and this loop has
+     * just run a whole evening between two of those. Reading immediately
+     * passed most times and not all, which is the worst kind of test.
+     *
+     * Matched against the line the world composes rather than a copy kept
+     * here — the same discipline the hearth test needed after its first
+     * version passed on the campsite's description of its own ground.
+     */
+    const wanted = await page.evaluate(() =>
+      window.__someMore!.describeOffering!({ label: 'a fox' }),
+    );
+    const tail = wanted.slice(wanted.indexOf(' took it'));
+    await page.waitForFunction(
+      (ending) => (window as unknown as { __said: string[] }).__said.some((line) => line.endsWith(ending)),
+      tail,
+      { timeout: 15_000 },
+    );
+    const said = (
+      await page.evaluate(() => (window as unknown as { __said: string[] }).__said)
+    ).find((line) => line.endsWith(tail))!;
+    // eslint-disable-next-line no-console
+    console.log(`  notice: ${JSON.stringify(said)}`);
+    expect(said, 'the offering reported a number').not.toMatch(/\d/);
+    expect(said.toLowerCase(), 'the world thanked the player').not.toMatch(/thank|reward|earn/);
+
+    await capture(page, 'offering-taken');
   });
 });

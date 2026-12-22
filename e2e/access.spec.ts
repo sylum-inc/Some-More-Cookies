@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { act, advanceUntil, capture, hudBoxes, hudCollisions, readWorld, waitForWorld } from './helpers.js';
+import { waitForCameraStill } from './stages.js';
 
 /**
  * §12, driven rather than read.
@@ -184,6 +185,29 @@ test.describe('turning your head without a pointer', () => {
     await boot(page);
     await page.keyboard.press('Enter');
     await waitForWorld(page, "r.stage === 'at-fire'", 'arrival', 40_000);
+    /*
+     * And then wait for the picture to be moving again.
+     *
+     * This test used to hold each key for a fixed number of milliseconds and
+     * failed intermittently for most of the branch's life -- once in a
+     * 46-minute full run, once in a project run, one in twelve in isolation --
+     * with the heading frozen to four decimal places. The event trail was
+     * clean every time: no blur, no focus change, every keydown landing on the
+     * body unprevented and reaching the handler. What was missing was frames.
+     * Counted during the 700 ms hold, the page drew between none and five of
+     * them, with single gaps of up to 2.5 seconds, in the seconds after the
+     * arrival: under SwiftShader that is when the materials the at-fire scene
+     * shows for the first time are being compiled. A look key is a *rate*
+     * that the frame loop integrates, so a key held across zero frames turns
+     * nobody. Every run that drew one frame or fewer froze; every run that
+     * drew two or more moved.
+     *
+     * So the hold is measured in frames the page actually drew, not in wall
+     * time, and the test waits for the camera to be still -- which it can
+     * only report once frames are flowing -- before it starts. What it asserts
+     * is unchanged: a held key turns the player, and letting go stops it.
+     */
+    await waitForCameraStill(page);
 
     const pose = () =>
       page.evaluate(() => {
@@ -191,30 +215,145 @@ test.describe('turning your head without a pointer', () => {
         return { facing: Number(p.facing.toFixed(4)), pitch: Number(p.pitch.toFixed(4)) };
       });
 
+    /** Wait for the page to draw this many frames, however long that takes. */
+    const frames = (count: number): Promise<void> =>
+      page.evaluate(
+        (n) =>
+          new Promise<void>((resolve) => {
+            let left = n;
+            const tick = (): void => {
+              left -= 1;
+              if (left <= 0) resolve();
+              else requestAnimationFrame(tick);
+            };
+            requestAnimationFrame(tick);
+          }),
+        count,
+      );
+
+    /** Hold a key across a number of drawn frames. */
+    const hold = async (key: string, count: number): Promise<void> => {
+      await page.keyboard.down(key);
+      await frames(count);
+      await page.keyboard.up(key);
+    };
+
     const before = await pose();
 
-    await page.keyboard.down('ArrowRight');
-    await page.waitForTimeout(700);
-    await page.keyboard.up('ArrowRight');
+    await hold('ArrowRight', 12);
     const turned = await pose();
     expect(turned.facing, 'holding a look key did not turn the player').not.toBeCloseTo(before.facing, 2);
 
     // And it stops when the key does, rather than turning forever.
-    await page.waitForTimeout(600);
+    await frames(12);
     expect((await pose()).facing).toBeCloseTo(turned.facing, 4);
 
-    await page.keyboard.down('ArrowUp');
-    await page.waitForTimeout(500);
-    await page.keyboard.up('ArrowUp');
+    await hold('ArrowUp', 10);
     const raised = await pose();
     expect(raised.pitch, 'holding a look key did not raise the view').toBeGreaterThan(turned.pitch);
 
     // Walking is still walking: WASD moves without steering.
     const walkFrom = await pose();
-    await page.keyboard.down('w');
-    await page.waitForTimeout(500);
-    await page.keyboard.up('w');
+    await hold('w', 10);
     expect((await pose()).facing).toBeCloseTo(walkFrom.facing, 4);
+  });
+});
+
+test.describe('one key does one thing', () => {
+  const at = (page: import('@playwright/test').Page) =>
+    page.evaluate(() => {
+      const { position, facing } = window.__someMore!.player!;
+      return { x: position.x, z: position.z, facing };
+    });
+
+  test('C lies you back, C again gets you up, and then you can walk', async ({ page }) => {
+    await boot(page);
+    await page.keyboard.press('Enter');
+    await waitForWorld(page, "r.stage === 'at-fire'", 'arrival', 40_000);
+    // Or the walk in ends after they have been moved, and puts them back.
+    await waitForCameraStill(page);
+    // Anywhere but the log, which has a "Stand up" of its own.
+    await page.evaluate(() => {
+      const player = window.__someMore!.player!;
+      player.moveTarget = null;
+      player.position.x = 3.2;
+      player.position.z = -2.4;
+    });
+    const seated = () => page.evaluate(() => window.__someMore!.player!.seated);
+    await page.keyboard.press('c');
+    await expect.poll(seated).toBe(true);
+    await page.keyboard.press('c');
+    await expect.poll(seated).toBe(false);
+    const from = await at(page);
+    await page.keyboard.down('w');
+    await expect
+      .poll(async () => Math.hypot((await at(page)).x - from.x, (await at(page)).z - from.z), { timeout: 20_000 })
+      .toBeGreaterThan(0.4);
+    await page.keyboard.up('w');
+  });
+
+  test('Enter on a button presses the button, once, and leaves the world alone', async ({ page }) => {
+    await boot(page);
+    await page.keyboard.press('Enter');
+    await waitForWorld(page, "r.stage === 'at-fire'", 'arrival', 40_000);
+    // Or the walk in ends after they have been moved, and puts them back.
+    await waitForCameraStill(page);
+    await page.evaluate(() => {
+      const player = window.__someMore!.player!;
+      player.moveTarget = null;
+      player.position.x = -1.7;
+      player.position.z = 1.9;
+      player.facing = Math.atan2(-0.57, 0.46);
+    });
+    const prompt = page.getByTestId('reach');
+    await expect(prompt).toHaveAttribute('aria-label', /torch/i, { timeout: 20_000 });
+    const torch = () =>
+      page.evaluate(() => {
+        const { held, on } = window.__someMore!.store.state.ritual.torch;
+        return { held, on };
+      });
+    await page.keyboard.press('Tab');
+    await prompt.focus();
+    await page.keyboard.press('Enter');
+    await expect.poll(async () => (await torch()).held).toBe(true);
+    await page.waitForTimeout(300);
+    // It comes on in the hand. The second act of the same press switched it off.
+    expect(await torch()).toEqual({ held: true, on: true });
+  });
+
+  test('moving a cracker with the arrows does not turn your head', async ({ page }) => {
+    await boot(page);
+    for (const step of ['arrive', 'beginRoasting', 'finishRoasting']) await act(page, step);
+    await waitForWorld(page, "r.stage === 'assembling'", 'the stump');
+    await waitForCameraStill(page);
+    await page.keyboard.press('Enter');
+    await expect.poll(async () => (await readAssembly(page)).heldKind).not.toBeNull();
+    const [before, was] = [await at(page), await readAssembly(page)];
+    for (let i = 0; i < 5; i++) await page.keyboard.press('ArrowRight', { delay: 60 });
+    await page.waitForTimeout(400);
+    expect((await readAssembly(page)).heldOffset).not.toEqual(was.heldOffset);
+    expect((await at(page)).facing).toBeCloseTo(before.facing, 3);
+  });
+
+  /*
+   * The world moving without anybody touching it, which nothing told the
+   * screen about: a float that went under was "The line is out." until some
+   * other remark came along. Set in the simulation, the way a fish does it.
+   */
+  test('the screen says so when a float goes under by itself', async ({ page }) => {
+    await boot(page);
+    await act(page, 'arrive');
+    await waitForCameraStill(page);
+    const phase = (to: 'soaking' | 'nibble') =>
+      page.evaluate((next) => {
+        const { fishing } = window.__someMore!.store.state.ritual;
+        fishing.phase = next;
+        fishing.nibbleSeconds = 60;
+      }, to);
+    await phase('soaking');
+    await expect(page.getByText('The line is out.')).toBeVisible({ timeout: 2_000 });
+    await phase('nibble');
+    await expect(page.getByText('The float goes under.')).toBeVisible({ timeout: 2_000 });
   });
 });
 
@@ -273,8 +412,10 @@ test.describe('the assists a player can actually reach', () => {
     expect(stored.accessibility.virtualJoystick).toBe(true);
 
     // Simplified gestures means the fire is tended by controls rather than by
-    // reaching for it, wherever the player happens to be standing.
+    // reaching for it, wherever the player happens to be standing. The first
+    // click was also the start of the walk in, which takes as long as it takes.
     await page.keyboard.press('Escape');
+    await waitForWorld(page, "r.stage === 'at-fire'", 'at fire', 60_000);
     await expect(page.getByRole('button', { name: 'Add wood' })).toBeVisible();
   });
 
@@ -539,32 +680,208 @@ test.describe('the heads-up display does not cover itself', () => {
     });
 
     /*
-     * Stand at a fuel patch and reach for a piece: the exact moment the
-     * catalogue's sentence about this wood and the prompt for picking it up
-     * are both on screen.
+     * Stand at a fuel patch and take a piece: something is said about the wood,
+     * and the prompt for the next one is still there under it.
+     *
+     * By pressing the prompt. This used to take the wood through the harness,
+     * which says nothing about it, and passed for as long as some remark from
+     * the walk in happened to be up still. The walk in has to be let go of as
+     * well, or it carries them back to the fire.
      */
-    const patch = await page.evaluate(() => {
-      const patches = (window.__someMore!.actions['fuelPatches'] as () => { id: string; x: number; z: number }[])();
-      return patches[0] ?? null;
-    });
-    expect(patch, 'this campsite has no firewood to walk to').not.toBeNull();
-    await page.evaluate((p) => {
+    const there = await page.evaluate(() => {
+      const patch = window.__someMore!.store.state.ritual.gathering.patches[0];
+      if (!patch) return false;
       const player = window.__someMore!.player!;
-      player.position.x = (p as { x: number }).x;
-      player.position.z = (p as { z: number }).z;
-    }, patch);
-    await page.evaluate((p) => {
-      (window.__someMore!.actions['gather'] as (id: string) => unknown)((p as { id: string }).id);
-    }, patch);
-    await page.waitForTimeout(500);
-
-    const onScreen = await hudBoxes(page);
-    // eslint-disable-next-line no-console
-    console.log(`  on screen: ${onScreen.map((c) => `${c.id}@${Math.round(c.box.y)}`).join(', ')}`);
+      player.moveTarget = null;
+      player.position.x = patch.x;
+      player.position.z = patch.z;
+      return true;
+    });
+    expect(there, 'this campsite has no firewood to walk to').toBe(true);
+    const prompt = page.getByTestId('reach');
+    await expect(prompt).toHaveAttribute('aria-label', /^Gather/, { timeout: 20_000 });
+    await prompt.click();
+    let onScreen: Awaited<ReturnType<typeof hudBoxes>> = [];
     // The two that used to collide had both better be here, or this proves
     // nothing at all.
-    expect(onScreen.map((c) => c.id)).toEqual(expect.arrayContaining(['notice', 'reach']));
-
+    await expect
+      .poll(async () => (onScreen = await hudBoxes(page)).map((c) => c.id), { timeout: 15_000, intervals: [100] })
+      .toEqual(expect.arrayContaining(['notice', 'reach']));
+    // eslint-disable-next-line no-console
+    console.log(`  on screen: ${onScreen.map((c) => `${c.id}@${Math.round(c.box.y)}`).join(', ')}`);
     expect(hudCollisions(onScreen)).toEqual([]);
+  });
+});
+
+/*
+ * A page that is longer than the window.
+ *
+ * The pages are drawn, and a real scroller lies over the drawing. The two were
+ * each right by themselves — every button existed, had a name and could be
+ * pressed by a script — while the last row of every long page could not be
+ * brought into the picture by a person with a wheel, a finger or a key. So
+ * this uses a wheel and keys, and asks where things ended up.
+ */
+test.describe('a page that is longer than the window', () => {
+  for (const [width, height] of [[1280, 720], [844, 390]] as const) {
+    test(`can be read to its last button at ${width}x${height}`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await boot(page);
+      for (const overlay of ['settings', 'passport'] as const) {
+        await page.evaluate((name) => window.__someMore!.store.setOverlay(name), overlay);
+        const sheet = page.locator('[role="dialog"] [role="group"][tabindex="0"]');
+        await expect(sheet).toBeVisible();
+        const at = () => sheet.evaluate((node) => node.scrollTop);
+        await sheet.focus();
+
+        // One press gets somewhere, and so does the next one.
+        for (let last = 0, presses = 0; presses < 2; presses++) {
+          await page.keyboard.press('ArrowDown');
+          await expect.poll(at, { message: `${overlay} went back to where it was` }).toBeGreaterThan(last);
+          await page.waitForTimeout(250);
+          const now = await at();
+          expect(now, `${overlay} went back to where it was`).toBeGreaterThan(last);
+          last = now;
+        }
+
+        const box = (await sheet.boundingBox())!;
+        await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+        await page.mouse.wheel(0, 20_000);
+        const over = () =>
+          sheet.evaluate((node) => {
+            const controls = node.querySelectorAll('button, input, textarea');
+            const last = controls[controls.length - 1]!.getBoundingClientRect();
+            return Math.round(last.bottom - node.getBoundingClientRect().bottom);
+          });
+        // Gets there, however long this machine takes over it, and stays there.
+        const below = `the last control of ${overlay} is this far below the page`;
+        await expect.poll(over, { message: below }).toBeLessThanOrEqual(0);
+        await page.waitForTimeout(250);
+        expect(await over(), below).toBeLessThanOrEqual(0);
+        await page.evaluate(() => window.__someMore!.store.setOverlay('none'));
+      }
+    });
+  }
+
+  test('does not move under a button that is down', async ({ page }) => {
+    await boot(page);
+    await page.evaluate(() => window.__someMore!.store.setOverlay('settings'));
+    const sheet = page.locator('[role="dialog"] [role="group"][tabindex="0"]');
+    const box = page.getByRole('checkbox', { name: /Reduced motion/ });
+    const { x, y, width, height } = (await box.boundingBox())!;
+    const at = (): Promise<number> => sheet.evaluate((node) => node.scrollTop);
+    await page.mouse.move(x + width / 2, y + height / 2);
+    await page.mouse.down();
+    // The last of a flick of the wheel, arriving after the press.
+    const put = await sheet.evaluate((node) => (node.scrollTop += 3));
+    await page.waitForTimeout(400);
+    expect(await at(), 'the page slid out from under the pointer').toBe(put);
+    await page.mouse.up();
+    await expect(box).toBeChecked();
+    // And comes to rest on a line of its own once it has been let go.
+    await expect.poll(at).not.toBe(put);
+  });
+
+  test('does not let go of a row it has scrolled past since it was pressed', async ({ page }) => {
+    await boot(page);
+    await page.evaluate(() => window.__someMore!.store.setOverlay('settings'));
+    const sheet = page.locator('[role="dialog"] [role="group"][tabindex="0"]');
+    const box = page.getByRole('checkbox', { name: /Walk with a joystick/ });
+    await box.scrollIntoViewIfNeeded();
+    await expect(box).toHaveCSS('pointer-events', 'auto');
+    // At rest first. It comes to rest a moment after it has been moved, and one
+    // that did so between here and the press took the row out of the picture:
+    // it was right not to be ticked. Two pictures and it has heard that it was
+    // moved, and what it does about that is done sooner than this looks again.
+    await sheet.evaluate(async (node) => {
+      const picture = (): Promise<unknown> => new Promise((drawn) => requestAnimationFrame(drawn));
+      for (let at = -1; at !== node.scrollTop; ) {
+        at = node.scrollTop;
+        await picture();
+        await picture();
+        await new Promise((rested) => setTimeout(rested, 200));
+      }
+    });
+    // On a slow machine the page hears that it has been scrolled a while after
+    // it has. The row ends up in the last of the window, where there is no
+    // room to draw it, and it is pressed before the page has found that out.
+    await sheet.evaluate((node) => {
+      const late = (event: Event): void => event.stopImmediatePropagation();
+      window.addEventListener('scroll', late, true);
+      node.addEventListener('told', () => {
+        window.removeEventListener('scroll', late, true);
+        node.dispatchEvent(new Event('scroll'));
+      });
+    });
+    await box.evaluate((node) => node.scrollIntoView({ block: 'end' }));
+    const { x, y, width, height } = (await box.boundingBox())!;
+    await page.mouse.move(x + width / 2, y + height / 2);
+    await page.mouse.down();
+    await sheet.evaluate((node) => node.dispatchEvent(new Event('told')));
+    await page.waitForTimeout(300);
+    await page.mouse.up();
+    await expect(box).toBeChecked();
+    await expect(box, 'it can still be pressed where it is not drawn').toHaveCSS('pointer-events', 'none');
+  });
+
+  test('keeps the text size in the picture while it is being turned up', async ({ page }) => {
+    await boot(page);
+    await page.evaluate(() => window.__someMore!.store.setOverlay('settings'));
+    const sheet = page.locator('[role="dialog"] [role="group"][tabindex="0"]');
+    const slider = page.getByRole('slider', { name: /Text size/ });
+    await slider.focus();
+    for (let i = 0; i < 20; i++) await page.keyboard.press('ArrowRight');
+    await page.waitForTimeout(250);
+    const [mark, view] = [(await slider.boundingBox())!, (await sheet.boundingBox())!];
+    expect(mark.y).toBeGreaterThanOrEqual(view.y - 1);
+    expect(mark.y + mark.height).toBeLessThanOrEqual(view.y + view.height + 1);
+  });
+});
+
+test.describe('reading a code with the camera', () => {
+  /** A camera that is a painted canvas, and says yes when it is told to. */
+  async function pretendCamera(page: import('@playwright/test').Page): Promise<void> {
+    await page.addInitScript(() => {
+      const world = window as unknown as Record<string, unknown>;
+      world['BarcodeDetector'] = class {
+        static getSupportedFormats = async () => ['qr_code'];
+        detect = async () => [];
+      };
+      const canvas = document.createElement('canvas');
+      canvas.getContext('2d');
+      const stream = canvas.captureStream(5);
+      world['__camera'] = () => stream.getTracks()[0]!.readyState;
+      Object.defineProperty(navigator, 'mediaDevices', {
+        value: { getUserMedia: () => new Promise((resolve) => (world['__allow'] = () => resolve(stream))) },
+      });
+    });
+  }
+  const camera = (page: import('@playwright/test').Page): Promise<string> =>
+    page.evaluate(() => (window as unknown as { __camera: () => string }).__camera());
+  const allow = (page: import('@playwright/test').Page): Promise<void> =>
+    page.evaluate(() => (window as unknown as { __allow: () => void }).__allow());
+
+  test('puts the picture on the page, and lets go of the camera on Stop', async ({ page }) => {
+    await pretendCamera(page);
+    await boot(page);
+    await page.evaluate(() => window.__someMore!.store.setOverlay('scan'));
+    await page.getByRole('button', { name: 'Use the camera' }).click();
+    await expect(page.locator('[role="dialog"] video')).toBeVisible();
+    await allow(page);
+    await page.getByRole('button', { name: 'Stop the camera' }).click();
+    await expect(page.locator('[role="dialog"] video')).toHaveCount(0);
+    await expect.poll(() => camera(page)).toBe('ended');
+  });
+
+  test('does not leave the camera on when the answer comes after the page is shut', async ({ page }) => {
+    await pretendCamera(page);
+    await boot(page);
+    await page.evaluate(() => window.__someMore!.store.setOverlay('scan'));
+    await page.getByRole('button', { name: 'Use the camera' }).click();
+    await expect(page.locator('[role="dialog"] video')).toBeVisible();
+    await page.evaluate(() => window.__someMore!.store.setOverlay('none'));
+    expect(await camera(page)).toBe('live');
+    await allow(page);
+    await expect.poll(() => camera(page)).toBe('ended');
   });
 });

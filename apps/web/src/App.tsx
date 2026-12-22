@@ -7,11 +7,11 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Canvas } from '@react-three/fiber';
+import type { FootstepMaterial } from './audio/foley.js';
 import type * as THREE from 'three';
 import { Vector3 as ThreeVector3 } from 'three';
 import {
   approachPoint,
-  basinFor,
   bearingFromFire,
   surveySurroundings,
   castLine,
@@ -26,13 +26,11 @@ import {
   visitLandmark,
   lieBack,
   lookDirection,
-  createWorld,
   offered,
   rainIsComing,
   raiseBinoculars,
   releaseCatch,
   setTorchFocus,
-  shoreFor,
   sitOnSeat,
   skipStone,
   standFromSeat,
@@ -47,10 +45,15 @@ import {
   toggleRadio,
   vec3,
   canPerform,
+  describeDaybreak,
+  describeTooEarly,
+  describeFailingFire,
+  describeOffering,
   describeHearth,
   lookCloser,
   photograph,
   stopLooking,
+  SIM_DT,
   type Interactable,
   type MachineAction,
   type MachineEvent,
@@ -75,30 +78,42 @@ import {
   moveComponent,
   operateMachine,
   placeComponent,
+  leaveSandwich as leaveSandwichAction,
   takeSandwich as takeSandwichAction,
   tendFire,
   layFuel,
 } from './net/shared.js';
-import { World, isAnchored } from './scene/World.js';
-import { LAYOUT, campFurniture, hashSeed } from './scene/layout.js';
+import { isAnchored } from './scene/framing.js';
+import { World } from './scene/World.js';
+import { CARRIED_UP, LOWERED, atTheStump, onBench, setDown, stackTop, stepOnBench } from './scene/bench.js';
+import { LAYOUT, hashSeed } from './scene/layout.js';
+import { buildCampground } from './scene/campground.js';
 import { KeyboardMovement, MovementController, marchToGround } from './interaction/movementControl.js';
 import { getEnvironment, inWorld } from '@somemore/content';
 import { campsiteRadiusM, worldContentFor } from './state/worldContent.js';
 import { nextCampsite, rootSeed, settleAt } from './state/journey.js';
-import { Hud } from './ui/Hud.js';
+import { Hud, changesByItself } from './ui/Hud.js';
 import { Passport } from './ui/Passport.js';
 import { Settings } from './ui/Settings.js';
 import { Terminal } from './ui/Terminal.js';
 import { RadioDial } from './ui/RadioDial.js';
-import { GLOBAL_CSS, TOKENS, FONT_STACK } from './ui/styles.js';
+import { FONT_STACK, GLOBAL_CSS, SR_ONLY, TOKENS } from './ui/styles.js';
 import { Store } from './state/store.js';
-import { AdaptiveQuality, applyRenderSettings, probeQualityTier, QUALITY, type QualityTier } from './render/ps1.js';
+import {
+  AdaptiveQuality,
+  applyRenderSettings,
+  internalRenderSize,
+  probeQualityTier,
+  QUALITY,
+  rendererSettings,
+  type QualityTier,
+} from './render/ps1.js';
 import {
   applyRoastPose,
   BlowGestureDetector,
   RoastController,
-  screenToTableOffset,
 } from './interaction/roastControl.js';
+import { BenchController } from './interaction/benchControl.js';
 import { capturePhoto } from './interaction/photo.js';
 import { subjectsInFrame } from './interaction/subjects.js';
 import { AudioBridge, type AudioCue } from './audio/bridge.js';
@@ -122,6 +137,10 @@ import { CampfirePanel } from './ui/Campfire.js';
 import { PwaNotices } from './pwa/PwaNotices.js';
 import { pwa } from './pwa/register.js';
 import { useViewportSize, useWakeLock } from './pwa/viewport.js';
+import { Frame, MotionVignette, bezelInset } from './ui/Frame.js';
+import { Sprite } from './ui/Sprite.js';
+import { biteSprite } from './ui/iconography.js';
+import { sideAsSeen } from './render/hand.js';
 import { ThumbStick } from './ui/ThumbStick.js';
 
 export interface AppProps {
@@ -135,6 +154,7 @@ export function App({ store }: AppProps): React.ReactElement {
   const roastControl = useMemo(() => new RoastController({}, LAYOUT.playerBearing), []);
   const blowDetector = useMemo(() => new BlowGestureDetector(), []);
   const movement = useMemo(() => new MovementController(), []);
+  const bench = useMemo(() => new BenchController(), []);
   const keyboard = useMemo(() => new KeyboardMovement(), []);
   const intentRef = useRef<MoveIntent>({});
   /*
@@ -164,156 +184,16 @@ export function App({ store }: AppProps): React.ReactElement {
   }, []);
 
   /**
-   * The walkable campsite.
+   * The walkable campsite, and the trees standing in it.
    *
-   * Obstacles and interactables are placed from the same LAYOUT the scene
-   * uses, so what you can walk into and what you can reach are derived from
-   * where things actually are rather than maintained separately.
+   * Patch positions are fixed for the life of a campsite, so this stays a
+   * function of the seed even though it reads the simulation.
    */
-  const walkable = useMemo(() => {
-    const environment = getEnvironment(state.environmentId);
-    const seed = hashSeed(state.campsiteSeed);
-    const radius = campsiteRadiusM(environment);
-    // Where the water is, if this campsite has any. Everything at the water —
-    // the shore you walk to, the stones you reach down for, the rod leaning on
-    // the bank — hangs off this one point, and it is derived from the seed so
-    // it is in the same place on every visit.
-    const spec = environment?.scene.water;
-    const shore = spec ? shoreFor(seed, radius) : null;
-    const basin = spec && shore ? basinFor(spec, shore) : null;
-    const shoreX = shore ? Math.cos(shore.bearing) * (shore.distanceM - 0.7) : 0;
-    const shoreZ = shore ? Math.sin(shore.bearing) * (shore.distanceM - 0.7) : 0;
-
-    return createWorld({
-      seed,
-      radius,
-      ...(basin ? { basin } : {}),
-      obstacles: [
-        { id: 'fire', x: 0, z: 0, radius: 0.62, soft: true },
-        { id: 'machine', x: LAYOUT.machine[0], z: LAYOUT.machine[2], radius: 0.62 },
-        { id: 'stump', x: LAYOUT.assemblyTable[0], z: LAYOUT.assemblyTable[2], radius: 0.3 },
-        { id: 'log', x: -1.5, z: 0.9, radius: 0.4 },
-        { id: 'woodpile', x: 1.7, z: -0.9, radius: 0.35 },
-      ],
-      interactables: [
-        /*
-         * The way out, which is the way you came in.
-         *
-         * §5.4 says every player must eventually be able to discover every
-         * core environment and that region never locks content; the device
-         * was pinned to one of twelve for the life of a localStorage entry.
-         * It needed a diegetic exit, and the spec forbids the obvious ones —
-         * no menus, no maps, no level select, no quest markers. Cedar
-         * Switchback's own manifest is explicit that the trail sign carries
-         * "distances in miles to places you will not be going. The game never
-         * shows those places."
-         *
-         * So you leave the way you arrived: up the trail, at the edge of the
-         * clearing, on the bearing the arrival walk brought you down. It sits
-         * at the fence rather than at a fixed distance, so it moves outward
-         * with the campsite's authored radius instead of standing in the
-         * middle of a larger world.
-         */
-        {
-          id: 'trailhead',
-          x: Math.cos(TRAIL_BEARING) * (radius - 1.4),
-          z: Math.sin(TRAIL_BEARING) * (radius - 1.4),
-          reach: 1.6,
-          arc: 1.5,
-          label: 'the trail out',
-        },
-        { id: 'fire', x: 0, z: 0, reach: 1.45 },
-        // An arc, so "Take a log" is offered only while facing the pile: it
-        // was offered with the pile behind you and out of the frame.
-        { id: 'woodpile', x: 1.7, z: -0.9, reach: 1.15, arc: 1.4 },
-        { id: 'machine', x: LAYOUT.machine[0], z: LAYOUT.machine[2], reach: 1.5 },
-        { id: 'marshmallows', x: LAYOUT.assemblyTable[0] - 0.16, z: LAYOUT.assemblyTable[2] - 0.16, reach: 1.1 },
-        { id: 'plate', x: LAYOUT.assemblyTable[0], z: LAYOUT.assemblyTable[2], reach: 1.1 },
-        { id: 'log-seat', x: -1.5, z: 0.9, reach: 1.0 },
-        { id: 'radio', x: LAYOUT.radio[0], z: LAYOUT.radio[2], reach: 0.95 },
-        // The torch lives on the log with the radio. You pick it up by
-        // reaching for it, the same as everything else here.
-        // A little more reach than the radio: the torch lies low on the log,
-        // and at 0.9 m you are standing over it and looking past it.
-        { id: 'torch', x: LAYOUT.torch[0], z: LAYOUT.torch[2], reach: 1.35 },
-        // Everything at the water only exists where there is water.
-        ...(shore && spec
-          ? ([
-              { id: 'water-edge', x: shoreX, z: shoreZ, reach: 1.9 },
-              ...(spec.skippable
-                ? [
-                    {
-                      id: 'stones',
-                      x: shoreX - Math.sin(shore.bearing) * 0.6,
-                      z: shoreZ + Math.cos(shore.bearing) * 0.6,
-                      reach: 1.2,
-                    },
-                  ]
-                : []),
-              ...(spec.fishable
-                ? [
-                    {
-                      id: 'rod',
-                      x: shoreX + Math.sin(shore.bearing) * 0.7,
-                      z: shoreZ - Math.cos(shore.bearing) * 0.7,
-                      reach: 1.2,
-                    },
-                  ]
-                : []),
-            ] as Interactable[])
-          : []),
-        /*
-         * The places at this campsite where there is wood.
-         *
-         * Positions come from the simulation rather than being invented here,
-         * because the same list decides where the sticks are drawn and how wet
-         * what you pick up is — the catalogue's own account of the firewood at
-         * this site, which until now nothing had ever shown anybody.
-         */
-        ...ritual.gathering.patches.map((patch) => ({
-          id: patch.id,
-          x: patch.x,
-          z: patch.z,
-          reach: 1.3,
-          arc: 1.4,
-        })),
-        /*
-         * And the named things that make this campsite this campsite.
-         *
-         * Reachable for the same reason the firewood is: the catalogue wrote a
-         * sentence about each of them, and a sentence nobody can get to is not
-         * content, it is a comment.
-         */
-        ...ritual.landmarks.map((landmark) => ({
-          id: landmark.id,
-          x: landmark.x,
-          z: landmark.z,
-          reach: landmark.kind === 'natural' ? 2 : 1.5,
-          label: landmark.label,
-        })),
-        /*
-         * And the small things you only find by crouching over them.
-         *
-         * Prefixed, because a curio's id is its *secret's* id and the id space
-         * has to stay disjoint from the landmarks, the fuel patches and the
-         * fixed names above. An arc, because a thing this size is not
-         * something you notice with your back to it.
-         */
-        ...ritual.curios.map((curio) => ({
-          id: `look:${curio.secretId}`,
-          x: curio.x,
-          z: curio.z,
-          // Matches `CURIO_STOOP_M` in World, which is what makes the prompt
-          // and the stoop that brings the thing into frame arrive together.
-          reach: 1.35,
-          arc: 1.3,
-          label: curio.label,
-        })),
-      ],
-    });
-    // Patch positions are fixed for the life of a campsite, so this stays a
-    // function of the seed even though it reads the simulation.
-  }, [state.environmentId, state.campsiteSeed, ritual.gathering.patches, ritual.landmarks, ritual.curios]);
+  const { world: walkable, wood, keepOut } = useMemo(
+    () => buildCampground(state.environmentId, state.campsiteSeed, ritual),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [state.environmentId, state.campsiteSeed, ritual.gathering.patches, ritual.landmarks, ritual.curios],
+  );
 
   const player = useMemo(() => {
     // Starts out on the trail, walking in.
@@ -387,13 +267,34 @@ export function App({ store }: AppProps): React.ReactElement {
   const keyringRef = useRef<CodeKeyring>(new CodeKeyring([...keysFromBuild(import.meta.env), ...readCachedKeys()]));
   const scanRef = useRef<ScanFlow | null>(null);
 
-  const [quality, setQuality] = useState<QualityTier>(() =>
-    probeQualityTier({
+  /*
+   * The quality tier, held still in a harness build.
+   *
+   * The harness has no graphics card. It draws a frame in a tenth of a second,
+   * which is a device to be given less, so left alone every test would start on
+   * one picture and finish on another. It gets `mid` unless it asks for a tier
+   * by name, and `?quality=auto` for what a player has: a tier that is guessed
+   * at and then put right.
+   *
+   * Only in a harness build, the same rule the `token` and `ws` parameters
+   * follow above and for a related reason: a player who lands on a link with
+   * `?quality=high` in it should get the tier their device can actually carry,
+   * not the tier the link asked for.
+   */
+  const pinnedQuality = useMemo<QualityTier | null>(() => {
+    if (import.meta.env['VITE_E2E'] !== '1') return null;
+    const asked = new URLSearchParams(location.search).get('quality');
+    if (asked === 'auto') return null;
+    return asked === 'low' || asked === 'high' ? asked : 'mid';
+  }, []);
+  const [quality, setQuality] = useState<QualityTier>(() => {
+    if (pinnedQuality !== null) return pinnedQuality;
+    return probeQualityTier({
       deviceMemoryGb: (navigator as { deviceMemory?: number }).deviceMemory,
       hardwareConcurrency: navigator.hardwareConcurrency,
       devicePixelRatio: window.devicePixelRatio,
-    }),
-  );
+    });
+  });
   const adaptive = useMemo(() => new AdaptiveQuality(quality), []);
 
   // Publish the player for the inspection harness and the console. The E2E
@@ -405,6 +306,7 @@ export function App({ store }: AppProps): React.ReactElement {
       handle.player = player;
       handle.walkable = walkable;
       handle.describeHearth = describeHearth;
+      handle.describeOffering = describeOffering;
     }
   }, [player, walkable]);
 
@@ -785,13 +687,22 @@ export function App({ store }: AppProps): React.ReactElement {
   const beginArrival = useCallback(() => {
     if (arrivingRef.current || ritual.stage !== 'arriving') return;
     arrivingRef.current = true;
-    const started = performance.now();
+    let last = performance.now();
+    let walked = 0;
     // A real walk in is half a minute. This is the part of it worth watching.
     const walk = arrival ? clamp01((arrival.walkSeconds.min - 12) / 30) : 0;
     const duration = state.render.reducedMotion ? 4200 : 6800 + walk * 6000;
+    // One picture takes up no more of the walk than one line does, so that a
+    // stall cannot end it with things unsaid. No less than that either: at a
+    // quarter of a second each, a device that draws two a second walked in at
+    // half the speed.
+    const longest = duration / (arrivalLines.length + 1);
     const tick = () => {
       if (skipArrival.current) arrivalRef.current = 1;
-      const t = skipArrival.current ? 1 : Math.min(1, (performance.now() - started) / duration);
+      const now = performance.now();
+      walked += Math.min(longest, now - last);
+      last = now;
+      const t = skipArrival.current ? 1 : Math.min(1, walked / duration);
       arrivalRef.current = easeInOut(t);
       // Beats spread across the walk, the last one landing as the place opens.
       if (arrivalLines.length > 0) {
@@ -1003,10 +914,15 @@ export function App({ store }: AppProps): React.ReactElement {
         }
         break;
       case 'marshmallows':
-        if (ritual.stage === 'at-fire' || ritual.stage === 'after') beginRoastingAction(ritual);
+        // Offered by day as well, because the tin is there by day as well: so
+        // it says when, rather than doing nothing and leaving you to guess.
+        if (ritual.nightOver) store.setNotice(describeTooEarly());
+        else if (ritual.stage === 'at-fire' || ritual.stage === 'after') beginRoastingAction(ritual);
         break;
       case 'machine':
-        if (ritual.stage === 'at-fire' || ritual.stage === 'after') {
+        if (ritual.stage === 'machine') {
+          operateMachine(ritual, { type: 'load' });
+        } else if (ritual.stage === 'at-fire' || ritual.stage === 'after') {
           /*
            * What this site's unit is like, said once, the first time you come
            * to it.
@@ -1098,10 +1014,15 @@ export function App({ store }: AppProps): React.ReactElement {
    * once do any of these. The same intents the keys reach, offered on screen
    * when they apply.
    */
+  /** Whether they were on the log when they lay back, or on their feet. */
+  const satBefore = useRef(false);
   const handleLieBack = useCallback(() => {
     const reclined = ritual.stargazing.posture !== 'reclined';
     lieBack(ritual, reclined);
-    if (reclined) intentRef.current.sit = true;
+    // And getting up puts them back the way they were. It used to leave them
+    // sitting on the ground, where nothing offers "Stand up".
+    if (reclined) satBefore.current = intentRef.current.sit === true;
+    intentRef.current.sit = reclined || satBefore.current;
     store.touch();
   }, [ritual, store]);
   const handleBinoculars = useCallback(() => {
@@ -1124,7 +1045,15 @@ export function App({ store }: AppProps): React.ReactElement {
 
   // --- Pointer handling --------------------------------------------------
   const dragging = useRef(false);
-  const pointerStart = useRef({ x: 0, y: 0 });
+  /**
+   * The finger that is on the world.
+   *
+   * Every finger's movement arrives here, and one controller was given all of
+   * it: walking with the left thumb and looking with the right measured each
+   * from where the other was, and threw the view round by a third of a turn at
+   * a time.
+   */
+  const hand = useRef<number | null>(null);
 
   /*
    * How far the stick has been pulled back, for the guidance line only.
@@ -1165,9 +1094,38 @@ export function App({ store }: AppProps): React.ReactElement {
    * to the wood.
    */
   const grabbedFuel = useRef<string | null>(null);
+  /** And whether it was on the SM-01, which stands in the way of the ground behind it. */
+  const onTheMachine = useRef(false);
 
   /** Stages where the fire is the thing in front of you and your hands are free. */
   const FIRESIDE_STAGES: ReadonlySet<string> = new Set(['at-fire', 'roasting', 'after']);
+
+  /** What is on the stump under a point on the page: a piece being carried, or the top of the stack. */
+  const findOnStump = useCallback(
+    (clientX: number, clientY: number, held = 1) => {
+      const renderer = rendererRef.current;
+      if (!renderer) return null;
+      const { left, top, width, height } = renderer.gl.domElement.getBoundingClientRect();
+      const ndcX = ((clientX - left) / width) * 2 - 1;
+      const ndcY = 1 - ((clientY - top) / height) * 2;
+      return onBench(renderer.camera, ndcX, ndcY, stackTop(ritual.assembly) + CARRIED_UP * held);
+    },
+    [ritual],
+  );
+  const carryPiece = useCallback(
+    (clientX: number, clientY: number) => {
+      const to = bench.move(clientX, clientY, ritual.assembly, findOnStump);
+      if (to) moveComponent(ritual, vec3(to.x, LOWERED, to.z), ritual.assembly.heldRotation);
+    },
+    [bench, ritual, findOnStump],
+  );
+  const setPieceDown = useCallback(() => {
+    const kind = ritual.assembly.heldKind;
+    if (kind === null) return;
+    placeComponent(ritual);
+    audioRef.current?.playFoley(kind === 'graham-top' ? 'squish' : 'graham-snap');
+    store.touch();
+  }, [ritual, store]);
 
   const onPointerDown = useCallback(
     (event: React.PointerEvent) => {
@@ -1183,6 +1141,47 @@ export function App({ store }: AppProps): React.ReactElement {
 
       // A piece of wood in hand. The drag belongs to the fire.
       if (grabbedFuel.current !== null) return;
+
+      /*
+       * A press that landed on a control is not a press on the world.
+       *
+       * These handlers sit on the element wrapping both the canvas and the
+       * HUD, so every press on the reach prompt, the drawn thumb pad or a
+       * corner button also arrived here as a press on the campsite — and a
+       * press that lifts without travelling is a tap, which walks you to
+       * whatever ground is under it. Pressing "Put a light to it" therefore
+       * struck the match *and* set off toward a point a metre and a half
+       * ahead, and by the time you got there the prompt under your thumb was
+       * "Take a log", because the woodpile had come into reach and the fire
+       * had gone out of it. Eight presses later there were eight logs in a
+       * cold pit and no second match. Reported as a flake in the fire suite;
+       * it is the interface walking away from the thing it just offered.
+       *
+       * The HUD already means this — its root is `pointerEvents: 'none'` and
+       * only the controls themselves turn it back on. What it had no way to
+       * say is that the press stops at the control.
+       */
+      if (event.target !== rendererRef.current?.gl.domElement) return;
+      // One finger has the world at a time. `isPrimary` is a hand that has
+      // just come back to an untouched screen, whatever we thought was down.
+      if (hand.current !== null && hand.current !== event.pointerId && !event.isPrimary) return;
+      hand.current = event.pointerId;
+
+      // On the stump, with a s'more to build: the press is a hand on a piece.
+      // Anywhere else it is still looking round, or walking off.
+      if (ritual.stage === 'assembling') {
+        if (bench.isOther(event.pointerId)) return;
+        const ours = atTheStump(player) && !(store.campfire?.spectating ?? false);
+        const holding = ritual.assembly.heldKind !== null;
+        const touch = event.pointerType === 'touch';
+        if (ours && bench.begin(event.pointerId, event.clientX, event.clientY, touch, holding, findOnStump)) {
+          if (!holding) holdComponent(ritual);
+          carryPiece(event.clientX, event.clientY);
+          store.touch();
+          (event.target as Element).setPointerCapture?.(event.pointerId);
+          return;
+        }
+      }
 
       // A stone in hand at the water's edge: the drag *is* the throw. It
       // takes priority over looking and walking, the same way the roasting
@@ -1218,22 +1217,12 @@ export function App({ store }: AppProps): React.ReactElement {
       }
       if (ritual.stage === 'roasting') {
         dragging.current = true;
-        pointerStart.current = { x: event.clientX, y: event.clientY };
         roastControl.begin(event.clientX, event.clientY);
         blowDetector.reset();
         (event.target as Element).setPointerCapture?.(event.pointerId);
       }
-      if (ritual.stage === 'assembling') {
-        dragging.current = true;
-        pointerStart.current = { x: event.clientX, y: event.clientY };
-        if (!ritual.assembly.heldKind) {
-          holdComponent(ritual);
-          store.touch();
-        }
-        (event.target as Element).setPointerCapture?.(event.pointerId);
-      }
     },
-    [state.overlay, ritual, roastControl, blowDetector, beginArrival, unlockAudio, store, reach],
+    [state.overlay, ritual, roastControl, blowDetector, beginArrival, unlockAudio, store, reach, bench, player, findOnStump, carryPiece],
   );
 
   const onPointerMove = useCallback(
@@ -1256,6 +1245,16 @@ export function App({ store }: AppProps): React.ReactElement {
         held.spin = clamp01(gesture.flick / 1.6);
         return;
       }
+      if (ritual.stage === 'assembling' && !(store.campfire?.spectating ?? false)) {
+        if (bench.isOther(event.pointerId)) return;
+        // A mouse has it whether or not a button is down, once it is picked up.
+        const following = event.pointerType === 'mouse' && event.buttons === 0 && atTheStump(player);
+        if (bench.pressed || (following && ritual.assembly.heldKind !== null)) {
+          carryPiece(event.clientX, event.clientY);
+          return;
+        }
+      }
+      if (hand.current !== null && hand.current !== event.pointerId) return;
       if (!isAnchored(ritual.stage) && ritual.stage !== 'arriving') {
         const look = movement.move(event.clientX, event.clientY);
         if (look) intentRef.current.look = look;
@@ -1283,46 +1282,74 @@ export function App({ store }: AppProps): React.ReactElement {
           }
         }
       }
-      if (ritual.stage === 'assembling' && ritual.assembly.heldKind) {
-        const offset = screenToTableOffset(
-          event.clientX,
-          event.clientY,
-          pointerStart.current.x,
-          pointerStart.current.y,
-        );
-        moveComponent(ritual, offset, ritual.assembly.heldRotation);
-      }
     },
-    [ritual, roastControl, blowDetector, store, handleFinishRoasting, reportWithdraw],
+    [ritual, roastControl, blowDetector, store, handleFinishRoasting, reportWithdraw, bench, player, carryPiece],
   );
 
-  const onPointerUp = useCallback(() => {
+  const onPointerUp = useCallback((event: React.PointerEvent) => {
+    if (hand.current !== null && hand.current !== event.pointerId) return;
+    hand.current = null;
+    // Whatever the press turns out to have been, the next one starts clean.
+    const pressedMachine = onTheMachine.current;
+    onTheMachine.current = false;
     if (throwGesture.current) {
       throwGesture.current = null;
       throwHeldStone();
+      return;
+    }
+    if (bench.isOther(event.pointerId)) return;
+    if (bench.pressed) {
+      if (event.type === 'pointercancel') bench.cancel();
+      else if (bench.end()) setPieceDown();
       return;
     }
     if (!isAnchored(ritual.stage) && ritual.stage !== 'arriving') {
       const wasJoystick = movement.gesture === 'joystick';
       const tap = movement.end(performance.now());
       if (wasJoystick) intentRef.current.move = { forward: 0, strafe: 0 };
-      if (tap) handleTap(tap.x, tap.y);
+      if (tap) handleTap(tap.x, tap.y, pressedMachine);
       return;
     }
     if (!dragging.current) return;
     dragging.current = false;
     roastControl.end();
-    if (ritual.stage === 'assembling' && ritual.assembly.heldKind) {
-      placeComponent(ritual);
-      audioRef.current?.playFoley(ritual.assembly.placedThisStep === 'graham-top' ? 'squish' : 'graham-snap');
-      store.touch();
-    }
-  }, [ritual, roastControl, store, throwHeldStone]);
+  }, [ritual, roastControl, throwHeldStone, bench, setPieceDown]);
+
+  /*
+   * Setting the s'more down and walking away from it.
+   *
+   * Where it goes is the player's: they walked there, and where they put it is
+   * where something has to come to get it. Somebody who wants an animal to
+   * come right in to the firelight can leave it by the pit; somebody who would
+   * rather watch from a distance can leave it at the edge of the clearing.
+   * That is a real choice about how close you want something wild to come.
+   *
+   * A step ahead along the way they are looking, not underfoot. The first
+   * version put it at the player's own position, directly beneath a camera
+   * that pitches 49° and no further — so you gave something away and the world
+   * showed you nothing at all. A metre and a half out is both where a person
+   * sets something down before backing off it, and inside the frame.
+   *
+   * Declared up here rather than beside `handleTakeSandwich` where it belongs
+   * because the keyboard effect below closes over it, and a dependency array
+   * cannot name a `const` declared after it.
+   */
+  const handleLeaveSandwich = useCallback(() => {
+    const reach = 1.6;
+    const x = player.position.x + Math.cos(player.facing) * reach;
+    const z = player.position.z + Math.sin(player.facing) * reach;
+    if (!leaveSandwichAction(ritual, x, z)) return;
+    store.setNotice('You set it down on the ground and step back from it.');
+    audioRef.current?.playFoley('stick');
+    store.touch();
+  }, [ritual, player, store]);
 
   // --- Keyboard ----------------------------------------------------------
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
+      const button = event.target instanceof Element ? event.target.closest('button') : null;
       if (event.key === 'Escape') {
+        if (state.overlay === 'none') button?.blur();
         store.setOverlay('none');
         return;
       }
@@ -1331,6 +1358,22 @@ export function App({ store }: AppProps): React.ReactElement {
       // Escape is excluded on purpose: dismissing an overlay is not a
       // statement about how somebody intends to play.
       store.setControls('keyboard');
+      /*
+       * One key does one thing.
+       *
+       * Enter on a button presses the button, and it used to act on the world
+       * as well: "Take a log" took two, and shutting Settings at the stump
+       * left every Enter picking up a cracker and opening Settings again. So
+       * a button you have moved to keeps its own keys, and any other key is
+       * back to the campsite. One that only a mouse has touched is not where
+       * anybody is — nothing on the screen says so — and gives way at once.
+       */
+      if (button !== null) {
+        const press = event.key === 'Enter' || event.key === ' ';
+        if (press && button.matches(':focus-visible')) return;
+        if (press) event.preventDefault();
+        if (press || event.key.length === 1 || event.key.startsWith('Arrow')) button.blur();
+      }
       /*
        * What is around me (audit A5).
        *
@@ -1385,9 +1428,10 @@ export function App({ store }: AppProps): React.ReactElement {
         if (keyboard.active || before) {
           intentRef.current.move = keyboard.intent();
           // A stone in the hand borrows the arrows to wind itself up, exactly
-          // as a stone in the hand borrows the drag. Looking resumes the
-          // moment it leaves.
-          intentRef.current.lookRate = ritual.skipping.held ? NO_LOOK : keyboard.look();
+          // as a stone in the hand borrows the drag, and a piece of the s'more
+          // borrows them to be moved. Looking resumes the moment it leaves.
+          const handsFull = ritual.skipping.held || (ritual.stage === 'assembling' && ritual.assembly.heldKind !== null);
+          intentRef.current.lookRate = handsFull ? NO_LOOK : keyboard.look();
         }
         if (event.key === 'e' || event.key === 'Enter' || event.key === ' ') handleUse();
       }
@@ -1408,18 +1452,18 @@ export function App({ store }: AppProps): React.ReactElement {
           store.setSubtitle(describeTorch(ritual.torch));
           store.touch();
         }
-        if (event.key === 'c') {
-          // Lying back. The camera stays the player's own eyes; what changes
-          // is that the sky is steady enough to actually look at.
-          const reclined = ritual.stargazing.posture !== 'reclined';
-          lieBack(ritual, reclined);
-          if (reclined) intentRef.current.sit = true;
-          store.touch();
-        }
+        // Lying back. The camera stays the player's own eyes; what changes is
+        // that the sky is steady enough to actually look at.
+        if (event.key === 'c') handleLieBack();
         if (event.key === 'v') {
           raiseBinoculars(ritual, !ritual.stargazing.binoculars);
           store.touch();
         }
+        // Setting the s'more down, on the keyboard (§12). Gated on the stage
+        // rather than left to the simulation's own refusal, because `l` is the
+        // SM-01's load key and the machine stage is not anchored — both
+        // branches see the same press.
+        if (event.key === 'l' && ritual.stage === 'eating') handleLeaveSandwich();
         // Winding the stone up on the keyboard: the same three numbers the
         // drag writes.
         if (ritual.skipping.held) {
@@ -1485,33 +1529,34 @@ export function App({ store }: AppProps): React.ReactElement {
         const assembly = ritual.assembly;
         if (event.key === 'Enter' || event.key === ' ') {
           if (assembly.heldKind) {
-            placeComponent(ritual);
-            audioRef.current?.playFoley(
-              ritual.assembly.placedThisStep === 'graham-top' ? 'squish' : 'graham-snap',
-            );
+            setPieceDown();
           } else {
             holdComponent(ritual);
+            // As low as a pointer has it. From where it is picked up it lands
+            // hard, and shed three times the crumbs for being done with a key.
+            moveComponent(ritual, vec3(0, LOWERED, 0), 0);
+            store.touch();
           }
-          store.touch();
         } else if (assembly.heldKind) {
           // A step small enough that the stack still comes out handmade: the
           // drag writes offsets of a few millimetres and so does this.
           const step = 0.003;
-          const offset = vec3(assembly.heldOffset.x, assembly.heldOffset.y, assembly.heldOffset.z);
+          let right = 0;
+          let away = 0;
           let rotation = assembly.heldRotation;
           let moved = true;
           switch (event.key) {
             case 'ArrowUp':
-              offset.z -= step;
+              away = step;
               break;
             case 'ArrowDown':
-              offset.z += step;
+              away = -step;
               break;
             case 'ArrowLeft':
-              offset.x -= step;
+              right = -step;
               break;
             case 'ArrowRight':
-              offset.x += step;
+              right = step;
               break;
             case '[':
               rotation -= 0.08;
@@ -1523,7 +1568,10 @@ export function App({ store }: AppProps): React.ReactElement {
               moved = false;
           }
           if (moved) {
-            moveComponent(ritual, offset, rotation);
+            const by = stepOnBench(player.facing, right, away);
+            const { x, z } = assembly.heldOffset;
+            const to = setDown(assembly, { x: x + by.x, z: z + by.z }) ?? { x, z };
+            moveComponent(ritual, vec3(to.x, LOWERED, to.z), rotation);
             store.touch();
           }
         }
@@ -1614,23 +1662,39 @@ export function App({ store }: AppProps): React.ReactElement {
     keyboard,
     movement,
     handleUse,
+    handleLeaveSandwich,
     player,
     throwHeldStone,
     campfire,
   ]);
 
   // --- Simulation-driven audio and subtitles ------------------------------
-  const lastSubtitle = useRef<{ text: string; at: number } | null>(null);
+  /*
+   * The line being shown, and for how many seconds it has been.
+   *
+   * Counted in the simulation's own seconds, which allow a frame at most a
+   * quarter of one. By the clock on the wall a line said while the first frames
+   * were still compiling was taken down a tenth of a second after it could
+   * first be read, and on a slow enough device before that.
+   */
+  const lastSubtitle = useRef<{ text: string; shown: number } | null>(null);
   const listenerScratch = useRef({ eye: vec3(), look: vec3() });
   /** The last weather change already announced, so it is said once. */
   const lastWeatherAt = useRef(-1);
   const lastDiscoveryAt = useRef(-1);
+  const offeringsTold = useRef(0);
+  /** Whether daybreak and the fire's decline have already been remarked on. */
+  const toldDaybreak = useRef(false);
+  const toldFireLow = useRef(false);
   /** The pit is remarked on once, on the way in, or not at all. */
   const saidHearth = useRef(false);
   /** Whether this site's unit has introduced itself yet. */
   const metTheMachine = useRef(false);
   /** Which of this campsite's activities have introduced themselves. */
   const activitiesMet = useRef<Set<string>>(new Set());
+
+  /** What the screen last said of its own accord. See `changesByItself`. */
+  const lastSaid = useRef('');
 
   const onSimStep = useCallback(
     (r: RitualState) => {
@@ -1650,7 +1714,7 @@ export function App({ store }: AppProps): React.ReactElement {
       if (events.length > 0) {
         const described = describeMachineEvent(events);
         if (described) {
-          lastSubtitle.current = { text: described, at: performance.now() };
+          lastSubtitle.current = { text: described, shown: 0 };
           store.setSubtitle(described);
         }
       }
@@ -1720,7 +1784,7 @@ export function App({ store }: AppProps): React.ReactElement {
        */
       if (r.place.remark) store.setNotice(r.place.remark.telling);
       if (r.place.heard) {
-        lastSubtitle.current = { text: `[${r.place.heard.note}]`, at: performance.now() };
+        lastSubtitle.current = { text: `[${r.place.heard.note}]`, shown: 0 };
         store.setSubtitle(`[${r.place.heard.note}]`);
       }
 
@@ -1802,14 +1866,53 @@ export function App({ store }: AppProps): React.ReactElement {
         if (pit) store.setNotice(pit);
       }
 
+      /*
+       * The night running out, and the fire getting away from you.
+       *
+       * Both are the world observing itself, in the notice channel every other
+       * remark uses, and neither is an alarm. Both are read as a *state* the
+       * simulation holds against a remark already made, rather than from a
+       * flag true for one step: this loop runs once a frame over a simulation
+       * that may have stepped many times since it last ran, and these are the
+       * two rarest lines in the product. The fire's re-arms only once it has
+       * genuinely been brought back up; daybreak happens once a night.
+       */
+      if (r.nightOver && !toldDaybreak.current) {
+        toldDaybreak.current = true;
+        store.setNotice(describeDaybreak());
+      } else if (r.fireLow && !toldFireLow.current) {
+        toldFireLow.current = true;
+        store.setNotice(describeFailingFire(r.fire));
+      }
+      if (!r.fireLow) toldFireLow.current = false;
+
+      /*
+       * And something carrying off what you left out.
+       *
+       * The one line the offering gets. It goes in the notice channel rather
+       * than the subtitle one because it is the world reporting on itself
+       * rather than a sound being described, and it names the animal and stops
+       * — there is nothing to congratulate anybody for.
+       *
+       * Read as a count against the last one told, the way the discovery log
+       * above is read, rather than from a flag true for one simulation step.
+       * This loop runs once a frame over a simulation that steps thirty times
+       * a second, so a one-step flag is a line the player may simply never be
+       * shown — and it is the rare things, which this is, that get missed.
+       */
+      if (r.offeringTaken && r.offeringsTaken !== offeringsTold.current) {
+        offeringsTold.current = r.offeringsTaken;
+        store.setNotice(describeOffering(r.offeringTaken));
+      }
+
       if (r.marshmallow.ignitedThisStep) {
-        lastSubtitle.current = { text: '[the marshmallow catches fire]', at: performance.now() };
+        lastSubtitle.current = { text: '[the marshmallow catches fire]', shown: 0 };
         store.setSubtitle('[the marshmallow catches fire]');
       }
       // The radio and the wildlife say what they are: the copy comes from the
       // simulation (`describeReception`, `describeSighting`), never from here.
       if (cue && cue.text !== lastSubtitle.current?.text) {
-        lastSubtitle.current = { text: cue.text, at: performance.now() };
+        lastSubtitle.current = { text: cue.text, shown: 0 };
         store.setSubtitle(cue.text);
       }
       // A line said from outside this loop — a reach act, a key — is timed
@@ -1817,11 +1920,17 @@ export function App({ store }: AppProps): React.ReactElement {
       // screen through the sweep, the refocus and everything after.
       const showing = store.state.subtitle;
       if (showing !== null && showing !== lastSubtitle.current?.text) {
-        lastSubtitle.current = { text: showing, at: performance.now() };
+        lastSubtitle.current = { text: showing, shown: 0 };
       }
-      if (lastSubtitle.current && performance.now() - lastSubtitle.current.at > 2600) {
+      if (lastSubtitle.current && (lastSubtitle.current.shown += SIM_DT) > 2.6) {
         lastSubtitle.current = null;
         store.setSubtitle(null);
+      }
+
+      const says = changesByItself(r, player.seated, throwRef.current);
+      if (says !== lastSaid.current) {
+        lastSaid.current = says;
+        store.touch();
       }
     },
     [player, store],
@@ -1836,9 +1945,27 @@ export function App({ store }: AppProps): React.ReactElement {
    * cannot disagree.
    */
   const handleTap = useCallback(
-    (screenX: number, screenY: number) => {
+    (screenX: number, screenY: number, onMachine: boolean) => {
       const renderer = rendererRef.current;
       if (!renderer) return;
+      /*
+       * A tap on the machine is on the machine.
+       *
+       * The ground under it was looked for past it, so pressing a button on
+       * its panel sent the player off round the back of the thing to a spot
+       * four metres behind the button. From within reach it is a hand on the
+       * control and nobody goes anywhere; from further off it is the way over.
+       */
+      if (onMachine) {
+        const machine = walkable.interactables.find(({ id }) => id === 'machine');
+        if (!machine) return;
+        const far = Math.hypot(machine.x - player.position.x, machine.z - player.position.z);
+        if (far > (ritual.stage === 'machine' || ritual.stage === 'reveal' ? 2.9 : machine.reach)) {
+          intentRef.current.target = approachPoint(machine, player, Math.max(0.7, machine.reach * 0.62));
+          intentRef.current.sit = false;
+        }
+        return;
+      }
       const canvas = renderer.gl.domElement;
       const rect = canvas.getBoundingClientRect();
       const ndcX = ((screenX - rect.left) / rect.width) * 2 - 1;
@@ -1866,7 +1993,7 @@ export function App({ store }: AppProps): React.ReactElement {
       }
       intentRef.current.sit = false;
     },
-    [walkable, player],
+    [walkable, player, ritual],
   );
 
   // --- Actions -----------------------------------------------------------
@@ -1886,6 +2013,29 @@ export function App({ store }: AppProps): React.ReactElement {
     }
     store.touch();
   }, [ritual, store]);
+
+  /*
+   * What the ground under the player is made of.
+   *
+   * Derived from the weather rather than from the terrain, because the terrain
+   * does not carry a material and inventing one per campsite would be a
+   * content change wearing an audio change's clothes. Snow underfoot when
+   * there is snow lying, wet grass when it has been raining, pine needles
+   * otherwise — which is what the manifests describe the floor as anyway.
+   */
+  const footstepMaterial = useCallback((): FootstepMaterial => {
+    const weather = ritual.weather;
+    if (weather.kind === 'snow' || weather.kind === 'snow-squall') return 'snow';
+    if (weather.precipitation > 0.2) return 'wetGrass';
+    return 'pineNeedles';
+  }, [ritual.weather]);
+
+  const handleFootfall = useCallback(
+    (weight: number) => {
+      audioRef.current?.playFootstep(footstepMaterial(), weight);
+    },
+    [footstepMaterial],
+  );
 
   const handleBite = useCallback(
     (position: number) => {
@@ -1980,16 +2130,17 @@ export function App({ store }: AppProps): React.ReactElement {
     store.touch();
   }, [ritual, store]);
 
-  // Adaptive quality from measured frame time, and the count of frames the
-  // loop has reported, which is what the socket waits on above.
+  // What the device can carry, from what its frames cost it, and the count of
+  // frames the loop has reported, which is what the socket waits on above.
   const onFrame = useCallback(
-    (frameMs: number) => {
+    (gapMs: number, costMs: () => number) => {
       framesDrawn.current += 1;
       if (framesDrawn.current === 2) onDrawn.current?.();
-      const next = adaptive.sample(frameMs);
+      if (pinnedQuality !== null) return;
+      const next = adaptive.sample(gapMs, costMs);
       if (next !== quality) setQuality(next);
     },
-    [adaptive, quality],
+    [adaptive, quality, pinnedQuality],
   );
 
   // --- Installed, and on a phone ------------------------------------------
@@ -2003,6 +2154,12 @@ export function App({ store }: AppProps): React.ReactElement {
    * That is a frame-rate defect only a rotating device ever shows.
    */
   const viewport = useViewportSize();
+  /*
+   * The bezel is off under high contrast: a brushed-steel gradient round the
+   * edge of the frame is exactly the kind of decoration the setting exists to
+   * spend its contrast budget on something else.
+   */
+  const showFrame = !state.accessibility.highContrast;
 
   useEffect(() => {
     // Not in dev: a worker holding a cache-first copy of an unbundled module
@@ -2047,9 +2204,11 @@ export function App({ store }: AppProps): React.ReactElement {
   const dpr = useMemo(() => {
     // Low internal resolution, upscaled with nearest by the browser
     // (ADR-0003). This is the single largest performance lever in the build.
-    const height = QUALITY[quality].internalHeight * state.render.resolutionScale;
+    const { height } = internalRenderSize(viewport.width, viewport.height, QUALITY[quality], state.render);
     return Math.max(0.12, Math.min(1, height / Math.max(1, viewport.height)));
-  }, [quality, state.render.resolutionScale, viewport.height]);
+  }, [quality, state.render, viewport.width, viewport.height]);
+
+  const picture = useMemo(() => rendererSettings(QUALITY[quality]), [quality]);
 
   return (
     <div
@@ -2061,7 +2220,7 @@ export function App({ store }: AppProps): React.ReactElement {
     >
       <Canvas
         dpr={dpr}
-        gl={{ antialias: false, powerPreference: 'high-performance', alpha: false }}
+        gl={picture.gl}
         camera={{ position: LAYOUT.trailStart, fov: 62, near: 0.05, far: 200 }}
         onCreated={({ gl, scene, camera }) => {
           rendererRef.current = { gl, scene, camera };
@@ -2086,13 +2245,15 @@ export function App({ store }: AppProps): React.ReactElement {
           const handle = window.__someMore;
           if (handle) handle.three = { gl, scene, camera };
         }}
-        shadows
+        shadows={picture.shadows}
       >
         <World
           store={store}
           onUse={useReach}
           roastControl={roastControl}
           onLiftSandwich={handleTakeSandwich}
+          onBite={handleBite}
+          onFootfall={handleFootfall}
           quality={quality}
           inspectingRef={inspectingRef}
           onFrame={onFrame}
@@ -2101,8 +2262,11 @@ export function App({ store }: AppProps): React.ReactElement {
           player={player}
           intentRef={intentRef}
           walkable={walkable}
+          {...(wood ? { wood } : {})}
+          keepOut={keepOut}
           onReachChange={setReach}
           grabbedFuelRef={grabbedFuel}
+          onTheMachineRef={onTheMachine}
         />
 
         {/* The other people, when there are any. Nothing is constructed and
@@ -2120,7 +2284,21 @@ export function App({ store }: AppProps): React.ReactElement {
         )}
       </Canvas>
 
+      {/*
+        The device, over the world and under the HUD.
+
+        Both are furniture rather than channels: nothing here is a control and
+        nothing here says anything, so they carry no label, take no pointer,
+        and sit between the canvas and the readable layer. The bezel is off
+        under high contrast, where a brushed-steel gradient round the edge is
+        exactly the sort of decoration that eats the contrast budget the
+        setting exists to protect.
+      */}
+      <MotionVignette />
+      <Frame width={viewport.width} enabled={showFrame} reducedMotion={state.render.reducedMotion} />
+
       <Hud
+        frameInset={bezelInset(viewport.width, showFrame)}
         ritual={ritual}
         reach={reach}
         grip={throwRef.current}
@@ -2176,6 +2354,7 @@ export function App({ store }: AppProps): React.ReactElement {
                   onBite={handleBite}
                   textScale={state.accessibility.textScale}
                   finished={ritual.bite.finished}
+                  depths={ritual.bite.depths}
                 />
               ),
             }
@@ -2184,6 +2363,7 @@ export function App({ store }: AppProps): React.ReactElement {
         onOpenSettings={() => store.setOverlay('settings')}
         onFinishRoasting={handleFinishRoasting}
         onTakeSandwich={handleTakeSandwich}
+        onLeaveSandwich={handleLeaveSandwich}
         inspecting={inspectingRef.current}
         onPhoto={handlePhoto}
         onOpenTerminal={() => store.setOverlay('terminal')}
@@ -2280,6 +2460,18 @@ export function App({ store }: AppProps): React.ReactElement {
           passport={state.passport}
           campsiteSeed={state.campsiteSeed}
           textScale={state.accessibility.textScale}
+          highContrast={state.accessibility.highContrast}
+          /*
+            The bezel, in screen pixels.
+
+            The drawn panels lay themselves out in buffer pixels and have to
+            inset by the rail before they choose a rectangle, or the page is
+            drawn partly under the steel. `Frame` still publishes it as
+            `--sm-frame-inset`, which is what `PixelPanel` falls back to when
+            nobody passes it; this is the same number by the route that cannot
+            be missed.
+          */
+          frameInset={bezelInset(viewport.width, showFrame)}
           onClose={() => store.setOverlay('none')}
           onAddCode={() => store.setOverlay('scan')}
           onLink={(provider) => {
@@ -2320,6 +2512,8 @@ export function App({ store }: AppProps): React.ReactElement {
         <Scan
           flow={scanRef.current}
           textScale={state.accessibility.textScale}
+          highContrast={state.accessibility.highContrast}
+          frameInset={bezelInset(viewport.width, showFrame)}
           onClose={() => store.setOverlay('none')}
           onCampInvite={(token) => {
             /*
@@ -2356,6 +2550,7 @@ export function App({ store }: AppProps): React.ReactElement {
           render={state.render}
           accessibility={state.accessibility}
           audio={state.audio}
+          frameInset={bezelInset(viewport.width, showFrame)}
           onRender={(partial) => store.updateRender(partial)}
           onAccessibility={(partial) => store.updateAccessibility(partial)}
           onAudio={(partial) => store.updateAudio(partial)}
@@ -2374,12 +2569,13 @@ export function App({ store }: AppProps): React.ReactElement {
           style={{
             position: 'fixed',
             /*
-             * Top left, which is the one corner nothing else uses. Bottom left
-             * is the HUD's own action button — "take the plate" and "at the
-             * fire · 2" printed on top of each other during a roast.
+             * Under the pictures of the fire, the hour and the sky, in the top
+             * left. Bottom left is the HUD's own action button — "take the
+             * plate" and "at the fire · 2" printed on top of each other during
+             * a roast.
              */
-            left: 'calc(14px + env(safe-area-inset-left, 0px))',
-            top: 'calc(14px + env(safe-area-inset-top, 0px))',
+            left: `calc(${bezelInset(viewport.width, showFrame) + 12}px + env(safe-area-inset-left, 0px))`,
+            top: `calc(${bezelInset(viewport.width, showFrame) + 56 + Math.round(6 * state.accessibility.textScale)}px + env(safe-area-inset-top, 0px))`,
             zIndex: 26,
             background: 'rgba(8,10,14,0.6)',
             color: 'rgba(232,224,205,0.9)',
@@ -2403,6 +2599,7 @@ export function App({ store }: AppProps): React.ReactElement {
           fire={campfire}
           textScale={state.accessibility.textScale}
           highContrast={state.accessibility.highContrast}
+          frameInset={bezelInset(viewport.width, showFrame)}
           onClose={() => store.setOverlay('none')}
         />
       )}
@@ -2420,6 +2617,8 @@ export function App({ store }: AppProps): React.ReactElement {
         <Terminal
           sandwich={ritual.sandwich}
           textScale={state.accessibility.textScale}
+          highContrast={state.accessibility.highContrast}
+          frameInset={bezelInset(viewport.width, showFrame)}
           sync={syncRef.current}
           onClose={() => store.setOverlay('none')}
         />
@@ -2498,15 +2697,6 @@ export function App({ store }: AppProps): React.ReactElement {
 }
 
 /** Shared, never mutated: the simulation only ever reads a look rate. */
-/**
- * The bearing the trail runs on, from the fire out.
- *
- * The same value `worldContent.ts` hands the simulation, so the trailhead,
- * the arrival walk and the landmark placement that keeps the signage facing
- * whoever is arriving all agree about which way "out" is.
- */
-const TRAIL_BEARING = Math.atan2(LAYOUT.trailStart[2], LAYOUT.trailStart[0]);
-
 const NO_LOOK = { yaw: 0, pitch: 0 } as const;
 
 function SideButton({ label, onClick, textScale }: { label: string; onClick: () => void; textScale: number }): React.ReactElement {
@@ -2535,92 +2725,136 @@ function BiteRing({
   onBite,
   textScale,
   finished,
+  depths,
 }: {
   onBite: (position: number) => void;
   textScale: number;
   finished: boolean;
+  /** How much of each side has gone, which is what decides how it is held. */
+  depths: readonly number[];
 }): React.ReactElement {
-  if (finished) {
-    return (
-      <div
-        style={{
-          fontFamily: FONT_STACK.hand,
-          fontSize: `${18 * textScale}px`,
-          color: 'rgba(232,224,205,0.85)',
-          whiteSpace: 'nowrap',
-        }}
-      >
-        Nothing left but crumbs.
-      </div>
-    );
-  }
+  /*
+   * Whether a keyboard is in the ring. Local, because nothing else needs it
+   * and because the alternative — a global "is this a keyboard session" flag —
+   * would be wrong: a player using both a mouse and a keyboard should get the
+   * ring while they are tabbing and the clean shot the moment they are not.
+   */
+  const [keyboard, setKeyboard] = useState(false);
+  // Said and not drawn. The hand has gone, which is the picture of it; the
+  // words were left hanging over the fire by themselves.
+  if (finished) return <span style={SR_ONLY}>Nothing left but crumbs.</span>;
+  /*
+   * A ring, not a row.
+   *
+   * These were eight buttons in a straight horizontal line at uniform spacing,
+   * and two art reviews in a row read them as a progress counter — the first
+   * when they still had the numerals 1 to 8 in them, the second after the
+   * numerals had been replaced with pictures. Replacing the numbers was not
+   * enough, because the *arrangement* was the tell: eight identical things
+   * evenly spaced along a line is a meter however they are drawn, and §5.3
+   * does not care what is inside the boxes.
+   *
+   * So they go where they actually are. The model has eight bite positions
+   * around the sandwich; the control is now those eight positions, laid out
+   * the way the sandwich is laid out, with the target for the near side at the
+   * bottom and the far side at the top. It stops reading as a count because a
+   * ring cannot count — there is no first one and no last one — and it starts
+   * reading as what it is, which is a choice about where to bite.
+   *
+   * Sized so the ring is 44px targets on a circle that fits inside the width a
+   * phone has left after the thumb pad and the verb cluster: 150px across at
+   * the default text scale, and it grows with the setting like everything else.
+   */
+  const target = Math.max(44, 30 * textScale);
+  /*
+   * Derived from the target, not chosen beside it.
+   *
+   * Eight square targets spaced at 45 degrees are disjoint only when the
+   * radius is at least the target times root two: any tighter and adjacent
+   * squares share pixels. A 44-pixel target on a radius of 52 — which is what
+   * this was — put neighbouring centres 39.8 pixels apart and overlapped them
+   * by 7 by 29, so a thumb landing in a seam got whichever button the DOM
+   * happened to put last. Every device in the mobile sweep failed on it, and
+   * all eight collisions were ring-against-ring.
+   *
+   * The two numbers cannot be picked independently, which is what the old
+   * pair of `Math.max` calls quietly assumed: at the 1.8 text scale they
+   * diverged furthest, needing 76 and giving 68. This is the ring the design
+   * wants — a row read as a progress meter, which is why it became a ring —
+   * and the design survives a bigger one intact.
+   */
+  const radius = Math.ceil(target * Math.SQRT2);
+  const box = radius * 2 + target;
   return (
     <div
+      /*
+       * Painted out, and painted back in the moment a keyboard arrives.
+       *
+       * The bite is done on the s'more itself now — `Sandwich` has always
+       * carried a click handler that works out which side was touched from
+       * where the ray hit, so the ring was a second way to say the same thing
+       * and it was saying it badly. Two art reviews read these eight sprites
+       * as scenery: "eight identical 8x8 flat brown squares with a notch,
+       * evenly distributed, no scale variation, no motion", floating in the
+       * middle of the payoff shot, at the emotional climax of the game.
+       *
+       * They are not scenery and they are not decoration either — they are the
+       * only path to a bite for somebody who cannot use a pointer (§12), and
+       * they are what a screen reader reads. So the elements stay exactly
+       * where they were, at full size, in the document, in the right order,
+       * and only their paint is taken away: `opacity: 0`, never `display:
+       * none`, `visibility: hidden` or `aria-hidden`, which is the same rule
+       * the drawn panels follow.
+       *
+       * And the ring comes back the instant one of them takes focus, because
+       * a control that cannot be seen cannot be aimed at. A player tabbing
+       * into the ring sees it appear under their focus ring; a player with a
+       * thumb or a mouse touches the sandwich and never learns it was there.
+       */
+      onFocus={() => setKeyboard(true)}
+      onBlur={() => setKeyboard(false)}
       style={{
-        display: 'flex',
-        /*
-         * No gap. The spacing between the dots comes from the touch targets
-         * being larger than the dots they contain, which is the point: eight
-         * 44px targets are 352px, and they have to fit a 375px phone.
-         *
-         * It used to be fixed to the viewport at nine per cent up, plus the
-         * home indicator, with a comment about landing within a pixel of the
-         * "Make this real" corner on a notched phone. It sits in the HUD's
-         * bottom row now, so nothing about where it is has to be reasoned
-         * about against where anything else is.
-         */
-        gap: 0,
-        flexWrap: 'wrap',
-        justifyContent: 'center',
+        position: 'relative',
+        width: box,
+        height: box,
+        flex: '0 0 auto',
+        opacity: keyboard ? 1 : 0,
+        // No transition: reduced motion is a setting and a control appearing
+        // is not the place to spend it (§12).
+        pointerEvents: keyboard ? 'auto' : 'none',
       }}
     >
-      {Array.from({ length: 8 }, (_, i) => (
-        <button
-          key={i}
-          className="sm-focus"
-          aria-label={`Bite from side ${i + 1}`}
-          onClick={() => onBite(i)}
-          style={{
-            /*
-             * The button is the *target*; the circle inside it is the picture.
-             *
-             * These were 26px square, which is what they look like and well
-             * under both Apple's 44pt and Android's 48dp minimum. Making the
-             * visible dot bigger was not an option — eight 44px circles in a
-             * row do not fit a 375px screen — so the tappable box grew and the
-             * dot did not, which is the ordinary answer and costs nothing
-             * visually. Never below 44 even at a reduced text scale: a
-             * minimum that scales is not a minimum.
-             */
-            width: `${Math.max(44, 30 * textScale)}px`,
-            height: `${Math.max(44, 30 * textScale)}px`,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            padding: 0,
-            background: 'transparent',
-            border: 'none',
-          }}
-        >
-          <span
-            aria-hidden
+      {Array.from({ length: 8 }, (_, i) => {
+        // The near side at the bottom, clockwise from there, and turned when the
+        // s'more is turned in the hand — so a keyboard player and a thumb are
+        // talking about the same bite.
+        const seen = sideAsSeen(i, depths);
+        const angle = Math.PI / 2 + (seen / 8) * Math.PI * 2;
+        return (
+          <button
+            key={i}
+            className="sm-focus"
+            aria-label={`Bite from side ${i + 1}`}
+            onClick={() => onBite(i)}
             style={{
+              position: 'absolute',
+              left: box / 2 + Math.cos(angle) * radius - target / 2,
+              top: box / 2 + Math.sin(angle) * radius - target / 2,
+              width: target,
+              height: target,
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              width: `${26 * textScale}px`,
-              height: `${26 * textScale}px`,
-              borderRadius: '50%',
-              background: 'rgba(8,10,14,0.55)',
-              border: '1px solid rgba(232,224,205,0.3)',
-              color: 'rgba(232,224,205,0.8)',
-              fontSize: `${11 * textScale}px`,
+              padding: 0,
+              background: 'transparent',
+              border: 'none',
             }}
           >
-            {i + 1}
-          </span>
-        </button>
-      ))}
+            {/* The sprites run clockwise from the top, and the sides from the bottom. */}
+            <Sprite name={biteSprite(seen + 4)} scale={1} />
+          </button>
+        );
+      })}
     </div>
   );
 }

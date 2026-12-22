@@ -2,6 +2,49 @@ import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { defineConfig, devices } from '@playwright/test';
 
+/*
+ * Which port the preview server runs on.
+ *
+ * Fixed at 4173 until now, which meant exactly one Playwright run could exist
+ * on this machine at a time — a second one dies on "port already in use"
+ * before it has built anything. That was tolerable while a person ran the
+ * suite; it is not tolerable when several agents are each verifying their own
+ * fix, and in practice it produced a run of confusing failures that had
+ * nothing to do with the code under test.
+ *
+ * Overridable by environment so concurrent runs can each have their own
+ * server, and defaulted so nothing that already invokes Playwright has to
+ * change. `reuseExistingServer` stays false: sharing one server between runs
+ * would put them back in each other's way, which is the thing this fixes.
+ */
+/*
+ * A WARNING THIS PORT DOES NOT REMOVE.
+ *
+ * Two runs on two ports still share one `apps/web/dist`. The webServer command
+ * builds into it and then serves it, so a second run's build overwrites the
+ * tree the first run's preview is still serving — and the app under test
+ * silently becomes another branch's build, or a half-written one, part way
+ * through a suite.
+ *
+ * This was once offered as the best explanation for a keyboard-look test that
+ * reported the player's heading frozen to four decimal places across 1.8
+ * seconds. It was not the explanation, or not the only one: the same freeze
+ * was later reproduced one run in twelve with the machine entirely to itself,
+ * and counting frames during the held key showed why -- right after the
+ * arrival, SwiftShader draws between none and five frames in 700 ms while it
+ * compiles the materials the at-fire scene shows for the first time, and a
+ * look key is a rate the frame loop integrates. The test now holds keys for
+ * drawn frames rather than milliseconds (see `e2e/access.spec.ts`). The hazard
+ * below is still real; it just was not that bug.
+ *
+ * So: separate ports make concurrent runs *possible*, not *safe*. Until the
+ * build output is per-run too, treat a surprising failure during concurrent
+ * runs as suspect and re-run it alone before believing it.
+ */
+const PREVIEW_PORT = Number(process.env['SOMEMORE_PREVIEW_PORT'] ?? 4173);
+const PREVIEW_URL = `http://127.0.0.1:${PREVIEW_PORT}`;
+
+
 /**
  * Finds a pre-provisioned Chromium.
  *
@@ -20,7 +63,8 @@ function findChromium(): string | undefined {
     .filter((entry) => entry.startsWith('chromium-'))
     .sort()
     .reverse()
-    .map((entry) => join(root, entry, 'chrome-linux', 'chrome'));
+    // Newer builds unpack into `chrome-linux64`; both layouts are in the wild.
+    .flatMap((entry) => ['chrome-linux64', 'chrome-linux'].map((dir) => join(root, entry, dir, 'chrome')));
   return candidates.find((candidate) => existsSync(candidate));
 }
 
@@ -62,7 +106,7 @@ export default defineConfig({
    */
   snapshotPathTemplate: '{testDir}/__screenshots__/{arg}{ext}',
   use: {
-    baseURL: 'http://127.0.0.1:4173',
+    baseURL: PREVIEW_URL,
     viewport: { width: 1024, height: 768 },
     deviceScaleFactor: 1,
     launchOptions: {
@@ -97,6 +141,17 @@ export default defineConfig({
      */
     { name: 'access', testMatch: /access\.spec\.ts/, use: { ...devices['Desktop Chrome'] } },
     /*
+     * A s'more, from the stump to somebody's mouth, by hand.
+     *
+     * Its own project because it fails on its own thing: not "the ritual
+     * stopped working" but "nobody without a keyboard can do it". For sixteen
+     * weeks nothing on the stump could be picked up with a mouse or a finger,
+     * and what starts the machine was behind its shut door, and every other
+     * suite here was green, because every other suite builds the s'more and
+     * runs the machine by calling the model.
+     */
+    { name: 'hands', testMatch: /hands\.spec\.ts/, use: { ...devices['Desktop Chrome'] } },
+    /*
      * The fire, driven by a finger rather than by the bridge.
      *
      * Its own project because it fails on its own thing: not "the ritual
@@ -124,6 +179,39 @@ export default defineConfig({
      * rendering differences a visual baseline cannot.
      */
     { name: 'night', testMatch: /night\.spec\.ts/, use: { ...devices['Desktop Chrome'] } },
+    { name: 'daylight', testMatch: /daylight\.spec\.ts/, use: { ...devices['Desktop Chrome'] } },
+    /*
+     * Not a test — a contact sheet. Produces `artifacts/gallery/` for a person
+     * to grade, and asserts nothing, so it is deliberately not in the CI gate.
+     */
+    { name: 'gallery', testMatch: /gallery\.spec\.ts/, use: { ...devices['Desktop Chrome'] } },
+    /*
+     * The net under the whole render layer.
+     *
+     * Ten features in one session were computed and never reached a pixel, all
+     * of them a declaration whose precondition was not met. Its own project
+     * because it fails on a different thing from everything else here: not
+     * "the game broke" but "the game is quietly drawing something other than
+     * what it was told to".
+     */
+    { name: 'invariants', testMatch: /invariants\.spec\.ts/, use: { ...devices['Desktop Chrome'] } },
+    /*
+     * The clearing floor, measured rather than looked at.
+     *
+     * Its own project because it fails on a thing no other suite can see: not
+     * that the ground is missing, but that everything drawn on it has
+     * collapsed into one value. Three art directors reported that
+     * independently and no test in the build could have.
+     */
+    { name: 'ground', testMatch: /ground\.spec\.ts/, use: { ...devices['Desktop Chrome'] } },
+    /*
+     * The heads-up display against the fire, measured on the screen.
+     *
+     * Its own project because the failure is its own: not a broken control
+     * but a HUD brighter than the thing the game is about, which no
+     * interaction test can see. See \`ui/hudKey.ts\`.
+     */
+    { name: 'hud', testMatch: /hud\.spec\.ts/, use: { ...devices['Desktop Chrome'] } },
     /*
      * Two browser contexts at one campfire, against a real service.
      *
@@ -209,12 +297,12 @@ export default defineConfig({
    * long it takes somebody to notice.
    */
   webServer: {
-    command: 'npm run build --workspace @somemore/web && npm run preview --workspace @somemore/web',
+    command: `npm run build --workspace @somemore/web && npm run preview --workspace @somemore/web -- --port ${PREVIEW_PORT}`,
     // A harness build: the client honours `token` and `ws` in a fire link only
     // when this is set, so a bearer token pasted into a chat is not a
     // credential on the public site. The two-browser spec depends on it.
     env: { VITE_E2E: '1' },
-    url: 'http://127.0.0.1:4173',
+    url: PREVIEW_URL,
     reuseExistingServer: false,
     timeout: 180_000,
   },

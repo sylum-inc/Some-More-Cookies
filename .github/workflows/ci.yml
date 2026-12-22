@@ -414,11 +414,11 @@ jobs:
   #
   # Two were missed when that was written — `fire` and `place` were in neither
   # the matrix nor a job of their own — and the sentence came true on schedule:
-  # `fire` was found red, on main, by somebody running it by hand. It is eleven
-  # now, and the count is checked by a test rather than by whoever is reading.
+  # `fire` was found red, on main, by somebody running it by hand. They are all
+  # here now, and that is checked by a test rather than by whoever is reading.
   #
-  # A matrix rather than eight hand-written jobs, and `fail-fast: false` so one
-  # red project does not hide the state of the other seven. Each still names
+  # A matrix rather than a hand-written job each, and `fail-fast: false` so one
+  # red project does not hide the state of the others. Each still names
   # itself in the job list, which is the whole reason the projects are split by
   # *what they fail on* in the first place: "the campsite is no longer shared"
   # is a different sentence from "the ritual stopped working".
@@ -443,7 +443,12 @@ jobs:
           - console      # whoever schedules a meteor shower is back on curl
           - subpath      # it works everywhere except where it is published
           - fire         # the fire stopped being a thing you tend
+          - hands        # nobody without a keyboard can build a s'more or work the machine
           - place        # the campsite stopped being anywhere in particular
+          - invariants   # the renderer is quietly drawing something else
+          - ground       # the clearing floor is one wash with no zones in it
+          - hud          # the interface is brighter than the fire
+          - daylight     # the sun stopped reaching the ground
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

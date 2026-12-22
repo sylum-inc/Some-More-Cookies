@@ -70,7 +70,10 @@ Pure, deterministic, framework-free. Fixed-timestep, explicitly advanced by the 
 | `weather` | Evolving weather state, transitions, rare events |
 | `astronomy` | Sun/moon/star/meteor state from date + approximate latitude |
 | `significance` | Invisible memory-importance model driving persistence and landmarks |
-| `ritual` | The session state machine binding every stage together |
+| `astronomy` | Real sun, moon, stars and showers for a date and a place. The sun is the clock the rest of the world reads |
+| `hearth` | The pit between visits: what banking keeps, what a gap and the weather take, and how a bed is woken |
+| `familiarity` | What an animal remembers about you, in two layers — a shallow species floor that travels with the player, a deeper individual bond that stays with the campsite |
+| `ritual` | The session state machine binding every stage together, including the night's length and the s'more left on the ground |
 
 ### 3.1 Fixed timestep
 
@@ -88,6 +91,50 @@ there and then — `applyRoastPose` is called from the key handler as well as fr
 the frame loop — and the frame loop's job is only to keep up with the things
 that change on their own, such as the bearing a walking player holds the stick
 from. See defect #25 in [`IMPLEMENTATION_PLAN.md`](./IMPLEMENTATION_PLAN.md).
+
+### 3.1a One clock, and it is the sun
+
+There used to be two. `windowAt` counted fourteen-minute windows from whichever
+one the session started in and clamped at dawn for ever, while `astronomy`
+advanced a real sun on a completely separate schedule. They disagreed: measured
+before this was fixed, the stopwatch declared the night over with the sun still
+7.6° below the horizon and every star at full brightness, so the world said
+"the sky has gone grey behind the trees" into a pitch-black sky.
+
+`windowFromSun(altitude, azimuth)` is the whole clock now. Altitude says how
+high; which half of the sky says which way it is going, because altitude alone
+cannot tell morning from afternoon. The cold, the wildlife windows and the
+fishing all read the same number, so they cannot drift apart again.
+
+**The sky goes all the way round.** `ActivityWindow` covers a whole day —
+dawn, morning, midday, afternoon, dusk, early-night, deep-night, pre-dawn — and
+a session that runs long comes back to where it started. `stargazing` advances
+the real sky at a scale chosen from the one thing that is a product decision
+rather than an astronomical one: the dark should last about an hour of play.
+Everything else follows, so a whole turn is a little over two hours and most of
+it is daylight. Night length therefore varies with the season, which is honest:
+a March night at 44° is a longer night than an August one.
+
+**`startWindow` is solved, not tabulated.** It used to wind a stopwatch; now it
+has to place the sun, and mapping a window to a clock hour is wrong because the
+same hour is a different part of the day in a different month — half past eight
+in the evening is dusk in August, full dark in March and broad daylight in
+June. `epochForWindow` walks the real sky in five-minute steps, finds the
+stretch that is the window being asked for, and starts in the middle of it.
+
+Two rules about what the night ending may do, and they are opposite on purpose.
+It **is** enforced for starting something new: `beginRoasting` is refused
+outside the dark, and it is the only place in the simulation the ending is
+enforced rather than merely described. That refusal is also what protects the
+ritual now that a blazing sun over a campfire is physically possible — the sun
+coming up ends the evening instead of shining into it. It is **not** enforced
+against anything already in flight: a marshmallow on a stick at daybreak stays
+on the stick. Ending the night and confiscating the evening are different acts,
+and only the first belongs to a clock.
+
+Because the sky comes round, the ending is a phase rather than a terminus. A
+player who waits out a day gets another night, so a wasted evening costs a turn
+of the sky rather than the session.
 
 ### 3.2 The heat model
 
@@ -120,7 +167,7 @@ Browning follows a temperature-gated sigmoid rate; char begins above a higher th
 
 | Effect | Technique |
 | --- | --- |
-| Low internal resolution | Render to a `WebGLRenderTarget` at 320×240–640×480 depending on tier, upscaled with `NearestFilter` |
+| Low internal resolution | The canvas itself is 180, 240 or 360 lines by tier and the browser scales it up without smoothing. A window narrower than 4:3 gets as many pixels as a 4:3 one, so a phone held upright is not drawn at a quarter of a desk's (`internalRenderSize`) |
 | Vertex jitter | Vertex shader snaps clip-space position to a virtual raster grid before perspective divide |
 | Affine texture instability | UVs passed with `noperspective`-equivalent behaviour: multiply UV by `w` in the vertex shader, divide by an interpolated `w` in the fragment shader, blended by a per-material `affineness` factor |
 | Pixelated textures | All procedural textures use `NearestFilter`, no mipmaps by default, small power-of-two sizes |
@@ -139,6 +186,632 @@ able to see at night has to be lit above it, and `e2e/night.spec.ts` asserts
 that the night stays inside a legible band rather than merely above zero.
 
 
+### 4.1a Daylight
+
+`render/daylight.ts` turns one number — how high the sun is — into everything
+the scene needs to look like that hour: the background, the fog, the ambient
+fill, the sun's colour and intensity, how much of the key light is the sun
+rather than the moon, and how far to lift ground albedo.
+
+The **manifest's own night colours anchor the bottom of the ramp** and the
+daylight end is shared. Twelve environments each state a night sky and a night
+fog, and those are what make a pine hollow look like a pine hollow; noon over a
+forest and noon over a salt flat are close to the same blue, and what
+distinguishes them then is the ground and the haze. So no environment has to be
+re-authored for the sun to come up in it.
+
+Three things this pass established, all measured rather than assumed:
+
+- **The scene had never had fog.** `<fog attach="fog">` and `<color
+  attach="background">` were children of `Campsite`'s `<group>`, and `attach`
+  binds to the parent object — so both were set on the group, and `scene.fog`
+  and `scene.background` were null. Every read and write through `fogRef`
+  worked; they were landing on an object nothing renders from. Both are owned
+  outright now and assigned to the scene in the frame loop.
+- **Daylight is not in the moon's numeric range.** The first ramp peaked at a
+  sun intensity of 2.9 against a moon that peaks near 3. The scene is
+  tone-mapped, so the response to light is compressed and a noon numerically
+  equal to a full moon renders as a slightly brighter night.
+- **Every surface was authored to be hit by a campfire from two metres.** The
+  forest floor is the extreme case: a dark dirt texture over a dark brown,
+  correct at night and a hole in the world at noon. Adding light until the
+  ground reads blows out everything that already read, because what is wrong is
+  the albedo — so the ground's palette moves with the hour instead, which is
+  how the hardware this is pretending to be did day and night anyway.
+
+The sky is **eased in the frame loop, not set from a render**: React re-renders
+when the store says something changed, which is not every frame and is on no
+schedule the sun cares about.
+
+A later art review found three more, and all three had the same shape — the
+thing had been built, and something one layer down meant it never reached the
+frame:
+
+- **`scene.background` is one flat colour, so there was no dusk.** A sunset is
+  an orange band under an indigo one, and a single field has nowhere to put the
+  band; midday and dusk graded as the same picture. The ramp gained a `horizon`
+  colour at every stop, and `Campsite` draws a **gradient dome**: an inverted
+  sphere, two uniforms, eight lines of GLSL, `depthTest` off and `renderOrder`
+  -1 so it is painted first and everything else covers it. The first version
+  was a 420-metre sphere against a far plane of 200 and was clipped in its
+  entirety — which looked plausible, because the flat background left behind is
+  the dome's own zenith colour. It took measuring the horizon strip against the
+  zenith strip to see the two were the same number.
+- **The gradient must be a band, not a wash.** Ramping over the first 25
+  degrees of elevation puts the whole visible sky inside the ramp — the camera
+  sits pitched down at a fire — so a sunset came out as a uniformly red dome.
+  Eight degrees is about what a real one occupies and puts the transition at
+  the treeline.
+- **Nothing in this scene had ever cast a shadow.** `gl.shadowMap.enabled` has
+  been true since the render layer was built and every prop sets `castShadow`,
+  but no *light* did, so the map had no caster. Fixing that was not enough
+  either: a directional light's shadow camera sits *at the light*, and the sun
+  is placed 90 metres out, so a `far` of 90 put the entire clearing on the clip
+  plane and it still cast nothing. The fire is the same story at the other end
+  — a point light with `distance: 5` does not fade out at five metres, it
+  reaches exactly zero there with a discontinuous slope, which draws a
+  hard-edged ellipse on flat ground that a reviewer described as light sitting
+  *on* the dirt rather than falling across it.
+
+**Shadows are a quality tier, not a switch.** The sun casts on `mid` and
+`high`; the fire's key light casts there too, over a nine-metre shadow camera,
+because a point light is six cube faces and the precision is worth spending
+only on the fire ring. On `low` neither casts.
+
+**The sky is one function.** `render/sky.ts` holds what the sky looks like in a
+direction, as GLSL and one set of uniforms, and everything that draws the sky or
+reflects it calls that. The sun and the moon are in it too, rather than being
+discs hung in the scene: as meshes at ninety metres they took the scene's fog,
+which had painted them out completely, and the moon was always full. The moon
+now shows its real phase, lit from where the sun really is.
+
+`skyDirection(azimuth, altitude)` is the only place an angle in the sky becomes
+a direction in the scene. East is +X and south is +Z. The simulation measures
+azimuth from the south, going west.
+
+Distance fog has two sides for the same reason the sky does. `setAir` gives every
+PS1 material a colour toward the sun and one away from it, and each fragment
+takes the one behind it.
+
+### 4.1b The heads-up display is drawn, not styled
+
+`ui/sprites/atlas.ts` and `public/sprites/atlas.png` are **generated**, by
+`tools/sprites/build.mjs`, from JavaScript modules in `tools/sprites/icons/`
+that *draw* each 32-pixel icon into an indexed buffer. There is no image asset
+and no artist (ADR-0002); the PNG encoder is hand-rolled over `zlib.deflateSync`
+because the alternative is a dependency that exists to write a format this
+repository already knows how to write.
+
+Deterministic on purpose: sprites are sorted by name and packed into a fixed
+grid, so regenerating without changing a drawing produces a byte-identical PNG.
+That means the atlas can be committed and reviewed like source, and a diff in it
+means somebody changed a drawing.
+
+The bezel is emitted **twice** — once into the atlas like any other sprite, and
+once as a contiguous 96×96 nine-slice, because `border-image` is the one part of
+CSS that nine-slices properly and it wants the pieces adjacent. A kilobyte buys
+a frame that costs one CSS property instead of eight absolutely positioned
+elements that have to agree about their own thickness.
+
+The pages (Passport, Settings, the terminal, the code reader, the fireside) are
+drawn by `ui/pixel/`. `layoutPanel(spec)` is pure and says where every line and
+control goes; `drawPanel` paints that; and `PixelPanel` lays a real DOM control
+over each drawn one, inside a real scroller. Three things in it are easy to
+undo by accident:
+
+- `restAt` stops a scrolled page on a row the layout names, so nothing is cut
+  through, and `scrollExtent` makes the inner scroller exactly long enough to
+  reach the last one. A test that feeds the layout an offset no scroller can
+  produce proves nothing, so the tests ask for offsets through these two.
+- Nothing resizes under a finger. The type size is held while a pointer is down,
+  because the slider that sets it is on the page it changes.
+- `render/bitmapFont.ts` measures words by adding letter widths. Remeasuring the
+  line at every word cost 230 ms on a full conversation in Japanese.
+
+Every HUD channel draws on **one shared plate** (`ui/styles.ts`): warm-black,
+square-cornered, monospaced, with a stamped rule down its leading edge. Before
+that each channel styled its own slate rounded rectangle, so they disagreed
+about width, colour and radius, and two of them stacked at different offsets.
+
+### 4.1c The camera has a neck
+
+`scene/cameraMotion.ts` is pure and frameless: numbers in, offsets out, no
+three.js, so the whole feel is unit-testable without a browser. Bob tied to
+distance travelled rather than to time; roll into the turn; a landing dip at
+each footfall; fore-and-aft lean from acceleration; a decaying impulse other
+systems can kick; and **look lag on a real damped spring rather than an ease**,
+because an ease can only arrive and a head on a neck arrives and then comes
+back. The spring is integrated in fixed 1/120 sub-steps: at that stiffness an
+explicit integrator goes unstable around a 30 ms frame, and a camera that
+explodes on a stutter is worse than no camera lag.
+
+**Every term scales to exactly zero under reduced motion** (spec §12), and the
+tests assert that at zero the module is bit-for-bit the old inert camera. The
+state still advances at zero, so turning the setting back on mid-session does
+not jump.
+
+The vignette it reports reaches the screen as a **CSS custom property**, written
+from the frame loop. A value that changes sixty times a second must not
+re-render a React tree to move one gradient.
+
+### 4.1d Five defaults that were doing the art direction
+
+Three rounds of art review produced one finding over and over, in different
+files, and it is worth stating as a category rather than five times as
+anecdotes: **a render feature that is silently discarded looks exactly like one
+that was never written.** A screenshot cannot tell a star field that was drawn
+flat from one that was authored flat, or a culled mesh from a very dark one.
+Every item below was found by measuring a mechanism, and none of them could
+have been found by looking harder at a picture.
+
+| What looked wrong | What was actually wrong |
+| --- | --- |
+| "The night sky is sensor noise — uniformly sized, uniformly bright dots" | `PointsMaterial.fog` defaults to **true**. The star dome sits past the fog's far plane, and three.js's fog chunk does not tint at a fog factor of 1 — it *replaces* the fragment colour. Every star was drawn at the campsite's fog colour whatever its magnitude. |
+| "There is not one green pixel in the canopy" | Vertex colours multiply into albedo in the renderer's **linear** working space. The tone bands were ratios between sRGB *bytes*, so the same ratio was a much smaller step than intended. |
+| "A hard-edged orange ellipse sits on the dirt" | A point light's `distance` is not a soft horizon: it multiplies the falloff by a window that reaches exactly zero at that radius with a discontinuous slope. |
+| "No shadows, no sun angle at noon" | `shadowMap.enabled` was true and every prop set `castShadow`, but no *light* did. Then, once the sun cast: a directional light's shadow camera sits **at the light**, and the sun is placed 90 m out, so a `far` of 90 put the whole clearing on the clip plane. |
+| "Midday and dusk are the same frame" | The gradient sky dome was a 420 m sphere against a far plane of 200, clipped in its entirety — and the flat background left behind is the dome's own zenith colour, so it looked plausible. |
+
+A sixth belongs with them even though it is the harness rather than the
+renderer: the contact sheet advanced a fixed number of minutes per shot and
+captured `midday` twice, filing the second under `hour-dusk`, and left the
+weather to the seed, which ran overcast for a whole run. **Nine weather states
+were graded as one clear night with a different icon in the corner.** A harness
+that samples reality at arbitrary moments has not covered anything; it names
+the hour it wants and pins every scalar now.
+
+**The rule this leaves:** when a visual is wrong, establish whether the pixels
+you are looking at are the ones the code intended to produce *before* changing
+the intent. Three separate rounds were spent adjusting art that was never
+reaching the screen.
+
+### 4.1e Aerial perspective is a law, not a palette choice
+
+Distance fog resolves to the **horizon sky colour**, not to an independently
+authored constant. Fog is the sky in front of an object, so a fogged object
+converges toward the sky it is seen against and cannot overshoot past it —
+measured before the fix, the far treeline on a clear night sat at luminance 32
+against a sky at 9, warm, from no light source. Every distant tree in the game
+was a pale cutout in front of a dark sky.
+
+Each campsite keeps its own dark because the manifest's night **fog** colour
+stands in as the night **horizon**, which is what it always was: the band above
+the treeline at night is the haze. `daylight.test.ts` asserts the law rather
+than the numbers, across three campsites, eleven sun altitudes, five
+cloud covers, sunrise and sunset, and six ways to face.
+
+Density is the other half. Fog starting at 2.5 m washes a clearing you can see
+across; it starts at about a third of the draw distance, which leaves the
+campsite unfogged and a tree at the treeline around forty per cent hazed.
+
+### 4.1e-i What the sky bug actually cost, and what it did not
+
+The dome is a `ShaderMaterial` that writes `gl_FragColor` itself, so it never
+received `<colorspace_fragment>`, and its `Color` uniforms upload in the
+renderer's linear working space. Every sky colour went into an sRGB framebuffer
+as a linear number. The commit that fixed it said the ramp "had been retuned
+twice against those frames, so two rounds of art direction were spent
+compensating for five missing words". **The history does not support that, and
+the narrower truth is more useful.**
+
+Every `sky` stop was last changed in `2af69df`. The dome was introduced in
+`84545ce`. Nothing in that table has moved since — so the sky stops were never
+tuned against the broken picture and are not contaminated. `dc2cc5e`, the other
+suspected retune, changed only the *blending* (`fog: mix(horizon, blended.fog,
+0.25)`), which is the aerial-perspective law and not a colour choice.
+
+What **is** contaminated is the six `horizon` stops, and they cannot be
+recovered, because they were authored in `84545ce` — the same commit that
+introduced the bug. They were born under it. There is no earlier version to go
+back to; they can only be re-judged.
+
+And the damage was never a uniform halving. `sRGBToLinear` is steepest near
+black, so the loss ran with the value:
+
+| stop | authored | what arrived | luminance kept |
+| --- | --- | --- | --- |
+| night | `#0c1119` | `#010102` | 6.5 % |
+| astronomical | `#18202e` | `#020407` | 12.1 % |
+| civil | `#36405e` | `#090d1d` | 20.8 % |
+| sunset | `#d4703a` | `#a8290b` | 50.9 % |
+| golden | `#c99a6e` | `#955228` | 58.0 % |
+| day | `#bcc6cf` | `#80909f` | 72.1 % |
+
+Two consequences, in opposite directions.
+
+**The night horizon never existed.** `#0c1119` arrived as `#010102`, which is
+black. §4.1e's whole argument — that fog resolves to the horizon so a fogged
+tree cannot overshoot the sky it is seen against — was being applied at night
+against a horizon that had been crushed out of the frame entirely. The law was
+right and the value it resolved to was zero.
+
+**And the best frame in the build has just changed.** An art director called
+dusk and dawn "the most beautiful image in the pack". The sunset horizon they
+were looking at was `#a8290b`, a deep ember red; the authored value that will
+now appear is `#d4703a`, twice the luminance and considerably less saturated.
+Nobody has yet looked at the frame that praise was about. Where the arrived
+colour was black nobody can have approved it, so the authored intent stands;
+where it was a real colour on a real screen, somebody looked at it and said yes,
+and the authored name is not evidence of what they wanted.
+
+### 4.1f Near-plane geometry has to be looked at through the lens it is seen through
+
+The first-person hand is the only object in this game guaranteed to be within
+half a metre of the camera, and it has now been wrong three times in a row for
+three different reasons — a slab, then a staircase — each time after reasoning
+carefully about metres and centimetres. Every one of those attempts was correct
+about the geometry and wrong about the picture.
+
+Near-plane objects break the intuition that works everywhere else in the scene.
+At a 68° lens a fist at 30 cm subtends a third of the frame; a part 3 cm nearer
+the eye than its neighbour renders visibly *wider* than it, so a chain of parts
+running back toward the lens draws a staircase whatever their real proportions
+are; and a fist seen end-on has no silhouette at all, because the silhouette of
+a hand is the gaps between the fingers and end-on there are none. None of that
+is visible in a number.
+
+So the technique, and it is cheap: **project the buffer geometry through the
+game's own lens offline and look at the PNG.** A hundred lines — transform, a
+pinhole projection at the real field of view, a z-buffer, flat fill from the
+vertex colours, a stand-in box for whatever the hand is holding at the real
+hold point, upscaled ×3 — renders the actual 426×240 frame in under a second,
+with no browser, no build and no Playwright run that a concurrent agent can
+corrupt. It found the defect immediately, and four candidate poses were tried
+and judged by eye in about four minutes.
+
+A third rule arrived later, from the same object. **When the question is a
+value — is this too bright, is that too dark, does the food win the frame —
+sample the pixels. An eye comparing two dark regions in a small image is not an
+instrument.** Three readings of the finished bite shot were made by looking at
+it and all three were wrong: that the fist was closed around nothing (the
+sandwich sits at 58.4% across and 48.6% down, the hand at 65.8% and 64.6% —
+they overlap, and the browser said so); that the hand was far too bright (the
+fist averages rgb(60, 49, 43) against the s'more's rgb(163, 143, 118) — the
+hierarchy was already right); and that the albedo therefore needed a fourfold
+cut (it did not, and the cut pushed the forearm to rgb(16, 9, 8), a black shape
+at the frame edge that fails D7 for no gain). A hundred-line PNG decoder that
+prints the mean and peak of a rectangle settled all three in one command.
+
+Two rules came out of it. Bake the presentation pose into the geometry rather
+than applying it at runtime, so the thing under test is the thing that ships.
+And once a pose is baked, **any test that measures the world's axes is
+measuring the rotation, not the model** — the hand's finger-gap test, written
+for exactly the defect that recurred, kept passing afterwards because a rotated
+hand leaves world-aligned buckets empty and empty buckets read as gaps. It now
+projects onto `handAxes()`. A test that passes for the wrong reason is worse
+than one that fails.
+
+### 4.1g The same bug, in the audio layer, three more times
+
+`ARCHITECTURE §4.1d` recorded five render features that were computed and never
+reached a pixel. The count reached ten before anybody thought to ask whether
+the audio engine — never assessed by anyone, in a game whose tone is at least
+half sound — had the same disease. It does.
+
+- **Footsteps never played.** `FoleyKit.footstep` exists with five materials
+  and their own grain specs. Nothing called it. `cameraMotion.ts` reports a
+  `footfall` on the frame a stride bottoms out, under a comment reading
+  *"Reported rather than acted on, so the audio layer can put a footstep
+  exactly there"*, and no code outside that file read the flag. Measured: a
+  fifteen-second render of a player walking at 1.4 m/s put the foley bus at
+  **exact digital silence**, and the whole mix within 0.01 dB of standing still.
+- **The `ui` bus has a volume slider and no sources.** `BUS_DESCRIPTIONS` calls
+  it "Interface beeps and confirmations"; the beeps render on `machine`. The
+  fader moves a `GainNode` nothing reaches.
+- **Rain and snow have no sound at all.** The ambience builds wind, leaf,
+  water, room-tone, insect and bird layers and no precipitation layer;
+  `wetness` reaches exactly one term, the insect activity.
+
+In every one of twenty gameplay scenes, `foley`, `ui` and `voice` render exact
+digital silence.
+
+**The pictures and the sound gave the same answer to the same question, which
+is worth more than either finding alone.** Nine weather states were graded as
+two images; measured, they are one sound — the ambience level spans 8.8 dB
+across ten kinds and the spectral centroid spans 4369–4478 Hz, a 2.5 % spread,
+because there is one wind layer and nothing else changes. A storm measures
+**1.1 dB louder than a clear night** in the full mix, has *less* low end and
+*fewer* transients, because the fire bus sits 13 dB above ambience and dominates
+whatever the sky is doing. When a system fails identically in two independent
+modalities, the fault is in the model and not in either renderer.
+
+### 4.1h Grading a soundscape without ears
+
+`tools/audio/soundscape.mjs` renders the game's real audio offline — a real
+`AudioBridge` over a real `RitualState`, the shipping path rather than isolated
+voices — into twenty-one named scenes, each producing a WAV, a log-frequency
+spectrogram, an envelope plot and a JSON of measurements. It needs no browser:
+`apps/web/src/audio/offline.ts` is a pure-TS WebAudio simulator.
+
+**What it cannot do is listen**, and that limit has to travel with every number
+it produces. It reads spectra, envelopes, autocorrelations and synthesis
+parameters. A looping tail, a missing low end, a click at a buffer boundary,
+two layers fighting for the same octave — those are plainly visible. Whether the
+campsite *sounds* cozy is not, and a report that implied otherwise would be the
+same category of lie as a screenshot captioned with the wrong weather.
+
+Two limits are structural and apply to every figure: the simulator renders
+`ConvolverNode` as silence, so **nothing measured has been through a reverb**,
+and it renders HRTF as equal-power panning. Rendered at 24 kHz, so nothing above
+12 kHz is measured at all.
+
+One methodological result is worth more than any single measurement. The loop
+detector scored **0.95 on a single non-looping noise buffer** — a stationary
+envelope correlates with itself at every lag — and was only caught because the
+run included a control scene with a known answer. Without it the report would
+have said the fire loops, at a moment when the instrument could not tell. **An
+instrument used on a question it has never been calibrated against is not
+evidence.** Every scene set now carries controls: a single non-repeating buffer
+as a floor and a deliberately looped one as a ceiling.
+
+### 4.1i The ground had no colour of its own
+
+Three complaints turned out to be one fault: snow that fell without landing, a
+night floor crushed into a few grey steps, and ten weather states that left the
+same ground behind.
+
+`MeshStandardMaterial` gives every non-metal a fixed 4% reflection that ignores
+the surface's colour. The forest floor is a dark paint multiplied by a tile
+whose mean is 0.034, so its own reflectance was around one per cent and the
+fixed term was most of what reached the screen. Everything painted on the
+ground was correct and invisible. Three things follow, and all three are in
+`Campsite.tsx` and `ps1.ts`:
+
+- **Sheen is a property of the material.** `createPs1Material({ sheen })` scales
+  that reflection, and `setSheen` changes it as the ground gets wet. Dry litter
+  keeps 8% of it, soaked litter 65%. It is a patch on three's shader source, so
+  `apps/web/test/sheen.test.ts` fails if an upgrade renames what it hooks.
+- **Ground paint is lifted past the tile.** `GROUND_GAIN_*` and
+  `SNOW_ON_GROUND` are linear multipliers well above 1. Most of each tile's
+  brown is divided back out (`TILE_UNDONE`), so a salt flat is grey-violet and a mesa
+  is red rather than both being dirt.
+- **The night gain is normalised per campsite.** Manifest ground colours differ
+  by 4.5 to 1 in linear light. A gain tuned on one site has to be checked on the
+  palest.
+
+Two rules for the next person who touches this:
+
+- **Anything read from `weather` in `useFrame` must be computed in `useFrame`.**
+  The simulation mutates it in place, so a value derived during a React render
+  is a snapshot of an older sky.
+- **Suites that measure light must pin the date** (`pinNight` in
+  `e2e/helpers.ts`). The sky is the real one, so an unpinned brightness test
+  passes or fails with the phase of the moon. CI did exactly that.
+
+An instanced mesh placed by an effect needs `key={meshKey(...)}`. See
+`scene/meshKey.ts`; without it the litter ends up in the fire.
+
+### 4.1j What is past the trees
+
+`scene/skylines.ts` holds the country round each campsite as a function: metres
+of height, and a colour, for any point out to forty kilometres. It is the
+horizon each environment's file describes. `render/skyline.ts` paints it once,
+at arrival, into a strip four and a quarter texels to the degree, together with
+which way each texel faces, how far off it is and how high. Everything else
+happens when it is drawn, so the same strip is right at noon, at dusk and under
+snow.
+
+- **It is behind the scene and in front of the stars.** The strip hangs at 165 m,
+  the moon's halo at 175 and the stars at 180, all of them centred on the eye.
+- **Honest colours in honest light.** The campsite's own ground is tuned for
+  the eight metres round a fire and the hills are not. `render/outskirts.ts`
+  carries the ground from one to the other with distance, which is what hides
+  the join. `LAND_EXPOSURE` is the one number that ties the two together.
+- **The air is a law here too.** `airBetween` adds haze by the metre and ground
+  mist by how much of it the line of sight goes through. Each campsite says how
+  clear its air is and how deep its mist lies.
+- **A named thing on the horizon is on the bearing of its landmark**, so the
+  butte you are told about is the butte you walk toward.
+
+### 4.1k Water is whatever is on the other side of it
+
+`render/water.ts` has no colour of its own to set beyond a little peat or silt.
+For every pixel the surface leans the way its ripples lean it, the line of sight
+goes off it, and what it meets is what is drawn: the sky function, the land
+strip, the wood, or the fire. The mirror strengthens along the surface and the
+bed shows through from above, by how clear the file says the water is.
+
+- **The wood is a map.** `render/woodMap.ts` paints the clearing from above, 256
+  squares across: how high whatever stands there goes, how low it comes, and
+  the ground under it. The shader walks a reflected ray over it. The trees in it
+  are the planted ones, so a tree and its reflection meet at its foot. A planar
+  reflection pass would have cost the whole draw-call budget again.
+- **Stars and the Milky Way are moved, not mirrored.** `drownPoints` and
+  `drownWash` put each one where on the surface you would see it, and only on
+  water that is lying still enough.
+- **A creek is cut.** `bankDistance` in the simulation is the only account of
+  where water is, and the terrain, the mesh, the shader and the planting all
+  use it. The channel used to be cut to a fifth of its depth, so the four
+  creeks were under the ground. `water.test.ts` asks at every campsite whether
+  there is water in it.
+
+### 4.1l Stones
+
+`scene/stones.ts` lays them in company: a big one, one or two against it, and
+chips on the side it came down, sunk by a third, in the rock that campsite has.
+Where a file says silt or salt there are none.
+
+### 4.1m Hands, and what is in them
+
+`render/tubes.ts` runs a ring along a line and makes a shut, outward-facing
+solid of it, laid across one cell of a painted sheet. A finger, a forearm, a
+stick and a log are all that. `render/hand.ts` poses two grips against the thing
+they hold: a pinch round a s'more, and the way a fork is held along a stick.
+`render/firewood.ts` cuts every piece of wood in the game, on one sheet of bark,
+split face and sawn rings.
+
+What the player holds is placed from the camera and not in the world:
+
+- **The s'more** (`scene/arm.ts`) is brought up, bitten, and taken down with the
+  eaten side turned out of the fingers. The bite is the model's the moment it is
+  asked for; the arm only decides when it is seen.
+- **The stick** (`scene/roast.ts`) runs from the marshmallow, which is where the
+  simulation says, back to the player's right hand. The head leans in over the
+  coals (`roastEye`); the feet stay where the fire stops them. Only the person
+  whose hands are busy is moved: `handsOn()` in `World.tsx` keeps a spectator at
+  the fire.
+- **The marshmallow** (`render/marshmallow.ts`) is a texture painted from the
+  model's thirty-two patches. The model keeps it upright and heats it from the
+  side; on the stick it lies down and is heated from below. `turnOverFire` is the
+  one place that turns one into the other.
+
+A piece of wood in the pit is drawn at *minus* its bearing. The simulation's
+angles run from +X to +Z and `rotation.y` runs from +X to −Z, and every wrong
+way round found in this renderer has been that. `lying()` in `packages/sim` says
+how a piece lies for how far it is propped, and `layWood` draws it.
+
+These are tested by looking: `test/raster.ts` draws the real geometry from the
+real eye with a depth buffer, and the tests ask how much of the marshmallow is
+in the picture, whether anything is in front of it, and whether the arm goes all
+the way to the edge of the frame.
+
+### 4.1n Where somebody stands, and what they look through
+
+`scene/framing.ts` is the whole of the direction in this game: where the feet go
+for each part of the evening, which way the head turns, and the lens. Each of
+the close stages has two lenses, one for a frame that is wide and one for a frame
+that is upright. `App`, `World` and the tests all ask it, so a stance and the
+shot it was chosen for cannot come apart, which they had.
+
+- **On an upright phone the look is lower over the coals** (`roastLookUp`).
+  Anything said goes across the whole width of the bottom of the picture, and
+  went across the marshmallow for as long as it was up.
+- **A place to look is not a place to walk to.** `MoveIntent.watching` turns the
+  head and leaves the feet alone. A tapped destination is handed over once and
+  dropped when it is reached or given up on. It used to be kept, and anybody who
+  let go of the stick was walked back to it.
+- **The walk to a job goes round what is in the way** (`wayRound` in
+  `locomotion.ts`), since the straight line from the table to the machine goes
+  through the log.
+- **How near is near enough depends on the lens** (`nearEnough`). The head stops
+  turning when it is almost on what it is turning to. A degree short is nothing
+  on foot, and at the reveal it is a fifth of the way across a phone.
+- **The head holds still over close work.** Breathing moves the view by up to
+  seven millimetres, which is nothing across a clearing. On the stump it slid
+  the plate three centimetres under a pointer that had not moved, and a piece
+  let go of slowly landed beside it. `cameraMotion.ts` takes out most of the
+  breath while they build, and while they look at what came out of the machine.
+
+### 4.1o The table
+
+The stump, the plate and the lantern are there for the whole visit
+(`scene/Bench.tsx`, `render/bench.ts`). Building on it is direct:
+`interaction/benchControl.ts` finds the spot on the stump under the pointer
+through whatever lens is on, takes up the next piece there, and puts it down
+where it is let go. A mouse carries a piece a little way up off the wood, and a
+tap puts one exactly where the finger was.
+
+From the end of August until late December the keyboard was the only way to do
+this, and every test passed, because every test called the action and none of
+them moved a pointer.
+`e2e/hands.spec.ts` builds the whole thing with a mouse and then with a finger,
+and presses only what is on the screen with nothing drawn over it.
+
+`scene/carry.ts` then has the finished s'more in the player's hand between the
+plate and the tray. It used to be nowhere for as long as that walk took.
+
+The stump is to one side of the way in. It was straight between the trail and the
+pit, so in the first picture anybody saw, the fire was coming out of the top of
+it. `LAYOUT.assemblyTable` is the only place that says where it is.
+
+### 4.1p The SM-01
+
+- **What is pressed is where it can be seen.** `render/controlDesk.ts` puts the
+  readout, the lamp, the three programme keys and the confirm on a desk above
+  the door, because all of them are used with the door shut and they had been
+  behind it. `scene/machineControls.ts` says how big each one is to a finger and
+  which one is next, and that one is lit. The tray is a shelf seen from nearly
+  level, a couple of dozen pixels deep on a phone, so with a s'more in hand the
+  whole of the open mouth takes it.
+- **Lettering is painted no finer than it is seen.** `render/machinePrint.ts`
+  sets the sign, the plate and the readout by the pixel. At twice the texels,
+  nearest sampling keeps whichever half of a letter it lands on.
+- **The inside is a freezer** (`render/chamber.ts`): a pressed liner, the cold
+  plate's pipe, rails and a punched tray.
+- **Frost is a drawing of when.** `render/rime.ts` paints ferns growing in from
+  the seams and stores how early each texel freezes. Growing it is one number,
+  `alphaTest`, and nothing has to blend.
+
+### 4.1q Every lamp is there for good
+
+three.js writes the number of lights into every lit shader. Mounting a lamp with
+the thing it lights therefore rebuilds the whole picture, and the picture stops
+while it does. So the lights never change: nine point lights, two spots and two
+directional, mounted once, mostly out. `scene/HandLights.tsx` carries three of
+them to whatever is in the player's hand. The sun and the moon stay in the scene
+while they are down, and only the drawing of the sun's shadow stops: taking them
+out stopped the picture for three and a half seconds at every sunrise.
+
+A lamp that is out costs the same to add up as one that is lit, which with all of
+them mounted was a third of the frame. `LIGHTS_THAT_REACH` in `ps1.ts` works out
+how much of a light arrives at a pixel first, and does the rest of the sum only
+if that is something.
+
+The same goes for anything else the shaders are built from. **Tone mapping,
+shadows and exposure are given to `<Canvas>` and nowhere else**
+(`rendererSettings`), because react-three-fiber puts its own answers back
+whenever the component round it renders. Set on the renderer by hand, they lasted
+until the first change of stage, and the devices that shadows are switched off
+for had them switched back on. `e2e/invariants.spec.ts` reads the count of
+lights, the tone mapping and the kind of shadow at every stage and fails if any
+of them has changed.
+
+### 4.1r Things that are made of specks
+
+- **Their size is in metres through the lens in use** (`pointSize`). three.js
+  makes a point smaller with distance and takes no account of the field of view,
+  so when the lens narrowed everything grew but the sparks.
+- **They are never culled.** three.js measures where a cloud of points is once,
+  the first time it is drawn, and leaves it out of the picture when that place
+  is out of view. The cold air at the reveal began as a point at nothing and was
+  never drawn at all, and the sparks went out when somebody looked up from the
+  fire. Anything whose parts are moved each frame has `frustumCulled={false}`,
+  and the invariants suite looks for any that has not.
+
+### 4.1s The first picture
+
+Nothing can be seen until every different kind of material in view has been got
+ready, and once the page has loaded that is most of what anybody waits for. So
+there are as few kinds as there can be.
+
+- **Everything painted is one shader** (`createPs1Material`). The tiers of §4.2
+  are the same shader with other numbers in it. So is whether a thing has a
+  colour of its own at each corner, or glows in some places and not in others,
+  both of which three.js would write another shader for. It does mean that every
+  one of these materials says `vertexColors: true`. Which of them mean it is
+  `userData.uPainted`, and that is what anything checking them has to ask.
+- **Added light is drawn once.** Of anything see-through and two-sided three.js
+  draws the backs and then the fronts, each with a shader of its own. A flame or
+  a star comes to the same in any order, so those set `forceSinglePass`.
+- **What the first picture needs goes in a layout effect.** An ordinary one runs
+  after it. The wood used to be put in by one, and the camera used to start on
+  the ground and ease up, so the game opened on a bare campsite seen by somebody
+  lying down. A fast machine shows that for one frame and a slow one for a
+  second.
+
+That is 17 kinds where there were 27, and the first picture after 5.0 seconds
+where it was 6.7, on a machine with no graphics card. `e2e/invariants.spec.ts`
+holds the first picture to the one that stays, and to eighteen kinds.
+
+### 4.1t The finished s'more
+
+`render/smore.ts` makes five flat solids, one to a layer, painted a texel to the
+millimetre, which is as near as anybody gets to it.
+
+- **A bite is a hole in the edge**, with teeth marks round it, cut through all
+  five layers in the one place. The simulation says how much has gone from each
+  of eight sides. Drawing that as how far out the edge goes in each direction,
+  which is how it was done, can only make a narrower s'more.
+- **Every straight piece of an edge is cut against every other**
+  (`whatIsLeft`), and two that cross are cut at the same spot, so nothing can be
+  seen between them. When two bites meet and take a corner off, only the piece
+  in the fingers is kept.
+- **It is asked whether it is a solid.** `smore.test.ts` wants a face on both
+  sides of every edge, every face wound the way it says it faces, and as much
+  inside as its area times its thickness. For four months it was inside out:
+  what was drawn was the far side of it, and a tap on it bit the side nobody was
+  looking at.
+
 ### 4.2 The fidelity bump
 
 Implemented as a **material tier** rather than a separate renderer, so the world stays cohesive:
@@ -147,13 +820,13 @@ Implemented as a **material tier** rather than a separate renderer, so the world
 | --- | --- | --- |
 | `ps1` | everything | full jitter, full affine, 64–128px textures, quantised |
 | `ps1Plus` | the SM-01 | reduced jitter, crisp decals, real specular |
-| `hero` | the finished sandwich only | jitter off, affine off, 256–512px textures, sheen/frost/condensation, local light, higher-density geometry |
+| `hero` | the finished sandwich only | jitter off, affine off, a texel to the millimetre or better, sheen/frost/condensation, local light, higher-density geometry |
 
 The post-process dither and low-res pass still apply to hero objects, which is what keeps them *of* the world rather than pasted onto it.
 
 ### 4.3 Procedural materials
 
-No binary assets exist (see ADR-0002). Textures are generated at runtime into `OffscreenCanvas`/`canvas` and cached by key: graham crumb, chocolate, marshmallow, char, bark, foliage, dirt, gravel, water, enamel, brushed aluminium, smoked plastic, decals, serial plates, sticker sheets, frost. Every generator is seeded, so a campsite's machine wear is reproducible from its serial.
+No binary assets exist (see ADR-0002). Everything seen from close to is unwrapped onto a small sheet painted a texel at a time (`render/sheet.ts`): the hands and the stick, the firewood, the stump and what is on it, the marshmallow, the finished s'more, the machine's lettering, chamber and frost. The rest is drawn into a `canvas` and cached by key (`render/textures.ts`): bark, soil, enamel, brushed aluminium, smoked plastic, decals, ice cream, frost. Every generator is seeded, so a campsite's machine wear is reproducible from its serial.
 
 The generators are behind a `MaterialSource` interface; a glTF/texture-atlas source can replace any key without touching call sites.
 
@@ -198,6 +871,21 @@ the step, the marshmallow in your own hand is drawn where your pointer is,
 which the next step overwrites. Input-to-visible stays under the §10 limit; the
 thermal consequence lands one round trip later, which at a 45-second roast is
 invisible.
+
+**Walking in is nobody else's business.** It moves the shared world's stage on
+one client only, so `arrive` does nothing unless the stage is still `arriving`. It
+used to set it whatever it was, and a walk in that ended while a friend had a
+marshmallow over the fire stopped it cooking on the walker's own copy.
+
+**One thing a player leaves behind does travel.** `PresenceInput.objects` is
+each client's own observation and stays local — but a s'more set on the ground
+is not an observation, it is a thing in the world, and it goes into the object
+list the wildlife model investigates. An offering that existed on one client
+and not the other would be two different object lists, which is two different
+sets of animals at one fire. So `leave_offering` is a wire intent like any
+other: schema, client mapping, replication path, server replay. The s'more's
+own appearance is not sent, because every client derives the identical record
+from the same roast — which is what the deterministic core is for.
 
 **What does not converge, and is not pretended to.** The ritual core — fire,
 marshmallow, assembly, machine — is exact. The world systems (wildlife,
@@ -319,7 +1007,23 @@ Per frame at the 60 FPS target tier (16.6 ms):
 | Audio scheduling (main thread) | ≤ 0.5 ms |
 | Headroom | ≥ 3.0 ms |
 
-Static budgets: ≤ 120 draw calls on the mid tier · ≤ 60k triangles visible · ≤ 24 MB texture memory · zero per-frame allocation in simulation hot paths.
+Static budgets: ≤ 120 draw calls on the mid tier · ≤ 75k triangles visible · ≤ 24 MB texture memory · zero per-frame allocation in simulation hot paths.
+
+**The triangle figure was 60k and was raised on purpose.** It was an authored
+estimate, written before there was a renderer to measure, and R8 still says
+nothing here has ever been profiled on real hardware — so holding it was
+deference to a guess. What the shape of this renderer says instead: the
+internal buffer is 426×240 upscaled with nearest, so fragment work per frame is
+fixed at about a tenth of a megapixel however much geometry is in front of it,
+which leaves vertex throughput a long way from the bottleneck on the phones
+this targets. Draw calls are the scarce thing, and they are the ones this build
+keeps running out of. **Draw calls therefore stay at 120**: raising both would
+be raising the budget, whereas raising the one that is not the bottleneck is
+choosing where the cost goes. The correct response to cheap triangles and
+expensive draw calls is to keep trading one for the other — merging nine ring
+stones into a single mesh, instancing a litter field — which is what the art
+work has been doing. If a real device contradicts this, the number to move
+back is the triangle one.
 
 **Dynamic lights are budgeted per stage, not globally: ≤ 6 in the explorable
 world, ≤ 10 in the anchored close-ups.** The original single figure was written
@@ -333,9 +1037,42 @@ eleventh light, so the simulation stows the torch on entering a stage that
 needs both hands — you cannot hold a torch and a marshmallow — which makes the
 constraint a product rule rather than a render trick.
 
+What is counted is lamps that are lit. There are always thirteen in the scene,
+and one that is out, or out of reach, is stepped over at each pixel (§4.1q).
+
 Both figures are pinned in `tools/budgets.mjs` so neither can quietly drift.
 
-**Adaptive quality tiers** (`low`, `mid`, `high`) scale internal resolution, shadow map size, particle counts, patch grid resolution, draw distance, post-processing, and environment density. Tier is chosen by a startup probe and adjusted by a rolling frame-time monitor — never by device string sniffing.
+**The `high` tier has its own recorded price: ≤ 200 draw calls · ≤ 88k
+triangles.** The 120 above is written for `mid` and the wording always said so,
+but for a long time nothing checked any other tier, and the single most
+expensive thing in the build — the campfire's cube shadow — is only on `high`.
+The measurement, once taken, is that a point light's shadow is six faces, so
+everything that casts is drawn six more times: **76 draw calls on `mid` against
+153 on `high` at the same moment at the same fire**. That is the price of the
+shadow, and it is a price worth paying on hardware that can afford it, which is
+why the fire casts on `high` and nowhere else. `HIGH_TIER_BUDGETS` in
+`tools/budgets.mjs` records it.
+
+**Adaptive quality tiers** (`low`, `mid`, `high`) scale internal resolution, shadow map size, particle counts, patch grid resolution, draw distance, post-processing, and environment density. Tier is chosen by a startup probe and then put right by asking the device — never by device string sniffing.
+
+What it is asked is **how long a frame takes all the way through**, the drawing
+as well as the game's own work. A browser hands the drawing over and carries on,
+so a clock round the game's own work reads a few milliseconds on anything at all.
+That was the clock this used to go by, and it moved every device up to `high`,
+about a second and a half after it arrived, the ones managing ten frames a second
+along with the rest. The only way to have the real answer is to read a pixel back
+and wait for it, so `AdaptiveQuality` asks while the title is up, where the
+answer can go either way, and then only if frames begin to come late. After the
+title the tier only goes down, since each change rebuilds the picture (§4.1q).
+Frames that come late from a device with nothing much to do are left alone: that
+is a phone saving its battery.
+
+A harness build has its tier held still, on `mid` unless a test asks for another,
+because the runner has no graphics card and would otherwise be stepped down half
+way through everything. That is also how the fault above stayed hidden: twice it
+turned up in a measurement and was pinned out of the way. So one test in
+`perf.spec.ts` runs with `?quality=auto`, which is what a visitor gets, and
+fails if a slow device is ever given more.
 
 **Rule:** responsiveness during tactile interaction outranks fidelity. Input → visible response must stay under 50 ms even when frames are being dropped.
 
@@ -344,6 +1081,19 @@ Both figures are pinned in `tools/budgets.mjs` so neither can quietly drift.
 ## 11. Accessibility architecture
 
 Settings live in one observable store consumed by simulation (assists), rendering (dither, motion, contrast, fire brightness), audio (per-bus volume, transient taming), and UI (text scale, subtitles). Nothing reads device settings directly, so every knob is testable. Assists change dexterity requirements only, never outcomes.
+
+**One key does one thing, and so does one finger.** The keyboard handler is on the
+window, so Enter on a button used to press it and act on the world too. A button
+that has been moved to with the keyboard keeps Enter and Space, any other key goes
+back to the campsite, and a button only a mouse has touched gives way at once. A
+pointer on the world owns it until it lifts, and the walking pad keeps its own:
+both thumbs' movement reaches the same handler, and each was being measured from
+where the other was.
+
+**Nothing in the simulation tells React.** What the screen says about things that
+change by themselves (heat on the stick, a float, sitting down) is listed in
+`changesByItself` in `Hud.tsx`, which the simulation loop compares at every step.
+A line added to the HUD that the world can change belongs in that list.
 
 ### How the service runs
 
@@ -416,7 +1166,8 @@ observation about this minute rather than a preference.
 | Protocol | Accept/reject tests on every schema; state-machine legality |
 | Backend | HTTP integration tests against a real server on port 0, including authz failures and idempotency replay/conflict |
 | Client logic | Unit tests for pure helpers (materials, input mapping, PS1 math, audio math) |
-| E2E | Playwright drives the full ritual in Chromium and captures screenshots per stage |
+| E2E | Playwright drives the full ritual in Chromium and captures screenshots per stage. Most suites call the game's actions, which is quick and goes round the input; `hands` does the whole ritual with a mouse and then a finger, pressing only what can be seen |
+| Geometry | `apps/web/test/raster.ts` draws the real meshes from the real eye with a depth buffer, so a test can ask what is in the picture and what is in front of it, with no browser |
 | Visual | Screenshot capture at each ritual stage for human inspection, plus frame-health metrics, plus the guidance line read back as **text** — a whole-frame pixel ratio cannot see a line of 13px type, so without that the words on the screen were unverified |
 | Performance | Frame-time instrumentation with a headless budget assertion |
 

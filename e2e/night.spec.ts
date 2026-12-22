@@ -19,7 +19,8 @@
  */
 
 import { expect, test } from '@playwright/test';
-import { advanceSeconds, waitForWorld } from './helpers.js';
+import { waitForCameraStill } from './stages.js';
+import { FULL_MOON, MOONLESS, advanceSeconds, holdWeather, pinNight, waitForWorld } from './helpers.js';
 
 /** Mean luminance and the fraction of pixels above the quantisation floor. */
 async function measure(page: import('@playwright/test').Page): Promise<{
@@ -69,43 +70,70 @@ async function measure(page: import('@playwright/test').Page): Promise<{
   });
 }
 
+const CLEAR = { precipitation: 0, fog: 0.04, cloudCover: 0.05, windSpeed: 0.6 };
+
 test.describe('the night is dark and legible', () => {
-  test('the ground is visible by moonlight once the fire is out', async ({ page }) => {
-    await page.goto('/?camp=camp-night&env=pine_hollow');
-    await page.waitForFunction(() => Boolean(window.__someMore?.three));
-    await page.waitForTimeout(1500);
+  /*
+   * Both ends of the month, because they fail in opposite directions: with no
+   * moon the danger is a black screen, and under a full one it is a night the
+   * fire makes no difference to.
+   */
+  for (const [moon, date] of [
+    ['no moon', MOONLESS],
+    ['a full moon', FULL_MOON],
+  ] as const) {
+    test(`the ground is visible under ${moon} once the fire is out`, async ({ page }) => {
+      await pinNight(page, date);
+      await page.goto('/?camp=camp-night&env=pine_hollow');
+      await page.waitForFunction(() => Boolean(window.__someMore?.three));
+      await page.waitForTimeout(1500);
 
-    // Walked in the way a player walks in: the arrival is a real animation
-    // that moves the camera, so skipping it would measure the wrong frame.
-    await page.mouse.click(512, 420);
-    await waitForWorld(page, "r.stage === 'at-fire'", 'arrival', 40_000);
-    await page.waitForTimeout(1200);
+      // Walked in the way a player walks in: the arrival is a real animation
+      // that moves the camera, so skipping it would measure the wrong frame.
+      await page.mouse.click(512, 420);
+      await waitForWorld(page, "r.stage === 'at-fire'", 'arrival', 40_000);
+      await holdWeather(page, 'clear', CLEAR);
+      // On a busy machine the first second after the arrival can be two frames
+      // long, and a fire that has not been drawn yet lights nothing.
+      await waitForCameraStill(page);
+      await page.waitForTimeout(1500);
 
-    const lit = await measure(page);
-    // A burning fire is the brightest thing in the world, and by a long way.
-    expect(lit.mean).toBeGreaterThan(5);
+      const flame = await page.evaluate(() => window.__someMore!.store.state.ritual.fire.flame);
+      const lit = await measure(page);
+      await page.screenshot({ path: `artifacts/screenshots/night-lit-${moon.replace(/ /g, '-')}.png` });
+      // A burning fire is the brightest thing in the world, and by a long way.
+      expect(lit.mean).toBeGreaterThan(5);
 
-    // Burn it down to nothing. Twenty-five simulated minutes with no fuel is
-    // well past coals.
-    await advanceSeconds(page, 1500);
-    await page.waitForTimeout(1200);
-    const dark = await measure(page);
-    // Kept deliberately: the numbers below say the night is legible, and this
-    // is the frame a person can look at to check that they agree.
-    await page.screenshot({ path: 'artifacts/screenshots/night-dark.png' });
+      // Burn it down to nothing. Twenty-five simulated minutes with no fuel is
+      // well past coals.
+      await advanceSeconds(page, 1500);
+      await holdWeather(page, 'clear', CLEAR);
+      await page.waitForTimeout(1500);
+      const dark = await measure(page);
+      // Kept deliberately: the numbers below say the night is legible, and this
+      // is the frame a person can look at to check that they agree.
+      await page.screenshot({ path: 'artifacts/screenshots/night-dark.png' });
+      // eslint-disable-next-line no-console
+      console.log(
+        `  ${moon}: flame ${flame.toFixed(2)}, frame ${lit.mean.toFixed(1)} -> ${dark.mean.toFixed(1)}, ground ${lit.groundMean.toFixed(1)} -> ${dark.groundMean.toFixed(1)}`,
+      );
 
-    // The fire was the light: losing it must be a large, obvious loss.
-    expect(dark.mean).toBeLessThan(lit.mean);
+      // The fire was the light: losing it must be a large, obvious loss. Asked
+      // of the ground as well as the frame, since the sky is a third of the
+      // frame and no fire lights it.
+      expect(dark.mean).toBeLessThan(lit.mean);
+      expect(dark.groundMean).toBeLessThan(lit.groundMean * 0.85);
 
-    // But the world must not vanish. The ground you walk on has to survive
-    // 5-bit quantisation, or exploring at night is exploring a black screen.
-    expect(dark.groundMean).toBeGreaterThan(2.5);
-    expect(dark.litFraction).toBeGreaterThan(0.002);
+      // But the world must not vanish. The ground you walk on has to survive
+      // 5-bit quantisation, or exploring at night is exploring a black screen.
+      expect(dark.groundMean).toBeGreaterThan(6);
+      expect(dark.litFraction).toBeGreaterThan(0.08);
 
-    // And it must still be night. A moonlit wood that reads as daylight is a
-    // different product.
-    expect(dark.mean).toBeLessThan(30);
-  });
+      // And it must still be night. A moonlit wood that reads as daylight is a
+      // different product.
+      expect(dark.mean).toBeLessThan(30);
+    });
+  }
 
   /**
    * The same question, asked where the fire is not.
@@ -123,6 +151,7 @@ test.describe('the night is dark and legible', () => {
    * camera exactly where the defect was is the point.
    */
   test('the far side of the clearing is a dark wood, not a black rectangle', async ({ page }) => {
+    await pinNight(page, MOONLESS);
     await page.goto('/?camp=camp-night&env=pine_hollow');
     await page.waitForFunction(() => Boolean(window.__someMore?.three));
     await page.waitForTimeout(1500);
@@ -139,29 +168,63 @@ test.describe('the night is dark and legible', () => {
       p.facing = Math.atan2(p.position.z, p.position.x);
       p.pitch = -0.18;
     });
-    await page.waitForTimeout(1200);
 
-    const away = await measure(page);
-    await page.screenshot({ path: 'artifacts/screenshots/night-treeline.png' });
+    /*
+     * In bad weather too, which is where it was actually broken.
+     *
+     * Cloud takes most of the moonlight floor away, so a clear night is the
+     * easy case. It was also the only one measured: the ground out here read
+     * 2.1 under overcast, 1.4 in rain and 1.3 in a storm, against the floor of
+     * 6 below, for as long as this test had been passing.
+     */
+    const skies = [
+      ['clear', CLEAR],
+      ['overcast', { precipitation: 0, fog: 0.12, cloudCover: 0.92, windSpeed: 1.2 }],
+      ['rain', { precipitation: 0.7, fog: 0.3, cloudCover: 1, windSpeed: 2.2 }],
+      ['storm', { precipitation: 1, fog: 0.35, cloudCover: 1, windSpeed: 4.4 }],
+      ['snow', { precipitation: 0.5, fog: 0.45, cloudCover: 0.95, windSpeed: 1.3 }],
+    ] as const;
+    for (const [kind, scalars] of skies) {
+      await holdWeather(page, kind, scalars);
+      await page.waitForTimeout(4000);
+      const away = await measure(page);
+      if (kind === 'clear') await page.screenshot({ path: 'artifacts/screenshots/night-treeline.png' });
+      // eslint-disable-next-line no-console
+      console.log(`  treeline, ${kind}: frame ${away.mean.toFixed(1)}, ground ${away.groundMean.toFixed(1)}`);
 
-    // Above the floor the pipeline can actually represent, and enough of the
-    // frame with it that the wood has shapes in it.
-    expect(away.groundMean).toBeGreaterThan(6);
-    expect(away.mean).toBeGreaterThan(6);
-    expect(away.litFraction).toBeGreaterThan(0.08);
-    // Still night, and still darker than standing at a fire.
-    expect(away.mean).toBeLessThan(30);
+      // Above the floor the pipeline can actually represent, and enough of the
+      // frame with it that the wood has shapes in it.
+      expect(away.groundMean, kind).toBeGreaterThan(6);
+      expect(away.mean, kind).toBeGreaterThan(6);
+      expect(away.litFraction, kind).toBeGreaterThan(0.08);
+      // Still night, and still darker than standing at a fire. Snow has a
+      // ceiling of its own, set by looking at the frame at 50 and finding a
+      // blue, legible night: a snowed wood under cloud really is a pale one.
+      if (kind !== 'snow') expect(away.mean, kind).toBeLessThan(30);
+      else expect(away.mean, kind).toBeLessThan(60);
+    }
   });
 
   /**
    * The night going by, in pictures.
    *
-   * A session carries six hours of sky across about an hour of playing, so the
-   * moon genuinely crosses and goes down and the cold genuinely arrives. The
-   * one thing that must never happen is the sun coming up over the campfire,
-   * and the only honest way to check that is to look.
+   * A session carries a whole turn of the sky, so the moon genuinely crosses
+   * and goes down and the cold genuinely arrives. This used to end "the one
+   * thing that must never happen is the sun coming up over the campfire" — and
+   * that was right while the world was always night. The sun comes up now, and
+   * what protects the ritual is that the ritual is refused outside the dark
+   * rather than that the sun is forbidden. The only honest way to check either
+   * is still to look.
    */
-  test('the sky moves through the night and never turns into a morning', async ({ page }) => {
+  test('the sky moves through the night, and the night ends', async ({ page }) => {
+    /*
+     * An autumn night, because this samples at fixed minutes and nights are not
+     * all one length. The last frame is taken 81 minutes in: well into the
+     * morning in September, and still three minutes short of sunrise in
+     * December, when the night runs twenty minutes longer. The night itself
+     * always ends by the sun; `sunclock.test.ts` holds that for every month.
+     */
+    await pinNight(page, MOONLESS);
     await page.goto('/?camp=camp-arc&env=pine_hollow');
     await page.waitForFunction(() => Boolean(window.__someMore?.three));
     await page.waitForTimeout(1500);
@@ -184,7 +247,13 @@ test.describe('the night is dark and legible', () => {
         };
       });
 
-    const shots: { window: string; tempC: number; moonAltitude: number; mean: number }[] = [];
+    const shots: {
+      window: string;
+      tempC: number;
+      moonAltitude: number;
+      moonAzimuth: number;
+      mean: number;
+    }[] = [];
     for (let step = 0; step < 4; step++) {
       const sky = await readSky();
       const frame = await measure(page);
@@ -196,18 +265,68 @@ test.describe('the night is dark and legible', () => {
     }
 
     const windows = shots.map((s) => s.window);
+    // eslint-disable-next-line no-console
+    console.log(`  windows: ${windows.join(' → ')}`);
     // The night moved. It did not sit at one hour of one evening for an hour.
-    expect(new Set(windows).size).toBeGreaterThan(2);
-    expect(windows[windows.length - 1]).toBe('dawn');
+    expect(new Set(windows).size, `sat still at ${windows.join(',')}`).toBeGreaterThan(1);
 
     // It got colder doing it.
     expect(shots[shots.length - 1]!.tempC).toBeLessThan(shots[0]!.tempC - 2);
 
-    // The moon is somewhere else than it was.
-    const moonMoved = Math.abs(shots[shots.length - 1]!.moonAltitude - shots[0]!.moonAltitude);
-    expect(moonMoved).toBeGreaterThan(0.15);
+    /*
+     * The moon is somewhere else than it was — measured across both angles.
+     *
+     * Altitude alone is not enough and was quietly tuned to one night: a moon
+     * near the top or the bottom of its arc barely changes height for hours
+     * while crossing the sky at fifteen degrees an hour. Now that the sky's
+     * epoch is solved from the requested window rather than fixed, "one night"
+     * is not a safe assumption.
+     */
+    const first = shots[0]!;
+    const last = shots[shots.length - 1]!;
+    const moonMoved =
+      Math.abs(last.moonAltitude - first.moonAltitude) +
+      Math.abs(last.moonAzimuth - first.moonAzimuth);
+    expect(moonMoved, 'the sky stood still').toBeGreaterThan(0.3);
 
-    // And at no point did it become daytime.
-    for (const shot of shots) expect(shot.mean).toBeLessThan(34);
+    /*
+     * And the dark parts are dark.
+     *
+     * This used to be "at no point did it become daytime", applied to every
+     * shot — which was safe only because the sky never changed: dusk and
+     * midnight rendered as the same pixels. Dusk is genuinely brighter than
+     * deep night now, so what is checked is the claim that was actually meant.
+     */
+    const deepNight = shots.filter((shot) => shot.window === 'deep-night');
+    expect(deepNight.length, 'the run never reached deep night').toBeGreaterThan(0);
+    for (const shot of deepNight) expect(shot.mean, 'the middle of the night was daylight').toBeLessThan(34);
+
+    /*
+     * And then it runs out.
+     *
+     * `windowAt` used to clamp at dawn, which was the end of the story: a
+     * session left running sat in a permanent sunrise with every activity
+     * available for ever. The clock is the sun now, so it keeps going — and
+     * the thing that ends is the evening, not the session.
+     */
+    await advanceSeconds(page, 25 * 60);
+    await page.waitForTimeout(900);
+    const morning = await page.evaluate(() => {
+      const store = window.__someMore!.store;
+      return { over: store.state.ritual.nightOver, stage: store.state.ritual.stage };
+    });
+    expect(morning.over, 'the night never ended').toBe(true);
+    await page.evaluate(() => window.__someMore!.actions['beginRoasting']!());
+    await page.waitForTimeout(200);
+    expect(
+      await page.evaluate(() => window.__someMore!.store.state.ritual.stage),
+      'the ritual started again in the morning',
+    ).toBe(morning.stage);
+    // And it is visibly daytime, which is the half that used to be forbidden.
+    const day = (await measure(page)).mean;
+    const darkest = Math.min(...deepNight.map((shot) => shot.mean));
+    expect(day, 'the sun came up and nothing changed').toBeGreaterThan(40);
+    expect(day, 'the morning was no brighter than the night').toBeGreaterThan(darkest * 2);
+    await page.screenshot({ path: 'artifacts/screenshots/night-arc-4-over.png' });
   });
 });

@@ -13,6 +13,7 @@ import {
   stepPlayer,
   terrainHeight,
   terrainNormal,
+  wayRound,
   type MoveIntent,
   type PlayerState,
   type WalkableWorld,
@@ -405,5 +406,73 @@ describe('camera support', () => {
     const player = createPlayer(vec3(0, 0, 2));
     expect(bearingFromFire(player)).toBeCloseTo(Math.PI / 2, 5);
     expect(distanceFromFire(player)).toBeCloseTo(2, 5);
+  });
+});
+
+describe('being sent somewhere', () => {
+  it('spends a tap on the step that takes it', () => {
+    const player = createPlayer(vec3(4, 0, 0), Math.PI);
+    const intent: MoveIntent = { target: vec3(4, 0, 3) };
+    stepPlayer(player, WORLD, intent, SIM_DT);
+    expect(player.moveTarget).toMatchObject({ x: 4, z: 3 });
+
+    // They change their mind, and the tap is not still standing there to
+    // change it back. It was, and it took them off the table and the machine.
+    intent.move = { forward: 1, strafe: 0 };
+    walk(player, intent, 0.2);
+    expect(player.moveTarget).toBeNull();
+    intent.move = { forward: 0, strafe: 0 };
+    walk(player, intent, 2);
+    expect(player.moveTarget).toBeNull();
+    expect(player.speed).toBeLessThan(0.01);
+  });
+
+  it('turns to face the way there, unless their eyes are on something', () => {
+    for (const watching of [false, true]) {
+      const player = createPlayer(vec3(4, 0, 0), 0);
+      walk(player, { target: vec3(4, 0, 3), watching }, 1.2);
+      expect(player.position.z).toBeGreaterThan(0.8);
+      expect(Math.abs(player.facing)).toBeCloseTo(watching ? 0 : Math.PI / 2, 1);
+    }
+  });
+
+  it('goes round whatever is in between, from anywhere, and touches none of it', () => {
+    const jobs = [
+      { of: { x: 1.42, z: 1.32 }, goal: { x: 1.42 + 0.48, z: 1.32 + 0.45 } },
+      { of: { x: -2.75, z: 1.75 }, goal: { x: -2.75 + 1.7, z: 1.75 + 1.02 } },
+    ];
+    for (const { of, goal } of jobs) {
+      // And from squarely behind it, where there is nothing to slide along: they
+      // stood against the far side of the stump with their feet going.
+      const behind = Math.atan2(of.z - goal.z, of.x - goal.x);
+      for (const bearing of [behind, ...Array.from({ length: 48 }, (_, i) => (i / 48) * Math.PI * 2)]) {
+        const start = { x: of.x + Math.cos(bearing) * 1.9, z: of.z + Math.sin(bearing) * 1.9 };
+        const room = (p: { x: number; z: number }) =>
+          Math.min(...WORLD.obstacles.map((o) => Math.hypot(p.x - o.x, p.z - o.z) - o.radius - LOCOMOTION.bodyRadius));
+        if (room(start) < 0.06) continue;
+
+        const player = createPlayer(vec3(start.x, 0, start.z), bearing);
+        const intent: MoveIntent = { target: vec3(goal.x, 0, goal.z) };
+        let closest = Infinity;
+        let steps = 0;
+        for (; steps < 900; steps++) {
+          if (player.moveTarget) wayRound(player.position, goal, WORLD.obstacles, player.moveTarget);
+          stepPlayer(player, WORLD, intent, SIM_DT);
+          closest = Math.min(closest, room(player.position));
+          if (!player.moveTarget) break;
+        }
+        const from = `from ${Math.round((bearing * 180) / Math.PI)}° round (${of.x}, ${of.z})`;
+        expect(Math.hypot(player.position.x - goal.x, player.position.z - goal.z), from).toBeLessThan(0.3);
+        expect(steps * SIM_DT, from).toBeLessThan(7);
+        // A shoulder brushed on the way past, and nothing leant on.
+        expect(closest, from).toBeGreaterThan(-0.012);
+      }
+    }
+  });
+
+  it('heads straight there with nothing in the way, or when it is against the thing itself', () => {
+    expect(wayRound({ x: 4, z: 4 }, { x: 4, z: -4 }, WORLD.obstacles)).toMatchObject({ x: 4, z: -4 });
+    const against = { x: -2.75 + 0.7, z: 1.75 };
+    expect(wayRound({ x: 1, z: 3.4 }, against, WORLD.obstacles)).toMatchObject(against);
   });
 });

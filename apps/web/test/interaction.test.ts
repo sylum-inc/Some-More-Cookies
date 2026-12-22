@@ -5,7 +5,6 @@ import {
   BlowGestureDetector,
   DEFAULT_ROAST_CONTROL,
   RoastController,
-  screenToTableOffset,
 } from '../src/interaction/roastControl.js';
 import { formatDateStamp } from '../src/interaction/photo.js';
 import { Store } from '../src/state/store.js';
@@ -298,25 +297,6 @@ describe('blow-out gesture', () => {
   });
 });
 
-describe('table offset mapping', () => {
-  it('is relative to the anchor', () => {
-    const offset = screenToTableOffset(500, 500, 500, 500);
-    expect(offset.x).toBe(0);
-    expect(offset.z).toBe(0);
-  });
-
-  it('maps pixels to a plausible physical scale', () => {
-    // 200 px of drag should move a component centimetres, not metres.
-    const offset = screenToTableOffset(700, 500, 500, 500);
-    expect(offset.x).toBeGreaterThan(0.02);
-    expect(offset.x).toBeLessThan(0.2);
-  });
-
-  it('keeps the component above the plate', () => {
-    expect(screenToTableOffset(0, 0, 500, 500).y).toBeGreaterThan(0);
-  });
-});
-
 describe('photo date stamp', () => {
   it('uses the format those cameras printed', () => {
     expect(formatDateStamp(new Date(2024, 7, 12))).toBe("'24 08 12");
@@ -392,5 +372,25 @@ describe('the notice channel', () => {
     s.setNotice('Something.');
     s.setNotice(null);
     expect(s.state.notice).toBeNull();
+  });
+});
+
+/*
+ * The world has arrived a frame before the store hears of it, and a frame is a
+ * third of a second on a machine with nothing to draw with. Asked in between,
+ * what was around you was taken away again before it had been drawn.
+ */
+describe('asking what is around you as the walk in ends', () => {
+  it('keeps the answer, and puts it away when there is work to do', () => {
+    const s = new Store({ environmentId: 'pine_hollow', campsiteSeed: 'survey' });
+    const answer = ['The fire is ahead of you.'];
+    s.state.ritual.stage = 'at-fire';
+    s.setSurvey(answer);
+    s.setStageFromRitual();
+    expect(s.state.stage).toBe('at-fire');
+    expect(s.state.survey).toBe(answer);
+    s.state.ritual.stage = 'roasting';
+    s.setStageFromRitual();
+    expect(s.state.survey).toBeNull();
   });
 });

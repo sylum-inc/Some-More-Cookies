@@ -7,11 +7,17 @@
  * and the two corner affordances (Passport, settings).
  */
 
+import { useMemo } from 'react';
 import type { RitualStage, RitualState } from '@somemore/sim';
+import { Sprite, type SpriteName } from './Sprite.js';
+import { hudKey } from './hudKey.js';
+import { REACH_SPRITES, fireSprite, roastSprite, timeSprite, weatherSprite } from './iconography.js';
+import { PixelNote } from './PixelPanel.js';
 import {
   describeArmful,
   describeSeat,
   heatBand,
+  type HeatBand,
   isBanked,
   isEmberBed,
   patchAt,
@@ -19,7 +25,16 @@ import {
   woodType,
   MAX_ARMFUL,
 } from '@somemore/sim';
-import { TOKENS, FONT_STACK } from './styles.js';
+import {
+  FONT_STACK,
+  SR_ONLY,
+  SURFACE,
+  TOKENS,
+  machineText,
+  plate,
+  px as uiPx,
+  typePx,
+} from './styles.js';
 
 export interface HudProps {
   ritual: RitualState;
@@ -52,6 +67,8 @@ export interface HudProps {
   survey: readonly string[] | null;
   textScale: number;
   highContrast: boolean;
+  /** Pixels of bezel to stay inside of. See the note on the root element. */
+  frameInset?: number;
   subtitlesEnabled: boolean;
   /**
    * Whatever belongs in the middle of the bottom row — today, the bite ring.
@@ -73,8 +90,24 @@ export interface HudProps {
   onOpenSettings: () => void;
   onFinishRoasting: () => void;
   onTakeSandwich: () => void;
+  onLeaveSandwich: () => void;
   onPhoto: () => void;
   onOpenTerminal: () => void;
+}
+
+/**
+ * What the fire is doing, in words, for the accessible name on its glyph.
+ *
+ * The picture is for eyes; a screen reader gets the sentence. Deliberately the
+ * same four states the sprite has and no more precision than that — a number
+ * here would be the §5.3 rule broken through the accessibility layer, which is
+ * exactly the sort of back door that gets missed.
+ */
+export function describeFireState(fire: { flame: number; emberMass: number }): string {
+  if (fire.flame > 0.35) return 'burning well';
+  if (fire.flame > 0.08) return 'low';
+  if (fire.emberMass > 0.02) return 'down to embers';
+  return 'out';
 }
 
 /** A quiet, diegetic line. Never an objective, never a checklist. */
@@ -151,6 +184,8 @@ export function reachLabel(id: string, ritual?: RitualState, seated = false, ins
       if (curio) return inspecting === curio.secretId ? 'Straighten up' : `Look closely at ${curio.label.toLowerCase()}`;
     }
     if (id === 'trailhead') return 'Follow the trail out';
+    // With a finished s'more in hand, it is what the machine is for.
+    if (id === 'machine' && ritual.stage === 'machine') return 'Put it in';
     // Hands full of wood means putting wood on, not poking the coals.
     if (id === 'fire' && ritual.gathering.armful.length > 0) return 'Lay it on';
     // And a pit under ash wants the ash off before it wants anything else.
@@ -422,30 +457,79 @@ export interface ThrowGrip {
   spin: number;
 }
 
+/**
+ * The reach plate's border: `cream2` from the sprite ramp, `#a89272`.
+ *
+ * HSV saturation 0.32 against the flame's measured 0.66-0.82, and a hue a
+ * few degrees yellower than the fire's, so it frames without competing.
+ */
+const REACH_BORDER = '#a89272';
+
+/** `cream3`, `#ddc9a3`: lighter than the border, so the brackets read by value. */
+const REACH_NOTCH = '#ddc9a3';
+
+/**
+ * Four corner brackets: the cursor every handheld of the period drew.
+ *
+ * Three pixels thick and ten long, sitting on the border rather than
+ * inside it, so they read as a mark placed around the target rather than as
+ * part of the plate. Decorative — the button's label carries the meaning.
+ */
+function ReachNotches(): React.ReactElement {
+  const arm = 10;
+  const bar = 3;
+  const at = -2 - bar + 1;
+  const corner = (vertical: 'top' | 'bottom', horizontal: 'left' | 'right'): React.CSSProperties => ({
+    position: 'absolute',
+    [vertical]: at,
+    [horizontal]: at,
+    width: arm,
+    height: arm,
+    [`border${vertical === 'top' ? 'Top' : 'Bottom'}`]: `${bar}px solid ${REACH_NOTCH}`,
+    [`border${horizontal === 'left' ? 'Left' : 'Right'}`]: `${bar}px solid ${REACH_NOTCH}`,
+    pointerEvents: 'none',
+  });
+  return (
+    <span aria-hidden="true">
+      <span style={corner('top', 'left')} />
+      <span style={corner('top', 'right')} />
+      <span style={corner('bottom', 'left')} />
+      <span style={corner('bottom', 'right')} />
+    </span>
+  );
+}
+
+/** Non-numeric: heat must be legible without relying on colour alone (spec §12). */
+function heatAtTheStick(ritual: RitualState): HeatBand {
+  const sample = sampleHeat(ritual.fire, ritual.marshmallow.position);
+  const heat = heatBand(sample.radiant + sample.convective);
+  // In the hottest place there is, it is still only scorching until it
+  // catches. The card said BURNING over one that had just gone golden.
+  return heat === 'burning' ? 'scorching' : heat;
+}
+
+/**
+ * Everything on this screen that changes without anybody doing anything.
+ *
+ * React draws again when the store says something has happened, and none of
+ * these tell it: the stick moves in the hand, a float goes under, a body
+ * finishes sitting down. The heat card kept whatever word it had when the
+ * roast began. So the simulation loop asks for this each step, and has the
+ * screen drawn again when the answer is a different one.
+ */
+export function changesByItself(ritual: RitualState, seated: boolean, grip: ThrowGrip): string {
+  const heat = ritual.stage === 'roasting' ? `${heatAtTheStick(ritual)}/${ritual.marshmallow.burning}` : '';
+  return `${heat}/${seated}/${ritual.stargazing.posture}/${ritual.fishing.phase}/${activityLine(ritual, grip) ?? ''}`;
+}
+
 export function Hud(props: HudProps): React.ReactElement {
   const { ritual, stage, textScale, highContrast } = props;
-  const scale = (n: number) => `${n * textScale}px`;
+  // Whole pixels. A HUD drawn over a nearest-neighbour buffer cannot afford
+  // half-pixel padding any more than it can afford half-pixel type; see `px`
+  // in styles.ts for what the fractions were doing to the letterforms.
+  const scale = (n: number) => uiPx(n, textScale);
 
-  // Non-numeric heat reading — heat must be legible without relying on colour
-  // alone (spec §12).
-  let heatLabel = '';
-  let heatFill = 0;
-  if (stage === 'roasting') {
-    const sample = sampleHeat(ritual.fire, ritual.marshmallow.position);
-    const total = sample.radiant + sample.convective;
-    const band = heatBand(total);
-    heatLabel = {
-      cold: 'cold',
-      warm: 'warm',
-      toasting: 'toasting',
-      browning: 'browning',
-      scorching: 'scorching',
-      burning: 'burning',
-    }[band];
-    heatFill = Math.min(1, total / 34);
-  }
-
-  const panelBg = highContrast ? 'rgba(0,0,0,0.85)' : 'rgba(8,10,14,0.55)';
+  const heat = stage === 'roasting' ? heatAtTheStick(ritual) : 'cold';
 
   /*
    * What is offered, filtered by the stage.
@@ -484,26 +568,38 @@ export function Hud(props: HudProps): React.ReactElement {
    * while they apply: "Lie back" once you are sitting, the binoculars once
    * you are lying back, the beam only while the torch is in hand.
    */
-  const acts: { label: string; onClick: (() => void) | undefined; testId: string }[] = [];
+  const acts: {
+    label: string;
+    icon: SpriteName;
+    onClick: (() => void) | undefined;
+    testId: string;
+  }[] = [];
   if (props.exploring) {
     const reclined = ritual.stargazing.posture === 'reclined';
-    if (props.seated && !reclined) acts.push({ label: 'Lie back', onClick: props.onLieBack, testId: 'act-lie-back' });
+    if (props.seated && !reclined) acts.push({ label: 'Lie back', icon: 'verb-sit', onClick: props.onLieBack, testId: 'act-lie-back' });
     if (reclined) {
       acts.push({
         label: ritual.stargazing.binoculars ? 'Lower the binoculars' : 'Raise the binoculars',
+        icon: 'obj-binoculars',
         onClick: props.onBinoculars,
         testId: 'act-binoculars',
       });
-      acts.push({ label: 'Sit up', onClick: props.onLieBack, testId: 'act-sit-up' });
+      acts.push({ label: 'Sit up', icon: 'verb-stand', onClick: props.onLieBack, testId: 'act-sit-up' });
     }
     if (ritual.torch.held && ritual.torch.on) {
       acts.push({
         label: ritual.torch.focus > 0.5 ? 'Widen the beam' : 'Narrow the beam',
+        icon: 'obj-torch',
         onClick: props.onTorchFocus,
         testId: 'act-torch-focus',
       });
     }
-    acts.push({ label: props.survey === null ? 'What is around me?' : 'Enough', onClick: props.onSurvey, testId: 'act-survey' });
+    acts.push({
+      label: props.survey === null ? 'What is around me?' : 'Enough',
+      icon: 'verb-look',
+      onClick: props.onSurvey,
+      testId: 'act-survey',
+    });
   }
   const actsRow =
     acts.length > 0 ? (
@@ -517,58 +613,160 @@ export function Hud(props: HudProps): React.ReactElement {
         }}
       >
         {acts.map((act) => (
-          <button
+          <CornerButton
             key={act.testId}
-            className="sm-focus"
-            data-testid={act.testId}
-            onClick={act.onClick}
-            style={{
-              background: 'rgba(8,10,14,0.55)',
-              color: 'rgba(240,232,214,0.9)',
-              border: '1px solid rgba(240,232,214,0.32)',
-              padding: `${6 * textScale}px ${12 * textScale}px`,
-              fontSize: scale(11.5),
-              letterSpacing: '0.08em',
-              borderRadius: 2,
-            }}
-          >
-            {act.label}
-          </button>
+            testId={act.testId}
+            label={act.label}
+            icon={act.icon}
+            onClick={act.onClick ?? (() => {})}
+            textScale={textScale}
+            highContrast={highContrast}
+          />
         ))}
       </div>
     ) : null;
 
+  /*
+   * What is in reach, as the thing itself.
+   *
+   * The largest text on screen used to be this — a whole phrase, "Look closely
+   * at the tin in the creek", in a box under the thumb. It is a picture of the
+   * thing now, on the biggest plate in the frame, with the phrase carried on
+   * `aria-label` so the screen reader and the keyboard hint are unchanged.
+   *
+   * A picture of the *noun* rather than of the verb: an icon of a log is
+   * unambiguous, where an icon of "take" needs a caption to say what is being
+   * taken. The one exception is the fire, whose verb is the interesting part.
+   *
+   * It used to be ringed in amber, on the argument that the ring is what the
+   * world wants you to look at. Measured, it was worse than that: the most
+   * saturated orange on the screen, hotter than the flame it sat beside, on
+   * the plate that also carried the brightest pixel in the frame. An art
+   * director asked for exactly the fix — "make the selected state read as a
+   * value or a notch rather than a saturation spike" — and that is what it is
+   * now: a quiet border in the sprite ramp's own muted cream, and four corner
+   * brackets that say "this" the way a handheld's cursor always did, by being
+   * lighter than what they frame rather than by being orange. Orange belongs
+   * to the fire.
+   *
+   * High contrast keeps the amber. That mode is for a player who needs the
+   * target to shout, and it should.
+   */
   const reachButton =
     props.exploring && reach !== null ? (
       <button
         className="sm-focus"
         data-testid="reach"
         onClick={props.onUse}
+        aria-label={reachLabel(reach.id, ritual, props.seated ?? false, props.inspecting ?? null)}
         style={{
-          /*
-           * The one thing on screen that is bigger than everything else,
-           * because it is the only contextual verb and it lives under a
-           * thumb. Taller than the corner buttons rather than wider: the
-           * label can be a whole phrase — "Look closely at the tin in the
-           * creek" — and a button that grows sideways with its own text
-           * walks off a phone.
-           */
-          background: 'rgba(20,13,6,0.82)',
+          display: 'flex',
+          alignItems: 'center',
+          gap: scale(9),
+          position: 'relative',
+          background: 'linear-gradient(180deg, rgba(46,32,14,0.88), rgba(16,11,6,0.9))',
           color: 'rgba(248,238,218,0.98)',
-          border: `1px solid ${TOKENS.amber}`,
-          boxShadow: '0 2px 10px rgba(0,0,0,0.55)',
-          padding: `${13 * textScale}px ${18 * textScale}px`,
-          fontSize: scale(13.5),
+          border: `2px solid ${highContrast ? TOKENS.amber : REACH_BORDER}`,
+          boxShadow:
+            'inset 2px 2px 0 rgba(221,201,163,0.16), inset -2px -2px 0 rgba(0,0,0,0.6), 0 2px 12px rgba(0,0,0,0.55)',
+          padding: `${uiPx(9, textScale)} ${uiPx(12, textScale)}`,
+          fontSize: scale(12),
           letterSpacing: '0.08em',
-          borderRadius: 3,
+          borderRadius: 0,
           textAlign: 'right',
           maxWidth: '100%',
           pointerEvents: 'auto',
         }}
       >
-        {reachLabel(reach.id, ritual, props.seated ?? false, props.inspecting ?? null)}
+        {highContrast ? null : <ReachNotches />}
+        <Sprite name={REACH_SPRITES[reach.id] ?? 'verb-take'} scale={2} />
+        {highContrast ? (
+          <span>{reachLabel(reach.id, ritual, props.seated ?? false, props.inspecting ?? null)}</span>
+        ) : null}
       </button>
     ) : null;
+
+  /*
+   * What the world is doing, at a glance, in three pictures.
+   *
+   * The fire, the hour and the sky — the three things a person sitting at a
+   * campsite actually keeps half an eye on, and the three the simulation has
+   * always known and never shown. This is the "rich context" a handheld HUD is
+   * for, and it is deliberately *pictures* rather than readouts: §5.3 forbids
+   * anything a player can read as a score, and a bar that empties is a score
+   * however it is drawn. Four states of fire, drawn as a fire looks, read the
+   * way the actual pit reads.
+   *
+   * Hidden during the close work — kneeling at the assembly table, nobody
+   * needs to be told what the weather is doing.
+   */
+  const statusCluster =
+    props.exploring && stage !== 'arriving' ? (
+      <div
+        data-testid="status-cluster"
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: scale(2),
+          padding: `${scale(3)} ${scale(5)}`,
+          background: highContrast ? '#000' : 'linear-gradient(180deg, rgba(30,36,44,0.72), rgba(10,13,18,0.78))',
+          border: highContrast ? '2px solid #fff' : '2px solid rgba(166,179,194,0.28)',
+          boxShadow: highContrast
+            ? 'none'
+            : 'inset 2px 2px 0 rgba(200,215,235,0.16), inset -2px -2px 0 rgba(0,0,0,0.5)',
+          borderRadius: 0,
+          pointerEvents: 'none',
+        }}
+      >
+        <Sprite name={fireSprite(ritual.fire)} scale={1} title={`The fire: ${describeFireState(ritual.fire)}`} />
+        <Sprite name={timeSprite(ritual.window)} scale={1} title={`Time: ${ritual.window.replace('-', ' ')}`} />
+        <Sprite name={weatherSprite(ritual.weather.kind)} scale={1} title={`Sky: ${ritual.weather.kind.replace('-', ' ')}`} />
+      </div>
+    ) : null;
+
+  /*
+   * The survey is up, so the ambient channels stand down.
+   *
+   * They are two different registers on the same screen: the survey is a page
+   * the player asked for and is reading, the notice and the guidance line are
+   * the world talking over their shoulder. Rendered together they were three
+   * dark boxes of monospace overlapping down the left of the frame, none of
+   * them readable — and the survey answers the same question the notice was
+   * answering anyway.
+   *
+   * Not merely a z-order fix: putting one over the other still leaves two
+   * things competing for the same corner. They all come back the moment the
+   * player presses the key again.
+   *
+   * Moved to `SR_ONLY` rather than unmounted, which is the important half.
+   * Every one of these is a live region carrying something §12 says must reach
+   * a player who is not looking at it — a captioned sound, a report that
+   * arrives whether or not subtitles are on — and dropping them from the
+   * document to tidy up a picture would silence exactly the person the
+   * regions were written for. Hidden, not removed.
+   *
+   * The roasting readout and its button stay drawn: those are controls, not
+   * prose, and taking a control away from a keyboard player because they asked
+   * a question would be its own §12 defect.
+   */
+  const survey = props.survey !== null && props.survey.length > 0 ? props.survey : null;
+  const surveyOpen = survey !== null;
+  /*
+   * One block a line, memoised on the survey itself.
+   *
+   * The HUD re-renders on every tick of the ritual. A fresh array here would
+   * be a fresh page layout and a repaint of the note's whole rectangle sixty
+   * times a second, to draw the same words.
+   */
+  const surveyBlocks = useMemo(
+    () =>
+      (survey ?? []).map((line, index) => ({
+        kind: 'body' as const,
+        id: `survey-${String(index)}`,
+        text: line,
+      })),
+    [survey],
+  );
 
   const noticeBox =
     props.notice !== null ? (
@@ -577,15 +775,7 @@ export function Hud(props: HudProps): React.ReactElement {
         aria-live="polite"
         aria-atomic="true"
         data-testid="notice"
-        style={{
-          background: 'rgba(28,18,10,0.88)',
-          border: `1px solid ${TOKENS.amber}`,
-          color: '#f3e9d8',
-          padding: `${scale(7)} ${scale(14)}`,
-          fontSize: scale(12),
-          borderRadius: 3,
-          textAlign: 'left',
-        }}
+        style={surveyOpen ? SR_ONLY : plate(textScale, highContrast)}
       >
         {props.notice}
       </div>
@@ -594,8 +784,24 @@ export function Hud(props: HudProps): React.ReactElement {
   return (
     <div
       style={{
+        // See `hudKey`. Read by `.sm-hud-chrome` in `styles.ts`; carried on the
+        // root as a variable rather than applied here as a filter, because a
+        // filter on this element would re-anchor every `position: fixed`
+        // descendant to it instead of to the viewport, and the pixel note
+        // under the corner controls is exactly such a descendant.
+        ['--hud-key' as string]: hudKey(ritual.window, highContrast).toFixed(3),
         position: 'fixed',
-        inset: 0,
+        /*
+         * Inside the bezel, not under it.
+         *
+         * Everything below anchors to `env(safe-area-inset-*)`, which is the
+         * phone's own notch and knows nothing about a steel rail this code
+         * drew over the viewport. With the frame on and no allowance made, the
+         * guidance line ran under the left rail and lost its first character —
+         * found in a screenshot, because no amount of reading the layout would
+         * have shown it.
+         */
+        inset: props.frameInset ?? 0,
         pointerEvents: 'none',
         zIndex: 20,
         fontFamily: FONT_STACK.sans,
@@ -636,16 +842,24 @@ export function Hud(props: HudProps): React.ReactElement {
       >
         <div
           data-testid="corner-controls"
+          className="sm-hud-chrome"
           style={{
             display: 'flex',
             gap: 8,
             padding: 12,
-            justifyContent: 'flex-end',
+            // The status cluster sits opposite the two corner affordances, so
+            // the top band reads left-to-right as "what the world is doing"
+            // then "what you can open".
+            justifyContent: 'space-between',
+            alignItems: 'flex-start',
             pointerEvents: 'auto',
           }}
         >
-          <CornerButton label="Passport" onClick={props.onOpenPassport} textScale={textScale} highContrast={highContrast} />
-          <CornerButton label="Settings" onClick={props.onOpenSettings} textScale={textScale} highContrast={highContrast} />
+          {statusCluster ?? <span />}
+          <div style={{ display: 'flex', gap: 8 }}>
+          <CornerButton label="Passport" icon="obj-passport" onClick={props.onOpenPassport} textScale={textScale} highContrast={highContrast} />
+          <CornerButton label="Settings" icon="obj-sliders" onClick={props.onOpenSettings} textScale={textScale} highContrast={highContrast} />
+          </div>
         </div>
 
         {/*
@@ -664,55 +878,74 @@ export function Hud(props: HudProps): React.ReactElement {
           scale on the narrowest phone, a panel wide enough to be worth reading
           and a pair of buttons wide enough to be worth pressing do not both fit
           across one row.
+
+          A bounded page, not a wall of text. This had no height at all: a
+          campsite with a lot to say about itself printed twenty-odd lines of
+          monospace floor to ceiling, overflowing off the top and the bottom of
+          the frame with the notice and the guidance line rendered on top of
+          it — three text channels, mutually illegible, found by opening the
+          screenshot. So it is capped, it scrolls inside itself, and the
+          ambient channels stand down while it is up (below).
+
+          Paper rather than the dark plate every other HUD channel uses, which
+          is the exception `plate()` itself describes: paper is right for a
+          booklet you have stopped to read, and that is exactly what this is.
+          Nothing volunteers it — a player asks, stops, and reads a page about
+          where they are standing. That is the Passport's job in miniature and
+          it belongs in the Passport's material.
         */}
-        {props.survey !== null && props.survey.length > 0 && (
-          <div style={{ display: 'flex', padding: `${scale(4)} ${scale(12)} 0` }}>
-            <div
-              role="status"
-              aria-live="assertive"
-              aria-atomic="true"
-              data-testid="survey"
-              style={{
-                maxWidth: 'min(46ch, 78vw)',
-                background: 'rgba(10,9,8,0.86)',
-                border: `1px solid ${TOKENS.inkSoft}`,
-                borderRadius: 3,
-                padding: `${scale(10)} ${scale(14)}`,
-                fontSize: scale(12),
-                lineHeight: 1.65,
-                color: '#f0e9d8',
-                textAlign: 'left',
-                pointerEvents: 'none',
-              }}
-            >
-              {props.survey.map((line) => (
-                <div key={line}>{line}</div>
-              ))}
-            </div>
-          </div>
+        {survey !== null && (
+          /*
+            Drawn into the pixel buffer, like the two overlays it is a sibling
+            of. It was `.sm-panel-tall` — real paper, and the right material —
+            set in anti-aliased system sans at device resolution over a
+            nearest-neighbour world, which is the whole charge §6.2 has now
+            been amended for. The material is unchanged and the medium has
+            moved; see `ui/PixelPanel.tsx`.
+
+            Still `role="status"` and still `assertive`: §12's rule is that
+            nothing may be delivered through one channel, and this is the one
+            line in the product the player explicitly asked for, so
+            interrupting whatever else was being read is correct rather than
+            rude. The drawn page and the announced page are the same words.
+          */
+          <PixelNote
+            label="What is around you"
+            testId="survey"
+            blocks={surveyBlocks}
+            textScale={textScale}
+            highContrast={highContrast}
+            {...(props.frameInset === undefined ? {} : { frameInset: props.frameInset })}
+          />
         )}
       </div>
 
       {/*
-        The bottom of the screen is one row, laid out by the browser.
+        The bottom of the screen, in named areas.
 
         The three things that live down here — what the world is saying, the
         bite targets, and what your thumb can do — used to be three fixed
-        elements at three hand-picked offsets, and on a 375 px phone the
-        right-hand cluster grew by one wrapped line and landed on the bite
-        ring. That is the third time this file has produced that defect from
-        the same cause. A row cannot: the lane shrinks, the two ends take what
-        they need, and none of them can reach the others.
+        elements at three hand-picked offsets, then a column with the words on
+        top of the controls. Both shapes produced the same defect from the same
+        cause, and the second one is what a phone review caught: a column is as
+        tall as the *sum* of what is in it, and on a 393-line landscape
+        viewport that sum is taller than the screen, so the words rode up and
+        landed on the status chips in the top-left corner. In portrait the same
+        stack parked two plates of prose immediately above the campfire.
+
+        So the arrangement is a grid with named areas and one aspect query in
+        `styles.ts`, and the areas are what the doctrine has always said they
+        are: the words are one thing, the pad is one thing, the acts are one
+        thing, and where they go depends on the shape of the window rather than
+        on which of them happens to be rendering today.
       */}
       <div
+        className="sm-hud-bottom sm-hud-chrome"
         style={{
           position: 'absolute',
           left: 'env(safe-area-inset-left, 0px)',
           right: 'env(safe-area-inset-right, 0px)',
           bottom: 'env(safe-area-inset-bottom, 0px)',
-          display: 'flex',
-          flexDirection: 'column',
-          alignItems: 'stretch',
           pointerEvents: 'none',
         }}
       >
@@ -725,16 +958,19 @@ export function Hud(props: HudProps): React.ReactElement {
         never share a row by construction rather than by measurement.
       */}
       <div
+        className="sm-hud-words"
         style={{
           padding: scale(12),
           display: 'flex',
           flexDirection: 'column',
           alignItems: 'flex-start',
+          justifyContent: 'flex-end',
           gap: scale(6),
           // Shrinks to whatever the two ends leave it, and never past zero:
           // without `minWidth`, a flex item refuses to go below its longest
           // word and pushes the thumb column off the screen instead.
           maxWidth: 'min(38ch, 100%)',
+          minWidth: 0,
           pointerEvents: 'none',
         }}
       >
@@ -745,14 +981,7 @@ export function Hud(props: HudProps): React.ReactElement {
             aria-live="polite"
             aria-atomic="true"
             data-testid="subtitle"
-            style={{
-              background: 'rgba(0,0,0,0.72)',
-              color: '#fff',
-              padding: `${scale(6)} ${scale(12)}`,
-              fontSize: scale(13),
-              borderRadius: 2,
-              textAlign: 'left',
-            }}
+            style={surveyOpen ? SR_ONLY : { ...plate(textScale, true), fontSize: scale(13) }}
           >
             {props.subtitle}
           </div>
@@ -760,35 +989,33 @@ export function Hud(props: HudProps): React.ReactElement {
         {props.exploring && activityLine(ritual, props.grip) && (
           <div
             style={{
-              background: panelBg,
-              padding: `${scale(7)} ${scale(14)}`,
-              borderRadius: 2,
-              textAlign: 'left',
+              ...plate(textScale, highContrast),
               alignSelf: 'stretch',
+              /*
+               * The throw's charge, as the plate's own stamped rule warming
+               * rather than as a bar filling.
+               *
+               * It used to be a four-pixel track with an amber fill running
+               * across it, which is a meter, and §5.3 does not care how small
+               * a meter is. What a bar was doing here was answering "how hard
+               * am I about to throw this" — and `describeGrip` already answers
+               * that in words, on the line directly above, which is also the
+               * non-colour channel §12 requires. So the colour is free to be
+               * only a colour: the rule runs from stamped red at rest to amber
+               * at full wind-up, and quantifies nothing.
+               */
+              borderLeftColor:
+                ritual.skipping.held && props.grip
+                  ? mixStamp(props.grip.power)
+                  : undefined,
+              borderLeftWidth: ritual.skipping.held && props.grip ? 5 : undefined,
+              // Last, so it wins over the plate above it. See `surveyOpen`.
+              ...(surveyOpen ? SR_ONLY : null),
             }}
           >
-            <div style={{ fontSize: scale(11), letterSpacing: '0.1em', opacity: 0.82 }}>
+            <div style={{ ...machineText(textScale), color: SURFACE.ink }}>
               {activityLine(ritual, props.grip)}
             </div>
-            {ritual.skipping.held && props.grip && (
-              <div
-                style={{
-                  height: 4,
-                  background: 'rgba(255,255,255,0.16)',
-                  marginTop: 6,
-                  borderRadius: 2,
-                  overflow: 'hidden',
-                }}
-              >
-                <div
-                  style={{
-                    height: '100%',
-                    width: `${props.grip.power * 100}%`,
-                    background: `linear-gradient(90deg, ${TOKENS.amber}, ${TOKENS.ember})`,
-                  }}
-                />
-              </div>
-            )}
             {ritual.fishing.phase === 'nibble' && (
               <div style={{ fontSize: scale(11), marginTop: 5, color: TOKENS.ember, fontWeight: 600 }}>now</div>
             )}
@@ -813,29 +1040,27 @@ export function Hud(props: HudProps): React.ReactElement {
               aria-atomic="true"
               data-testid="heat"
               style={{
-                background: panelBg,
-                padding: `${scale(8)} ${scale(14)}`,
-                borderRadius: 2,
-                textAlign: 'left',
-                minWidth: 160,
+                ...plate(textScale, highContrast),
+                display: 'flex',
+                alignItems: 'center',
+                gap: scale(10),
               }}
             >
-              <div style={{ fontSize: scale(11), letterSpacing: '0.16em', textTransform: 'uppercase', opacity: 0.75 }}>
-                {heatLabel}
+              {/*
+                The marshmallow, and the word for what it is doing.
+
+                This was a fill bar with "BURNING" over it — a meter, which
+                §5.3 forbids outright, and the one piece of state in the game a
+                HUD would most naturally turn into one. The picture is how the
+                player reads doneness at the actual fire: they look at the
+                marshmallow. So they look at the marshmallow here too, and the
+                word underneath is the non-colour channel §12 requires, which
+                the bar never was — an amber fill is colour twice over.
+              */}
+              <Sprite name={roastSprite(heat, ritual.marshmallow.burning)} scale={2} />
+              <div style={{ ...machineText(textScale), ...(ritual.marshmallow.burning ? { color: TOKENS.ember, fontWeight: 600 } : {}) }}>
+                {ritual.marshmallow.burning ? 'on fire' : heat}
               </div>
-              <div style={{ height: 4, background: 'rgba(255,255,255,0.16)', marginTop: 6, borderRadius: 2, overflow: 'hidden' }}>
-                <div
-                  style={{
-                    height: '100%',
-                    width: `${heatFill * 100}%`,
-                    background: `linear-gradient(90deg, ${TOKENS.amber}, ${TOKENS.ember})`,
-                    transition: 'width 120ms linear',
-                  }}
-                />
-              </div>
-              {ritual.marshmallow.burning && (
-                <div style={{ fontSize: scale(11), marginTop: 6, color: TOKENS.ember, fontWeight: 600 }}>on fire</div>
-              )}
             </div>
             {/* Kept mounted rather than conditionally rendered on `controls`,
                 because a virtual cursor that never fires a keydown would
@@ -863,15 +1088,16 @@ export function Hud(props: HudProps): React.ReactElement {
           aria-live="polite"
           data-testid="guidance"
           style={{
-            fontSize: scale(13),
             letterSpacing: '0.04em',
-            color: highContrast ? '#fff' : 'rgba(240,233,216,0.94)',
-            textShadow: '0 1px 3px rgba(0,0,0,0.9)',
-            background: 'rgba(10,9,8,0.42)',
-            padding: `${scale(3)} ${scale(9)}`,
-            borderRadius: 3,
-            textAlign: 'left',
+            ...plate(textScale, highContrast),
+            // Quieter than the notice: this is the game telling you which keys
+            // exist, not the campsite telling you something happened, and the
+            // two must not read as the same voice.
+            borderLeftColor: 'rgba(214,203,177,0.30)',
+            fontSize: scale(12),
             overflowWrap: 'break-word',
+            // Last, so it wins over the plate above it. See `surveyOpen`.
+            ...(surveyOpen ? SR_ONLY : null),
           }}
         >
           {guidanceFor(ritual, stage, props.controls, props.withdraw, props.stickHolder ?? null)}
@@ -879,26 +1105,17 @@ export function Hud(props: HudProps): React.ReactElement {
       </div>
 
       {/*
-        And beneath the words, the controls: pad on the left, bite targets in
-        the middle, thumb cluster on the right.
-
-        Its own row rather than the same one. Sharing a row with the lane meant
-        a 393 px phone gave the words whatever the buttons left over — about
-        150 px — and "The reflector on the site post answers from anywhere in
-        the site" came out one word per line. Text gets a row, controls get a
-        row, and neither has to be told how wide the other is.
-      */}
-      {/*
-        The bite targets, on a row of their own.
+        The bite targets, on a band of their own.
 
         Eight 44 px targets are 352 px and they have to fit a 375 px phone, so
         there is no width left over for a thumb pad on one side and a stack of
-        buttons on the other: sharing a row with them put "Bite from side 8"
+        buttons on the other: sharing a lane with them put "Bite from side 8"
         squarely over "Photo". It is a targeting control rather than a corner
         control, and it gets the width it needs.
       */}
       {props.bottomCentre !== undefined && (
         <div
+          className="sm-hud-bite"
           style={{
             display: 'flex',
             justifyContent: 'center',
@@ -910,18 +1127,29 @@ export function Hud(props: HudProps): React.ReactElement {
         </div>
       )}
 
+      {/*
+        The pad, in its own area rather than sharing a row with the acts.
+
+        It was one flex row of [pad, acts] with `space-between`, which meant
+        the pad and the acts were one object as far as the layout went and the
+        words could only ever be above or below *both* of them. Separating them
+        is what lets the wide arrangement put the words and the pad down the
+        left and the acts up the right — which is the doctrine at the top of
+        this file, finally expressed as boxes.
+
+        Always rendered, and padded only when there is something in it: an
+        empty grid area costs nothing, but an empty *padded* one is twelve
+        pixels of gap under the words on every device that has no thumb.
+      */}
       <div
+        className="sm-hud-stick"
         style={{
-          display: 'flex',
-          alignItems: 'flex-end',
-          justifyContent: 'space-between',
-          gap: scale(8),
+          padding: props.stick === undefined ? 0 : `0 ${scale(12)} ${scale(12)}`,
           pointerEvents: 'none',
         }}
       >
-        {/* Always present, even with no pad in it: `space-between` needs a
-            first child or the thumb cluster walks to the left. */}
-        <div style={{ flexShrink: 0, padding: scale(12), paddingTop: 0 }}>{props.stick}</div>
+        {props.stick}
+      </div>
 
       {/*
         Up the right: what your thumb can do.
@@ -931,18 +1159,19 @@ export function Hud(props: HudProps): React.ReactElement {
         is on cannot change how far it is from the corner.
       */}
       <div
+        className="sm-hud-acts"
         style={{
           padding: scale(12),
           display: 'flex',
           flexDirection: 'column',
           alignItems: 'flex-end',
+          justifyContent: 'flex-end',
           gap: scale(8),
           /*
            * Shrinks, and its rows wrap inside it. Refusing to shrink read fine
            * on a laptop and ran "What is around me?", "Photo" and "Take a
            * marshmallow" straight off the right-hand edge of a 393 px phone:
-           * `space-between` will happily push a rigid child past the end of
-           * the row it is in.
+           * a rigid child will happily be pushed past the end of its own row.
            */
           minWidth: 0,
           pointerEvents: 'none',
@@ -961,21 +1190,29 @@ export function Hud(props: HudProps): React.ReactElement {
             }}
           >
             {(stage === 'eating' || stage === 'after') && ritual.sandwich && (
-              <CornerButton label="Make this real" onClick={props.onOpenTerminal} textScale={textScale} highContrast={highContrast} accent />
+              <CornerButton label="Make this real" icon="obj-sandwich" onClick={props.onOpenTerminal} textScale={textScale} highContrast={highContrast} accent />
             )}
-            <CornerButton label="Photo" onClick={props.onPhoto} textScale={textScale} highContrast={highContrast} />
+            <CornerButton label="Photo" icon="verb-photo" onClick={props.onPhoto} textScale={textScale} highContrast={highContrast} />
           </div>
         )}
         {stage === 'reveal' && ritual.sandwich && (
           <div style={props.controls === 'keyboard' ? { pointerEvents: 'auto' } : SR_ONLY}>
-            <CornerButton label="Take it" onClick={props.onTakeSandwich} textScale={textScale} highContrast={highContrast} accent />
+            <CornerButton label="Take it" icon="verb-take" onClick={props.onTakeSandwich} textScale={textScale} highContrast={highContrast} accent />
+          </div>
+        )}
+        {/* The other thing it can be for. Offered only with the s'more in hand
+            and untouched — half of one left on the ground is litter, not an
+            offering — and it is a quiet button rather than an accented one
+            because eating it is still what most people came for. */}
+        {stage === 'eating' && ritual.sandwich && ritual.bite.bites === 0 && ritual.offering === null && (
+          <div data-testid="leave-control" style={{ pointerEvents: 'auto' }}>
+            <CornerButton label="Leave it out" icon="verb-leave-out" onClick={props.onLeaveSandwich} textScale={textScale} highContrast={highContrast} />
           </div>
         )}
         {/* What is within reach. The world offers rather than presenting a
             menu (spec: contextual direct manipulation), so this appears only
             when the player has actually walked up to something. */}
         {reachButton}
-      </div>
       </div>
       </div>
 
@@ -1028,26 +1265,6 @@ export function Hud(props: HudProps): React.ReactElement {
   );
 }
 
-/**
- * Off screen, but read aloud.
- *
- * The `clip`/`clip-path` pair rather than `display: none` or `visibility:
- * hidden`, either of which takes the element out of the accessibility tree as
- * well as out of the picture, which is the opposite of what this is for.
- */
-const SR_ONLY: React.CSSProperties = {
-  position: 'absolute',
-  width: 1,
-  height: 1,
-  margin: -1,
-  padding: 0,
-  overflow: 'hidden',
-  clip: 'rect(0 0 0 0)',
-  clipPath: 'inset(50%)',
-  whiteSpace: 'nowrap',
-  border: 0,
-};
-
 /** What the SM-01's panel and its indicator say, as a sentence. */
 function machineInWords(machine: RitualState['machine']): string {
   switch (machine.stage) {
@@ -1086,36 +1303,100 @@ function machineInWords(machine: RitualState['machine']): string {
   }
 }
 
+/**
+ * A control on a bevelled plate, showing a picture rather than a word.
+ *
+ * The HUD used to be seven blocks of system-font text stacked over the
+ * campsite — a lot of reading for something done with a thumb, and a look
+ * belonging to no particular game. So the verbs and nouns became sprites, and
+ * `label` stopped being what is drawn and became what the button is *called*.
+ *
+ * It is still called that. The label goes on `aria-label`, so the screen
+ * reader path and the keyboard path are exactly as they were: nothing here
+ * removes information, it changes which sense carries it. And under high
+ * contrast the word comes back on screen underneath the icon, because an
+ * icon-only control is worse for low vision and §12 is not satisfied by a
+ * screen reader alone.
+ *
+ * The plate is CSS rather than a sprite on purpose. It has to stretch to fit
+ * whatever is on it; a 32-pixel nine-slice would either tile visibly or
+ * scale into mush, and a bevel is four lines of box-shadow.
+ */
 function CornerButton({
   label,
+  icon,
   onClick,
   textScale,
   highContrast,
   accent,
+  size = 'normal',
+  testId,
 }: {
   label: string;
+  icon?: SpriteName;
   onClick: () => void;
   textScale: number;
   highContrast: boolean;
   accent?: boolean;
+  size?: 'normal' | 'large';
+  testId?: string;
 }): React.ReactElement {
+  const scale = size === 'large' ? 2 : 1;
+  const pad = (size === 'large' ? 8 : 6) * textScale;
+  const showWord = highContrast || icon === undefined;
   return (
     <button
       className="sm-focus"
       onClick={onClick}
+      aria-label={label}
+      {...(testId ? { 'data-testid': testId } : {})}
       style={{
-        background: accent ? TOKENS.amber : highContrast ? '#000' : 'rgba(8,10,14,0.6)',
-        color: accent ? '#1a1508' : highContrast ? '#fff' : 'rgba(232,224,205,0.92)',
-        border: highContrast ? '2px solid #fff' : '1px solid rgba(232,224,205,0.24)',
-        padding: `${7 * textScale}px ${13 * textScale}px`,
-        fontSize: `${12 * textScale}px`,
+        display: 'flex',
+        flexDirection: 'column',
+        alignItems: 'center',
+        gap: 2,
+        background: accent
+          ? 'linear-gradient(180deg, rgba(255,210,74,0.22), rgba(120,74,10,0.34))'
+          : highContrast
+            ? '#000'
+            : 'linear-gradient(180deg, rgba(46,54,66,0.82), rgba(14,18,24,0.86))',
+        color: accent ? TOKENS.amber : highContrast ? '#fff' : 'rgba(232,224,205,0.92)',
+        // The bevel: a light top-left lip and a dark bottom-right one, which is
+        // the whole of how a plate reads as raised.
+        border: highContrast
+          ? '2px solid #fff'
+          : `2px solid ${accent ? 'rgba(255,210,74,0.55)' : 'rgba(166,179,194,0.34)'}`,
+        boxShadow: highContrast
+          ? 'none'
+          : 'inset 2px 2px 0 rgba(200,215,235,0.20), inset -2px -2px 0 rgba(0,0,0,0.55), 0 2px 4px rgba(0,0,0,0.5)',
+        padding: `${Math.round(pad)}px ${Math.round(pad + (showWord ? 6 : 2) * textScale)}px`,
+        fontSize: typePx(11, textScale),
         letterSpacing: '0.08em',
         textTransform: 'uppercase',
-        borderRadius: 2,
+        borderRadius: 0,
         fontWeight: accent ? 700 : 500,
+        lineHeight: 1.1,
       }}
     >
-      {label}
+      {icon ? <Sprite name={icon} scale={scale} /> : null}
+      {showWord ? <span>{label}</span> : null}
     </button>
   );
+}
+
+
+/**
+ * The stamped rule, warming with a held throw.
+ *
+ * Between the booklet's stamp red and its amber, and nothing else — no third
+ * colour, no brightness beyond the palette, and above all no length. It says
+ * "you are winding up" and refuses to say how far, which is the difference
+ * between a colour and a gauge.
+ */
+function mixStamp(power: number): string {
+  const t = power < 0 ? 0 : power > 1 ? 1 : power;
+  const from = [0x8f, 0x3b, 0x2a];
+  const to = [0xff, 0xa4, 0x2c];
+  const channel = (i: number) => Math.round(from[i]! + (to[i]! - from[i]!) * t);
+  return `rgb(${channel(0)}, ${channel(1)}, ${channel(2)})`;
 }

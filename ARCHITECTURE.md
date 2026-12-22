@@ -293,6 +293,21 @@ CSS that nine-slices properly and it wants the pieces adjacent. A kilobyte buys
 a frame that costs one CSS property instead of eight absolutely positioned
 elements that have to agree about their own thickness.
 
+The pages (Passport, Settings, the terminal, the code reader, the fireside) are
+drawn by `ui/pixel/`. `layoutPanel(spec)` is pure and says where every line and
+control goes; `drawPanel` paints that; and `PixelPanel` lays a real DOM control
+over each drawn one, inside a real scroller. Three things in it are easy to
+undo by accident:
+
+- `restAt` stops a scrolled page on a row the layout names, so nothing is cut
+  through, and `scrollExtent` makes the inner scroller exactly long enough to
+  reach the last one. A test that feeds the layout an offset no scroller can
+  produce proves nothing, so the tests ask for offsets through these two.
+- Nothing resizes under a finger. The type size is held while a pointer is down,
+  because the slider that sets it is on the page it changes.
+- `render/bitmapFont.ts` measures words by adding letter widths. Remeasuring the
+  line at every word cost 230 ms on a full conversation in Japanese.
+
 Every HUD channel draws on **one shared plate** (`ui/styles.ts`): warm-black,
 square-cornered, monospaced, with a stamped rule down its leading edge. Before
 that each channel styled its own slate rounded rectangle, so they disagreed
@@ -1066,6 +1081,19 @@ fails if a slow device is ever given more.
 ## 11. Accessibility architecture
 
 Settings live in one observable store consumed by simulation (assists), rendering (dither, motion, contrast, fire brightness), audio (per-bus volume, transient taming), and UI (text scale, subtitles). Nothing reads device settings directly, so every knob is testable. Assists change dexterity requirements only, never outcomes.
+
+**One key does one thing, and so does one finger.** The keyboard handler is on the
+window, so Enter on a button used to press it and act on the world too. A button
+that has been moved to with the keyboard keeps Enter and Space, any other key goes
+back to the campsite, and a button only a mouse has touched gives way at once. A
+pointer on the world owns it until it lifts, and the walking pad keeps its own:
+both thumbs' movement reaches the same handler, and each was being measured from
+where the other was.
+
+**Nothing in the simulation tells React.** What the screen says about things that
+change by themselves (heat on the stick, a float, sitting down) is listed in
+`changesByItself` in `Hud.tsx`, which the simulation loop compares at every step.
+A line added to the HUD that the world can change belongs in that list.
 
 ### How the service runs
 

@@ -857,7 +857,7 @@ export function Hud(props: HudProps): React.ReactElement {
         >
           {statusCluster ?? <span />}
           <div style={{ display: 'flex', gap: 8 }}>
-          <CornerButton label="Passport" icon="obj-camera" onClick={props.onOpenPassport} textScale={textScale} highContrast={highContrast} />
+          <CornerButton label="Passport" icon="obj-passport" onClick={props.onOpenPassport} textScale={textScale} highContrast={highContrast} />
           <CornerButton label="Settings" icon="obj-sliders" onClick={props.onOpenSettings} textScale={textScale} highContrast={highContrast} />
           </div>
         </div>

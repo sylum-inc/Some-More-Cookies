@@ -326,7 +326,13 @@ Three things the second part had to add, each recorded here because each is a de
 
 - **The terminal is a plate, not a page.** Paper is for a booklet you have stopped to read; the terminal is an appliance printing an order at you, so it is drawn as a dark case with an amber rule down its edge and cream type reversed out of it. Its former green CRT (`#5affbe` on `#0d1512`) was two colours nobody chose from a palette with no green in it. **Nothing about §11 changes**: commerce stays subordinate, no purchase surface exists before the reveal, and no raw card data is collected anywhere — the fields are an address and an email.
 - **A live camera is not developed, it is framed.** The code reader's viewfinder is the one rectangle on any drawn panel that the game does not draw into. `developPhoto` is a treatment for a capture that has stopped moving; running it per frame would be an animation on a panel whose rule is that nothing animates (§12), on a picture whose whole job is to be a lens. So the kit draws the instrument — a sunken aperture with reticle corners — and a real `<video>` sits inside it, clipped to the drawn window.
-- **A field is a well with a real input over it, and a caret the canvas draws.** The browser's own caret is inside an element at `opacity: 0` and never reaches the screen, so a drawn panel that did not draw one would leave a typist with no idea where their next character was going. It is solid and still, because there is no blinking anywhere on these panels.
+- **A field is a well with a real input over it, and a caret the canvas draws.** The browser's own caret is inside an element at `opacity: 0` and never reaches the screen, so a drawn panel that did not draw one would leave a typist with no idea where their next character was going. It is solid and still, because there is no blinking anywhere on these panels. A long line folds inside the well, and what is selected is drawn as selected.
+
+And three rules for any page longer than its window, found by reading them on a phone:
+
+- **Every line can be read and every control reached**, at every window and every text size. A page comes to rest on a whole line, never past one nobody has seen.
+- **The page stays where you are.** What you are using stays on it when it changes underneath you, and otherwise the line at the top does.
+- **People can write their own names.** The face has accented letters. A word in an alphabet it does not have is set whole in the device's own type, in the panel's pixels, rather than as a row of boxes.
 
 ### 6.3 Persistent campsites
 

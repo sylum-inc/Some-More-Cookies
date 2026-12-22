@@ -733,6 +733,26 @@ export const SPRITES = [
   },
 
   {
+    // The Campfire Passport: a small red book with a flame stamped on the
+    // cover and the pages showing at the edge. It had the camera, which is
+    // also what takes a photograph, two buttons further down.
+    name: 'obj-passport',
+    draw(pix) {
+      pix.rect(10, 6, 15, 21, 'cream2');
+      pix.rect(10, 24, 15, 1, 'cream1');
+      pix.rect(10, 26, 15, 1, 'cream1');
+      pix.rect(8, 5, 16, 19, 'ember2');
+      pix.rect(8, 5, 3, 19, 'ember1');
+      pix.rect(11, 5, 13, 1, 'ember3');
+      pix.rect(23, 6, 1, 18, 'ember1');
+      pix.disc(17, 16, 3.4, 3.4, 'cream3');
+      pix.poly([[14, 16], [17, 8], [20, 16]], 'cream3');
+      pix.disc(17, 17, 1.6, 1.6, 'ember2');
+      pix.outline();
+    },
+  },
+
+  {
     // Settings: three sliders on a steel plate, each somewhere else. It had the
     // eye until "What is around me?" was given a button, and two eyes on one
     // screen is a coin toss.

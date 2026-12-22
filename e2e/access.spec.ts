@@ -270,6 +270,8 @@ test.describe('one key does one thing', () => {
     await boot(page);
     await page.keyboard.press('Enter');
     await waitForWorld(page, "r.stage === 'at-fire'", 'arrival', 40_000);
+    // Or the walk in ends after they have been moved, and puts them back.
+    await waitForCameraStill(page);
     // Anywhere but the log, which has a "Stand up" of its own.
     await page.evaluate(() => {
       const player = window.__someMore!.player!;
@@ -294,6 +296,8 @@ test.describe('one key does one thing', () => {
     await boot(page);
     await page.keyboard.press('Enter');
     await waitForWorld(page, "r.stage === 'at-fire'", 'arrival', 40_000);
+    // Or the walk in ends after they have been moved, and puts them back.
+    await waitForCameraStill(page);
     await page.evaluate(() => {
       const player = window.__someMore!.player!;
       player.moveTarget = null;
@@ -749,8 +753,11 @@ test.describe('a page that is longer than the window', () => {
             const last = controls[controls.length - 1]!.getBoundingClientRect();
             return Math.round(last.bottom - node.getBoundingClientRect().bottom);
           });
+        // Gets there, however long this machine takes over it, and stays there.
+        const below = `the last control of ${overlay} is this far below the page`;
+        await expect.poll(over, { message: below }).toBeLessThanOrEqual(0);
         await page.waitForTimeout(250);
-        expect(await over(), `the last control of ${overlay} is this far below the page`).toBeLessThanOrEqual(0);
+        expect(await over(), below).toBeLessThanOrEqual(0);
         await page.evaluate(() => window.__someMore!.store.setOverlay('none'));
       }
     });

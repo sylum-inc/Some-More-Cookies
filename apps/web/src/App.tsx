@@ -2146,6 +2146,8 @@ export function App({ store }: AppProps): React.ReactElement {
     (position: number) => {
       takeBiteAction(ritual, position);
       audioRef.current?.playFoley('bite');
+      // Cold enough, and the chocolate goes with a crack of its own.
+      if (ritual.bite.fracturedThisBite) audioRef.current?.playFoley('chocolate-fracture');
       if (state.accessibility.haptics && typeof navigator.vibrate === 'function') navigator.vibrate(18);
       store.touch();
     },

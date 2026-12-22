@@ -7,7 +7,7 @@
  * budget on reconciliation.
  */
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { addAfterEffect, addEffect, useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import {
@@ -78,6 +78,8 @@ import { Bench } from './Bench.js';
 import { benchEyeInWorld, overBench } from './bench.js';
 import { Carried } from './Carried.js';
 import { LAST_LOOK_S } from './carry.js';
+import { Crumbs } from './Crumbs.js';
+import { createCrumbs, shed } from './crumbs.js';
 import { STAGE_STANCE, approachFor, focusFor, isAnchored, isAtTheJob, lensFor, nearEnough } from './framing.js';
 import { HELD_OUT, HELD_TO_EAT, asideFor, holdPointFor } from './hold.js';
 import { HandLights, HandLitContext, type HandLit } from './HandLights.js';
@@ -510,6 +512,14 @@ export function World({
   /** The s'more, which can be turned round in the fingers. */
   const inFingersRef = useRef<THREE.Group>(null);
   const arm = useRef(createArm());
+  /** What has come off it, and as of which bite. */
+  const crumbs = useMemo(createCrumbs, []);
+  const lastShed = useRef(0);
+  const crumbFrom = useMemo(() => new THREE.Vector3(), []);
+  const floorAt = useCallback(
+    (x: number, z: number) => terrainHeight(x, z, walkable.seed, walkable.amplitude, walkable.basin),
+    [walkable],
+  );
   /** The bites that can be seen in it: a bite shows once it has reached the mouth. */
   const [bitesDrawn, setBitesDrawn] = useState(ritual.bite.bites);
   const heldHeight = ritual.sandwich ? sandwichHeight(ritual.sandwich) : null;
@@ -959,6 +969,8 @@ export function World({
       const swing = heldSwing.current;
       stepArm(arm.current, ritual.bite, settings.reducedMotion, delta);
       if (arm.current.drawn !== bitesDrawn) setBitesDrawn(arm.current.drawn);
+      const bitten = arm.current.drawn > lastShed.current;
+      lastShed.current = arm.current.drawn;
       const lens = camera as THREE.PerspectiveCamera;
       const near = atMouth(arm.current);
       const aside = asideFor(lens.fov, lens.aspect);
@@ -983,6 +995,11 @@ export function World({
       if (inFingersRef.current) {
         inFingersRef.current.visible = !gone;
         inFingersRef.current.rotation.y = arm.current.turn - HELD_TURN;
+      }
+      if (bitten && inFingersRef.current) {
+        // From the side of it that is at the mouth.
+        inFingersRef.current.getWorldPosition(crumbFrom).lerp(camera.position, 0.2);
+        shed(crumbs, crumbFrom, { x: Math.cos(player.facing), z: Math.sin(player.facing) }, ritual.bite);
       }
     }
 
@@ -1658,6 +1675,8 @@ export function World({
           </group>
         </group>
       )}
+
+      <Crumbs crumbs={crumbs} settings={settings} floor={floorAt} />
 
       {/*
         And on the ground, where you left it.

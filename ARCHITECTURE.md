@@ -811,8 +811,10 @@ there are as few kinds as there can be.
   second.
 
 That is 17 kinds where there were 27, and the first picture after 5.0 seconds
-where it was 6.7, on a machine with no graphics card. `e2e/invariants.spec.ts`
-holds the first picture to the one that stays, and to eighteen kinds.
+where it was 6.7, on a machine with no graphics card. The landmarks have since
+taken it to eighteen and about a third of a second more. `e2e/invariants.spec.ts`
+holds the first picture to the one that stays, and to those eighteen: the next
+new kind has to take the place of an old one.
 
 ### 4.1t The finished s'more
 

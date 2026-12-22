@@ -763,6 +763,25 @@ test.describe('a page that is longer than the window', () => {
     });
   }
 
+  test('does not move under a button that is down', async ({ page }) => {
+    await boot(page);
+    await page.evaluate(() => window.__someMore!.store.setOverlay('settings'));
+    const sheet = page.locator('[role="dialog"] [role="group"][tabindex="0"]');
+    const box = page.getByRole('checkbox', { name: /Reduced motion/ });
+    const { x, y, width, height } = (await box.boundingBox())!;
+    const at = (): Promise<number> => sheet.evaluate((node) => node.scrollTop);
+    await page.mouse.move(x + width / 2, y + height / 2);
+    await page.mouse.down();
+    // The last of a flick of the wheel, arriving after the press.
+    const put = await sheet.evaluate((node) => (node.scrollTop += 3));
+    await page.waitForTimeout(400);
+    expect(await at(), 'the page slid out from under the pointer').toBe(put);
+    await page.mouse.up();
+    await expect(box).toBeChecked();
+    // And comes to rest on a line of its own once it has been let go.
+    await expect.poll(at).not.toBe(put);
+  });
+
   test('keeps the text size in the picture while it is being turned up', async ({ page }) => {
     await boot(page);
     await page.evaluate(() => window.__someMore!.store.setOverlay('settings'));

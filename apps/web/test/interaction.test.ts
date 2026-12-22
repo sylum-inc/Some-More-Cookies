@@ -374,3 +374,23 @@ describe('the notice channel', () => {
     expect(s.state.notice).toBeNull();
   });
 });
+
+/*
+ * The world has arrived a frame before the store hears of it, and a frame is a
+ * third of a second on a machine with nothing to draw with. Asked in between,
+ * what was around you was taken away again before it had been drawn.
+ */
+describe('asking what is around you as the walk in ends', () => {
+  it('keeps the answer, and puts it away when there is work to do', () => {
+    const s = new Store({ environmentId: 'pine_hollow', campsiteSeed: 'survey' });
+    const answer = ['The fire is ahead of you.'];
+    s.state.ritual.stage = 'at-fire';
+    s.setSurvey(answer);
+    s.setStageFromRitual();
+    expect(s.state.stage).toBe('at-fire');
+    expect(s.state.survey).toBe(answer);
+    s.state.ritual.stage = 'roasting';
+    s.setStageFromRitual();
+    expect(s.state.survey).toBeNull();
+  });
+});

@@ -100,6 +100,52 @@ export function goOverToCountry(material: THREE.MeshStandardMaterial): void {
 }
 
 /**
+ * Litter that thins out, a scrap at a time, where it stops: over the trodden
+ * ground it was swept off, and over the bare ground beyond the clearing.
+ *
+ * The two pieces of `createGroundCoverGeometry` share the ring where one gives
+ * way to the other, and between them these draw every bit of it exactly once.
+ * The smallest scrap is a texel of the ground's own tile.
+ */
+export function thinLitter(material: THREE.MeshStandardMaterial, piece: 'litter' | 'bare'): void {
+  const base = material.onBeforeCompile;
+  const key = material.customProgramCacheKey();
+  material.onBeforeCompile = (shader, renderer) => {
+    base.call(material, shader, renderer);
+    shader.vertexShader = swap(shader.vertexShader, 'void main() {', 'attribute float aLitter;\nvarying float vLitter;\nvarying vec2 vLitterAt;\nvoid main() {\n\tvLitter = aLitter;\n\tvLitterAt = position.xz;');
+    shader.fragmentShader = swap(
+      shader.fragmentShader,
+      'void main() {',
+      `varying float vLitter;
+varying vec2 vLitterAt;
+${SCRAPS}
+void main() {
+	if (${piece === 'litter' ? 'vLitter < 0.999 && !litterLies(vLitterAt, vLitter)' : 'vLitter > 0.001 && litterLies(vLitterAt, vLitter)'}) discard;`,
+    );
+  };
+  material.customProgramCacheKey = () => `${key}-${piece}`;
+}
+
+const SCRAPS = /* glsl */ `
+vec2 scrapLot(vec2 at) {
+  return fract(sin(vec2(dot(at, vec2(127.1, 311.7)), dot(at, vec2(269.5, 183.3)))) * 43758.5453);
+}
+
+float scrapDrift(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = p - i;
+  f *= f * (3.0 - 2.0 * f);
+  return mix(mix(scrapLot(i).x, scrapLot(i + vec2(1.0, 0.0)).x, f.x), mix(scrapLot(i + vec2(0.0, 1.0)).x, scrapLot(i + 1.0).x, f.x), f.y);
+}
+
+/* Drifts of it a foot or two across, and the odd needle by itself. */
+bool litterLies(vec2 at, float thick) {
+  float drift = 0.62 * scrapDrift(at * 1.9) + 0.2 * scrapDrift(at * 6.0 + 31.0) + 0.18 * scrapLot(floor(at * 32.0)).y;
+  return drift < thick * 1.04 - 0.02;
+}
+`;
+
+/**
  * The bed of a creek, as a multiplier: round stones of every size, each its own
  * shade and each lit from above, lying about on gravel. And, by day, the bright
  * net that sunlight makes of ripples, going over the lot of it.

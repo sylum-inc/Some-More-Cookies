@@ -20,7 +20,7 @@
 import * as THREE from 'three';
 import { Rng } from '@somemore/sim';
 import { ATLAS_SIZE, BARK_WIDTH, cellRect, type CellRect, type FloraCell } from './floraAtlas.js';
-import { SPECIES, SPECIES_SPEC, type SpeciesId, type SpeciesSpec, type Tone } from './floraSpecies.js';
+import { LONE_BIRCH, SPECIES, SPECIES_SPEC, type SpeciesId, type SpeciesSpec, type Tone } from './floraSpecies.js';
 
 export type V3 = readonly [number, number, number];
 
@@ -656,14 +656,16 @@ const BUILDERS: Record<SpeciesId, Builder> = {
    * come up from one root in twos, threes and fours.
    */
   paper_birch: (s, rng, spec, variant) => {
-    const stems = variant === 0 ? 3 : 4;
+    // They come up in threes and fours, and now and then by themselves.
+    const stems = variant === LONE_BIRCH ? 1 : 3 + (variant % 2);
+    const alone = stems === 1;
     const start = rng.range(0, Math.PI * 2);
     for (let k = 0; k < stems; k++) {
       const h = spec.nominalM * (k === 0 ? 1 : rng.range(0.72, 0.95));
       const bearing = start + (k / stems) * Math.PI * 2 + rng.range(-0.3, 0.3);
       const root = heading(bearing);
-      const path = stem(rng, h, 5, 0.018, rng.range(0.07, 0.15), bearing).map((p) => add(p, root, 0.2)) as V3[];
-      const r = rng.range(0.1, 0.145);
+      const path = stem(rng, h, 5, 0.018, alone ? 0.012 : rng.range(0.07, 0.15), bearing).map((p) => add(p, root, alone ? 0 : 0.2)) as V3[];
+      const r = alone ? 0.15 : rng.range(0.1, 0.145);
       s.tube(path, [r * 1.25, r, r * 0.8, r * 0.52, r * 0.14], {
         sides: 5,
         // Black and cracked at the foot, and thin brown twigs at the top.

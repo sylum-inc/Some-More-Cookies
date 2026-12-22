@@ -35,8 +35,10 @@ export interface LandmarkGround {
   /** The height of the ground, or of the ground as it is drawn. */
   readonly ground: (x: number, z: number) => number;
   /** What colour the ground is by day, 0xrrggbb. */
-  readonly floor?: number;
+  readonly floor?: number | undefined;
   readonly landmarks: readonly PlacedLandmark[];
+  /** Only what is in the way of what: for walking about in, not for looking at. */
+  readonly planOnly?: boolean;
 }
 
 export interface StandingLandmark extends Front {
@@ -94,6 +96,7 @@ function spotOf(front: Front, seed: number, site: LandmarkGround): Spot {
     floor: [16, 8, 0].map((shift, i) => linear((floor >> shift) & 255) / linear(SAND[i]!)) as unknown as Point,
     vents: ventsOf(site).map((vent) => into(front, vent)),
     rng: new Rng(mixSeeds(site.seed, seed)),
+    ...(site.planOnly ? { planOnly: true } : {}),
   };
 }
 
@@ -121,6 +124,25 @@ export function landmarksInTheWay(standing: readonly StandingLandmark[]): Obstac
       return { id: `${one.id}:${i}`, x, z, radius: stop.radius };
     }),
   );
+}
+
+/**
+ * Where none of the wood, the rocks or the fallen trees may go: in anything you
+ * walk into or stand on, and on the line, the bed of the wash and the like.
+ */
+export function landmarksKeepClear(standing: readonly StandingLandmark[]): { x: number; z: number; radius: number }[] {
+  return standing.flatMap((one) => {
+    const rounds = [...one.made.stops, ...one.made.clears];
+    for (const { from, to, wide } of one.made.treads) {
+      const long = Math.hypot(to[0] - from[0], to[2] - from[2]);
+      const every = Math.max(1, Math.ceil(long / wide));
+      for (let i = 0; i <= every; i++) rounds.push({ x: from[0] + ((to[0] - from[0]) * i) / every, z: from[2] + ((to[2] - from[2]) * i) / every, radius: wide / 2 });
+    }
+    return rounds.map((round) => {
+      const [x, z] = outOf(one, [round.x, round.z]);
+      return { x, z, radius: round.radius };
+    });
+  });
 }
 
 /** And what you can stand on. */

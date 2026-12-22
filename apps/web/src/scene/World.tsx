@@ -1371,6 +1371,7 @@ export function World({
                 foliage: environment.scene.nightPalette.foliage,
                 fog: environment.scene.fog.colour,
                 sky: environment.scene.nightPalette.zenith,
+                ...(environment.scene.nightPalette.water ? { water: environment.scene.nightPalette.water } : {}),
               },
               // Which wood this campsite offers, in the order the pile shows it.
               fuelIds: environment.fuel.sources.map((source) => source.woodId),

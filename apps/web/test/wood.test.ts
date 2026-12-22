@@ -10,7 +10,7 @@
 import { describe, expect, it } from 'vitest';
 import { ENVIRONMENTS, getEnvironment } from '@somemore/content';
 import { LOCOMOTION, createRitual, terrainHeight } from '@somemore/sim';
-import { KIT_SPECIES, SPECIES_SPEC } from '../src/render/floraSpecies.js';
+import { KIT_SPECIES, SPECIES_SPEC, trunkOf } from '../src/render/floraSpecies.js';
 import { buildCampground } from '../src/scene/campground.js';
 import { LAYOUT, isWater } from '../src/scene/layout.js';
 import { CLEARING_M, TRAIL_BEARING, TREE_LANDMARKS, isPlantedAsWood } from '../src/scene/wood.js';
@@ -138,7 +138,7 @@ describe('the trees you can bump into', () => {
   it.each(EVERY_CAMP)('%s (%s): a trunk you can see is a trunk in the way', (id, seed) => {
     const { world, wood } = camp(id, seed);
     for (const tree of wood!.trees) {
-      const trunk = SPECIES_SPEC[tree.species].trunkM * tree.scale;
+      const trunk = trunkOf(tree);
       if (trunk === 0 || tree.species === 'nurse_log' || Math.hypot(tree.x, tree.z) > world.radius) continue;
       const solid = world.obstacles.find((o) => o.x === tree.x && o.z === tree.z);
       expect(solid, `${tree.species} is a hologram`).toBeDefined();

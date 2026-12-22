@@ -975,22 +975,32 @@ export function createGroundCoverGeometry(options: {
     return out;
   };
 
+  /*
+   * Where the litter starts and stops, which is not at a line.
+   *
+   * Both pieces used to end at straight edges three metres long, from one
+   * spoke to the next, and from most of what there is to walk to at a campsite
+   * that is what you saw on the ground: a corner. So the two of them overlap
+   * for the first ring of the litter, on the same vertices, and `aLitter` says
+   * how thickly it lies; `thinLitter` draws one or the other of them, scrap by
+   * scrap. At the outside it thins away to nothing over the ground beyond.
+   */
+  const litterRings = (s: number): number[] => ringsBetween(boundary[s] as number, outerRadius, 4, 1.25);
+  const litterThickness = [0, 1, 1, 1, 0];
+
   const build = (
-    innerAt: (spoke: number) => number,
-    outerAt: (spoke: number) => number,
-    steps: number,
-    bias: number,
+    radiiAt: (spoke: number) => number[],
+    thickness: readonly number[],
     tile: number,
     tone: (x: number, z: number, radial: number, along: number) => Tone,
   ): THREE.BufferGeometry => {
+    const steps = thickness.length - 1;
     const surfaces: Surfaces = { positions: [], normals: [], uvs: [], colors: [] };
-    const at = (spoke: number, step: number): [number, number, number, Tone, number, number] => {
+    const litter: number[] = [];
+    const at = (spoke: number, step: number): [number, number, number, Tone, number, number, number] => {
       const s = spoke % spokes;
       const angle = (s / spokes) * Math.PI * 2;
-      const inner = innerAt(s);
-      const outer = outerAt(s);
-      const radii = ringsBetween(inner, outer, steps, bias);
-      const r = radii[step] as number;
+      const r = radiiAt(s)[step] as number;
       const x = Math.cos(angle) * r;
       const z = Math.sin(angle) * r;
       // Lifted a centimetre and a half. Enough to win the depth test against
@@ -998,7 +1008,7 @@ export function createGroundCoverGeometry(options: {
       // small enough that the lip is under a pixel at the distance the mat
       // ends.
       const y = height(x, z) + 0.015;
-      return [x, y, z, tone(x, z, step / steps, s / spokes), x / tile, z / tile];
+      return [x, y, z, tone(x, z, step / steps, s / spokes), x / tile, z / tile, thickness[step] as number];
     };
 
     for (let s = 0; s < spokes; s++) {
@@ -1007,11 +1017,12 @@ export function createGroundCoverGeometry(options: {
         const b = at(s + 1, step);
         const c = at(s + 1, step + 1);
         const d = at(s, step + 1);
-        const push = (p: [number, number, number, Tone, number, number]): void => {
+        const push = (p: ReturnType<typeof at>): void => {
           surfaces.positions.push(p[0], p[1], p[2]);
           surfaces.normals.push(0, 1, 0);
           surfaces.uvs.push(p[4], p[5]);
           surfaces.colors.push(p[3][0], p[3][1], p[3][2]);
+          litter.push(p[6]);
         };
         /*
          * Wound so the mat faces up, which is the only way it is ever seen.
@@ -1033,6 +1044,7 @@ export function createGroundCoverGeometry(options: {
     geometry.setAttribute('normal', new THREE.Float32BufferAttribute(surfaces.normals, 3));
     geometry.setAttribute('uv', new THREE.Float32BufferAttribute(surfaces.uvs, 2));
     geometry.setAttribute('color', new THREE.Float32BufferAttribute(surfaces.colors, 3));
+    geometry.setAttribute('aLitter', new THREE.Float32BufferAttribute(litter, 1));
     geometry.computeBoundingSphere();
     return geometry;
   };
@@ -1043,13 +1055,7 @@ export function createGroundCoverGeometry(options: {
    * disappear into the terrain around it. Anything else and the mat has a
    * visible rim, which is the decal failure again.
    */
-  const wornSteps = 6;
-  const duffSteps = 4;
-
   const worn = build(
-    () => innerRadius,
-    (s) => boundary[s] as number,
-    wornSteps,
     /*
      * Biased inward, which this genuinely is now.
      *
@@ -1059,9 +1065,10 @@ export function createGroundCoverGeometry(options: {
      * pit. It put exactly one vertex inside a metre and a third, which is the
      * whole width of the burnt ground, so the scorch had nowhere to resolve
      * however hard it was authored. Above one is inward: 1.6 places four of
-     * the six rings inside 1.7 m.
+     * the six rings inside 1.7 m. The seventh is the one under the litter.
      */
-    1.6,
+    (s) => [...ringsBetween(innerRadius, boundary[s] as number, 6, 1.6), litterRings(s)[1] as number],
+    [0, 0, 0, 0, 0, 0, 0, 1],
     wornTile,
     (x, z) => {
       const grain = valueNoise2D(x / 1.7, z / 1.7, seed ^ 0x51ab) - 0.5;
@@ -1111,10 +1118,8 @@ export function createGroundCoverGeometry(options: {
   );
 
   const duff = build(
-    (s) => boundary[s] as number,
-    () => outerRadius,
-    duffSteps,
-    1.25,
+    litterRings,
+    litterThickness,
     duffTile,
     (x, z, radial) => {
       const grain = valueNoise2D(x / 2.2, z / 2.2, seed ^ 0x5bd1) - 0.5;
@@ -1172,7 +1177,7 @@ export function createGroundCoverGeometry(options: {
   return {
     worn,
     duff,
-    triangles: spokes * (wornSteps + duffSteps) * 2,
+    triangles: spokes * (7 + 4) * 2,
   };
 }
 

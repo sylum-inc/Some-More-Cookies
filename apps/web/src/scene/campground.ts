@@ -22,6 +22,7 @@ import {
 } from '@somemore/sim';
 import { campsiteRadiusM } from '../state/worldContent.js';
 import { layTrunks, trunksInTheWay, type Trunk } from './fallen.js';
+import { landmarksInTheWay, landmarksKeepClear, landmarksUnderfoot, standLandmarks } from './landmarks.js';
 import { BAG_AT, LAYOUT, benchToWorld, campFurniture, hashSeed } from './layout.js';
 import { layStones, rockOf, stonesInTheWay, type Stone } from './stones.js';
 import { TRAIL_BEARING, plantWood, type Wood } from './wood.js';
@@ -183,6 +184,11 @@ export function buildCampground(
    * them. The scene draws this same list.
    */
   const reachables = interactables.map((thing) => ({ x: thing.x, z: thing.z, radius: 0.9 }));
+  const ground = (x: number, z: number): number => terrainHeight(x, z, seed, 0.7, basin ?? undefined);
+  // What was built here, or fell here with a name, was here before the wood was.
+  const standing = standLandmarks({ environmentId, seed, radius, basin: basin ?? undefined, ground, landmarks: ritual.landmarks, planOnly: true });
+  const inTheWay = landmarksInTheWay(standing);
+  const clear = [...reachables, ...landmarksKeepClear(standing)];
   const wood = environment
     ? plantWood({
         seed,
@@ -196,19 +202,20 @@ export function buildCampground(
           maxHeight: kit.heightRange.max,
         })),
         ...(basin ? { basin } : {}),
-        keepOut: reachables,
+        keepOut: clear,
         landmarks: ritual.landmarks,
       })
     : null;
 
-  const keepOut = [...reachables, ...campFurniture()];
-  const ground = (x: number, z: number): number => terrainHeight(x, z, seed, 0.7, basin ?? undefined);
+  // What grows low can grow on the line and in the wash, and does.
+  const keepOut = [...reachables, ...inTheWay, ...campFurniture()];
+  const taken = [...clear, ...keepOut];
   /** Whether something this wide could lie there: not in the water, not on the way in, not in the machine. */
   const free = (x: number, z: number, room: number): boolean => {
     if (basin && bankDistance(basin, x, z) < room) return false;
     const along = x * Math.cos(TRAIL_BEARING) + z * Math.sin(TRAIL_BEARING);
     if (along > 0 && Math.abs(z * Math.cos(TRAIL_BEARING) - x * Math.sin(TRAIL_BEARING)) < room + 0.7) return false;
-    return keepOut.every((thing) => Math.hypot(thing.x - x, thing.z - z) > thing.radius + room);
+    return taken.every((thing) => Math.hypot(thing.x - x, thing.z - z) > thing.radius + room);
   };
   const stones = layStones({ seed: mixSeeds(seed, hashString(environmentId)), rock: rockOf(environmentId), ground, free });
   const fallen = layTrunks({ seed, wood, ground, free });
@@ -228,11 +235,13 @@ export function buildCampground(
         { id: 'stump', x: LAYOUT.assemblyTable[0], z: LAYOUT.assemblyTable[2], radius: 0.3 },
         { id: 'log', x: -1.5, z: 0.9, radius: 0.4 },
         { id: 'woodpile', x: 1.7, z: -0.9, radius: 0.35 },
+        ...inTheWay,
         ...(wood?.obstacles ?? []),
         ...stonesInTheWay(stones, ground),
         ...trunksInTheWay(fallen),
       ],
       interactables,
+      decks: landmarksUnderfoot(standing),
     }),
   };
 }

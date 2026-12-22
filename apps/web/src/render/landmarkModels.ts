@@ -281,6 +281,7 @@ const dryWash: Build = (m) => {
   const { spot } = m;
   const { rng } = spot;
   const line = (z: number, wave: number): Flat[] => upTo(9).map((i) => [-7.2 + i * 1.8, z + wave * Math.sin(i * 0.9 + 0.6)] as const);
+  for (const [x, z] of line(-2, 0.5)) m.clear(x, z, 1.7);
   m.strip(line(-2, 0.5), (t) => 2.5 + 0.7 * Math.sin(t * 9), C.sand, 0.03);
   m.strip(line(-0.75, 0.42), (t) => 0.7 + 0.3 * Math.sin(t * 13), C.cobbles, 0.045);
   m.strip(line(-3.3, 0.5), 0.6, C.cobbles, 0.045);
@@ -347,7 +348,22 @@ const snowPatches: Build = (m) => {
   m.rock(-1.3, -1.9, [1.1, 0.7, 0.9], { sides: 8 });
   m.stop(0.5, -1.5, 0.95);
   m.stop(-1.3, -1.9, 0.45);
-  for (const [x, z, w, h, d] of [[-0.5, -1.1, 3, 0.22, 1.5], [1.9, -0.7, 1.5, 0.15, 0.9], [-1.7, 0.4, 1, 0.1, 0.7]] as const) m.rock(x, z, [w, h, d], { heap: true, top: C.snow, sides: 11, sink: 0.3 });
+  for (const [x, z, w, d, h, turn] of [[-0.6, -0.9, 3.2, 1.7, 0.16, 0.4], [1.9, -0.6, 1.5, 0.9, 0.1, 2.1], [-1.8, 0.5, 1.1, 0.7, 0.07, 4.4]] as const) lyingSnow(m, [x, z], [w, d], h, turn);
+};
+
+/** What is left of a drift: thin and ragged at its edge, and nowhere as deep as a boot. */
+const lyingSnow = (m: Made, [x, z]: readonly [number, number], [w, d]: readonly [number, number], deep: number, turn: number): void => {
+  const sides = 17;
+  const ring = (share: number, up: number): Point[] =>
+    upTo(sides + 1).map((i) => {
+      const a = (-(i % sides) / sides) * Math.PI * 2;
+      const ragged = share * (1 + 0.17 * Math.sin(a * 2 + turn) + 0.12 * Math.sin(a * 3 + turn * 2.3) + 0.09 * Math.sin(a * 7 + turn * 5));
+      return m.on(x + (Math.cos(a) * ragged * w) / 2, z + (Math.sin(a) * ragged * d) / 2, up);
+    });
+  // Grey with whatever has blown onto it where it is thinnest, and wettest.
+  m.tinted([0.6, 0.63, 0.68], () => m.cloth([ring(1, 0.004), ring(0.92, deep * 0.2)], C.snow, [4, 1]));
+  m.tinted([0.82, 0.86, 0.92], () => m.cloth([ring(0.92, deep * 0.2), ring(0.74, deep * 0.62)], C.snow, [4, 1]));
+  m.cloth([ring(0.74, deep * 0.62), ring(0.36, deep), ring(0.01, deep * 0.94)], C.snow, [4, 1]);
 };
 
 /* --- Sweetgrass Coulee ----------------------------------------------------- */
@@ -608,17 +624,20 @@ const steamVents: Build = (m) => {
 const ashDunes: Build = (m) =>
   m.tinted(m.spot.floor, () => {
     for (const [ox, oz, long, high] of [[0, -1.5, 13, 0.5], [2.6, -4.3, 11, 0.62], [-3, -7.2, 14, 0.44]] as const) {
+      const crest = upTo(11).map((i) => {
+        const t = i / 10;
+        const full = Math.sin(Math.PI * Math.max(0.015, Math.min(0.985, t))) ** 0.75;
+        return { x: ox + (t - 0.5) * long, z: oz - 1.3 * Math.sin(t * Math.PI) + 0.25 * Math.sin(t * 11), full };
+      });
       m.cloth(
-        upTo(11).map((i) => {
-          const t = i / 10;
-          const x = ox + (t - 0.5) * long;
-          const bow = oz - 1.3 * Math.sin(t * Math.PI) + 0.25 * Math.sin(t * 11);
-          const full = Math.sin(Math.PI * Math.max(0.015, Math.min(0.985, t))) ** 0.75;
-          // Long and easy up the windward side, and steep down the other, and nothing at either end.
-          return [m.on(x, bow + 2 * full, -0.05), m.on(x, bow + 0.9 * full, high * full * 0.55), m.on(x, bow, high * full), m.on(x, bow - 0.7 * full, -0.06)];
-        }),
+        // Long and easy up the windward side, and steep down the other, and nothing at either end.
+        crest.map(({ x, z, full }) => [m.on(x, z + 2 * full, -0.05), m.on(x, z + 0.9 * full, high * full * 0.55), m.on(x, z, high * full), m.on(x, z - 0.7 * full, -0.06)]),
         C.sand,
       );
+      for (const i of [1, 3, 5, 7]) {
+        const [a, b, mid] = [crest[i]!, crest[i + 2]!, crest[i + 1]!];
+        m.tread(m.on(a.x, a.z + 0.4, high * mid.full), m.on(b.x, b.z + 0.4, high * mid.full), 3.4 * mid.full, high * mid.full);
+      }
     }
   });
 
@@ -807,6 +826,7 @@ const peatCutting: Build = (m) => {
     [2, 1],
   );
   m.strip([[-w / 2, face + 0.7], [0, face + 0.7], [w / 2, face + 0.7]], 1.5, C.soil, 0.03);
+  for (const x of [-1.6, 0, 1.6]) m.clear(x, face + 0.7, 0.9);
   // "A stack of cut turves that never dried."
   m.within([1.35, 0.1], 0.5, () => {
     for (const row of upTo(4)) {
@@ -819,6 +839,10 @@ const peatCutting: Build = (m) => {
     m.stop(0, 0, 0.34);
   });
   for (const i of upTo(7)) m.stop(-w / 2 + (i * w) / 6, face - 0.5, 0.45);
+  for (const x of [-3, -1, 1, 3]) m.clear(x, face - 1.8, 2);
+  // Round to the back of it and up onto the moor.
+  m.tread(m.on(0, face - 0.1, high), m.on(0, face - 1.3, high), 5);
+  m.tread(m.on(0, face + 1.2, high), m.on(0, face - 4.4, high), 9.4, high);
 };
 
 const gateToNowhere: Build = (m) => {
@@ -963,9 +987,9 @@ const nameBoard: Build = (m) =>
       m.pole([x, m.ground(x, 0) - 0.3, 0], [x, 1.98, 0], 0.045, 0.045, C.green, 4, C.green);
       m.stop(x, 0, 0.09);
     }
-    board(m, [-0.06, 1.62, 0], [2.2, 0.384, 0.05], 'halt', 'halt', 'green');
+    board(m, [-0.06, 1.62, 0], [2.2, 0.384, 0.11], 'halt', 'halt', 'green');
     // "With one corner bent": the end of it, coming forward.
-    m.slab({ at: [1.09, 1.62, 0.035], size: [0.14, 0.384, 0.05], yaw: -0.62, top: C.green });
+    m.slab({ at: [1.09, 1.62, 0.045], size: [0.14, 0.384, 0.05], yaw: -0.62, top: C.green });
   });
 
 const platform: Build = (m) => {
@@ -1018,6 +1042,7 @@ export const layTrack: Build = (m) => {
   };
   const [from, every] = [-58, 1.5];
   const rows = upTo(79).map((i) => from + i * every);
+  for (const out of rows) if (Math.abs(out) < 44) m.clear(...spot.trail(out, TRACK_ASIDE_M), 1.7);
   m.cloth(rows.map((out) => [at(out, 0.86, 0.13), at(out, -0.86, 0.13)]), C.track);
   for (const side of [-1, 1]) m.cloth(rows.filter((_, i) => i % 2 === 0).map((out) => [at(out, side * 0.86, 0.13), at(out, side * 1.55, -0.12)]), C.ballast);
   // Two sleepers to a length near the fire, where they have a side to them.

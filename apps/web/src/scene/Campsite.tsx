@@ -38,7 +38,7 @@ import { LAYOUT, isWater } from './layout.js';
 import { meshKey } from './meshKey.js';
 import { useWood } from './Trees.js';
 import { TRAIL_BEARING, type Wood } from './wood.js';
-import { SPECIES_SPEC } from '../render/floraSpecies.js';
+import { SPECIES_SPEC, trunkOf } from '../render/floraSpecies.js';
 import { floraAloft } from '../render/floraMaterial.js';
 import { InView } from '../render/inView.js';
 import { useBrush } from './Brush.js';
@@ -52,10 +52,9 @@ import { plantUndergrowth, type BrushKit } from './undergrowth.js';
 import { AIR, CLEARING, createPs1Material, setAir, setSheen, type RenderSettings } from '../render/ps1.js';
 import { LAND, LAND_EXPOSURE, lightLand } from '../render/skyline.js';
 import { showsBeside } from '../render/water.js';
-import { OUTSKIRTS, TILE_MEAN, goOverToCountry, paintOutskirts } from '../render/outskirts.js';
+import { OUTSKIRTS, TILE_MEAN, goOverToCountry, paintOutskirts, thinLitter } from '../render/outskirts.js';
 import { WOODS } from '../render/woodMap.js';
 import { getTexture } from '../render/textures.js';
-import { createLandmarkGeometry, isPlaceable } from '../render/landmarks.js';
 import { createCurioGeometry, curioMaterial } from '../render/curios.js';
 import {
   createGroundCoverGeometry,
@@ -66,6 +65,8 @@ import {
   type TerrainGrid,
 } from '../render/geometry.js';
 import { createSplitLogGeometry, createWholeLogGeometry, woodTexture } from '../render/firewood.js';
+import { Landmarks, touch } from './Landmarks.js';
+import { standLandmarks } from './landmarks.js';
 
 /** One empty list, so that a default is not a new one every render. */
 const NOTHING: readonly never[] = [];
@@ -131,6 +132,7 @@ export interface CampsiteProps {
     foliage: string;
     fog: string;
     sky: string;
+    water?: string;
   };
   /**
    * Every tree here and where it stands, planted by `plantWood`.
@@ -623,20 +625,23 @@ export function Campsite({
    * boundary, which is the "variation in grain between the trodden ring and
    * the untrodden ground" that four reviews have asked for, and it cannot come
    * from a tint.
+   *
+   * `createGroundCoverGeometry` has already counted the mat's UVs in tiles, so
+   * these repeat once. They used to be divided by the tile again here, and the
+   * litter, which is most of what anybody stands on, was drawn at half the
+   * terrain's sharpness, with a hard line round it where the one met the other.
    */
   const coverTextures = useMemo(() => {
-    const make = (key: 'duff' | 'trodden', metres: number): THREE.Texture | null => {
+    const make = (key: 'duff' | 'trodden'): THREE.Texture | null => {
       const base = getTexture(key, { size: 64, seed });
       if (!base) return null;
       const tiled = base.clone();
       tiled.wrapS = THREE.RepeatWrapping;
       tiled.wrapT = THREE.RepeatWrapping;
-      // The mat's UVs are already in metres, so the repeat is the tile size.
-      tiled.repeat.set(1 / metres, 1 / metres);
       tiled.needsUpdate = true;
       return tiled;
     };
-    return { duff: make('duff', 2), trodden: make('trodden', 0.85) };
+    return { duff: make('duff'), trodden: make('trodden') };
   }, [seed]);
   useEffect(
     () => () => {
@@ -654,17 +659,17 @@ export function Campsite({
   const contactTexture = useMemo(() => getTexture('contact', { size: 64, seed: seed ^ 0x4d1e }), [seed]);
   useEffect(() => () => contactTexture?.dispose(), [contactTexture]);
 
-  const duffMaterial = useMemo(
-    () =>
-      createPs1Material({
-        settings,
-        map: coverTextures.duff,
-        color: palette.ground,
-        roughness: 1,
-        vertexColors: true,
-      }),
-    [settings, coverTextures.duff, palette.ground],
-  );
+  const duffMaterial = useMemo(() => {
+    const material = createPs1Material({
+      settings,
+      map: coverTextures.duff,
+      color: palette.ground,
+      roughness: 1,
+      vertexColors: true,
+    });
+    thinLitter(material, 'litter');
+    return material;
+  }, [settings, coverTextures.duff, palette.ground]);
 
   /*
    * The worn ring wears the campsite's own ground colour, exactly like the
@@ -678,17 +683,17 @@ export function Campsite({
    * failed on it. Keeping the colour shared also means a mesa's worn ring is
    * a mesa's, with no second palette to keep in step.
    */
-  const wornMaterial = useMemo(
-    () =>
-      createPs1Material({
-        settings,
-        map: coverTextures.trodden,
-        color: palette.ground,
-        roughness: 1,
-        vertexColors: true,
-      }),
-    [settings, coverTextures.trodden, palette.ground],
-  );
+  const wornMaterial = useMemo(() => {
+    const material = createPs1Material({
+      settings,
+      map: coverTextures.trodden,
+      color: palette.ground,
+      roughness: 1,
+      vertexColors: true,
+    });
+    thinLitter(material, 'bare');
+    return material;
+  }, [settings, coverTextures.trodden, palette.ground]);
 
   /**
    * What is lying on it.
@@ -839,7 +844,7 @@ export function Campsite({
         trees: (wood?.trees ?? []).map((tree) => ({
           x: tree.x,
           z: tree.z,
-          trunk: SPECIES_SPEC[tree.species].trunkM * tree.scale,
+          trunk: trunkOf(tree),
           crown: SPECIES_SPEC[tree.species].crownM * tree.scale,
         })),
         keepOut,
@@ -1038,37 +1043,25 @@ export function Campsite({
   }, [woodpileItems, fuelIds, settings]);
 
   /*
-   * The landmarks, one draw call each.
-   *
-   * A shape per kind rather than a mesh per landmark: this world is built out
-   * of procedural kits by rule (ADR-0003), and forty-eight bespoke props is
-   * not that. What makes it the bear box rather than a box is that you can
-   * walk up to it and it tells you, in the words the catalogue wrote.
+   * The named things, each made to its own sentence and standing on the ground
+   * as it is drawn. What stops you at them and what you can stand on is worked
+   * out from the same models by `buildCampground`.
    *
    * Four of them are trees, and those are grown with the rest of the wood. All
    * that is left of them here is something to tap, which is never drawn.
    */
-  const landmarkProps = useMemo(() => {
-    if (!landmarks || landmarks.length === 0) return [];
-    return landmarks
-      .filter((landmark) => isPlaceable(landmark.kind))
-      .map((landmark) => {
-        const grown = wood?.trees.some((tree) => tree.landmarkId === landmark.id) ?? false;
-        return {
-          landmark,
-          drawn: !grown,
-          geometry: grown ? new THREE.CylinderGeometry(1.6, 1.6, 9, 6) : createLandmarkGeometry(landmark.kind, landmark.seed),
-          y: terrainHeight(landmark.x, landmark.z, seed, 0.7, basin),
-        };
-      });
-  }, [landmarks, seed, basin, wood]);
+  const standing = useMemo(
+    () => standLandmarks({ environmentId: environmentId ?? '', seed, radius: walkableRadius, basin, ground: groundAt, floor: skyline?.floor, landmarks: landmarks ?? [] }),
+    [environmentId, seed, walkableRadius, basin, groundAt, skyline, landmarks],
+  );
+  const grown = useMemo(() => (landmarks ?? []).filter((landmark) => wood?.trees.some((tree) => tree.landmarkId === landmark.id)), [landmarks, wood]);
+  const weathered = useRef({ wet: 0, snow: 0 });
 
   /*
    * And the small things you find by crouching over them.
    *
-   * Built beside the landmarks and wearing the same three materials, so the
-   * whole campsite is dressed from one palette and the draw-call budget pays
-   * for three materials rather than six.
+   * Three materials between all of them, so that they are dressed from one
+   * palette and the draw-call budget pays for three rather than six.
    */
   const curioProps = useMemo(() => {
     if (!curios || curios.length === 0) return [];
@@ -1780,6 +1773,8 @@ export function Campsite({
     snowCover.current +=
       (surfaces.settling - snowCover.current) * Math.min(1, delta * (settling ? 0.65 : 0.12));
     const lying = snowCover.current;
+    weathered.current.wet = surfaces.wet;
+    weathered.current.snow = lying;
 
     // The hills, by the same lamps, now that every one of them has been set.
     if (sunRef.current && moonRef.current && ambientRef.current && hemisphereRef.current) {
@@ -2181,46 +2176,21 @@ export function Campsite({
         walks on, and each one reachable — which is the whole difference
         between a campsite that was described and a campsite that is there.
       */}
-      {landmarkProps.map(({ landmark, drawn, geometry, y }) => (
-        <mesh
-          key={landmark.id}
-          name={landmark.id}
-          // The raycaster does not care whether a thing is visible, so a tree
-          // can still be tapped.
-          visible={drawn}
-          geometry={geometry}
-          material={
-            landmark.kind === 'built' || landmark.kind === 'signage'
-              ? landmarkMaterials.metal
-              : landmark.kind === 'water'
-                ? landmarkMaterials.stone
-                : landmarkMaterials.wood
-          }
-          position={[landmark.x, y, landmark.z]}
-          rotation={[0, landmark.rotation, 0]}
-          castShadow
-          receiveShadow
-          {...(onVisitLandmark
-            ? {
-                onClick: (event: { stopPropagation: () => void }) => {
-                  // Not stopped: out of reach this is a tap on a thing across
-                  // the clearing, which means walk me over there. The handler
-                  // decides, and lets the movement layer have it if it is a
-                  // walk. See `onGather` for the same rule about firewood.
-                  onVisitLandmark(landmark.id);
-                  void event;
-                },
-                onPointerOver: (event: { stopPropagation: () => void }) => {
-                  event.stopPropagation();
-                  if (typeof document !== 'undefined') document.body.style.cursor = 'pointer';
-                },
-                onPointerOut: () => {
-                  if (typeof document !== 'undefined') document.body.style.cursor = 'auto';
-                },
-              }
-            : {})}
-        />
-      ))}
+      <Landmarks
+        standing={standing}
+        settings={settings}
+        water={palette.water ?? '#16242c'}
+        wind={weather}
+        weathered={weathered.current}
+        onVisit={onVisitLandmark}
+      />
+      {/* The raycaster does not care whether a thing is visible, so a tree can still be tapped. */}
+      {onVisitLandmark &&
+        grown.map(({ id, x, z }) => (
+          <mesh key={id} name={id} visible={false} position={[x, groundAt(x, z), z]} {...touch(() => onVisitLandmark(id))}>
+            <cylinderGeometry args={[1.6, 1.6, 9, 6]} />
+          </mesh>
+        ))}
 
       {/*
         The small things. Drawn dull and low on purpose: a landmark is what you

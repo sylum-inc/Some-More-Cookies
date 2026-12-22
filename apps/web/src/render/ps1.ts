@@ -145,6 +145,17 @@ export const PS1_VERTEX_CHUNK = /* glsl */ `
 uniform float uJitterResolution;
 uniform float uJitterAmount;
 uniform float uAffineness;
+/*
+ * How near a corner may be and still pull at the picture.
+ *
+ * The warp divides by a sum of the corners' depths. A corner behind the eye
+ * has a negative one, the sum goes through nothing, and the picture runs off
+ * the edge of its own cell: standing on Copperline's platform you stood on
+ * bricks. The machines this is after never drew a polygon like that; they cut
+ * it up as it came close, and it stopped swimming. This does the same: nearer
+ * than this, every corner counts alike, which is no warp at all.
+ */
+const float AFFINE_NEAR = 1.5;
 varying vec2 vAffineUv;
 varying float vAffineW;
 varying float vViewDepth;
@@ -440,9 +451,9 @@ export function createPs1Material(options: Ps1MaterialOptions = {}): THREE.MeshS
     shader.vertexShader = shader.vertexShader.replace(
       '#include <project_vertex>',
       `#include <project_vertex>
-      vAffineW = gl_Position.w;
+      vAffineW = max(gl_Position.w, AFFINE_NEAR);
       #ifdef USE_MAP
-        vAffineUv = vMapUv * gl_Position.w;
+        vAffineUv = vMapUv * vAffineW;
       #else
         vAffineUv = vec2(0.0);
       #endif

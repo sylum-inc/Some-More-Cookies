@@ -196,14 +196,53 @@ describe('the ground', () => {
      * untrodden floor. Forty triangles at the coarsest tier against a
      * measured scene peak of 60,520 is the cheapest fix available to any
      * complaint on the panel's list.
+     *
+     * And to 580 for the ring where the litter gives way to the trodden
+     * ground, which both pieces have, so that it can give way a scrap at a
+     * time and not along a line three metres long.
      */
     for (const spokes of [14, 20, 26]) {
       const cover = createGroundCoverGeometry({ seed: 1, spokes, height: flat });
-      expect(cover.triangles).toBeLessThanOrEqual(520);
+      expect(cover.triangles).toBeLessThanOrEqual(580);
       expect(triangles(cover.worn) + triangles(cover.duff)).toBe(cover.triangles);
     }
     expect(triangles(createLitterGeometry('pebble', 1))).toBeLessThanOrEqual(8);
     expect(triangles(createLitterGeometry('sprig', 1))).toBeLessThanOrEqual(4);
+  });
+
+  it('draws the litter as finely as the ground it lies on', () => {
+    /*
+     * These count in tiles. `Campsite` used to divide them by the tile a
+     * second time, and the litter was drawn at half the sharpness of the
+     * terrain, with a hard line round it. `e2e/ground.spec.ts` measures what
+     * is really drawn.
+     */
+    const { duff, worn } = createGroundCoverGeometry({ seed: 3, height: flat });
+    for (const [piece, metres] of [[duff, 2], [worn, 0.85]] as const) {
+      const [at, uv] = [piece.getAttribute('position'), piece.getAttribute('uv')];
+      const long = Math.hypot(at.getX(0) - at.getX(1), at.getZ(0) - at.getZ(1));
+      expect(Math.hypot(uv.getX(0) - uv.getX(1), uv.getY(0) - uv.getY(1)) / long).toBeCloseTo(1 / metres, 4);
+    }
+  });
+
+  it('has no line round the litter, inside or out', () => {
+    const { duff, worn } = createGroundCoverGeometry({ seed: 3, height: flat });
+    const rounds = (piece: THREE.BufferGeometry) => {
+      const [at, litter] = [piece.getAttribute('position'), piece.getAttribute('aLitter')];
+      return Array.from({ length: at.count }, (_, i) => ({ key: `${at.getX(i).toFixed(4)},${at.getY(i).toFixed(4)},${at.getZ(i).toFixed(4)}`, r: Math.hypot(at.getX(i), at.getZ(i)), thick: litter.getX(i) }));
+    };
+    const [over, under] = [rounds(duff), rounds(worn)];
+    // It thins to nothing at the outside of it.
+    const outside = Math.max(...over.map(({ r }) => r));
+    for (const { r, thick } of over) if (r > outside - 1e-3) expect(thick).toBe(0);
+    // And where it comes in over the trodden ground they are the same corners
+    // with the same thickness, so that every scrap is one of them or the other.
+    const shared = new Map(over.map(({ key, thick }) => [key, thick]));
+    const lapped = under.filter(({ key }) => shared.has(key));
+    expect(lapped.length).toBeGreaterThan(100);
+    for (const { key, thick } of lapped) expect(thick).toBe(shared.get(key));
+    expect(new Set(lapped.map(({ thick }) => thick))).toEqual(new Set([0, 1]));
+    for (const { key, thick } of under) if (!shared.has(key)) expect(thick).toBe(0);
   });
 
   it('is the same ground twice for the same seed', () => {

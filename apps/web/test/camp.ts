@@ -7,7 +7,7 @@
 
 import { ENVIRONMENTS, getEnvironment } from '@somemore/content';
 import { createRitual, terrainHeight, type RitualState } from '@somemore/sim';
-import { SPECIES_SPEC } from '../src/render/floraSpecies.js';
+import { SPECIES_SPEC, trunkOf } from '../src/render/floraSpecies.js';
 import { buildCampground, type Campground } from '../src/scene/campground.js';
 import { plantUndergrowth, type Planting } from '../src/scene/undergrowth.js';
 import { isPlantedAsWood } from '../src/scene/wood.js';
@@ -81,7 +81,7 @@ export function standing(id: string, seed: string): { x: number; z: number; trun
   return camp(id, seed).wood!.trees.map((tree) => ({
     x: tree.x,
     z: tree.z,
-    trunk: SPECIES_SPEC[tree.species].trunkM * tree.scale,
+    trunk: trunkOf(tree),
     crown: SPECIES_SPEC[tree.species].crownM * tree.scale,
   }));
 }

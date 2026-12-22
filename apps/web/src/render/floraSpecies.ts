@@ -54,6 +54,15 @@ export interface SpeciesSpec {
   readonly quake: number;
 }
 
+/** Which of the paper birches is the one that came up by itself. The others are clumps. */
+export const LONE_BIRCH = 2;
+
+/** How big round this one is where a person walks into it. */
+export function trunkOf(tree: { readonly species: SpeciesId; readonly variant: number; readonly scale: number }): number {
+  const trunkM = tree.species === 'paper_birch' && tree.variant === LONE_BIRCH ? 0.17 : SPECIES_SPEC[tree.species].trunkM;
+  return trunkM * tree.scale;
+}
+
 /** Which species a catalogue kit is. A kit that is not here is undergrowth. */
 export const KIT_SPECIES: Readonly<Record<string, SpeciesId>> = {
   kit_lodgepole: 'lodgepole',
@@ -84,7 +93,7 @@ export const SPECIES_SPEC: Readonly<Record<SpeciesId, SpeciesSpec>> = {
   hemlock: { nominalM: 20, variants: 3, bark: 'flaky', leaf: 'spray', leafTint: [0.9, 1, 0.94], barkTint: [1, 0.94, 0.88], trunkM: 0.34, crownM: 3.4, quake: 0 },
   redcedar: { nominalM: 46, variants: 2, bark: 'fibrous', leaf: 'fringe', leafTint: [1, 1.06, 0.84], barkTint: [1, 1, 1], trunkM: 2.6, crownM: 6.5, quake: 0 },
   nurse_log: { nominalM: 1.5, variants: 1, bark: 'fibrous', leaf: 'spray', leafTint: [1, 1.12, 0.92], barkTint: [0.78, 0.84, 0.72], trunkM: 0.8, crownM: 1, quake: 0 },
-  paper_birch: { nominalM: 13, variants: 2, bark: 'birch', leaf: 'leaf', leafTint: [1.5, 1.55, 0.86], barkTint: [1, 1, 1], trunkM: 0.42, crownM: 2.6, quake: 0.3 },
+  paper_birch: { nominalM: 13, variants: 3, bark: 'birch', leaf: 'leaf', leafTint: [1.5, 1.55, 0.86], barkTint: [1, 1, 1], trunkM: 0.42, crownM: 2.6, quake: 0.3 },
   black_spruce: { nominalM: 10, variants: 3, bark: 'flaky', leaf: 'spray', leafTint: DARK_CONIFER, barkTint: [0.9, 0.9, 0.9], trunkM: 0.13, crownM: 0.8, quake: 0 },
   alder: { nominalM: 2.6, variants: 1, bark: 'flaky', leaf: 'leaf', leafTint: [1.08, 1.24, 0.84], barkTint: [1.25, 1.2, 1.15], trunkM: 0, crownM: 1.2, quake: 0.2 },
   cypress: { nominalM: 17, variants: 3, bark: 'fibrous', leaf: 'feather', leafTint: [1.12, 1.14, 0.8], barkTint: [0.92, 1.22, 1.5], trunkM: 0.95, crownM: 3.6, quake: 0 },

@@ -36,6 +36,8 @@ export interface Spot {
   /** The other holes the steam comes out of. */
   readonly vents: readonly Flat[];
   readonly rng: Rng;
+  /** Only where it stands and what is in the way of what, and nothing to look at. */
+  readonly planOnly?: boolean;
 }
 
 export interface Round {
@@ -112,6 +114,8 @@ export class Made extends Solid {
   readonly steam: { at: Point; much: number }[] = [];
   /** What you can stand on. */
   readonly treads: Tread[] = [];
+  /** Where nothing else of any size grows or lies, although nothing stops you walking there. */
+  readonly clears: Round[] = [];
   /** A gate on its hinges. */
   swings: Moving | null = null;
   private frame: THREE.Matrix4 | null = null;
@@ -142,6 +146,7 @@ export class Made extends Solid {
   }
 
   override triangle(a: Point, b: Point, c: Point, ua: Point, ub: Point, uc: Point, from: Point): void {
+    if (this.spot.planOnly) return;
     super.triangle(this.out(a), this.out(b), this.out(c), ua, ub, uc, this.out(from));
   }
 
@@ -167,6 +172,11 @@ export class Made extends Solid {
   stop(x: number, z: number, radius: number): void {
     const [ox, oz] = this.flat(x, z);
     this.stops.push({ x: ox, z: oz, radius });
+  }
+
+  clear(x: number, z: number, radius: number): void {
+    const [ox, oz] = this.flat(x, z);
+    this.clears.push({ x: ox, z: oz, radius });
   }
 
   pool(at: Point, wide: number, deep = wide): void {

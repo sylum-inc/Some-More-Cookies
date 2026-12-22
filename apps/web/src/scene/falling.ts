@@ -143,8 +143,10 @@ export function leavesBlow(flurries: Float32Array, leaves: Float32Array, eye: Ey
       leaves[i] = x;
       leaves[i + 1] = y;
       leaves[i + 2] = z;
-      const near = Math.hypot(x - eye.x, y - eye.y, z - eye.z) < NOSE_M;
-      leaves[i + 3] = near || !how.over(x, z) ? 0 : 0.7 + lot * 0.7;
+      const off = Math.hypot(x - eye.x, y - eye.y, z - eye.z);
+      // They are drawn two or three times life so as to be seen across the
+      // clearing, and one of those at arm's length is a roof tile.
+      leaves[i + 3] = off < NOSE_M || !how.over(x, z) ? 0 : (0.7 + lot * 0.7) * Math.min(1, 0.1 + off * 0.24);
     }
   }
 }

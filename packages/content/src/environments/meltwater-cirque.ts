@@ -34,7 +34,7 @@ export const MELTWATER_CIRQUE: EnvironmentManifest = {
     underfoot:
       'Granite, then gravel that rolls, then a flat slab that rings very slightly under a boot heel.',
     arrivalBeat:
-      'You come over the lip and the whole bowl is below you at once — tarn, headwall, snow, and one small orange fire at the far edge of the water with its reflection running all the way across to your feet.',
+      'You come over the lip and the whole bowl is below you at once: tarn, headwall, snow, and one small orange fire at the far edge of the water, with its reflection running to your feet.',
     walkSeconds: { min: 34, max: 52 },
   },
   scene: {

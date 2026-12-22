@@ -368,6 +368,8 @@ export interface WorldProps {
    * had never once been called.
    */
   onFootfall?: (weight: number) => void;
+  /** Lightning, and how near. */
+  onStrike?: (near: number) => void;
   /** Acting on a thing by touching it, when it is within reach. Same path as the reach button. */
   onUse?: (id: string) => void;
   /**
@@ -416,6 +418,7 @@ export function World({
   onReachChange,
   onBite,
   onFootfall,
+  onStrike,
   onUse,
   grabbedFuelRef,
   onTheMachineRef,
@@ -1296,6 +1299,7 @@ export function World({
 
       <Campsite
         seed={seedNumber}
+        {...(onStrike ? { onStrike } : {})}
         weather={ritual.weather}
         // The hour the simulation is actually at. Six hours of real sky run
         // across a session and, until this line, none of it reached the screen.

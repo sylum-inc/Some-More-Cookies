@@ -9,7 +9,8 @@
  * tests are about whether a player meets any of it.
  */
 import { expect, test } from '@playwright/test';
-import { act, advanceUntil, capture } from './helpers.js';
+import { act, advanceUntil, capture, waitForWorld } from './helpers.js';
+import { waitForCameraStill } from './stages.js';
 
 interface LandmarkReadout {
   id: string;
@@ -70,6 +71,40 @@ test.describe('the arrival is this campsite’s arrival', () => {
     const beats = await seen.jsonValue();
     expect(beats, `said on the way in: ${JSON.stringify(beats)}`).toHaveLength(1);
     expect(beats[0]).toMatch(/creek.*white noise/i);
+  });
+
+  test('stops telling them how to walk once they have', async ({ page }) => {
+    await page.goto('/?camp=camp-feet&env=pine_hollow');
+    await page.waitForFunction(() => window.__someMore?.three !== undefined);
+    await act(page, 'arrive');
+    await waitForWorld(page, "r.stage === 'at-fire'", 'at the fire');
+    await waitForCameraStill(page);
+    const how = page.getByTestId('guidance');
+    await expect(how).toContainText('Look around');
+    const wide = async (): Promise<number> => (await how.boundingBox())?.width ?? 0;
+    expect(await wide()).toBeGreaterThan(100);
+    await page.keyboard.down('s');
+    await expect.poll(wide, { message: 'it is still up', timeout: 30_000 }).toBeLessThan(2);
+    await page.keyboard.up('s');
+    // It is out of the picture, and not out of the document.
+    await expect(how).toContainText('Look around');
+  });
+
+  test('says everything in the game’s own letters', async ({ page }) => {
+    await page.goto('/?camp=camp-face&env=pine_hollow');
+    await expect(page.getByTestId('logotype')).toBeVisible();
+    const set = await page.getByTestId('arrival-beat').evaluate(async (line) => {
+      await document.fonts.ready;
+      const words = document.createElement('span');
+      words.style.cssText = 'position:absolute;white-space:nowrap';
+      words.textContent = 'A gravel spur off';
+      line.append(words);
+      const wide = words.getBoundingClientRect().width;
+      words.remove();
+      return { wide, em: parseFloat(getComputedStyle(line).fontSize) };
+    });
+    // Eighty-six pixels of the face from one end to the other, which no other is.
+    expect(set.wide / (set.em / 10)).toBeCloseTo(86, 1);
   });
 
   test('the walk in can be skipped by anybody who has seen it', async ({ page }) => {

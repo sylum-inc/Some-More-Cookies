@@ -106,7 +106,8 @@ import { Passport } from './ui/Passport.js';
 import { Settings } from './ui/Settings.js';
 import { Terminal } from './ui/Terminal.js';
 import { RadioDial } from './ui/RadioDial.js';
-import { FONT_STACK, GLOBAL_CSS, SR_ONLY, TOKENS } from './ui/styles.js';
+import { GLOBAL_CSS, SR_ONLY, TOKENS, plate, type } from './ui/styles.js';
+import { Title } from './ui/Title.js';
 import { saidOnTheWay, walkMs } from './state/arrival.js';
 import { Store } from './state/store.js';
 import {
@@ -704,7 +705,6 @@ export function App({ store }: AppProps): React.ReactElement {
       if (t < 1) {
         requestAnimationFrame(tick);
       } else {
-        setWalking(false);
         // World places the player at the fireside on the stage change, so
         // every route in lands identically.
         arriveAction(ritual);
@@ -2088,12 +2088,54 @@ export function App({ store }: AppProps): React.ReactElement {
     return 'pineNeedles';
   }, [ritual.weather]);
 
+  /** Whether they have found their feet, on this visit or an earlier one. */
+  const steps = useRef(0);
+  const [onFoot, setOnFoot] = useState(ritual.options.visitIndex > 0);
+
   const handleFootfall = useCallback(
     (weight: number) => {
       audioRef.current?.playFootstep(footstepMaterial(), weight);
+      steps.current += 1;
+      if (steps.current === FOUND_THEIR_FEET) setOnFoot(true);
     },
     [footstepMaterial],
   );
+
+  // A bolt overhead is a second and a bit off, and one over the hills is six.
+  const handleStrike = useCallback((near: number) => audioRef.current?.thunder(1.2 + (1 - near) * 4.8), []);
+
+  /*
+   * What the interface sounds like, from one place: anything that is a button
+   * is pressed, anything that slides has notches, and a page is paper. What
+   * somebody does with their hands has a sound of its own, and says so.
+   */
+  useEffect(() => {
+    const control = (event: Event, which: string): boolean =>
+      event.target instanceof Element && event.target.closest(which) !== null && event.target.closest('[data-by-hand]') === null;
+    const press = (event: Event): void => {
+      if (control(event, 'button, input[type=checkbox]')) audioRef.current?.page('press');
+    };
+    const notch = (event: Event): void => {
+      if (control(event, 'input[type=range]')) audioRef.current?.page('notch');
+    };
+    window.addEventListener('click', press, true);
+    window.addEventListener('input', notch, true);
+    return () => {
+      window.removeEventListener('click', press, true);
+      window.removeEventListener('input', notch, true);
+    };
+  }, []);
+  const pageUp = state.overlay !== 'none' || state.survey !== null;
+  const wasUp = useRef(pageUp);
+  useEffect(() => {
+    if (pageUp !== wasUp.current) audioRef.current?.page(pageUp ? 'open' : 'shut');
+    wasUp.current = pageUp;
+  }, [pageUp]);
+  const hadMore = useRef(false);
+  useEffect(() => {
+    if (hadMore.current && state.notice !== null) audioRef.current?.page('next');
+    hadMore.current = state.noticeMore;
+  }, [state.notice, state.noticeMore]);
 
   const handleBite = useCallback(
     (position: number) => {
@@ -2312,6 +2354,7 @@ export function App({ store }: AppProps): React.ReactElement {
           onLiftSandwich={handleTakeSandwich}
           onBite={handleBite}
           onFootfall={handleFootfall}
+          onStrike={handleStrike}
           quality={quality}
           inspectingRef={inspectingRef}
           onFrame={onFrame}
@@ -2392,6 +2435,7 @@ export function App({ store }: AppProps): React.ReactElement {
         notice={state.notice}
         noticeMore={state.noticeMore}
         withdraw={withdraw}
+        onFoot={onFoot}
         survey={state.survey}
         textScale={state.accessibility.textScale}
         highContrast={state.accessibility.highContrast}
@@ -2640,15 +2684,8 @@ export function App({ store }: AppProps): React.ReactElement {
             left: `calc(${bezelInset(viewport.width, showFrame) + 12}px + env(safe-area-inset-left, 0px))`,
             top: `calc(${bezelInset(viewport.width, showFrame) + 56 + Math.round(6 * state.accessibility.textScale)}px + env(safe-area-inset-top, 0px))`,
             zIndex: 26,
-            background: 'rgba(8,10,14,0.6)',
-            color: 'rgba(232,224,205,0.9)',
-            border: '1px solid rgba(232,224,205,0.22)',
-            padding: `${6 * state.accessibility.textScale}px ${11 * state.accessibility.textScale}px`,
-            fontSize: `${10 * state.accessibility.textScale}px`,
-            fontFamily: FONT_STACK.mono,
-            letterSpacing: '0.14em',
-            textTransform: 'uppercase',
-            borderRadius: 2,
+            ...plate(state.accessibility.textScale, state.accessibility.highContrast),
+            borderWidth: '0 0 0 3px',
           }}
         >
           {campfire.roster.visible.length > 0
@@ -2689,70 +2726,14 @@ export function App({ store }: AppProps): React.ReactElement {
 
       {/* The opening image: a trail in the dark. */}
       {state.stage === 'arriving' && (
-        <div
-          style={{
-            position: 'fixed',
-            inset: 0,
-            display: 'flex',
-            alignItems: 'flex-end',
-            justifyContent: 'center',
-            paddingBottom: '12vh',
-            pointerEvents: 'none',
-            zIndex: 15,
-          }}
-        >
-          <div style={{ textAlign: 'center', maxWidth: 'min(74vw, 720px)' }}>
-            {/*
-              This campsite's own arrival, in its own words.
-
-              Before you tap, the path in. Once you are walking, one of the
-              four things the manifest wrote for the walk, and the next of them
-              next time. Announced as well as drawn, because nothing here is
-              delivered through one channel (§12) — and a walk in the dark is
-              exactly the moment a player who cannot see the screen has least
-              else to go on.
-            */}
-            <div
-              aria-live="polite"
-              data-testid="arrival-beat"
-              style={{
-                fontFamily: FONT_STACK.serif,
-                fontSize: `${15 * state.accessibility.textScale}px`,
-                lineHeight: 1.55,
-                color: 'rgba(232,224,205,0.82)',
-                textShadow: '0 2px 18px rgba(0,0,0,0.95)',
-                marginBottom: 26,
-                minHeight: `${3.2 * 15 * state.accessibility.textScale}px`,
-                transition: state.render.reducedMotion ? 'none' : 'opacity 420ms ease',
-              }}
-            >
-              {walking ? wayLine : approachLine}
-            </div>
-            <div
-              style={{
-                fontFamily: FONT_STACK.serif,
-                fontSize: `${34 * state.accessibility.textScale}px`,
-                letterSpacing: '0.22em',
-                color: 'rgba(232,224,205,0.9)',
-                textShadow: '0 2px 20px rgba(0,0,0,0.9)',
-              }}
-            >
-              SOME MORE
-            </div>
-            <div
-              style={{
-                fontFamily: FONT_STACK.mono,
-                fontSize: `${11 * state.accessibility.textScale}px`,
-                letterSpacing: '0.28em',
-                marginTop: 12,
-                color: 'rgba(232,224,205,0.55)',
-                animation: 'none',
-              }}
-            >
-              {arrivingRef.current ? 'TAP TO GO STRAIGHT IN' : 'TAP TO WALK IN'}
-            </div>
-          </div>
-        </div>
+        <Title
+          line={walking ? wayLine : approachLine}
+          walking={walking}
+          textScale={state.accessibility.textScale}
+          reducedMotion={state.render.reducedMotion}
+          width={viewport.width}
+          height={viewport.height}
+        />
       )}
     </div>
   );
@@ -2781,20 +2762,22 @@ function since<T>(events: readonly T[], seen: { current: T | null }): readonly T
 }
 const NOTHING_NEW: readonly never[] = [];
 
+/** Steps somebody takes before nobody has to tell them how. */
+const FOUND_THEIR_FEET = 5;
+
 function SideButton({ label, onClick, textScale }: { label: string; onClick: () => void; textScale: number }): React.ReactElement {
   return (
     <button
       className="sm-focus"
       onClick={onClick}
       style={{
-        background: 'rgba(8,10,14,0.6)',
-        color: 'rgba(232,224,205,0.9)',
-        border: '1px solid rgba(232,224,205,0.22)',
+        ...type(textScale),
+        background: 'linear-gradient(180deg, rgba(46,54,66,0.82), rgba(14,18,24,0.86))',
+        color: 'rgba(232,224,205,0.92)',
+        border: '2px solid rgba(166,179,194,0.34)',
+        boxShadow: 'inset 2px 2px 0 rgba(200,215,235,0.20), inset -2px -2px 0 rgba(0,0,0,0.55)',
         padding: `${7 * textScale}px ${12 * textScale}px`,
-        fontSize: `${11 * textScale}px`,
-        letterSpacing: '0.1em',
-        textTransform: 'uppercase',
-        borderRadius: 2,
+        borderRadius: 0,
       }}
     >
       {label}

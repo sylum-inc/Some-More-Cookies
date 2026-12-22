@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   fogAt,
   lightningStrike,
+  strikeIn,
   luminance,
   mix,
   skyAt,
@@ -570,11 +571,20 @@ describe('the nine weather states, on the ground and the props', () => {
     }
     // Two strikes close together, then a long wait: the second is the same
     // bolt's afterglow.
-    expect(lightningStrike(0)).toBeCloseTo(1, 5);
-    expect(lightningStrike(0.19)).toBeCloseTo(0.55, 5);
-    expect(lightningStrike(4)).toBe(0);
-    // Deterministic in elapsed time, so it cannot fire twice in a frame.
-    expect(lightningStrike(8.5)).toBe(lightningStrike(0));
+    const bolts = Array.from({ length: 400 }, (_, turn) => strikeIn(turn)).filter((bolt) => bolt !== null);
+    // Three turns in four, and no two waits alike.
+    expect(bolts.length).toBeGreaterThan(260);
+    expect(bolts.length).toBeLessThan(340);
+    const waits = bolts.slice(1).map((bolt, i) => bolt.at - bolts[i]!.at);
+    expect(Math.min(...waits)).toBeGreaterThan(3);
+    expect(Math.max(...waits)).toBeGreaterThan(16);
+    expect(new Set(waits.map((wait) => wait.toFixed(1))).size).toBeGreaterThan(80);
+    for (const { at, near } of bolts) {
+      const full = 0.6 + 0.4 * near;
+      expect(lightningStrike(at + 1e-6)).toBeCloseTo(full, 2);
+      expect(lightningStrike(at + 0.19 + 1e-6)).toBeCloseTo(full * 0.55, 2);
+      expect(lightningStrike(at + 0.4)).toBe(0);
+    }
     // Bounded, because it is added to an ambient intensity and mixed into a sky.
     for (let t = 0; t < 17; t += 0.011) {
       expect(lightningStrike(t)).toBeGreaterThanOrEqual(0);

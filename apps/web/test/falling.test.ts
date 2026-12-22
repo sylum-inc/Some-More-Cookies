@@ -123,6 +123,16 @@ describe('a leaf in a gale', () => {
     expect(water).toBeGreaterThan(40);
   });
 
+  it('is no bigger to look at beside them than it is across the fire', () => {
+    const all = some();
+    blow(all, {}, 200);
+    for (let i = 0; i < all[1].length; i += 4) {
+      const off = Math.hypot(all[1][i]! - eye.x, all[1][i + 1]! - eye.y, all[1][i + 2]! - eye.z);
+      // A fifth of a metre from end to end at its full size.
+      if (all[1][i + 3]! > 0) expect((all[1][i + 3]! * 0.2) / off, `${off.toFixed(2)} m off`).toBeLessThan(0.1);
+    }
+  });
+
   it('is not drawn in front of anybody’s nose', () => {
     const all = some();
     blow(all, {}, 300);

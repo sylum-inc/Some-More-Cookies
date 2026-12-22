@@ -24,7 +24,8 @@ import {
   type RadioBand,
   type RitualState,
 } from '@somemore/sim';
-import { FONT_STACK, TOKENS } from './styles.js';
+import { measureText } from '../render/bitmapFont.js';
+import { SURFACE, TOKENS, type, typePixel } from './styles.js';
 import { useDialog } from './useDialog.js';
 
 /** Dial units travelled per pixel of drag, before the fine-tune gearing. */
@@ -45,6 +46,7 @@ export function RadioDial({ ritual, textScale, onChange, onClose }: RadioDialPro
   const span = Math.max(1e-6, plan.max - plan.min);
   const position = clampUnit((radio.dial + radio.drift - plan.min) / span);
   const px = (n: number) => `${n * textScale}px`;
+  const glass = (Math.min(560, innerWidth * 0.96) - 32 * textScale - 8) / typePixel(textScale);
 
   const dragging = useRef(false);
   const lastX = useRef(0);
@@ -106,12 +108,11 @@ export function RadioDial({ ritual, textScale, onChange, onClose }: RadioDialPro
       <div
         style={{
           width: 'min(560px, 96vw)',
-          background: 'linear-gradient(#20222a, #14161c)',
-          border: `${px(2)} solid #3a3d47`,
-          borderRadius: px(10),
+          ...type(textScale),
+          background: '#1d1f27',
+          border: '2px solid #0b0c10',
           padding: px(16),
-          boxShadow: '0 18px 60px rgba(0,0,0,0.6)',
-          fontFamily: FONT_STACK.mono,
+          boxShadow: SURFACE.bevelOut,
           color: TOKENS.paper,
         }}
       >
@@ -135,11 +136,11 @@ export function RadioDial({ ritual, textScale, onChange, onClose }: RadioDialPro
           style={{
             position: 'relative',
             height: px(96),
-            borderRadius: px(4),
             background: radio.on
-              ? 'linear-gradient(#f6e2ac, #e2c887)'
-              : 'linear-gradient(#4a463c, #35322b)',
-            border: `${px(2)} inset #0c0d11`,
+              ? 'linear-gradient(#f6e2ac 0 34%, #ecd598 34% 70%, #e2c887 70%)'
+              : 'linear-gradient(#4a463c 0 50%, #3b382f 50%)',
+            border: '2px solid #0c0d11',
+            boxShadow: 'inset 2px 2px 0 rgba(0,0,0,0.45)',
             overflow: 'hidden',
             cursor: 'ew-resize',
             touchAction: 'none',
@@ -157,7 +158,7 @@ export function RadioDial({ ritual, textScale, onChange, onClose }: RadioDialPro
                     position: 'absolute',
                     left: `${(i / 22) * 100}%`,
                     top: px(major ? 26 : 30),
-                    width: px(1),
+                    width: 2,
                     height: px(major ? 16 : 9),
                     background: radio.on ? '#3a2a16' : '#6b6659',
                   }}
@@ -177,7 +178,6 @@ export function RadioDial({ ritual, textScale, onChange, onClose }: RadioDialPro
                 // The end labels are pulled inboard so the scale's own
                 // extremes are readable rather than half off the glass.
                 transform: `translateX(${t === 0 ? '2px' : t === 1 ? '-100%' : '-50%'})`,
-                fontSize: px(11),
                 color: radio.on ? '#3a2a16' : '#6b6659',
               }}
             >
@@ -190,16 +190,14 @@ export function RadioDial({ ritual, textScale, onChange, onClose }: RadioDialPro
               room for KHOL, not for "KHOL 88.7 Community Radio" — and the
               printer alternates rows so two nearby stations do not overprint
               each other into an unreadable smear. */}
-          {printedStations(radio, plan.min, span).map((printed) => (
+          {printedStations(radio, plan.min, span, glass).map((printed) => (
             <div
               key={printed.id}
               style={{
                 position: 'absolute',
-                left: `${printed.position * 100}%`,
-                bottom: px(printed.row === 0 ? 4 : 15),
-                transform: `translateX(${printed.position > 0.9 ? '-100%' : printed.position < 0.1 ? '0%' : '-50%'})`,
-                fontSize: px(9),
-                letterSpacing: '0.08em',
+                left: `${printed.from * 100}%`,
+                bottom: printed.row === 0 ? 1 : '1.15em',
+                paddingLeft: '0.3em',
                 color: radio.on ? '#7a2318' : '#5d5850',
                 whiteSpace: 'nowrap',
               }}
@@ -231,7 +229,7 @@ export function RadioDial({ ritual, textScale, onChange, onClose }: RadioDialPro
               width: px(2),
               marginLeft: px(-1),
               background: '#ff5a3c',
-              boxShadow: radio.on ? '0 0 6px rgba(255,90,60,0.8)' : 'none',
+              boxShadow: radio.on ? '2px 0 0 rgba(255,150,110,0.45), -2px 0 0 rgba(255,150,110,0.45)' : 'none',
               pointerEvents: 'none',
             }}
           />
@@ -239,13 +237,13 @@ export function RadioDial({ ritual, textScale, onChange, onClose }: RadioDialPro
 
         {/* Readout */}
         <div style={{ display: 'flex', alignItems: 'baseline', gap: px(12), marginTop: px(12) }}>
-          <div style={{ fontSize: px(22), letterSpacing: '0.04em' }}>
+          <div style={{ fontSize: '2em', lineHeight: 1 }}>
             {(radio.dial + radio.drift).toFixed(radio.band === 'fm' ? 1 : 0)}
-            <span style={{ fontSize: px(11), marginLeft: px(4), color: TOKENS.inkSoft }}>
+            <span style={{ fontSize: '0.5em', marginLeft: px(4), color: '#9c917c' }}>
               {radio.band === 'fm' ? 'MHz' : 'kHz'}
             </span>
           </div>
-          <div style={{ fontSize: px(13), color: radio.on ? TOKENS.amber : TOKENS.inkSoft }}>
+          <div style={{ color: radio.on ? TOKENS.amber : '#9c917c' }}>
             {radio.on ? describeReception(radio) : 'off'}
           </div>
         </div>
@@ -285,10 +283,11 @@ export function RadioDial({ ritual, textScale, onChange, onClose }: RadioDialPro
             fine ▶
           </button>
 
-          <label style={{ display: 'flex', alignItems: 'center', gap: px(6), fontSize: px(12) }}>
+          <label style={{ display: 'flex', alignItems: 'center', gap: px(6) }}>
             vol
             <input
               type="range"
+              className="sm-focus sm-range"
               min={0}
               max={1}
               step={0.05}
@@ -310,8 +309,8 @@ export function RadioDial({ ritual, textScale, onChange, onClose }: RadioDialPro
           </button>
         </div>
 
-        <div style={{ marginTop: px(10), fontSize: px(11), color: TOKENS.inkSoft }}>
-          drag the scale · arrow keys to tune · hold shift for fine tuning
+        <div style={{ marginTop: px(10), color: '#9c917c' }}>
+          drag the scale, or use the arrow keys
         </div>
       </div>
     </div>
@@ -331,12 +330,10 @@ function buttonStyle(px: (n: number) => string, active: boolean): React.CSSPrope
   return {
     background: active ? TOKENS.amber : '#2a2d36',
     color: active ? '#1a1206' : TOKENS.paper,
-    border: `${px(1)} solid #454955`,
-    borderRadius: px(4),
+    border: '2px solid #0b0c10',
+    borderRadius: 0,
+    boxShadow: active ? 'inset 2px 2px 0 rgba(0,0,0,0.35)' : 'inset 2px 2px 0 rgba(214,203,177,0.22), inset -2px -2px 0 rgba(0,0,0,0.5)',
     padding: `${px(6)} ${px(11)}`,
-    fontFamily: FONT_STACK.mono,
-    fontSize: px(12),
-    letterSpacing: '0.05em',
     cursor: 'pointer',
   };
 }
@@ -346,12 +343,11 @@ export interface PrintedStation {
   label: string;
   /** 0..1 along the scale. */
   position: number;
+  /** 0..1 along the scale, where its name starts. */
+  from: number;
   /** Which of the two printed rows this one sits on. */
   row: 0 | 1;
 }
-
-/** How much of the scale a printed name occupies, roughly. */
-const LABEL_WIDTH = 0.13;
 
 /**
  * Decides what a dial face actually has printed on it.
@@ -364,6 +360,8 @@ export function printedStations(
   radio: RitualState['radio'],
   min: number,
   span: number,
+  /** Pixels of the type from one end of the glass to the other. */
+  glass = 260,
 ): PrintedStation[] {
   const candidates = radio.profile.stations
     .filter((station) => station.band === radio.band && station.reception >= 0.45)
@@ -376,16 +374,21 @@ export function printedStations(
     .sort((a, b) => a.position - b.position);
 
   const printed: PrintedStation[] = [];
+  const wide = (label: string): number => (measureText(label, { proportional: true }).width + 6) / glass;
+  // Where the last name on each row stops.
   const lastOnRow: [number, number] = [-1, -1];
   for (const candidate of candidates) {
     if (candidate.label === '') continue;
+    // Over its own mark, or as near as the ends of the glass will let it be.
+    const across = wide(candidate.label);
+    const from = Math.max(0, Math.min(1 - across, candidate.position - across / 2));
     // Row 0 unless something is already printed too close to it.
-    const row: 0 | 1 = candidate.position - lastOnRow[0] >= LABEL_WIDTH ? 0 : 1;
+    const row: 0 | 1 = from >= lastOnRow[0] ? 0 : 1;
     // Both rows crowded: this station simply was not printed, which is what a
     // real dial face does too.
-    if (row === 1 && candidate.position - lastOnRow[1] < LABEL_WIDTH) continue;
-    lastOnRow[row] = candidate.position;
-    printed.push({ ...candidate, row });
+    if (row === 1 && from < lastOnRow[1]) continue;
+    lastOnRow[row] = from + across;
+    printed.push({ ...candidate, row, from });
   }
   return printed;
 }

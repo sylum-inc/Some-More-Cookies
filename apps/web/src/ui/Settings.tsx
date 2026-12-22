@@ -40,7 +40,14 @@ export interface SettingsProps {
 /* -------------------------------------------------------------------------- */
 
 type Bus = 'master' | 'ambience' | 'fire' | 'machine' | 'foley' | 'ui';
-const BUSES: readonly Bus[] = ['master', 'ambience', 'fire', 'machine', 'foley', 'ui'];
+const BUSES: Readonly<Record<Bus, string>> = {
+  master: 'Overall',
+  ambience: 'Night and weather',
+  fire: 'Fire',
+  machine: 'SM-01',
+  foley: 'Hands and feet',
+  ui: 'Pages and buttons',
+};
 
 interface SliderSpec {
   readonly id: string;
@@ -409,10 +416,10 @@ export function settingsPage(
       checked: audio.reducedIntensity,
       apply: (v) => on.onAudio({ reducedIntensity: v }),
     }),
-    ...BUSES.map((bus) =>
+    ...(Object.keys(BUSES) as Bus[]).map((bus) =>
       slider({
         id: `bus-${bus}`,
-        label: bus === 'master' ? 'Overall' : bus[0]!.toUpperCase() + bus.slice(1),
+        label: BUSES[bus],
         value: audio[bus],
         min: 0,
         max: 1,

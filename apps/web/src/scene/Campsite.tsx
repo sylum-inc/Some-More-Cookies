@@ -27,6 +27,8 @@ import {
 } from '@somemore/sim';
 import {
   lightningStrike,
+  strikeIn,
+  strikeTurn,
   luminance,
   skyLook,
   sunwardness,
@@ -74,6 +76,8 @@ const NOTHING: readonly never[] = [];
 
 export interface CampsiteProps {
   seed: number;
+  /** Lightning, and how near it was. The sound of it follows. */
+  onStrike?: (near: number) => void;
   /** Taking a log from the pile — the diegetic route to feeding the fire. */
   onTakeWood?: (woodId: string) => void;
   /**
@@ -284,6 +288,7 @@ const DEFAULT_PALETTE = {
 
 export function Campsite({
   seed,
+  onStrike,
   weather,
   settings,
   environmentId,
@@ -353,6 +358,8 @@ export function Campsite({
   const sceneFog = useMemo(() => new THREE.Fog(0x0b1016, 2.5, 30), []);
   const sceneBackground = useMemo(() => new THREE.Color(0x070a0f), []);
   const rainRef = useRef<THREE.LineSegments>(null);
+  /** The turn of the storm whose bolt has been. */
+  const struck = useRef(-1);
   /** How much snow is lying, eased so a squall whitens the ground over seconds. */
   const snowCover = useRef(0);
   const snowRef = useRef<THREE.Points>(null);
@@ -1506,6 +1513,13 @@ export function Campsite({
      */
     const flash =
       surfaces.lightning && !settings.reducedMotion ? lightningStrike(state.clock.elapsedTime) : 0;
+    const turn = strikeTurn(state.clock.elapsedTime);
+    const bolt = surfaces.lightning && turn !== struck.current ? strikeIn(turn) : null;
+    if (bolt && state.clock.elapsedTime >= bolt.at) {
+      struck.current = turn;
+      // Seen or not. It is only the flash that reduced motion has asked to go without.
+      if (state.clock.elapsedTime < bolt.at + 1) onStrike?.(bolt.near);
+    }
     SKY.uFlash.value = flash;
     /*
      * The deck's own colour, which is the sky's plus a lift.

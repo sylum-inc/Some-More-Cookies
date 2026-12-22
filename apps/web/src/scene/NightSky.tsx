@@ -35,9 +35,10 @@ import {
 } from '@somemore/sim';
 import { MOON_APPARENT_RADIUS } from '../render/moon.js';
 import { aroundTheEye, hangMoon, skyDirection } from '../render/sky.js';
+import { drownPoints, drownWash, steepness } from '../render/water.js';
 
-/** Radius of the celestial dome, metres. Beyond every fog distance. */
-const DOME = 118;
+/** Radius of the celestial dome, metres. Behind the hills (`SKYLINE_DISTANCE`), so that they hide it. */
+export const DOME = 180;
 
 /** How many line segments the streaks may use. */
 const METEOR_SEGMENTS = 8;
@@ -502,8 +503,8 @@ const HALO_STEPS = [
   { inner: 1.85, outer: 3.1, innerLevel: 0.05, outerLevel: 0 },
 ] as const;
 const HALO_SEGMENTS = 18;
-/** How far off it hangs, and the size of the moon it goes round at that distance. */
-const HALO_DISTANCE = 100;
+/** How far off it hangs, which is also behind the hills, and the size of the moon it goes round there. */
+export const HALO_DISTANCE = 175;
 const HALO_UNIT = Math.sin(MOON_APPARENT_RADIUS) * HALO_DISTANCE;
 
 /* -------------------------------------------------------------------------- */
@@ -511,6 +512,10 @@ const HALO_UNIT = Math.sin(MOON_APPARENT_RADIUS) * HALO_DISTANCE;
 export interface SkyMaterials {
   bright: THREE.PointsMaterial;
   soft: THREE.PointsMaterial;
+  /** The same again, in the water, and the Milky Way with them. */
+  drownedBright: THREE.PointsMaterial;
+  drownedSoft: THREE.PointsMaterial;
+  drownedBand: THREE.MeshBasicMaterial;
   grain: THREE.PointsMaterial;
   line: THREE.LineBasicMaterial;
   band: THREE.MeshBasicMaterial;
@@ -530,7 +535,7 @@ export function createSkyMaterials(): SkyMaterials {
    *
    * The scene carries a linear `THREE.Fog` whose far plane is at most the
    * campsite's draw distance — under fifty metres. Everything here is on a
-   * dome at 118 m, so the fog factor is a hard 1, and Three's fog stage
+   * dome far past that, so the fog factor is a hard 1, and Three's fog stage
    * replaces the fragment colour *entirely* with the fog colour at factor 1.
    * Every star was therefore drawn at exactly `look.fog`, whatever magnitude
    * it had. "Uniformly sized, uniformly bright 1px dots — sensor noise, not a
@@ -574,6 +579,9 @@ export function createSkyMaterials(): SkyMaterials {
   return {
     bright: point(SIZE_BRIGHT),
     soft: point(SIZE_SOFT),
+    drownedBright: drownPoints(point(SIZE_BRIGHT)),
+    drownedSoft: drownPoints(point(SIZE_SOFT)),
+    drownedBand: drownWash(wash()),
     grain: point(SIZE_SOFT),
     line: new THREE.LineBasicMaterial({
       vertexColors: true,
@@ -594,6 +602,7 @@ export function createSkyMaterials(): SkyMaterials {
 
 export function NightSky({ ritual, still = false }: NightSkyProps): React.ReactElement {
   const turningRef = useRef<THREE.Group>(null);
+  const drownedRef = useRef<THREE.Group>(null);
   const linesRef = useRef<THREE.LineSegments>(null);
   const haloRef = useRef<THREE.Mesh>(null);
 
@@ -665,6 +674,19 @@ export function NightSky({ ritual, still = false }: NightSkyProps): React.ReactE
     fadeAtHorizon(galaxy.band, BASIS, visibility ** 2);
     fadeAtHorizon(galaxy.grain, BASIS, visibility ** 2);
     if (turningRef.current) turningRef.current.visible = visibility > 0.001;
+    /*
+     * And on the water, if it is lying still enough. The files promise it at
+     * two campsites in so many words, and what breaks it up is the wind.
+     */
+    if (drownedRef.current) {
+      const still = ritual.water ? 1 - THREE.MathUtils.smoothstep(steepness(ritual.water), 0.02, 0.055) : 0;
+      drownedRef.current.visible = visibility * still > 0.01;
+      drownedRef.current.matrix.copy(BASIS);
+      drownedRef.current.matrixWorldNeedsUpdate = true;
+      materials.drownedBright.opacity = 0.95 * still;
+      materials.drownedSoft.opacity = 0.95 * still;
+      materials.drownedBand.opacity = still;
+    }
 
     // --- Lines: the figures you know, and the meteors ------------------------
     const positions = lines.getAttribute('position') as THREE.BufferAttribute;
@@ -722,6 +744,13 @@ export function NightSky({ ritual, still = false }: NightSkyProps): React.ReactE
         <points geometry={galaxy.grain} material={materials.grain} frustumCulled={false} onBeforeRender={aroundTheEye} />
         <points geometry={stars.soft} material={materials.soft} frustumCulled={false} onBeforeRender={aroundTheEye} />
         <points geometry={stars.bright} material={materials.bright} frustumCulled={false} onBeforeRender={aroundTheEye} />
+      </group>
+      {/* After the water they are on, so not in with the ones they are of. */}
+      <group ref={drownedRef} name="drowned-stars" renderOrder={2} matrixAutoUpdate={false} visible={false}>
+        <mesh geometry={galaxy.band} material={materials.drownedBand} frustumCulled={false} onBeforeRender={aroundTheEye} />
+        <points geometry={galaxy.grain} material={materials.drownedSoft} frustumCulled={false} onBeforeRender={aroundTheEye} />
+        <points geometry={stars.soft} material={materials.drownedSoft} frustumCulled={false} onBeforeRender={aroundTheEye} />
+        <points geometry={stars.bright} material={materials.drownedBright} frustumCulled={false} onBeforeRender={aroundTheEye} />
       </group>
       <lineSegments ref={linesRef} geometry={lines} material={materials.line} frustumCulled={false} renderOrder={-1} onBeforeRender={aroundTheEye} />
       <mesh ref={haloRef} geometry={halo} material={materials.halo} frustumCulled={false} renderOrder={-1} onBeforeRender={aroundTheEye} />

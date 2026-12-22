@@ -161,20 +161,41 @@ vec4 ps1Snap(vec4 clipPosition) {
 `;
 
 /**
- * Injected into the fragment stage. Recovers the affine UV by dividing the
- * interpolated UV*w by the interpolated w — the classic swim.
+ * The air in front of a thing, which is the colour of the sky behind it.
+ *
+ * Fog in three.js is one colour. The sky at sunrise is two, one on each side,
+ * so with one fog a tree in the west faded to the orange of the east.
  */
-export const PS1_FRAGMENT_CHUNK = /* glsl */ `
-uniform float uAffineness;
-uniform float uDither;
-uniform float uColorDepth;
-uniform float uSheen;
+export const AIR_GLSL = /* glsl */ `
 uniform vec2 uAirSun;
 uniform vec3 uAirToward;
 uniform vec3 uAirAway;
-varying vec2 vAffineUv;
-varying float vAffineW;
-varying float vViewDepth;
+uniform vec4 uAirHaze;
+vec3 airToward(vec3 dir) {
+  float across = dot(dir.xz, uAirSun) / max(length(dir.xz), 1e-4);
+  return mix(uAirAway, uAirToward, smoothstep(${SUNWARD.from.toFixed(3)}, ${SUNWARD.to.toFixed(3)}, across));
+}
+/* How much of it there is over this many metres, with this much of the way in the ground mist. */
+float airBetween(float away, float inMist) {
+  return 1.0 - exp(-away * (uAirHaze.x + uAirHaze.y * inMist));
+}
+`;
+
+/**
+ * Where the campsite's own fog stops thickening, metres.
+ *
+ * It is a wood's fog: nothing until the trees and then quickly, which is what
+ * gives them depth, and it had swallowed everything by forty metres because
+ * past forty metres there used to be nothing. From here out it is the
+ * country's air instead (`uAirHaze`), the same that the hills are seen
+ * through, so that the ground runs out to meet them.
+ */
+export const CLEARING = 45;
+
+/** Five bits a channel and an ordered dither, in the screen's own pixels. */
+export const QUANTISE_GLSL = /* glsl */ `
+uniform float uDither;
+uniform float uColorDepth;
 
 const mat4 BAYER4 = mat4(
    0.0,  8.0,  2.0, 10.0,
@@ -191,24 +212,6 @@ float bayer4(vec2 pixel) {
   return v / 16.0;
 }
 
-/*
- * The air in front of a thing, which is the colour of the sky behind it.
- *
- * Fog in three.js is one colour. The sky at sunrise is two, one on each side,
- * so with one fog a tree in the west faded to the orange of the east.
- */
-vec3 ps1Air(vec3 viewPosition) {
-  vec3 ray = (vec4(-viewPosition, 0.0) * viewMatrix).xyz;
-  float across = dot(ray.xz, uAirSun) / max(length(ray.xz), 1e-4);
-  return mix(uAirAway, uAirToward, smoothstep(${SUNWARD.from.toFixed(3)}, ${SUNWARD.to.toFixed(3)}, across));
-}
-
-vec2 ps1Uv(vec2 perspectiveUv) {
-  if (uAffineness <= 0.0) return perspectiveUv;
-  vec2 affine = vAffineUv / max(vAffineW, 0.0001);
-  return mix(perspectiveUv, affine, uAffineness);
-}
-
 vec3 ps1Quantise(vec3 color, vec2 fragCoord) {
   if (uColorDepth >= 8.0) return color;
   float levels = pow(2.0, uColorDepth) - 1.0;
@@ -217,9 +220,43 @@ vec3 ps1Quantise(vec3 color, vec2 fragCoord) {
 }
 `;
 
+/**
+ * Injected into the fragment stage. Recovers the affine UV by dividing the
+ * interpolated UV*w by the interpolated w — the classic swim.
+ */
+export const PS1_FRAGMENT_CHUNK = /* glsl */ `
+uniform float uAffineness;
+uniform float uSheen;
+varying vec2 vAffineUv;
+varying float vAffineW;
+varying float vViewDepth;
+${QUANTISE_GLSL}
+${AIR_GLSL}
+vec3 ps1Air(vec3 viewPosition) {
+  return airToward((vec4(-viewPosition, 0.0) * viewMatrix).xyz);
+}
+
+vec2 ps1Uv(vec2 perspectiveUv) {
+  if (uAffineness <= 0.0) return perspectiveUv;
+  vec2 affine = vAffineUv / max(vAffineW, 0.0001);
+  return mix(perspectiveUv, affine, uAffineness);
+}
+`;
+
+/**
+ * How much air there is in front of this fragment, 0..1.
+ *
+ * By how far off it is and not by how deep into the picture, so that turning
+ * your head does not change it.
+ */
+export const PS1_HAZE = /* glsl */ `max(
+    smoothstep(fogNear, fogFar, min(length(vViewPosition), ${CLEARING.toFixed(1)})),
+    airBetween(length(vViewPosition), 1.0)
+  )`;
+
 /** In place of three's own fog. Exported because what grows patches it again. */
 export const PS1_FOG = /* glsl */ `#ifdef USE_FOG
-  gl_FragColor.rgb = mix(gl_FragColor.rgb, ps1Air(vViewPosition), smoothstep(fogNear, fogFar, vFogDepth));
+  gl_FragColor.rgb = mix(gl_FragColor.rgb, ps1Air(vViewPosition), ${PS1_HAZE});
 #endif`;
 
 export interface Ps1MaterialOptions {
@@ -281,6 +318,13 @@ export const AIR = {
   uAirSun: { value: new THREE.Vector2(0, 1) } as THREE.IUniform<THREE.Vector2>,
   uAirToward: { value: new THREE.Vector3() } as THREE.IUniform<THREE.Vector3>,
   uAirAway: { value: new THREE.Vector3() } as THREE.IUniform<THREE.Vector3>,
+  /**
+   * How much of it there is: what a metre of clear distance adds, what a metre
+   * of ground mist adds, how deep the mist lies, and the least there is in
+   * front of anything past the clearing, which is what the trees at the edge of
+   * it are already standing in.
+   */
+  uAirHaze: { value: new THREE.Vector4(0, 0, 10, 0) } as THREE.IUniform<THREE.Vector4>,
 };
 
 /** Sets the air for this frame. Every material reads it. */
@@ -393,6 +437,23 @@ export function createPs1Material(options: Ps1MaterialOptions = {}): THREE.MeshS
   material.customProgramCacheKey = () => `ps1-${tier}`;
   materialRegistry.add({ material, uniforms, tier });
   return material;
+}
+
+/**
+ * The dither and the depth for a shader of its own, kept up with the settings
+ * like everybody else's. Release it with `releasePs1Material`.
+ */
+export function followDither(material: THREE.ShaderMaterial, settings: RenderSettings): void {
+  const uniforms: Ps1Uniforms = {
+    uJitterResolution: { value: 0 },
+    uJitterAmount: { value: 0 },
+    uAffineness: { value: 0 },
+    uSheen: { value: 0 },
+    uDither: { value: settings.dither },
+    uColorDepth: { value: settings.colorDepth },
+  };
+  Object.assign(material.uniforms, { uDither: uniforms.uDither, uColorDepth: uniforms.uColorDepth });
+  materialRegistry.add({ material, uniforms, tier: 'ps1' });
 }
 
 /** Changes a PS1 material's sheen after creation, for surfaces that get wet. */

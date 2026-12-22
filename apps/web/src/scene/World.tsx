@@ -1593,6 +1593,7 @@ export function World({
         // The environment's own draw distance, capped by the quality tier so
         // a generous site cannot blow the budget on a weak device.
         drawDistance={Math.min(qualitySettings.drawDistance, environment?.scene.drawDistanceM ?? 30)}
+        {...(environment ? { environmentId: environment.id, clearDistance: environment.scene.drawDistanceM } : {})}
         // The world is drawn at least as far as it can be walked.
         walkableRadius={walkable.radius}
         fuelPatches={ritual.gathering.patches}
@@ -1682,6 +1683,7 @@ export function World({
         settings={settings}
         walkable={walkable}
         waterColour={environment?.scene.nightPalette.water ?? null}
+        environmentId={environment?.id}
         quality={quality}
         onTouch={touchIfInReach}
       />

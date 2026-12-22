@@ -11,6 +11,7 @@ import * as THREE from 'three';
 import {
   BITE_POSITIONS,
   clamp01,
+  creekWander,
   patchColor,
   sandwichLayers,
   terrainHeight,
@@ -502,7 +503,17 @@ export function createRockGeometry(seed: number, size = 0.4): THREE.BufferGeomet
   }
   position.needsUpdate = true;
   geometry.computeVertexNormals();
-  geometry.setAttribute('color', groundTint(position, seed));
+  const tint = groundTint(position, seed);
+  // Pale on top, where the sky gets at it, and dark round the foot, where the
+  // ground does. A stone the colour of the ground it lies on is otherwise not
+  // there: at Meltwater there were nine and you could not find one.
+  for (let i = 0; i < position.count; i++) {
+    const up = position.getY(i) / (size * 0.7);
+    const t = Math.min(1, Math.max(0, (up + 0.55) / 1.35));
+    const lit = 0.4 + 0.82 * t * t * (3 - 2 * t);
+    tint.setXYZ(i, tint.getX(i) * lit, tint.getY(i) * lit, tint.getZ(i) * lit);
+  }
+  geometry.setAttribute('color', tint);
   return geometry;
 }
 
@@ -751,9 +762,13 @@ export function createTerrainGeometry(
   seed = 1,
   amplitude = 0.6,
   basin?: WaterBasin,
+  outskirts: readonly number[] = [],
 ): THREE.BufferGeometry {
   const geometry = new THREE.PlaneGeometry(size, size, segments, segments);
   geometry.rotateX(-Math.PI / 2);
+  if (outskirts.length > 0) addOutskirts(geometry, size, segments, outskirts);
+  const grid: TerrainGrid = { size, segments, seed, amplitude, ...(basin ? { basin } : {}) };
+  const creek = addCreek(geometry, grid);
   const position = geometry.getAttribute('position') as THREE.BufferAttribute;
 
   // Heights come from `terrainHeight`, the same analytic function the
@@ -766,10 +781,9 @@ export function createTerrainGeometry(
   // says analytic terrain is why the two can never disagree; it was only true
   // of one of them.
   for (let i = 0; i < position.count; i++) {
-    position.setY(
-      i,
-      terrainHeight(position.getX(i), position.getZ(i), seed, amplitude, basin),
-    );
+    const x = position.getX(i);
+    const z = position.getZ(i);
+    position.setY(i, i < creek ? terrainHeight(x, z, seed, amplitude, uncut(basin)) : creekHeight(x, z, grid));
   }
   position.needsUpdate = true;
   geometry.computeVertexNormals();
@@ -792,7 +806,171 @@ export function createTerrainGeometry(
    * evidence that the multiply was 1.
    */
   geometry.setAttribute('color', groundTint(position, seed));
+  if (basin) wetTheEdge(geometry, basin);
   return geometry;
+}
+
+/** Ground is dark where water has been over it: the margin, and the bed you can see through it. */
+function wetTheEdge(geometry: THREE.BufferGeometry, basin: WaterBasin): void {
+  const position = geometry.getAttribute('position') as THREE.BufferAttribute;
+  const color = geometry.getAttribute('color') as THREE.BufferAttribute;
+  for (let i = 0; i < position.count; i++) {
+    const { out } = creekFrame(basin, position.getX(i), position.getZ(i));
+    // Hollows a long way from any water are dry, however low they are.
+    if ((basin.halfWidthM === undefined ? -out : Math.abs(out) - basin.halfWidthM) > 1.5) continue;
+    const dry = Math.min(1, Math.max(0, (position.getY(i) + 0.13) / 0.12));
+    const value = 0.56 + 0.44 * dry;
+    color.setXYZ(i, color.getX(i) * value, color.getY(i) * value, color.getZ(i) * value);
+  }
+}
+
+/**
+ * A creek, as ground of its own.
+ *
+ * The grid is a metre and more to a square and a creek is two metres across,
+ * so drawn by the grid it was a row of dents, some of them under water. The
+ * grid goes over it now as if it were not there, the squares above it are taken
+ * out, and a strip as fine as the water's own is let into the hole, following
+ * the ground the simulation walks on. The strip runs a little under the edges
+ * of what is left, so there is no join to see through.
+ */
+export const CREEK = {
+  /** How far it goes each way from the point nearest the fire, metres. */
+  halfLengthM: 44,
+  /** How far out from the middle its banks reach the level, as a share of half its width. */
+  banks: 1.3,
+} as const;
+
+/** The same ground with the creek filled in. A lake is wide enough for the grid. */
+function uncut(basin: WaterBasin | undefined): WaterBasin | undefined {
+  return basin?.halfWidthM === undefined ? basin : { ...basin, depthM: 0 };
+}
+
+/** How far along the creek a point is and how far out from the middle of it. */
+function creekFrame(basin: WaterBasin, x: number, z: number): { along: number; out: number } {
+  const cos = Math.cos(basin.bearing);
+  const sin = Math.sin(basin.bearing);
+  const along = z * cos - x * sin;
+  const out = x * cos + z * sin - basin.distanceM;
+  return { along, out: basin.halfWidthM === undefined ? out : out - creekWander(along) - basin.halfWidthM };
+}
+
+function inCreek(basin: WaterBasin | undefined, x: number, z: number): boolean {
+  if (basin?.halfWidthM === undefined) return false;
+  const { along, out } = creekFrame(basin, x, z);
+  return Math.abs(out) < basin.halfWidthM * CREEK.banks && Math.abs(along) < CREEK.halfLengthM;
+}
+
+function creekHeight(x: number, z: number, grid: TerrainGrid): number {
+  const own = terrainHeight(x, z, grid.seed, grid.amplitude ?? 0.6, grid.basin);
+  return inCreek(grid.basin, x, z) ? own : Math.min(own, drawnTerrainHeight(x, z, grid)) - 0.02;
+}
+
+/** Lines along a creek: close together where the player comes to it. */
+export function creekLines(step: number): number[] {
+  const side = [0];
+  let next = step;
+  while (side[side.length - 1]! < CREEK.halfLengthM) {
+    side.push(Math.min(CREEK.halfLengthM, side[side.length - 1]! + next));
+    if (side[side.length - 1]! > 9) next = Math.min(2.6, next * 1.13);
+  }
+  return [...side.slice(1).reverse().map((v) => -v), ...side];
+}
+
+/** Takes the squares over the creek out and puts the strip in. Returns the strip's first vertex. */
+function addCreek(geometry: THREE.BufferGeometry, grid: TerrainGrid): number {
+  const { basin } = grid;
+  const position = geometry.getAttribute('position') as THREE.BufferAttribute;
+  if (basin?.halfWidthM === undefined) return position.count;
+  const half = basin.halfWidthM;
+  const step = grid.size / grid.segments;
+  const cos = Math.cos(basin.bearing);
+  const sin = Math.sin(basin.bearing);
+
+  const kept: number[] = [];
+  const index = geometry.getIndex() as THREE.BufferAttribute;
+  for (let i = 0; i < index.count; i += 3) {
+    const corners = [index.getX(i), index.getX(i + 1), index.getX(i + 2)];
+    const at = corners.map((corner) => creekFrame(basin, position.getX(corner), position.getZ(corner)));
+    const low = Math.min(...at.map((p) => p.out));
+    const high = Math.max(...at.map((p) => p.out));
+    const over = low < half * CREEK.banks && high > -half * CREEK.banks;
+    if (!over || at.some((p) => Math.abs(p.along) > CREEK.halfLengthM - step * 1.5)) kept.push(...corners);
+  }
+
+  const first = position.count;
+  const positions = Array.from(position.array);
+  const uvs = Array.from((geometry.getAttribute('uv') as THREE.BufferAttribute).array);
+  const wide = half * CREEK.banks + step * 1.5 + 0.2;
+  const bank = [1.299, 1.12, 0.96, 0.8, 0.62, 0.3];
+  const outs = [-wide, ...bank.map((v) => -v * half), 0, ...bank.reverse().map((v) => v * half), wide];
+  const alongs = creekLines(0.6);
+  for (const out of outs) {
+    for (const along of alongs) {
+      const reach = basin.distanceM + half + creekWander(along) + out;
+      const x = cos * reach - sin * along;
+      const z = sin * reach + cos * along;
+      positions.push(x, 0, z);
+      uvs.push(x / grid.size + 0.5, 0.5 - z / grid.size);
+    }
+  }
+  for (let row = 0; row < outs.length - 1; row++) {
+    for (let column = 0; column < alongs.length - 1; column++) {
+      const a = first + row * alongs.length + column;
+      const b = a + alongs.length;
+      kept.push(a, a + 1, b, a + 1, b + 1, b);
+    }
+  }
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geometry.setAttribute('normal', new THREE.Float32BufferAttribute(new Float32Array(positions.length), 3));
+  geometry.setIndex(kept);
+  return first;
+}
+
+/**
+ * The ground past the edge of the grid, out to where the painting takes over.
+ *
+ * The grid's own edge was six metres beyond the fence, so from the fence you
+ * could see the world stop. Each of its border vertices goes on outward, once
+ * for each distance in `reach` (half the side of the square it ends at): a
+ * thousand triangles for ten times the ground, at the size a hill is worth.
+ *
+ * They are added after the grid's own vertices, which stay as they were.
+ */
+function addOutskirts(geometry: THREE.BufferGeometry, size: number, segments: number, reach: readonly number[]): void {
+  const grid = geometry.getAttribute('position') as THREE.BufferAttribute;
+  const across = segments + 1;
+  const border: number[] = [];
+  for (let i = 0; i < segments; i++) border.push(i);
+  for (let i = 0; i < segments; i++) border.push(i * across + segments);
+  for (let i = segments; i > 0; i--) border.push(segments * across + i);
+  for (let i = segments; i > 0; i--) border.push(i * across);
+
+  const positions = Array.from(grid.array);
+  const uvs = Array.from((geometry.getAttribute('uv') as THREE.BufferAttribute).array);
+  const index = Array.from((geometry.getIndex() as THREE.BufferAttribute).array);
+  let inner = border;
+  for (const half of reach) {
+    const first = positions.length / 3;
+    for (const corner of border) {
+      const x = (grid.getX(corner) * half) / (size / 2);
+      const z = (grid.getZ(corner) * half) / (size / 2);
+      positions.push(x, 0, z);
+      // The tile goes on at its own size.
+      uvs.push(x / size + 0.5, 0.5 - z / size);
+    }
+    const outer = border.map((_, i) => first + i);
+    for (let i = 0; i < border.length; i++) {
+      const next = (i + 1) % border.length;
+      index.push(inner[i]!, inner[next]!, outer[i]!, inner[next]!, outer[next]!, outer[i]!);
+    }
+    inner = outer;
+  }
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geometry.setAttribute('normal', new THREE.Float32BufferAttribute(new Float32Array(positions.length), 3));
+  geometry.setIndex(index);
 }
 
 /** How `createTerrainGeometry` was called, so its drawn surface can be sampled. */
@@ -836,8 +1014,9 @@ export function drawnTerrainHeight(x: number, z: number, grid: TerrainGrid): num
   const v = gz - j;
   const x0 = i * step - half;
   const z0 = j * step - half;
-  const h = (px: number, pz: number): number =>
-    terrainHeight(px, pz, grid.seed, amplitude, grid.basin);
+  if (inCreek(grid.basin, x, z)) return terrainHeight(x, z, grid.seed, amplitude, grid.basin);
+  const basin = uncut(grid.basin);
+  const h = (px: number, pz: number): number => terrainHeight(px, pz, grid.seed, amplitude, basin);
   if (u + v <= 1) {
     const h00 = h(x0, z0);
     return h00 + (h(x0 + step, z0) - h00) * u + (h(x0, z0 + step) - h00) * v;

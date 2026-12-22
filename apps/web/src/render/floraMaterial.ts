@@ -29,7 +29,7 @@ import {
   type BarkKind,
   type LeafKind,
 } from './floraAtlas.js';
-import { PS1_FOG, createPs1Material, type RenderSettings } from './ps1.js';
+import { PS1_FOG, PS1_HAZE, createPs1Material, type RenderSettings } from './ps1.js';
 
 /** The things that happen to every tree at once. One object, shared by reference. */
 export interface FloraUniforms {
@@ -273,7 +273,7 @@ const FLORA_FOG = /* glsl */ `
 #ifdef USE_FOG
   float floraRise = clamp( normalize( vAirRay ).y, 0.0, 1.0 );
   vec3 floraAir = mix( ps1Air( vViewPosition ), uFloraAloft, smoothstep( ${DOME_ALOFT.from.toFixed(3)}, ${DOME_ALOFT.to.toFixed(3)}, floraRise ) );
-  gl_FragColor.rgb = mix( gl_FragColor.rgb, floraAir, smoothstep( fogNear, fogFar, vFogDepth ) );
+  gl_FragColor.rgb = mix( gl_FragColor.rgb, floraAir, ${PS1_HAZE} );
 #endif
 `;
 

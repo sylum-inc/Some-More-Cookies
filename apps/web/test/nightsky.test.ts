@@ -24,6 +24,8 @@ import {
   bandBrightness,
   bandHalfWidth,
   buildGalaxy,
+  DOME,
+  HALO_DISTANCE,
   buildHalo,
   buildStars,
   fadeAtHorizon,
@@ -40,7 +42,6 @@ import {
 import { MOON_APPARENT_RADIUS } from '../src/render/moon.js';
 import { skyDirection } from '../src/render/sky.js';
 
-const DOME = 118;
 /**
  * Pixels per degree in the world camera.
  *
@@ -422,7 +423,7 @@ describe('the moon has a halo rather than an edge', () => {
     }
     // Hung at a hundred metres. Anything under about twice the moon is a rim on
     // it rather than light around it; much over three times and it is weather.
-    const across = Math.atan(outer / 100);
+    const across = Math.atan(outer / HALO_DISTANCE);
     expect(across / MOON_APPARENT_RADIUS).toBeGreaterThan(2.4);
     expect(across / MOON_APPARENT_RADIUS).toBeLessThan(4);
     // In pixels: an 18-pixel moon inside a halo about 50 across.

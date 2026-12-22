@@ -214,16 +214,19 @@ vec3 skyDiscs(vec3 dir) {
   return uSunDisc * sun + skyMoon(dir);
 }
 
-vec3 skyColour(vec3 dir) {
+/*
+ * Lightning, as the sky rather than as a filter: for two frames it is the
+ * brightest thing there is and every tree in front of it is a cut-out. The
+ * ground stays as legible as it was, which a white flash over the whole screen
+ * would not leave it.
+ */
+vec3 skyBehind(vec3 dir, vec3 discs) {
   vec4 deck = skyClouds(dir);
-  vec3 colour = mix(skyGradient(dir) + skyDiscs(dir), deck.rgb, deck.a);
-  /*
-   * Lightning, as the sky rather than as a filter: for two frames it is the
-   * brightest thing there is and every tree in front of it is a cut-out. The
-   * ground stays as legible as it was, which a white flash over the whole
-   * screen would not leave it.
-   */
-  return mix(colour, vec3(0.86, 0.90, 1.0), uFlash);
+  return mix(mix(skyGradient(dir) + discs, deck.rgb, deck.a), vec3(0.86, 0.90, 1.0), uFlash);
+}
+
+vec3 skyColour(vec3 dir) {
+  return skyBehind(dir, skyDiscs(dir));
 }
 `;
 

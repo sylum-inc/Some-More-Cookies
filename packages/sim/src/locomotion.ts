@@ -52,8 +52,15 @@ export function terrainHeight(
         flatten;
 
   if (!basin) return base;
-  return lerp(base, -basin.depthM, basinDepth(basin, x, z));
+  const back = bankDistance(basin, x, z);
+  // The land rolls lower than the water lies in places, and beside the water it
+  // may not: a creek ran along the top of its own ground there.
+  const bank = lerp(base, Math.max(base, BANK_M), 1 - smoothstep(0.5, 5, back));
+  return lerp(bank, -basin.depthM, basinDepth(basin, back));
 }
+
+/** The least the ground stands at beside water, which lies at -0.16. */
+const BANK_M = -0.03;
 
 /**
  * Where the ground goes down to meet the water.
@@ -83,15 +90,44 @@ export interface WaterBasin {
   readonly halfWidthM?: number;
 }
 
-/** 0 on dry land, 1 in open water. */
-function basinDepth(basin: WaterBasin, x: number, z: number): number {
-  const along = x * Math.cos(basin.bearing) + z * Math.sin(basin.bearing);
-  const past = smoothstep(basin.distanceM - 0.6, basin.distanceM + 6, along);
-  if (basin.halfWidthM === undefined) return past;
+/** Metres back from the water's edge, on either bank. Negative in the water. */
+export function bankDistance(basin: WaterBasin, x: number, z: number): number {
+  const cos = Math.cos(basin.bearing);
+  const sin = Math.sin(basin.bearing);
+  const past = x * cos + z * sin - basin.distanceM;
+  if (basin.halfWidthM === undefined) return -past;
   // A creek is a channel, not a half-plane: it has a far bank.
-  const across = Math.abs(along - basin.distanceM - basin.halfWidthM);
-  const inChannel = 1 - smoothstep(basin.halfWidthM * 0.55, basin.halfWidthM * 1.25, across);
-  return Math.min(past, inChannel);
+  return Math.abs(past - creekWander(z * cos - x * sin) - basin.halfWidthM) - basin.halfWidthM;
+}
+
+/**
+ * How far off the straight a creek is by this far along it, metres.
+ *
+ * Nothing at the point nearest the fire, which is where the stones and the rod
+ * are and where everybody comes down to it.
+ */
+export function creekWander(along: number): number {
+  return CREEK_WANDERS.reduce((off, [metres, perMetre]) => off + metres * Math.sin(along * perMetre), 0);
+}
+
+/** Its bends, as metres either way and radians a metre. The water is drawn round the same ones. */
+export const CREEK_WANDERS = [
+  [0.46, 0.31],
+  [0.34, 0.17],
+] as const;
+
+/**
+ * 0 on dry land, 1 where the bed is as deep as it goes.
+ *
+ * A lake shelves over six metres and a creek is cut. This took the lesser of
+ * the two for a creek, so a channel two metres across had shelved a third of
+ * the way to its own bed by the time it reached the far bank, and where the
+ * ground was high there was no creek at all.
+ */
+function basinDepth(basin: WaterBasin, back: number): number {
+  const half = basin.halfWidthM;
+  if (half === undefined) return smoothstep(-0.6, 6, -back);
+  return 1 - smoothstep(half * 0.55, half * 1.25, back + half);
 }
 
 /** Smooth 2D value noise. Deterministic, no tables, no allocation. */

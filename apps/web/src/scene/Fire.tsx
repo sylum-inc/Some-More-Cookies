@@ -30,6 +30,7 @@ import { fireLightIntensity, fuelGrade, PIT, type FireState } from '@somemore/si
 import { getTexture } from '../render/textures.js';
 import { createPs1Material } from '../render/ps1.js';
 import { createLogGeometry } from '../render/geometry.js';
+import { WOODS } from '../render/woodMap.js';
 import type { RenderSettings } from '../render/ps1.js';
 
 const FLAME_COUNT = 24;
@@ -863,6 +864,8 @@ export function Fire({
         glowColor.g * (0.76 + intensity * 0.24),
         glowColor.b * (0.62 + intensity * 0.38),
       );
+      // The trees it lights are lit in the water too.
+      WOODS.uWoodsFire.value.copy(light.color).multiplyScalar(light.intensity);
     }
     const emberLight = emberLightRef.current;
     if (emberLight) {

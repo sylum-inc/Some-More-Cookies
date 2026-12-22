@@ -258,6 +258,21 @@ frame:
 because a point light is six cube faces and the precision is worth spending
 only on the fire ring. On `low` neither casts.
 
+**The sky is one function.** `render/sky.ts` holds what the sky looks like in a
+direction, as GLSL and one set of uniforms, and everything that draws the sky or
+reflects it calls that. The sun and the moon are in it too, rather than being
+discs hung in the scene: as meshes at ninety metres they took the scene's fog,
+which had painted them out completely, and the moon was always full. The moon
+now shows its real phase, lit from where the sun really is.
+
+`skyDirection(azimuth, altitude)` is the only place an angle in the sky becomes
+a direction in the scene. East is +X and south is +Z. The simulation measures
+azimuth from the south, going west.
+
+Distance fog has two sides for the same reason the sky does. `setAir` gives every
+PS1 material a colour toward the sun and one away from it, and each fragment
+takes the one behind it.
+
 ### 4.1b The heads-up display is drawn, not styled
 
 `ui/sprites/atlas.ts` and `public/sprites/atlas.png` are **generated**, by
@@ -347,8 +362,8 @@ was a pale cutout in front of a dark sky.
 Each campsite keeps its own dark because the manifest's night **fog** colour
 stands in as the night **horizon**, which is what it always was: the band above
 the treeline at night is the haze. `daylight.test.ts` asserts the law rather
-than the numbers, across three campsites, ten sun altitudes and three cloud
-covers.
+than the numbers, across three campsites, eleven sun altitudes, five
+cloud covers, sunrise and sunset, and six ways to face.
 
 Density is the other half. Fog starting at 2.5 m washes a clearing you can see
 across; it starts at about a third of the draw distance, which leaves the
@@ -550,6 +565,56 @@ Two rules for the next person who touches this:
 
 An instanced mesh placed by an effect needs `key={meshKey(...)}`. See
 `scene/meshKey.ts`; without it the litter ends up in the fire.
+
+### 4.1j What is past the trees
+
+`scene/skylines.ts` holds the country round each campsite as a function: metres
+of height, and a colour, for any point out to forty kilometres. It is the
+horizon each environment's file describes. `render/skyline.ts` paints it once,
+at arrival, into a strip four and a quarter texels to the degree, together with
+which way each texel faces, how far off it is and how high. Everything else
+happens when it is drawn, so the same strip is right at noon, at dusk and under
+snow.
+
+- **It is behind the scene and in front of the stars.** The strip hangs at 165 m,
+  the moon's halo at 175 and the stars at 180, all of them centred on the eye.
+- **Honest colours in honest light.** The campsite's own ground is tuned for
+  the eight metres round a fire and the hills are not. `render/outskirts.ts`
+  carries the ground from one to the other with distance, which is what hides
+  the join. `LAND_EXPOSURE` is the one number that ties the two together.
+- **The air is a law here too.** `airBetween` adds haze by the metre and ground
+  mist by how much of it the line of sight goes through. Each campsite says how
+  clear its air is and how deep its mist lies.
+- **A named thing on the horizon is on the bearing of its landmark**, so the
+  butte you are told about is the butte you walk toward.
+
+### 4.1k Water is whatever is on the other side of it
+
+`render/water.ts` has no colour of its own to set beyond a little peat or silt.
+For every pixel the surface leans the way its ripples lean it, the line of sight
+goes off it, and what it meets is what is drawn: the sky function, the land
+strip, the wood, or the fire. The mirror strengthens along the surface and the
+bed shows through from above, by how clear the file says the water is.
+
+- **The wood is a map.** `render/woodMap.ts` paints the clearing from above, 256
+  squares across: how high whatever stands there goes, how low it comes, and
+  the ground under it. The shader walks a reflected ray over it. The trees in it
+  are the planted ones, so a tree and its reflection meet at its foot. A planar
+  reflection pass would have cost the whole draw-call budget again.
+- **Stars and the Milky Way are moved, not mirrored.** `drownPoints` and
+  `drownWash` put each one where on the surface you would see it, and only on
+  water that is lying still enough.
+- **A creek is cut.** `bankDistance` in the simulation is the only account of
+  where water is, and the terrain, the mesh, the shader and the planting all
+  use it. The channel used to be cut to a fifth of its depth, so the four
+  creeks were under the ground. `water.test.ts` asks at every campsite whether
+  there is water in it.
+
+### 4.1l Stones
+
+`scene/stones.ts` lays them in company: a big one, one or two against it, and
+chips on the side it came down, sunk by a third, in the rock that campsite has.
+Where a file says silt or salt there are none.
 
 ### 4.2 The fidelity bump
 

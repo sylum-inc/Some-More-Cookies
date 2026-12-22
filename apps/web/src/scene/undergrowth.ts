@@ -11,10 +11,10 @@
  * Pure, like `wood.ts`, so that a test can say whether the moss is in rings.
  */
 
-import { Rng, clamp01, hashString, mixSeeds, smoothstep, type WaterBasin } from '@somemore/sim';
+import { Rng, bankDistance, clamp01, hashString, mixSeeds, smoothstep, type WaterBasin } from '@somemore/sim';
 import { BRUSH_SPEC, BRUSH_VARIANTS, KIT_BRUSH } from '../render/brush.js';
 import type { BrushKind } from '../render/brushAtlas.js';
-import { WATERLINE, bankDistance, isWater } from './layout.js';
+import { WATERLINE, isWater } from './layout.js';
 import { TRAIL_BEARING } from './wood.js';
 
 export interface BrushKit {

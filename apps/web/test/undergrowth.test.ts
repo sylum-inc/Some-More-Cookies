@@ -11,9 +11,10 @@
 
 import { describe, expect, it } from 'vitest';
 import { getEnvironment } from '@somemore/content';
+import { bankDistance } from '@somemore/sim';
 import { BRUSH_SPEC, KIT_BRUSH } from '../src/render/brush.js';
 import type { BrushKind } from '../src/render/brushAtlas.js';
-import { bankDistance, isWater } from '../src/scene/layout.js';
+import { isWater } from '../src/scene/layout.js';
 import { MOSS_RINGS, TRACK, TRODDEN_M, ventsOf, type Plant } from '../src/scene/undergrowth.js';
 import { TRAIL_BEARING, isPlantedAsWood } from '../src/scene/wood.js';
 import { EVERY_CAMP, SEEDS, camp, growUndergrowth, groundOf, standing, undergrowth } from './camp.js';

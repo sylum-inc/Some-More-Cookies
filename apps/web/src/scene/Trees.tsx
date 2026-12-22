@@ -15,6 +15,7 @@ import { createFloraMaterial, createFloraUniforms, getFloraTile, type FloraUnifo
 import { SPECIES, SPECIES_SPEC, type SpeciesId } from '../render/floraSpecies.js';
 import { buildField, type InView } from '../render/inView.js';
 import { releasePs1Material, setSheen, type RenderSettings } from '../render/ps1.js';
+import { WOODS, paintWoodMap, woodMapTexture } from '../render/woodMap.js';
 import type { Wood, WoodTree } from './wood.js';
 
 /** The state of the evening, as far as a tree is concerned. */
@@ -96,6 +97,9 @@ function foliageAt(hex: string, value: number, chroma: number): THREE.Color {
   return colour.multiplyScalar(value / luma(colour));
 }
 
+/** How bright a leaf's tile is, on average: what the tint is multiplied by on a tree. */
+const TILE_IN_WATER = 0.62;
+
 export interface WoodScene {
   readonly element: React.ReactElement;
   /** Called once a frame, before anything is drawn. */
@@ -105,9 +109,28 @@ export interface WoodScene {
 
 export function useWood(
   wood: Wood | undefined,
-  { seed, settings, foliage, inView }: { seed: number; settings: RenderSettings; foliage: string; inView: InView },
+  { seed, settings, foliage, inView, mirrored }: {
+    seed: number;
+    settings: RenderSettings;
+    foliage: string;
+    inView: InView;
+    /** The ground, where there is water here to see the wood in. */
+    mirrored?: ((x: number, z: number) => number) | undefined;
+  },
 ): WoodScene {
   const uniforms = useMemo(() => createFloraUniforms(), []);
+
+  /** The same trees again, from above, for the water. See `render/woodMap.ts`. */
+  useLayoutEffect(() => {
+    if (!mirrored) return undefined;
+    const before = WOODS.uWoods.value;
+    const map = woodMapTexture(paintWoodMap(wood, seed, mirrored));
+    WOODS.uWoods.value = map;
+    return () => {
+      WOODS.uWoods.value = before;
+      map.dispose();
+    };
+  }, [wood, seed, mirrored]);
 
   const layers = useMemo<WoodLayer[]>(() => {
     if (!wood) return [];
@@ -145,6 +168,8 @@ export function useWood(
     const base = new THREE.Color();
     return (weather: WoodWeather): void => {
       foliageNow(tones, weather, base);
+      WOODS.uWoodsLeaf.value.copy(base).multiplyScalar(TILE_IN_WATER);
+      WOODS.uWoodsBark.value.setRGB(0.026, 0.021, 0.017).multiplyScalar(1 - weather.wet * 0.38);
       for (const layer of layers) {
         const tint = SPECIES_SPEC[layer.species].leafTint;
         layer.material.color.setRGB(base.r * tint[0], base.g * tint[1], base.b * tint[2]);

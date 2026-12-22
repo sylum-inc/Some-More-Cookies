@@ -10,9 +10,12 @@ import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import {
+  bankDistance,
   clamp01,
   curatedSky,
+  hashString,
   isRising,
+  mixSeeds,
   terrainHeight,
   WOOD_TYPES,
   type FuelPatch,
@@ -34,14 +37,21 @@ import { SKY, aroundTheEye, createDomeMaterial, skyDirection } from '../render/s
 import { LAYOUT, isWater } from './layout.js';
 import { meshKey } from './meshKey.js';
 import { useWood } from './Trees.js';
-import type { Wood } from './wood.js';
+import { TRAIL_BEARING, type Wood } from './wood.js';
 import { SPECIES_SPEC } from '../render/floraSpecies.js';
 import { floraAloft } from '../render/floraMaterial.js';
 import { InView } from '../render/inView.js';
 import { useBrush } from './Brush.js';
+import { Horizon } from './Horizon.js';
+import { skylineFor } from './skylines.js';
+import { layStones, rockOf, stoneColour } from './stones.js';
 import { plantUndergrowth, type BrushKit } from './undergrowth.js';
 
-import { createPs1Material, setAir, setSheen, type RenderSettings } from '../render/ps1.js';
+import { AIR, CLEARING, createPs1Material, setAir, setSheen, type RenderSettings } from '../render/ps1.js';
+import { LAND, LAND_EXPOSURE, lightLand } from '../render/skyline.js';
+import { showsBeside } from '../render/water.js';
+import { OUTSKIRTS, TILE_MEAN, goOverToCountry, paintOutskirts } from '../render/outskirts.js';
+import { WOODS } from '../render/woodMap.js';
 import { getTexture } from '../render/textures.js';
 import { createLandmarkGeometry, isPlaceable } from '../render/landmarks.js';
 import { createCurioGeometry, curioMaterial } from '../render/curios.js';
@@ -96,7 +106,16 @@ export interface CampsiteProps {
   fuelIds?: readonly string[];
   weather: WeatherState;
   settings: RenderSettings;
+  /** Which campsite this is, for what can be seen from it. */
+  environmentId?: string;
+  /** How far out the small things are drawn. The quality tier's, or the campsite's if that is nearer. */
   drawDistance: number;
+  /**
+   * How far you can see here on a clear night, metres, before a tree starts to
+   * go into the air behind it. The campsite's own `drawDistanceM`, which was
+   * capped by the quality tier for as long as there was nothing out there.
+   */
+  clearDistance?: number;
   /**
    * How far the player may walk from the fire, in metres.
    *
@@ -258,7 +277,9 @@ export function Campsite({
   seed,
   weather,
   settings,
+  environmentId,
   drawDistance,
+  clearDistance = drawDistance,
   walkableRadius,
   sky: liveSky,
   palette = DEFAULT_PALETTE,
@@ -356,17 +377,36 @@ export function Campsite({
     return { size, segments, seed, amplitude: 0.7, ...(basin ? { basin } : {}) };
   }, [seed, basin, extent]);
 
-  const terrain = useMemo(
-    () =>
-      createTerrainGeometry(
-        terrainGrid.size,
-        terrainGrid.segments,
-        terrainGrid.seed,
-        terrainGrid.amplitude,
-        terrainGrid.basin,
-      ),
-    [terrainGrid],
+  /** What is out there. Nothing, for a campsite nobody has described. */
+  const skyline = useMemo(
+    () => skylineFor(environmentId, { basin, landmarks, seed }),
+    [environmentId, basin, landmarks, seed],
   );
+
+  const terrain = useMemo(() => {
+    const geometry = createTerrainGeometry(
+      terrainGrid.size,
+      terrainGrid.segments,
+      terrainGrid.seed,
+      terrainGrid.amplitude,
+      terrainGrid.basin,
+      OUTSKIRTS,
+    );
+    const open = basin && basin.halfWidthM === undefined;
+    paintOutskirts(
+      geometry,
+      skyline?.country.surface,
+      (x, z) => open === true && bankDistance(basin, x, z) < 1.5,
+      // Running water leaves the stones and takes the rest away.
+      basin && !open
+        ? {
+            colour: skyline?.bed ?? 0x6b6458,
+            much: (x, y, z) => (bankDistance(basin, x, z) > 0.4 ? 0 : 2 * (1 - THREE.MathUtils.smoothstep(y, -0.24, -0.05))),
+          }
+        : undefined,
+    );
+    return geometry;
+  }, [terrainGrid, skyline, basin]);
 
   /**
    * The surface anything laid on the ground has to sit on.
@@ -416,20 +456,20 @@ export function Campsite({
   }, [seed, extent]);
   useEffect(() => () => groundTexture?.dispose(), [groundTexture]);
 
-  const groundMaterial = useMemo(
-    () =>
-      createPs1Material({
-        settings,
-        map: groundTexture,
-        color: palette.ground,
-        roughness: 1,
-        // The per-vertex tint `createTerrainGeometry` bakes in. It multiplies
-        // against `color`, so the hour still moves the whole floor together
-        // and this only varies it.
-        vertexColors: true,
-      }),
-    [settings, groundTexture, palette.ground],
-  );
+  const groundMaterial = useMemo(() => {
+    const material = createPs1Material({
+      settings,
+      map: groundTexture,
+      color: palette.ground,
+      roughness: 1,
+      // The per-vertex tint `createTerrainGeometry` bakes in. It multiplies
+      // against `color`, so the hour still moves the whole floor together
+      // and this only varies it.
+      vertexColors: true,
+    });
+    goOverToCountry(material);
+    return material;
+  }, [settings, groundTexture, palette.ground]);
 
   /**
    * The ground's two colours: the one the manifest asked for, and a daylight
@@ -479,8 +519,16 @@ export function Campsite({
       // salt flat. Mostly evened out, so that pale ground is still paler and
       // is not a lamp.
       nightGain: GROUND_GAIN_NIGHT * (GROUND_GAIN_REFERENCE / Math.max(1e-3, value)) ** 0.75,
+      /*
+       * And in full daylight it is the colour its own file says it is.
+       *
+       * One lightness for every campsite was right for the light a fire throws
+       * and was why, at noon, a salt flat and a bed of cinders and a pine wood
+       * were all the same brown floor.
+       */
+      own: skyline ? new THREE.Color(skyline.floor).multiplyScalar(LAND_EXPOSURE / TILE_MEAN) : null,
     };
-  }, [palette.ground]);
+  }, [palette.ground, skyline]);
 
   /**
    * How much darker the ground gets on the way out to the trees — moved.
@@ -769,7 +817,7 @@ export function Campsite({
 
   /** The trees themselves. `wood.ts` says where, `flora.ts` says what shape. */
   const inView = useMemo(() => new InView(), []);
-  const woodScene = useWood(wood, { seed, settings, foliage: palette.foliage, inView });
+  const woodScene = useWood(wood, { seed, settings, foliage: palette.foliage, inView, mirrored: basin ? groundAt : undefined });
 
   /** And everything below them: `undergrowth.ts` for where, `brush.ts` for what. */
   const plantings = useMemo(
@@ -917,23 +965,24 @@ export function Campsite({
     [seed],
   );
 
+  const rock = rockOf(environmentId);
   const rocks = useMemo(() => {
-    const rng = mulberry(seed ^ 0x2b0c);
     const buckets: ScatterItem[][] = [[], [], [], []];
-    for (let i = 0; i < 14; i++) {
-      const angle = rng() * Math.PI * 2;
-      const distance = 2.5 + rng() * 8;
-      const shape = Math.floor(rng() * 4);
-      (buckets[shape] as ScatterItem[]).push({
-        x: Math.cos(angle) * distance,
-        y: 0.05,
-        z: Math.sin(angle) * distance,
-        rotationY: rng() * Math.PI * 2,
-        scale: 0.5 + rng() * 1.4,
-      });
-    }
+    const stones = layStones({
+      seed: mixSeeds(seed, hashString(environmentId ?? '')),
+      rock,
+      ground: groundAt,
+      free: (x, z, radius) => {
+        if (basin && bankDistance(basin, x, z) < radius) return false;
+        // Not on the way in.
+        const along = x * Math.cos(TRAIL_BEARING) + z * Math.sin(TRAIL_BEARING);
+        if (along > 0 && Math.abs(z * Math.cos(TRAIL_BEARING) - x * Math.sin(TRAIL_BEARING)) < radius + 0.7) return false;
+        return keepOut.every((thing) => Math.hypot(thing.x - x, thing.z - z) > thing.radius + radius);
+      },
+    });
+    for (const stone of stones) buckets[stone.shape]!.push(stone);
     return buckets;
-  }, [seed]);
+  }, [seed, environmentId, rock, basin, groundAt, keepOut]);
 
   /**
    * Which props get a pool, and how wide.
@@ -1565,8 +1614,29 @@ export function Campsite({
      * well as `far`, because that is the difference between distance haze and
      * standing inside a cloud.
      */
-    sceneFog.near = Math.max(1.2, drawDistance * 0.32 * (1 - reduction * 0.85));
-    sceneFog.far = Math.max(6, drawDistance * 1.35 * (1 - reduction * 0.72));
+    /*
+     * And how far that is depends on where you are. Two hundred and sixty metres
+     * on the mesa and forty-two under the cedars, says the catalogue, and every
+     * one of them was drawn at thirty. Bad weather brings them all in to the
+     * same few metres, as it does.
+     */
+    const open = 1 - clamp01(reduction * 1.8);
+    // Mist burns off. By the middle of a clear morning there is a third of it left.
+    const burntOff = open * THREE.MathUtils.smoothstep(sky.sun.altitude, 0.12, 0.6);
+    const reach = drawDistance * ((clearDistance * (1 + 0.4 * burntOff)) / drawDistance) ** open;
+    sceneFog.near = Math.max(1.2, reach * 0.32 * (1 - reduction * 0.85));
+    sceneFog.far = Math.max(6, reach * (1.35 + 0.25 * open) * (1 - reduction * 0.72));
+    /*
+     * Past the clearing it is the country's air. Thick weather shuts it down
+     * within a few hundred metres, and a real fog within a few.
+     */
+    const closes = 0.06 * reduction ** 2.2;
+    AIR.uAirHaze.value.set(
+      (skyline ? 1.15 / skyline.clearM : 3 / sceneFog.far) + closes,
+      skyline ? (1 - 0.65 * burntOff) / skyline.mistM : 0,
+      skyline?.mistTop ?? 10,
+      THREE.MathUtils.smoothstep(CLEARING, sceneFog.near, sceneFog.far),
+    );
     // What stands in the air takes its colour from the side of the sky it is on
     // (`setAir`). Rain and sparks have one colour each, so they get the side you
     // are facing.
@@ -1637,6 +1707,8 @@ export function Campsite({
       ambientRef.current.intensity += flash * 5.5;
       ambientRef.current.color.lerp(TMP_COLOR.setHex(0xc8d4ff), flash * 0.8);
     }
+    /** How much of the ground's colour is its own daylight one, 0..1. */
+    const ownGround = groundTones.own ? THREE.MathUtils.smoothstep(look.surfaceLift, 0.16, 0.64) : 0;
     if (hemisphereRef.current) {
       const hemisphere = hemisphereRef.current;
       /*
@@ -1697,7 +1769,8 @@ export function Campsite({
        * by the lighting rather than by the mesh.
        */
       hemisphere.groundColor.lerp(
-        TMP_COLOR_B.copy(groundMaterial.color).multiplyScalar(0.55 + look.surfaceLift * 0.5),
+        // In daylight that colour is an honest one, and four times the paint.
+        TMP_COLOR_B.copy(groundMaterial.color).multiplyScalar((0.55 + look.surfaceLift * 0.5) * (1 - 0.75 * ownGround)),
         k,
       );
     }
@@ -1725,6 +1798,18 @@ export function Campsite({
     snowCover.current +=
       (surfaces.settling - snowCover.current) * Math.min(1, delta * (settling ? 0.65 : 0.12));
     const lying = snowCover.current;
+
+    // The hills, by the same lamps, now that every one of them has been set.
+    if (sunRef.current && moonRef.current && ambientRef.current && hemisphereRef.current) {
+      const up = clamp01(Math.sin(sky.moon.altitude) * 3);
+      const real = sky.moon.illumination * up * (1 - weather.cloudCover * 0.8);
+      lightLand(
+        { sun: sunRef.current, moon: moonRef.current, ambient: ambientRef.current, hemisphere: hemisphereRef.current },
+        (0.3 + 1.5 * real) * (1 - look.sunShare),
+        lying,
+        surfaces.groundValue,
+      );
+    }
     /*
      * The three ground materials, all three of them.
      *
@@ -1744,6 +1829,7 @@ export function Campsite({
      * `paint` is therefore applied to all three, in order: the hour, then what
      * the weather has done to it, then what is lying on top.
      */
+    const gain = groundTones.nightGain + (GROUND_GAIN_DAY - groundTones.nightGain) * clamp01(look.surfaceLift / 0.64);
     const paint = (
       material: THREE.MeshStandardMaterial,
       tile: keyof typeof TILE_UNDONE,
@@ -1752,6 +1838,7 @@ export function Campsite({
       const wornRing = tile === 'worn';
       const colour = material.color;
       colour.copy(groundTones.night).lerp(groundTones.day, look.surfaceLift);
+      if (groundTones.own) colour.lerp(TMP_COLOR_B.copy(groundTones.own).multiplyScalar(1 / gain), ownGround);
       // Under the canopy edge rather than under the sky. See `CANOPY_SHADE`.
       if (shade !== 1) colour.multiplyScalar(shade).lerp(GROUND_CHILL, (1 - shade) * 0.5);
       // Wet duff is darker and much less colourful — the needles go near-black
@@ -1759,11 +1846,7 @@ export function Campsite({
       if (surfaces.groundValue !== 1) colour.multiplyScalar(surfaces.groundValue);
       if (surfaces.chill > 0) colour.lerp(GROUND_CHILL, surfaces.chill * 0.42);
       colour.multiply(TILE_UNDONE[tile]);
-      colour.multiplyScalar(
-        (groundTones.nightGain +
-          (GROUND_GAIN_DAY - groundTones.nightGain) * clamp01(look.surfaceLift / 0.64)) *
-          (1 - surfaces.wet * WET_DARKENING),
-      );
+      colour.multiplyScalar(gain * (1 - surfaces.wet * WET_DARKENING));
       /*
        * Broken white over dark duff, rather than a white floor.
        *
@@ -1779,6 +1862,7 @@ export function Campsite({
     paint(wornMaterial, 'worn', 1.06);
     paint(duffMaterial, 'duff', 1);
     paint(groundMaterial, 'terrain', CANOPY_SHADE);
+    WOODS.uWoodsFloor.value.copy(groundMaterial.color).multiplyScalar(TILE_MEAN);
     /*
      * And what a wet surface does that a dark one does not: come back at you.
      *
@@ -1798,6 +1882,8 @@ export function Campsite({
     for (const m of [groundMaterial, wornMaterial, duffMaterial]) setSheen(m, sheen);
     // Stone and fallen wood soak too, and stone shows it most.
     rockMaterial.roughness = 1 - surfaces.wet * 0.62;
+    stoneColour(rock.colour, showsBeside(LAND), surfaces.wet, rockMaterial.color);
+    if (lying > 0.004) rockMaterial.color.lerp(SNOW_ON_GROUND, lying * 0.7);
     deadfallMaterial.roughness = 1 - surfaces.wet * 0.5;
     woodMaterial.roughness = 1 - surfaces.wet * 0.5;
 
@@ -2034,6 +2120,9 @@ export function Campsite({
         <sphereGeometry args={[160, 32, 16]} />
       </mesh>
 
+      {/* And the country under it, all the way round. */}
+      {skyline && <Horizon skyline={skyline} settings={settings} sky={sky} weather={weather} />}
+
       {/* Ground */}
       <mesh name="ground-terrain" geometry={terrain} material={groundMaterial} receiveShadow />
 
@@ -2113,6 +2202,7 @@ export function Campsite({
       {rocks.map((items, i) => (
         <Scatter
           key={`rock-${i}`}
+          name={`rocks-${i}`}
           geometry={rockGeometries[i] ?? (rockGeometries[0] as THREE.BufferGeometry)}
           material={rockMaterial}
           items={items}
@@ -2601,6 +2691,10 @@ export interface ScatterItem {
   z: number;
   rotationY: number;
   scale: number;
+  /** Leaning over, radians. */
+  tilt?: number;
+  /** Lighter or darker than the next one, about 1. All of them have one or none has. */
+  tone?: number;
 }
 
 /**
@@ -2658,12 +2752,14 @@ function Scatter({
     for (let i = 0; i < items.length; i++) {
       const item = items[i] as ScatterItem;
       dummy.position.set(item.x, item.y, item.z);
-      dummy.rotation.set(0, item.rotationY, 0);
+      dummy.rotation.set(item.tilt ?? 0, item.rotationY, 0);
       dummy.scale.setScalar(item.scale);
       dummy.updateMatrix();
       mesh.setMatrixAt(i, dummy.matrix);
+      if (item.tone !== undefined) mesh.setColorAt(i, TMP_COLOR.setScalar(item.tone));
     }
     mesh.instanceMatrix.needsUpdate = true;
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
     mesh.computeBoundingSphere();
   }, [items, dummy, identity]);
 

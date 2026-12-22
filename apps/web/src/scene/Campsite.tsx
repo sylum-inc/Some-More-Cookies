@@ -9,6 +9,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
+import { getEnvironment, type GroundMaterial } from '@somemore/content';
 import {
   bankDistance,
   clamp01,
@@ -57,6 +58,7 @@ import { LAND, LAND_EXPOSURE, lightLand } from '../render/skyline.js';
 import { showsBeside } from '../render/water.js';
 import { OUTSKIRTS, TILE_MEAN, goOverToCountry, paintOutskirts, thinLitter } from '../render/outskirts.js';
 import { WOODS } from '../render/woodMap.js';
+import { createGroundTile, type GroundTile } from '../render/groundTiles.js';
 import { getTexture } from '../render/textures.js';
 import { createCurioGeometry, curioMaterial } from '../render/curios.js';
 import {
@@ -241,29 +243,19 @@ const GROUND_GAIN_REFERENCE = 0.0167;
 const WET_DARKENING = 0.5;
 
 /**
- * The ground tiles' own browns, most of the way undone.
+ * The ground tiles' own colours, undone, and a little brown put back.
  *
- * Every campsite's floor is its manifest colour multiplied by a brown tile, so
- * the brown was applied to all of them and applied twice to the ones that were
- * brown already: pine duff by firelight was the surface of Mars, and a salt
- * flat was dirt. Multiplying these in first leaves the tile its grain and
- * gives the hue back to the manifest.
+ * Every campsite's floor is its manifest colour multiplied by a tile, so the
+ * tile's brown was applied to all of them and applied twice to the ones that
+ * were brown already: pine duff by firelight was the surface of Mars, and a
+ * salt flat was dirt. Taking the tile's mean colour out first leaves it its
+ * grain and gives the hue back to the manifest. The tile says what that is;
+ * see `paintGround`.
  *
- * Each is the tile's mean luminance over its mean colour, measured from the
- * drawn tile in linear light. They differ -- trodden earth is greyer than
- * litter -- and one value for all three turned the ring round the fire blue.
- * `KEPT` leaves some brown in, because under cloud and moonlight a floor with
- * none is slate rather than earth.
+ * The brown is because under cloud and moonlight a floor with none is slate
+ * rather than earth. It is the same at every campsite, whatever it is made of.
  */
-const undoTile = (r: number, g: number, b: number): THREE.Color => {
-  const KEPT = 0.3;
-  return new THREE.Color(r, g, b).lerp(new THREE.Color(1, 1, 1), KEPT);
-};
-const TILE_UNDONE = {
-  terrain: undoTile(0.76, 1.07, 1.49),
-  duff: undoTile(0.62, 1.16, 1.9),
-  worn: undoTile(0.79, 1.05, 1.49),
-} as const;
+const EARTH = { terrain: [1.09, 0.98, 0.9], duff: [1.19, 0.96, 0.855], worn: [1.08, 0.985, 0.9] } as const;
 
 /**
  * Lying snow, as paint for the *ground*.
@@ -275,9 +267,12 @@ const TILE_UNDONE = {
  * which the snow is pink.
  */
 const SNOW_ON_GROUND = SNOW_LYING.clone().multiply(new THREE.Color(0.69, 1.07, 1.57)).multiplyScalar(7.5);
-/** The stones lying in the dirt, and the sticks. See their materials. */
-const PEBBLE_TONE = 0x4a453e;
-const SPRIG_TONE = 0x6b5a44;
+/** The sticks lying about. */
+const SPRIG_TONE = 0xa58d6c;
+/** How many of the sticks there would be under trees there are. What is not said here is a wood. */
+const STICKS: Partial<Record<GroundMaterial, number>> = {
+  'salt-crust': 0.08, 'volcanic-ash': 0.15, 'red-dust': 0.2, 'granite-slab': 0.25, 'peat-moss': 0.25, 'fine-sand': 0.35, 'gravel-pad': 0.5, 'grass-thatch': 0.5,
+};
 
 const DEFAULT_PALETTE = {
   ground: '#4a4438',
@@ -436,8 +431,8 @@ export function Campsite({
    * not a speckle, it is a gradient — which is exactly what three reviews
    * described.
    *
-   * Cloned rather than repeated in place because `getTexture` caches by key and
-   * everything else that draws dirt wants it at its own scale.
+   * The same tile as the litter round the fire, so that what somebody walks out
+   * onto is what they were standing on. Cloned, to repeat at its own scale.
    *
    * Two metres a tile. Small enough that the near ground has grain a player can
    * see from standing height, large enough that the tiling does not read as
@@ -445,18 +440,37 @@ export function Campsite({
    * downsample is around the size of the ordered dither cell, so the two
    * cooperate rather than fight.
    */
+  const groundIs = getEnvironment(environmentId ?? '')?.scene.ground ?? 'pine-duff';
+  const groundTile = useMemo(() => createGroundTile(groundIs, seed), [groundIs, seed]);
+  useEffect(() => () => groundTile.texture.dispose(), [groundTile]);
   const groundTexture = useMemo(() => {
-    const base = getTexture('dirt', { size: 64, seed });
-    if (!base) return null;
-    const tiled = base.clone();
-    tiled.wrapS = THREE.RepeatWrapping;
-    tiled.wrapT = THREE.RepeatWrapping;
+    const tiled = groundTile.texture.clone();
     const size = Math.max(46, extent * 2 + 12);
     tiled.repeat.set(size / 2, size / 2);
-    tiled.needsUpdate = true;
     return tiled;
-  }, [seed, extent]);
-  useEffect(() => () => groundTexture?.dispose(), [groundTexture]);
+  }, [groundTile, extent]);
+  useEffect(() => () => groundTexture.dispose(), [groundTexture]);
+  /*
+   * Eighty-five centimetres for the trodden ring, against two metres for the
+   * litter, which is exactly the terrain's, so the mat has no outer edge at
+   * all. The whole step in grain is at the edge of the ring.
+   *
+   * `createGroundCoverGeometry` has already counted the mats' UVs in tiles, so
+   * the litter repeats once. It used to be divided by the tile again here, and
+   * was drawn at half the terrain's sharpness, with a hard line round it.
+   */
+  const troddenTile = useMemo(() => {
+    const tile = createGroundTile('trodden', seed);
+    // Twice as wide as the mat counts in, at the same number of texels to a metre.
+    tile.texture.repeat.set(0.5, 0.5);
+    return tile;
+  }, [seed]);
+  useEffect(() => () => troddenTile.texture.dispose(), [troddenTile]);
+  const tileUndone = useMemo(() => {
+    const undo = (left: readonly [number, number, number], { undone }: GroundTile): THREE.Color =>
+      new THREE.Color(...left).multiply(new THREE.Color(...undone));
+    return { terrain: undo(EARTH.terrain, groundTile), duff: undo(EARTH.duff, groundTile), worn: undo(EARTH.worn, troddenTile) };
+  }, [groundTile, troddenTile]);
 
   const groundMaterial = useMemo(() => {
     const material = createPs1Material({
@@ -615,41 +629,6 @@ export function Campsite({
   );
 
   /**
-   * The two near-ground tiles, at their own scales.
-   *
-   * Eighty-five centimetres for the trodden ring against two metres for the
-   * duff — and the duff's two metres is exactly the terrain's, so the mat has
-   * no outer edge at all. The whole frequency step lives at the worn ring's
-   * boundary, which is the "variation in grain between the trodden ring and
-   * the untrodden ground" that four reviews have asked for, and it cannot come
-   * from a tint.
-   *
-   * `createGroundCoverGeometry` has already counted the mat's UVs in tiles, so
-   * these repeat once. They used to be divided by the tile again here, and the
-   * litter, which is most of what anybody stands on, was drawn at half the
-   * terrain's sharpness, with a hard line round it where the one met the other.
-   */
-  const coverTextures = useMemo(() => {
-    const make = (key: 'duff' | 'trodden'): THREE.Texture | null => {
-      const base = getTexture(key, { size: 64, seed });
-      if (!base) return null;
-      const tiled = base.clone();
-      tiled.wrapS = THREE.RepeatWrapping;
-      tiled.wrapT = THREE.RepeatWrapping;
-      tiled.needsUpdate = true;
-      return tiled;
-    };
-    return { duff: make('duff'), trodden: make('trodden') };
-  }, [seed]);
-  useEffect(
-    () => () => {
-      coverTextures.duff?.dispose();
-      coverTextures.trodden?.dispose();
-    },
-    [coverTextures],
-  );
-
-  /**
    * The tile every contact pool shares. See `ContactPools`.
    *
    * Not tiled and not repeated — one disc, stretched to each prop's footprint.
@@ -660,14 +639,14 @@ export function Campsite({
   const duffMaterial = useMemo(() => {
     const material = createPs1Material({
       settings,
-      map: coverTextures.duff,
+      map: groundTile.texture,
       color: palette.ground,
       roughness: 1,
       vertexColors: true,
     });
     thinLitter(material, 'litter', groundCover.edge);
     return material;
-  }, [settings, coverTextures.duff, palette.ground, groundCover]);
+  }, [settings, groundTile, palette.ground, groundCover]);
 
   /*
    * The worn ring wears the campsite's own ground colour, exactly like the
@@ -684,14 +663,14 @@ export function Campsite({
   const wornMaterial = useMemo(() => {
     const material = createPs1Material({
       settings,
-      map: coverTextures.trodden,
+      map: troddenTile.texture,
       color: palette.ground,
       roughness: 1,
       vertexColors: true,
     });
     thinLitter(material, 'bare', groundCover.edge);
     return material;
-  }, [settings, coverTextures.trodden, palette.ground, groundCover]);
+  }, [settings, troddenTile, palette.ground, groundCover]);
 
   /**
    * What is lying on it.
@@ -717,7 +696,7 @@ export function Campsite({
   );
 
   const litterFields = useMemo(() => {
-    const rng = mulberry(seed ^ 0x1c4d);
+    const [rng, dropped] = [mulberry(seed ^ 0x1c4d), mulberry(seed ^ 0x51d3)];
     const tier = drawDistance < 26 ? 0.55 : drawDistance < 36 ? 1 : 1.4;
     const pebbles: ScatterItem[] = [];
     const sprigs: ScatterItem[] = [];
@@ -751,10 +730,10 @@ export function Campsite({
        */
       const stony = distance < 3.2 ? 0.68 : 0.26;
       if (rng() < stony) pebbles.push(item);
-      else sprigs.push(item);
+      else if (dropped() < (STICKS[groundIs] ?? 1)) sprigs.push(item);
     }
     return { pebbles, sprigs };
-  }, [seed, basin, groundAt, drawDistance]);
+  }, [seed, basin, groundAt, drawDistance, groundIs]);
 
   /**
    * Puddles, in the low ground, for one draw call and about eighty triangles.
@@ -1162,19 +1141,15 @@ export function Campsite({
   /**
    * The stones lying in the dirt.
    *
-   * Not the boulders' material. `rockMaterial` is white over the `stone` tile,
-   * which is around two hundred times the albedo of the ground it sits on —
-   * right for a granite boulder a metre across catching the moon, and wrong
-   * for a pebble the size of a thumbnail: a hundred and ninety of those at
-   * that albedo is not grit on a forest floor, it is popcorn. Five times the
-   * ground reads as a stone half out of the soil, which is what these are.
+   * The campsite's own rock, a little duller than the big ones: a hundred and
+   * ninety as pale as those are popcorn. They were one near-black for
+   * everywhere, and on salt and on sand they looked like something else.
    */
   const pebbleMaterial = useMemo(
     () =>
       createPs1Material({
         settings,
         map: getTexture('stone', { size: 64, seed }),
-        color: PEBBLE_TONE,
         roughness: 1,
         vertexColors: true,
       }),
@@ -1820,7 +1795,7 @@ export function Campsite({
     const gain = groundTones.nightGain + (GROUND_GAIN_DAY - groundTones.nightGain) * clamp01(look.surfaceLift / 0.64);
     const paint = (
       material: THREE.MeshStandardMaterial,
-      tile: keyof typeof TILE_UNDONE,
+      tile: keyof typeof tileUndone,
       shade = 1,
     ): void => {
       const wornRing = tile === 'worn';
@@ -1833,7 +1808,7 @@ export function Campsite({
       // and the light that comes back is the sky's, not the ground's.
       if (surfaces.groundValue !== 1) colour.multiplyScalar(surfaces.groundValue);
       if (surfaces.chill > 0) colour.lerp(GROUND_CHILL, surfaces.chill * 0.42);
-      colour.multiply(TILE_UNDONE[tile]);
+      colour.multiply(tileUndone[tile]);
       colour.multiplyScalar(gain * (1 - surfaces.wet * WET_DARKENING));
       /*
        * Broken white over dark duff, rather than a white floor.
@@ -1921,18 +1896,16 @@ export function Campsite({
      * poking through the cover are the whole reason it reads as lying snow at
      * a depth rather than as a repainted floor.
      */
-    // Reset from the base tone first: these two are the only materials here
-    // whose colour is otherwise a constant, and multiplying a constant in a
-    // frame loop walks it to black over a few hundred frames.
+    // From the base tone every time: multiplying what is already there walks it
+    // to black over a few hundred frames.
     sprigMaterial.color.setHex(SPRIG_TONE);
-    pebbleMaterial.color.setHex(PEBBLE_TONE);
+    stoneColour(rock.colour, showsBeside(LAND), surfaces.wet, pebbleMaterial.color).multiplyScalar(0.8);
     if (lying > 0.004) {
       sprigMaterial.color.multiplyScalar(1 - lying * 0.5);
       pebbleMaterial.color.lerp(SNOW_LYING, lying * 0.75);
     }
     if (surfaces.wet > 0) {
       sprigMaterial.color.multiplyScalar(1 - surfaces.wet * 0.3);
-      pebbleMaterial.color.multiplyScalar(1 - surfaces.wet * 0.25);
     }
 
     /*

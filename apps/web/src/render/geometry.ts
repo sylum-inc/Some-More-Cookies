@@ -1303,37 +1303,39 @@ export function createLitterGeometry(kind: LitterKind, seed: number, size = 0.09
     }
   } else {
     /*
-     * A sprig of fallen needles and one small stick, lying flat. Three long
-     * thin triangles at different angles: at 426x240 a twig is one or two
-     * pixels wide, so what it contributes is a dark directional mark on a
-     * surface that otherwise has none.
+     * A twig off a branch, lying flat: bent once, with two shoots on it.
+     *
+     * It was three spikes in a star, which is what a pinch of needles comes to
+     * in three triangles, and in snow and on salt it was a crack in the ground.
      */
-    const blades = 3;
-    for (let i = 0; i < blades; i++) {
-      const angle = (i / blades) * Math.PI * 2 + rng() * 1.1;
-      const length = size * (1.5 + rng() * 1.6);
-      const width = size * (0.16 + rng() * 0.14);
-      const lift = size * 0.035;
-      const cx = (rng() - 0.5) * size * 0.7;
-      const cz = (rng() - 0.5) * size * 0.7;
-      const dx = Math.cos(angle);
-      const dz = Math.sin(angle);
-      const value = 0.72 + rng() * 0.5;
+    const lies = rng() * Math.PI * 2;
+    const [lift, thin] = [size * 0.035, size * 0.13];
+    const along = (from: readonly [number, number], bearing: number, long: number): [number, number] =>
+      [from[0] + Math.cos(bearing) * long, from[1] + Math.sin(bearing) * long];
+    const stick = (from: readonly [number, number], bearing: number, long: number, wide: number, value: number): [number, number] => {
+      const to = along(from, bearing, long);
+      const [nx, nz] = [Math.sin(bearing) * wide, -Math.cos(bearing) * wide];
       const tone: Tone = [value * 1.1, value, value * 0.86];
       pushTriangle(
         surfaces,
-        cx + dz * width, lift, cz - dx * width,
-        cx - dz * width, lift, cz + dx * width,
-        cx + dx * length, lift + size * 0.02, cz + dz * length,
-        0, 0,
-        1, 0,
-        0.5, 1,
-        tone,
-        tone,
+        from[0] + nx, lift, from[1] + nz,
+        from[0] - nx, lift, from[1] - nz,
+        to[0], lift + size * 0.05, to[1],
+        0, 0, 1, 0, 0.5, 1,
+        tone, tone,
         // The far end of a stick is the end that catches the light.
         [tone[0] * 1.25, tone[1] * 1.22, tone[2] * 1.18],
       );
-    }
+      return to;
+    };
+    const long = size * (2 + rng() * 0.8);
+    const foot = along([0, 0], lies, -long * 0.8);
+    const bend = lies + 0.3 + rng() * 0.25;
+    // Each piece starts some way back inside the one before it, which is wider there.
+    stick(foot, lies, long * 1.5, thin, 0.8);
+    stick(along(foot, lies, long * 0.8), bend, long * 1.1, thin * 0.8, 0.92);
+    stick(along(foot, lies, long * 0.55), lies - 0.75, long * 0.62, thin * 0.6, 1.05);
+    stick(along(along(foot, lies, long * 0.8), bend, long * 0.4), bend + 0.8, long * 0.45, thin * 0.5, 1.1);
   }
 
   const geometry = new THREE.BufferGeometry();

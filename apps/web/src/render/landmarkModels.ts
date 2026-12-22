@@ -702,13 +702,17 @@ const boatRamp: Build = (m) => {
 const causeway: Build = (m) => {
   const { spot } = m;
   const { rng } = spot;
-  // As far as there is any ground to put it on, getting narrower with the distance.
-  m.strip(upTo(38).map((i) => spot.trail(3.6 + i * 2.2, 0.14 * Math.sin(i * 0.7))), 2.3, C.gravel, 0.035);
+  // As far as there is any ground to put it on, getting narrower with the
+  // distance. It begins the way a load of gravel ends, and not like the end of
+  // a plank; and it is salted, or at night it is the brightest thing there is.
+  const nose = (t: number): number => 2.3 * Math.min(1, 0.3 + 0.7 * Math.sqrt((t * 37 * 2.2) / 2.4));
+  m.tinted([0.6, 0.59, 0.62], () =>
+    m.strip(upTo(38).map((i) => spot.trail(3.6 + i * 2.2, 0.14 * Math.sin(i * 0.7))), nose, C.gravel, 0.035, 0.026));
   // "With your own footprints on it", which is one pair coming and none going.
   for (const i of upTo(26)) {
     const [x, z] = spot.trail(3.9 + i * 0.36, (i % 2 ? 0.14 : -0.14) + rng.range(-0.03, 0.03));
     const [bx, bz] = spot.trail(4.16 + i * 0.36, (i % 2 ? 0.12 : -0.12));
-    m.tinted([0.56, 0.54, 0.52], () => m.strip([[x, z], [bx, bz]], 0.1, C.gravel, 0.044));
+    m.tinted([0.36, 0.35, 0.37], () => m.strip([[x, z], [bx, bz]], 0.1, C.gravel, 0.044));
   }
 };
 

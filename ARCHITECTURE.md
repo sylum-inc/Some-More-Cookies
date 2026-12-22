@@ -604,9 +604,10 @@ ground was correct and invisible. Three things follow, and all three are in
   keeps 8% of it, soaked litter 65%. It is a patch on three's shader source, so
   `apps/web/test/sheen.test.ts` fails if an upgrade renames what it hooks.
 - **Ground paint is lifted past the tile.** `GROUND_GAIN_*` and
-  `SNOW_ON_GROUND` are linear multipliers well above 1. Most of each tile's
-  brown is divided back out (`TILE_UNDONE`), so a salt flat is grey-violet and a mesa
-  is red rather than both being dirt.
+  `SNOW_ON_GROUND` are linear multipliers well above 1. Each tile's own mean
+  colour is divided back out, and the same little bit of brown left in at every
+  campsite (`EARTH`), so a salt flat is grey-violet and a mesa is red rather than
+  both being dirt.
 - **The night gain is normalised per campsite.** Manifest ground colours differ
   by 4.5 to 1 in linear light. A gain tuned on one site has to be checked on the
   palest.
@@ -640,6 +641,27 @@ to that, each of which was broken at every campsite at once:
 - **A scale is divided out once.** It was done in the geometry and again on the
   texture, and each half of that was right. `e2e/ground.spec.ts` measures texels
   to a metre with both of them in it.
+
+**What it is made of is `render/groundTiles.ts`.** Each campsite's file names its
+ground and gives it a sentence, and there is a painter for each name: needles,
+moss over cedar litter, granite with gravel in its joints, rippled sand, salt in
+plates. It is the largest surface in the game and for a long time all twelve were
+pine needles. Four rules, held by `apps/web/test/groundTiles.test.ts`:
+
+- **A tile has grain and no level.** Every one is brought to the same mean light
+  and says what its mean colour is, so that a new one cannot relight a campsite or
+  change the hue of its floor. What that costs is that a tile is painted in
+  colours that look wrong by themselves: brown litter showing through green moss
+  has to be painted nearly olive, because the moss's green comes out of it too.
+- **Nothing is one texel.** Three centimetres of pale ground with nothing pale
+  beside it is a dot, and a dot in forty is confetti. Strokes, lumps with a lit
+  side and a dark one, ripples, plates.
+- **It meets itself.** Everything drawn goes over the edge and comes in at the
+  other side.
+- **It is painted into bytes and not onto a canvas**, so a test can look at it.
+
+The small stones lying about are the campsite's own rock and the twigs are few
+where there are no trees (`STICKS`).
 
 ### 4.1j What is past the trees
 

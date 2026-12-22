@@ -1470,6 +1470,12 @@ through whatever is in front of them.
 
 **A bite dropped nothing** (S19). Crumbs, and chocolate when it snaps.
 
+**Twelve campsites had one floor between them**, and it was a pine wood's: rust
+needles with white dots all over them, in the desert, on the beach and on the
+salt. Half of every picture is floor. Each file has always said what its ground
+is, and nothing but the leaves in a gale had ever read it. There are twelve now,
+and a thirteenth for where people have trodden, which had the same dots on it.
+
 And what turned up on the way:
 
 - **The hint about how to walk was never shown to anybody.** Visits are counted
@@ -1482,6 +1488,10 @@ And what turned up on the way:
   and the ring round it took the end off whatever number was beside it.
 - **Most of the thunder was too low to hear.** A sound can be loud by every
   measure and not come out of a telephone.
+- **A s'more set down away from the fire was inside the ground.** It was drawn at
+  the height of the fire wherever it was, and it went a metre and a half straight
+  ahead whatever was there. It goes where they are looking now (`setDownSpot`),
+  if that is in reach and clear and dry, and it can be seen leaving the hand.
 - **Every bite sent them off for a walk.** A press on the s'more in the hand was
   a press on the ground behind it as well: three mouthfuls took somebody six and
   a half metres into the trees, and each was aimed at a s'more swinging about in

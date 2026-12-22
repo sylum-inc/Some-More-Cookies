@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   BASELINE_ROW,
   CELL_HEIGHT,
@@ -10,11 +10,14 @@ import {
   glyphFor,
   hasGlyph,
   integerTextScale,
+  letterPlaces,
   measureText,
+  setDeviceWidth,
   wrapText,
   type PlotLayer,
   type TextStyle,
 } from '../src/render/bitmapFont.js';
+import { clustersOf } from '../src/render/clusters.js';
 
 /**
  * A hand-authored font has its own characteristic bugs, and they are not the
@@ -37,7 +40,7 @@ function plot(text: string, style: TextStyle = {}) {
 
 const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
 /** The five that hang below the line, plus the punctuation that does. */
-const DESCENDING = new Set(['g', 'j', 'p', 'q', 'y', ',', ';', '_']);
+const DESCENDING = new Set(['g', 'j', 'p', 'q', 'y', 'þ', ',', ';', '_', '¡', '¿', '„']);
 /** Lowercase whose ink starts at the x line — no ascender, no descender above it. */
 const X_HEIGHT_ONLY = 'acemnorsuvwxz';
 /** Lowercase that reaches the cap line. */
@@ -67,8 +70,90 @@ describe('the character set', () => {
   it('draws something visible for a character nobody has drawn', () => {
     // Not a blank. A sentence that quietly loses a letter is reported as a
     // typo months later; a hollow box is reported as a missing glyph today.
-    expect(hasGlyph('é')).toBe(false);
-    expect(plot('é').ink.length).toBeGreaterThan(0);
+    expect(hasGlyph('я')).toBe(false);
+    expect(plot('я').ink.length).toBeGreaterThan(0);
+  });
+
+  it('draws every letter of the languages that write in ours', () => {
+    const letters =
+      'àâäæçéèêëîïôöœùûüÿ áéíñóúü¡¿ äöüß ãõ åäöøæ ąćęłńóśźż áčďéěíňóřšťúůýž áéíóöőúüű ăâîșț çğıöşü ðþý ŵŷ';
+    for (const text of [letters, letters.toUpperCase(), letters.normalize('NFD')]) {
+      const missing = clustersOf(text).filter((letter) => !hasGlyph(letter.text));
+      expect(missing.map((letter) => letter.text)).toEqual([]);
+    }
+    // Same letter, however it was typed.
+    expect(glyphFor('e\u0301').rows).toEqual(glyphFor('é').rows);
+  });
+
+  it('tells the marks on a letter apart, and a marked capital from its small letter', () => {
+    for (const row of ['aàáâãäåāąạ', 'eèéêëēęėě', 'uùúûüūůűų', 'OÒÓÔÕÖØŐŌ', 'nñńň', 'cçćčċ']) {
+      const drawings = Array.from(row, (letter) => glyphFor(letter).rows.join('/'));
+      expect(new Set(drawings).size, row).toBe(drawings.length);
+    }
+    for (const letter of 'áâäãåéêíîóôöõúûüñçšž') {
+      expect(glyphFor(letter).rows).not.toEqual(glyphFor(letter.toUpperCase()).rows);
+    }
+  });
+
+  it('spells a name it cannot draw with a box rather than leaving a mark off', () => {
+    expect(hasGlyph('ễ')).toBe(false);
+  });
+
+  it('gives a space of any width a space, and a joiner nothing', () => {
+    const style = { proportional: true };
+    for (const space of ['\u00a0', '\u202f', '\u2009']) {
+      expect(plot(`1${space}2`, style)).toEqual(plot('1 2', style));
+    }
+    for (const mark of ['\u200b', '\u200e', '\u00ad']) {
+      expect(plot(`a${mark}b`, style)).toEqual(plot('ab', style));
+      expect(measureText(`${mark}`, style).width).toBe(0);
+    }
+    // And a price does not come apart at its thousands.
+    expect(wrapText('1\u00a0234,56\u00a0€ in all', 50, style)[0]).toBe('1\u00a0234,56\u00a0€');
+  });
+});
+
+describe('letters that are the device\'s and not ours', () => {
+  // Seven wide each, so that every sum below can be done in the head.
+  const seven = (text: string): number => clustersOf(text).length * 7;
+  const runs = (text: string, style: TextStyle = {}) => {
+    const set: { text: string; x: number; baseline: number; size: number }[] = [];
+    blitText(() => {}, 0, 0, text, style, (run, x, baseline, size) => set.push({ text: run, x, baseline, size }));
+    return set;
+  };
+  beforeEach(() => setDeviceWidth(seven));
+  afterEach(() => setDeviceWidth(null));
+
+  it('sets the whole of a word the device has to finish, and none of the next one', () => {
+    expect(runs('Nguyễn said', { proportional: true })).toEqual([{ text: 'Nguyễn', x: 0, baseline: 7, size: 10 }]);
+    expect(measureText('Ольга').width).toBe(35);
+    expect(runs('Ольга', { scale: 2 })[0]).toMatchObject({ baseline: 14, size: 20 });
+  });
+
+  it('sets a picture by itself', () => {
+    const [first] = runs('ok👍🏽');
+    expect(first).toMatchObject({ text: '👍🏽', x: 12 });
+  });
+
+  it('leaves the order of words that run leftwards to the device', () => {
+    expect(runs('at שלום עולם now').map((run) => run.text)).toEqual(['שלום עולם']);
+  });
+
+  it('breaks a line of them between letters, and never inside one', () => {
+    const lines = wrapText('恵子さんは火のそばにいます👨‍👩‍👧', 40);
+    expect(lines.join('')).toBe('恵子さんは火のそばにいます👨‍👩‍👧');
+    for (const line of lines) expect(measureText(line).width).toBeLessThanOrEqual(40);
+    expect(lines[lines.length - 1]).toContain('👨‍👩‍👧');
+  });
+
+  it('knows where a caret stands among them', () => {
+    expect(letterPlaces('a恵子')).toEqual([
+      { at: 0, before: 0, after: 7 },
+      { at: 1, before: 7, after: 14 },
+      { at: 2, before: 14, after: 22 },
+    ]);
+    // Leftwards: in front of the first letter is the right-hand end.
+    expect(letterPlaces('שלם').map((place) => place.before)).toEqual([21, 14, 7]);
   });
 });
 

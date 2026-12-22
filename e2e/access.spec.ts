@@ -614,3 +614,112 @@ test.describe('the heads-up display does not cover itself', () => {
     expect(hudCollisions(onScreen)).toEqual([]);
   });
 });
+
+/*
+ * A page that is longer than the window.
+ *
+ * The pages are drawn, and a real scroller lies over the drawing. The two were
+ * each right by themselves — every button existed, had a name and could be
+ * pressed by a script — while the last row of every long page could not be
+ * brought into the picture by a person with a wheel, a finger or a key. So
+ * this uses a wheel and keys, and asks where things ended up.
+ */
+test.describe('a page that is longer than the window', () => {
+  for (const [width, height] of [[1280, 720], [844, 390]] as const) {
+    test(`can be read to its last button at ${width}x${height}`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await boot(page);
+      for (const overlay of ['settings', 'passport'] as const) {
+        await page.evaluate((name) => window.__someMore!.store.setOverlay(name), overlay);
+        const sheet = page.locator('[role="dialog"] [role="group"][tabindex="0"]');
+        await expect(sheet).toBeVisible();
+        const at = () => sheet.evaluate((node) => node.scrollTop);
+        await sheet.focus();
+
+        // One press gets somewhere, and so does the next one.
+        for (let last = 0, presses = 0; presses < 2; presses++) {
+          await page.keyboard.press('ArrowDown');
+          await expect.poll(at, { message: `${overlay} went back to where it was` }).toBeGreaterThan(last);
+          await page.waitForTimeout(250);
+          const now = await at();
+          expect(now, `${overlay} went back to where it was`).toBeGreaterThan(last);
+          last = now;
+        }
+
+        const box = (await sheet.boundingBox())!;
+        await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+        await page.mouse.wheel(0, 20_000);
+        const over = () =>
+          sheet.evaluate((node) => {
+            const controls = node.querySelectorAll('button, input, textarea');
+            const last = controls[controls.length - 1]!.getBoundingClientRect();
+            return Math.round(last.bottom - node.getBoundingClientRect().bottom);
+          });
+        await page.waitForTimeout(250);
+        expect(await over(), `the last control of ${overlay} is this far below the page`).toBeLessThanOrEqual(0);
+        await page.evaluate(() => window.__someMore!.store.setOverlay('none'));
+      }
+    });
+  }
+
+  test('keeps the text size in the picture while it is being turned up', async ({ page }) => {
+    await boot(page);
+    await page.evaluate(() => window.__someMore!.store.setOverlay('settings'));
+    const sheet = page.locator('[role="dialog"] [role="group"][tabindex="0"]');
+    const slider = page.getByRole('slider', { name: /Text size/ });
+    await slider.focus();
+    for (let i = 0; i < 20; i++) await page.keyboard.press('ArrowRight');
+    await page.waitForTimeout(250);
+    const [mark, view] = [(await slider.boundingBox())!, (await sheet.boundingBox())!];
+    expect(mark.y).toBeGreaterThanOrEqual(view.y - 1);
+    expect(mark.y + mark.height).toBeLessThanOrEqual(view.y + view.height + 1);
+  });
+});
+
+test.describe('reading a code with the camera', () => {
+  /** A camera that is a painted canvas, and says yes when it is told to. */
+  async function pretendCamera(page: import('@playwright/test').Page): Promise<void> {
+    await page.addInitScript(() => {
+      const world = window as unknown as Record<string, unknown>;
+      world['BarcodeDetector'] = class {
+        static getSupportedFormats = async () => ['qr_code'];
+        detect = async () => [];
+      };
+      const canvas = document.createElement('canvas');
+      canvas.getContext('2d');
+      const stream = canvas.captureStream(5);
+      world['__camera'] = () => stream.getTracks()[0]!.readyState;
+      Object.defineProperty(navigator, 'mediaDevices', {
+        value: { getUserMedia: () => new Promise((resolve) => (world['__allow'] = () => resolve(stream))) },
+      });
+    });
+  }
+  const camera = (page: import('@playwright/test').Page): Promise<string> =>
+    page.evaluate(() => (window as unknown as { __camera: () => string }).__camera());
+  const allow = (page: import('@playwright/test').Page): Promise<void> =>
+    page.evaluate(() => (window as unknown as { __allow: () => void }).__allow());
+
+  test('puts the picture on the page, and lets go of the camera on Stop', async ({ page }) => {
+    await pretendCamera(page);
+    await boot(page);
+    await page.evaluate(() => window.__someMore!.store.setOverlay('scan'));
+    await page.getByRole('button', { name: 'Use the camera' }).click();
+    await expect(page.locator('[role="dialog"] video')).toBeVisible();
+    await allow(page);
+    await page.getByRole('button', { name: 'Stop the camera' }).click();
+    await expect(page.locator('[role="dialog"] video')).toHaveCount(0);
+    await expect.poll(() => camera(page)).toBe('ended');
+  });
+
+  test('does not leave the camera on when the answer comes after the page is shut', async ({ page }) => {
+    await pretendCamera(page);
+    await boot(page);
+    await page.evaluate(() => window.__someMore!.store.setOverlay('scan'));
+    await page.getByRole('button', { name: 'Use the camera' }).click();
+    await expect(page.locator('[role="dialog"] video')).toBeVisible();
+    await page.evaluate(() => window.__someMore!.store.setOverlay('none'));
+    expect(await camera(page)).toBe('live');
+    await allow(page);
+    await expect.poll(() => camera(page)).toBe('ended');
+  });
+});

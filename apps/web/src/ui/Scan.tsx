@@ -45,7 +45,6 @@ import {
   cameraScanSupported,
   startCameraScan,
   type CameraFailure,
-  type CameraScanner,
   type ScanFlow,
   type ScanState,
 } from '../net/codes.js';
@@ -91,18 +90,9 @@ export function Scan({
   const [cameraOpen, setCameraOpen] = useState(false);
   const [cameraNote, setCameraNote] = useState<string | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
-  const scannerRef = useRef<CameraScanner | null>(null);
   const cameraAvailable = cameraScanSupported();
 
-  const stopCamera = useCallback(() => {
-    scannerRef.current?.stop();
-    scannerRef.current = null;
-    setCameraOpen(false);
-  }, []);
-
-  // The camera is released on unmount, on close, and the moment a code is
-  // read. A game that leaves the light on is a game people uninstall.
-  useEffect(() => () => scannerRef.current?.stop(), []);
+  const stopCamera = useCallback(() => setCameraOpen(false), []);
 
   const submit = useCallback(
     (value: string) => {
@@ -114,26 +104,37 @@ export function Scan({
     [flow, stopCamera],
   );
 
-  const openCamera = useCallback(async () => {
+  const openCamera = useCallback(() => {
     setCameraNote(null);
     setCameraOpen(true);
-    // The element has to exist before `getUserMedia`, so this runs after the
-    // state flush that renders it.
-    await Promise.resolve();
+  }, []);
+
+  /*
+   * The camera is on for exactly as long as its window is on the page.
+   *
+   * Asked for once the `<video>` is there to give it to, and let go of when a
+   * code is read, on Stop and on close — including when the answer to the
+   * permission prompt comes after any of those. A game that leaves the light
+   * on is a game people uninstall.
+   */
+  useEffect(() => {
     const video = videoRef.current;
-    if (!video) {
-      setCameraOpen(false);
-      return;
-    }
-    const scanner = await startCameraScan(video, {
-      onCode: (value) => submit(value),
-      onFailure: (reason) => {
-        setCameraNote(CAMERA_MESSAGES[reason]);
-        setCameraOpen(false);
+    if (!cameraOpen || video === null) return;
+    const until = new AbortController();
+    void startCameraScan(
+      video,
+      {
+        onCode: submit,
+        onFailure: (reason) => {
+          if (until.signal.aborted) return;
+          setCameraNote(CAMERA_MESSAGES[reason]);
+          setCameraOpen(false);
+        },
       },
-    });
-    scannerRef.current = scanner;
-  }, [submit]);
+      until.signal,
+    );
+    return () => until.abort();
+  }, [cameraOpen, submit]);
 
   useEffect(() => {
     if (state.stage === 'camp_invite' && state.inviteToken !== null) {
@@ -181,7 +182,7 @@ export function Scan({
         ) : null
       }
       onButton={(id) => {
-        if (id === 'use-camera') void openCamera();
+        if (id === 'use-camera') openCamera();
         else if (id === 'stop-camera') stopCamera();
         else if (id === 'submit') submit(typed);
         else if (id === 'another') {

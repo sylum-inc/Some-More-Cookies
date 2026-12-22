@@ -1353,6 +1353,14 @@ the sixteen reference pictures one at a time before accepting them, and so were
 the last of the bites, a wrapper that spelled nothing, and a card that said
 BURNING over a golden marshmallow.
 
+**A slower machine found three more.** CI draws about half as many pictures a
+second as the machine this was written on. Somebody who arrived before the world
+was built was left looking at the title for good, because the interface was only
+told of a change of stage by a world that saw it happen. The walk in took twice
+as long as it should at two pictures a second. And the check that nothing
+outshines the fire was reading whichever fire was left by the time it got there,
+which is how S20 came to light.
+
 What these have in common is in Session 19 already: nothing was wrong with the
 part that was tested. The five new kinds of check are a real pointer, the tier a
 visitor gets, the first picture against the settled one, drawing the real
@@ -1476,6 +1484,7 @@ Recorded plainly, because a plan that only lists wins is not a plan.
 | S17 | **Most named landmarks are stand-ins.** There is a shape for each kind of thing, seven in all, so a lamp post, a tide gauge and a stake line are the same pole. The four that are trees are grown as trees, and the ones on the horizon are painted there. The torch in the hand is a plain white can with nobody holding it. | Somebody walks over to a thing because its name is written well, and finds a pole. | A model for each, in a pull request of their own. |
 | S18 | **The first picture is later than it was.** 5.0 seconds on a machine with no graphics card, against 3.5 for the last build published, because there is a wood and a horizon to paint. | It is the longest wait in the game. | A real phone to measure on (S3) before anything is given up for it. |
 | S19 | **A bite drops nothing.** The simulation says how many crumbs each one sheds and whether the chocolate snapped, and neither is drawn. | §4.6 asks for both, and they are most of what makes eating look like eating. | A handful of specks and a broken edge, from `crumbsThisBite` and `fracturedThisBite`. |
+| S20 | **The coals are duller than the interface.** Flames read 240 or so at every hour. Burned down to coals the brightest of it reads about 140, and the interface is allowed 170 at night and 190 by day. The bed is a light on the floor of the pit and a dozen specks. | It is the moment the game says to roast, and what the whole evening is about. | A bed of coals worth looking into. First in the next pull request. |
 | S7 | **Audio is unheard.** 102 tests cover its maths and scheduling; no human has listened to it. | The SM-01's mechanical narrative is carried by sound. | Someone with speakers. |
 
 ---

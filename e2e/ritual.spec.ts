@@ -318,6 +318,27 @@ test.describe('the ritual', () => {
   });
 });
 
+test.describe('the title', () => {
+  test('goes away for somebody who is there before the world is', async ({ page }) => {
+    // The interface was told about a change of stage only by a world that saw it
+    // happen. Arrive while that is still being built, and it never had.
+    await page.addInitScript(() => {
+      let handle: typeof window.__someMore;
+      Object.defineProperty(window, '__someMore', {
+        get: () => handle,
+        set: (made: NonNullable<typeof handle>) => {
+          handle = made;
+          queueMicrotask(() => (made.actions['arrive'] as () => void)());
+        },
+      });
+    });
+    await page.goto('/?camp=camp-early&env=pine_hollow');
+    await page.waitForFunction(() => Boolean(window.__someMore?.three));
+    await expect(page.getByTestId('arrival-beat')).toHaveCount(0);
+    expect((await readWorld(page)).stage).toBe('at-fire');
+  });
+});
+
 test.describe('commerce placement', () => {
   test('offers nothing to buy before the product reveal', async ({ page }) => {
     // Spec §11 and the substitution ban: no purchase surface exists before

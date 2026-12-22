@@ -125,7 +125,7 @@ The number was dropped after this round and the list was worked in order. As of
 | 4 | One cone repeated | Fifteen kinds of tree at the heights in the catalogue, planted by how each one grows. | `apps/web/test` |
 | 5 | The hand | A modelled hand and sleeve, holding the stick, the s'more and the sandwich in three different ways. | `apps/web/test/hand.test.ts` |
 | 6 | The machine shot is mostly void | The player stands closer, through a lens chosen for the machine, and it has a lit sign, a desk and an inside. | `apps/web/test/machine.test.ts` |
-| 7 | The HUD outbids the fire | Its brightest ink has a ceiling below the dimmest fire. | `hud` |
+| 7 | The HUD outbids the fire | Its brightest ink is kept well below the flames. Coals are duller than it is, and are next. | `hud` |
 | 8 | An upright phone clips the fire | Upright frames have lenses of their own, and as many pixels as a wide one. | `apps/web/test`, `mobile` |
 | 9 | The overlays are sharper than the world | **Open.** | |
 

@@ -11,7 +11,6 @@ import type { FootstepMaterial } from './audio/foley.js';
 import type * as THREE from 'three';
 import { Vector3 as ThreeVector3 } from 'three';
 import {
-  MAX_CATCH_UP_SECONDS,
   approachPoint,
   bearingFromFire,
   surveySurroundings,
@@ -693,13 +692,15 @@ export function App({ store }: AppProps): React.ReactElement {
     // A real walk in is half a minute. This is the part of it worth watching.
     const walk = arrival ? clamp01((arrival.walkSeconds.min - 12) / 30) : 0;
     const duration = state.render.reducedMotion ? 4200 : 6800 + walk * 6000;
+    // One picture takes up no more of the walk than one line does, so that a
+    // stall cannot end it with things unsaid. No less than that either: at a
+    // quarter of a second each, a device that draws two a second walked in at
+    // half the speed.
+    const longest = duration / (arrivalLines.length + 1);
     const tick = () => {
       if (skipArrival.current) arrivalRef.current = 1;
-      // As the simulation counts it: a frame that took seconds is not seconds of
-      // walking. Going by the clock, a stall ended the walk, and whatever was
-      // going to be said on the way was never on the screen.
       const now = performance.now();
-      walked += Math.min(MAX_CATCH_UP_SECONDS * 1000, now - last);
+      walked += Math.min(longest, now - last);
       last = now;
       const t = skipArrival.current ? 1 : Math.min(1, walked / duration);
       arrivalRef.current = easeInOut(t);

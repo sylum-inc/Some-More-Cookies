@@ -1037,10 +1037,11 @@ export function World({
       if (doing === 'eating') lookGoal.current = biteFraming(player, biteScratch);
       lastDoing.current = doing;
     }
-    if (ritual.stage !== lastStage.current) {
-      lastStage.current = ritual.stage;
-      store.setStageFromRitual();
-    }
+    lastStage.current = ritual.stage;
+    // Every frame, because it is a comparison. It used to wait for a change of
+    // stage, and somebody who had arrived before there was a world to arrive in
+    // was left looking at the title.
+    store.setStageFromRitual();
 
     // --- Camera ----------------------------------------------------------
     const perspective = camera as THREE.PerspectiveCamera;

@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { epochForWindow, type ActivityWindow } from '@somemore/sim';
 
-import { act, waitForWorld } from './helpers.js';
+import { act, advanceUntil, waitForWorld } from './helpers.js';
 import { openWorld } from './stages.js';
 import { decodePng } from './strip.js';
 
@@ -21,6 +21,9 @@ import { decodePng } from './strip.js';
  * measurement that holds it, in the three conditions that matter: a clear
  * night, where the HUD is supposed to be quietest; midday, where the fire is
  * weakest against the sky; and snow, which was the worst frame in the sheet.
+ *
+ * All of it is about flames. Coals are duller than the interface is, at every
+ * hour, and that is a shortfall of the coals (IMPLEMENTATION_PLAN S20).
  *
  * Measured on the screen rather than asserted on the stylesheet, because the
  * stylesheet cannot tell you what a CSS filter actually does to a pixel —
@@ -99,6 +102,31 @@ interface Reading {
   plates: number;
 }
 
+/**
+ * Wood on it, and all of it alight.
+ *
+ * The fire you arrive at has half a minute left in it. A machine quick enough
+ * took all three readings before one of its two logs gave out, a slower one
+ * took the last of them after, and they were readings of different fires.
+ */
+async function buildUpTheFire(page: Page): Promise<void> {
+  await act(page, 'addLog', 'pine');
+  await act(page, 'addLog', 'pine');
+  await advanceUntil(page, 'r.fire.flame > 0.95 && r.fire.logs.some((l) => l.mass > 0.4 && l.ignition > 0.9)', 'a good fire');
+}
+
+/** Flames are never still, so this is what they mostly look like. */
+async function readFor(page: Page, pictures: number): Promise<Reading> {
+  const all: Reading[] = [];
+  for (let i = 0; i < pictures; i++) all.push(await read(page));
+  const fires = all.map((r) => r.fire).sort((a, b) => a - b);
+  return {
+    hud: Math.max(...all.map((r) => r.hud)),
+    fire: fires[fires.length >> 1]!,
+    plates: Math.min(...all.map((r) => r.plates)),
+  };
+}
+
 async function read(page: Page): Promise<Reading> {
   const layout = await page.evaluate((selector) => {
     const rects = [...document.querySelectorAll(selector)]
@@ -150,6 +178,7 @@ test.describe('the heads-up display', () => {
     // view is where the reach plate and its brackets are on screen.
     await page.waitForTimeout(1500);
     await page.screenshot({ path: 'artifacts/hud-at-fire.png' });
+    await buildUpTheFire(page);
 
     const conditions: { label: string; window: ActivityWindow; regime: keyof typeof CEILING; weather: string; c: Record<string, number> }[] = [
       { label: 'clear night', window: 'early-night', regime: 'night', weather: 'clear', c: { precipitation: 0, fog: 0.04, cloud: 0.05, wind: 0.6 } },
@@ -163,7 +192,9 @@ test.describe('the heads-up display', () => {
       await setWeather(page, condition.weather, condition.c);
       await faceTheFire(page);
       await page.waitForTimeout(4000);
-      const r = await read(page);
+      const r = await readFor(page, 5);
+      const flame = await page.evaluate(() => window.__someMore!.store.state.ritual.fire.flame);
+      expect(flame, `${condition.label}: the fire this is measured against has gone down`).toBeGreaterThan(0.8);
       lines.push(
         `    ${condition.label.padEnd(13)} hud ${r.hud.toFixed(1).padStart(5)} (${r.plates} plates, ceiling ${CEILING[condition.regime]})   fire ${r.fire.toFixed(1).padStart(5)}   lead ${(r.fire - r.hud).toFixed(1).padStart(6)}`,
       );

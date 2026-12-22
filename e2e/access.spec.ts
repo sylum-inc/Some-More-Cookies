@@ -314,8 +314,10 @@ test.describe('the assists a player can actually reach', () => {
     expect(stored.accessibility.virtualJoystick).toBe(true);
 
     // Simplified gestures means the fire is tended by controls rather than by
-    // reaching for it, wherever the player happens to be standing.
+    // reaching for it, wherever the player happens to be standing. The first
+    // click was also the start of the walk in, which takes as long as it takes.
     await page.keyboard.press('Escape');
+    await waitForWorld(page, "r.stage === 'at-fire'", 'at fire', 60_000);
     await expect(page.getByRole('button', { name: 'Add wood' })).toBeVisible();
   });
 

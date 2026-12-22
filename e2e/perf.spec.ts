@@ -432,4 +432,37 @@ test.describe('what a slow device is given', () => {
     expect(lines, 'the path in, and the four things written to be said along it').toHaveLength(5);
     expect(longestGapMs, 'the walk in stopped dead').toBeLessThan(2000);
   });
+
+  /*
+   * Two pictures a second, which is about what the slowest things that can run
+   * this manage. A picture used to count for a quarter of a second of the walk
+   * at most, so on those it took twice as long as it was meant to.
+   */
+  test('is the walk in at the speed everybody else gets', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.addInitScript(() => {
+      const waiting: FrameRequestCallback[] = [];
+      window.requestAnimationFrame = (callback) => waiting.push(callback);
+      setInterval(() => {
+        for (const callback of waiting.splice(0)) callback(performance.now());
+      }, 500);
+    });
+    await openWorld(page, 'perf-slower', 'pine_hollow', 'low');
+    const took = await page.evaluate(async () => {
+      const { store } = window.__someMore!;
+      document.querySelector('canvas')!.dispatchEvent(
+        new PointerEvent('pointerdown', { bubbles: true, clientX: 640, clientY: 400, button: 0 }),
+      );
+      const began = performance.now();
+      while (store.state.ritual.stage === 'arriving' && performance.now() - began < 30_000) {
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      }
+      return performance.now() - began;
+    });
+    // eslint-disable-next-line no-console
+    console.log(`  two pictures a second — walked in, in ${(took / 1000).toFixed(1)} s`);
+    // It is 4.2 seconds with reduced motion, and a picture or two to notice.
+    expect(took).toBeGreaterThan(3500);
+    expect(took).toBeLessThan(6500);
+  });
 });

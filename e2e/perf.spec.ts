@@ -12,6 +12,7 @@ import {
   ceilingFor,
 } from '../tools/budgets.mjs';
 import { ENVIRONMENTS } from '@somemore/content';
+import { QUALITY } from '../apps/web/src/render/ps1.js';
 import { sampleRenderer, type RenderSample } from './instrument.js';
 import { driveRitual, openWorld, type StageId } from './stages.js';
 import { act, waitForWorld } from './helpers.js';
@@ -410,9 +411,10 @@ test.describe('what a slow device is given', () => {
     const seen = (): Promise<Seen> => page.evaluate(() => (window as unknown as { __seen: Seen }).__seen);
 
     await openWorld(page, 'perf-slow', 'pine_hollow', 'auto');
+    // Down to the least there is, or there from the start on a slower one still.
     await expect
       .poll(async () => (await seen()).heights.at(-1), { timeout: 30_000, message: 'it was never given less' })
-      .toBeLessThan((await seen()).heights[0]!);
+      .toBe(QUALITY.low.internalHeight);
 
     await page.evaluate(() => {
       const now = (window as unknown as { __seen: Seen }).__seen;

@@ -3,6 +3,10 @@ import { defineConfig } from 'vitest/config';
 export default defineConfig({
   test: {
     environment: 'node',
+    // This is here to catch something that has stopped, and nothing in here is
+    // timed by it. At the five seconds it comes with, the tests that draw or
+    // render a whole sound failed whenever something else was running.
+    testTimeout: 60_000,
     include: [
       'packages/*/test/**/*.test.ts',
       'services/*/test/**/*.test.ts',

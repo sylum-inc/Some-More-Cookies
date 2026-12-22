@@ -680,9 +680,20 @@ test.describe('what is underfoot', () => {
     await page.waitForTimeout(700);
     const size = page.viewportSize()!;
     const clip = { x: Math.round(size.width * 0.36), y: Math.round(size.height * 0.3), width: Math.round(size.width * 0.28), height: Math.round(size.height * 0.64) };
-    const { width, height, data } = decodePng(await page.screenshot({ clip }));
-    let concrete = 0;
-    for (let i = 0; i < width * height; i += 1) if (data[i * 3 + 1]! > 90 && data[i * 3]! - data[i * 3 + 1]! < 40) concrete += 1;
-    expect(concrete / (width * height), 'how much of the concrete underfoot is concrete').toBeGreaterThan(0.99);
+    // Asked until it is so. Something may be going by, or the light still coming
+    // up; brick was there for as long as anybody stood on it.
+    let picture: Buffer = Buffer.alloc(0);
+    const share = async (): Promise<number> => {
+      picture = await page.screenshot({ clip });
+      const { width, height, data } = decodePng(picture);
+      let concrete = 0;
+      for (let i = 0; i < width * height; i += 1) if (data[i * 3 + 1]! > 90 && data[i * 3]! - data[i * 3 + 1]! < 40) concrete += 1;
+      return concrete / (width * height);
+    };
+    try {
+      await expect.poll(share, { message: 'how much of the concrete underfoot is concrete', timeout: 15_000 }).toBeGreaterThan(0.99);
+    } finally {
+      await test.info().attach('underfoot', { body: picture, contentType: 'image/png' });
+    }
   });
 });

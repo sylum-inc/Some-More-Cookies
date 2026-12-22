@@ -31,7 +31,7 @@ export interface Rainfall {
   /** Metres a second, down and across. */
   readonly fall: number;
   readonly drift: number;
-  /** Metres of streak, and how far it leans back over that. */
+  /** How far down a streak goes, metres, and how far along for each of those. */
   readonly length: number;
   readonly lean: number;
   /**
@@ -42,9 +42,11 @@ export interface Rainfall {
    * year's leaves come off the duff and out of the low branches.
    */
   readonly ceiling?: number;
+  /** Where there is any. Leaves do not come off a lake. */
+  readonly over?: (x: number, z: number) => boolean;
 }
 
-/** Moves every drop. Two vertices each, the head and the tail. */
+/** Moves every drop. Two vertices each, where it was and where it has got to. */
 export function rainFalls(positions: Float32Array, eye: Eye, dt: number, how: Rainfall): void {
   const floor = eye.y - HEAD_M;
   const { ceiling = COLUMN_M, fall, drift, length, lean } = how;
@@ -75,8 +77,11 @@ export function rainFalls(positions: Float32Array, eye: Eye, dt: number, how: Ra
     positions[i] = x;
     positions[i + 1] = y + floor;
     positions[i + 2] = z;
-    positions[i + 3] = x - lean * length;
-    positions[i + 4] = y + floor - length;
+    // Further along at the bottom than at the top, that being the way it is
+    // going. All the rain there has been here leaned into the wind.
+    const drawn = how.over === undefined || how.over(x, z) ? length : 0;
+    positions[i + 3] = x + lean * drawn;
+    positions[i + 4] = y + floor - drawn;
     positions[i + 5] = z;
   }
 }

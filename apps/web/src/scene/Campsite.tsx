@@ -6,7 +6,7 @@
  * PS1 work while also being the reason the world is cheap to render.
  */
 
-import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import {
@@ -1411,6 +1411,9 @@ export function Campsite({
     return geometry;
   }, []);
 
+  /** Where leaves blow about: a stride or two out from the bank, and no further. */
+  const overLand = useCallback((x: number, z: number) => !basin || bankDistance(basin, x, z) > -2, [basin]);
+
   const rainMaterial = useMemo(
     () =>
       new THREE.LineBasicMaterial({
@@ -1994,7 +1997,7 @@ export function Campsite({
     const blowing = falling < 0.02 ? clamp01((surfaces.gale - 0.6) / 0.35) : 0;
     if (rainRef.current) {
       const strength = isSnow ? 0 : Math.max(falling, blowing * 0.55);
-      rainMaterial.opacity = strength * 0.62;
+      rainMaterial.opacity = blowing > 0 ? 0.35 + blowing * 0.5 : strength * 0.62;
       rainMaterial.color.setHex(blowing > 0 ? 0x8a7047 : 0x8fa3b8);
       rainRef.current.visible = strength > 0.02;
       if (strength > 0.02) {
@@ -2015,10 +2018,11 @@ export function Campsite({
          */
         rainFalls(positions.array as Float32Array, state.camera.position, delta, {
           drift: 0.4 + surfaces.shear * 5.2,
-          length: 0.26 + strength * 0.34 + surfaces.shear * 0.3,
           ...(blowing > 0
-            ? { fall: 1.1, lean: 2.6 + blowing * 3.4, ceiling: 2.6 }
-            : { fall: 9 + strength * 7, lean: 0.06 + surfaces.shear * 0.62 }),
+            ? // A leaf goes a hand's breadth or two while you look at it. These were
+              // four metres long, and out over the lake there was a hayfield.
+              { fall: 1.1, length: 0.055, lean: 2.6 + blowing * 3.4, ceiling: 2.6, over: overLand }
+            : { fall: 9 + strength * 7, length: 0.26 + strength * 0.34 + surfaces.shear * 0.3, lean: 0.06 + surfaces.shear * 0.62 }),
         });
         positions.needsUpdate = true;
       }

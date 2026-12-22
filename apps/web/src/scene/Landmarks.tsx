@@ -84,7 +84,8 @@ export function Landmarks({ standing, settings, water, wind, weathered, onVisit 
     return createPs1Material({ settings, map, emissiveMap: glow, emissive: 0xffffff, roughness: 1, vertexColors: true });
   }, [settings]);
   const poolMaterial = useMemo(() => createWaterMaterial(settings, 'tarn', 0.72, water), [settings, water]);
-  const wireMaterial = useMemo(() => new THREE.LineBasicMaterial({ color: 0x8a8f90, fog: false, toneMapped: false }), []);
+  // Nothing shows through it. It is drawn the way the fishing line is, and the two are got ready once.
+  const wireMaterial = useMemo(() => new THREE.LineBasicMaterial({ color: 0x8a8f90, transparent: true, fog: false, toneMapped: false }), []);
   const steamMaterial = useMemo(() => createSteamMaterial(), []);
   useEffect(
     () => () => {

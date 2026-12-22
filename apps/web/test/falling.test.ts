@@ -41,3 +41,36 @@ describe.each([
     expect(kept.length / a.length).toBeGreaterThan(0.95);
   });
 });
+
+describe('a streak', () => {
+  const eye = { x: 0, y: 1.6, z: 0 };
+
+  it('lies along the way it is going', () => {
+    // Every one of them leaned the other way, so that the rain blew one way and fell the other.
+    const drops = camp(6);
+    rainFalls(drops, eye, 1 / 60, STEADY);
+    const before = Float32Array.from(drops);
+    rainFalls(drops, eye, 1 / 60, STEADY);
+    let checked = 0;
+    for (let i = 0; i < drops.length; i += 6) {
+      const went = [drops[i]! - before[i]!, drops[i + 1]! - before[i + 1]!];
+      if (went[1]! > 0 || Math.abs(went[0]!) > 1) continue; // Come round again.
+      const drawn = [drops[i + 3]! - drops[i]!, drops[i + 4]! - drops[i + 1]!];
+      const along = (went[0]! * drawn[0]! + went[1]! * drawn[1]!) / Math.hypot(went[0]!, went[1]!) / Math.hypot(drawn[0]!, drawn[1]!);
+      expect(along).toBeGreaterThan(0.9);
+      checked += 1;
+    }
+    expect(checked).toBeGreaterThan(200);
+  });
+
+  it('of blown leaf is over the land, and there are none out on the water', () => {
+    const drops = camp(6);
+    rainFalls(drops, eye, 1 / 60, { ...STEADY, ceiling: 2.6, over: (x) => x < 3 });
+    const long = (i: number): number => Math.hypot(drops[i + 3]! - drops[i]!, drops[i + 4]! - drops[i + 1]!);
+    const [land, water] = [[] as number[], [] as number[]];
+    for (let i = 0; i < drops.length; i += 6) (drops[i]! < 3 ? land : water).push(long(i));
+    expect(Math.min(...land)).toBeGreaterThan(0.3);
+    expect(Math.max(...water)).toBe(0);
+    expect(water.length).toBeGreaterThan(40);
+  });
+});

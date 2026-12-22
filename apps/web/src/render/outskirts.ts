@@ -111,7 +111,12 @@ export function goOverToCountry(material: THREE.MeshStandardMaterial): void {
 export function thinLitter(material: THREE.MeshStandardMaterial, piece: 'litter' | 'bare', edge: LitterEdge): void {
   const base = material.onBeforeCompile;
   const key = material.customProgramCacheKey();
-  const uniforms = { uWornEdge: { value: edge.worn }, uLitterEnds: { value: new THREE.Vector3(edge.inM, edge.outer, edge.outM) } };
+  const uniforms = {
+    uWornEdge: { value: edge.worn },
+    uLitterEnds: { value: new THREE.Vector3(edge.inM, edge.outer, edge.outM) },
+    // Told, and not written in, so that the two of them are one thing to wait for.
+    uIsLitter: { value: piece === 'litter' },
+  };
   material.onBeforeCompile = (shader, renderer) => {
     base.call(material, shader, renderer);
     Object.assign(shader.uniforms, uniforms);
@@ -119,10 +124,10 @@ export function thinLitter(material: THREE.MeshStandardMaterial, piece: 'litter'
     shader.fragmentShader = swap(
       shader.fragmentShader,
       'void main() {',
-      `varying vec2 vLitterAt;\n${SCRAPS}\nvoid main() {\n\tif (${piece === 'litter' ? '!' : ''}litterLies(vLitterAt)) discard;`,
+      `varying vec2 vLitterAt;\nuniform bool uIsLitter;\n${SCRAPS}\nvoid main() {\n\tif (litterLies(vLitterAt) != uIsLitter) discard;`,
     );
   };
-  material.customProgramCacheKey = () => `${key}-${piece}`;
+  material.customProgramCacheKey = () => `${key}-litter`;
 }
 
 const SCRAPS = /* glsl */ `

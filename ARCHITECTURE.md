@@ -169,7 +169,7 @@ Browning follows a temperature-gated sigmoid rate; char begins above a higher th
 | --- | --- |
 | Low internal resolution | The canvas itself is 180, 240 or 360 lines by tier and the browser scales it up without smoothing. A window narrower than 4:3 gets as many pixels as a 4:3 one, so a phone held upright is not drawn at a quarter of a desk's (`internalRenderSize`) |
 | Vertex jitter | Vertex shader snaps clip-space position to a virtual raster grid before perspective divide |
-| Affine texture instability | UVs passed with `noperspective`-equivalent behaviour: multiply UV by `w` in the vertex shader, divide by an interpolated `w` in the fragment shader, blended by a per-material `affineness` factor |
+| Affine texture instability | UVs passed with `noperspective`-equivalent behaviour: multiply UV by `w` in the vertex shader, divide by an interpolated `w` in the fragment shader, blended by a per-material `affineness` factor. No corner counts as nearer than 1.5 m (`AFFINE_NEAR`): one behind the eye has a `w` below nothing, and the picture ran off its own cell into the next one on the sheet |
 | Pixelated textures | All procedural textures use `NearestFilter`, no mipmaps by default, small power-of-two sizes |
 | Dithering | Ordered 4×4 / 8×8 Bayer matrix applied in screen space during the post pass, with quantisation to a reduced colour depth (5:5:5 by default) |
 | Fog | Exponential vertex fog with a short, per-environment draw distance |
@@ -581,6 +581,17 @@ Two rules for the next person who touches this:
 An instanced mesh placed by an effect needs `key={meshKey(...)}`. See
 `scene/meshKey.ts`; without it the litter ends up in the fire.
 
+The litter and the trodden ground lie on the terrain, and there are three rules
+to that, each of which was broken at every campsite at once:
+
+- **What lies on the ground is made of the ground's own triangles**, a centimetre
+  and a half up. A wheel of its own, however fine, goes under between corners.
+- **Where one gives way to another is worked out in the shader** (`thinLitter`),
+  a scrap at a time, and not at the edge of a polygon, which is a straight line.
+- **A scale is divided out once.** It was done in the geometry and again on the
+  texture, and each half of that was right. `e2e/ground.spec.ts` measures texels
+  to a metre with both of them in it.
+
 ### 4.1j What is past the trees
 
 `scene/skylines.ts` holds the country round each campsite as a function: metres
@@ -758,6 +769,9 @@ of them has changed.
 
 ### 4.1r Things that are made of specks
 
+- **What falls, falls round whoever is looking** (`scene/falling.ts`). Rain and
+  snow used to stop thirteen metres from the fire.
+
 - **Their size is in metres through the lens in use** (`pointSize`). three.js
   makes a point smaller with distance and takes no account of the field of view,
   so when the lens narrowed everything grew but the sparks.
@@ -833,6 +847,46 @@ was one texel in three of them, which looks like confetti.
 
 `hud.spec.ts` holds them, like the flames, to being brighter than anything in the
 interface, in the clear at night, at midday, and in snow at dusk.
+
+### 4.1v Landmarks
+
+Sixty things are named in the catalogue and described in a sentence each. Four
+are trees and are grown with the wood, two are lights on the horizon and are
+painted there, and the other fifty-four are modelled, one builder to a sentence,
+in `render/landmarkModels.ts`. They share one 256-texel sheet
+(`landmarkSheet.ts`) and one material, so each is one draw call, and another if
+it holds water, steams or hangs a wire. `Made` (`landmarkMaker.ts`) is the kit
+they are put together from: a post, a plank, a boulder, a wall, a cloth.
+
+- **Where a thing stands is data.** An entry's `stands` says it the way its
+  sentence does: so far out along the trail, so far back from the water, behind
+  the machine. `placeLandmarks` in the simulation puts down the ones that are
+  exact first and finds room round them for the rest, clear of the way in and of
+  the way down to the water.
+- **One model says everything about itself.** What is drawn, what stops you
+  (`stop`), what you can stand on (`tread`), what nothing may be planted on
+  (`clear`), where it holds water, steams or swings all come out of the same
+  builder. The simulation is given the plan of it and never a second
+  description, so a wall cannot be drawn in one place and walked into in another.
+- **Its feet are on the ground that is drawn**, and yours are on the ground that
+  is simulated. Those differ by some centimetres between the corners of the
+  terrain, so everything goes a little way in.
+- **Nothing grows through it.** Earth is the exception. What is built inside
+  `m.earth(...)`, which is the peat bank and the dunes, is grown over at its own
+  height (`earthOver`).
+
+`landmarkModels.test.ts` asks of all of them, at every campsite, on three visits:
+is it on the ground, is it within its triangles, and can somebody who starts at
+the trailhead walk to it and step on to it by the rules they really walk by,
+which is a flood fill over `footing`.
+
+### 4.1w The rod and the torch
+
+Both are placed from the camera, like everything else that is held (4.1m), and
+both are made in `render/kit.ts`. `scene/Rod.tsx` bends the rod towards the float
+by how hard the line is pulling and turns the reel as they wind, and backwards
+when the fish takes line, so how it is going is seen before it is read.
+`scene/Torch.tsx` starts the beam at the torch's own glass.
 
 ### 4.2 The fidelity bump
 

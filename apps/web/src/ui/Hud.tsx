@@ -779,6 +779,7 @@ export function Hud(props: HudProps): React.ReactElement {
    */
   const survey = props.survey !== null && props.survey.length > 0 ? props.survey : null;
   const surveyOpen = survey !== null;
+  const guidance = guidanceFor(ritual, stage, props.controls, props.withdraw, props.stickHolder ?? null);
   /*
    * One block a line, memoised on the survey itself.
    *
@@ -1124,11 +1125,12 @@ export function Hud(props: HudProps): React.ReactElement {
             borderLeftColor: 'rgba(214,203,177,0.30)',
             fontSize: scale(12),
             overflowWrap: 'break-word',
-            // Last, so it wins over the plate above it. See `surveyOpen`.
-            ...(surveyOpen ? SR_ONLY : null),
+            // Last, so it wins over the plate above it. See `surveyOpen`. And a
+            // plate with nothing on it is a small dark box.
+            ...(surveyOpen || guidance === '' ? SR_ONLY : null),
           }}
         >
-          {guidanceFor(ritual, stage, props.controls, props.withdraw, props.stickHolder ?? null)}
+          {guidance}
         </span>
       </div>
 

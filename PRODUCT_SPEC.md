@@ -247,6 +247,8 @@ Fishing · skipping stones · stargazing · binoculars/telescope · photography 
 
 **Rules:** some may be surprisingly deep. None may compete with making Some More. None generates currency, XP, or obligation.
 
+**What you are using is in your hands.** The rod, the torch, the fork and the s'more are held, by a hand with an arm to it, and do what they do from there: the line runs from the tip of the rod, and the torch lights what its own glass is pointed at. A fish is played by winding in and letting go, and how hard it pulls is told in the bend of the rod and in words. Two of the things in the water are never seen, and never landed.
+
 ### 5.3 Forbidden structures
 
 No quest markers. No XP bars. No daily chores. No battle passes. No grind. No conventional level design. No checklists presented to the player.
@@ -273,7 +275,7 @@ Each launch environment has its own systemic personality: soundscape · weather 
 
 **The arrival is the campsite's own.** Each environment describes its walk in as five beats — the path, the first thing audible before anything is visible, the first thing that resolves out of the dark, what the ground does underfoot, and the moment the site is finally *there*. They land in order across the walk, and a second tap goes straight in: nobody is held in a title sequence.
 
-**Landmarks are things you can walk to.** Each campsite names three or four and describes them exactly — a numbered site post with a violet laminated card, an olive-drab bear box dented on the top left, a dead pine caught in the crotch of a living one, three flat stones with the middle one wobbling. They are placed by what kind of thing they are: signage where you come in past it, built things at the edge of the firelight, natural ones out at the treeline, water ones at the water. Reaching one tells you what it is, in the words written for it, once. A shape per *kind* rather than a mesh per landmark — this world is built from procedural kits by rule — and what makes it the bear box rather than a box is that you can go to it and it says so.
+**Landmarks are things you can walk to.** Each campsite names four to six and describes them exactly — a numbered site post with a violet laminated card, an olive-drab bear box dented on the top left, a dead pine caught in the crotch of a living one, three flat stones with the middle one wobbling. Each one is made to its own sentence and to no other, still by rule and from code, so the dent is on the top left and the middle stone does wobble. Each stands where its sentence puts it: eleven metres up the trail, back from the water, across the creek with an end on either bank. You walk round them, and on to the ones that were built to be walked on. What grows there grows round them. Reaching one tells you what it is, in the words written for it, once.
 
 **Geography:** environments are fictional but inspired by recognisable landscapes. Approximate region may lightly weight which environments appear early. **Every player must eventually be able to discover every core environment** — region never locks content.
 

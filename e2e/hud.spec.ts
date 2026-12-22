@@ -133,17 +133,26 @@ async function readFor(page: Page, pictures: number, height = FLAMES): Promise<R
 }
 
 async function read(page: Page, height: number): Promise<Reading> {
-  const layout = await page.evaluate(([selector, height]) => {
-    const rects = [...document.querySelectorAll(selector)]
-      .map((el) => el.getBoundingClientRect())
-      .filter((r) => r.width > 4 && r.height > 4)
-      .map((r) => ({ x: r.x, y: r.y, w: r.width, h: r.height }));
-    const camera = window.__someMore!.three!.camera;
-    const flame = camera.position.clone().set(0, height, 0).project(camera);
-    return { rects, flame: { x: flame.x, y: flame.y, z: flame.z } };
-  }, [CHROME, height] as const);
+  const measure = () =>
+    page.evaluate(([selector, height]) => {
+      const rects = [...document.querySelectorAll(selector)]
+        .map((el) => el.getBoundingClientRect())
+        .filter((r) => r.width > 4 && r.height > 4)
+        .map((r) => ({ x: r.x, y: r.y, w: r.width, h: r.height }));
+      const camera = window.__someMore!.three!.camera;
+      const flame = camera.position.clone().set(0, height, 0).project(camera);
+      return { rects, flame: { x: flame.x, y: flame.y, z: flame.z } };
+    }, [CHROME, height] as const);
 
+  /*
+   * Only what is there both before the picture and after it. A notice that had
+   * gone by the time the picture was taken left its box behind, with a chrome
+   * torch lying in the sun in it, and that was read as the interface's ink.
+   */
+  const layout = await measure();
   const png = await page.screenshot();
+  const still = new Set((await measure()).rects.map((r) => JSON.stringify(r)));
+  layout.rects = layout.rects.filter((r) => still.has(JSON.stringify(r)));
   const image = decodePng(png);
   const luma = (x: number, y: number): number => {
     const i = (y * image.width + x) * 3;

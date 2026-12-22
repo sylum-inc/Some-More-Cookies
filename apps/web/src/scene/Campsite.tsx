@@ -263,6 +263,11 @@ const TILE_UNDONE = {
  * which the snow is pink.
  */
 const SNOW_ON_GROUND = SNOW_LYING.clone().multiply(new THREE.Color(0.69, 1.07, 1.57)).multiplyScalar(7.5);
+/**
+ * How far out the fallen trunks lie, in metres. Not the draw distance, which
+ * is a setting: a trunk must not move because the picture got simpler.
+ */
+const DEADFALL_REACH = 34;
 /** The stones lying in the dirt, and the sticks. See their materials. */
 const PEBBLE_TONE = 0x4a453e;
 const SPRIG_TONE = 0x6b5a44;
@@ -924,8 +929,8 @@ export function Campsite({
    */
   const deadfall = useMemo<ScatterItem[]>(() => {
     const rng = mulberry(seed ^ 0x51d3);
-    const inner = Math.max(5.5, extent * 0.55);
-    const outer = Math.max(inner + 3, extent * 0.95);
+    const inner = DEADFALL_REACH * 0.55;
+    const outer = DEADFALL_REACH * 0.95;
     // Only where there is a wood for them to have fallen out of. There were
     // seven at every campsite, the salt flat among them. The rainforest's own
     // fallen giants are planted with its trees and leave less room for these.
@@ -943,12 +948,12 @@ export function Campsite({
         y: terrainHeight(x, z, seed, 0.7, basin) - 0.06,
         z,
         // Tangential, plus a wide wobble: exactly tangential seven times reads
-        // as a fence.
-        rotationY: angle + Math.PI / 2 + (rng() - 0.5) * 1.5,
+        // as a fence. A turn about +Y takes +X towards -Z, hence the minus.
+        rotationY: -(angle + Math.PI / 2) + (rng() - 0.5) * 1.5,
         scale: 0.8 + rng() * 1.5,
       };
     });
-  }, [seed, extent, basin, wood]);
+  }, [seed, basin, wood]);
 
   /** One trunk, reused for all seven at different lengths and angles. */
   const deadfallGeometry = useMemo(() => createWholeLogGeometry(2.6, 0.19, { broken: true, stubs: 4 }), []);

@@ -52,12 +52,18 @@ import {
   drawOverlay,
   drawPlate,
   drawText,
+  restAt,
+  lineAt,
+  indexAt,
+  fieldLines,
+  edgeAt,
   PLATE_SURFACE,
   toScreen,
   type PanelBlock,
   type PanelInk,
   type PanelLayout,
   type Rect,
+  type PageRow,
 } from '../src/ui/pixel/index.js';
 
 /* -------------------------------------------------------------------------- */
@@ -425,6 +431,38 @@ describe('the cut at the bottom of a scroll region', () => {
     }
   });
 
+  it('gets somewhere with every step, however short, and passes over nothing unseen', () => {
+    const { scroll } = layoutPanel({ rect: SHORT, blocks: page() });
+    const shownFrom = (top: number): PageRow[] =>
+      scroll.rows.filter((row) => row.top >= top && row.bottom <= top + scroll.height);
+    // Up to what Page Down moves, which is seven eighths of what shows.
+    for (const step of [1, 13, 33, Math.floor(scroll.height * 0.875)]) {
+      const seen = new Set<number>();
+      let at = 0;
+      for (let presses = 0; at < scroll.max && presses < 500; presses++) {
+        for (const row of shownFrom(at)) seen.add(row.top);
+        const next = restAt(scroll, at + step, at);
+        expect(next, `${step} down from ${at}`).toBeGreaterThan(at);
+        expect(scroll.rows.some((row) => row.top === next)).toBe(true);
+        at = next;
+      }
+      for (const row of shownFrom(at)) seen.add(row.top);
+      expect(at).toBe(scroll.max);
+      expect(scroll.rows.filter((row) => !seen.has(row.top)), `in steps of ${step}`).toEqual([]);
+      for (let presses = 0; at > 0 && presses < 500; presses++) {
+        const next = restAt(scroll, at - step, at);
+        expect(next, `${step} up from ${at}`).toBeLessThan(at);
+        at = next;
+      }
+      expect(at).toBe(0);
+    }
+  });
+
+  it('stays where it is put', () => {
+    const { scroll } = layoutPanel({ rect: SHORT, blocks: page() });
+    for (const row of scroll.rows) expect(restAt(scroll, row.top, row.top)).toBe(row.top);
+  });
+
   it('can be scrolled to the end', () => {
     const layout = layoutPanel({ rect: SHORT, blocks: page(), scrollTop: 10_000 });
     const last = layout.blocks[layout.blocks.length - 1];
@@ -762,9 +800,10 @@ describe('the dark plate', () => {
  * as a number.
  */
 describe('a field, and the caret in it', () => {
-  const field = (value: string, rows = 1): PanelLayout =>
+  const field = (value: string, rows = 1, caret?: number, anchor = caret): PanelLayout =>
     layoutPanel({
       rect: TALL,
+      typing: caret === undefined ? null : { id: 'code', caret, anchor: anchor! },
       blocks: [
         {
           kind: 'controls',
@@ -796,6 +835,52 @@ describe('a field, and the caret in it', () => {
    * instead would show a typist the part of what they pasted that they are
    * least looking at.
    */
+  it('shows as much of an address as fits, and the part the caret is in', () => {
+    const address = '1250 North Western Avenue, Apartment 4, behind the old depot';
+    const drawn = (caret?: number): string => controlById(field(address, 1, caret), 'code')!.typed![0]!.line.text;
+    const width = (text: string): number => measureText(text, { proportional: true }).width;
+    const room = controlById(field(address), 'code')!.control.width - 5;
+    expect(drawn()).toBe(drawn(0));
+    expect(address.startsWith(drawn(0))).toBe(true);
+    expect(address.endsWith(drawn(address.length))).toBe(true);
+    for (let caret = 0; caret <= address.length; caret++) {
+      const control = controlById(field(address, 1, caret), 'code')!;
+      const { line, rect } = control.typed![0]!;
+      expect(address.slice(line.at).startsWith(line.text)).toBe(true);
+      expect(width(line.text)).toBeLessThanOrEqual(room);
+      expect(width(line.text), `the well is half empty with the caret at ${caret}`).toBeGreaterThan(room - 8);
+      // In the gap before the letter it stands at.
+      expect(control.caret!.x).toBe(rect.x + edgeAt(line, caret) - 1);
+      expect(indexAt(line, edgeAt(line, caret))).toBe(caret);
+    }
+  });
+
+  it('shows a space as soon as it is typed', () => {
+    const before = controlById(field('Bend', 1, 4), 'code')!.caret!;
+    const after = controlById(field('Bend ', 1, 5), 'code')!.caret!;
+    expect(after.x).toBeGreaterThan(before.x);
+  });
+
+  it('loses nothing of what is written on several lines, and follows the caret up them', () => {
+    const value = `SM1.${'aB3-'.repeat(20)}\nand  two spaces, then a line that is long enough to wrap`;
+    const lines = fieldLines(value, 120, 99, { proportional: true }, null);
+    expect(lines.map((line) => value.slice(line.at, line.at + line.text.length))).toEqual(lines.map((line) => line.text));
+    expect(lines.map((line) => line.text).join('')).toBe(value.replace('\n', ''));
+    for (const caret of [0, 30, 84, 85, value.length]) {
+      const shown = fieldLines(value, 120, 3, { proportional: true }, caret);
+      expect(shown).toHaveLength(3);
+      const line = shown[lineAt(shown, caret)]!;
+      expect(caret >= line.at && caret <= line.at + line.text.length + 1, `caret ${caret}`).toBe(true);
+    }
+  });
+
+  it('marks what is selected', () => {
+    const control = controlById(field('Bend, Oregon', 1, 4, 0), 'code')!;
+    expect(control.selection).toEqual([
+      { ...control.typed![0]!.rect, width: edgeAt(control.typed![0]!.line, 4) },
+    ]);
+  });
+
   it('shows the end of a long value rather than the start', () => {
     const value = `START${'x'.repeat(300)}END`;
     const control = controlById(field(value, 2), 'code');
@@ -938,12 +1023,11 @@ describe('the copy the overlays already ship', () => {
       [...text].filter((character) => character !== '\n' && !hasGlyph(character));
     expect(undrawable('Campfire Passport · issued 12 May 2026 — kept')).toEqual([]);
     expect(undrawable('×1.00')).toEqual([]);
-    // An accented letter is the shape of thing still missing, and it is the
-    // one that arrives with a localisation rather than with a rendering
-    // change: the font grows the glyphs before the copy does.
-    expect(undrawable('café')).toEqual(['é']);
-    // A non-breaking space is the other one, and it is worse: it is invisible
-    // in the source and prints as a box in the middle of a sentence.
-    expect(undrawable('Site 14')).toEqual([' ']);
+    // Accents and the spaces that do not break a line were the first two
+    // things this caught, and both are drawn now.
+    expect(undrawable('café, site\u00a014')).toEqual([]);
+    // Another alphabet is not. Those words are set by the device, and it is
+    // still worth being told if one turns up in the game's own writing.
+    expect(undrawable('чай')).toEqual(['ч', 'а', 'й']);
   });
 });

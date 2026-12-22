@@ -309,7 +309,9 @@ function formatDateTime(at: number): string {
 /* -------------------------------------------------------------------------- */
 
 /**
- * How large a photograph is decoded before it is printed.
+ * How large a photograph is decoded before it is printed: at least this, both
+ * ways, at the photograph's own shape. `developPhoto` cuts the print out of the
+ * middle of it, and cannot if it has been squeezed into a print's shape first.
  *
  * Small on purpose. `developPhoto` box-filters from this down to a print about
  * seventy pixels across, and the filter only needs enough source to average
@@ -318,6 +320,12 @@ function formatDateTime(at: number): string {
  */
 const DECODE_WIDTH = 160;
 const DECODE_HEIGHT = 120;
+
+export function decodeSize(width: number, height: number): { width: number; height: number } {
+  if (width <= 0 || height <= 0) return { width: DECODE_WIDTH, height: DECODE_HEIGHT };
+  const scale = Math.max(DECODE_WIDTH / width, DECODE_HEIGHT / height);
+  return { width: Math.round(width * scale), height: Math.round(height * scale) };
+}
 
 /**
  * The photographs, as pixels the panel can print.
@@ -350,8 +358,6 @@ function usePhotographs(photos: PassportState['photos']): Map<string, PhotoPixel
     if (typeof document === 'undefined') return;
     let live = true;
     const canvas = document.createElement('canvas');
-    canvas.width = DECODE_WIDTH;
-    canvas.height = DECODE_HEIGHT;
     const ctx = canvas.getContext('2d', { willReadFrequently: true });
     if (ctx === null) return;
 
@@ -363,9 +369,11 @@ function usePhotographs(photos: PassportState['photos']): Map<string, PhotoPixel
         try {
           const image = await loadImage(src);
           if (!live) return;
-          ctx.clearRect(0, 0, DECODE_WIDTH, DECODE_HEIGHT);
-          ctx.drawImage(image, 0, 0, DECODE_WIDTH, DECODE_HEIGHT);
-          const data = ctx.getImageData(0, 0, DECODE_WIDTH, DECODE_HEIGHT);
+          const size = decodeSize(image.naturalWidth, image.naturalHeight);
+          canvas.width = size.width;
+          canvas.height = size.height;
+          ctx.drawImage(image, 0, 0, size.width, size.height);
+          const data = ctx.getImageData(0, 0, size.width, size.height);
           next.set(photo.id, { width: data.width, height: data.height, data: data.data });
         } catch {
           // An undeveloped frame, which is what the panel draws for a print it

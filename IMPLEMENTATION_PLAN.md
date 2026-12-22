@@ -34,7 +34,7 @@ containing one line). Everything below was built from zero.
 | Media storage · photo upload · campsite memory sync | ✅ |
 | Installable PWA · cold offline boot to a finished sandwich | ✅ |
 
-**2,869 unit, integration and seam tests in 141 files**, and 26 more that run
+**2,898 unit, integration and seam tests in 142 files**, and 26 more that run
 only against Postgres. Playwright has twenty projects that can fail, and every
 one of them runs in CI: `acceptance`, `access`, `perf` and `visual` as jobs of
 their own, the other sixteen as named entries in a matrix. That is checked by a
@@ -1361,8 +1361,16 @@ as long as it should at two pictures a second. And the check that nothing
 outshines the fire was reading whichever fire was left by the time it got there,
 which is how S20 came to light.
 
+**Nobody had read the pages on a phone.** The last line of a long one could not be
+scrolled to, a page jumped to its top when anything on it changed, a letter with
+an accent was an empty box, a long message ran out of its field, and the code
+reader left the camera on. Two thumbs threw the view round by a third of a turn,
+Enter picked the torch up and switched it off again, and lying back with C left
+you on the ground with no way to stand. `mobile` now has a test with two fingers
+in it, and `access` presses real keys on real buttons.
+
 What these have in common is in Session 19 already: nothing was wrong with the
-part that was tested. The five new kinds of check are a real pointer, the tier a
+part that was tested. The new kinds of check are a real pointer, two of them at once, the tier a
 visitor gets, the first picture against the settled one, drawing the real
 geometry from the real eye without a browser (`apps/web/test/raster.ts`), and
 asking of a solid whether it is one.
@@ -1492,6 +1500,11 @@ Recorded plainly, because a plan that only lists wins is not a plan.
 | S18 | **The first picture is later than it was.** 5.0 seconds on a machine with no graphics card, against 3.5 for the last build published, because there is a wood and a horizon to paint. | It is the longest wait in the game. | A real phone to measure on (S3) before anything is given up for it. |
 | S19 | **A bite drops nothing.** The simulation says how many crumbs each one sheds and whether the chocolate snapped, and neither is drawn. | §4.6 asks for both, and they are most of what makes eating look like eating. | A handful of specks and a broken edge, from `crumbsThisBite` and `fracturedThisBite`. |
 | S20 | ~~The coals are duller than the interface.~~ **Closed** (Session 21). They read 212 to 222 now, against 147 to 157, and the interface is allowed 170 at night and 190 by day. | The bed was a light on the floor of the pit and a dozen specks, at the moment the game says to roast. | — |
+| S21 | **A fish can be hooked and never landed.** Nothing calls `playLine`, so once something is on, the line is out for the rest of the night. It cannot be put away either. | It is offered, and it is a dead end. | Hold to wind in, let go to give line, and words for the strain on the rod. |
+| S22 | **At a shared fire the water is drawn on one side and dug on the other.** The simulation is given the campsite's seed as text and the ground as a number, and they put the shore in different places. At about four in ten campsites on open water, the way out is standing in the lake as well. | Somebody visiting a friend walks into a dry hole and across a pond. | One shore, taken from the simulation, and a trail that never points at it. |
+| S23 | **The woods do not answer you.** Wood you pick up is still lying there, and boulders, fallen trunks and landmarks can be walked through. | The campsite stops being a place the moment you notice. | Redraw a heap when it changes, and give the big things an outline to walk round. |
+| S24 | **Rain, snow and leaves fall within thirteen metres of the fire** and nowhere else. | Walk out to the lake in the rain and it stops. | Let the weather follow the person. |
+| S25 | **A few numbers still reach a player**: the cycle's seconds, the turns of the stick, how many milliseconds away a shared fire is. | §5.3. | Words. |
 | S7 | **Audio is unheard.** 102 tests cover its maths and scheduling; no human has listened to it. | The SM-01's mechanical narrative is carried by sound. | Someone with speakers. |
 
 ---

@@ -40,6 +40,7 @@ import {
 } from '../../render/bitmapFont.js';
 import type { Rect } from './surface.js';
 import { bottom } from './surface.js';
+import { edgeAt, fieldLines, lineAt, type FieldLine, type Typing } from './field.js';
 
 /* -------------------------------------------------------------------------- */
 /* Metrics                                                                    */
@@ -363,10 +364,8 @@ export interface CheckboxControl {
  * `<textarea>` over the top of it, and a block caret at the end when the DOM
  * says it has focus.
  *
- * The value is drawn from its *end*, not its beginning. A wrapped 86-character
- * signature in a three-line well shows the first three lines if you take them
- * in order, which is the one part of it a typist is not looking at — the same
- * reason a real text field scrolls to the caret.
+ * What shows of a long value is the part the caret is in (`field.ts`), which
+ * is what a real text field does.
  */
 export interface TextControl {
   readonly kind: 'text';
@@ -455,10 +454,15 @@ export interface LaidOutControl {
   /** Lines of type the well holds, so the mirror knows input from textarea. */
   readonly rows?: number;
   /**
-   * Where the block caret goes when this control has focus: the end of what
-   * has been typed. Absent on everything that is not a well.
+   * Where the block caret goes when this control has focus: where the real
+   * field's is (`PanelSpec.typing`), or the end of what has been typed. Absent
+   * on everything that is not a well.
    */
   readonly caret?: Rect;
+  /** What is selected in the well, a box to a line. */
+  readonly selection?: readonly Rect[];
+  /** What shows of the value, and where, so a click can find its letter. */
+  readonly typed?: readonly { readonly line: FieldLine; readonly rect: Rect }[];
   /**
    * The control's own type — its label, its hint, its readout — already
    * wrapped and placed.
@@ -512,6 +516,23 @@ export interface PanelCut {
   readonly below: readonly string[];
 }
 
+/** Something the page never cuts through: a line, a control, a row of prints. */
+export interface PageRow {
+  readonly top: number;
+  readonly bottom: number;
+}
+
+export interface PageScroll {
+  /** The offset actually used, snapped to a row's top edge. */
+  readonly top: number;
+  readonly max: number;
+  readonly requested: number;
+  /** How much of the page shows at once: all of it but the cut mark's band. */
+  readonly height: number;
+  /** Every row the page can come to rest on, first to last. */
+  readonly rows: readonly PageRow[];
+}
+
 export interface PanelLayout {
   readonly panel: Rect;
   /** The scroll viewport: inside the border, the bevel and the padding. */
@@ -520,12 +541,7 @@ export interface PanelLayout {
   /** Height the flow wants, whether or not it got it. */
   readonly contentHeight: number;
   readonly overflow: boolean;
-  readonly scroll: {
-    /** The offset actually used, snapped to an atom's top edge. */
-    readonly top: number;
-    readonly max: number;
-    readonly requested: number;
-  };
+  readonly scroll: PageScroll;
   readonly cut: PanelCut | null;
   readonly metrics: PanelMetrics;
 }
@@ -535,6 +551,8 @@ export interface PanelSpec {
   readonly blocks: readonly PanelBlock[];
   readonly scale?: number;
   readonly scrollTop?: number;
+  /** Where somebody is typing, so the well shows that part of what is in it. */
+  readonly typing?: Typing | null;
   /** Override any metric; mostly for tests and for the proof sheet. */
   readonly metrics?: Partial<PanelMetrics>;
 }
@@ -634,6 +652,7 @@ function flowControls(
   metrics: PanelMetrics,
   top: number,
   atoms: Atom[],
+  typing: Typing | null,
 ): { controls: Omit<LaidOutControl, 'visible'>[]; height: number } {
   const controls: Omit<LaidOutControl, 'visible'>[] = [];
   const style = bodyStyle(metrics);
@@ -815,32 +834,39 @@ function flowControls(
       const well: Rect = { x: 0, y: wellTop, width, height: wellHeight };
 
       /*
-       * What is in the well, wrapped and then read from the end.
+       * The value, or the prompt that stands in for one.
        *
-       * `slice(-rows)` rather than `slice(0, rows)`: a redemption code is 86
-       * characters of base64 and a three-line well shows three of its six
-       * lines, and the three worth showing are the ones under the caret. This
-       * is what every real text field does and it is invisible until the day
-       * somebody pastes something long and cannot see what they pasted.
+       * It starts a glyph pixel in from the well's edge, which is the caret's:
+       * at the very start of a line there is no letter gap for it to stand in.
        */
-      const typed = control.value !== '' ;
-      const source = typed ? control.value : (control.placeholder ?? '');
-      const wrappedValue = source === '' ? [] : wrapText(source, inner, style);
-      const shown = wrappedValue.slice(-rows);
-      let valueY = well.y + pad;
-      let caret: Rect = { x: well.x + pad, y: valueY, width: metrics.scale, height: ink };
-      for (const text of shown) {
-        const measured = measureText(text, style).width;
-        lines.push({
-          text,
-          rect: { x: well.x + pad, y: valueY, width: measured, height: ink },
+      const here = typing?.id === control.id ? typing : null;
+      const left = well.x + pad + metrics.scale;
+      const typed: { line: FieldLine; rect: Rect }[] = [];
+      const selection: Rect[] = [];
+      let caret: Rect = { x: well.x + pad, y: well.y + pad, width: metrics.scale, height: ink };
+      if (control.value === '') {
+        wrapText(control.placeholder ?? '', Math.max(1, inner - metrics.scale), style)
+          .slice(0, rows)
+          .forEach((text, index) => {
+            const box = { x: left, y: well.y + pad + index * lineHeight, width: measureText(text, style).width, height: ink };
+            lines.push({ text, rect: box, tone: 'chromeSoft', style });
+          });
+      } else {
+        const shown = fieldLines(control.value, Math.max(1, inner - metrics.scale), rows, style, here?.caret ?? null);
+        const at = Math.min(here?.caret ?? control.value.length, control.value.length);
+        const on = lineAt(shown, at);
+        shown.forEach((line, index) => {
+          const box = { x: left, y: well.y + pad + index * lineHeight, width: measureText(line.text, style).width, height: ink };
           // Always dark on cream: a well is a slip of stock, on the dark
           // plate as much as on the page.
-          tone: typed ? 'chrome' : 'chromeSoft',
-          style,
+          lines.push({ text: line.text, rect: box, tone: 'chrome', style });
+          typed.push({ line, rect: box });
+          if (index === on) caret = { ...caret, x: left + edgeAt(line, at) - metrics.scale, y: box.y };
+          if (here === null || here.caret === here.anchor) return;
+          const from = edgeAt(line, Math.max(line.at, Math.min(here.caret, here.anchor)));
+          const to = edgeAt(line, Math.max(line.at, Math.max(here.caret, here.anchor)));
+          if (to > from) selection.push({ x: left + from, y: box.y, width: to - from, height: ink });
         });
-        if (typed) caret = { x: Math.min(well.x + well.width - pad - metrics.scale, well.x + pad + measured + 1), y: valueY, width: metrics.scale, height: ink };
-        valueY += lineHeight;
       }
 
       const height = wellTop + wellHeight - y;
@@ -859,6 +885,8 @@ function flowControls(
         ...(control.disabled === undefined ? {} : { disabled: control.disabled }),
         rows,
         caret,
+        ...(selection.length === 0 ? {} : { selection }),
+        typed,
         lines,
       });
       atoms.push({ top: y, bottom: y + height });
@@ -881,9 +909,11 @@ function flowControls(
      * column — outside the panel, through the border, and reported by the
      * layout as if it were inside. It drops to its own line instead, still
      * right-aligned, which is what a printed spec sheet does with a value too
-     * long for its column.
+     * long for its column. And it drops rather than break a word of the label:
+     * large type on a phone set "Fire brightnes" and an s by itself.
      */
-    const beside = readoutWidth + metrics.controlGap <= width;
+    const longest = Math.max(...control.label.split(' ').map((word) => measureText(word, style).width));
+    const beside = readoutWidth + metrics.controlGap + Math.min(longest, width) <= width;
     const labelWidth = beside ? width - readoutWidth - metrics.controlGap : width;
     const label = wrapText(control.label, Math.max(1, labelWidth), style);
     const readout = beside ? [control.readout] : wrapText(control.readout, Math.max(1, width), style);
@@ -1213,7 +1243,7 @@ export function layoutPanel(spec: PanelSpec): PanelLayout {
         break;
       }
       case 'controls': {
-        const laid = flowControls(block, content.width, metrics, top, atoms);
+        const laid = flowControls(block, content.width, metrics, top, atoms, spec.typing ?? null);
         controls = laid.controls;
         height = laid.height;
         break;
@@ -1255,7 +1285,7 @@ export function layoutPanel(spec: PanelSpec): PanelLayout {
   // Reserved whether or not the mark is being drawn right now. A viewport that
   // grew by eight pixels the moment you reached the bottom would reflow the
   // page under the reader's eye at the exact moment they were finishing it.
-  const viewportHeight = overflow ? Math.max(0, content.height - metrics.cutMark) : content.height;
+  const viewportHeight = overflow ? Math.max(1, content.height - metrics.cutMark) : content.height;
 
   /*
    * The furthest the page can be scrolled is a *snapped* offset, and working
@@ -1277,6 +1307,13 @@ export function layoutPanel(spec: PanelSpec): PanelLayout {
     }
   }
   const requested = Math.min(Math.max(0, Math.round(spec.scrollTop ?? 0)), max);
+  const rows: PageRow[] = [];
+  for (const at of tops) {
+    if (at > max || rows[rows.length - 1]?.top === at) continue;
+    let end = at;
+    for (const atom of atoms) if (atom.top === at && atom.bottom > end) end = atom.bottom;
+    rows.push({ top: at, bottom: end });
+  }
 
   // Snap the offset up to an atom's top edge, so the first visible line starts
   // flush instead of arriving with its ascenders already gone. Down rather
@@ -1320,6 +1357,12 @@ export function layoutPanel(spec: PanelSpec): PanelLayout {
           // belonged in — which is exactly the class of defect this whole
           // module exists to make visible, caught by looking at a picture.
           ...(control.caret === undefined ? {} : { caret: offset(control.caret, content.x) }),
+          ...(control.selection === undefined
+            ? {}
+            : { selection: control.selection.map((box) => offset(box, content.x)) }),
+          ...(control.typed === undefined
+            ? {}
+            : { typed: control.typed.map((shown) => ({ ...shown, rect: offset(shown.rect, content.x) })) }),
           lines: control.lines.map((line) => ({ ...line, rect: offset(line.rect, content.x) })),
           visible: bottom(controlRect) > content.y && bottom(controlRect) <= cutY,
         };
@@ -1359,10 +1402,92 @@ export function layoutPanel(spec: PanelSpec): PanelLayout {
     blocks,
     contentHeight,
     overflow,
-    scroll: { top, max, requested },
+    scroll: { top, max, requested, height: viewportHeight, rows },
     cut,
     metrics,
   };
+}
+
+/* -------------------------------------------------------------------------- */
+/* Where a page comes to rest                                                 */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * How tall a real scroller's content has to be to reach the end of the page.
+ *
+ * Not `contentHeight`. The last resting place is a row's top edge, which is
+ * nearly always a little past the point where the content alone would run out,
+ * and a scroller that stopped there could never show the last row.
+ */
+export function scrollExtent(layout: PanelLayout): number {
+  return layout.scroll.max + layout.scroll.height;
+}
+
+/**
+ * The row a page settles on, having been moved from one row to somewhere.
+ *
+ * On in the direction it was going, always: a page that goes back to the row
+ * it was in undoes every step shorter than that row, and one press of an arrow
+ * key is shorter than most controls. The one thing it will not do is pass over
+ * a row that nobody has been shown yet.
+ */
+export function restAt(scroll: PageScroll, at: number, from: number): number {
+  const to = Math.min(Math.max(0, Math.round(at)), scroll.max);
+  let index = 0;
+  scroll.rows.forEach((row, i) => {
+    if (row.top <= to) index = i;
+  });
+  const row = scroll.rows[index];
+  const next = scroll.rows[index + 1];
+  if (row === undefined || next === undefined || row.top === to || to === from) return row?.top ?? 0;
+  if (to > from) {
+    const unseen = row.bottom > Math.max(to, from + scroll.height);
+    return unseen && row.top > from ? row.top : next.top;
+  }
+  return row.top + scroll.height < from && next.top < from ? next.top : row.top;
+}
+
+/**
+ * Where a page should rest after it has been laid out again.
+ *
+ * Type changes size, a phone is turned, somebody leaves the fire: the same
+ * offset is then a different place. The control in use stays where it was on
+ * the page, because a thing must not leave from under the hand on it; if none
+ * is, the reader keeps the line at the top.
+ */
+export function keepPlace(before: PanelLayout, after: PanelLayout, inUse: string | null): number {
+  const { rows, height } = after.scroll;
+  const inFlow = (y: number): number => y - after.content.y + after.scroll.top;
+  const nearest = (wanted: number, among: readonly PageRow[] = rows): number => {
+    let best = among[0]?.top ?? 0;
+    for (const row of among) if (Math.abs(row.top - wanted) < Math.abs(best - wanted)) best = row.top;
+    return best;
+  };
+
+  const held = inUse === null ? undefined : controlById(before, inUse);
+  const now = held?.visible === true ? controlById(after, held.id) : undefined;
+  if (held !== undefined && now !== undefined) {
+    const top = inFlow(now.rect.y);
+    const down = (held.rect.y - before.content.y) / before.scroll.height;
+    const shows = rows.filter((row) => row.top <= top && top + now.rect.height <= row.top + height);
+    return nearest(top - down * height, shows.length > 0 ? shows : rows.filter((row) => row.top <= top));
+  }
+
+  if (before.scroll.top === 0) return 0;
+  const sameType =
+    before.content.width === after.content.width && before.metrics.lineHeight === after.metrics.lineHeight;
+  for (const block of before.blocks) {
+    if (bottom(block.rect) <= before.content.y) continue;
+    const still = after.blocks.find((entry) => entry.id === block.id);
+    if (still === undefined) continue;
+    const control = block.controls.find((entry) => bottom(entry.rect) > before.content.y);
+    const twin = control === undefined ? undefined : controlById(after, control.id);
+    const was = control !== undefined && twin !== undefined ? control.rect : block.rect;
+    const is = twin?.rect ?? still.rect;
+    const past = Math.max(0, before.content.y - was.y);
+    return nearest(inFlow(is.y) + (sameType || was.height === 0 ? past : (past * is.height) / was.height));
+  }
+  return nearest(before.scroll.top);
 }
 
 /**

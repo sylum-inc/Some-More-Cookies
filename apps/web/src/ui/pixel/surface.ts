@@ -23,6 +23,7 @@
 import type { PanelInk } from './palette.js';
 import { PANEL_PALETTE } from './palette.js';
 import { blitText, type TextMetrics, type TextStyle } from '../../render/bitmapFont.js';
+import { deviceFont } from './deviceLetters.js';
 
 export interface Rect {
   readonly x: number;
@@ -36,6 +37,11 @@ export interface PanelSurface {
   readonly height: number;
   /** Whole pixels. Anything off the surface is dropped, not clamped. */
   fill(x: number, y: number, width: number, height: number, ink: PanelInk): void;
+  /**
+   * Letters the bitmap font does not have, in the device's own type, from the
+   * left end of their baseline. Only a browser's surface can do this.
+   */
+  letters?(text: string, x: number, baseline: number, size: number, ink: PanelInk, clip?: Rect): void;
 }
 
 export function rect(x: number, y: number, width: number, height: number): Rect {
@@ -125,6 +131,9 @@ export function clipSurface(surface: PanelSurface, clip: Rect): PanelSurface {
       if (box.width <= 0 || box.height <= 0) return;
       surface.fill(box.x, box.y, box.width, box.height, ink);
     },
+    letters(text, x, baseline, size, ink, inner) {
+      surface.letters?.(text, x, baseline, size, ink, inner === undefined ? clip : intersectRect(inner, clip));
+    },
   };
 }
 
@@ -213,6 +222,20 @@ export function canvasSurface(
       }
       ctx.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
     },
+    letters(text, x, baseline, size, ink, clip) {
+      ctx.save();
+      if (clip !== undefined) {
+        ctx.beginPath();
+        ctx.rect(clip.x, clip.y, clip.width, clip.height);
+        ctx.clip();
+      }
+      ctx.font = deviceFont(size);
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'alphabetic';
+      ctx.fillStyle = PANEL_PALETTE[ink];
+      ctx.fillText(text, Math.round(x), Math.round(baseline));
+      ctx.restore();
+    },
   };
 }
 
@@ -251,5 +274,9 @@ export function drawText(
     y,
     text,
     shadowInk === undefined ? { ...style, shadow: null } : style,
+    (run, left, baseline, size, layer) => {
+      const colour = layer === 'shadow' ? shadowInk : ink;
+      if (colour !== undefined) surface.letters?.(run, left, baseline, size, colour);
+    },
   );
 }

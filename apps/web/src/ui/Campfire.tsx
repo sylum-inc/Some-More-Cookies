@@ -109,6 +109,9 @@ export function CampfirePanel({
     fire.voice.mode,
     String(fire.voice.muted),
     fire.voice.reason ?? '',
+    // Not how many: the fire remembers the last eighty lines and drops the
+    // first, and from then on the count never changes.
+    String(fire.chat[fire.chat.length - 1]?.at ?? ''),
     String(fire.chat.length),
     fire.roster.everyone
       .map((p) => `${p.accountId}:${p.phase}:${p.activity}:${String(p.blocked)}:${p.volume}:${String(p.micMuted)}`)

@@ -72,20 +72,26 @@
  * so there is nothing for reduced motion to turn off.
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   canvasSurface,
+  controlById,
   drawBevelBox,
   drawFocusRing,
   drawPanel,
-  focusTargets,
+  indexAt,
+  insetRect,
   intrinsicHeight,
+  keepPlace,
   layoutPanel,
   panelTextMetrics,
+  restAt,
   scrim,
+  scrollExtent,
   toScreen,
   PLATE_SURFACE,
   type LaidOutBlock,
+  type LaidOutControl,
   type PanelBlock,
   type PanelLayout,
   type PanelMetrics,
@@ -94,9 +100,13 @@ import {
   type PhotoPixels,
   type Rect,
   type ScreenBox,
+  type Typing,
 } from './pixel/index.js';
+import { offerDeviceLetters } from './pixel/deviceLetters.js';
 import { useViewportSize } from '../pwa/viewport.js';
 import { useDialog } from './useDialog.js';
+
+offerDeviceLetters();
 
 /* -------------------------------------------------------------------------- */
 /* Sizing the buffer                                                          */
@@ -485,71 +495,146 @@ function semanticsFor(
   }
 }
 
+/** Rows of the drawn window that stay clear round what is put in it. */
+const RETICLE = 4;
+
+/**
+ * The caller's own element, in the window drawn for it.
+ *
+ * Inside the reticle rather than over it: the corners are the instrument, and
+ * they are drawn on the canvas underneath.
+ */
+function windowOnto(
+  block: LaidOutBlock,
+  rect: Rect,
+  scale: number,
+  slot: PixelPanelProps['slot'],
+): React.ReactNode {
+  const glass = insetRect(rect, RETICLE);
+  return (
+    <div
+      role="img"
+      aria-label={block.block.kind === 'aperture' ? block.block.label : undefined}
+      style={boxStyle(glass, scale, { position: 'absolute', overflow: 'hidden' })}
+    >
+      {slot?.(block.id, toScreen(glass, { scale }))}
+    </div>
+  );
+}
+
 /* -------------------------------------------------------------------------- */
 /* Scrolling                                                                  */
 /* -------------------------------------------------------------------------- */
 
-interface SnapScroll {
-  readonly scrollTop: number;
+interface PageScroller {
+  readonly layout: PanelLayout;
   readonly ref: React.RefObject<HTMLDivElement | null>;
-  readonly onScroll: () => void;
-  /** Jump to an offset the caller has already worked out, and stay there. */
-  readonly jumpTo: (offset: number) => void;
+  /** Spread onto the scrolling element. */
+  readonly handlers: {
+    readonly onScroll: () => void;
+    readonly onTouchStart: () => void;
+    readonly onTouchEnd: (event: React.TouchEvent) => void;
+    readonly onTouchCancel: (event: React.TouchEvent) => void;
+  };
+  /** Rest on an offset the caller has already worked out. */
+  readonly restOn: (offset: number) => void;
 }
 
+/** How long a page is still before it counts as having stopped, in ms. */
+const SETTLE_MS = 90;
+
 /**
- * A DOM scroller that comes to rest on a line boundary.
+ * A DOM scroller that comes to rest on a row, and the page as it then is.
  *
  * The DOM scroller is the authority — it has to be, because that is what a
- * trackpad, a screen reader's own scrolling and `scrollIntoViewIfNeeded` all
- * drive — and the drawing snaps to an atom's top edge, so between the two
- * there is up to one line of disagreement while a scroll is in flight. That is
- * invisible in motion and intolerable at rest: a checkbox whose hit target is
- * a line above its own picture is worse than no picture at all.
+ * trackpad, a screen reader's own scrolling and focus all drive — and the
+ * drawing starts at a row's top edge, so between the two there is up to a row
+ * of disagreement while a scroll is in flight. That is invisible in motion and
+ * intolerable at rest: a checkbox whose hit target is a line above its own
+ * picture is worse than no picture at all.
  *
- * So the snap is applied when the scroll *settles* rather than on every event.
- * Snapping every event would also kill momentum scrolling on a phone, which is
- * the other reason this is a timer and not a handler.
+ * So the page is put on a row when it has *stopped*, and never while a finger
+ * is still on it. Doing it on every event would kill momentum on a phone. And
+ * when the page is laid out again — other type, another window, somebody gone
+ * from the fire — the two are lined up again at once, because nothing scrolls
+ * then to do it for them.
  */
-function useSnapScroll(spec: PanelSpec, scale: number): SnapScroll {
+function usePageScroll(spec: PanelSpec, scale: number, inUse: string | null): PageScroller {
   const ref = useRef<HTMLDivElement | null>(null);
-  const settleRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const touched = useRef(false);
+  /** The row the page last rested on. */
+  const rest = useRef(0);
   const [scrollTop, setScrollTop] = useState(0);
+  const layout = useMemo(() => layoutPanel({ ...spec, scrollTop }), [spec, scrollTop]);
+  const drawn = useRef({ spec, scale, layout });
 
-  const settle = useCallback(() => {
-    const node = ref.current;
-    if (node === null) return;
-    const snapped = layoutPanel({ ...spec, scrollTop: node.scrollTop / scale }).scroll.top;
-    const target = snapped * scale;
-    if (Math.abs(node.scrollTop - target) > 0.5) node.scrollTop = target;
-    setScrollTop(snapped);
-  }, [spec, scale]);
-
-  const onScroll = useCallback(() => {
-    const node = ref.current;
-    if (node === null) return;
-    setScrollTop(node.scrollTop / scale);
-    if (settleRef.current !== null) clearTimeout(settleRef.current);
-    settleRef.current = setTimeout(settle, 90);
-  }, [settle, scale]);
-
-  const jumpTo = useCallback(
+  const restOn = useCallback(
     (offset: number) => {
       const node = ref.current;
-      if (node !== null) node.scrollTop = offset * scale;
+      rest.current = offset;
+      if (node !== null && Math.abs(node.scrollTop - offset * scale) > 0.5) node.scrollTop = offset * scale;
       setScrollTop(offset);
     },
     [scale],
   );
 
+  const settle = useCallback(() => {
+    const node = ref.current;
+    if (node === null || touched.current) return;
+    restOn(restAt(drawn.current.layout.scroll, node.scrollTop / scale, rest.current));
+  }, [restOn, scale]);
+
+  const settleSoon = useCallback(() => {
+    if (timer.current !== null) clearTimeout(timer.current);
+    timer.current = setTimeout(settle, SETTLE_MS);
+  }, [settle]);
+
+  const onScroll = useCallback(() => {
+    const node = ref.current;
+    if (node === null) return;
+    setScrollTop(node.scrollTop / scale);
+    settleSoon();
+  }, [settleSoon, scale]);
+
+  const onTouchEnd = useCallback(
+    (event: React.TouchEvent) => {
+      touched.current = event.touches.length > 0;
+      settleSoon();
+    },
+    [settleSoon],
+  );
+
+  useLayoutEffect(() => {
+    const before = drawn.current;
+    drawn.current = { spec, scale, layout };
+    if (before.spec === spec && before.scale === scale) return;
+    const to = keepPlace(before.layout, layout, inUse);
+    // Left alone if nothing has moved: a page being scrolled is given new
+    // words several times a second, and must not be stopped by them.
+    if (before.scale === scale && to === before.layout.scroll.top) return;
+    restOn(to);
+  }, [spec, scale, layout, inUse, restOn]);
+
   useEffect(
     () => () => {
-      if (settleRef.current !== null) clearTimeout(settleRef.current);
+      if (timer.current !== null) clearTimeout(timer.current);
     },
     [],
   );
 
-  return { scrollTop, ref, onScroll, jumpTo };
+  const handlers = useMemo(
+    () => ({
+      onScroll,
+      onTouchStart: () => {
+        touched.current = true;
+      },
+      onTouchEnd,
+      onTouchCancel: onTouchEnd,
+    }),
+    [onScroll, onTouchEnd],
+  );
+  return { layout, ref, handlers, restOn };
 }
 
 /** The scroll viewport: the content box, less the band the cut mark reserves. */
@@ -558,9 +643,7 @@ function scrollport(layout: PanelLayout): Rect {
     x: layout.content.x,
     y: layout.content.y,
     width: layout.content.width,
-    height: layout.overflow
-      ? Math.max(1, layout.content.height - layout.metrics.cutMark)
-      : layout.content.height,
+    height: layout.scroll.height,
   };
 }
 
@@ -637,25 +720,70 @@ export function PixelPanel(props: PixelPanelProps): React.ReactElement {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [focusedId, setFocusedId] = useState<string | null>(null);
 
-  const inset = props.frameInset ?? readFrameInset();
-  const { view, spec } = useMemo(
-    () => overlayPage(viewport.width, viewport.height, inset, props.blocks, props.textScale),
-    [viewport.width, viewport.height, inset, props.blocks, props.textScale],
-  );
+  const [typing, setTyping] = useState<Typing | null>(null);
 
-  const scroll = useSnapScroll(spec, view.scale);
-  const layout: PanelLayout = useMemo(
-    () => layoutPanel({ ...spec, scrollTop: scroll.scrollTop }),
-    [spec, scroll.scrollTop],
+  /*
+   * Whether a pointer is pressed on this panel, and the type size it is held at.
+   *
+   * Nothing moves under a finger. `reveal` runs on focus, and a click focuses
+   * before it completes, so a page that scrolled then would slide the control
+   * out between press and release and the browser would send no click at all.
+   * And the text size is a slider on this very page: dragged past the point
+   * where the type doubles, the page grew, the track was somewhere else under
+   * the same finger, and the size flickered between the two. So the page keeps
+   * its type while it is held and is set in the new one when it is let go.
+   */
+  const pointerHeld = useRef(false);
+  const wantedType = useRef(props.textScale);
+  const [typeSize, setTypeSize] = useState(props.textScale);
+  useLayoutEffect(() => {
+    wantedType.current = props.textScale;
+    if (!pointerHeld.current) setTypeSize(props.textScale);
+  }, [props.textScale]);
+  /*
+   * Released on the window, not on the panel: a press that starts on a control
+   * and ends outside it never delivers its `pointerup` to this subtree, and
+   * the flag would stay set. The type follows a moment later, after the click
+   * that a tap is about to become has landed on what was tapped.
+   */
+  useEffect(() => {
+    let later: ReturnType<typeof setTimeout> | null = null;
+    const release = (): void => {
+      if (!pointerHeld.current) return;
+      pointerHeld.current = false;
+      if (later !== null) clearTimeout(later);
+      later = setTimeout(() => {
+        if (!pointerHeld.current) setTypeSize(wantedType.current);
+      }, 120);
+    };
+    window.addEventListener('pointerup', release, true);
+    window.addEventListener('pointercancel', release, true);
+    return () => {
+      if (later !== null) clearTimeout(later);
+      window.removeEventListener('pointerup', release, true);
+      window.removeEventListener('pointercancel', release, true);
+    };
+  }, []);
+
+  const inset = props.frameInset ?? readFrameInset();
+  const page = useMemo(
+    () => overlayPage(viewport.width, viewport.height, inset, props.blocks, typeSize),
+    [viewport.width, viewport.height, inset, props.blocks, typeSize],
   );
+  const { view } = page;
+  const spec = useMemo(() => ({ ...page.spec, typing }), [page, typing]);
+
+  const scroll = usePageScroll(spec, view.scale, focusedId);
+  const { layout, restOn } = scroll;
   const close = useMemo(() => closeRect(layout.panel, layout.metrics.scale), [layout]);
-  const targets = useMemo(() => focusTargets(layout), [layout]);
 
   /* ---------------------------------------------------------------------- */
   /* Drawing                                                                */
   /* ---------------------------------------------------------------------- */
 
-  useEffect(() => {
+  // Before the browser shows anything, so the picture and the real controls
+  // over it are never a frame apart.
+  useLayoutEffect(() => {
     const surface = paint(canvasRef.current, view);
     if (surface === null) return;
     // The scrim stops at the rail rather than covering it. The bezel is
@@ -696,71 +824,75 @@ export function PixelPanel(props: PixelPanelProps): React.ReactElement {
    */
   const reveal = useCallback(
     (id: string) => {
-      const target = targets.find((entry) => entry.id === id);
+      const target = controlById(layout, id);
       if (target === undefined || target.visible) return;
       const flowTop = target.rect.y - layout.content.y + layout.scroll.top;
       for (const candidate of [Math.max(0, flowTop - layout.metrics.lineHeight * 2), flowTop]) {
         const probe = layoutPanel({ ...spec, scrollTop: candidate });
-        const found = probe.blocks.flatMap((block) => block.controls).find((entry) => entry.id === id);
-        if (found?.visible !== true) continue;
-        scroll.jumpTo(probe.scroll.top);
+        if (controlById(probe, id)?.visible !== true) continue;
+        restOn(probe.scroll.top);
         return;
       }
     },
-    [targets, layout, spec, scroll],
+    [layout, spec, restOn],
   );
+
+  /*
+   * A control that goes away while it is in use hands over to the one that
+   * took its place, or a keyboard is left pointing at nothing at all.
+   */
+  const order = useRef<readonly string[]>([]);
+  useLayoutEffect(() => {
+    const was = order.current;
+    const ids = layout.blocks.flatMap((block) => block.controls.map((control) => control.id));
+    order.current = ids;
+    if (focusedId === null || focusedId === 'close' || ids.includes(focusedId)) return;
+    const next = ids[Math.min(Math.max(0, was.indexOf(focusedId)), ids.length - 1)];
+    const element = scroll.ref.current?.querySelector<HTMLElement>(`[data-control="${next ?? ''}"]`);
+    (element ?? scroll.ref.current)?.focus({ preventScroll: true });
+    if (document.activeElement !== element) setFocusedId(null);
+  }, [layout, focusedId, scroll.ref]);
 
   /* ---------------------------------------------------------------------- */
   /* The document                                                           */
   /* ---------------------------------------------------------------------- */
 
-  /*
-   * Whether a pointer is currently pressed on this panel.
-   *
-   * `reveal` runs on focus, and a click focuses before it completes. So a
-   * control sitting partly below the cut was scrolled out from under the
-   * finger that was pressing it, between `pointerdown` and `pointerup` — the
-   * browser then had no single element under both, dispatched no `click`, and
-   * the control did not change. `access.spec.ts` caught it as "clicking the
-   * checkbox did not change its state", and it is a real defect and not a test
-   * artefact: on a phone the setting you tap slides away and nothing happens.
-   *
-   * A control that was clicked was, by definition, visible enough to click.
-   * So the reveal is for keyboard focus, which is the case it was written for
-   * — a control below the cut is drawn nowhere, and a focus ring around
-   * nothing is no use to somebody moving through the page by tab.
-   */
-  const pointerHeld = useRef(false);
-  const holdPointer = (): void => {
-    pointerHeld.current = true;
-  };
-  const releasePointer = (): void => {
-    pointerHeld.current = false;
-  };
-  /*
-   * Released on the window, not on the panel.
-   *
-   * A press that starts on a control and ends outside it — a drag off a
-   * checkbox, a scroll flick that leaves the dialog — never delivers its
-   * `pointerup` to this subtree, and the flag would stay set. That would
-   * silently disable the keyboard reveal until the next press, which is the
-   * kind of latch that is invisible until somebody is tabbing through a
-   * settings page and cannot see where they are.
-   */
-  useEffect(() => {
-    window.addEventListener('pointerup', releasePointer);
-    window.addEventListener('pointercancel', releasePointer);
-    return () => {
-      window.removeEventListener('pointerup', releasePointer);
-      window.removeEventListener('pointercancel', releasePointer);
-    };
-  }, []);
-
   const focus = (id: string) => () => {
     setFocusedId(id);
     if (!pointerHeld.current) reveal(id);
   };
-  const blur = (): void => setFocusedId(null);
+  /** Where the real field's caret is, for the drawn one. */
+  const follow = (id: string, field: HTMLInputElement | HTMLTextAreaElement): void => {
+    const start = field.selectionStart ?? field.value.length;
+    const end = field.selectionEnd ?? start;
+    const back = field.selectionDirection === 'backward';
+    const next = { id, caret: back ? start : end, anchor: back ? end : start };
+    setTyping((was) =>
+      was !== null && was.id === id && was.caret === next.caret && was.anchor === next.anchor ? was : next,
+    );
+  };
+  /*
+   * A click puts the caret by the letters that are drawn.
+   *
+   * The browser puts it by the letters in its own invisible field, which are
+   * another size in another font.
+   */
+  const point = (control: LaidOutControl, event: React.MouseEvent<HTMLInputElement | HTMLTextAreaElement>): void => {
+    const field = event.currentTarget;
+    if (field.selectionStart !== field.selectionEnd || (control.typed ?? []).length === 0) return;
+    const box = field.getBoundingClientRect();
+    const x = control.control.x + (event.clientX - box.left) / view.scale;
+    const y = control.control.y + (event.clientY - box.top) / view.scale;
+    let hit = control.typed![0]!;
+    for (const shown of control.typed!) if (shown.rect.y <= y) hit = shown;
+    const index = indexAt(hit.line, x - hit.rect.x);
+    field.setSelectionRange(index, index);
+    follow(control.id, field);
+  };
+  const blur = (): void => {
+    setFocusedId(null);
+    setTyping(null);
+  };
   const stop = (event: React.MouseEvent): void => event.stopPropagation();
 
   return (
@@ -770,9 +902,9 @@ export function PixelPanel(props: PixelPanelProps): React.ReactElement {
       // Clicking the scrim is clicking away from the page, which is what the
       // CSS overlay did and what a player who opened this by accident expects.
       onClick={props.onClose}
-      onPointerDownCapture={holdPointer}
-      onPointerUpCapture={releasePointer}
-      onPointerCancelCapture={releasePointer}
+      onPointerDownCapture={() => {
+        pointerHeld.current = true;
+      }}
       style={{ position: 'fixed', inset: 0, zIndex: 40, overflow: 'hidden' }}
       {...dialog.props}
     >
@@ -836,7 +968,7 @@ export function PixelPanel(props: PixelPanelProps): React.ReactElement {
 
       <div
         ref={scroll.ref}
-        onScroll={scroll.onScroll}
+        {...scroll.handlers}
         onClick={stop}
         role="group"
         aria-label={`${props.label}, page`}
@@ -860,15 +992,20 @@ export function PixelPanel(props: PixelPanelProps): React.ReactElement {
           outline: 'none',
         }}
       >
-        <div style={{ position: 'relative', height: Math.max(1, layout.contentHeight * view.scale) }}>
+        <div style={{ position: 'relative', height: scrollExtent(layout) * view.scale }}>
           {layout.blocks.map((block) => (
             <div key={block.id}>
-              {block.controls.length === 0
+              {block.kind === 'aperture'
+                ? windowOnto(block, pageCoords(layout, block.rect), view.scale, props.slot)
+                : block.controls.length === 0
                 ? semanticsFor(block, pageCoords(layout, block.rect), view.scale, props.testIds?.[block.id])
                 : block.controls.map((control) => {
                     const row = toScreen(pageCoords(layout, control.rect), { scale: view.scale });
                     const chrome = toScreen(pageCoords(layout, control.control), { scale: view.scale });
                     const testId = props.testIds?.[control.id];
+                    // What is not drawn cannot be pressed. The scroller goes on
+                    // a little below the last row there was room for.
+                    const pointerEvents = control.visible ? 'auto' : 'none';
                     const inner: React.CSSProperties = {
                       ...MIRROR,
                       left: chrome.left - row.left,
@@ -876,13 +1013,14 @@ export function PixelPanel(props: PixelPanelProps): React.ReactElement {
                       width: Math.max(1, chrome.width),
                       height: Math.max(1, chrome.height),
                       cursor: 'pointer',
-                      pointerEvents: 'auto',
+                      pointerEvents,
                     };
                     if (control.kind === 'button') {
                       return (
                         <button
                           key={control.id}
                           type="button"
+                          data-control={control.id}
                           {...(testId === undefined ? {} : { 'data-testid': testId })}
                           {...(control.pressed === undefined ? {} : { 'aria-pressed': control.pressed })}
                           disabled={control.disabled === true}
@@ -927,6 +1065,7 @@ export function PixelPanel(props: PixelPanelProps): React.ReactElement {
                         fontSize: 8,
                       };
                       const shared = {
+                        'data-control': control.id,
                         ...(testId === undefined ? {} : { 'data-testid': testId }),
                         ...(control.maxLength === undefined ? {} : { maxLength: control.maxLength }),
                         ...(control.inputMode === undefined ? {} : { inputMode: control.inputMode }),
@@ -938,6 +1077,14 @@ export function PixelPanel(props: PixelPanelProps): React.ReactElement {
                         autoCorrect: 'off',
                         onFocus: focus(control.id),
                         onBlur: blur,
+                        onSelect: (event: React.SyntheticEvent<HTMLInputElement | HTMLTextAreaElement>) =>
+                          follow(control.id, event.currentTarget),
+                        onChange: (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+                          follow(control.id, event.target);
+                          props.onText?.(control.id, event.target.value);
+                        },
+                        onClick: (event: React.MouseEvent<HTMLInputElement | HTMLTextAreaElement>) =>
+                          point(control, event),
                         style: field,
                       } as const;
                       return (
@@ -949,23 +1096,21 @@ export function PixelPanel(props: PixelPanelProps): React.ReactElement {
                             top: row.top,
                             width: Math.max(1, row.width),
                             height: Math.max(1, row.height),
-                            pointerEvents: 'auto',
+                            pointerEvents,
                             cursor: 'text',
                           }}
                         >
                           {(control.rows ?? 1) > 1 ? (
-                            <textarea
-                              {...shared}
-                              rows={control.rows ?? 1}
-                              onChange={(event) => props.onText?.(control.id, event.target.value)}
-                            />
+                            <textarea {...shared} rows={control.rows ?? 1} />
                           ) : (
                             <input
                               {...shared}
                               type="text"
-                              onChange={(event) => props.onText?.(control.id, event.target.value)}
                               onKeyDown={(event) => {
-                                if (event.key !== 'Enter') return;
+                                // The Enter that accepts a word in an input
+                                // method (229 is Safari's name for it) is part
+                                // of writing the line and does not send it.
+                                if (event.key !== 'Enter' || event.nativeEvent.isComposing || event.keyCode === 229) return;
                                 event.preventDefault();
                                 props.onSubmit?.(control.id);
                               }}
@@ -986,13 +1131,14 @@ export function PixelPanel(props: PixelPanelProps): React.ReactElement {
                           top: row.top,
                           width: Math.max(1, row.width),
                           height: Math.max(1, row.height),
-                          pointerEvents: 'auto',
+                          pointerEvents,
                           cursor: 'pointer',
                         }}
                       >
                         {control.kind === 'checkbox' ? (
                           <input
                             type="checkbox"
+                            data-control={control.id}
                             {...(testId === undefined ? {} : { 'data-testid': testId })}
                             checked={control.checked === true}
                             disabled={control.disabled === true}
@@ -1004,6 +1150,7 @@ export function PixelPanel(props: PixelPanelProps): React.ReactElement {
                         ) : (
                           <input
                             type="range"
+                            data-control={control.id}
                             {...(testId === undefined ? {} : { 'data-testid': testId })}
                             min={slider?.min ?? 0}
                             max={slider?.max ?? 1}
@@ -1118,13 +1265,10 @@ export function PixelNote(props: PixelNoteProps): React.ReactElement {
     [viewport.width, viewport.height, inset, props.blocks, props.textScale, props.maxFraction],
   );
 
-  const scroll = useSnapScroll(spec, view.scale);
-  const layout = useMemo(
-    () => layoutPanel({ ...spec, scrollTop: scroll.scrollTop }),
-    [spec, scroll.scrollTop],
-  );
+  const scroll = usePageScroll(spec, view.scale, null);
+  const { layout } = scroll;
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const surface = paint(canvasRef.current, view);
     if (surface === null) return;
     drawPanel(surface, layout, {
@@ -1151,7 +1295,7 @@ export function PixelNote(props: PixelNoteProps): React.ReactElement {
       <PanelCanvas ref={canvasRef} view={view} />
       <div
         ref={scroll.ref}
-        onScroll={scroll.onScroll}
+        {...scroll.handlers}
         role="status"
         aria-live="assertive"
         aria-atomic="true"
@@ -1171,7 +1315,7 @@ export function PixelNote(props: PixelNoteProps): React.ReactElement {
           outline: 'none',
         }}
       >
-        <div style={{ height: Math.max(1, layout.contentHeight * view.scale) }}>{spoken}</div>
+        <div style={{ height: scrollExtent(layout) * view.scale, overflow: 'hidden' }}>{spoken}</div>
       </div>
     </div>
   );

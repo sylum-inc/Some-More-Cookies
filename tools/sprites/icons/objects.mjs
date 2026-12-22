@@ -733,6 +733,47 @@ export const SPRITES = [
   },
 
   {
+    // The Campfire Passport: a small red book with a flame stamped on the
+    // cover and the pages showing at the edge. It had the camera, which is
+    // also what takes a photograph, two buttons further down.
+    name: 'obj-passport',
+    draw(pix) {
+      pix.rect(10, 6, 15, 21, 'cream2');
+      pix.rect(10, 24, 15, 1, 'cream1');
+      pix.rect(10, 26, 15, 1, 'cream1');
+      pix.rect(8, 5, 16, 19, 'ember2');
+      pix.rect(8, 5, 3, 19, 'ember1');
+      pix.rect(11, 5, 13, 1, 'ember3');
+      pix.rect(23, 6, 1, 18, 'ember1');
+      pix.disc(17, 16, 3.4, 3.4, 'cream3');
+      pix.poly([[14, 16], [17, 8], [20, 16]], 'cream3');
+      pix.disc(17, 17, 1.6, 1.6, 'ember2');
+      pix.outline();
+    },
+  },
+
+  {
+    // Settings: three sliders on a steel plate, each somewhere else. It had the
+    // eye until "What is around me?" was given a button, and two eyes on one
+    // screen is a coin toss.
+    name: 'obj-sliders',
+    draw(pix) {
+      pix.rect(5, 6, 22, 20, 'steel2');
+      pix.rect(5, 6, 22, 1, 'steel4');
+      pix.rect(5, 6, 1, 20, 'steel3');
+      pix.rect(5, 25, 22, 1, 'steel1');
+      pix.rect(26, 6, 1, 20, 'steel1');
+      [[9, 17], [15, 10], [21, 14]].forEach(([x, y]) => {
+        pix.rect(x, 9, 2, 14, 'ink2');
+        pix.rect(x - 2, y, 6, 4, 'cream2');
+        pix.rect(x - 2, y, 6, 1, 'cream4');
+        pix.rect(x - 2, y + 3, 6, 1, 'cream1');
+      });
+      pix.outline();
+    },
+  },
+
+  {
     name: 'obj-seat',
     draw(pix) {
       /*

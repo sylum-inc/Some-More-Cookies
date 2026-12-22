@@ -228,12 +228,15 @@ function paintBlock(surface: PanelSurface, block: LaidOutBlock, options: DrawPan
       drawCheckbox(surface, control.control, control.checked === true, off);
     } else if (control.kind === 'text') {
       drawTextWell(surface, control.control, off);
+      if (options.focusedId === control.id) {
+        for (const box of control.selection ?? []) fillRect(surface, box, 'amber');
+      }
     } else {
       drawSlider(surface, control.control, control.fraction ?? 0, off);
     }
     paintLines(surface, control.lines, high, tones);
-    // After the type, because the caret sits at the end of the last line and a
-    // well drawn over it would be a caret behind the word it follows.
+    // After the type: the caret stands in the gap between two letters, and
+    // the well would be drawn over it.
     if (control.kind === 'text' && control.caret !== undefined && options.focusedId === control.id && !off) {
       drawCaret(surface, control.caret);
     }

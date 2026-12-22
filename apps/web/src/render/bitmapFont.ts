@@ -55,6 +55,9 @@
  * See `integerTextScale` for what that means for the accessibility slider.
  */
 
+import { accented } from './accents.js';
+import { clustersOf, type Cluster } from './clusters.js';
+
 /** Columns in a glyph cell. */
 export const CELL_WIDTH = 5;
 /** Rows in a glyph cell, descender included. */
@@ -255,6 +258,43 @@ export const GLYPHS: Readonly<Record<string, string>> = {
   // … ellipsis, as one glyph — three periods at this size are four
   // pixels apart and read as a dashed line.
   '…': '...../...../...../...../...../...../#.#.#/...../.....',
+
+  /*
+   * What names, addresses and prices need beyond English. Letters that are
+   * one of ours with a mark on it are put together in `accents.ts`; these are
+   * the ones that are letters of their own.
+   */
+  'ß': '.##../#..#./#..#./#.#../#..#./#..#./#.#../...../.....',
+  'æ': '...../...../##.#./..#.#/.####/#.#../.#.##/...../.....',
+  'Æ': '.####/#.#../#.#../#####/#.#../#.#../#.###/...../.....',
+  'œ': '...../...../.#.#./#.#.#/#.###/#.#../.#.##/...../.....',
+  'Œ': '.####/#.#../#.#../#.##./#.#../#.#../.####/...../.....',
+  'ø': '...../...../.##.#/#..#./#.#.#/.#..#/#.##./...../.....',
+  'Ø': '.##.#/#..#./#.#.#/#.#.#/#.#.#/.#..#/#.##./...../.....',
+  'đ': '...#./..###/.###./#..#./#..#./#..#./.###./...../.....',
+  'Đ': '.###./.#..#/.#..#/###.#/.#..#/.#..#/.###./...../.....',
+  'ð': '.#.#./..#../.#.#./....#/.####/#...#/.###./...../.....',
+  'þ': '#..../#..../####./#...#/#...#/#...#/####./#..../#....',
+  'Þ': '#..../####./#...#/#...#/#...#/####./#..../...../.....',
+  'ł': '..#../..#../..##./.##../..#../..#../..##./...../.....',
+  'Ł': '.#.../.#.../.##../##.../.#.../.#.../.####/...../.....',
+  'ı': '...../...../..#../..#../..#../..#../..#../...../.....',
+  // ¡ ¿ hang below the line, so that ¡ is not an i.
+  '¡': '...../...../..#../...../..#../..#../..#../..#../..#..',
+  '¿': '...../...../..#../...../..#../.#.../#..../#...#/.###.',
+  '«': '...../...../..#.#/.#.#./#.#../.#.#./..#.#/...../.....',
+  '»': '...../...../#.#../.#.#./..#.#/.#.#./#.#../...../.....',
+  '„': '...../...../...../...../...../...../.#.#./.#.#./#.#..',
+  '•': '...../...../...../.###./.###./.###./...../...../.....',
+  '€': '..##./.#..#/###../.#.../###../.#..#/..##./...../.....',
+  '£': '..##./.#..#/.#.../###../.#.../.#.../#####/...../.....',
+  '¥': '#...#/.#.#./#####/..#../#####/..#../..#../...../.....',
+  '¢': '..#../.####/#.#../#.#../#.#../.####/..#../...../.....',
+};
+
+/** Characters that are another one of these in everything but name. */
+const SAME_AS: Readonly<Record<string, string>> = {
+  'Ð': 'Đ', '‹': '<', '›': '>', '‚': ',', '‐': '-', '‑': '-', '−': '–', '―': '—', 'ʼ': '’', '′': "'",
 };
 
 /**
@@ -271,7 +311,7 @@ const MISSING_GLYPH = '...../...../#####/#...#/#...#/#...#/#####/...../.....';
 /* -------------------------------------------------------------------------- */
 
 export interface Glyph {
-  /** The nine authored rows, for review tooling and tests. */
+  /** The nine rows, for review tooling and tests. */
   readonly rows: readonly string[];
   /** Row-major ink flags, `CELL_WIDTH * CELL_HEIGHT` of them. */
   readonly bits: Uint8Array;
@@ -322,13 +362,167 @@ const MISSING = compile('missing', MISSING_GLYPH);
 /** Every character this font can draw, in authoring order. */
 export const SUPPORTED_CHARACTERS: readonly string[] = Object.freeze(Object.keys(GLYPHS));
 
-export function hasGlyph(character: string): boolean {
-  return COMPILED.has(character);
+/** A space of any width, and the kinds that do not break a line. */
+const SPACE = /^\p{Zs}$/u;
+/** Joiners, selectors and direction marks: they are heard, and not seen. */
+const UNSEEN = /^[\p{Cf}\p{Cc}\ufe00-\ufe0f]+$/u;
+const NOTHING: Glyph = { rows: [], bits: new Uint8Array(0), inkLeft: -1, inkRight: -1 };
+
+/** One letter out of the table, or put together from it. Null for neither. */
+function drawnGlyph(letter: string): Glyph | null {
+  const known = COMPILED.get(letter);
+  if (known !== undefined) return known;
+  const made = MADE.get(letter);
+  if (made !== undefined) return made;
+  let glyph: Glyph | null = COMPILED.get(SAME_AS[letter] ?? '') ?? null;
+  if (glyph === null && SPACE.test(letter)) glyph = COMPILED.get(' ')!;
+  if (glyph === null && UNSEEN.test(letter)) glyph = NOTHING;
+  if (glyph === null) {
+    const rows = accented(letter, (base) => COMPILED.get(base)?.rows ?? null);
+    if (rows !== null) glyph = compile(letter, rows);
+  }
+  if (MADE.size > 2000) MADE.clear();
+  MADE.set(letter, glyph);
+  return glyph;
+}
+const MADE = new Map<string, Glyph | null>();
+
+/** Whether this font can draw a letter by itself. */
+export function hasGlyph(letter: string): boolean {
+  return drawnGlyph(letter) !== null;
 }
 
-/** The glyph for a character, or the hollow box for one nobody has drawn. */
-export function glyphFor(character: string): Glyph {
-  return COMPILED.get(character) ?? MISSING;
+/** The glyph for a letter, or the hollow box for one nobody has drawn. */
+export function glyphFor(letter: string): Glyph {
+  return drawnGlyph(letter) ?? MISSING;
+}
+
+/* -------------------------------------------------------------------------- */
+/* Everybody else's letters                                                   */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * How wide the device would set some text, in font pixels, at a cap height of
+ * seven of them. Only a browser can say, so a browser hands this in.
+ *
+ * There are 150,000 characters and this file has about 150. The rest are not
+ * the game's to draw, and somebody called 恵子 or Ольга should be able to read
+ * their own name: those words are set in the device's own type, in the panel's
+ * own pixels. Without a browser they are hollow boxes, as they always were.
+ */
+export type DeviceWidth = (text: string, scale: number) => number;
+let deviceWidth: DeviceWidth | null = null;
+
+export function setDeviceWidth(measure: DeviceWidth | null): void {
+  deviceWidth = measure;
+}
+
+const LETTER = /\p{L}/u;
+/** Scripts that run right to left: Hebrew, Arabic and their neighbours. */
+const LEFTWARDS = /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc]/;
+
+/** Whether a word has a letter in it that only the device can set. */
+function setByDevice(letters: readonly Cluster[]): boolean {
+  return deviceWidth !== null && letters.some((letter) => LETTER.test(letter.text) && !hasGlyph(letter.text));
+}
+
+/** Something on a line, and where: one drawn letter, or a run of the device's. */
+interface Piece {
+  /** Index in the line of its first character. */
+  readonly at: number;
+  readonly text: string;
+  /** Left edge and width, in font pixels. */
+  readonly x: number;
+  readonly width: number;
+  /** Null for the device's. */
+  readonly glyph: Glyph | null;
+}
+
+/**
+ * A line, with everything on it put in its place.
+ *
+ * A word with any letter we cannot draw is set by the device from end to end,
+ * because one foreign letter in the middle of a drawn word looks like a
+ * mistake; a picture on the end of a word is only itself. Words that run right
+ * to left are kept together with the spaces between them, since it is the
+ * device that knows which of them comes first.
+ */
+function placed(line: string, style: Resolved): { pieces: Piece[]; width: number } {
+  const pieces: Piece[] = [];
+  let x = 0;
+  const add = (at: number, text: string, glyph: Glyph | null): void => {
+    if (glyph === NOTHING) {
+      pieces.push({ at, text, x, width: 0, glyph });
+      return;
+    }
+    const width = glyph === null ? deviceWidth!(text, style.scale) : advanceOf(glyph, style);
+    pieces.push({ at, text, x, width, glyph });
+    x += width + style.tracking;
+  };
+  let run: { at: number; text: string } | null = null;
+  const close = (): void => {
+    if (run === null) return;
+    const spare = run.text.length - run.text.trimEnd().length;
+    const { at, text } = run;
+    run = null;
+    add(at, text.slice(0, text.length - spare), null);
+    for (let i = text.length - spare; i < text.length; i++) add(at + i, ' ', glyphFor(' '));
+  };
+  for (const word of line.matchAll(/\s+|\S+/g)) {
+    const text = word[0];
+    const at = word.index;
+    const letters = clustersOf(text);
+    const theirs = setByDevice(letters);
+    if (theirs && LEFTWARDS.test(text)) {
+      run = run === null ? { at, text } : { at: run.at, text: run.text + text };
+      continue;
+    }
+    if (run !== null && text.trim() === '') {
+      run = { at: run.at, text: run.text + text };
+      continue;
+    }
+    close();
+    if (theirs) add(at, text, null);
+    else for (const one of letters) add(at + one.at, one.text, drawnGlyph(one.text) ?? (deviceWidth === null ? MISSING : null));
+  }
+  close();
+  return { pieces, width: x === 0 ? 0 : x - style.tracking };
+}
+
+/** One letter of a line, and where a caret stands on either side of it. */
+export interface LetterPlace {
+  /** Index of its first character. */
+  readonly at: number;
+  /** In buffer pixels from the start of the line. `after` is the smaller where text runs leftwards. */
+  readonly before: number;
+  readonly after: number;
+}
+
+/** Every letter on a line, for somebody who is typing it. */
+export function letterPlaces(line: string, style: TextStyle = {}): LetterPlace[] {
+  const resolved = resolve(style);
+  const { scale, tracking } = resolved;
+  const places: LetterPlace[] = [];
+  for (const { glyph, at, text, x, width } of placed(line, resolved).pieces) {
+    if (glyph !== null) {
+      const after = glyph === NOTHING ? x : x + width + tracking;
+      places.push({ at, before: x * scale, after: after * scale });
+      continue;
+    }
+    const back = LEFTWARDS.test(text);
+    let before = 0;
+    clustersOf(text).forEach((letter, i, letters) => {
+      const next = letters[i + 1];
+      const after = next === undefined ? width + tracking : deviceWidth!(text.slice(0, next.at), scale);
+      places.push({
+        at: at + letter.at,
+        before: (back ? x + width - before : x + before) * scale,
+        after: (back ? x + width - after : x + after) * scale,
+      });
+      before = after;
+    });
+  }
+  return places;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -405,7 +599,10 @@ function lineInk(line: string, style: Resolved): number {
   let width = 0;
   let count = 0;
   for (const character of line) {
-    width += advanceOf(glyphFor(character), style);
+    const glyph = COMPILED.get(character);
+    // Everything the game says itself stops here, and it is most of the text.
+    if (glyph === undefined) return placed(line, style).width;
+    width += advanceOf(glyph, style);
     count += 1;
   }
   return count === 0 ? 0 : width + (count - 1) * style.tracking;
@@ -478,33 +675,31 @@ export function measureText(text: string, style: TextStyle = {}): TextMetrics {
  */
 export function wrapText(text: string, maxWidth: number, style: TextStyle = {}): string[] {
   const resolved = resolve(style);
-  const width = (line: string) => (lineInk(line, resolved) + resolved.shadowX) * resolved.scale;
+  // In font pixels, and added up a word at a time: a fireside log is eighty
+  // lines long, and is set again on every step of a scroll.
+  const room = maxWidth / resolved.scale - resolved.shadowX;
+  const space = advanceOf(glyphFor(' '), resolved) + resolved.tracking * 2;
   const out: string[] = [];
 
   for (const paragraph of text.split('\n')) {
-    const words = paragraph.split(/[ \t]+/).filter((word) => word.length > 0);
-    if (words.length === 0) {
-      out.push('');
-      continue;
-    }
     let line = '';
-    for (const word of words) {
-      if (width(word) > maxWidth) {
-        if (line !== '') {
-          out.push(line);
-          line = '';
-        }
-        const chunks = breakWord(word, maxWidth, width);
-        for (let i = 0; i < chunks.length - 1; i++) out.push(chunks[i] ?? '');
-        line = chunks[chunks.length - 1] ?? '';
-        continue;
-      }
-      const candidate = line === '' ? word : `${line} ${word}`;
-      if (line !== '' && width(candidate) > maxWidth) {
+    let used = 0;
+    for (const word of paragraph.split(/[ \t]+/)) {
+      if (word === '') continue;
+      const width = lineInk(word, resolved);
+      if (width > room) {
+        if (line !== '') out.push(line);
+        const chunks = breakWord(word, room, resolved);
+        line = chunks.pop() ?? '';
+        used = lineInk(line, resolved);
+        out.push(...chunks);
+      } else if (line !== '' && used + space + width > room) {
         out.push(line);
         line = word;
+        used = width;
       } else {
-        line = candidate;
+        used += line === '' ? width : space + width;
+        line = line === '' ? word : `${line} ${word}`;
       }
     }
     out.push(line);
@@ -515,21 +710,27 @@ export function wrapText(text: string, maxWidth: number, style: TextStyle = {}):
 /**
  * Splits one over-long word into pieces that each fit.
  *
- * At least one character per piece even when a single glyph is wider than the
+ * At least one letter per piece even when a single glyph is wider than the
  * box, because the alternative is a loop that never ends — and a panel narrow
  * enough to trigger that is a layout bug that should show as one enormous
  * letter per line, not as a hung frame.
  */
-function breakWord(word: string, maxWidth: number, width: (line: string) => number): string[] {
+function breakWord(word: string, room: number, style: Resolved): string[] {
+  const letters = clustersOf(word);
+  const theirs = setByDevice(letters);
   const chunks: string[] = [];
   let chunk = '';
-  for (const character of word) {
-    const candidate = chunk + character;
-    if (chunk !== '' && width(candidate) > maxWidth) {
+  let used = 0;
+  for (const { text } of letters) {
+    const width = theirs ? deviceWidth!(text, style.scale) : lineInk(text, style);
+    const gap = chunk === '' || theirs ? 0 : style.tracking;
+    if (chunk !== '' && used + gap + width > room) {
       chunks.push(chunk);
-      chunk = character;
+      chunk = text;
+      used = width;
     } else {
-      chunk = candidate;
+      chunk += text;
+      used += gap + width;
     }
   }
   chunks.push(chunk);
@@ -555,17 +756,30 @@ export type PlotLayer = 'shadow' | 'ink';
  */
 export type Plot = (x: number, y: number, layer: PlotLayer) => void;
 
+/**
+ * Somewhere to put a run of the device's own letters: the left end of its
+ * baseline, and the type size that gives them the cap height of ours.
+ */
+export type PlotDevice = (text: string, x: number, baseline: number, size: number, layer: PlotLayer) => void;
+
+/** Ten to the em puts a sans at seven of cap height and five of x-height. */
+export const DEVICE_EM = 10;
+
 /** Walks the ink of one pass in font-pixel coordinates relative to the text box. */
 function eachInk(
   lines: readonly string[],
   style: Resolved,
   visit: (x: number, y: number) => void,
+  theirs?: (text: string, x: number, baseline: number) => void,
 ): void {
   let top = 0;
   for (const line of lines) {
-    let left = 0;
-    for (const character of line) {
-      const glyph = glyphFor(character);
+    for (const { glyph, text, x: left } of placed(line, style).pieces) {
+      if (glyph === null) {
+        theirs?.(text, left, top + BASELINE_ROW + 1);
+        continue;
+      }
+      if (glyph.rows.length === 0) continue;
       const shift = style.proportional && glyph.inkLeft >= 0 ? glyph.inkLeft : 0;
       for (let y = 0; y < CELL_HEIGHT; y++) {
         for (let x = 0; x < CELL_WIDTH; x++) {
@@ -573,7 +787,6 @@ function eachInk(
           visit(left + x - shift, top + y);
         }
       }
-      left += advanceOf(glyph, style) + style.tracking;
     }
     top += CELL_HEIGHT + style.leading;
   }
@@ -594,9 +807,11 @@ export function blitText(
   y: number,
   text: string,
   style: TextStyle = {},
+  device?: PlotDevice,
 ): TextMetrics {
   const resolved = resolve(style);
   const lines = text.split('\n');
+  const { scale, shadowX, shadowY } = resolved;
   const block = (fx: number, fy: number, layer: PlotLayer) => {
     const left = x + fx * resolved.scale;
     const top = y + fy * resolved.scale;
@@ -604,10 +819,17 @@ export function blitText(
       for (let dx = 0; dx < resolved.scale; dx++) plot(left + dx, top + dy, layer);
     }
   };
+  const theirs = (dx: number, dy: number, layer: PlotLayer) => (run: string, fx: number, baseline: number) =>
+    device?.(run, x + (fx + dx) * scale, y + (baseline + dy) * scale, DEVICE_EM * scale, layer);
   if (resolved.hasShadow) {
-    eachInk(lines, resolved, (fx, fy) => block(fx + resolved.shadowX, fy + resolved.shadowY, 'shadow'));
+    eachInk(
+      lines,
+      resolved,
+      (fx, fy) => block(fx + shadowX, fy + shadowY, 'shadow'),
+      theirs(shadowX, shadowY, 'shadow'),
+    );
   }
-  eachInk(lines, resolved, (fx, fy) => block(fx, fy, 'ink'));
+  eachInk(lines, resolved, (fx, fy) => block(fx, fy, 'ink'), theirs(0, 0, 'ink'));
   return metricsFor(lines, resolved);
 }
 

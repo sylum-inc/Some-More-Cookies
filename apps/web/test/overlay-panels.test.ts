@@ -68,7 +68,7 @@ import { describe, expect, it } from 'vitest';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { Settings, settingsPage } from '../src/ui/Settings.js';
-import { Passport, passportPage } from '../src/ui/Passport.js';
+import { Passport, decodeSize, passportPage } from '../src/ui/Passport.js';
 import { Scan, scanPage } from '../src/ui/Scan.js';
 import { Terminal, terminalPage } from '../src/ui/Terminal.js';
 import { CampfirePanel, campfirePage } from '../src/ui/Campfire.js';
@@ -80,13 +80,16 @@ import type { Campfire } from '../src/net/campfire.js';
 import type { ScanFlow, ScanState } from '../src/net/codes.js';
 import {
   PanelBuffer,
+  controlById,
   drawStamp,
   focusTargets,
+  keepPlace,
   layoutPanel,
   panelTextMetrics,
   stampSeed,
   toScreen,
   type PanelBlock,
+  type PanelLayout,
 } from '../src/ui/pixel/index.js';
 import { DEFAULT_ACCESSIBILITY, DEFAULT_AUDIO, type PassportState } from '../src/state/store.js';
 import { DEFAULT_RENDER_SETTINGS } from '../src/render/ps1.js';
@@ -407,6 +410,151 @@ describe('a panel drawn into the buffer', () => {
       });
     });
   }
+});
+
+/* -------------------------------------------------------------------------- */
+/* Getting to all of it                                                       */
+/* -------------------------------------------------------------------------- */
+
+const WINDOWS = [
+  [1280, 720], [1920, 1080], [2560, 1300], [844, 390], [390, 844], [360, 640],
+] as const;
+
+/** Every page, and the step of the terminal that is longer than its first. */
+const PAGES: readonly (readonly [string, readonly PanelBlock[]])[] = [
+  ...PANELS.map(([name]) => [name, blocksFor(name)] as const),
+  ['Checkout', terminalPage(SANDWICH, 'checkout', null, EMPTY_ADDRESS, '', true).blocks],
+];
+
+function laidOut(blocks: readonly PanelBlock[], [width, height]: readonly [number, number], text: number) {
+  const { view, spec } = overlayPage(width, height, 10, blocks, text);
+  return { view, spec, layout: layoutPanel(spec) };
+}
+
+/** The first resting place at which a control is in the picture. */
+function restingOn(page: ReturnType<typeof laidOut>, id: string): PanelLayout {
+  const found = page.layout.scroll.rows
+    .map((row) => layoutPanel({ ...page.spec, scrollTop: row.top }))
+    .find((layout) => controlById(layout, id)?.visible === true);
+  if (found === undefined) throw new Error(`${id} cannot be brought into the picture`);
+  return found;
+}
+
+describe('getting to all of a page', () => {
+  /*
+   * With offsets a scroller can reach, and no others. This was once checked
+   * with an offset of ten thousand, and nobody could bring the last row of any
+   * long page into the picture.
+   */
+  it('brings every control into the picture, in every window, at every type size', () => {
+    for (const [name, blocks] of PAGES) {
+      for (const size of WINDOWS) {
+        for (const text of [0.85, 1, 1.45, 1.5, 1.8]) {
+          const { layout, spec } = laidOut(blocks, size, text);
+          const shown = new Set<string>();
+          for (const row of layout.scroll.rows) {
+            for (const target of focusTargets(layoutPanel({ ...spec, scrollTop: row.top }))) {
+              if (target.visible) shown.add(target.id);
+            }
+          }
+          const missing = focusTargets(layout).filter((target) => !shown.has(target.id));
+          expect(missing.map((target) => target.id), `${name} at ${size.join('x')}, text ${text}`).toEqual([]);
+        }
+      }
+    }
+  });
+
+  it('gives the browser exactly that far to scroll', () => {
+    for (const [name, markup] of PANELS) {
+      const html = markup(1.8);
+      // The passport's own markup is given no way to add a code.
+      const blocks = name === 'Passport' ? passportPage(PASSPORT, undefined, false).blocks : blocksFor(name);
+      const scroller = boxOf(/<div role="group"[^>]*>/.exec(html)![0])!;
+      const inner = Number(/position:relative;height:(\d+)px/.exec(html)![1]);
+      const { view, spec } = overlayPage(
+        SSR_VIEWPORT.width, SSR_VIEWPORT.height, SSR_VIEWPORT.inset, blocks, 1.8,
+      );
+      const { scroll, overflow } = layoutPanel(spec);
+      expect(inner - scroller.height, name).toBe(scroll.max * view.scale);
+      if (name !== 'Scan') expect(overflow, `${name} does not scroll here, so this proved nothing`).toBe(true);
+    }
+  });
+
+  it('keeps the control in use in the picture when the type doubles under it', () => {
+    for (const size of WINDOWS) {
+      const small = laidOut(blocksFor('Settings'), size, 1.45);
+      const large = laidOut(blocksFor('Settings'), size, 1.5);
+      for (const target of focusTargets(small.layout)) {
+        const to = keepPlace(restingOn(small, target.id), large.layout, target.id);
+        const after = layoutPanel({ ...large.spec, scrollTop: to });
+        expect(controlById(after, target.id)?.visible, `${target.id} at ${size.join('x')}`).toBe(true);
+      }
+    }
+  });
+
+  it('keeps the reader on the same line when the window changes or somebody leaves', () => {
+    const topBlock = (layout: PanelLayout): string =>
+      layout.blocks.find((block) => block.rect.y + block.rect.height > layout.content.y)!.id;
+    const fire = blocksFor('Campfire');
+    const wide = laidOut(fire, [1280, 720], 1);
+    const sideways = laidOut(fire, [844, 390], 1);
+    for (const row of wide.layout.scroll.rows) {
+      const before = layoutPanel({ ...wide.spec, scrollTop: row.top });
+      // Nothing has changed, so nothing moves.
+      expect(keepPlace(before, wide.layout, null)).toBe(row.top);
+      const after = layoutPanel({ ...sideways.spec, scrollTop: keepPlace(before, sideways.layout, null) });
+      expect(topBlock(after)).toBe(topBlock(before));
+    }
+    const second = wide.layout.blocks.find((block) => block.id === 'who-acct-1')!;
+    const before = layoutPanel({ ...wide.spec, scrollTop: second.rect.y - wide.layout.content.y });
+    const alone = laidOut(fire.filter((block) => !block.id.endsWith('acct-0')), [1280, 720], 1);
+    const after = layoutPanel({ ...alone.spec, scrollTop: keepPlace(before, alone.layout, null) });
+    expect([topBlock(before), topBlock(after)]).toEqual(['who-acct-1', 'who-acct-1']);
+  });
+
+  it('keeps the line somebody is writing in the picture while the others talk', () => {
+    const said = (lines: number): PanelBlock[] =>
+      campfirePage(
+        {
+          ...FIRE,
+          chat: Array.from({ length: lines }, (_, at) => ({ at, from: 'x', name: 'Wren', text: `line ${at}` })),
+        } as unknown as Campfire,
+        'half a sen',
+      ).blocks;
+    for (const size of WINDOWS) {
+      let layout = restingOn(laidOut(said(1), size, 1), 'draft');
+      for (let lines = 2; lines < 30; lines++) {
+        const now = laidOut(said(lines), size, 1);
+        layout = layoutPanel({ ...now.spec, scrollTop: keepPlace(layout, now.layout, 'draft') });
+        expect(controlById(layout, 'draft')?.visible, `${lines} lines at ${size.join('x')}`).toBe(true);
+      }
+    }
+  });
+});
+
+describe('large type on a phone', () => {
+  it('breaks no word of a label to keep its reading beside it', () => {
+    for (const text of [1.5, 1.8]) {
+      const { layout } = laidOut(blocksFor('Settings'), [390, 844], text);
+      for (const target of layout.blocks.flatMap((block) => block.controls)) {
+        if (target.kind !== 'slider') continue;
+        const set = target.lines.filter((line) => line.tone === 'ink').flatMap((line) => line.text.split(' '));
+        expect(set, target.id).toEqual(target.label.split(' '));
+      }
+    }
+  });
+});
+
+describe('the photographs in the passport', () => {
+  it('are decoded at their own shape, and large enough to print from', () => {
+    for (const [width, height] of [[480, 1039], [480, 270], [480, 203], [480, 360]] as const) {
+      const size = decodeSize(width, height);
+      expect(size.width / size.height).toBeCloseTo(width / height, 1);
+      const spare = Math.min(size.width / 160, size.height / 120);
+      expect(spare).toBeGreaterThanOrEqual(0.99);
+      expect(spare).toBeLessThan(1.02);
+    }
+  });
 });
 
 /*

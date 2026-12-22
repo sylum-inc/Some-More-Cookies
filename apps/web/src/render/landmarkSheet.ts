@@ -18,7 +18,7 @@ export const CELLS = layOut(LANDMARK_SHEET, {
   board: [16, 64], boardOld: [16, 64], silver: [32, 64], bark: [32, 64], birch: [32, 64], gauge: [14, 64], cedar: [16, 48], pole: [12, 48], sleeper: [16, 48], track: [48, 40],
   stripes: [8, 48], kelp: [16, 48], concrete: [48, 48], stone: [48, 48], drystone: [64, 48], brick: [48, 48], cobbles: [48, 48], bearDoor: [64, 44],
   gravel: [32, 32], ballast: [32, 32], corrugated: [48, 32], rust: [32, 32], galvanised: [32, 32], olive: [32, 32], slabTop: [32, 32], peatFace: [64, 32], iron: [16, 32],
-  portage: [44, 34], sand: [32, 32], roof: [32, 32], polished: [48, 24], greenPool: [24, 24], turf: [24, 24], char: [24, 24], duckweed: [24, 24], noWake: [32, 24],
+  portage: [44, 34], sand: [32, 32], roof: [32, 32], polished: [48, 24], salt: [24, 24], greenPool: [24, 24], turf: [24, 24], char: [24, 24], duckweed: [24, 24], noWake: [32, 24],
   cacheLid: [40, 22], webbing: [16, 16], endGrain: [16, 16], endOld: [16, 16], card: [14, 18], glowHole: [16, 16], snow: [16, 16], soil: [16, 16], rope: [16, 8],
   plate: [16, 14], halt: [100, 16], trailA: [74, 13], trailB: [74, 13], trailC: [74, 13], lintel: [32, 11], edgeLine: [48, 8], yellowLine: [32, 8], rail: [8, 32], can: [16, 12], pages: [12, 12],
   reflector: [8, 8], sulphur: [16, 16], redGlass: [6, 6], greenGlass: [6, 6], green: [4, 4], white: [4, 4], black: [4, 4], yellow: [4, 4], orange: [4, 4], steel: [4, 4], brass: [4, 4], frog: [4, 4],
@@ -214,6 +214,8 @@ export function paintLandmarks(): { readonly paint: Uint8Array; readonly glow: U
         if (deep > rubbed.next() * 0.34) put(C.polished.x + x, C.polished.y + y, mix([192, 184, 176], [170, 162, 154], ragged(y + 9, x)), 0.96 + rubbed.next() * 0.08);
       }
     }
+    // Crust, and what has blown into the cracks of it.
+    rock(put, C.salt, own('salt'), [184, 176, 172], [142, 132, 130], [198, 190, 184], 0.6);
     courses(put, C.drystone, own('drystone'), [150, 146, 138], [98, 96, 94], [30, 29, 30], { high: [5, 10], wide: [8, 19] });
     courses(put, C.brick, own('brick'), [138, 74, 56], [98, 54, 46], [112, 104, 94], { high: [6, 6], wide: [12, 12], even: true });
     rock(put, C.concrete, own('concrete'), [164, 160, 150], [134, 130, 122], [118, 116, 100], 0.78);

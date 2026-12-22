@@ -715,8 +715,8 @@ const causeway: Build = (m) => {
 const rangeLookout: Build = (m) =>
   m.tinted(SALTED, () => {
     lookout(m, [0, -0.85], [2.1, 0.44, 1.5], 0.2);
-    m.rock(1.4, -0.5, [0.8, 0.2, 0.6], { flat: true, cell: C.snow, top: C.snow });
-    m.rock(-1.2, -1.4, [0.9, 0.24, 0.7], { flat: true, cell: C.snow, top: C.snow });
+    m.rock(1.4, -0.5, [0.8, 0.2, 0.6], { flat: true, cell: C.salt, top: C.salt });
+    m.rock(-1.2, -1.4, [0.9, 0.24, 0.7], { flat: true, cell: C.salt, top: C.salt });
   });
 
 const measuringPole: Build = (m) => {
@@ -725,7 +725,7 @@ const measuringPole: Build = (m) => {
   m.pole([x, m.ground(x, z) - 0.3, z], [x + 0.1, water + 3.1, z], 0.075, 0.075, C.stripes, 6, C.white);
   m.stop(x, z, 0.08);
   // And the last of the ones it was measured from, at the edge.
-  m.rock(0.2, -0.6, [0.5, 0.26, 0.4], { flat: true, cell: C.snow, top: C.snow });
+  m.rock(0.2, -0.6, [0.5, 0.26, 0.4], { flat: true, cell: C.salt, top: C.salt });
 };
 
 /* --- Foxglove Fells -------------------------------------------------------- */

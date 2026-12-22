@@ -742,6 +742,15 @@ export function PixelPanel(props: PixelPanelProps): React.ReactElement {
    * its type while it is held and is set in the new one when it is let go.
    */
   const pointerHeld = useRef(false);
+  /*
+   * And which control it is on, because that one stays pressable.
+   *
+   * What is not drawn cannot be pressed, and what is drawn is worked out when
+   * the page hears that it has been scrolled, which is a picture later. On a
+   * slow machine a press fits in between: the row went out from under it, the
+   * release landed on the page behind, and the tick box had not been ticked.
+   */
+  const [pressed, setPressed] = useState<string | null>(null);
   const wantedType = useRef(props.textScale);
   const [typeSize, setTypeSize] = useState(props.textScale);
   useLayoutEffect(() => {
@@ -761,7 +770,9 @@ export function PixelPanel(props: PixelPanelProps): React.ReactElement {
       pointerHeld.current = false;
       if (later !== null) clearTimeout(later);
       later = setTimeout(() => {
-        if (!pointerHeld.current) setTypeSize(wantedType.current);
+        if (pointerHeld.current) return;
+        setTypeSize(wantedType.current);
+        setPressed(null);
       }, 120);
     };
     window.addEventListener('pointerup', release, true);
@@ -910,8 +921,11 @@ export function PixelPanel(props: PixelPanelProps): React.ReactElement {
       // Clicking the scrim is clicking away from the page, which is what the
       // CSS overlay did and what a player who opened this by accident expects.
       onClick={props.onClose}
-      onPointerDownCapture={() => {
+      onPointerDownCapture={(event) => {
         pointerHeld.current = true;
+        const row = (event.target as Element).closest('label, button');
+        const control = row?.matches('[data-control]') ? row : row?.querySelector('[data-control]');
+        setPressed(control?.getAttribute('data-control') ?? null);
       }}
       style={{ position: 'fixed', inset: 0, zIndex: 40, overflow: 'hidden' }}
       {...dialog.props}
@@ -1013,7 +1027,7 @@ export function PixelPanel(props: PixelPanelProps): React.ReactElement {
                     const testId = props.testIds?.[control.id];
                     // What is not drawn cannot be pressed. The scroller goes on
                     // a little below the last row there was room for.
-                    const pointerEvents = control.visible ? 'auto' : 'none';
+                    const pointerEvents = control.visible || control.id === pressed ? 'auto' : 'none';
                     const inner: React.CSSProperties = {
                       ...MIRROR,
                       left: chrome.left - row.left,

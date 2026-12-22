@@ -782,6 +782,35 @@ test.describe('a page that is longer than the window', () => {
     await expect.poll(at).not.toBe(put);
   });
 
+  test('does not let go of a row it has scrolled past since it was pressed', async ({ page }) => {
+    await boot(page);
+    await page.evaluate(() => window.__someMore!.store.setOverlay('settings'));
+    const sheet = page.locator('[role="dialog"] [role="group"][tabindex="0"]');
+    const box = page.getByRole('checkbox', { name: /Walk with a joystick/ });
+    await box.scrollIntoViewIfNeeded();
+    await expect(box).toHaveCSS('pointer-events', 'auto');
+    // On a slow machine the page hears that it has been scrolled a while after
+    // it has. The row ends up in the last of the window, where there is no
+    // room to draw it, and it is pressed before the page has found that out.
+    await sheet.evaluate((node) => {
+      const late = (event: Event): void => event.stopImmediatePropagation();
+      window.addEventListener('scroll', late, true);
+      node.addEventListener('told', () => {
+        window.removeEventListener('scroll', late, true);
+        node.dispatchEvent(new Event('scroll'));
+      });
+    });
+    await box.evaluate((node) => node.scrollIntoView({ block: 'end' }));
+    const { x, y, width, height } = (await box.boundingBox())!;
+    await page.mouse.move(x + width / 2, y + height / 2);
+    await page.mouse.down();
+    await sheet.evaluate((node) => node.dispatchEvent(new Event('told')));
+    await page.waitForTimeout(300);
+    await page.mouse.up();
+    await expect(box).toBeChecked();
+    await expect(box, 'it can still be pressed where it is not drawn').toHaveCSS('pointer-events', 'none');
+  });
+
   test('keeps the text size in the picture while it is being turned up', async ({ page }) => {
     await boot(page);
     await page.evaluate(() => window.__someMore!.store.setOverlay('settings'));

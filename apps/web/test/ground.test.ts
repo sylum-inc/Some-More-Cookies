@@ -2,7 +2,7 @@
  * What is lying about at a campsite: in the dry, off the path, and solid.
  */
 import { describe, expect, it } from 'vitest';
-import { bankDistance, createPlayer, createRitual, LOCOMOTION, SIM_DT, stepPlayer, vec3 } from '@somemore/sim';
+import { bankDistance, createPlayer, createRitual, LOCOMOTION, offered, SIM_DT, stepPlayer, vec3 } from '@somemore/sim';
 import { getEnvironment } from '@somemore/content';
 import { buildCampground } from '../src/scene/campground.js';
 import { A_STEP_M, TRUNK } from '../src/scene/fallen.js';
@@ -29,6 +29,18 @@ describe.each(EVERY_CAMP)('%s / %s', (id, seed) => {
     for (const curio of ritual.curios) expect(dry(curio), curio.secretId).toBeGreaterThan(0.7);
     for (const patch of ritual.gathering.patches) expect(dry(patch), patch.id).toBeGreaterThan(1);
     expect(dry(world.interactables.find(({ id: name }) => name === 'trailhead')!)).toBeGreaterThan(1);
+  });
+
+  it('offers each named thing to whoever walks up to it, whatever else is lying about', () => {
+    const { ritual, world, landmarks } = camp(id, seed);
+    const instead = landmarks
+      .map((landmark) => {
+        const bearing = Math.atan2(landmark.z, landmark.x);
+        const player = createPlayer(vec3(landmark.x - Math.cos(bearing) * 1.1, 0, landmark.z - Math.sin(bearing) * 1.1), bearing);
+        return [landmark.id, offered(ritual, player, world)?.id];
+      })
+      .filter(([wanted, got]) => wanted !== got);
+    expect(instead).toEqual([]);
   });
 
   it('draws the water where the simulation has it', () => {

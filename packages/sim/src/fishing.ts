@@ -344,11 +344,9 @@ export function cast(
   state.interested = null;
   state.hooked = null;
   state.nibbleSeconds = 0;
-  state.castSeconds = 0.9;
+  state.castSeconds = CAST_SECONDS;
   state.phase = 'casting';
   state.casts += 1;
-  disturbWater(water, state.floatX, state.floatZ, 0.35);
-  state.events.push({ kind: 'cast', at: state.elapsed, label: 'the float lands', rarity: 0 });
   return true;
 }
 
@@ -435,6 +433,9 @@ export function describeStrain({ hooked, effort, castDistanceM }: FishingState):
 
 /** Seconds a nibble stays available before it thinks better of it. */
 const NIBBLE_WINDOW = 2.1;
+/** From the rod going back to the float going in. */
+export const CAST_SECONDS = 0.9;
+
 /** Seconds of over-tension the line will take before it parts. */
 const BREAK_SECONDS = 1.6;
 /** Near enough to reach down for, metres of line. */
@@ -472,7 +473,11 @@ export function stepFishing(
 
     case 'casting': {
       state.castSeconds -= dt;
-      if (state.castSeconds <= 0) state.phase = 'soaking';
+      if (state.castSeconds > 0) return;
+      // When it lands, and not when it is thrown.
+      state.phase = 'soaking';
+      disturbWater(water, state.floatX, state.floatZ, 0.35);
+      state.events.push({ kind: 'cast', at: state.elapsed, label: 'the float lands', rarity: 0 });
       return;
     }
 

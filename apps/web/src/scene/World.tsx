@@ -99,6 +99,7 @@ import { overWood } from '../render/firewood.js';
 import { Radio } from './Radio.js';
 import { Wildlife } from './Wildlife.js';
 import { Shore } from './Shore.js';
+import { RodInTheHand, useKitMaterial } from './Rod.js';
 import { Torch } from './Torch.js';
 import { NightSky } from './NightSky.js';
 import { reclineLift, skyAzimuth } from './skyAim.js';
@@ -1275,7 +1276,16 @@ export function World({
     camera.lookAt(targetRef.current);
   });
 
-  const inHand = useRef(null) as HandLit;
+  const inHand = useRef([]) as HandLit;
+  /** Both hands are on something, or in front of the eyes, and what else they had is put by. */
+  const handsBusy = (): boolean => anchored || ritual.stage === 'arriving' || ritual.stargazing.binoculars;
+  /** The s'more is held in the right one, and so is the rod. */
+  const rightHandBusy = (): boolean =>
+    handsBusy() ||
+    ritual.stage === 'machine' ||
+    ritual.stage === 'reveal' ||
+    (showSandwichInHand && arm.current.lowered < 1);
+  const kitMaterial = useKitMaterial(settings);
   const showStick = ritual.stage === 'roasting';
   const showSandwichOnTray = ritual.stage === 'reveal' && ritual.sandwich !== null;
   const showSandwichInHand = (ritual.stage === 'eating' || ritual.stage === 'after') && ritual.sandwich !== null;
@@ -1395,14 +1405,28 @@ export function World({
           session's date, and whatever is streaking across them. */}
       <NightSky ritual={ritual} still={settings.reducedMotion} />
 
-      {/* The torch. One spot light, and only while it is lit. */}
+      {/* What is in their hands besides the s'more: the torch in the left, the rod in the right. */}
       <Torch
         torch={ritual.torch}
         player={player}
         settings={settings}
         restPosition={LAYOUT.torch}
+        swing={heldSwing}
+        handMaterial={handMaterial}
+        busy={handsBusy}
         onTouch={touchIfInReach}
       />
+      {ritual.fishing.phase !== 'stowed' && (
+        <RodInTheHand
+          ritual={ritual}
+          player={player}
+          settings={settings}
+          swing={heldSwing}
+          material={kitMaterial}
+          handMaterial={handMaterial}
+          busy={rightHandBusy}
+        />
+      )}
 
       <Wildlife ritual={ritual} settings={settings} walkable={walkable} />
 

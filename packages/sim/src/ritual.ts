@@ -2004,7 +2004,17 @@ export function offered(
     const off = Math.cos(Math.atan2(dz, dx) - player.facing);
     return Math.hypot(dx, dz) < LOADS_FROM_M && off > 0.6 ? machine : null;
   }
-  return focused(player, world);
+  const best = focused(player, world);
+  if (best?.id === 'stones' || best?.id === 'water-edge') {
+    // There are always more stones. What this place has to say about its creek
+    // it says once, and the stones on the bank were in front of it every time.
+    const told = reachable(player, world).find(
+      ({ interactable: { id }, facing }) =>
+        facing > 0.6 && ritual.landmarks.some((landmark) => landmark.id === id && !landmark.introduced),
+    );
+    if (told) return told.interactable;
+  }
+  return best;
 }
 
 /** How far off somebody can be and still be about to put a s'more in it. */

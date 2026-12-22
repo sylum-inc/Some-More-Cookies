@@ -60,7 +60,6 @@ import {
   stopLooking,
   SIM_DT,
   type FishingEvent,
-  type FishingPhase,
   type Interactable,
   type MachineAction,
   type MachineEvent,
@@ -1736,7 +1735,6 @@ export function App({ store }: AppProps): React.ReactElement {
   const lastDiscoveryAt = useRef(-1);
   const lastSkip = useRef<SkipEvent | null>(null);
   const lastFish = useRef<FishingEvent | null>(null);
-  const lastLine = useRef<FishingPhase>('stowed');
   const offeringsTold = useRef(0);
   /** Whether daybreak and the fire's decline have already been remarked on. */
   const toldDaybreak = useRef(false);
@@ -1996,14 +1994,13 @@ export function App({ store }: AppProps): React.ReactElement {
       }
       const { fishing } = r;
       if (fishing.phase === 'playing') playLine(r, winding.current === null ? 0 : 1);
-      if (lastLine.current === 'casting' && fishing.phase === 'soaking') bridge?.playPlop(0.22, fishing.castDistanceM);
-      lastLine.current = fishing.phase;
       for (const event of since(r.fishingEvents, lastFish)) {
         if (event.kind === 'missed' || event.kind === 'released') store.setSubtitle(`[${event.label}]`);
         if (event.kind === 'lost') store.setNotice(`${event.label.charAt(0).toUpperCase()}${event.label.slice(1).replace(/\.$/, '')}.`);
         if (event.kind === 'landed') store.setNotice(describeCatch(fishing.caught[fishing.caught.length - 1]!));
         if (event.kind === 'landed' || event.kind === 'lost' || event.kind === 'released') bridge?.playPlop(0.8);
         else if (event.kind === 'nibble') bridge?.playPlop(0.12, fishing.castDistanceM);
+        else if (event.kind === 'cast') bridge?.playPlop(0.22, fishing.castDistanceM);
       }
       // It lives at the water. Gone from there, it has been left there.
       if (fishing.phase !== 'stowed' && walkable.basin && bankDistance(walkable.basin, player.position.x, player.position.z) > 6) {

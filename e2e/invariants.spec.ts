@@ -62,12 +62,9 @@ import { driveRitual, openWorld } from './stages.js';
  * appearing must be deleted from this list — which is asserted below, so the
  * baseline cannot rot into a list of things that were fixed years ago.
  *
- * It began with ten in it, and there is one left.
+ * It began with ten in it. There are none left, and it stays for the next one.
  */
-const KNOWN: readonly string[] = [
-  // The torch in somebody's hand is a plain grey can.
-  'untextured::(unnamed mesh under torch) MeshStandardMaterial#9aa5ae',
-];
+const KNOWN: readonly string[] = [];
 
 interface Finding {
   readonly rule: string;

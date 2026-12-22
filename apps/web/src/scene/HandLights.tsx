@@ -78,9 +78,14 @@ interface Lit {
   readonly level: (lamp: number) => number;
 }
 
-export type HandLit = React.RefObject<Lit | null>;
-/** Which of the things that can be held is. World's, because there is one hand. */
-export const HandLitContext = createContext<HandLit>({ current: null });
+export type HandLit = React.RefObject<Lit[]>;
+/**
+ * What is being held, the last thing picked up at the end.
+ *
+ * World's, because there is one set of lamps. Two hands can both be full, and
+ * whichever is emptied gives the lamps back to the other.
+ */
+export const HandLitContext = createContext<HandLit>({ current: [] });
 
 const ALL_THE_WAY = (): number => 1;
 
@@ -98,9 +103,10 @@ export function LitInTheHand({ rig, level = ALL_THE_WAY }: LitInTheHandProps): R
   useEffect(() => {
     if (!anchor.current) return undefined;
     const mine: Lit = { anchor: anchor.current, rig, level: (lamp) => latest.current(lamp) };
-    lit.current = mine;
+    lit.current.push(mine);
     return () => {
-      if (lit.current === mine) lit.current = null;
+      const at = lit.current.indexOf(mine);
+      if (at >= 0) lit.current.splice(at, 1);
     };
   }, [lit, rig]);
   return <group ref={anchor} />;
@@ -138,7 +144,7 @@ export function HandLights(): React.ReactElement {
   const lamps = useRef<(THREE.PointLight | null)[]>([]);
 
   useFrame((_, delta) => {
-    const on = lit.current;
+    const on = lit.current.at(-1);
     group.follows = on?.anchor ?? null;
     const ease = 1 - Math.exp(-14 * Math.min(0.1, delta));
     lamps.current.forEach((lamp, i) => {

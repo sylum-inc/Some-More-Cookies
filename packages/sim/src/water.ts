@@ -294,6 +294,13 @@ export function stepWater(state: WaterState, dt: number, weather?: WaterWeather)
 
 /** Records something touching the surface: a stone, a float, a fish. */
 export function disturbWater(state: WaterState, x: number, z: number, strength: number): void {
+  // Something splashing about makes one ring at a time, and not one a step: a
+  // fish on the line had a dozen inside each other, and they made a wall.
+  const last = state.ripples.at(-1);
+  if (last && last.age < 0.4 && Math.hypot(last.x - x, last.z - z) < 0.8) {
+    last.strength = Math.max(last.strength, clamp01(strength));
+    return;
+  }
   state.ripples.push({ x, z, age: 0, strength: clamp01(strength) });
   if (state.ripples.length > MAX_RIPPLES) state.ripples.shift();
 }

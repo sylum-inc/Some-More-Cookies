@@ -344,6 +344,14 @@ test.describe('one key does one thing', () => {
     await boot(page);
     await act(page, 'arrive');
     await waitForCameraStill(page);
+    // By the water: the rod is put back for anybody who wanders off with it.
+    await page.evaluate(() => {
+      const { store, player } = window.__someMore!;
+      const { bearing, distanceM } = store.state.ritual.water!.shore;
+      player!.position.x = Math.cos(bearing) * (distanceM - 1);
+      player!.position.z = Math.sin(bearing) * (distanceM - 1);
+      player!.moveTarget = null;
+    });
     const phase = (to: 'soaking' | 'nibble') =>
       page.evaluate((next) => {
         const { fishing } = window.__someMore!.store.state.ritual;

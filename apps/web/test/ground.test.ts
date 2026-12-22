@@ -33,12 +33,14 @@ describe.each(EVERY_CAMP)('%s / %s', (id, seed) => {
 
   it('offers each named thing to whoever walks up to it, whatever else is lying about', () => {
     const { ritual, world, landmarks } = camp(id, seed);
+    // From in front of it, and coming to it from the fire: the back of a sign.
     const instead = landmarks
-      .map((landmark) => {
-        const bearing = Math.atan2(landmark.z, landmark.x);
-        const player = createPlayer(vec3(landmark.x - Math.cos(bearing) * 1.1, 0, landmark.z - Math.sin(bearing) * 1.1), bearing);
-        return [landmark.id, offered(ritual, player, world)?.id];
-      })
+      .flatMap((landmark) =>
+        [landmark.rotation + Math.PI, Math.atan2(landmark.z, landmark.x)].map((bearing) => {
+          const player = createPlayer(vec3(landmark.x - Math.cos(bearing) * 1.1, 0, landmark.z - Math.sin(bearing) * 1.1), bearing);
+          return [landmark.id, offered(ritual, player, world)?.id];
+        }),
+      )
       .filter(([wanted, got]) => wanted !== got);
     expect(instead).toEqual([]);
   });

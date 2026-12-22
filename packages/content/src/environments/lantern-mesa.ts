@@ -45,11 +45,11 @@ export const LANTERN_MESA: EnvironmentManifest = {
       { kitId: 'kit_cryptobiotic', label: 'Cryptobiotic crust', density: 30, heightRange: { min: 0.02, max: 0.08 }, lowTierDrop: true, note: 'Black knobbled soil crust in the sand pockets. Footprints in it persist across visits and never fade.' },
     ],
     landmarks: [
-      { id: 'the_butte', label: 'The far butte', kind: 'natural', handcrafted: true, note: 'A flat-topped silhouette on the horizon that eats a bite out of the star field. It is the compass for the whole site.' },
-      { id: 'cairn_line', label: 'The cairn line', kind: 'built', handcrafted: true, note: 'Seven stacked-rock cairns leading in from the two-track. One has fallen over and been rebuilt slightly wrong.' },
-      { id: 'pothole', label: 'The pothole', kind: 'water', handcrafted: true, note: 'A basin in the rock, a metre across. Full, half full, or dry, depending. Reflects the whole sky when full.' },
-      { id: 'ring_of_rocks', label: 'The fire ring someone built', kind: 'camp', handcrafted: true, note: 'Blackened sandstone slabs, one cracked clean through by heat. Nobody knows who made it.' },
-      { id: 'dry_wash', label: 'The dry wash', kind: 'natural', handcrafted: false, note: 'Ten metres below the bench, floored in pale sand and polished cobble. Walkable, and colder than the rock above it.' },
+      { id: 'the_butte', label: 'The far butte', kind: 'natural', handcrafted: true, stands: { from: 'across', outM: 21, roomM: 1.4 }, note: 'A flat-topped silhouette on the horizon that eats a bite out of the star field. It is the compass for the whole site.' },
+      { id: 'cairn_line', label: 'The cairn line', kind: 'built', handcrafted: true, stands: { from: 'trail', outM: 7.4, asideM: 1.4, roomM: 0.7 }, note: 'Seven stacked-rock cairns leading in from the two-track. One has fallen over and been rebuilt slightly wrong.' },
+      { id: 'pothole', label: 'The pothole', kind: 'water', handcrafted: true, stands: { from: 'anywhere', outM: 8.5, roomM: 1.5, behindM: 0.8 }, note: 'A basin in the rock, a metre across. Full, half full, or dry, depending. Reflects the whole sky when full.' },
+      { id: 'ring_of_rocks', label: 'The fire ring someone built', kind: 'camp', handcrafted: true, stands: { from: 'anywhere', outM: 6.4, roomM: 1.3, behindM: 0.7 }, note: 'Blackened sandstone slabs, one cracked clean through by heat. Nobody knows who made it.' },
+      { id: 'dry_wash', label: 'The dry wash', kind: 'natural', handcrafted: false, stands: { from: 'anywhere', outM: 24, roomM: 3, behindM: 2 }, note: 'Ten metres below the bench, floored in pale sand and polished cobble. Walkable, and colder than the rock above it.' },
     ],
     elevation: 'bench',
     elevationNote:

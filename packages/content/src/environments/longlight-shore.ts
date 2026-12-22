@@ -67,10 +67,10 @@ export const LONGLIGHT_SHORE: EnvironmentManifest = {
       },
     ],
     landmarks: [
-      { id: 'the_big_log', label: 'The big log', kind: 'natural', handcrafted: true, note: 'A root-wad-and-all spruce trunk twenty metres long, silver-grey, sand piled against its seaward side. It is the windbreak, the bench, and the wall of the room.' },
+      { id: 'the_big_log', label: 'The big log', kind: 'natural', handcrafted: true, stands: { from: 'shore', outM: 4.4, asideM: 1.9, roomM: 0.9 }, note: 'A root-wad-and-all spruce trunk twenty metres long, silver-grey, sand piled against its seaward side. It is the windbreak, the bench, and the wall of the room.' },
       { id: 'point_light', label: 'The light on the point', kind: 'sky', handcrafted: true, note: 'A slow sweep every nine seconds, low on the horizon. It never fails and it never explains itself.' },
-      { id: 'plank_walk', label: 'The broken plank walk', kind: 'built', handcrafted: false, note: 'Boards over sand, gaps where boards used to be, one with a boot heel still stuck between them.' },
-      { id: 'wrack_line', label: 'The wrack line', kind: 'natural', handcrafted: false, note: 'Kelp, feathers, a fishing float, rope. Reshuffled every visit by a tide you never see move.' },
+      { id: 'plank_walk', label: 'The broken plank walk', kind: 'built', handcrafted: false, stands: { from: 'trail', outM: 8.5, roomM: 0.9 }, note: 'Boards over sand, gaps where boards used to be, one with a boot heel still stuck between them.' },
+      { id: 'wrack_line', label: 'The wrack line', kind: 'natural', handcrafted: false, stands: { from: 'shore', outM: 1.1, asideM: -3.4, roomM: 0.9 }, note: 'Kelp, feathers, a fishing float, rope. Reshuffled every visit by a tide you never see move.' },
     ],
     elevation: 'flat',
     elevationNote: 'Dead flat with a low berm at the wrack line. The only relief is the log itself.',

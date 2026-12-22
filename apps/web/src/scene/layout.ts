@@ -124,10 +124,10 @@ export function machineStand(aspect: number): [number, number, number] {
  * One list, used for what you can walk into and for where a landmark may not
  * be put. They were two lists until a bear box was placed inside the SM-01.
  */
-export function campFurniture(): readonly { x: number; z: number; radius: number }[] {
+export function campFurniture(): readonly { id?: string; x: number; z: number; radius: number }[] {
   return [
     { x: 0, z: 0, radius: 0.62 },
-    { x: LAYOUT.machine[0], z: LAYOUT.machine[2], radius: 0.9 },
+    { id: 'machine', x: LAYOUT.machine[0], z: LAYOUT.machine[2], radius: 0.9 },
     { x: LAYOUT.assemblyTable[0], z: LAYOUT.assemblyTable[2], radius: 0.5 },
     { x: LAYOUT.logSeat[0], z: LAYOUT.logSeat[2], radius: 1.1 },
     { x: 1.7, z: -0.9, radius: 0.6 },

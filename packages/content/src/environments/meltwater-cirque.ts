@@ -47,11 +47,11 @@ export const MELTWATER_CIRQUE: EnvironmentManifest = {
       { kitId: 'kit_heather_alpine', label: 'Alpine heather', density: 12, heightRange: { min: 0.1, max: 0.4 }, lowTierDrop: true, note: 'Rust-and-green mats on the shelf above the tarn.' },
     ],
     landmarks: [
-      { id: 'headwall', label: 'The headwall', kind: 'natural', handcrafted: true, note: 'Four hundred metres of grey rock closing the bowl. It is the ceiling, the wall, and the reason for the echo.' },
-      { id: 'the_tarn', label: 'The tarn', kind: 'water', handcrafted: true, note: 'Perfectly still, absurdly clear, and cold enough that your hand aches in four seconds. Reflects the headwall like a hinge.' },
-      { id: 'shelter_wall', label: 'The stacked shelter wall', kind: 'built', handcrafted: true, note: 'A waist-high horseshoe of dry-stacked rocks built by climbers, with a flat capstone that is the best seat in the environment.' },
-      { id: 'snow_patches', label: 'The three snowfields', kind: 'natural', handcrafted: true, note: 'High on the headwall. They shrink and grow between visits and never disappear.' },
-      { id: 'boot_cache', label: 'The cache under the capstone', kind: 'abandoned', handcrafted: true, note: 'A tin under the flat rock with a pencil and a register book in it.' },
+      { id: 'headwall', label: 'The headwall', kind: 'natural', handcrafted: true, stands: { from: 'across', outM: 21, roomM: 1.6, behindM: 0.8 }, note: 'Four hundred metres of grey rock closing the bowl. It is the ceiling, the wall, and the reason for the echo.' },
+      { id: 'the_tarn', label: 'The tarn', kind: 'water', handcrafted: true, stands: { from: 'shore', outM: 0.4, asideM: 3, roomM: 0.9 }, note: 'Perfectly still, absurdly clear, and cold enough that your hand aches in four seconds. Reflects the headwall like a hinge.' },
+      { id: 'shelter_wall', label: 'The stacked shelter wall', kind: 'built', handcrafted: true, stands: { from: 'across', outM: 6.6, roomM: 2.4, behindM: 1.5 }, note: 'A waist-high horseshoe of dry-stacked rocks built by climbers, with a flat capstone that is the best seat in the environment.' },
+      { id: 'snow_patches', label: 'The three snowfields', kind: 'natural', handcrafted: true, stands: { from: 'anywhere', outM: 17, roomM: 2.4, behindM: 1.4 }, note: 'High on the headwall. They shrink and grow between visits and never disappear.' },
+      { id: 'boot_cache', label: 'The cache under the capstone', kind: 'abandoned', handcrafted: true, stands: { from: 'beside', beside: 'shelter_wall', outM: 0.3, asideM: 1.9, roomM: 0.3 }, note: 'A tin under the flat rock with a pencil and a register book in it.' },
     ],
     elevation: 'basin',
     elevationNote:

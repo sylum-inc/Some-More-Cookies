@@ -28,6 +28,7 @@ import {
   REVERB_SPACES,
   SEASONAL_EVENT_KINDS,
   type EnvironmentManifest,
+  type LandmarkFrom,
   type SeasonalEventManifest,
   type StationProgrammingManifest,
 } from './schema.js';
@@ -117,6 +118,7 @@ const GROUND_MATERIALS = [
   'cracked-clay',
 ];
 const ELEVATIONS = ['flat', 'gentle', 'rolling', 'terraced', 'basin', 'bench', 'ridge', 'steep'];
+const LANDMARK_FROM: readonly LandmarkFrom[] = ['trail', 'shore', 'machine', 'beside', 'across', 'north', 'anywhere'];
 const LANDMARK_KINDS = ['natural', 'built', 'abandoned', 'signage', 'water', 'sky', 'camp'];
 const WATER_FLOWS = ['still', 'slow', 'lapping', 'running', 'rushing', 'tidal', 'seeping'];
 /* The simulation's own list, not a copy of it. See `ActivityWindow`. */
@@ -368,6 +370,20 @@ function validateScene(issues: Issues, path: string, value: unknown): void {
     str(issues, `${lmPath}.label`, landmark['label']);
     oneOf(issues, `${lmPath}.kind`, landmark['kind'], LANDMARK_KINDS);
     if (typeof landmark['handcrafted'] !== 'boolean') issues.add(`${lmPath}.handcrafted`, 'must be a boolean');
+    const { stands } = landmark;
+    if (stands !== undefined) {
+      if (!isRecord(stands)) issues.add(`${lmPath}.stands`, 'must be an object when present');
+      else {
+        oneOf(issues, `${lmPath}.stands.from`, stands['from'], LANDMARK_FROM);
+        num(issues, `${lmPath}.stands.outM`, stands['outM'], -40, 70);
+        if (stands['asideM'] !== undefined) num(issues, `${lmPath}.stands.asideM`, stands['asideM'], -40, 40);
+        if (stands['roomM'] !== undefined) num(issues, `${lmPath}.stands.roomM`, stands['roomM'], 0.2, 12);
+        if (stands['behindM'] !== undefined) num(issues, `${lmPath}.stands.behindM`, stands['behindM'], 0, 12);
+        const others = landmarks.filter((other) => isRecord(other) && other['id'] !== landmark['id']).map((other) => (other as Record<string, unknown>)['id']);
+        if (stands['from'] === 'beside' && !others.includes(stands['beside'])) issues.add(`${lmPath}.stands.beside`, 'must be the id of another landmark here');
+        if (stands['from'] === 'shore' && value['water'] === undefined) issues.add(`${lmPath}.stands.from`, 'there is no water here');
+      }
+    }
     str(issues, `${lmPath}.note`, landmark['note']);
   });
 

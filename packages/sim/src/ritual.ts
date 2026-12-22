@@ -1060,11 +1060,15 @@ export function createRitual(options: RitualOptions): RitualState {
     trailBearing: world.trailBearing ?? 0.69,
     // Stepping stones go at the water, which means the water has to exist
     // before the things that stand beside it are placed.
-    ...(water ? { shore: { bearing: water.shore.bearing, distanceM: water.shore.distanceM } } : {}),
+    ...(basin ? { shore: basin } : {}),
     ...(world.occupied ? { occupied: world.occupied } : {}),
     ...dry,
     rng: rng.split('landmarks'),
   });
+
+  /** Dry, and with nothing already standing there. */
+  const free: DryGround = (x, z, room) =>
+    dry.dry?.(x, z, room) !== false && landmarks.every((l) => Math.hypot(l.room.x - x, l.room.z - z) > l.room.radius + room);
 
   /*
    * And the small things you only find by crouching over them.
@@ -1080,7 +1084,7 @@ export function createRitual(options: RitualOptions): RitualState {
     trailBearing: world.trailBearing ?? 0.69,
     landmarks,
     ...(world.occupied ? { occupied: world.occupied } : {}),
-    ...dry,
+    dry: free,
     rng: rng.split('curios'),
   });
 
@@ -1095,7 +1099,7 @@ export function createRitual(options: RitualOptions): RitualState {
       radius: walkableRadiusM,
       humidity: weather.humidity,
       variations,
-      ...dry,
+      dry: free,
       rng: rng.split('gathering'),
     }),
     weather,

@@ -46,11 +46,11 @@ export const ASHFALL_BARRENS: EnvironmentManifest = {
       { kitId: 'kit_lupine', label: 'Ash lupine', density: 7, heightRange: { min: 0.2, max: 0.7 }, lowTierDrop: true, note: 'The first plant back after an eruption. Grey-green leaves that hold single drops of condensed steam.' },
     ],
     landmarks: [
-      { id: 'the_tub', label: 'The soaking box', kind: 'built', handcrafted: true, note: 'A cedar box fed by a pipe hammered into the seep, with a plug on a chain, a wooden bench, and a broom leaning against it. Someone maintains this. Nobody is ever here.' },
-      { id: 'bent_pine', label: 'The bent pine', kind: 'natural', handcrafted: true, note: 'Bowed almost to horizontal and still alive, with the site sheltered in its lee. It is the only thing here taller than a person.' },
-      { id: 'stake_line', label: 'The line of stakes', kind: 'signage', handcrafted: true, note: 'Thirty-one yellow-painted stakes going back the way you came. The count is always thirty-one.' },
-      { id: 'steam_vents', label: 'The three vents', kind: 'natural', handcrafted: true, note: 'Fumaroles in a rough triangle around the site, hissing continuously, warm enough to stand over on a cold night.' },
-      { id: 'ash_dunes', label: 'The ash dunes', kind: 'natural', handcrafted: false, note: 'Low wind-shaped ridges to the north, redrawn between visits, holding every footprint until they are.' },
+      { id: 'the_tub', label: 'The soaking box', kind: 'built', handcrafted: true, stands: { from: 'shore', outM: 2.4, asideM: 3.6, roomM: 1.5, behindM: 0.7 }, note: 'A cedar box fed by a pipe hammered into the seep, with a plug on a chain, a wooden bench, and a broom leaning against it. Someone maintains this. Nobody is ever here.' },
+      { id: 'bent_pine', label: 'The bent pine', kind: 'natural', handcrafted: true, stands: { from: 'across', outM: 7.2, roomM: 1.6 }, note: 'Bowed almost to horizontal and still alive, with the site sheltered in its lee. It is the only thing here taller than a person.' },
+      { id: 'stake_line', label: 'The line of stakes', kind: 'signage', handcrafted: true, stands: { from: 'trail', outM: 6.4, asideM: -1.3, roomM: 0.3 }, note: 'Thirty-one yellow-painted stakes going back the way you came. The count is always thirty-one.' },
+      { id: 'steam_vents', label: 'The three vents', kind: 'natural', handcrafted: true, stands: { from: 'anywhere', outM: 8.6, roomM: 1.4, behindM: 0.8 }, note: 'Fumaroles in a rough triangle around the site, hissing continuously, warm enough to stand over on a cold night.' },
+      { id: 'ash_dunes', label: 'The ash dunes', kind: 'natural', handcrafted: false, stands: { from: 'north', outM: 25, roomM: 4.5, behindM: 3.5 }, note: 'Low wind-shaped ridges to the north, redrawn between visits, holding every footprint until they are.' },
     ],
     elevation: 'gentle',
     elevationNote:

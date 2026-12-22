@@ -45,11 +45,11 @@ export const SWEETGRASS_COULEE: EnvironmentManifest = {
       { kitId: 'kit_willow_bar', label: 'Willow on the gravel bar', density: 20, heightRange: { min: 1, max: 3 }, lowTierDrop: true, note: 'A grey-green fringe along the water, dense enough to hide the beaver and thin enough to see the river through.' },
     ],
     landmarks: [
-      { id: 'the_cottonwood', label: 'The big cottonwood', kind: 'natural', handcrafted: true, note: 'One tree, three metres through, with a limb reaching out over the fire ring. Everything at this site is arranged around it.' },
-      { id: 'windmill', label: 'The windmill', kind: 'abandoned', handcrafted: true, note: 'A galvanised farm windmill up on the prairie, blades bent, still turning. Silhouetted against every sunset and every lightning flash.' },
-      { id: 'fence_line', label: 'The fence line', kind: 'built', handcrafted: true, note: 'Four strands, cedar posts, running dead straight to the horizon in both directions. It hums.' },
-      { id: 'gravel_bar', label: 'The gravel bar', kind: 'water', handcrafted: false, note: 'A crescent of rounded stones inside the bend. Warm underfoot until midnight and full of skipping stones.' },
-      { id: 'buffalo_rub', label: 'The rubbing stone', kind: 'natural', handcrafted: true, note: 'A granite erratic sitting alone in the grass, polished smooth on one side by a hundred years of animals leaning on it.' },
+      { id: 'the_cottonwood', label: 'The big cottonwood', kind: 'natural', handcrafted: true, stands: { from: 'across', outM: 6.4, roomM: 2.3 }, note: 'One tree, three metres through, with a limb reaching out over the fire ring. Everything at this site is arranged around it.' },
+      { id: 'windmill', label: 'The windmill', kind: 'abandoned', handcrafted: true, stands: { from: 'north', outM: 26, roomM: 2.6, behindM: 1.6 }, note: 'A galvanised farm windmill up on the prairie, blades bent, still turning. Silhouetted against every sunset and every lightning flash.' },
+      { id: 'fence_line', label: 'The fence line', kind: 'built', handcrafted: true, stands: { from: 'shore', outM: 25, asideM: 2, roomM: 0.9 }, note: 'Four strands, cedar posts, running dead straight to the horizon in both directions. It hums.' },
+      { id: 'gravel_bar', label: 'The gravel bar', kind: 'water', handcrafted: false, stands: { from: 'shore', outM: 0.7, asideM: 4.2, roomM: 1.2 }, note: 'A crescent of rounded stones inside the bend. Warm underfoot until midnight and full of skipping stones.' },
+      { id: 'buffalo_rub', label: 'The rubbing stone', kind: 'natural', handcrafted: true, stands: { from: 'anywhere', outM: 15, roomM: 1.8, behindM: 1.1 }, note: 'A granite erratic sitting alone in the grass, polished smooth on one side by a hundred years of animals leaning on it.' },
     ],
     elevation: 'rolling',
     elevationNote:

@@ -146,12 +146,39 @@ export interface VegetationKit {
 
 export type LandmarkKind = 'natural' | 'built' | 'abandoned' | 'signage' | 'water' | 'sky' | 'camp';
 
+/** What a landmark's distances are measured from. */
+export type LandmarkFrom = 'trail' | 'shore' | 'machine' | 'beside' | 'across' | 'north' | 'anywhere';
+
+/**
+ * Where a landmark stands, where that is part of what it is.
+ *
+ * Written against the things every campsite has, because which way the water
+ * is from the fire is decided by the campsite's own seed. `trail`: out from the
+ * fire along the way in, or behind the fire if less than nothing. `shore`: back
+ * from the edge of the water. `machine`: on past it, from the fire. `beside`:
+ * out in front of another landmark. The rest are a side of the fire, and the
+ * nearest place to it with room.
+ */
+export interface LandmarkPlace {
+  readonly from: LandmarkFrom;
+  /** Another landmark's id, for `beside`. */
+  readonly beside?: string;
+  readonly outM: number;
+  /** To the right of that, looking out; along the shore, away from the way in. */
+  readonly asideM?: number;
+  /** How far it reaches from its middle, and how far behind its front its middle is. */
+  readonly roomM?: number;
+  readonly behindM?: number;
+}
+
 export interface LandmarkProp {
   readonly id: string;
   readonly label: string;
   readonly kind: LandmarkKind;
   /** True for the one or two shapes that *are* this place and never vary. */
   readonly handcrafted: boolean;
+  /** Left out, the simulation finds it room by what kind of thing it is. */
+  readonly stands?: LandmarkPlace;
   readonly note: string;
 }
 

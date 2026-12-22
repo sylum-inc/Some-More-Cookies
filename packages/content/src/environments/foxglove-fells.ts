@@ -47,11 +47,11 @@ export const FOXGLOVE_FELLS: EnvironmentManifest = {
       { kitId: 'kit_foxglove', label: 'Foxglove', density: 3, heightRange: { min: 0.6, max: 1.4 }, lowTierDrop: true, note: 'Along the wall base and in the lee of the hags. Spires that stand well above everything else.' },
     ],
     landmarks: [
-      { id: 'the_fold', label: 'The sheepfold', kind: 'built', handcrafted: true, note: 'A drystone circle nine metres across with one gap, a stone-lined hearth against the north wall, and a lintel over the gap with a date cut into it that is worn almost smooth.' },
-      { id: 'the_beck', label: 'The beck', kind: 'water', handcrafted: true, note: 'Peat-brown water in a gill twenty metres downhill. You hear it constantly and can only see it from the edge.' },
-      { id: 'the_cairn', label: 'The waymark cairn', kind: 'built', handcrafted: true, note: 'On the rise above the fold, taller than a person, built to be seen in fog. It works.' },
-      { id: 'peat_cutting', label: 'The old peat cutting', kind: 'abandoned', handcrafted: true, note: 'A rectangular bench cut out of the hillside with the tool marks still in the face, and a stack of cut turves that never dried, from a year nobody names.' },
-      { id: 'the_gate', label: 'The gate to nowhere', kind: 'built', handcrafted: false, note: 'An iron gate in a stretch of collapsed wall, still hung, still swinging, with moor on both sides.' },
+      { id: 'the_fold', label: 'The sheepfold', kind: 'built', handcrafted: true, stands: { from: 'across', outM: 7.2, roomM: 5, behindM: 4.8 }, note: 'A drystone circle nine metres across with one gap, a stone-lined hearth against the north wall, and a lintel over the gap with a date cut into it that is worn almost smooth.' },
+      { id: 'the_beck', label: 'The beck', kind: 'water', handcrafted: true, stands: { from: 'shore', outM: 0.5, asideM: 2.9, roomM: 0.9 }, note: 'Peat-brown water in a gill twenty metres downhill. You hear it constantly and can only see it from the edge.' },
+      { id: 'the_cairn', label: 'The waymark cairn', kind: 'built', handcrafted: true, stands: { from: 'anywhere', outM: 18, roomM: 1.3, behindM: 0.8 }, note: 'On the rise above the fold, taller than a person, built to be seen in fog. It works.' },
+      { id: 'peat_cutting', label: 'The old peat cutting', kind: 'abandoned', handcrafted: true, stands: { from: 'anywhere', outM: 14, roomM: 3, behindM: 1.6 }, note: 'A rectangular bench cut out of the hillside with the tool marks still in the face, and a stack of cut turves that never dried, from a year nobody names.' },
+      { id: 'the_gate', label: 'The gate to nowhere', kind: 'built', handcrafted: false, stands: { from: 'anywhere', outM: 11, roomM: 3.4, behindM: 0.4 }, note: 'An iron gate in a stretch of collapsed wall, still hung, still swinging, with moor on both sides.' },
     ],
     elevation: 'rolling',
     elevationNote:

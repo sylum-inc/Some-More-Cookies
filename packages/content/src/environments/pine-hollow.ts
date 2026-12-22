@@ -71,6 +71,7 @@ export const PINE_HOLLOW: EnvironmentManifest = {
         label: 'Site post 11',
         kind: 'signage',
         handcrafted: true,
+        stands: { from: 'trail', outM: 8.2, asideM: 1.5, roomM: 0.4 },
         note: 'A weathered post with a reflector and a laminated card whose ink has gone violet. The site number never changes.',
       },
       {
@@ -78,6 +79,7 @@ export const PINE_HOLLOW: EnvironmentManifest = {
         label: 'Steel bear box',
         kind: 'built',
         handcrafted: true,
+        stands: { from: 'across', outM: 6.6, roomM: 1.3, behindM: 0.5 },
         note: 'Olive drab, dented on the top left, latch worn to bare metal. Firewood is stacked against its north side.',
       },
       {
@@ -85,6 +87,7 @@ export const PINE_HOLLOW: EnvironmentManifest = {
         label: 'The leaning snag',
         kind: 'natural',
         handcrafted: true,
+        stands: { from: 'anywhere', outM: 15, roomM: 2.8 },
         note: 'A dead pine caught in the crotch of a living one, at maybe fifteen degrees. It creaks in wind and never falls.',
       },
       {
@@ -92,6 +95,7 @@ export const PINE_HOLLOW: EnvironmentManifest = {
         label: 'Creek stepping stones',
         kind: 'water',
         handcrafted: false,
+        stands: { from: 'shore', outM: 0.5, asideM: 2.8, roomM: 0.8 },
         note: 'Three flat stones across the narrow point. The middle one wobbles.',
       },
     ],

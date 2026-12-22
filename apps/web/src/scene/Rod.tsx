@@ -92,12 +92,16 @@ function useRod(): RodParts {
     rod.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0, ROD_TIP_M / 2), ROD_TIP_M);
     const run = new THREE.BufferGeometry();
     run.setAttribute('position', new THREE.BufferAttribute(new Float32Array(CORNERS * 3), 3));
-    const line = new THREE.Line(
-      run,
-      new THREE.LineBasicMaterial({ color: 0xdfe6ea, transparent: true, opacity: 0.5, toneMapped: false }),
-    );
+    // As bright as the sky behind it and a little over, or it is a white
+    // thread hanging in the dark. The fog is the sky's colour already.
+    const thread = new THREE.LineBasicMaterial({ transparent: true, opacity: 0.55, toneMapped: false, fog: false });
+    const line = new THREE.Line(run, thread);
     line.name = 'fishing-line';
     line.frustumCulled = false;
+    line.onBeforeRender = (_renderer, scene) => {
+      const { fog } = scene as THREE.Scene;
+      if (fog) thread.color.copy(fog.color).multiplyScalar(1.5).addScalar(0.05);
+    };
     return {
       rod,
       straight: Float32Array.from(rod.getAttribute('position').array),

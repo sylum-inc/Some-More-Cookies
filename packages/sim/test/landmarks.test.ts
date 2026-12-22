@@ -74,8 +74,8 @@ describe('placing the landmarks', () => {
     const sign = landmarkAt(placed, 'site_post_11')!;
     const snag = landmarkAt(placed, 'leaning_snag')!;
     expect(Math.hypot(sign.x, sign.z)).toBeLessThan(Math.hypot(snag.x, snag.z));
-    // The sign faces whoever is arriving rather than facing the fire.
-    expect(Math.abs(sign.rotation - (0.69 + Math.PI))).toBeLessThan(0.01);
+    // The sign faces whoever is coming in along the trail, and so away from the fire.
+    expect(Math.abs(sign.rotation - 0.69)).toBeLessThan(0.01);
   });
 
   it('puts the stepping stones at the water', () => {

@@ -345,6 +345,19 @@ describe('fire tending', () => {
     tendFire(ritual, { type: 'fan' });
     expect(ritual.stage).toBe('at-fire');
   });
+
+  it('a walk in that ends late takes nothing out of anybody\'s hand', () => {
+    const [before, after] = [false, true].map((walkEnds) => {
+      const ritual = createRitual({ campsiteSeed: 'late', environmentId: 'pinewood' });
+      beginRoasting(ritual);
+      roastFor(ritual, 5);
+      if (walkEnds) arrive(ritual);
+      expect(ritual.stage).toBe('roasting');
+      roastFor(ritual, 5);
+      return ritual.marshmallow.patches.map((patch) => patch.temperatureC);
+    });
+    expect(after).toEqual(before);
+  });
 });
 
 describe('signals and scripting', () => {

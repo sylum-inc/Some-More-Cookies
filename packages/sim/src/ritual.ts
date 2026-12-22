@@ -1882,8 +1882,15 @@ function buildSandwich(ritual: RitualState): SandwichRecord {
 // Each is a small, replicable action (ADR-0006): multiplayer sends these, not
 // simulation state.
 
+/**
+ * The walk in is over.
+ *
+ * Only ever out of `arriving`. The walk ends on the walker's own clock, and by
+ * then a friend at the same fire may have a marshmallow over it: put back to
+ * `at-fire`, this copy of the world would stop cooking it.
+ */
 export function arrive(ritual: RitualState): void {
-  setStage(ritual, 'at-fire');
+  if (ritual.stage === 'arriving') setStage(ritual, 'at-fire');
 }
 
 /** Everything a player can do to a fire with their hands. */

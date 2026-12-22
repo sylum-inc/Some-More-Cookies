@@ -658,6 +658,9 @@ the close stages has two lenses, one for a frame that is wide and one for a fram
 that is upright. `App`, `World` and the tests all ask it, so a stance and the
 shot it was chosen for cannot come apart, which they had.
 
+- **On an upright phone the look is lower over the coals** (`roastLookUp`).
+  Anything said goes across the whole width of the bottom of the picture, and
+  went across the marshmallow for as long as it was up.
 - **A place to look is not a place to walk to.** `MoveIntent.watching` turns the
   head and leaves the feet alone. A tapped destination is handed over once and
   dropped when it is reached or given up on. It used to be kept, and anybody who
@@ -853,6 +856,11 @@ the step, the marshmallow in your own hand is drawn where your pointer is,
 which the next step overwrites. Input-to-visible stays under the §10 limit; the
 thermal consequence lands one round trip later, which at a 45-second roast is
 invisible.
+
+**Walking in is nobody else's business.** It moves the shared world's stage on
+one client only, so `arrive` does nothing unless the stage is still `arriving`. It
+used to set it whatever it was, and a walk in that ended while a friend had a
+marshmallow over the fire stopped it cooking on the walker's own copy.
 
 **One thing a player leaves behind does travel.** `PresenceInput.objects` is
 each client's own observation and stays local — but a s'more set on the ground

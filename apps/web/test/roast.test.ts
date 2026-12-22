@@ -4,7 +4,7 @@ import { createEstablishedFire, createMarshmallow, Rng, stepRoast, type Marshmal
 import { createGripGeometry, createStickGeometry, HAND_SHEET, STICK_RADIUS } from '../src/render/hand.js';
 import { createMarshmallowMesh, SKIN_ALONG, SKIN_AROUND, turnOverFire } from '../src/render/marshmallow.js';
 import {
-  heldFrom, placeStick, ROAST_FOV, ROAST_FOV_PORTRAIT, ROAST_LOOK_UP, roastEye, STICK_REACH, stickLie,
+  heldFrom, placeStick, ROAST_FOV, ROAST_FOV_PORTRAIT, roastEye, roastLookUp, STICK_REACH, stickLie,
 } from '../src/scene/roast.js';
 import { rightOf } from '../src/scene/cameraMotion.js';
 import { flaws, look, patches } from './raster.js';
@@ -168,7 +168,8 @@ function eyeAt(bearing: number, aspect: number): THREE.PerspectiveCamera {
   const camera = new THREE.PerspectiveCamera(aspect < 1 ? ROAST_FOV_PORTRAIT : ROAST_FOV, aspect, 0.05, 50);
   const eye = roastEye(bearing);
   camera.position.set(eye.x, eye.y, eye.z);
-  camera.lookAt(0, ROAST_LOOK_UP, 0);
+  camera.lookAt(0, roastLookUp(aspect), 0);
+  camera.updateMatrixWorld(true);
   return camera;
 }
 
@@ -254,6 +255,19 @@ describe('what the player sees of it', () => {
         expect(fingers, `no hand to speak of, ${where}`).toBeGreaterThan(width * tall * 0.018);
         expect(fingers, `nothing but hand, ${where}`).toBeLessThan(width * tall * 0.3);
         expect(what.filter((w) => w === 2).length, `no stick, ${where}`).toBeGreaterThan(40);
+      }
+    }
+  });
+
+  it('is clear of what is being said, on a phone held upright', () => {
+    // On a small one, four lines of it and what is under them come to 38% of the way up.
+    for (const aspect of [360 / 640, 390 / 844]) {
+      const camera = eyeAt(0.42, aspect);
+      for (const band of [0, 0.25, 0.5, 0.75, 1]) {
+        const { x, y, z } = over(0.42, band);
+        const under = new THREE.Vector3(x, y - 0.02, z).project(camera);
+        expect((1 - under.y) / 2, `pulled back ${band}`).toBeLessThan(0.62);
+        expect((1 - under.y) / 2, `pulled back ${band}`).toBeGreaterThan(0.45);
       }
     }
   });

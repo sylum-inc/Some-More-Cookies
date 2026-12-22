@@ -41,33 +41,37 @@ test.describe('the arrival is this campsite’s arrival', () => {
     await expect(body).toContainText('gravel spur', { timeout: 10_000 });
     await capture(page, '50-arrival-approach');
 
-    // Walking: the beats, in order, one at a time.
+    /*
+     * Walking: the beats, in order, one at a time.
+     *
+     * Written down by the page as each is put up. Asked for from out here every
+     * so often, the last two could come and go while the picture of the second
+     * was being taken.
+     */
+    const seen = await page.evaluateHandle(() => {
+      const line = document.querySelector('[data-testid="arrival-beat"]')!;
+      const beats: string[] = [];
+      new MutationObserver(() => {
+        const said = line.textContent ?? '';
+        if (said !== '' && said !== beats[beats.length - 1]) beats.push(said);
+      }).observe(line, { childList: true, characterData: true, subtree: true });
+      return beats;
+    });
     await page.locator('canvas').click({ position: { x: 640, y: 400 } });
-    const beats: string[] = [];
-    for (let i = 0; i < 40; i += 1) {
-      const stage = await page.evaluate(() => window.__someMore!.store.state.ritual.stage);
-      if (stage !== 'arriving') break;
-      const line = await page.evaluate(
-        () => document.querySelector('[data-testid="arrival-beat"]')?.textContent ?? '',
-      );
-      if (line.length > 0 && beats[beats.length - 1] !== line) {
-        beats.push(line);
-        if (beats.length === 2) await capture(page, '51-arrival-beat');
-      }
-      await page.waitForTimeout(400);
-    }
+    await page.waitForFunction((beats) => beats.length >= 2, seen, { timeout: 40_000 });
+    await capture(page, '51-arrival-beat');
+    await page.waitForFunction(() => window.__someMore!.store.state.ritual.stage !== 'arriving', null, {
+      timeout: 40_000,
+    });
 
     // Four beats were written for this place. A player should meet them.
-    expect(beats.length, `beats seen: ${JSON.stringify(beats)}`).toBeGreaterThanOrEqual(3);
+    const beats = await seen.jsonValue();
+    expect(beats, `beats seen: ${JSON.stringify(beats)}`).toHaveLength(4);
     const all = beats.join(' ');
     // The creek you hear before you see anything, and the reflector that is
     // the first thing to resolve out of the dark. Pine Hollow's own words.
     expect(all).toMatch(/creek|white noise/i);
     expect(all).toMatch(/reflector|needles|bowl/i);
-
-    await page.waitForFunction(() => window.__someMore!.store.state.ritual.stage !== 'arriving', null, {
-      timeout: 40_000,
-    });
   });
 
   test('the walk in can be skipped by anybody who has seen it', async ({ page }) => {

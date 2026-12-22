@@ -22,8 +22,12 @@ export const STICK_REACH = 0.27;
  * who has done this has their elbows on their knees and their face in it.
  */
 export const ROAST_EYE = { out: 0.9, up: 0.47 } as const;
-/** What they are looking at: the heart of the fire, a couple of hands above the coals. */
-export const ROAST_LOOK_UP = 0.22;
+/**
+ * What they are looking at: the heart of the fire, a couple of hands above the
+ * coals. Lower on a phone held upright, where anything said goes right across
+ * the bottom of the picture, and went across the marshmallow.
+ */
+export const roastLookUp = (aspect: number): number => (aspect < 1 ? 0.08 : 0.22);
 export const ROAST_FOV = 44;
 /** A phone held upright has no width to spare, so it gets its height back. */
 export const ROAST_FOV_PORTRAIT = 50;

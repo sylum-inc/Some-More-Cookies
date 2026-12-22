@@ -11,7 +11,7 @@ import type { RitualStage } from '@somemore/sim';
 import { ON_THE_TRAY } from '../render/chamber.js';
 import { BENCH_FOV, BENCH_FOV_PORTRAIT, BENCH_LOOK } from './bench.js';
 import { BENCH_STAND, LAYOUT, benchToWorld, machineStand, machineToWorld } from './layout.js';
-import { ROAST_FOV, ROAST_FOV_PORTRAIT, ROAST_LOOK_UP } from './roast.js';
+import { ROAST_FOV, ROAST_FOV_PORTRAIT, roastLookUp } from './roast.js';
 
 /** Field of view while exploring on foot. */
 export const EXPLORE_FOV = 68;
@@ -203,7 +203,7 @@ export function isAtTheJob(stage: RitualStage, { x, z }: { readonly x: number; r
 export function focusFor(stage: RitualStage, aspect: number): [number, number, number] | null {
   switch (stage) {
     case 'roasting':
-      return [0, ROAST_LOOK_UP, 0];
+      return [0, roastLookUp(aspect), 0];
     case 'assembling':
       return benchToWorld(BENCH_LOOK);
     case 'machine':

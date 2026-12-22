@@ -21,6 +21,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { SHOTS, hudBoxes, hudCollisions } from './helpers.js';
 import { advanceUntil } from './helpers.js';
+import { waitForCameraStill } from './stages.js';
 
 interface Device {
   id: string;
@@ -310,6 +311,33 @@ for (const device of DEVICES) {
        */
       const stacked = hudCollisions(await hudBoxes(page));
       expect(stacked, `${device.label} portrait:\n${stacked.join('\n')}`).toEqual([]);
+
+      /*
+       * Nor over the marshmallow. Anything said while it is over the fire is
+       * across the whole width of a phone, and for as long as it was up nobody
+       * could see how brown it was.
+       */
+      await waitForCameraStill(page);
+      const [marshmallow, words] = await page.evaluate(async () => {
+        const { store, three } = window.__someMore!;
+        store.setControls('pointer');
+        store.setNotice(
+          'It is going the wrong way for a car and too steadily for a person. It passes and the crickets pick up again immediately, which is somehow the reassuring part.',
+        );
+        await new Promise((drawn) => requestAnimationFrame(() => requestAnimationFrame(drawn)));
+        const { scene, camera } = three!;
+        const at = scene.getObjectByName('roasting-stick')!.getWorldPosition(camera.position.clone());
+        at.y -= 0.018;
+        const measured = [
+          ((1 - at.project(camera).y) / 2) * window.innerHeight,
+          document.querySelector('[data-testid="notice"]')!.getBoundingClientRect().top,
+        ];
+        // Back to the keys the rest of this is done with.
+        store.setNotice(null);
+        store.setControls('keyboard');
+        return measured;
+      });
+      expect(marshmallow, 'something said across the marshmallow').toBeLessThan(words!);
 
       const unsafe = await edgeControlsWithoutInsets(page);
       expect(unsafe, `portrait:\n${unsafe.join('\n')}`).toEqual([]);

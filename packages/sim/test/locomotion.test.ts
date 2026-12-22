@@ -7,9 +7,11 @@ import {
   distanceFromFire,
   eyePosition,
   focused,
+  footing,
   LOCOMOTION,
   lookDirection,
   reachable,
+  STEP_UP_M,
   stepPlayer,
   terrainHeight,
   terrainNormal,
@@ -474,5 +476,47 @@ describe('being sent somewhere', () => {
     expect(wayRound({ x: 4, z: 4 }, { x: 4, z: -4 }, WORLD.obstacles)).toMatchObject({ x: 4, z: -4 });
     const against = { x: -2.75 + 0.7, z: 1.75 };
     expect(wayRound({ x: 1, z: 3.4 }, against, WORLD.obstacles)).toMatchObject(against);
+  });
+});
+
+describe('things to stand on', () => {
+  // On the flat, so that every height is the deck's own.
+  const flat = (decks: WalkableWorld['decks']) => createWorld({ seed: 1234, radius: 12, amplitude: 0, ...(decks ? { decks } : {}) });
+  const north = -Math.PI / 2;
+
+  it('is stepped up onto and off again, a step at a time', () => {
+    const world = flat([{ x: 0, z: 0, bearing: north, halfLong: 1, halfWide: 1, y: 0.4 }]);
+    const player = createPlayer(vec3(0, 0, 3), north);
+    let [last, most, top] = [0, 0, 0];
+    for (let i = 0; i < 6 / SIM_DT; i++) {
+      stepPlayer(player, world, { move: { forward: 1, strafe: 0 } }, SIM_DT);
+      most = Math.max(most, Math.abs(player.position.y - last));
+      top = Math.max(top, (last = player.position.y));
+    }
+    expect(top).toBeCloseTo(0.4, 5);
+    expect(player.position.z).toBeLessThan(-1.2);
+    expect(player.position.y).toBeCloseTo(0, 5);
+    // A cut is what it looks like when it is all at once.
+    expect(most).toBeLessThan(0.05);
+  });
+
+  it('is in the way when it is higher than a step, and is slid along', () => {
+    const world = flat([{ x: 0, z: 0, bearing: 0, halfLong: 2, halfWide: 1, y: STEP_UP_M + 0.2 }]);
+    const player = createPlayer(vec3(-1, 0, 3), north);
+    walk(player, { move: { forward: 1, strafe: 0.4 } }, 4, world);
+    expect(player.position.z).toBeGreaterThanOrEqual(1 - 1e-6);
+    expect(player.position.x).toBeGreaterThan(-0.2);
+    expect(player.position.y).toBe(0);
+  });
+
+  it('slopes, and is rounded', () => {
+    const ramp = flat([{ x: 0, z: 0, bearing: 0, halfLong: 2, halfWide: 1, y: 0, rise: 0.1 }]);
+    expect(footing(ramp, 1.5, 0)).toBeCloseTo(0.15);
+    // Under the ground at its low end, where the ground is what there is.
+    expect(footing(ramp, -1.5, 0)).toBe(0);
+    const whale = flat([{ x: 0, z: 0, bearing: 0.7, halfLong: 3, halfWide: 2, y: 0.8, round: 0.9 }]);
+    expect(footing(whale, 0, 0)).toBeCloseTo(0.8);
+    expect(footing(whale, Math.cos(0.7) * 2.8, Math.sin(0.7) * 2.8)).toBeLessThan(0.05);
+    expect(footing(whale, 0, 0, -0.2)).toBe(0);
   });
 });

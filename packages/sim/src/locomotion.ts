@@ -203,6 +203,51 @@ export interface Interactable {
   readonly label?: string;
 }
 
+/** Something underfoot that is not the ground: a bridge, a platform, a flat stone in a creek. */
+export interface Deck {
+  readonly x: number;
+  readonly z: number;
+  /** Which way it runs, and half its size that way and across. */
+  readonly bearing: number;
+  readonly halfLong: number;
+  readonly halfWide: number;
+  /** How high its top is in the middle, and how much higher a metre further along. */
+  readonly y: number;
+  readonly rise?: number;
+  /** Rounded, like the back of a whale: how much lower its edge is than its middle. */
+  readonly round?: number;
+}
+
+/** The most you can step up. Any higher and it is something in the way. */
+export const STEP_UP_M = 0.52;
+
+/** How high the top of this is here, or null if here is not on it. */
+export function deckHeight(deck: Deck, x: number, z: number): number | null {
+  const [dx, dz] = [x - deck.x, z - deck.z];
+  const [cos, sin] = [Math.cos(deck.bearing), Math.sin(deck.bearing)];
+  const long = dx * cos + dz * sin;
+  const u = long / deck.halfLong;
+  const v = (dz * cos - dx * sin) / deck.halfWide;
+  const y = deck.y + (deck.rise ?? 0) * long;
+  if (deck.round !== undefined) return u * u + v * v <= 1 ? y - deck.round * (u * u + v * v) : null;
+  return Math.abs(u) <= 1 && Math.abs(v) <= 1 ? y : null;
+}
+
+/**
+ * How high your feet are here: on the ground, or on whatever is on it.
+ *
+ * `from` is how high they were a moment ago, because what you can step up onto
+ * from a bank you walk into from the bed of the creek.
+ */
+export function footing(world: WalkableWorld, x: number, z: number, from = Infinity): number {
+  let y = terrainHeight(x, z, world.seed, world.amplitude, world.basin);
+  for (const deck of world.decks ?? []) {
+    const top = deckHeight(deck, x, z);
+    if (top !== null && top > y && top - from <= STEP_UP_M) y = top;
+  }
+  return y;
+}
+
 export interface WalkableWorld {
   /** Campsite radius in metres, from the environment manifest. */
   readonly radius: number;
@@ -212,6 +257,8 @@ export interface WalkableWorld {
   readonly interactables: readonly Interactable[];
   /** The ground going down to the water, at a campsite that has any. */
   readonly basin?: WaterBasin;
+  /** What there is to stand on besides the ground. */
+  readonly decks?: readonly Deck[];
 }
 
 export function createWorld(options: {
@@ -221,6 +268,7 @@ export function createWorld(options: {
   obstacles?: readonly Obstacle[];
   interactables?: readonly Interactable[];
   basin?: WaterBasin;
+  decks?: readonly Deck[];
 }): WalkableWorld {
   return {
     radius: options.radius ?? 14,
@@ -229,6 +277,7 @@ export function createWorld(options: {
     obstacles: options.obstacles ?? [],
     interactables: options.interactables ?? [],
     ...(options.basin ? { basin: options.basin } : {}),
+    ...(options.decks?.length ? { decks: options.decks } : {}),
   };
 }
 
@@ -413,6 +462,8 @@ export interface MoveIntent {
 }
 
 const scratchDirection = vec3();
+/** How fast the body goes up or down a step, metres a second. Faster than any slope here asks. */
+const STEP_RATE = 2.2;
 
 /** Advances the player one fixed timestep. */
 export function stepPlayer(player: PlayerState, world: WalkableWorld, intent: MoveIntent, dt: number): void {
@@ -535,6 +586,19 @@ export function stepPlayer(player: PlayerState, world: WalkableWorld, intent: Mo
     }
   }
 
+  // --- Decks too high to step onto ---------------------------------------
+  const feet = player.position.y;
+  for (const deck of world.decks ?? []) {
+    const top = deckHeight(deck, nextX, nextZ);
+    if (top === null || top - feet <= STEP_UP_M) continue;
+    // Already in it is wherever they were put. Out is the way they came.
+    if (deckHeight(deck, player.position.x, player.position.z) !== null) continue;
+    // Along the side of it rather than stuck to it.
+    if (deckHeight(deck, nextX, player.position.z) === null) nextZ = player.position.z;
+    else if (deckHeight(deck, player.position.x, nextZ) === null) nextX = player.position.x;
+    else [nextX, nextZ] = [player.position.x, player.position.z];
+  }
+
   // --- Campsite bounds ---------------------------------------------------
   const fromCentre = Math.hypot(nextX, nextZ);
   const limit = world.radius - LOCOMOTION.bodyRadius;
@@ -549,7 +613,10 @@ export function stepPlayer(player: PlayerState, world: WalkableWorld, intent: Mo
   const moved = Math.hypot(nextX - player.position.x, nextZ - player.position.z);
   player.position.x = nextX;
   player.position.z = nextZ;
-  player.position.y = terrainHeight(nextX, nextZ, world.seed, world.amplitude, world.basin);
+  // A step up is a step and not a jump cut. Further than one, they were put there.
+  const under = footing(world, nextX, nextZ, feet);
+  const climb = under - feet;
+  player.position.y = world.decks && Math.abs(climb) < 1 ? feet + clamp(climb, -STEP_RATE * dt, STEP_RATE * dt) : under;
   player.distanceWalked += moved;
   player.speed = dt > 0 ? moved / dt : 0;
 

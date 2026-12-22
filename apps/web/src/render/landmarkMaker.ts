@@ -1,0 +1,525 @@
+/**
+ * The few shapes everything at a campsite is put together from.
+ *
+ * A landmark is made in its own frame, in metres: its front is at nothing and
+ * faces +Z, and +X is to the right of whoever is looking at it. It knows the
+ * ground under it, where the water is and which way people came in, because a
+ * line of stakes that stops at the edge of a model is not a line of stakes.
+ */
+
+import * as THREE from 'three';
+import type { Rng } from '@somemore/sim';
+import { CELLS, LANDMARK_SHEET } from './landmarkSheet.js';
+import { Solid, add, between, cross, length, sub, unit, type Cell, type Point } from './tubes.js';
+
+export type Flat = readonly [x: number, z: number];
+
+/** Where one is being built. All of it in the landmark's own frame. */
+export interface Spot {
+  /** How high the ground is, from the ground at its front. */
+  ground(x: number, z: number): number;
+  /** How high the water lies, the same way, and how far it is to the other bank. */
+  readonly water: number;
+  readonly wideM: number;
+  /** So far out from the fire along the way in, and so far to the right of it. */
+  trail(out: number, aside: number): Flat;
+  /** How far this is off the way in. */
+  offTheWay(x: number, z: number): number;
+  /** This far back from the edge of the water, and this far along it from here, away from the way in. */
+  shore(back: number, along: number): Flat;
+  /** Where the machine is, for what stands over it. */
+  readonly machine?: Flat;
+  /** Which way north is. */
+  readonly north: Flat;
+  /** The colour of the ground, as something to multiply pale sand by. */
+  readonly floor: Point;
+  /** The other holes the steam comes out of. */
+  readonly vents: readonly Flat[];
+  readonly rng: Rng;
+}
+
+export interface Round {
+  readonly x: number;
+  readonly z: number;
+  readonly radius: number;
+}
+
+/** Still water somebody has collected. */
+export interface Pool {
+  readonly at: Point;
+  readonly wide: number;
+  readonly deep: number;
+}
+
+/** Something to stand on, from one end of its middle to the other. See `Deck` in the simulation. */
+export interface Tread {
+  readonly from: Point;
+  readonly to: Point;
+  readonly wide: number;
+  readonly round?: number;
+}
+
+/** A part of it that moves: what it is hung from, and the axis it goes round. */
+export interface Moving {
+  readonly made: Made;
+  readonly at: Point;
+  readonly yaw: number;
+}
+
+const UP: Point = [0, 1, 0];
+const C = CELLS;
+
+interface PostOptions {
+  high: number;
+  /** Half of it across. */
+  thick?: number;
+  cell?: Cell;
+  end?: Cell;
+  sides?: number;
+  /** How far its top is from over its foot. */
+  lean?: Flat;
+  /** How much thinner it is at the top. */
+  taper?: number;
+  sink?: number;
+  /** Stands on this rather than on the ground. */
+  from?: number;
+}
+
+interface RockOptions {
+  cell?: Cell;
+  top?: Cell;
+  sides?: number;
+  /** Flat on top, and thin. */
+  flat?: boolean;
+  /** Something heaped rather than something hard: no sides to it at all. */
+  heap?: boolean;
+  /** What it is worn to on the side facing +Z, and how high that goes, 0 to 1. */
+  worn?: { readonly cell: Cell; readonly up: number };
+  sink?: number;
+  /** Its foot is here rather than on the ground. */
+  from?: number;
+  lean?: Flat;
+  turn?: number;
+}
+
+export class Made extends Solid {
+  /** What you walk into. */
+  readonly stops: Round[] = [];
+  readonly pools: Pool[] = [];
+  /** Lines too thin to have sides, as pairs of ends. */
+  readonly wires: Point[] = [];
+  /** Where steam comes out, and how much. */
+  readonly steam: { at: Point; much: number }[] = [];
+  /** What you can stand on. */
+  readonly treads: Tread[] = [];
+  /** A gate on its hinges. */
+  swings: Moving | null = null;
+  private frame: THREE.Matrix4 | null = null;
+
+  constructor(readonly spot: Spot) {
+    super(LANDMARK_SHEET);
+  }
+
+  /** Builds something turned `yaw` and standing at `[x, z]`, `up` off the ground there. */
+  within([x, z]: Flat, yaw: number, build: () => void, { up = 0, pitch = 0, roll = 0 } = {}): void {
+    const before = this.frame;
+    const own = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(pitch, yaw, roll, 'YXZ')).setPosition(x, this.ground(x, z) + up, z);
+    this.frame = before ? before.clone().multiply(own) : own;
+    build();
+    this.frame = before;
+  }
+
+  /** Out of the frame something is being built in. */
+  private out(p: Point): Point {
+    if (!this.frame) return p;
+    const { x, y, z } = new THREE.Vector3(...p).applyMatrix4(this.frame);
+    return [x, y, z];
+  }
+
+  private flat(x: number, z: number): Flat {
+    const [ox, , oz] = this.out([x, 0, z]);
+    return [ox, oz];
+  }
+
+  override triangle(a: Point, b: Point, c: Point, ua: Point, ub: Point, uc: Point, from: Point): void {
+    super.triangle(this.out(a), this.out(b), this.out(c), ua, ub, uc, this.out(from));
+  }
+
+  /** How far out from here the water is this deep, as somewhere to stand something. */
+  wade(along: number, depth: number, most = 7): Flat {
+    for (let out = 0; out < most; out += 0.2) {
+      const at = this.spot.shore(-out, along);
+      if (this.spot.ground(...at) < this.spot.water - depth) return at;
+    }
+    return this.spot.shore(-most, along);
+  }
+
+  /** How high the ground is here. */
+  ground(x: number, z: number): number {
+    return this.spot.ground(...this.flat(x, z)) - (this.frame?.elements[13] ?? 0);
+  }
+
+  /** This far off the ground here. */
+  on(x: number, z: number, up = 0): Point {
+    return [x, this.ground(x, z) + up, z];
+  }
+
+  stop(x: number, z: number, radius: number): void {
+    const [ox, oz] = this.flat(x, z);
+    this.stops.push({ x: ox, z: oz, radius });
+  }
+
+  pool(at: Point, wide: number, deep = wide): void {
+    this.pools.push({ at: this.out(at), wide, deep });
+  }
+
+  /** Something to stand on, along the middle of it from `from` to `to`. */
+  tread(from: Point, to: Point, wide: number, round?: number): void {
+    this.treads.push({ from: this.out(from), to: this.out(to), wide, ...(round === undefined ? {} : { round }) });
+  }
+
+  steams(at: Point, much = 1): void {
+    this.steam.push({ at: this.out(at), much });
+  }
+
+  /** A slack line between two places. */
+  wire(a: Point, b: Point, sag = 0, pieces = sag > 0 ? 6 : 1): void {
+    let from = a;
+    for (let i = 1; i <= pieces; i++) {
+      const t = i / pieces;
+      const at = between(a, b, t);
+      const to: Point = [at[0], at[1] - sag * 4 * t * (1 - t), at[2]];
+      this.wires.push(this.out(from), this.out(to));
+      from = to;
+    }
+  }
+
+  /** Paints whatever `build` adds this much darker, paler or redder. */
+  tinted(tint: Point, build: () => void): void {
+    const before = this.tint;
+    this.tint = [before[0] * tint[0], before[1] * tint[1], before[2] * tint[2]];
+    build();
+    this.tint = before;
+  }
+
+  private pick<T>(of: readonly T[]): T {
+    return of[Math.min(of.length - 1, Math.floor(this.spot.rng.next() * of.length))]!;
+  }
+
+  /** Something round between two places. `sides` of four is square, and then sizes are half its width. */
+  pole(a: Point, b: Point, thick: number, thin = thick, cell: Cell = C.pole, sides = 5, end: Cell | null = null, times = 1): void {
+    const along = unit(sub(b, a));
+    const back: Point = Math.abs(along[1]) > 0.9 ? [0, 0, 1] : UP;
+    const k = sides === 4 ? Math.SQRT2 : 1;
+    const aside = unit(cross(along, back));
+    const over = unit(cross(aside, along));
+    // Its cell again every metre and a half, or a long one is one smear.
+    const pieces = Math.max(1, Math.round(length(sub(b, a)) / 1.5));
+    for (let i = 0; i < pieces; i++) {
+      const ring = (t: number) => ({ at: between(a, b, t), wide: (thick + (thin - thick) * t) * k, deep: (thick + (thin - thick) * t) * k });
+      if (times === 1) {
+        this.tube({ rings: [ring(i / pieces), ring((i + 1) / pieces)], back, sides, cell });
+        continue;
+      }
+      // Its cell more than once round it, and moved along by some every time.
+      const [low, high] = [ring(i / pieces), ring((i + 1) / pieces)];
+      const slip = Math.floor(this.spot.rng.next() * cell.w);
+      for (let q = 0; q < sides; q++) {
+        const on = (r: { at: Point; wide: number }, i: number): Point => add(add(r.at, over, Math.cos((i / sides) * Math.PI * 2) * r.wide), aside, Math.sin((i / sides) * Math.PI * 2) * r.wide);
+        const w = Math.min(cell.w, (cell.w * times) / sides);
+        const x = cell.x + ((slip + q * w) % (cell.w - w + 0.001));
+        const [p0, p1, p2, p3] = [on(low, q), on(low, q + 1), on(high, q + 1), on(high, q)];
+        const [u0, u1, v0, v1] = [x + 0.5, x + w - 0.5, cell.y + cell.h - 0.5, cell.y + 0.5];
+        this.triangle(p0, p1, p2, this.uv(u0, v0), this.uv(u1, v0), this.uv(u1, v1), low.at);
+        this.triangle(p0, p2, p3, this.uv(u0, v0), this.uv(u1, v1), this.uv(u0, v1), low.at);
+      }
+    }
+    if (!end) return;
+    // Its two ends, across the grain.
+    for (const [at, r, inside] of [[a, thick * k, b], [b, thin * k, a]] as const) {
+      const corner = (i: number): readonly [Point, Point] => {
+        const angle = -(Math.ceil(sides / 2) - 0.5) * ((Math.PI * 2) / sides) + (i / sides) * Math.PI * 2;
+        const [u, v] = [Math.sin(angle), Math.cos(angle)];
+        return [add(add(at, over, v * r), aside, u * r), this.uv(end.x + end.w * (0.5 + u * 0.46), end.y + end.h * (0.5 + v * 0.46))];
+      };
+      for (let i = 0; i < sides; i++) {
+        const [p, up] = corner(i);
+        const [q, uq] = corner(i + 1);
+        this.triangle(at, p, q, this.uv(end.x + end.w / 2, end.y + end.h / 2), up, uq, inside);
+      }
+    }
+  }
+
+  /** Something standing in the ground. Gives back the middle of its top. */
+  post(x: number, z: number, { high, thick = 0.05, cell = C.boardOld, end = C.endOld, sides = 6, lean = [0, 0], taper = 0.92, sink = 0.2, from }: PostOptions): Point {
+    const foot = from === undefined ? this.ground(x, z) : from;
+    const top: Point = [x + lean[0], foot + high, z + lean[1]];
+    this.pole([x - (lean[0] * sink) / high, foot - sink, z - (lean[1] * sink) / high], top, thick, thick * taper, cell, sides, end);
+    return top;
+  }
+
+  /** A board from one place to another, grain along it, `wide` across and lying flat unless rolled. */
+  plank(a: Point, b: Point, wide: number, thick: number, cell?: Cell, { roll = 0, end = C.endOld }: { roll?: number; end?: Cell } = {}): void {
+    const [dx, dy, dz] = sub(b, a);
+    const long = Math.hypot(dx, dy, dz);
+    this.slab({
+      at: between(a, b, 0.5),
+      size: [wide, thick, long],
+      yaw: Math.atan2(dx, dz),
+      pitch: -Math.asin(Math.max(-1, Math.min(1, dy / long))),
+      roll,
+      top: cell ?? this.pick([C.board, C.boardOld]),
+      side: end,
+      end: C.boardOld,
+    });
+  }
+
+  /**
+   * A stone, by how big it is. Never round, and no two the same.
+   *
+   * Its top is cut from its own cell, because a stone's top is where the
+   * weather and the lichen are.
+   */
+  rock(x: number, z: number, [w, h, d]: Point, { cell = C.stone, top = C.slabTop, sides = 7, flat = false, heap = false, sink = 0.18, from, lean = [0, 0], turn, worn }: RockOptions = {}): void {
+    const { rng } = this.spot;
+    const foot = (from === undefined ? this.ground(x, z) : from) - h * sink;
+    const outline: Flat[] = heap ? [[1, 0], [0.82, 0.52], [0.48, 0.88]] : flat ? [[0.93, 0], [1, 0.5], [0.94, 1]] : [[0.88, 0], [1, 0.36], [0.84, 0.76], [0.46, 1]];
+    const spin = turn ?? rng.range(0, Math.PI * 2);
+    const bulge = Array.from({ length: sides }, () => rng.range(0.82, 1.14));
+    const rings = outline.map(([out, up], j) =>
+      Array.from({ length: sides + 1 }, (_, k): Point => {
+        const angle = spin + ((k % sides) / sides) * Math.PI * 2;
+        const own = out * bulge[k % sides]! * (1 + 0.1 * Math.sin((k % sides) * 5.1 + j * 2.3 + spin));
+        return [
+          x + Math.sin(angle) * own * w * 0.5 + lean[0] * up,
+          foot + h * up * (1 + (j === outline.length - 1 ? 0.12 * Math.sin((k % sides) * 2.9 + spin) * (flat || heap ? 0.5 : 1) : 0)),
+          z + Math.cos(angle) * own * d * 0.5 + lean[1] * up,
+        ];
+      }),
+    );
+    const mid: Point = [x, foot + h * 0.45, z];
+    for (let j = 0; j + 1 < rings.length; j++) {
+      for (let k = 0; k < sides; k++) {
+        const facing = Math.cos(spin + ((k + 0.5) / sides) * Math.PI * 2);
+        const own = worn && facing > 0.45 && outline[j]![1] < worn.up ? worn.cell : heap ? top : cell;
+        const uv = (i: number, up: number): Point => this.uv(own.x + 0.5 + (i / sides) * (own.w - 1), own.y + own.h - 0.5 - outline[up]![1] * (own.h - 1));
+        const [a, b, c, e] = [rings[j]![k]!, rings[j]![k + 1]!, rings[j + 1]![k + 1]!, rings[j + 1]![k]!];
+        this.triangle(a, b, c, uv(k, j), uv(k + 1, j), uv(k + 1, j + 1), mid);
+        this.triangle(a, c, e, uv(k, j), uv(k + 1, j + 1), uv(k, j + 1), mid);
+      }
+    }
+    const last = rings[rings.length - 1]!;
+    const peak: Point = [x + lean[0], foot + h * (flat ? 1 : 1.08), z + lean[1]];
+    const over = ([px, , pz]: Point): Point =>
+      this.uv(top.x + top.w * Math.max(0.03, Math.min(0.97, 0.5 + (px - peak[0]) / (w * 1.1))), top.y + top.h * Math.max(0.03, Math.min(0.97, 0.5 + (pz - peak[2]) / (d * 1.1))));
+    for (let k = 0; k < sides; k++) this.triangle(last[k]!, last[k + 1]!, peak, over(last[k]!), over(last[k + 1]!), over(peak), mid);
+  }
+
+  /** Flat stones one on another. */
+  cairn(x: number, z: number, high: number, wide: number, { cell, top, lean = [0, 0] }: { cell?: Cell; top?: Cell; lean?: Flat } = {}): void {
+    const { rng } = this.spot;
+    let up = this.ground(x, z);
+    const foot = up;
+    while (up < foot + high) {
+      const t = (up - foot) / high;
+      const across = wide * (1 - 0.62 * t) * rng.range(0.86, 1.14);
+      const thick = Math.min(0.2, across * rng.range(0.26, 0.4));
+      this.rock(
+        x + lean[0] * t + rng.range(-0.05, 0.05) * wide, z + lean[1] * t + rng.range(-0.05, 0.05) * wide,
+        [across, thick, across * rng.range(0.74, 1)],
+        { flat: true, sides: 6, sink: up === foot ? 0.3 : 0.08, from: up, ...(cell ? { cell } : {}), ...(top ? { top } : {}) },
+      );
+      up += thick * 0.94;
+    }
+  }
+
+  /** A stretch of a cell this many texels long, from anywhere along it. */
+  private stretch(cell: Cell, texels: number): Cell {
+    const w = Math.max(8, Math.min(cell.w, Math.round(texels)));
+    return { x: cell.x + Math.floor(this.spot.rng.next() * (cell.w - w + 1)), y: cell.y, w, h: cell.h };
+  }
+
+  /**
+   * Stones laid dry along a line, with a row on edge along the top.
+   *
+   * `high` can change as it goes, which is how a wall falls down.
+   */
+  wall(line: readonly Flat[], high: number | ((t: number) => number), thick = 0.46, { copes = true, solid = true }: { copes?: boolean; solid?: boolean } = {}): void {
+    const { rng } = this.spot;
+    const total = line.slice(1).reduce((sum, [x, z], i) => sum + Math.hypot(x - line[i]![0], z - line[i]![1]), 0) || 1;
+    let gone = 0;
+    for (let i = 0; i + 1 < line.length; i++) {
+      const [[x0, z0], [x1, z1]] = [line[i]!, line[i + 1]!];
+      const long = Math.hypot(x1 - x0, z1 - z0);
+      const [mx, mz] = [(x0 + x1) / 2, (z0 + z1) / 2];
+      const t = (gone + long / 2) / total;
+      gone += long;
+      const tall = (typeof high === 'number' ? high : high(t)) * rng.range(0.95, 1.05);
+      if (tall < 0.12) continue;
+      const foot = Math.min(this.ground(x0, z0), this.ground(x1, z1)) - 0.12;
+      const yaw = Math.atan2(-(z1 - z0), x1 - x0);
+      const side = this.stretch(C.drystone, long * 46);
+      this.slab({
+        at: [mx, foot + (tall + 0.12) / 2, mz], size: [long + 0.05, tall + 0.12, thick], yaw,
+        top: C.slabTop, side: { ...side, h: Math.round(Math.min(48, (tall + 0.12) * 40)) }, end: this.stretch(C.drystone, 20),
+      });
+      if (copes) {
+        const each = 0.27;
+        for (let k = 0; k < Math.round(long / each); k++) {
+          const at = (k + 0.5) / Math.round(long / each);
+          this.slab({
+            at: [x0 + (x1 - x0) * at, foot + 0.12 + tall + 0.07, z0 + (z1 - z0) * at],
+            size: [each * rng.range(0.62, 0.9), rng.range(0.15, 0.24), thick * rng.range(0.7, 0.95)],
+            yaw: yaw + rng.range(-0.12, 0.12), roll: rng.range(-0.22, 0.22), top: C.slabTop, side: C.stone,
+          });
+        }
+      }
+      if (solid && tall > 0.34) for (let k = 0; k < Math.ceil(long / 0.5); k++) {
+        const at = (k + 0.5) / Math.ceil(long / 0.5);
+        this.stop(x0 + (x1 - x0) * at, z0 + (z1 - z0) * at, thick / 2 + 0.06);
+      }
+    }
+  }
+
+  /**
+   * A surface through rows of places: a path, a drift, a dune.
+   *
+   * Its cell goes over `over` of its patches across and along before it comes
+   * round again, because a crack that repeats every patch is scales on a fish.
+   */
+  cloth(rows: readonly (readonly Point[])[], cell: Cell, over: Flat = [1, 1]): void {
+    const cut = (i: number, n: number, from: number, size: number): Flat => {
+      const k = i % n;
+      return [from + 0.5 + (k / n) * (size - 1), from + 0.5 + ((k + 1) / n) * (size - 1)];
+    };
+    for (let j = 0; j + 1 < rows.length; j++) {
+      for (let k = 0; k + 1 < rows[j]!.length; k++) {
+        const [a, b, c, e] = [rows[j]![k]!, rows[j]![k + 1]!, rows[j + 1]![k + 1]!, rows[j + 1]![k]!];
+        const under: Point = [(a[0] + c[0]) / 2, Math.min(a[1], b[1], c[1], e[1]) - 4, (a[2] + c[2]) / 2];
+        const [l, r] = cut(k, over[0], cell.x, cell.w);
+        const [t, u] = cut(j, over[1], cell.y, cell.h);
+        this.triangle(a, b, c, this.uv(l, t), this.uv(r, t), this.uv(r, u), under);
+        this.triangle(a, c, e, this.uv(l, t), this.uv(r, u), this.uv(l, u), under);
+      }
+    }
+  }
+
+  /**
+   * A strip lying on the ground through these places.
+   *
+   * Cut into pieces no bigger than its cell is at `texel` metres to a texel,
+   * each from somewhere else on it, and enough of them across that the ground
+   * does not come up through the middle.
+   */
+  strip(line: readonly Flat[], wide: number | ((t: number) => number), cell: Cell, up = 0.03, texel = 0.034): void {
+    const { rng } = this.spot;
+    const far = [0];
+    for (let i = 1; i < line.length; i++) far.push(far[i - 1]! + Math.hypot(line[i]![0] - line[i - 1]![0], line[i]![1] - line[i - 1]![1]));
+    const total = far[far.length - 1]!;
+    const at = (d: number): Flat => {
+      let i = 1;
+      while (i < line.length - 1 && far[i]! < d) i++;
+      const t = (d - far[i - 1]!) / (far[i]! - far[i - 1]! || 1);
+      return [line[i - 1]![0] + (line[i]![0] - line[i - 1]![0]) * t, line[i - 1]![1] + (line[i]![1] - line[i - 1]![1]) * t];
+    };
+    const widest = typeof wide === 'number' ? wide : Math.max(...[0.1, 0.3, 0.5, 0.7, 0.9].map(wide));
+    const columns = Math.max(1, Math.ceil(widest / Math.min(1.1, cell.w * texel)));
+    const pieces = Math.max(1, Math.ceil(total / Math.min(1.6, cell.h * texel)));
+    const rows = Array.from({ length: pieces + 1 }, (_, j) => {
+      const t = j / pieces;
+      const [x, z] = at(total * t);
+      const [ax, az] = at(Math.max(0, total * t - 0.4));
+      const [bx, bz] = at(Math.min(total, total * t + 0.4));
+      const long = Math.hypot(bx - ax, bz - az) || 1;
+      const half = (typeof wide === 'number' ? wide : wide(t)) / 2;
+      const [nx, nz] = [(-(bz - az) / long) * half, ((bx - ax) / long) * half];
+      return Array.from({ length: columns + 1 }, (_, k): Point => {
+        const s = 1 - (2 * k) / columns;
+        return this.on(x + nx * s, z + nz * s, up);
+      });
+    });
+    for (let j = 0; j < pieces; j++) {
+      for (let k = 0; k < columns; k++) {
+        const [a, b, c, e] = [rows[j]![k]!, rows[j]![k + 1]!, rows[j + 1]![k + 1]!, rows[j + 1]![k]!];
+        const [w, h] = [Math.min(cell.w, Math.max(2, Math.hypot(b[0] - a[0], b[2] - a[2]) / texel)), Math.min(cell.h, Math.max(2, Math.hypot(e[0] - a[0], e[2] - a[2]) / texel))];
+        const [x, y] = [cell.x + rng.next() * (cell.w - w), cell.y + rng.next() * (cell.h - h)];
+        const under: Point = [(a[0] + c[0]) / 2, a[1] - 4, (a[2] + c[2]) / 2];
+        const [l, r, t, u] = [x + 0.5, x + w - 0.5, y + 0.5, y + h - 0.5];
+        this.triangle(a, b, c, this.uv(l, t), this.uv(r, t), this.uv(r, u), under);
+        this.triangle(a, c, e, this.uv(l, t), this.uv(r, u), this.uv(l, u), under);
+      }
+    }
+  }
+
+  /** A flat wall of something repeated: `across` and `down` are its two edges from its top left. */
+  panel(from: Point, across: Point, down: Point, cell: Cell, [n, m]: Flat, inside: Point): void {
+    for (let j = 0; j < m; j++) {
+      for (let i = 0; i < n; i++) {
+        const at = (u: number, v: number): Point => add(add(from, across, (i + u) / n), down, (j + v) / m);
+        const [l, r, t, u] = [cell.x + 0.5, cell.x + cell.w - 0.5, cell.y + 0.5, cell.y + cell.h - 0.5];
+        this.triangle(at(0, 0), at(1, 0), at(1, 1), this.uv(l, t), this.uv(r, t), this.uv(r, u), inside);
+        this.triangle(at(0, 0), at(1, 1), at(0, 1), this.uv(l, t), this.uv(r, u), this.uv(l, u), inside);
+      }
+    }
+  }
+
+  /** The outside or the inside of something round, with its cell this many times round it. */
+  drum(
+    x: number, z: number, [r0, y0]: Flat, [r1, y1]: Flat, cell: Cell,
+    { sides = 14, times = 2, inside = false, rough = 0 }: { sides?: number; times?: number; inside?: boolean; rough?: number } = {},
+  ): void {
+    const at = (k: number, r: number, y: number): Point => {
+      const angle = (k / sides) * Math.PI * 2;
+      const out = r * (1 + rough * (Math.sin((k % sides) * 2.4 + 1) + 0.6 * Math.sin((k % sides) * 5.3)));
+      return [x + Math.sin(angle) * out, y, z + Math.cos(angle) * out];
+    };
+    for (let k = 0; k < sides; k++) {
+      const u = (i: number): number => {
+        const t = (i * times) / sides;
+        const whole = Math.floor((k * times) / sides + 1e-6);
+        return cell.x + 0.5 + Math.max(0, Math.min(1, t - whole)) * (cell.w - 1);
+      };
+      const [a, b, c, e] = [at(k, r0, y0), at(k + 1, r0, y0), at(k + 1, r1, y1), at(k, r1, y1)];
+      const mid = between(a, c, 0.5);
+      const from: Point = inside ? [x + (mid[0] - x) * 2, mid[1] - 0.01, z + (mid[2] - z) * 2] : [x, mid[1] - Math.abs(r1 - r0), z];
+      const [v0, v1] = [cell.y + cell.h - 0.5, cell.y + 0.5];
+      this.triangle(a, b, c, this.uv(u(k), v0), this.uv(u(k + 1), v0), this.uv(u(k + 1), v1), from);
+      this.triangle(a, c, e, this.uv(u(k), v0), this.uv(u(k + 1), v1), this.uv(u(k), v1), from);
+    }
+  }
+
+  /** A round of something lying flat, as seen from above. */
+  disc(at: Point, wide: number, deep: number, cell: Cell, sides = 12): void {
+    const edge = (k: number): readonly [Point, Point] => {
+      const angle = (k / sides) * Math.PI * 2;
+      const [u, v] = [Math.sin(angle), Math.cos(angle)];
+      return [[at[0] + u * wide, at[1], at[2] + v * deep], this.uv(cell.x + cell.w * (0.5 + u * 0.48), cell.y + cell.h * (0.5 + v * 0.48))];
+    };
+    for (let k = 0; k < sides; k++) {
+      const [p, up] = edge(k);
+      const [q, uq] = edge(k + 1);
+      this.triangle(at, p, q, this.uv(cell.x + cell.w / 2, cell.y + cell.h / 2), up, uq, [at[0], at[1] - 1, at[2]]);
+    }
+  }
+
+  /**
+   * The finished thing, darker where it meets the ground.
+   *
+   * Everything standing on something is darkest where the two meet, and
+   * without that it is a cut-out standing in front of a picture of the ground.
+   */
+  standing(): THREE.BufferGeometry {
+    const geometry = this.finish(0);
+    const position = geometry.getAttribute('position');
+    const normal = geometry.getAttribute('normal');
+    const color = geometry.getAttribute('color');
+    for (let i = 0; i < position.count; i++) {
+      const up = position.getY(i) - this.spot.ground(position.getX(i), position.getZ(i));
+      const flat = normal.getY(i) > 0.8 && up < 0.12;
+      const near = flat ? 1 : 0.62 + 0.38 * Math.max(0, Math.min(1, up / 0.4));
+      const light = near * (normal.getY(i) < -0.4 ? 0.62 : 1);
+      color.setXYZ(i, color.getX(i) * light, color.getY(i) * light, color.getZ(i) * light);
+    }
+    return geometry;
+  }
+}

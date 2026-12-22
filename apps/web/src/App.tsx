@@ -43,6 +43,8 @@ import {
   takeFishingRod,
   takeStone,
   takeTorchFromLog,
+  footing,
+  type WalkableWorld,
   terrainHeight,
   toggleTorch,
   bite as takeBiteAction,
@@ -2968,7 +2970,7 @@ function groundPointAt(
   camera: THREE.Camera,
   ndcX: number,
   ndcY: number,
-  walkable: { seed: number; amplitude: number; radius: number },
+  walkable: WalkableWorld,
 ): { x: number; y: number; z: number } | null {
   const direction = new ThreeVector3(ndcX, ndcY, 0.5).unproject(camera).sub(camera.position).normalize();
   const hit = marchToGround(
@@ -2978,7 +2980,7 @@ function groundPointAt(
     direction.x,
     direction.y,
     direction.z,
-    (x, z) => terrainHeight(x, z, walkable.seed, walkable.amplitude),
+    (x, z) => footing(walkable, x, z),
   );
   if (!hit) return null;
   // Never accept a destination outside the campsite.

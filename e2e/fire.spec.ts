@@ -8,6 +8,7 @@
  */
 import { expect, test } from '@playwright/test';
 import { act, capture } from './helpers.js';
+import { waitForCameraStill } from './stages.js';
 
 /**
  * One campsite, pinned.
@@ -226,14 +227,10 @@ async function comeToTheFire(page: import('@playwright/test').Page): Promise<voi
   // Let the stance settle: getting down to a fire is eased, not snapped, and
   // the head turns toward what you walked to. A screen position sampled while
   // either is still moving is a position the wood is no longer at by the time
-  // the finger gets there.
-  let previous = { x: -1, y: -1 };
-  for (let i = 0; i < 24; i++) {
-    await page.waitForTimeout(200);
-    const now = await screenPoint(page, 0, 0.1, 0);
-    if (Math.hypot(now.x - previous.x, now.y - previous.y) < 1.5) return;
-    previous = now;
-  }
+  // the finger gets there. Counted in pictures: looked at every fifth of a
+  // second, a slow machine had not drawn a new one, and was called settled
+  // with somebody still on their feet.
+  await waitForCameraStill(page);
 }
 
 test.describe('arranging the fire', () => {

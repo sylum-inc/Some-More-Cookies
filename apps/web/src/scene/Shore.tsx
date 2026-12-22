@@ -210,7 +210,7 @@ export function Shore({
   /** What the campsite's rock is, and what is left of it when water has had it. */
   const rock = rockOf(environmentId);
   const shingleMaterial = useMemo(
-    () => createPs1Material({ settings, map: getTexture('stone', { size: 64 }), roughness: 1 }),
+    () => createPs1Material({ settings, map: getTexture('stone', { size: 64 }), roughness: 1, holdsSnow: 1 }),
     [settings],
   );
   /** The same, darker and shinier, because it is wet: what reads as a waterline from eight metres off. */

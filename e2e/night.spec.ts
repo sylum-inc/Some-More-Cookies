@@ -187,7 +187,14 @@ test.describe('the night is dark and legible', () => {
     for (const [kind, scalars] of skies) {
       await holdWeather(page, kind, scalars);
       await page.waitForTimeout(4000);
-      const away = await measure(page);
+      let away = await measure(page);
+      // A storm has lightning in it, a tenth of a second or so of every nine. A
+      // look that lands on it is of the lightning. If it is never dark between
+      // one and the next, that is still a failure.
+      for (let look = 0; kind === 'storm' && away.mean >= 30 && look < 3; look++) {
+        await page.waitForTimeout(700);
+        away = await measure(page);
+      }
       if (kind === 'clear') await page.screenshot({ path: 'artifacts/screenshots/night-treeline.png' });
       // eslint-disable-next-line no-console
       console.log(`  treeline, ${kind}: frame ${away.mean.toFixed(1)}, ground ${away.groundMean.toFixed(1)}`);

@@ -27,8 +27,8 @@ export interface LandmarksProps {
   readonly water: string;
   /** Metres a second, and which way it is going. */
   readonly wind: { readonly windSpeed: number; readonly windDirection: number };
-  /** 0..1: how wet everything is and how much snow is lying, kept up by the campsite. */
-  readonly weathered: { readonly wet: number; readonly snow: number };
+  /** 0..1: how wet everything is, kept up by the campsite. */
+  readonly weathered: { readonly wet: number };
   readonly onVisit?: ((id: string) => void) | undefined;
 }
 
@@ -66,8 +66,6 @@ function draw(one: StandingLandmark): Drawn {
   };
 }
 
-const SNOW = new THREE.Color(1.5, 1.56, 1.66);
-
 export function Landmarks({ standing, settings, water, wind, weathered, onVisit }: LandmarksProps): React.ReactElement {
   const drawn = useMemo(() => standing.map(draw), [standing]);
   useEffect(
@@ -81,7 +79,7 @@ export function Landmarks({ standing, settings, water, wind, weathered, onVisit 
 
   const material = useMemo(() => {
     const { map, glow } = landmarkTextures();
-    return createPs1Material({ settings, map, emissiveMap: glow, emissive: 0xffffff, roughness: 1, vertexColors: true });
+    return createPs1Material({ settings, map, emissiveMap: glow, emissive: 0xffffff, roughness: 1, vertexColors: true, holdsSnow: 1 });
   }, [settings]);
   const poolMaterial = useMemo(() => createWaterMaterial(settings, 'tarn', 0.72, water), [settings, water]);
   // Nothing shows through it. It is drawn the way the fishing line is, and the two are got ready once.
@@ -97,9 +95,9 @@ export function Landmarks({ standing, settings, water, wind, weathered, onVisit 
 
   const gateRef = useRef<THREE.Group>(null);
   useFrame(({ clock, scene }) => {
-    const { wet: damp, snow: lying } = weathered;
-    // Darker and shinier in the rain, and paler under snow, by as much as the rocks are.
-    material.color.setScalar(1 - 0.34 * damp).lerp(SNOW, lying * 0.4);
+    const { wet: damp } = weathered;
+    // Darker and shinier in the rain, by as much as the rocks are.
+    material.color.setScalar(1 - 0.34 * damp);
     material.roughness = 1 - damp * 0.55;
     const { uFireOn, uFlame } = poolMaterial.userData['water'] as WaterUniforms;
     uFlame.value.w = 0;

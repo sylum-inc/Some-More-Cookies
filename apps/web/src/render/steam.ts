@@ -20,7 +20,7 @@ export const STEAM = {
 };
 
 /** How many puffs are on their way up from each hole at once. */
-const PUFFS = 9;
+const PUFFS = 14;
 
 /** `much` of one is a vent you would keep your hand away from. */
 export function createSteamGeometry(from: readonly { readonly at: Point; readonly much: number }[]): THREE.BufferGeometry {
@@ -52,7 +52,7 @@ export function createSteamMaterial(): THREE.MeshBasicMaterial {
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, STEAM);
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec3 aPuff;\nuniform float uSteamTime;\nuniform vec2 uSteamWind;\nvarying float vThin;')
+      .replace('#include <common>', '#include <common>\nattribute vec3 aPuff;\nuniform float uSteamTime;\nuniform vec2 uSteamWind;\nvarying float vThin;\nvarying vec2 vTorn;')
       .replace(
         '#include <project_vertex>',
         `float life = fract(aPuff.x + uSteamTime * (0.13 + 0.05 * aPuff.y));
@@ -62,18 +62,20 @@ export function createSteamMaterial(): THREE.MeshBasicMaterial {
         mouth.y += tall * (1.0 - pow(1.0 - life, 1.6));
         mouth.xz += uSteamWind * life * life * 0.55;
         mouth.xz += 0.16 * life * vec2(sin(aPuff.y * 40.0 + uSteamTime * 0.5), cos(aPuff.y * 57.0 + uSteamTime * 0.4));
-        float wide = mix(0.13, 0.62, life) * (0.7 + 0.5 * aPuff.y) * aPuff.z;
+        float wide = mix(0.17, 0.62, life) * (0.7 + 0.5 * aPuff.y) * aPuff.z;
         vec4 mvPosition = viewMatrix * vec4(mouth, 1.0);
-        mvPosition.xy += (uv - 0.5) * 2.0 * wide;
+        /* Wisps, which run into each other, and not balls, which do not. */
+        mvPosition.xy += (uv - 0.5) * 2.0 * wide * vec2(0.85, 1.6);
         gl_Position = projectionMatrix * mvPosition;
-        vThin = smoothstep(0.0, 0.14, life) * pow(1.0 - life, 1.3) * smoothstep(0.35, 1.1, -mvPosition.z);`,
+        vThin = smoothstep(0.0, 0.3, life) * pow(1.0 - life, 1.2) * smoothstep(0.35, 1.1, -mvPosition.z);
+        vTorn = vec2(1.2, 0.55) * uv + vec2(aPuff.y * 7.3, aPuff.x * 5.1 - uSteamTime * 0.07);`,
       );
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform vec3 uSteamTint;\nvarying float vThin;')
+      .replace('#include <common>', '#include <common>\nuniform vec3 uSteamTint;\nvarying float vThin;\nvarying vec2 vTorn;')
       .replace(
         '#include <map_fragment>',
-        `float puff = texture2D(map, vMapUv).a;
-        diffuseColor = vec4(uSteamTint, puff * vThin * 0.5);`,
+        `float puff = texture2D(map, vMapUv).a * (0.25 + texture2D(map, fract(vTorn)).a);
+        diffuseColor = vec4(uSteamTint, puff * vThin * 0.36);`,
       );
   };
   material.customProgramCacheKey = () => 'steam';

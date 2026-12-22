@@ -90,6 +90,9 @@ interface PostOptions {
   from?: number;
 }
 
+/** A worn side goes this far round to either hand, and its cell shows the whole of it: rough stone at the edges, so there is no join. */
+const WORN_ROUND = 1.8;
+
 interface RockOptions {
   cell?: Cell;
   top?: Cell;
@@ -324,9 +327,12 @@ export class Made extends Solid {
     const mid: Point = [x, foot + h * 0.45, z];
     for (let j = 0; j + 1 < rings.length; j++) {
       for (let k = 0; k < sides; k++) {
-        const facing = Math.cos(spin + ((k + 0.5) / sides) * Math.PI * 2);
-        const own = worn && facing > 0.45 && outline[j]![1] < worn.up ? worn.cell : heap ? top : cell;
-        const uv = (i: number, up: number): Point => this.uv(own.x + 0.5 + (i / sides) * (own.w - 1), own.y + own.h - 0.5 - outline[up]![1] * (own.h - 1));
+        // How far round from the front this face is, and the edge at either side of it.
+        const round = Math.atan2(Math.sin(spin + ((k + 0.5) / sides) * Math.PI * 2), Math.cos(spin + ((k + 0.5) / sides) * Math.PI * 2));
+        const rubbed = worn !== undefined && Math.abs(round) + Math.PI / sides < WORN_ROUND && outline[j + 1]![1] <= worn.up;
+        const own = rubbed ? worn.cell : heap ? top : cell;
+        const across = (i: number): number => (rubbed ? 0.5 + (round + ((i - k - 0.5) / sides) * Math.PI * 2) / (2 * WORN_ROUND) : i / sides);
+        const uv = (i: number, up: number): Point => this.uv(own.x + 0.5 + across(i) * (own.w - 1), own.y + own.h - 0.5 - outline[up]![1] * (own.h - 1));
         const [a, b, c, e] = [rings[j]![k]!, rings[j]![k + 1]!, rings[j + 1]![k + 1]!, rings[j + 1]![k]!];
         this.triangle(a, b, c, uv(k, j), uv(k + 1, j), uv(k + 1, j + 1), mid);
         this.triangle(a, c, e, uv(k, j), uv(k + 1, j + 1), uv(k, j + 1), mid);

@@ -49,7 +49,7 @@ import { BOX_M, COLUMN_M, rainFalls, snowFalls } from './falling.js';
 import { rockOf, stoneColour, type Stone } from './stones.js';
 import { plantUndergrowth, type BrushKit } from './undergrowth.js';
 
-import { AIR, CLEARING, createPs1Material, setAir, setSheen, type RenderSettings } from '../render/ps1.js';
+import { AIR, CLEARING, LYING, createPs1Material, setAir, setSheen, type RenderSettings } from '../render/ps1.js';
 import { LAND, LAND_EXPOSURE, lightLand } from '../render/skyline.js';
 import { showsBeside } from '../render/water.js';
 import { OUTSKIRTS, TILE_MEAN, goOverToCountry, paintOutskirts, thinLitter } from '../render/outskirts.js';
@@ -909,6 +909,7 @@ export function Campsite({
         map: woodTexture(),
         color: 0x8c8479,
         roughness: 1,
+        holdsSnow: 1,
       }),
     [settings],
   );
@@ -927,12 +928,14 @@ export function Campsite({
         map: getTexture('stone', { size: 64, seed }),
         roughness: 1,
         vertexColors: true,
+        holdsSnow: 1,
       }),
     [settings, seed],
   );
 
+  // Near enough the fire to keep some of it off.
   const woodMaterial = useMemo(
-    () => createPs1Material({ settings, map: woodTexture(), roughness: 1 }),
+    () => createPs1Material({ settings, map: woodTexture(), roughness: 1, holdsSnow: 0.55 }),
     [settings],
   );
 
@@ -1062,7 +1065,7 @@ export function Campsite({
   }, [woodpileItems, fuelIds, settings]);
 
   const grown = useMemo(() => (landmarks ?? []).filter((landmark) => wood?.trees.some((tree) => tree.landmarkId === landmark.id)), [landmarks, wood]);
-  const weathered = useRef({ wet: 0, snow: 0 });
+  const weathered = useRef({ wet: 0 });
 
   /*
    * And the small things you find by crouching over them.
@@ -1719,17 +1722,16 @@ export function Campsite({
         (1 - surfaces.gloom * 0.3);
       hemisphere.intensity += (target - hemisphere.intensity) * k;
       /*
-       * And the weather's own colour on the tops of things, which is where the
-       * whole "snow on every upward-facing face" read comes from.
+       * And the weather's own colour on the tops of things.
        *
        * A hemisphere light shades by the surface normal's Y and by nothing
        * else, which is exactly and only "upward-facing faces". So a squall
-       * drives this white and hard and the log top, the stone tops, the
-       * machine's roof and the crowns all take snow together, with their sides
-       * left dry — and rain drives it a cold steel blue at half the strength,
-       * which is a wet sheen on the same faces. Nine states, one uniform, no
-       * cap geometry and no draw calls, which is what makes it affordable at
-       * all: a snow cap per prop would be a mesh and a call for each.
+       * drives this white and hard, and rain drives it a cold steel blue at
+       * half the strength, which is a wet sheen on the same faces.
+       *
+       * It was also meant to be the snow lying on them, and it is not: white
+       * light on rust is bright rust. The snow is paint, and `LYING` in
+       * `render/ps1.ts` is what puts it there.
        */
       TMP_COLOR.copy(ease.sky);
       if (surfaces.topColor !== 0) {
@@ -1784,7 +1786,7 @@ export function Campsite({
       (surfaces.settling - snowCover.current) * Math.min(1, delta * (settling ? 0.65 : 0.12));
     const lying = snowCover.current;
     weathered.current.wet = surfaces.wet;
-    weathered.current.snow = lying;
+    LYING.value = lying;
 
     // The hills, by the same lamps, now that every one of them has been set.
     if (sunRef.current && moonRef.current && ambientRef.current && hemisphereRef.current) {
@@ -1870,7 +1872,6 @@ export function Campsite({
     // Stone and fallen wood soak too, and stone shows it most.
     rockMaterial.roughness = 1 - surfaces.wet * 0.62;
     stoneColour(rock.colour, showsBeside(LAND), surfaces.wet, rockMaterial.color);
-    if (lying > 0.004) rockMaterial.color.lerp(SNOW_ON_GROUND, lying * 0.7);
     deadfallMaterial.roughness = 1 - surfaces.wet * 0.5;
     woodMaterial.roughness = 1 - surfaces.wet * 0.5;
 

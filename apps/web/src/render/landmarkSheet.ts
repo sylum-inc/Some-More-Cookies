@@ -18,7 +18,7 @@ export const CELLS = layOut(LANDMARK_SHEET, {
   board: [16, 64], boardOld: [16, 64], silver: [32, 64], bark: [32, 64], birch: [32, 64], gauge: [14, 64], cedar: [16, 48], pole: [12, 48], sleeper: [16, 48], track: [48, 40],
   stripes: [8, 48], kelp: [16, 48], concrete: [48, 48], stone: [48, 48], drystone: [64, 48], brick: [48, 48], cobbles: [48, 48], bearDoor: [64, 44],
   gravel: [32, 32], ballast: [32, 32], corrugated: [48, 32], rust: [32, 32], galvanised: [32, 32], olive: [32, 32], slabTop: [32, 32], peatFace: [64, 32], iron: [16, 32],
-  portage: [44, 34], sand: [32, 32], roof: [32, 32], polished: [24, 24], greenPool: [24, 24], turf: [24, 24], char: [24, 24], duckweed: [24, 24], noWake: [32, 24],
+  portage: [44, 34], sand: [32, 32], roof: [32, 32], polished: [48, 24], greenPool: [24, 24], turf: [24, 24], char: [24, 24], duckweed: [24, 24], noWake: [32, 24],
   cacheLid: [40, 22], webbing: [16, 16], endGrain: [16, 16], endOld: [16, 16], card: [14, 18], glowHole: [16, 16], snow: [16, 16], soil: [16, 16], rope: [16, 8],
   plate: [16, 14], halt: [100, 16], trailA: [74, 13], trailB: [74, 13], trailC: [74, 13], lintel: [32, 11], edgeLine: [48, 8], yellowLine: [32, 8], rail: [8, 32], can: [16, 12], pages: [12, 12],
   reflector: [8, 8], sulphur: [16, 16], redGlass: [6, 6], greenGlass: [6, 6], green: [4, 4], white: [4, 4], black: [4, 4], yellow: [4, 4], orange: [4, 4], steel: [4, 4], brass: [4, 4], frog: [4, 4],
@@ -202,7 +202,18 @@ export function paintLandmarks(): { readonly paint: Uint8Array; readonly glow: U
 
     rock(put, C.stone, own('stone'), [158, 154, 148], [104, 102, 100], [150, 152, 122]);
     rock(put, C.slabTop, own('slab'), [168, 162, 152], [122, 118, 112], [176, 172, 136], 0.6);
-    rock(put, C.polished, own('polished'), [186, 178, 170], [156, 148, 142], [186, 178, 170], 2);
+    // Rough stone, and in the middle of it what a great many shoulders have been
+    // rubbed on. It gives out a texel at a time.
+    rock(put, C.polished, own('polished'), [158, 154, 148], [104, 102, 100], [150, 152, 122]);
+    const rubbed = own('rubbed');
+    const ragged = blotches(rubbed, 6);
+    for (let y = 0; y < C.polished.h; y++) {
+      for (let x = 0; x < C.polished.w; x++) {
+        const [u, up] = [((x + 0.5) / C.polished.w) * 2 - 1, 1 - (y + 0.5) / C.polished.h];
+        const deep = 1 - Math.hypot(u * 1.2, Math.max(0, up - 0.24) / 0.44) + (ragged(x, y) - 0.5) * 0.6;
+        if (deep > rubbed.next() * 0.34) put(C.polished.x + x, C.polished.y + y, mix([192, 184, 176], [170, 162, 154], ragged(y + 9, x)), 0.96 + rubbed.next() * 0.08);
+      }
+    }
     courses(put, C.drystone, own('drystone'), [150, 146, 138], [98, 96, 94], [30, 29, 30], { high: [5, 10], wide: [8, 19] });
     courses(put, C.brick, own('brick'), [138, 74, 56], [98, 54, 46], [112, 104, 94], { high: [6, 6], wide: [12, 12], even: true });
     rock(put, C.concrete, own('concrete'), [164, 160, 150], [134, 130, 122], [118, 116, 100], 0.78);

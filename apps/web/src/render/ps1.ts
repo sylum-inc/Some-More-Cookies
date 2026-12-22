@@ -238,6 +238,8 @@ vec3 ps1Quantise(vec3 color, vec2 fragCoord) {
 export const PS1_FRAGMENT_CHUNK = /* glsl */ `
 uniform float uAffineness;
 uniform float uSheen;
+uniform float uLying;
+uniform float uHoldsSnow;
 varying vec2 vAffineUv;
 varying float vAffineW;
 varying float vViewDepth;
@@ -333,7 +335,12 @@ export interface Ps1MaterialOptions {
    * `setSheen`.
    */
   sheen?: number;
+  /** How much of what falls stays on the top of it, 0..1. Default none. See `LYING`. */
+  holdsSnow?: number;
 }
+
+/** How much snow is lying, 0..1. One for everything that is out in it. */
+export const LYING: THREE.IUniform<number> = { value: 0 };
 
 /** Uniforms shared by every PS1 material, so settings can be updated globally. */
 export interface Ps1Uniforms {
@@ -436,11 +443,12 @@ export function createPs1Material(options: Ps1MaterialOptions = {}): THREE.MeshS
   };
   material.userData['uSheen'] = uniforms.uSheen;
   const painted = { uPainted: { value: options.vertexColors ? 1 : 0 } };
+  const outside = { uLying: LYING, uHoldsSnow: { value: options.holdsSnow ?? 0 } };
   // `vertexColors` is true of all of them. This is which of them mean it.
   material.userData['uPainted'] = painted.uPainted;
 
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, uniforms, painted, AIR);
+    Object.assign(shader.uniforms, uniforms, painted, outside, AIR);
 
     shader.vertexShader = shader.vertexShader.replace(
       '#include <common>',
@@ -477,7 +485,19 @@ export function createPs1Material(options: Ps1MaterialOptions = {}): THREE.MeshS
     // leave a grazing floor -- which is most of the floor -- as bright as ever.
     shader.fragmentShader = shader.fragmentShader.replace(
       '#include <lights_physical_fragment>',
-      `#include <lights_physical_fragment>
+      `/* Snow, on whatever faces up: a fleck here and there, and then the lot. */
+      if ( uLying * uHoldsSnow > 0.0 ) {
+        float up = dot( normal, ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).xyz );
+        float fleck = 0.5;
+        #ifdef USE_MAP
+          fleck = fract( sin( dot( floor( ps1Uv( vMapUv ) * 64.0 ), vec2( 12.9898, 78.233 ) ) ) * 43758.5453 );
+        #endif
+        float lies = smoothstep( 0.0, 0.25, 1.35 * uLying * uHoldsSnow * smoothstep( 0.3, 0.72, up ) - 0.9 * fleck );
+        diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.42, 0.47, 0.55 ) * ( 0.9 + 0.2 * fleck ), lies );
+        roughnessFactor = mix( roughnessFactor, 1.0, lies );
+        metalnessFactor *= 1.0 - lies;
+      }
+      #include <lights_physical_fragment>
       material.specularColorBlended *= uSheen;
       material.specularF90 *= uSheen;`,
     );

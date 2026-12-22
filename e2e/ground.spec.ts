@@ -4,7 +4,7 @@ import { CELLS } from '../apps/web/src/render/landmarkSheet.js';
 import { campFurniture } from '../apps/web/src/scene/layout.js';
 import { TRAIL_BEARING } from '../apps/web/src/scene/wood.js';
 import { decodePng } from './strip.js';
-import { act, waitForWorld } from './helpers.js';
+import { act, holdWeather, waitForWorld } from './helpers.js';
 import { openWorld, waitForCameraStill } from './stages.js';
 
 /**
@@ -572,6 +572,88 @@ test.describe('the clearing floor', () => {
     expect(snow - clear, 'snow falls on this campsite and none of it lands').toBeGreaterThan(8);
   });
 
+  test('snow lies on top of what stands out in it, and not on its sides', async ({ page }) => {
+    /*
+     * The ground went white and the bear box standing on it did not, nor the
+     * log, nor the machine. What faces up is told from what does not in the
+     * shader, so it is asked of the picture: the lid of the box, and its doors.
+     */
+    await openWorld(page, 'ground', 'pine_hollow', 'mid');
+    await act(page, 'arrive');
+    await waitForWorld(page, "r.stage === 'at-fire'", 'at fire', 40_000);
+    await waitForCameraStill(page);
+
+    const under = async (kind: string): Promise<{ lid: number; doors: number }> => {
+      await holdWeather(page, kind, { precipitation: 0.8, fog: 0.05, cloudCover: 0.95, windSpeed: 0.6 });
+      await page.evaluate(() => {
+        const { store, player } = window.__someMore!;
+        // At midday, when a colour can be told from another.
+        const sky = store.state.ritual.stargazing;
+        const noon = new Date(sky.epochMs);
+        noon.setUTCHours(17, 0, 0, 0);
+        Object.assign(sky, { epochMs: noon.getTime(), elapsed: 0, secondsUntilSkyRefresh: 0 });
+        const box = store.state.ritual.landmarks.find(({ id }) => id === 'bear_box')!;
+        player!.position.x = box.x + Math.cos(box.rotation) * 2.1;
+        player!.position.z = box.z + Math.sin(box.rotation) * 2.1;
+        player!.facing = box.rotation + Math.PI;
+        player!.pitch = -0.32;
+      });
+      await page.waitForTimeout(9000);
+      const seen = await page.evaluate(() => {
+        interface Vec { x: number; y: number; z: number; set(x: number, y: number, z: number): Vec; clone(): Vec; project(c: unknown): Vec }
+        const { gl, scene, camera } = window.__someMore!.three as unknown as {
+          gl: { domElement: HTMLCanvasElement; render(s: unknown, c: unknown): void };
+          scene: { getObjectByName(name: string): { matrixWorld: { elements: number[] }; geometry: { attributes: { position: { count: number; getX(i: number): number; getY(i: number): number; getZ(i: number): number } } } } };
+          camera: { position: Vec };
+        };
+        // How warm the paint is there, from every triangle of it big enough to
+        // see: brown and rust and olive are, and snow under cloud is not.
+        const { geometry, matrixWorld } = scene.getObjectByName('bear_box');
+        const at = geometry.attributes.position;
+        const m = matrixWorld.elements;
+        const corner = (i: number) => {
+          const [x, y, z] = [at.getX(i), at.getY(i), at.getZ(i)];
+          const along = (row: number) => m[row]! * x + m[row + 4]! * y + m[row + 8]! * z + m[row + 12]!;
+          return [along(0), along(1), along(2)] as const;
+        };
+        const high = Math.max(...Array.from({ length: at.count }, (_, i) => corner(i)[1]));
+        gl.render(scene, camera);
+        const flat = document.createElement('canvas');
+        [flat.width, flat.height] = [gl.domElement.width, gl.domElement.height];
+        const context = flat.getContext('2d')!;
+        context.drawImage(gl.domElement, 0, 0);
+        const warmth: Record<'lid' | 'doors', number[]> = { lid: [], doors: [] };
+        for (let i = 0; i + 2 < at.count; i += 3) {
+          const [a, b, c] = [corner(i), corner(i + 1), corner(i + 2)];
+          const [u, v] = [[b[0] - a[0], b[1] - a[1], b[2] - a[2]], [c[0] - a[0], c[1] - a[1], c[2] - a[2]]] as const;
+          const across = [u[1]! * v[2]! - u[2]! * v[1]!, u[2]! * v[0]! - u[0]! * v[2]!, u[0]! * v[1]! - u[1]! * v[0]!] as const;
+          const size = Math.hypot(...across);
+          if (size < 0.3) continue;
+          const mid = [(a[0] + b[0] + c[0]) / 3, (a[1] + b[1] + c[1]) / 3, (a[2] + b[2] + c[2]) / 3] as const;
+          const toward = (camera.position.x - mid[0]) * across[0] + (camera.position.y - mid[1]) * across[1] + (camera.position.z - mid[2]) * across[2];
+          const up = across[1] / size;
+          const part = up > 0.9 && mid[1] > high - 0.15 ? 'lid' : Math.abs(up) < 0.1 && toward / size > 1 ? 'doors' : null;
+          if (!part) continue;
+          for (const [s, t] of [[1 / 3, 1 / 3], [0.5, 0.25], [0.25, 0.5], [0.2, 0.2], [0.6, 0.2], [0.2, 0.6]] as const) {
+            const spot = camera.position.clone().set(a[0] + u[0]! * s + v[0]! * t, a[1] + u[1]! * s + v[1]! * t, a[2] + u[2]! * s + v[2]! * t).project(camera);
+            const [r, , blue] = context.getImageData(Math.round((spot.x + 1) * 0.5 * flat.width), Math.round((1 - spot.y) * 0.5 * flat.height), 1, 1).data;
+            warmth[part].push((r! - blue!) / Math.max(1, r! + blue!));
+          }
+        }
+        const middle = (of: number[]) => [...of].sort((x, y) => x - y)[Math.floor(of.length / 2)] ?? NaN;
+        return { lid: middle(warmth.lid), doors: middle(warmth.doors), looks: [warmth.lid.length, warmth.doors.length] };
+      });
+      await test.info().attach(`the box, ${kind}`, { body: await page.screenshot(), contentType: 'image/png' });
+      // eslint-disable-next-line no-console
+      console.log(`  ${kind}: the lid ${seen.lid.toFixed(3)}, the doors ${seen.doors.toFixed(3)} (${seen.looks.join(' and ')} looks)`);
+      return seen;
+    };
+
+    const [overcast, snow] = [await under('overcast'), await under('snow')];
+    // With none on it the lid read 0.07, and with some it reads -0.04.
+    expect(snow.lid, 'the lid has no snow on it').toBeLessThan(overcast.lid - 0.05);
+    expect(snow.doors, 'there is snow on the doors').toBeGreaterThan(0.02);
+  });
 });
 
 test.describe('what is underfoot', () => {

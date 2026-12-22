@@ -119,12 +119,25 @@ export function thinLitter(material: THREE.MeshStandardMaterial, piece: 'litter'
   };
   material.onBeforeCompile = (shader, renderer) => {
     base.call(material, shader, renderer);
-    Object.assign(shader.uniforms, uniforms);
+    Object.assign(shader.uniforms, uniforms, { uLandSnow: LAND.uLandSnow });
     shader.vertexShader = swap(shader.vertexShader, 'void main() {', 'varying vec2 vLitterAt;\nvoid main() {\n\tvLitterAt = position.xz;');
     shader.fragmentShader = swap(
       shader.fragmentShader,
       'void main() {',
-      `varying vec2 vLitterAt;\nuniform bool uIsLitter;\n${SCRAPS}\nvoid main() {\n\tif (litterLies(vLitterAt) != uIsLitter) discard;`,
+      `varying vec2 vLitterAt;\nuniform bool uIsLitter;\nuniform float uLandSnow;\n${SCRAPS}\nvoid main() {\n\tif (litterLies(vLitterAt) != uIsLitter) discard;`,
+    );
+    // It fills the hollows and leaves the tops of things sticking out of it, and
+    // it does not last where people walk about.
+    shader.fragmentShader = swap(
+      shader.fragmentShader,
+      '#include <color_fragment>',
+      `#include <color_fragment>
+      if (uLandSnow > 0.0) {
+        float drifts = 0.6 * scrapDrift(vLitterAt * 0.9 + 7.0) + 0.25 * scrapDrift(vLitterAt * 3.1) + 0.15 * scrapLot(floor(vLitterAt * 32.0)).x;
+        float proud = min(1.0, dot(ps1Sampled.rgb, vec3(0.2126, 0.7152, 0.0722)) / ${(2 * TILE_MEAN).toFixed(3)});
+        float lies = smoothstep(0.0, 0.3, uLandSnow * (uIsLitter ? 1.25 : 0.85) - drifts - 0.3 * proud);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.3, 0.34, 0.4), lies);
+      }`,
     );
   };
   material.customProgramCacheKey = () => `${key}-litter`;

@@ -569,6 +569,13 @@ ground was correct and invisible. Three things follow, and all three are in
   by 4.5 to 1 in linear light. A gain tuned on one site has to be checked on the
   palest.
 
+Snow on what stands about is paint too, and not a white light from above, which
+only makes rust into bright rust. `LYING` in `ps1.ts` is how much there is, for
+everything at once, and `holdsSnow` is how much of it a material keeps; the shader
+lays it on what faces up, a texel at a time. A new thing that stands out in the
+weather says `holdsSnow: 1`. The litter has its own (`thinLitter`), because snow
+fills the hollows between leaves before it covers them.
+
 Two rules for the next person who touches this:
 
 - **Anything read from `weather` in `useFrame` must be computed in `useFrame`.**

@@ -1419,20 +1419,25 @@ had nothing to do with them:
 - **Cedar Switchback cost more than the best setting allows.** Every stone on its
   creek bank was drawn again for each side of the fire, for shadows smaller than a
   pixel. Only Pine Hollow had ever been measured. The two dearest are now.
+- **Snow fell on the ground, the trees and the rocks, and on nothing else.** The
+  machine, the log, the woodpile and every landmark stood bare in it, the rocks
+  were white down to the ground, and the leaves stayed brown. It lies on whatever
+  faces up now, a fleck here and there and then the lot, and between the leaves.
 
 The checks for these had to be made twice. The first one for the brick passed on
 the shader that had the fault, because from where it stood the fault did not
 show. It lays its own slab now, from behind you to well in front, and nothing
 passes it by luck.
 
-Five checks then failed on GitHub's machine and never on this one, and the fault
-was in every one of them and not in the game. Two moved somebody in the same
-instant as they arrived, and the world, which hears of that one picture later, put
-them back by the fire. Arrive, wait for the camera to be still, and only then move
-anybody. Two looked again before a slow machine had drawn anything new, or while a
-page was still coming to rest. One read a row of the world as part of a button.
-What found the last of them, after two wrong guesses, was having the check keep
-the picture it had judged.
+Six checks then failed that should not have, five of them only on GitHub's
+machine, and the fault was in every one of them and not in the game. Two moved
+somebody in the same instant as they arrived, and the world, which hears of that
+one picture later, put them back by the fire. Arrive, wait for the camera to be
+still, and only then move anybody. Two looked again before a slow machine had
+drawn anything new, or while a page was still coming to rest. One read a row of
+the world as part of a button, and one measured how dark a stormy night is in
+the instant of a flash of lightning. What found the hardest of them, after two
+wrong guesses, was having the check keep the picture it had judged.
 
 ## What the tools measured
 

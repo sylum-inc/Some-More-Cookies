@@ -451,7 +451,7 @@ const buffaloRub: Build = (m) =>
   m.within([0, -1.25], 0, () => {
     m.tinted([0.98, 0.94, 0.92], () => {
       // Polished as high as a bison's shoulder, on the one side.
-      m.rock(0, -0.05, [2.5, 2.1, 2], { sides: 11, turn: 0.35, worn: { cell: C.polished, up: 0.7 } });
+      m.rock(0, -0.05, [2.5, 2.1, 2], { sides: 11, turn: 0.35, worn: { cell: C.polished, up: 0.8 } });
     });
     trodden(m, [0, 0.8], [3.7, 2.4], 3.4);
     m.stop(0, 0, 1.05);
@@ -580,7 +580,8 @@ const soakingBox: Build = (m) =>
       m.slab({ at: [side * (w / 2 - 0.02), h + 0.012, 0], size: [0.11, 0.035, d], top: C.cedar });
     }
     m.pool([0, h - 0.09, 0], w / 2 - 0.05, d / 2 - 0.05);
-    m.steams([0, h, 0], 0.8);
+    // Off the whole of the water.
+    for (const [sx, sz, much] of [[-0.52, 0.1, 0.52], [0.02, -0.14, 0.66], [0.5, 0.12, 0.56]] as const) m.steams([sx, h - 0.08, sz], much);
     // "Fed by a pipe hammered into the seep."
     const [x, z] = [-0.35, -d / 2 - 0.9];
     m.pole([x, m.ground(x, z) + 0.42, z], [-0.35, h + 0.2, -d / 2 + 0.14], 0.03, 0.03, C.galvanised, 6);

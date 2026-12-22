@@ -249,6 +249,7 @@ export function Machine({
         emissiveIntensity: 0,
         roughness: 0.62,
         metalness: 0.04,
+        holdsSnow: 0.9,
       }),
     [bodyTexture, ventGlow, settings],
   );

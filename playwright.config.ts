@@ -141,6 +141,17 @@ export default defineConfig({
      */
     { name: 'access', testMatch: /access\.spec\.ts/, use: { ...devices['Desktop Chrome'] } },
     /*
+     * A s'more, from the stump to somebody's mouth, by hand.
+     *
+     * Its own project because it fails on its own thing: not "the ritual
+     * stopped working" but "nobody without a keyboard can do it". For sixteen
+     * weeks nothing on the stump could be picked up with a mouse or a finger,
+     * and what starts the machine was behind its shut door, and every other
+     * suite here was green, because every other suite builds the s'more and
+     * runs the machine by calling the model.
+     */
+    { name: 'hands', testMatch: /hands\.spec\.ts/, use: { ...devices['Desktop Chrome'] } },
+    /*
      * The fire, driven by a finger rather than by the bridge.
      *
      * Its own project because it fails on its own thing: not "the ritual

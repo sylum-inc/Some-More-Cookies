@@ -1972,8 +1972,25 @@ export function offered(
       if (candidate.interactable.id === 'rod') return candidate.interactable;
     }
   }
+  /*
+   * And with a finished s'more in hand there is one place it goes. Offered
+   * from further back than an arm's length, because that is where the player
+   * stands to see the whole of the machine; and only while they are looking at
+   * it, because they can still go anywhere they like.
+   */
+  if (ritual.stage === 'machine' && ritual.machine.stage === 'idle') {
+    const machine = world.interactables.find(({ id }) => id === 'machine');
+    if (!machine) return null;
+    const dx = machine.x - player.position.x;
+    const dz = machine.z - player.position.z;
+    const off = Math.cos(Math.atan2(dz, dx) - player.facing);
+    return Math.hypot(dx, dz) < LOADS_FROM_M && off > 0.6 ? machine : null;
+  }
   return focused(player, world);
 }
+
+/** How far off somebody can be and still be about to put a s'more in it. */
+const LOADS_FROM_M = 2.9;
 
 /**
  * Walking up to one of the named things at this campsite.

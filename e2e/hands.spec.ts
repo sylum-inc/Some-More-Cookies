@@ -1,0 +1,295 @@
+/**
+ * A s'more, from the stump to somebody's mouth, with nothing but a mouse, and
+ * again with nothing but a finger.
+ *
+ * Every other suite gets through this part by calling the model: it holds a
+ * piece, places it, loads the machine and pulls the lever through
+ * `__someMore.actions`. So all of them were green while nothing on the stump
+ * could be picked up by hand, while the keys that start the machine were
+ * behind its door, and while pressing its panel walked you round the back of
+ * it. The one thing none of them asked was whether a person could do it.
+ *
+ * So: the bridge gets the evening as far as a roasted marshmallow and passes
+ * the time while the machine runs, and everything between is a real press on
+ * the page, on something that is on the screen with nothing over it.
+ */
+
+import { expect, test, type Page } from '@playwright/test';
+import { CARRIED_UP, stackTop } from '../apps/web/src/scene/bench.js';
+import { benchToWorld } from '../apps/web/src/scene/layout.js';
+import { act, advanceUntil } from './helpers.js';
+import { openWorld, waitForCameraStill } from './stages.js';
+
+interface Spot {
+  readonly x: number;
+  readonly y: number;
+}
+
+/** A hand with one thing it can do: press somewhere, move, and let go. */
+interface Hand {
+  down(at: Spot): Promise<void>;
+  move(to: Spot): Promise<void>;
+  up(): Promise<void>;
+}
+
+function mouse(page: Page): Hand {
+  return {
+    down: async ({ x, y }) => {
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+    },
+    move: ({ x, y }) => page.mouse.move(x, y),
+    up: () => page.mouse.up(),
+  };
+}
+
+/** Real touches, through the browser. Playwright's own can only tap. */
+async function finger(page: Page): Promise<Hand> {
+  const session = await page.context().newCDPSession(page);
+  const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', touchPoints: Spot[]) =>
+    session.send('Input.dispatchTouchEvent', { type, touchPoints }).then(() => undefined);
+  return {
+    down: (at) => touch('touchStart', [at]),
+    move: (to) => touch('touchMove', [to]),
+    up: () => touch('touchEnd', []),
+  };
+}
+
+async function drag(page: Page, hand: Hand, from: Spot, to: Spot): Promise<void> {
+  await hand.down(from);
+  for (let i = 1; i <= 8; i++) {
+    await hand.move({ x: from.x + ((to.x - from.x) * i) / 8, y: from.y + ((to.y - from.y) * i) / 8 });
+    await page.waitForTimeout(30);
+  }
+}
+
+async function tap(page: Page, hand: Hand, at: Spot): Promise<void> {
+  await hand.down(at);
+  await page.waitForTimeout(60);
+  await hand.up();
+}
+
+/**
+ * Where a place in the world is on the page, and that it can be got at there:
+ * on the screen, with none of the interface on top of it.
+ */
+async function onPage(page: Page, what: string, place: readonly [number, number, number] | string): Promise<Spot> {
+  const found = await page.evaluate((place) => {
+    const { camera, scene, gl } = window.__someMore!.three!;
+    const at = camera.position.clone();
+    if (typeof place !== 'string') {
+      at.set(place[0], place[1], place[2]);
+    } else {
+      const thing = scene.getObjectByName(place);
+      if (!thing) return { missing: true as const };
+      // The middle of everything there is of it.
+      let count = 0;
+      const middle = at.clone().set(0, 0, 0);
+      thing.updateWorldMatrix(true, true);
+      thing.traverse((part) => {
+        const geometry = (part as unknown as { geometry?: { computeBoundingBox(): void; boundingBox: { getCenter(v: typeof at): void } } }).geometry;
+        if (!geometry) return;
+        geometry.computeBoundingBox();
+        geometry.boundingBox.getCenter(at);
+        middle.add(part.localToWorld(at));
+        count++;
+      });
+      at.copy(middle).multiplyScalar(1 / Math.max(1, count));
+    }
+    at.project(camera);
+    const { left, top, width, height } = gl.domElement.getBoundingClientRect();
+    const x = left + ((at.x + 1) / 2) * width;
+    const y = top + ((1 - at.y) / 2) * height;
+    const under = document.elementFromPoint(x, y);
+    return {
+      missing: false as const,
+      x,
+      y,
+      over: under === gl.domElement ? null : (under?.closest('[data-testid]')?.getAttribute('data-testid') ?? under?.tagName ?? 'nothing at all'),
+    };
+  }, place);
+  expect(found.missing, `there is no ${what}`).toBe(false);
+  if (found.missing) throw new Error(what);
+  expect(found.over, `${what} is at (${Math.round(found.x)}, ${Math.round(found.y)}), and what is there is`).toBeNull();
+  return { x: found.x, y: found.y };
+}
+
+interface Now {
+  readonly stage: string;
+  readonly held: string | null;
+  readonly down: readonly { readonly kind: string; readonly off: number }[];
+  readonly machine: string;
+  readonly program: string;
+  readonly door: number;
+  readonly bites: number;
+  readonly standing: Spot;
+}
+
+function now(page: Page): Promise<Now> {
+  return page.evaluate(() => {
+    const { ritual } = window.__someMore!.store.state;
+    const { x, z } = window.__someMore!.player!.position;
+    return {
+      stage: ritual.stage,
+      held: ritual.assembly.heldKind,
+      down: ritual.assembly.components.map(({ kind, offset }) => ({ kind, off: Math.hypot(offset.x, offset.z) })),
+      machine: ritual.machine.stage,
+      program: ritual.machine.program,
+      door: ritual.machine.door,
+      bites: ritual.bite.bites,
+      standing: { x, y: z },
+    };
+  });
+}
+
+/** Everybody has got to where they were going and is looking at it. */
+async function arrived(page: Page): Promise<void> {
+  await page.waitForFunction(() => window.__someMore!.player!.moveTarget === null, null, { timeout: 30_000 });
+  await waitForCameraStill(page);
+}
+
+const PEOPLE = [
+  { with: 'a mouse', viewport: { width: 1280, height: 720 }, touch: false },
+  { with: 'a finger', viewport: { width: 390, height: 844 }, touch: true },
+] as const;
+
+for (const person of PEOPLE) {
+  test.describe(`with nothing but ${person.with}`, () => {
+    test.use({ viewport: person.viewport, hasTouch: person.touch, isMobile: person.touch });
+
+    test('somebody can build one, freeze it, lift it out and take a bite', async ({ page }) => {
+      const errors: string[] = [];
+      page.on('pageerror', (error) => errors.push(error.message));
+      await openWorld(page, 'hands', 'pine_hollow', 'low');
+      const hand = person.touch ? await finger(page) : mouse(page);
+      /** A finger is under what it is holding, so it aims that much lower. */
+      const under = person.touch ? 48 : 0;
+      const press = async (what: string, name: string): Promise<void> => tap(page, hand, await onPage(page, what, name));
+
+      await act(page, 'arrive');
+      await act(page, 'beginRoasting');
+      await act(page, 'advanceSeconds', 20);
+      await act(page, 'finishRoasting');
+      await page.waitForFunction(() => window.__someMore!.store.state.ritual.stage === 'assembling');
+      await page.waitForTimeout(400);
+      await arrived(page);
+
+      /* The stump --------------------------------------------------------- */
+      const stump = (right: number, up: number, near: number) => onPage(page, 'the stump', benchToWorld([right, up, near]));
+      /** The top of what is there, and what is over it when a piece is carried over it. */
+      const top = async (): Promise<number> =>
+        stackTop({ components: await page.evaluate(() => window.__someMore!.store.state.ritual.assembly.components) });
+      const over = async (right: number, near: number): Promise<Spot> => {
+        const { x, y } = await stump(right, (await top()) + CARRIED_UP, near);
+        return { x, y: y + under };
+      };
+      const packet = await stump(-0.14, 0.01, 0.05);
+
+      await drag(page, hand, packet, await over(0.004, 0.002));
+      expect((await now(page)).held, 'dragged off the packet').toBe('graham-bottom');
+      await hand.up();
+      expect((await now(page)).down.map(({ kind }) => kind)).toEqual(['graham-bottom']);
+
+      // Let go of over the edge of the stump, it is still in the hand.
+      const aside = await over(0.02, 0.17);
+      await drag(page, hand, packet, aside);
+      await hand.up();
+      expect(await now(page), 'let go of off the plate').toMatchObject({ held: 'chocolate', stage: 'assembling' });
+      await drag(page, hand, aside, await over(-0.006, 0.004));
+      await hand.up();
+      expect((await now(page)).down.length).toBe(2);
+
+      // Some people cannot drag. One tap to have it, and one where it goes.
+      await tap(page, hand, packet);
+      expect(await now(page)).toMatchObject({ held: 'marshmallow' });
+      await tap(page, hand, person.touch ? await stump(0.002, await top(), 0.004) : await over(0.002, 0.004));
+      expect((await now(page)).down.length).toBe(3);
+
+      await drag(page, hand, packet, await over(0.004, 0.002));
+      await hand.up();
+      const built = await now(page);
+      expect(built.down.map(({ kind }) => kind)).toEqual(['graham-bottom', 'chocolate', 'marshmallow', 'graham-top']);
+      for (const { kind, off } of built.down) expect(off, kind).toBeLessThan(0.015);
+      expect(built.stage).toBe('machine');
+
+      /* The machine ------------------------------------------------------- */
+      // A look at it, and then their own feet take them over there.
+      await page.waitForTimeout(1500);
+      await arrived(page);
+      await page.waitForFunction(() => window.__someMore!.store.state.ritual.machine.door > 0.95);
+      const { standing } = await now(page);
+
+      if (person.touch) {
+        // By the prompt, which did nothing when you got there with a s'more.
+        await page.getByTestId('reach').tap();
+      } else {
+        await press('the tray', 'tray');
+      }
+      await expect.poll(async () => (await now(page)).machine, { message: 'put in' }).toBe('loaded');
+      await page.waitForTimeout(500);
+
+      await press('the door', 'door');
+      await expect.poll(async () => (await now(page)).machine, { message: 'shut' }).toBe('door-closed');
+      await press('the latch', 'target-latch');
+      await expect.poll(async () => (await now(page)).machine, { message: 'latched' }).toBe('latched');
+      await press('the soft set key', 'target-soft-set');
+      await expect.poll(async () => (await now(page)).program, { message: 'which program' }).toBe('soft-set');
+      await press('the button that says go', 'target-confirm');
+      await expect.poll(async () => (await now(page)).machine, { message: 'armed' }).toBe('armed');
+      await press('the lever', 'target-lever');
+      await expect.poll(async () => (await now(page)).machine, { message: 'running' }).toBe('processing');
+
+      // Working it is not a reason to have walked anywhere.
+      const after = (await now(page)).standing;
+      expect(Math.hypot(after.x - standing.x, after.y - standing.y)).toBeLessThan(0.05);
+
+      await advanceUntil(page, "r.machine.stage === 'complete'", 'frozen');
+      await press('the latch', 'target-latch');
+      await expect.poll(async () => (await now(page)).machine, { message: 'let go' }).toBe('unlatched');
+
+      /* The reveal -------------------------------------------------------- */
+      // Where it is in the picture, every frame from when the door is open.
+      await page.evaluate(() => {
+        const { scene, camera } = window.__someMore!.three!;
+        const track: { x: number; y: number }[] = [];
+        (window as unknown as { __track: typeof track }).__track = track;
+        const look = (): void => {
+          const { stage } = window.__someMore!.store.state.ritual;
+          if (stage === 'eating') return;
+          const smore = scene.getObjectByName('sandwich');
+          if (stage === 'reveal' && smore) {
+            const at = smore.getWorldPosition(camera.position.clone());
+            at.y += 0.02;
+            at.project(camera);
+            track.push({ x: at.x, y: at.y });
+          }
+          requestAnimationFrame(look);
+        };
+        look();
+      });
+      await press('the door', 'door');
+      await page.waitForFunction(() => window.__someMore!.store.state.ritual.stage === 'reveal', null, { timeout: 30_000 });
+      await arrived(page);
+      await page.waitForTimeout(600);
+      const track = await page.evaluate(() => (window as unknown as { __track: { x: number; y: number }[] }).__track);
+      expect(track.length).toBeGreaterThan(5);
+      for (const [frame, { x, y }] of track.entries()) {
+        expect(Math.max(Math.abs(x), Math.abs(y)), `the s'more on frame ${frame} of ${track.length}, from the middle`).toBeLessThan(0.75);
+      }
+      const last = track[track.length - 1]!;
+      expect(Math.abs(last.x)).toBeLessThan(0.2);
+      expect(Math.abs(last.y)).toBeLessThan(0.35);
+
+      const smore = await onPage(page, 'the s’more', 'sandwich');
+      await drag(page, hand, smore, { x: smore.x + 6, y: smore.y - 90 });
+      await hand.up();
+      expect((await now(page)).stage, 'lifted off the tray').toBe('eating');
+
+      await arrived(page);
+      await page.waitForTimeout(700);
+      await press('the s’more in their hand', 'sandwich');
+      await expect.poll(async () => (await now(page)).bites, { message: 'a bite' }).toBe(1);
+      expect(errors).toEqual([]);
+    });
+  });
+}

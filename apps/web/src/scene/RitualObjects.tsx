@@ -1,6 +1,6 @@
 /**
- * The objects the player handles: the marshmallow on its stick, the assembly
- * table, and the finished sandwich.
+ * The objects the player handles: the marshmallow on its stick, and the
+ * finished sandwich. What it is built on is `Bench.tsx`.
  *
  * The sandwich is the only object rendered at `hero` tier (ARCHITECTURE §4.2):
  * no jitter, no affine swim, larger textures, sheen and frost. The post-pass
@@ -11,16 +11,7 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
-import {
-  type RitualState,
-  STACK_ORDER,
-  type AssemblyState,
-  type BiteState,
-  type ComponentKind,
-  type FireState,
-  type MarshmallowState,
-  type SandwichRecord,
-} from '@somemore/sim';
+import type { BiteState, FireState, MarshmallowState, SandwichRecord } from '@somemore/sim';
 import { createPs1Material, type RenderSettings } from '../render/ps1.js';
 import { createIceCreamTexture, getTexture } from '../render/textures.js';
 import { buildSandwichGeometry, sandwichShell } from '../render/geometry.js';
@@ -28,6 +19,7 @@ import { overWood } from '../render/firewood.js';
 import { createGripGeometry, createStickGeometry, handTexture } from '../render/hand.js';
 import { createMarshmallowMesh, turnOverFire } from '../render/marshmallow.js';
 import { createTongueGeometry } from './Fire.js';
+import { LitInTheHand, ON_THE_SMORE, OVER_THE_FIRE } from './HandLights.js';
 import { STICK_REACH } from './roast.js';
 
 // --- Marshmallow on a stick ------------------------------------------------
@@ -60,7 +52,8 @@ export function RoastingStick({
   const woodRef = useRef<THREE.Mesh>(null);
   const handRef = useRef<THREE.Mesh>(null);
   const tonguesRef = useRef<THREE.InstancedMesh>(null);
-  const flameLightRef = useRef<THREE.PointLight>(null);
+  /** How much of the marshmallow is alight. */
+  const alight = useRef(0);
   /** Seconds since it came off the stick. */
   const falling = useRef(0);
 
@@ -126,6 +119,8 @@ export function RoastingStick({
         depthWrite: false,
         side: THREE.DoubleSide,
         toneMapped: false,
+        // As the fire's own are, and for the same reason (`Fire.tsx`).
+        fog: false,
       }),
     [],
   );
@@ -196,7 +191,7 @@ export function RoastingStick({
         if (tongues.instanceColor) tongues.instanceColor.needsUpdate = true;
       }
     }
-    if (flameLightRef.current) flameLightRef.current.intensity = burning * 1.1 * settings.fireBrightness;
+    alight.current = burning * settings.fireBrightness;
   });
 
   const long = ours ? 1 : THEIR_STICK;
@@ -213,245 +208,10 @@ export function RoastingStick({
       <group ref={onStickRef}>
         <mesh geometry={mesh.geometry} material={marshmallowMaterial} castShadow />
         <instancedMesh ref={tonguesRef} args={[tongue, flameMaterial, TONGUES]} frustumCulled={false} visible={false} />
-        {/*
-          Its own rig, for the same reason the finished sandwich has one: it is
-          small, it is the thing you are looking at, and what it has to
-          communicate is a *colour*.
-
-          One over the player's left shoulder, which does for the hand as well,
-          and one underneath, where the coals are. Weak, because they are close:
-          ten times this is what was here, and it bleached the marshmallow until
-          a golden one and a raw one were the same white.
-        */}
-        <pointLight position={[0.12, 0.14, -0.16]} distance={0.62} decay={1.4} intensity={0.52} color={0xffdcb4} />
-        <pointLight position={[-0.01, -0.075, 0.02]} distance={0.45} decay={1.6} intensity={0.13} color={0xff9a50} />
-        <pointLight ref={flameLightRef} position={[0, 0.06, 0]} distance={2.2} decay={2} color={0xff9a3c} />
+        {/* It is small, it is the thing you are looking at, and what it has to
+            say is a colour. */}
+        <LitInTheHand rig={OVER_THE_FIRE} level={(lamp) => (lamp === 2 ? alight.current : 1)} />
       </group>
-    </group>
-  );
-}
-
-// --- Assembly --------------------------------------------------------------
-
-export interface AssemblyTableProps {
-  assembly: AssemblyState;
-  settings: RenderSettings;
-  position?: [number, number, number];
-}
-
-const COMPONENT_SIZE: Record<ComponentKind, [number, number, number]> = {
-  'graham-bottom': [0.064, 0.007, 0.064],
-  chocolate: [0.055, 0.004, 0.055],
-  marshmallow: [0.05, 0.03, 0.05],
-  'graham-top': [0.064, 0.007, 0.064],
-};
-
-type PlacedComponent = RitualState['assembly']['components'][number];
-
-/**
- * The s'more as it has been built, wherever it is now.
- *
- * On the plate while it is being assembled, and then on the SM-01's tray: it
- * used to vanish the moment the top cracker went on, and the player walked
- * to the machine with nothing in hand, put nothing on an empty lit tray, and
- * watched a run happen to nothing. The same layers, the same materials, so
- * what comes out the other end is recognisably what went in.
- */
-export function PlacedStack({
-  components,
-  settings,
-  scale = 1,
-}: {
-  components: readonly PlacedComponent[];
-  settings: RenderSettings;
-  scale?: number;
-}): React.ReactElement {
-  const materials = useMemo(
-    () => ({
-      graham: createPs1Material({ settings, map: getTexture('graham', { size: 64 }), roughness: 0.95 }),
-      chocolate: createPs1Material({
-        settings,
-        map: getTexture('chocolate', { size: 64 }),
-        roughness: 0.35,
-        metalness: 0.05,
-      }),
-      marshmallow: createPs1Material({
-        settings,
-        map: getTexture('marshmallow', { size: 64 }),
-        roughness: 0.8,
-      }),
-    }),
-    [settings],
-  );
-  const materialFor = (kind: ComponentKind) =>
-    kind === 'chocolate' ? materials.chocolate : kind === 'marshmallow' ? materials.marshmallow : materials.graham;
-  // Stacking height for placed components.
-  let stackY = 0.005;
-  return (
-    <group scale={scale} name="placed-stack">
-      {components
-        .filter((c) => c.placed)
-        .map((component, i) => {
-          const size = COMPONENT_SIZE[component.kind];
-          const squishScale = 1 - component.squish * 0.45;
-          const height = size[1] * squishScale;
-          const y = stackY + height / 2;
-          stackY += height;
-          return (
-            <mesh
-              key={`${component.kind}-${i}`}
-              material={materialFor(component.kind)}
-              position={[component.offset.x, y, component.offset.z]}
-              rotation={[component.tilt, component.rotation, component.tilt * 0.5]}
-              castShadow
-              receiveShadow
-            >
-              <boxGeometry
-                args={[size[0] * (1 + component.squish * 0.12), height, size[2] * (1 + component.squish * 0.12)]}
-              />
-            </mesh>
-          );
-        })}
-    </group>
-  );
-}
-
-export function AssemblyTable({ assembly, settings, position = [0, 0, 0] }: AssemblyTableProps): React.ReactElement {
-  const heldRef = useRef<THREE.Group>(null);
-
-  const materials = useMemo(
-    () => ({
-      graham: createPs1Material({ settings, map: getTexture('graham', { size: 64 }), roughness: 0.95 }),
-      chocolate: createPs1Material({
-        settings,
-        map: getTexture('chocolate', { size: 64 }),
-        roughness: 0.35,
-        metalness: 0.05,
-      }),
-      marshmallow: createPs1Material({
-        settings,
-        map: getTexture('marshmallow', { size: 64 }),
-        roughness: 0.8,
-      }),
-      plate: createPs1Material({ settings, map: getTexture('aluminium', { size: 64 }), roughness: 0.4, metalness: 0.6 }),
-      stump: createPs1Material({ settings, map: getTexture('bark', { size: 64 }), roughness: 1 }),
-    }),
-    [settings],
-  );
-
-  const materialFor = (kind: ComponentKind) =>
-    kind === 'chocolate' ? materials.chocolate : kind === 'marshmallow' ? materials.marshmallow : materials.graham;
-
-  useFrame(() => {
-    const held = heldRef.current;
-    if (held) {
-      held.visible = assembly.heldKind !== null;
-      if (assembly.heldKind) {
-        held.position.set(assembly.heldOffset.x, 0.02 + assembly.heldOffset.y, assembly.heldOffset.z);
-        held.rotation.y = assembly.heldRotation;
-      }
-    }
-  });
-
-  const placed = assembly.components.filter((c) => c.placed);
-
-  return (
-    <group position={position} name="assembly-table">
-      {/*
-        A camp lantern, standing on the stump.
-
-        Assembly happens away from the fire and, by the time a player gets
-        here, the fire has usually burned down to coals — so without its own
-        light source the whole interaction renders black. A lantern on the
-        stump solves that the way a campsite would, rather than with an
-        invisible fill light.
-
-        It was not on the stump. The group sat at y = 0.09 with its base mesh
-        another 0.02 above that, so the bottom of the lantern floated ten
-        centimetres over a table top at y = 0 — and at a radius of 0.214 on a
-        stump whose top radius is 0.2, so it was over the edge as well as above
-        it. In the assembly shot it hangs in the dark beside the table with
-        nothing under it. Found by looking at the picture; the geometry
-        confirms it, and no test could have: nothing in the suite knows what
-        rests on what.
-
-        Now it stands where the comment always said it did — base on the wood,
-        inside the rim, clear of the metal plate. The light rides down with it,
-        because a lantern lights a table from wherever the lantern is; the
-        intensity is up to compensate for the shorter throw.
-      */}
-      <group position={[-0.13, -0.01, 0.075]}>
-        <mesh material={materials.plate} position={[0, 0.02, 0]} castShadow>
-          <cylinderGeometry args={[0.035, 0.042, 0.02, 8]} />
-        </mesh>
-        <mesh material={materials.plate} position={[0, 0.115, 0]} castShadow>
-          <cylinderGeometry args={[0.04, 0.033, 0.022, 8]} />
-        </mesh>
-        {/* The glass */}
-        <mesh position={[0, 0.065, 0]}>
-          <cylinderGeometry args={[0.031, 0.031, 0.075, 8, 1, true]} />
-          <meshStandardMaterial
-            color={0xffd9a0}
-            emissive={0xffb765}
-            emissiveIntensity={1.5}
-            transparent
-            opacity={0.55}
-            side={THREE.DoubleSide}
-            toneMapped={false}
-          />
-        </mesh>
-        {/* The mantle */}
-        <mesh position={[0, 0.062, 0]}>
-          <sphereGeometry args={[0.014, 6, 5]} />
-          <meshBasicMaterial color={0xfff0cf} toneMapped={false} />
-        </mesh>
-        {/* Wire handle */}
-        <mesh position={[0, 0.145, 0]} rotation={[Math.PI / 2, 0, 0]}>
-          <torusGeometry args={[0.03, 0.003, 4, 10, Math.PI]} />
-          <meshStandardMaterial color={0x6c6a66} roughness={0.6} metalness={0.5} />
-        </mesh>
-        <pointLight position={[0, 0.07, 0]} distance={1.6} decay={1.5} intensity={3.4} color={0xffce8c} />
-      </group>
-
-      {/* Stump table */}
-      <mesh material={materials.stump} position={[0, -0.16, 0]} castShadow receiveShadow>
-        <cylinderGeometry args={[0.2, 0.22, 0.32, 9]} />
-      </mesh>
-      {/* Metal plate */}
-      <mesh material={materials.plate} position={[0, 0, 0]} receiveShadow>
-        <cylinderGeometry args={[0.11, 0.11, 0.006, 14]} />
-      </mesh>
-
-      {/* Placed layers */}
-      <PlacedStack components={assembly.components} settings={settings} />
-
-      {/* The component currently in hand */}
-      <group ref={heldRef} visible={false}>
-        {assembly.heldKind && (
-          <mesh material={materialFor(assembly.heldKind)} castShadow>
-            <boxGeometry args={COMPONENT_SIZE[assembly.heldKind]} />
-          </mesh>
-        )}
-      </group>
-
-      {/* The remaining ingredients, laid out beside the plate */}
-      {STACK_ORDER.map((kind, i) => {
-        const alreadyPlaced = placed.some((c) => c.kind === kind);
-        const isHeld = assembly.heldKind === kind;
-        if (alreadyPlaced || isHeld) return null;
-        const size = COMPONENT_SIZE[kind];
-        return (
-          <mesh
-            key={kind}
-            material={materialFor(kind)}
-            position={[0.16, 0.006 + i * 0.001, -0.075 + i * 0.05]}
-            rotation={[0, i * 0.3, 0]}
-            castShadow
-          >
-            <boxGeometry args={size} />
-          </mesh>
-        );
-      })}
     </group>
   );
 }
@@ -467,10 +227,21 @@ export interface SandwichProps {
   bites?: number;
   /** The stack on its own, for a hand that turns it. The lights stay put. */
   turnedRef?: React.RefObject<THREE.Group | null>;
+  /** Whether it is the one being looked at, or one that was left somewhere. */
+  lit?: boolean;
   onBite?: (position: number) => void;
 }
 
-export function Sandwich({ sandwich, bite, settings, position = [0, 0, 0], bites, turnedRef, onBite }: SandwichProps): React.ReactElement {
+export function Sandwich({
+  sandwich,
+  bite,
+  settings,
+  position = [0, 0, 0],
+  bites,
+  turnedRef,
+  lit = true,
+  onBite,
+}: SandwichProps): React.ReactElement {
   const own = useRef<THREE.Group>(null);
   const stackRef = turnedRef ?? own;
   const frostRef = useRef<THREE.Mesh>(null);
@@ -620,14 +391,8 @@ export function Sandwich({ sandwich, bite, settings, position = [0, 0, 0], bites
 
       {/* Local lighting is part of the fidelity bump (spec §2.1). Without it
           the sandwich reads as a dark silhouette against the fire, which is
-          the one thing this object may never be. A warm key from the fire
-          side, a cool fill from the other, and a soft top light that makes
-          the frost and the chocolate sheen read. */}
-      {/* A real key/fill/rim rather than three even lights: lighting an object
-          evenly from all sides is what makes it read flat. */}
-      <pointLight position={[0.17, 0.11, 0.15]} distance={0.8} decay={1.6} intensity={0.5} color={0xffd2a0} />
-      <pointLight position={[-0.15, 0.02, -0.13]} distance={0.6} decay={2} intensity={0.11} color={0x9dc4e8} />
-      <pointLight position={[-0.02, 0.21, -0.05]} distance={0.55} decay={1.9} intensity={0.26} color={0xfff4e4} />
+          the one thing this object may never be. */}
+      {lit && <LitInTheHand rig={ON_THE_SMORE} />}
     </group>
   );
 }

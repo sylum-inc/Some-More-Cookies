@@ -60,6 +60,34 @@ export interface Tube {
   readonly closedAtStart?: boolean;
 }
 
+/** A box, by its middle and its size. Turned, then tipped away, then leaned. */
+export interface Slab {
+  readonly at: Point;
+  readonly size: Point;
+  readonly yaw?: number;
+  readonly pitch?: number;
+  readonly roll?: number;
+  /** What its top and underside, its front and back, and its two ends are cut from. */
+  readonly top: Cell;
+  readonly side?: Cell;
+  readonly end?: Cell;
+}
+
+/** Something made on a lathe, standing up. */
+export interface Turned {
+  readonly at: Point;
+  /**
+   * Its outline as [radius, height]: up the outside, over, and down the inside
+   * if it has one. Shut wherever it starts or ends on the middle.
+   */
+  readonly profile: readonly (readonly [radius: number, height: number])[];
+  readonly sides: number;
+  readonly cell: Cell;
+  /** Painted as seen from above, rather than wrapped round it. */
+  readonly flat?: boolean;
+  readonly turn?: number;
+}
+
 /** Collects triangles, and knows which way out is. */
 export class Solid {
   private readonly positions: number[] = [];
@@ -146,6 +174,80 @@ export class Solid {
     };
     if (closed) shut(rings.length - 1, Math.max(0, rings.length - 2));
     if (closedAtStart) shut(0, Math.min(1, rings.length - 1));
+  }
+
+  slab({ at, size: [w, h, d], yaw = 0, pitch = 0, roll = 0, top, side = top, end = side }: Slab): void {
+    const [cy, sy] = [Math.cos(yaw), Math.sin(yaw)];
+    const [cx, sx] = [Math.cos(pitch), Math.sin(pitch)];
+    const [cz, sz] = [Math.cos(roll), Math.sin(roll)];
+    const corner = (i: number, j: number, k: number): Point => {
+      const x0 = (i * w) / 2;
+      const y0 = (j * h) / 2;
+      const z0 = (k * d) / 2;
+      const x1 = x0 * cz - y0 * sz;
+      const y1 = x0 * sz + y0 * cz;
+      const y2 = y1 * cx - z0 * sx;
+      const z2 = y1 * sx + z0 * cx;
+      return [at[0] + x1 * cy + z2 * sy, at[1] + y2, at[2] - x1 * sy + z2 * cy];
+    };
+    const face = (cell: Cell, a: Point, b: Point, c: Point, e: Point): void => {
+      // Half a texel in, so nothing samples the cell next door.
+      const l = cell.x + 0.5;
+      const r = cell.x + cell.w - 0.5;
+      const t = cell.y + 0.5;
+      const u = cell.y + cell.h - 0.5;
+      this.triangle(a, b, c, this.uv(l, t), this.uv(r, t), this.uv(r, u), at);
+      this.triangle(a, c, e, this.uv(l, t), this.uv(r, u), this.uv(l, u), at);
+    };
+    for (const j of [1, -1]) face(top, corner(-1, j, -1), corner(1, j, -1), corner(1, j, 1), corner(-1, j, 1));
+    for (const k of [1, -1]) face(side, corner(-1, 1, k), corner(1, 1, k), corner(1, -1, k), corner(-1, -1, k));
+    for (const i of [1, -1]) face(end, corner(i, 1, -1), corner(i, 1, 1), corner(i, -1, 1), corner(i, -1, -1));
+  }
+
+  turned({ at, profile, sides, cell, flat = false, turn = 0 }: Turned): void {
+    const widest = Math.max(...profile.map(([radius]) => radius));
+    const runs = [0];
+    for (let i = 1; i < profile.length; i++) {
+      const [r0, h0] = profile[i - 1]!;
+      const [r1, h1] = profile[i]!;
+      runs.push(runs[i - 1]! + Math.hypot(r1 - r0, h1 - h0));
+    }
+    const total = runs[runs.length - 1]! || 1;
+    const corner = (i: number, k: number): Point => {
+      const [radius, height] = profile[i]!;
+      const angle = turn + (k / sides) * Math.PI * 2;
+      return [at[0] + Math.sin(angle) * radius, at[1] + height, at[2] + Math.cos(angle) * radius];
+    };
+    const uv = (i: number, k: number): Point => {
+      if (!flat) return this.uv(cell.x + (k / sides) * cell.w, cell.y + cell.h - (runs[i]! / total) * cell.h);
+      const angle = turn + (k / sides) * Math.PI * 2;
+      const out = (profile[i]![0] / widest) * 0.49;
+      return this.uv(cell.x + cell.w * (0.5 + Math.sin(angle) * out), cell.y + cell.h * (0.5 + Math.cos(angle) * out));
+    };
+    for (let i = 0; i + 1 < profile.length; i++) {
+      const [r0, h0] = profile[i]!;
+      const [r1, h1] = profile[i + 1]!;
+      const run = Math.hypot(r1 - r0, h1 - h0) || 1;
+      for (let k = 0; k < sides; k++) {
+        const angle = turn + ((k + 0.5) / sides) * Math.PI * 2;
+        // Which side of the outline is out is the way it is drawn, because the
+        // inside of a bowl faces the middle.
+        const out = (h1 - h0) / run;
+        const up = (r0 - r1) / run;
+        const mid = (r0 + r1) / 2;
+        const from: Point = [
+          at[0] + Math.sin(angle) * (mid - out),
+          at[1] + (h0 + h1) / 2 - up,
+          at[2] + Math.cos(angle) * (mid - out),
+        ];
+        const a = corner(i, k);
+        const b = corner(i, k + 1);
+        const c = corner(i + 1, k + 1);
+        const e = corner(i + 1, k);
+        this.triangle(a, b, c, uv(i, k), uv(i, k + 1), uv(i + 1, k + 1), from);
+        this.triangle(a, c, e, uv(i, k), uv(i + 1, k + 1), uv(i + 1, k), from);
+      }
+    }
   }
 
   /** A sphere of something that stands in the light without being drawn here. */

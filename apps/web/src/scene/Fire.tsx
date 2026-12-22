@@ -28,7 +28,7 @@ import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { fireLightIntensity, fuelGrade, PIT, type FireState } from '@somemore/sim';
 import { getTexture } from '../render/textures.js';
-import { createPs1Material } from '../render/ps1.js';
+import { createPs1Material, pointSize } from '../render/ps1.js';
 import { crackTexture, createFuelGeometry, layWood, woodTexture } from '../render/firewood.js';
 import { WOODS } from '../render/woodMap.js';
 import type { RenderSettings } from '../render/ps1.js';
@@ -36,6 +36,8 @@ import type { RenderSettings } from '../render/ps1.js';
 const FLAME_COUNT = 24;
 const EMBER_COUNT = 22;
 const SPARK_COUNT = 30;
+/** How big a spark is. */
+const SPARK_M = 0.015;
 /**
  * How many pieces of fuel can be drawn at once.
  *
@@ -565,7 +567,7 @@ export function Fire({
     () =>
       new THREE.PointsMaterial({
         color: 0xffb257,
-        size: 0.022,
+        size: SPARK_M,
         sizeAttenuation: true,
         transparent: true,
         opacity: 0.9,
@@ -833,6 +835,7 @@ export function Fire({
       }
       positions.needsUpdate = true;
       sparkMaterial.opacity = 0.75 * intensity * brightness;
+      sparkMaterial.size = pointSize(SPARK_M, state.camera);
       sparks.visible = intensity > 0.08;
     }
 
@@ -1162,11 +1165,14 @@ export function Fire({
         ))}
       </group>
 
-      <instancedMesh ref={steamRef} args={[steamGeometry, steamMaterial, steamCount]} />
+      {/* What rises out of it is drawn wherever it has got to. Whether to is
+          worked out from where it all began, so looking up from the fire put
+          out every spark over it. */}
+      <instancedMesh ref={steamRef} args={[steamGeometry, steamMaterial, steamCount]} frustumCulled={false} />
 
       <instancedMesh ref={embersRef} args={[emberGeometry, emberMaterial, emberCount]} />
-      <instancedMesh ref={flamesRef} args={[flameGeometry, flameMaterial, flameCount]} />
-      <points ref={sparksRef} geometry={sparkGeometry} material={sparkMaterial} />
+      <instancedMesh ref={flamesRef} args={[flameGeometry, flameMaterial, flameCount]} frustumCulled={false} />
+      <points ref={sparksRef} geometry={sparkGeometry} material={sparkMaterial} frustumCulled={false} />
 
       {/*
         The fire's two lights, and why neither has a tight `distance` any more.

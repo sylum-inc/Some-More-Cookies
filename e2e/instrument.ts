@@ -131,10 +131,11 @@ export async function sampleRenderer(page: Page, stage: string, frames = 20): Pr
       if (uniforms) for (const uniform of Object.values<any>(uniforms)) noteTexture(uniform?.value);
     };
 
-    // A light only costs anything if it is actually rendered: hidden under an
-    // invisible parent, or dialled to zero intensity, and it never reaches a
-    // shader. Counting the scene graph naively would charge the frame for
-    // every stage's lighting at once.
+    // Every light there is stays mounted, because the number of them is built
+    // into every material. What one costs is what it lights: at no strength it
+    // is passed over at each pixel. So these are the ones that are lit, and
+    // counting the scene graph naively would charge the frame for every
+    // stage's lighting at once.
     const rendered = (object: any): boolean => {
       for (let node = object; node; node = node.parent) if (!node.visible) return false;
       return true;

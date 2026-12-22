@@ -183,6 +183,8 @@ export function reachLabel(id: string, ritual?: RitualState, seated = false, ins
       if (curio) return inspecting === curio.secretId ? 'Straighten up' : `Look closely at ${curio.label.toLowerCase()}`;
     }
     if (id === 'trailhead') return 'Follow the trail out';
+    // With a finished s'more in hand, it is what the machine is for.
+    if (id === 'machine' && ritual.stage === 'machine') return 'Put it in';
     // Hands full of wood means putting wood on, not poking the coals.
     if (id === 'fire' && ritual.gathering.armful.length > 0) return 'Lay it on';
     // And a pit under ash wants the ash off before it wants anything else.

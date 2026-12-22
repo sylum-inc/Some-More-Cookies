@@ -83,7 +83,9 @@ import {
   tendFire,
   layFuel,
 } from './net/shared.js';
-import { World, isAnchored } from './scene/World.js';
+import { isAnchored } from './scene/framing.js';
+import { World } from './scene/World.js';
+import { CARRIED_UP, LOWERED, atTheStump, onBench, setDown, stackTop, stepOnBench } from './scene/bench.js';
 import { LAYOUT, hashSeed } from './scene/layout.js';
 import { buildCampground } from './scene/campground.js';
 import { KeyboardMovement, MovementController, marchToGround } from './interaction/movementControl.js';
@@ -97,13 +99,21 @@ import { Terminal } from './ui/Terminal.js';
 import { RadioDial } from './ui/RadioDial.js';
 import { FONT_STACK, GLOBAL_CSS, SR_ONLY, TOKENS } from './ui/styles.js';
 import { Store } from './state/store.js';
-import { AdaptiveQuality, applyRenderSettings, probeQualityTier, QUALITY, type QualityTier } from './render/ps1.js';
+import {
+  AdaptiveQuality,
+  applyRenderSettings,
+  internalRenderSize,
+  probeQualityTier,
+  QUALITY,
+  rendererSettings,
+  type QualityTier,
+} from './render/ps1.js';
 import {
   applyRoastPose,
   BlowGestureDetector,
   RoastController,
-  screenToTableOffset,
 } from './interaction/roastControl.js';
+import { BenchController } from './interaction/benchControl.js';
 import { capturePhoto } from './interaction/photo.js';
 import { subjectsInFrame } from './interaction/subjects.js';
 import { AudioBridge, type AudioCue } from './audio/bridge.js';
@@ -144,6 +154,7 @@ export function App({ store }: AppProps): React.ReactElement {
   const roastControl = useMemo(() => new RoastController({}, LAYOUT.playerBearing), []);
   const blowDetector = useMemo(() => new BlowGestureDetector(), []);
   const movement = useMemo(() => new MovementController(), []);
+  const bench = useMemo(() => new BenchController(), []);
   const keyboard = useMemo(() => new KeyboardMovement(), []);
   const intentRef = useRef<MoveIntent>({});
   /*
@@ -899,7 +910,9 @@ export function App({ store }: AppProps): React.ReactElement {
         else if (ritual.stage === 'at-fire' || ritual.stage === 'after') beginRoastingAction(ritual);
         break;
       case 'machine':
-        if (ritual.stage === 'at-fire' || ritual.stage === 'after') {
+        if (ritual.stage === 'machine') {
+          operateMachine(ritual, { type: 'load' });
+        } else if (ritual.stage === 'at-fire' || ritual.stage === 'after') {
           /*
            * What this site's unit is like, said once, the first time you come
            * to it.
@@ -1017,7 +1030,6 @@ export function App({ store }: AppProps): React.ReactElement {
 
   // --- Pointer handling --------------------------------------------------
   const dragging = useRef(false);
-  const pointerStart = useRef({ x: 0, y: 0 });
 
   /*
    * How far the stick has been pulled back, for the guidance line only.
@@ -1058,9 +1070,38 @@ export function App({ store }: AppProps): React.ReactElement {
    * to the wood.
    */
   const grabbedFuel = useRef<string | null>(null);
+  /** And whether it was on the SM-01, which stands in the way of the ground behind it. */
+  const onTheMachine = useRef(false);
 
   /** Stages where the fire is the thing in front of you and your hands are free. */
   const FIRESIDE_STAGES: ReadonlySet<string> = new Set(['at-fire', 'roasting', 'after']);
+
+  /** What is on the stump under a point on the page: a piece being carried, or the top of the stack. */
+  const findOnStump = useCallback(
+    (clientX: number, clientY: number, held = 1) => {
+      const renderer = rendererRef.current;
+      if (!renderer) return null;
+      const { left, top, width, height } = renderer.gl.domElement.getBoundingClientRect();
+      const ndcX = ((clientX - left) / width) * 2 - 1;
+      const ndcY = 1 - ((clientY - top) / height) * 2;
+      return onBench(renderer.camera, ndcX, ndcY, stackTop(ritual.assembly) + CARRIED_UP * held);
+    },
+    [ritual],
+  );
+  const carryPiece = useCallback(
+    (clientX: number, clientY: number) => {
+      const to = bench.move(clientX, clientY, ritual.assembly, findOnStump);
+      if (to) moveComponent(ritual, vec3(to.x, LOWERED, to.z), ritual.assembly.heldRotation);
+    },
+    [bench, ritual, findOnStump],
+  );
+  const setPieceDown = useCallback(() => {
+    const kind = ritual.assembly.heldKind;
+    if (kind === null) return;
+    placeComponent(ritual);
+    audioRef.current?.playFoley(kind === 'graham-top' ? 'squish' : 'graham-snap');
+    store.touch();
+  }, [ritual, store]);
 
   const onPointerDown = useCallback(
     (event: React.PointerEvent) => {
@@ -1098,6 +1139,22 @@ export function App({ store }: AppProps): React.ReactElement {
        */
       if (event.target !== rendererRef.current?.gl.domElement) return;
 
+      // On the stump, with a s'more to build: the press is a hand on a piece.
+      // Anywhere else it is still looking round, or walking off.
+      if (ritual.stage === 'assembling') {
+        if (bench.isOther(event.pointerId)) return;
+        const ours = atTheStump(player) && !(store.campfire?.spectating ?? false);
+        const holding = ritual.assembly.heldKind !== null;
+        const touch = event.pointerType === 'touch';
+        if (ours && bench.begin(event.pointerId, event.clientX, event.clientY, touch, holding, findOnStump)) {
+          if (!holding) holdComponent(ritual);
+          carryPiece(event.clientX, event.clientY);
+          store.touch();
+          (event.target as Element).setPointerCapture?.(event.pointerId);
+          return;
+        }
+      }
+
       // A stone in hand at the water's edge: the drag *is* the throw. It
       // takes priority over looking and walking, the same way the roasting
       // drag takes priority once there is a marshmallow on the stick.
@@ -1132,22 +1189,12 @@ export function App({ store }: AppProps): React.ReactElement {
       }
       if (ritual.stage === 'roasting') {
         dragging.current = true;
-        pointerStart.current = { x: event.clientX, y: event.clientY };
         roastControl.begin(event.clientX, event.clientY);
         blowDetector.reset();
         (event.target as Element).setPointerCapture?.(event.pointerId);
       }
-      if (ritual.stage === 'assembling') {
-        dragging.current = true;
-        pointerStart.current = { x: event.clientX, y: event.clientY };
-        if (!ritual.assembly.heldKind) {
-          holdComponent(ritual);
-          store.touch();
-        }
-        (event.target as Element).setPointerCapture?.(event.pointerId);
-      }
     },
-    [state.overlay, ritual, roastControl, blowDetector, beginArrival, unlockAudio, store, reach],
+    [state.overlay, ritual, roastControl, blowDetector, beginArrival, unlockAudio, store, reach, bench, player, findOnStump, carryPiece],
   );
 
   const onPointerMove = useCallback(
@@ -1169,6 +1216,15 @@ export function App({ store }: AppProps): React.ReactElement {
         gesture.lastAt = now;
         held.spin = clamp01(gesture.flick / 1.6);
         return;
+      }
+      if (ritual.stage === 'assembling' && !(store.campfire?.spectating ?? false)) {
+        if (bench.isOther(event.pointerId)) return;
+        // A mouse has it whether or not a button is down, once it is picked up.
+        const following = event.pointerType === 'mouse' && event.buttons === 0 && atTheStump(player);
+        if (bench.pressed || (following && ritual.assembly.heldKind !== null)) {
+          carryPiece(event.clientX, event.clientY);
+          return;
+        }
       }
       if (!isAnchored(ritual.stage) && ritual.stage !== 'arriving') {
         const look = movement.move(event.clientX, event.clientY);
@@ -1197,41 +1253,36 @@ export function App({ store }: AppProps): React.ReactElement {
           }
         }
       }
-      if (ritual.stage === 'assembling' && ritual.assembly.heldKind) {
-        const offset = screenToTableOffset(
-          event.clientX,
-          event.clientY,
-          pointerStart.current.x,
-          pointerStart.current.y,
-        );
-        moveComponent(ritual, offset, ritual.assembly.heldRotation);
-      }
     },
-    [ritual, roastControl, blowDetector, store, handleFinishRoasting, reportWithdraw],
+    [ritual, roastControl, blowDetector, store, handleFinishRoasting, reportWithdraw, bench, player, carryPiece],
   );
 
-  const onPointerUp = useCallback(() => {
+  const onPointerUp = useCallback((event: React.PointerEvent) => {
+    // Whatever the press turns out to have been, the next one starts clean.
+    const pressedMachine = onTheMachine.current;
+    onTheMachine.current = false;
     if (throwGesture.current) {
       throwGesture.current = null;
       throwHeldStone();
+      return;
+    }
+    if (bench.isOther(event.pointerId)) return;
+    if (bench.pressed) {
+      if (event.type === 'pointercancel') bench.cancel();
+      else if (bench.end()) setPieceDown();
       return;
     }
     if (!isAnchored(ritual.stage) && ritual.stage !== 'arriving') {
       const wasJoystick = movement.gesture === 'joystick';
       const tap = movement.end(performance.now());
       if (wasJoystick) intentRef.current.move = { forward: 0, strafe: 0 };
-      if (tap) handleTap(tap.x, tap.y);
+      if (tap) handleTap(tap.x, tap.y, pressedMachine);
       return;
     }
     if (!dragging.current) return;
     dragging.current = false;
     roastControl.end();
-    if (ritual.stage === 'assembling' && ritual.assembly.heldKind) {
-      placeComponent(ritual);
-      audioRef.current?.playFoley(ritual.assembly.placedThisStep === 'graham-top' ? 'squish' : 'graham-snap');
-      store.touch();
-    }
-  }, [ritual, roastControl, store, throwHeldStone]);
+  }, [ritual, roastControl, throwHeldStone, bench, setPieceDown]);
 
   /*
    * Setting the s'more down and walking away from it.
@@ -1433,33 +1484,34 @@ export function App({ store }: AppProps): React.ReactElement {
         const assembly = ritual.assembly;
         if (event.key === 'Enter' || event.key === ' ') {
           if (assembly.heldKind) {
-            placeComponent(ritual);
-            audioRef.current?.playFoley(
-              ritual.assembly.placedThisStep === 'graham-top' ? 'squish' : 'graham-snap',
-            );
+            setPieceDown();
           } else {
             holdComponent(ritual);
+            // As low as a pointer has it. From where it is picked up it lands
+            // hard, and shed three times the crumbs for being done with a key.
+            moveComponent(ritual, vec3(0, LOWERED, 0), 0);
+            store.touch();
           }
-          store.touch();
         } else if (assembly.heldKind) {
           // A step small enough that the stack still comes out handmade: the
           // drag writes offsets of a few millimetres and so does this.
           const step = 0.003;
-          const offset = vec3(assembly.heldOffset.x, assembly.heldOffset.y, assembly.heldOffset.z);
+          let right = 0;
+          let away = 0;
           let rotation = assembly.heldRotation;
           let moved = true;
           switch (event.key) {
             case 'ArrowUp':
-              offset.z -= step;
+              away = step;
               break;
             case 'ArrowDown':
-              offset.z += step;
+              away = -step;
               break;
             case 'ArrowLeft':
-              offset.x -= step;
+              right = -step;
               break;
             case 'ArrowRight':
-              offset.x += step;
+              right = step;
               break;
             case '[':
               rotation -= 0.08;
@@ -1471,7 +1523,10 @@ export function App({ store }: AppProps): React.ReactElement {
               moved = false;
           }
           if (moved) {
-            moveComponent(ritual, offset, rotation);
+            const by = stepOnBench(player.facing, right, away);
+            const { x, z } = assembly.heldOffset;
+            const to = setDown(assembly, { x: x + by.x, z: z + by.z }) ?? { x, z };
+            moveComponent(ritual, vec3(to.x, LOWERED, to.z), rotation);
             store.touch();
           }
         }
@@ -1836,9 +1891,27 @@ export function App({ store }: AppProps): React.ReactElement {
    * cannot disagree.
    */
   const handleTap = useCallback(
-    (screenX: number, screenY: number) => {
+    (screenX: number, screenY: number, onMachine: boolean) => {
       const renderer = rendererRef.current;
       if (!renderer) return;
+      /*
+       * A tap on the machine is on the machine.
+       *
+       * The ground under it was looked for past it, so pressing a button on
+       * its panel sent the player off round the back of the thing to a spot
+       * four metres behind the button. From within reach it is a hand on the
+       * control and nobody goes anywhere; from further off it is the way over.
+       */
+      if (onMachine) {
+        const machine = walkable.interactables.find(({ id }) => id === 'machine');
+        if (!machine) return;
+        const far = Math.hypot(machine.x - player.position.x, machine.z - player.position.z);
+        if (far > (ritual.stage === 'machine' || ritual.stage === 'reveal' ? 2.9 : machine.reach)) {
+          intentRef.current.target = approachPoint(machine, player, Math.max(0.7, machine.reach * 0.62));
+          intentRef.current.sit = false;
+        }
+        return;
+      }
       const canvas = renderer.gl.domElement;
       const rect = canvas.getBoundingClientRect();
       const ndcX = ((screenX - rect.left) / rect.width) * 2 - 1;
@@ -1866,7 +1939,7 @@ export function App({ store }: AppProps): React.ReactElement {
       }
       intentRef.current.sit = false;
     },
-    [walkable, player],
+    [walkable, player, ritual],
   );
 
   // --- Actions -----------------------------------------------------------
@@ -2087,9 +2160,11 @@ export function App({ store }: AppProps): React.ReactElement {
   const dpr = useMemo(() => {
     // Low internal resolution, upscaled with nearest by the browser
     // (ADR-0003). This is the single largest performance lever in the build.
-    const height = QUALITY[quality].internalHeight * state.render.resolutionScale;
+    const { height } = internalRenderSize(viewport.width, viewport.height, QUALITY[quality], state.render);
     return Math.max(0.12, Math.min(1, height / Math.max(1, viewport.height)));
-  }, [quality, state.render.resolutionScale, viewport.height]);
+  }, [quality, state.render, viewport.width, viewport.height]);
+
+  const picture = useMemo(() => rendererSettings(QUALITY[quality]), [quality]);
 
   return (
     <div
@@ -2101,7 +2176,7 @@ export function App({ store }: AppProps): React.ReactElement {
     >
       <Canvas
         dpr={dpr}
-        gl={{ antialias: false, powerPreference: 'high-performance', alpha: false }}
+        gl={picture.gl}
         camera={{ position: LAYOUT.trailStart, fov: 62, near: 0.05, far: 200 }}
         onCreated={({ gl, scene, camera }) => {
           rendererRef.current = { gl, scene, camera };
@@ -2126,7 +2201,7 @@ export function App({ store }: AppProps): React.ReactElement {
           const handle = window.__someMore;
           if (handle) handle.three = { gl, scene, camera };
         }}
-        shadows
+        shadows={picture.shadows}
       >
         <World
           store={store}
@@ -2147,6 +2222,7 @@ export function App({ store }: AppProps): React.ReactElement {
           keepOut={keepOut}
           onReachChange={setReach}
           grabbedFuelRef={grabbedFuel}
+          onTheMachineRef={onTheMachine}
         />
 
         {/* The other people, when there are any. Nothing is constructed and

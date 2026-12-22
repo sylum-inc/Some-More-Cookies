@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 
-import { createPs1Material, setSheen } from '../src/render/ps1.js';
+import { createPs1Material, LIGHTS_THAT_REACH, setSheen } from '../src/render/ps1.js';
 
 /** Runs a material's compile hook over three's real standard shader. */
 function compile(material: THREE.MeshStandardMaterial): { fragmentShader: string; uniforms: Record<string, THREE.IUniform> } {
@@ -25,7 +25,7 @@ describe('sheen', () => {
     const { fragmentShader } = compile(createPs1Material({ sheen: 0.08 }));
     const computed = fragmentShader.indexOf('#include <lights_physical_fragment>');
     const scaled = fragmentShader.indexOf('material.specularColorBlended *= uSheen');
-    const used = fragmentShader.indexOf('#include <lights_fragment_begin>');
+    const used = fragmentShader.indexOf(LIGHTS_THAT_REACH);
     expect(computed).toBeGreaterThan(-1);
     expect(scaled).toBeGreaterThan(computed);
     expect(used).toBeGreaterThan(scaled);

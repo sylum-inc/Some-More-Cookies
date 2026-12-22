@@ -5,7 +5,6 @@ import {
   BlowGestureDetector,
   DEFAULT_ROAST_CONTROL,
   RoastController,
-  screenToTableOffset,
 } from '../src/interaction/roastControl.js';
 import { formatDateStamp } from '../src/interaction/photo.js';
 import { Store } from '../src/state/store.js';
@@ -295,25 +294,6 @@ describe('blow-out gesture', () => {
     let fired = false;
     for (let i = 0; i < 8; i++) fired = detector.sample(i % 2 === 0 ? 100 : 260, i * 40) || fired;
     expect(fired).toBe(true);
-  });
-});
-
-describe('table offset mapping', () => {
-  it('is relative to the anchor', () => {
-    const offset = screenToTableOffset(500, 500, 500, 500);
-    expect(offset.x).toBe(0);
-    expect(offset.z).toBe(0);
-  });
-
-  it('maps pixels to a plausible physical scale', () => {
-    // 200 px of drag should move a component centimetres, not metres.
-    const offset = screenToTableOffset(700, 500, 500, 500);
-    expect(offset.x).toBeGreaterThan(0.02);
-    expect(offset.x).toBeLessThan(0.2);
-  });
-
-  it('keeps the component above the plate', () => {
-    expect(screenToTableOffset(0, 0, 500, 500).y).toBeGreaterThan(0);
   });
 });
 

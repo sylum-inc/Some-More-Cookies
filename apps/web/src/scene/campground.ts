@@ -11,7 +11,7 @@
 import { getEnvironment } from '@somemore/content';
 import { basinFor, createWorld, shoreFor, type Interactable, type RitualState, type WalkableWorld } from '@somemore/sim';
 import { campsiteRadiusM } from '../state/worldContent.js';
-import { LAYOUT, campFurniture, hashSeed } from './layout.js';
+import { BAG_AT, LAYOUT, benchToWorld, campFurniture, hashSeed } from './layout.js';
 import { TRAIL_BEARING, plantWood, type Wood } from './wood.js';
 
 export interface Campground {
@@ -39,6 +39,8 @@ export function buildCampground(
   const basin = spec && shore ? basinFor(spec, shore) : null;
   const shoreX = shore ? Math.cos(shore.bearing) * (shore.distanceM - 0.7) : 0;
   const shoreZ = shore ? Math.sin(shore.bearing) * (shore.distanceM - 0.7) : 0;
+
+  const bag = benchToWorld(BAG_AT);
 
   const interactables: Interactable[] = [
     /*
@@ -72,7 +74,7 @@ export function buildCampground(
     // was offered with the pile behind you and out of the frame.
     { id: 'woodpile', x: 1.7, z: -0.9, reach: 1.15, arc: 1.4 },
     { id: 'machine', x: LAYOUT.machine[0], z: LAYOUT.machine[2], reach: 1.5 },
-    { id: 'marshmallows', x: LAYOUT.assemblyTable[0] - 0.16, z: LAYOUT.assemblyTable[2] - 0.16, reach: 1.1 },
+    { id: 'marshmallows', x: bag[0], z: bag[2], reach: 1.1 },
     { id: 'plate', x: LAYOUT.assemblyTable[0], z: LAYOUT.assemblyTable[2], reach: 1.1 },
     { id: 'log-seat', x: -1.5, z: 0.9, reach: 1.0 },
     { id: 'radio', x: LAYOUT.radio[0], z: LAYOUT.radio[2], reach: 0.95 },

@@ -11,7 +11,7 @@ import {
   sideAsSeen,
   turnInFingers,
 } from '../src/render/hand.js';
-import { asideFor, holdPointFor } from '../src/scene/World.js';
+import { asideFor, holdPointFor } from '../src/scene/hold.js';
 import { atMouth, createArm, stepArm } from '../src/scene/arm.js';
 import { rightOf } from '../src/scene/cameraMotion.js';
 import { look, patches } from './raster.js';

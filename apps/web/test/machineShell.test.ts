@@ -252,18 +252,6 @@ describe('the hardware the paint is drawn around', () => {
     expect(trayTop).toBeGreaterThan(0.25);
   });
 
-  it('keeps the switch row off the rating plate', () => {
-    /*
-     * The bug this is here for: the plate is 0.20 m tall and centred on the
-     * panel, and the programme detents sat 0.07 m below the panel centre, so
-     * every machine in the game was drawn with three switches standing in the
-     * middle of the small print.
-     */
-    const plateBottom = PANEL.plate.y - PANEL.plate.height / 2;
-    const switchTop = PANEL.y + PANEL.switchRowY + PANEL.switchRadius;
-    expect(switchTop).toBeLessThan(plateBottom);
-  });
-
   it('keeps the printed decal on the plate it is riveted to', () => {
     expect(PANEL.decal.width).toBeLessThanOrEqual(PANEL.plate.width);
     expect(PANEL.decal.height).toBeLessThanOrEqual(PANEL.plate.height);

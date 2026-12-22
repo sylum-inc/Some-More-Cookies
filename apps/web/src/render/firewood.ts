@@ -15,6 +15,7 @@
 
 import * as THREE from 'three';
 import { Rng, type FuelGrade, type Log } from '@somemore/sim';
+import { mix, paintRidges, paintSheet, sheetTexture, type Ink } from './sheet.js';
 import { Solid, type Cell, type Point } from './tubes.js';
 
 export const WOOD_SHEET = 128;
@@ -370,8 +371,6 @@ export function overWood(
   return top;
 }
 
-type Ink = readonly [r: number, g: number, b: number];
-
 const BARK_CRACK: Ink = [32, 25, 20];
 const BARK_DARK: Ink = [58, 45, 35];
 const BARK_FACE: Ink = [82, 64, 49];
@@ -381,77 +380,13 @@ const SAPWOOD: Ink = [184, 146, 100];
 const GRAIN: Ink = [112, 78, 48];
 const RING: Ink = [118, 84, 53];
 
-const mix = (a: Ink, b: Ink, t: number): Ink => [
-  a[0] + (b[0] - a[0]) * t,
-  a[1] + (b[1] - a[1]) * t,
-  a[2] + (b[2] - a[2]) * t,
-];
-
-/** Paints a sheet with a texel at a time, from its top left. */
-function sheetOf(paint: (put: (x: number, y: number, ink: Ink, k?: number) => void) => void): Uint8Array {
-  const data = new Uint8Array(WOOD_SHEET * WOOD_SHEET * 4);
-  for (let i = 3; i < data.length; i += 4) data[i] = 255;
-  paint((x, y, [r, g, b], k = 1) => {
-    if (x < 0 || y < 0 || x >= WOOD_SHEET || y >= WOOD_SHEET) return;
-    // Row 0 of the sheet is its top; a texture's first row is its bottom.
-    const at = ((WOOD_SHEET - 1 - y) * WOOD_SHEET + x) * 4;
-    data[at] = Math.max(0, Math.min(255, Math.round(r * k)));
-    data[at + 1] = Math.max(0, Math.min(255, Math.round(g * k)));
-    data[at + 2] = Math.max(0, Math.min(255, Math.round(b * k)));
-  });
-  return data;
-}
-
 /** What each face of a piece of wood is made of. */
 export function paintWood(): Uint8Array {
-  return sheetOf((put) => {
+  return paintSheet(WOOD_SHEET, (put) => {
     const rng = new Rng('cut wood');
     const mottle = (by: number): number => 1 - by / 2 + rng.next() * by;
 
-    /*
-     * Bark, in ridges.
-     *
-     * Long ones that run up the tree and wander into each other, dark in the
-     * gaps and lit down one side, and cracked part of the way across here and
-     * there. Blocks laid out in rows with a line round each, which is the easy
-     * way to draw plates, come out as a brick chimney.
-     */
-    const RIDGES = 9;
-    const wide = BARK.w / RIDGES;
-    const gaps = Array.from({ length: RIDGES }, (_, i) => {
-      let x = i * wide;
-      let open = rng.next();
-      return Array.from({ length: BARK.h }, () => {
-        if (rng.chance(0.34)) x += rng.chance(0.5) ? 1 : -1;
-        x = Math.max((i - 0.42) * wide, Math.min((i + 0.42) * wide, x));
-        open = Math.max(0, Math.min(1, open + rng.range(-0.22, 0.22)));
-        return { x: Math.round(x), open };
-      });
-    });
-    gaps.forEach((gap, i) => {
-      const next = gaps[(i + 1) % RIDGES]!;
-      let tone = rng.range(0.86, 1.14);
-      let crack = Math.floor(rng.next() * 16);
-      for (let y = 0; y < BARK.h; y++) {
-        const { x: from, open } = gap[y]!;
-        const to = next[y]!.x + (i + 1 === RIDGES ? BARK.w : 0);
-        const cracked = y === crack;
-        if (cracked) {
-          tone = rng.range(0.84, 1.18);
-          crack += 9 + Math.floor(rng.next() * 24);
-        }
-        const torn = rng.range(0.35, 0.9);
-        for (let x = from; x < to; x++) {
-          const across = (x - from) / Math.max(1, to - from);
-          const shut = x - from < (open > 0.6 ? 2 : 1);
-          const ink = shut || (cracked && across < torn) ? BARK_CRACK
-            : across > 0.72 ? BARK_LIT
-            : across < 0.34 ? BARK_DARK
-            : BARK_FACE;
-          put(BARK.x + ((x + BARK.w) % BARK.w), BARK.y + y, ink, (shut ? 1 : tone) * mottle(0.2));
-        }
-      }
-    });
+    paintRidges(put, BARK, rng, 9);
 
     // The split face: darker towards the heart, the grain running along it.
     const streaks = Array.from({ length: SPLIT.w }, () => (rng.chance(0.3) ? rng.range(0.3, 0.75) : 0));
@@ -567,7 +502,7 @@ export function paintCracks(seed: number): Uint8Array {
       burn(Math.floor(SAWN.x + 16 + Math.cos(angle) * r), Math.floor(SAWN.y + 16 + Math.sin(angle) * r), 0.16 + 0.018 * r);
     }
   }
-  return sheetOf((put) => {
+  return paintSheet(WOOD_SHEET, (put) => {
     for (let y = 0; y < WOOD_SHEET; y++) {
       for (let x = 0; x < WOOD_SHEET; x++) {
         const k = heat[y * WOOD_SHEET + x]!;
@@ -579,19 +514,9 @@ export function paintCracks(seed: number): Uint8Array {
   });
 }
 
-function textureOf(data: Uint8Array): THREE.DataTexture {
-  const texture = new THREE.DataTexture(data, WOOD_SHEET, WOOD_SHEET, THREE.RGBAFormat);
-  texture.magFilter = THREE.NearestFilter;
-  texture.minFilter = THREE.NearestFilter;
-  texture.generateMipmaps = false;
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.needsUpdate = true;
-  return texture;
-}
-
 let wood: THREE.DataTexture | null = null;
 export function woodTexture(): THREE.DataTexture {
-  wood ??= textureOf(paintWood());
+  wood ??= sheetTexture(paintWood(), WOOD_SHEET);
   return wood;
 }
 
@@ -599,7 +524,7 @@ const cracks = new Map<number, THREE.DataTexture>();
 export function crackTexture(seed: number): THREE.DataTexture {
   let texture = cracks.get(seed);
   if (!texture) {
-    texture = textureOf(paintCracks(seed));
+    texture = sheetTexture(paintCracks(seed), WOOD_SHEET);
     cracks.set(seed, texture);
   }
   return texture;

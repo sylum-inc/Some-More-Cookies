@@ -10,11 +10,11 @@
  * information through a single channel" is met by the HUD line and the
  * subtitle (`describeTorch`), which say what the torch is doing in words.
  *
- * The beam is one `SpotLight`, and it exists only while the torch is lit.
- * ARCHITECTURE §10 budgets six dynamic lights and the reveal already runs at
- * ten (a pinned deviation), so a light that is on whenever the player is
- * holding a torch, and gone the instant they switch it off, is the only
- * version of this that is affordable.
+ * The beam is one `SpotLight`, and it is there for the whole visit, at nothing
+ * until the torch is lit. It used to be hidden instead, which reads as the
+ * cheaper of the two and is the dear one: how many lights there are is written
+ * into every shader in the game, so switching the torch on had all of them
+ * built again, and so did switching it off (ARCHITECTURE §10).
  *
  * Nothing here decides anything. Where the beam points, how wide it is, how
  * far it reaches and how much the wildlife mind it are all `torch.ts`; this
@@ -80,8 +80,10 @@ export function Torch({ torch, player, settings, restPosition, onTouch }: TorchP
         body.rotation.set(0, 0.5, Math.PI / 2);
       }
     }
-    if (light) light.visible = lit;
-    if (!lit) return;
+    if (!lit) {
+      if (light) light.intensity = 0;
+      return;
+    }
 
     eyePosition(player, eye);
     // Held at the hip and slightly out to the side, the way a torch is.
@@ -161,7 +163,7 @@ export function Torch({ torch, player, settings, restPosition, onTouch }: TorchP
         // flat fill out to its own boundary.
         decay={1.75}
         castShadow={false}
-        visible={false}
+        intensity={0}
       />
       <object3D ref={targetRef} />
       {/* The torch itself, in the hand. Small, and mostly out of frame. */}

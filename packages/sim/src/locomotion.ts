@@ -363,9 +363,24 @@ export function stanceTarget(player: PlayerState): number {
  * option (spec §Technical Direction).
  */
 export interface MoveIntent {
+  /**
+   * Whether their eyes are on something as they go, so that walking to a place
+   * does not turn them to face the way there. For a step or two only: the feet
+   * go one way and the head another.
+   */
+  watching?: boolean;
   /** Strafe/forward in the range -1..1, relative to facing. */
   move?: { forward: number; strafe: number };
-  /** A tapped destination. Cleared automatically on arrival. */
+  /**
+   * A tapped destination, or null to stop where they are.
+   *
+   * **Consumed by the step that applies it**, as `look` is: a tap is a thing
+   * that happened. Where they are going is `PlayerState.moveTarget`, which is
+   * dropped on arrival and when they steer. Left standing here it was handed to
+   * them again on the next step, so anybody who had ever tapped was walked back
+   * to the place whenever they let go of the controls, and could not be brought
+   * to the table or the machine at all.
+   */
   target?: Vec3 | null;
   /**
    * Look delta in radians — a movement that has already happened.
@@ -430,6 +445,8 @@ export function stepPlayer(player: PlayerState, world: WalkableWorld, intent: Mo
   player.stance += (wanted - player.stance) * (1 - Math.exp(-LOCOMOTION.stanceRate * dt));
   if (intent.target !== undefined) {
     player.moveTarget = intent.target ? vec3(intent.target.x, intent.target.y, intent.target.z) : null;
+    // Spent. See the note on `MoveIntent.target`.
+    delete intent.target;
   }
 
   // --- Desired direction -------------------------------------------------
@@ -469,11 +486,13 @@ export function stepPlayer(player: PlayerState, world: WalkableWorld, intent: Mo
       desiredSpeed =
         LOCOMOTION.walkSpeed *
         Math.max(LOCOMOTION.minApproachSpeed, smoothstep(LOCOMOTION.arriveDistance, 1.1, distance));
-      // Turn to face where you are walking.
-      const targetFacing = Math.atan2(desiredZ, desiredX);
-      let delta = wrapAngle(targetFacing - player.facing);
-      if (delta > Math.PI) delta -= TAU;
-      player.facing = wrapAngle(player.facing + clamp(delta, -1, 1) * LOCOMOTION.turnRate * dt);
+      if (!intent.watching) {
+        // Turn to face where you are walking.
+        const targetFacing = Math.atan2(desiredZ, desiredX);
+        let delta = wrapAngle(targetFacing - player.facing);
+        if (delta > Math.PI) delta -= TAU;
+        player.facing = wrapAngle(player.facing + clamp(delta, -1, 1) * LOCOMOTION.turnRate * dt);
+      }
     }
   }
 
@@ -631,6 +650,62 @@ export function focused(player: PlayerState, world: WalkableWorld): Interactable
     if (score > bestScore) best = candidate;
   }
   return best.interactable;
+}
+
+/** Room left between a shoulder and whatever is being walked round. */
+const ROOM_M = 0.05;
+
+/**
+ * Where to head for next on the way to somewhere, round what is in between.
+ *
+ * A walk goes in a straight line and slides along what it meets, which is
+ * right for a tap on the ground and wrong for "come round to this side of the
+ * stump": from squarely behind it there is nothing to slide along, and the
+ * player stood against the far side of it with their feet going.
+ *
+ * One thing at a time and nothing remembered. Asked every step, it aims just
+ * past the edge of the nearest thing in the way, on the nearer side, and once
+ * that is behind them there is only the goal.
+ */
+export function wayRound(
+  from: { readonly x: number; readonly z: number },
+  goal: { readonly x: number; readonly z: number },
+  obstacles: readonly Obstacle[],
+  out: Vec3 = vec3(),
+): Vec3 {
+  out.x = goal.x;
+  out.y = 0;
+  out.z = goal.z;
+  const dx = goal.x - from.x;
+  const dz = goal.z - from.z;
+  const far = Math.hypot(dx, dz);
+  if (far < 1e-6) return out;
+  const ux = dx / far;
+  const uz = dz / far;
+
+  let nearest = Infinity;
+  for (const { x, z, radius } of obstacles) {
+    const room = radius + LOCOMOTION.bodyRadius + ROOM_M;
+    // Somebody who is going to stand against a thing is not going round it.
+    if (Math.hypot(goal.x - x, goal.z - z) < room) continue;
+    const cx = x - from.x;
+    const cz = z - from.z;
+    const along = cx * ux + cz * uz;
+    const aside = cz * ux - cx * uz;
+    if (along <= 0 || along >= far || Math.abs(aside) >= room || along >= nearest) continue;
+    nearest = along;
+    const distance = Math.hypot(cx, cz);
+    // Past it with it on the side it is already on.
+    const side = aside > 0 ? -1 : 1;
+    const turn = side * Math.asin(Math.min(1, room / Math.max(distance, 1e-6)));
+    const cos = Math.cos(turn);
+    const sin = Math.sin(turn);
+    // Far enough off that they do not slow down for it as if it were the place.
+    const reach = Math.max(1.4, distance) / Math.max(distance, 1e-6);
+    out.x = from.x + (cx * cos - cz * sin) * reach;
+    out.z = from.z + (cx * sin + cz * cos) * reach;
+  }
+  return out;
 }
 
 /**

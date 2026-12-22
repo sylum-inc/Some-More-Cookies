@@ -12,6 +12,8 @@
 
 import * as THREE from 'three';
 import { Rng } from '@somemore/sim';
+import { DESK, DESK_AT, KEY, PROGRAM_KEYS } from './controlDesk.js';
+import { SIGN_SIZE, signLetters } from './machinePrint.js';
 
 export type TextureKey =
   | 'graham'
@@ -762,182 +764,6 @@ export function getTexture(key: TextureKey, options: TextureOptions = {}): THREE
 }
 
 /**
- * Draws the SM-01's front decal plate: brand, model, serial and warnings,
- * aged by the unit's wear.
- */
-export function createMachineDecal(options: {
-  serial: string;
-  built: number;
-  wear: number;
-  decalFade: number;
-  stickers: readonly string[];
-  size?: number;
-}): THREE.Texture | null {
-  const size = options.size ?? 256;
-  const cacheKey = `decal:${options.serial}:${size}`;
-  const cached = cache.get(cacheKey);
-  if (cached) return cached;
-
-  const surface = createCanvas(size);
-  if (!surface) return null;
-  const { ctx, canvas } = surface;
-  const rng = new Rng(options.serial);
-
-  /*
-   * The plate, which is no longer near-white.
-   *
-   * At `#e6e3dc` this was the brightest surface anywhere on the machine — in a
-   * night frame it read as a lit rectangle stuck to the cabinet, and at four
-   * metres it out-shouted the object it is a label for. A rating plate is
-   * painted or anodised aluminium that has been outdoors for twenty years; it
-   * is a mid grey, and the contrast that makes the name legible comes from the
-   * ink being dark, not from the plate being white.
-   */
-  fill(ctx, size, '#b9b4a4');
-  speckle(ctx, size, rng, ['#afaa9a', '#c3beae'], 0.12);
-
-  const fade = Math.min(0.75, options.decalFade);
-  const ink = `rgba(26,28,32,${(1 - fade * 0.7).toFixed(3)})`;
-
-  /*
-   * The brand, at a size that survives being a machine in a wood at night.
-   *
-   * This was set at eleven per cent of the plate in the same weight as the
-   * technical block under it, which is a defensible piece of typography and
-   * completely illegible in the product: the plate covers a few centimetres of
-   * a machine seen from two metres, through a 320x240 buffer and an affine
-   * wobble, so twenty-eight texture pixels of cap height arrive as about six
-   * screen pixels of grey mush. An art director's note was that the machine
-   * the game is *named after* has no logo — "a low-contrast grey-brown smear
-   * over noise text" — and that is exactly what it was.
-   *
-   * So the hierarchy is made real rather than tasteful. The name is nearly
-   * twice the height it was and sits alone; the model number gets the second
-   * rank; and the paragraph of specification below is demoted to what it
-   * honestly is at this distance — texture that says "this is equipment", not
-   * text anybody reads. An oxidised-red rule frames the whole plate, which is
-   * the one saturated colour on the object and is what makes it read as an
-   * enamelled placard rather than as a sticker.
-   */
-  ctx.strokeStyle = `rgba(138,59,42,${(0.9 - fade * 0.4).toFixed(3)})`;
-  ctx.lineWidth = Math.max(2, size * 0.012);
-  ctx.strokeRect(size * 0.035, size * 0.035, size * 0.93, size * 0.93);
-
-  /*
-   * Fitted to the plate rather than set at a size and hoped for.
-   *
-   * Nineteen per cent of the plate was chosen to make the name legible on a
-   * machine seen from two metres through a 320x240 buffer — and it was, but
-   * "SOME MORE" at that size is wider than the space between the left margin
-   * and the right border, so every machine frame in the game shipped a plate
-   * reading "SOME MO". An art review counted it as an error and was right:
-   * the machine the product is named after had its name cut in half.
-   *
-   * Measured and scaled down only if it does not fit, so the intended size is
-   * still the size whenever the string is short enough to take it. A brand is
-   * the one piece of text on this plate that must never be clipped, and a
-   * layout that depends on nobody ever changing the name is a layout that
-   * breaks the first time somebody does.
-   */
-  ctx.textBaseline = 'top';
-  const brandLimit = size * 0.86;
-  let brandSize = size * 0.19;
-  ctx.font = `bold ${Math.floor(brandSize)}px "Helvetica Neue", Arial, sans-serif`;
-  const brandWidth = ctx.measureText('SOME MORE').width;
-  if (brandWidth > brandLimit) {
-    brandSize *= brandLimit / brandWidth;
-    ctx.font = `bold ${Math.floor(brandSize)}px "Helvetica Neue", Arial, sans-serif`;
-  }
-  ctx.fillStyle = ink;
-  ctx.fillText('SOME MORE', size * 0.07, size * 0.075);
-
-  ctx.font = `bold ${Math.floor(size * 0.095)}px "Helvetica Neue", Arial, sans-serif`;
-  ctx.fillText('SM-01', size * 0.07, size * 0.285);
-  // On its own line rather than set beside the model number, which is where it
-  // was: "SM-01" in bold at this size is about a third of the plate wide, and
-  // the description started a quarter of the way across it. The two strings
-  // overlapped on every machine in the game.
-  ctx.font = `${Math.floor(size * 0.05)}px "Helvetica Neue", Arial, sans-serif`;
-  ctx.fillText('TRANSFORMATION FREEZER', size * 0.07, size * 0.395);
-
-  // A functional rule, the Rams-influenced touch.
-  ctx.fillStyle = `rgba(26,28,32,${(0.5 - fade * 0.3).toFixed(3)})`;
-  ctx.fillRect(size * 0.07, size * 0.475, size * 0.86, Math.max(1, size / 96));
-
-  /*
-   * Two lines of data and a warning, where there were four lines and a warning.
-   *
-   * The arithmetic is not close. The plate is 0.40 m by 0.20 m and it is read
-   * from about two metres through a 426x240 buffer, so the whole plate is
-   * roughly 47 by 24 screen pixels: a line set at four and a half per cent of
-   * a 256 px canvas arrives about one pixel tall. Five such lines are not
-   * small print, they are a grey field at the frequency of the dither, which
-   * is why an art review read this plate as unpainted placeholder rather than
-   * as text.
-   *
-   * So the block is cut to what can actually survive: two lines at seven and a
-   * half per cent — about two and a half screen pixels each, which is a *mark*
-   * — with real air between them, and a warning line in the oxide red that is
-   * the only other thing on the plate with any colour in it. What is gone is
-   * gone: blank plate reads as blank plate, and blank plate is what a real
-   * rating label mostly is.
-   */
-  ctx.fillStyle = ink;
-  ctx.font = `${Math.floor(size * 0.075)}px "Courier New", monospace`;
-  ctx.fillText(`SER ${options.serial}`, size * 0.07, size * 0.51);
-  ctx.fillText(`MFG ${options.built}   R-290`, size * 0.07, size * 0.605);
-
-  ctx.fillStyle = `rgba(138,59,42,${(0.95 - fade * 0.45).toFixed(3)})`;
-  ctx.font = `bold ${Math.floor(size * 0.075)}px "Helvetica Neue", Arial, sans-serif`;
-  ctx.fillText('COLD SURFACES', size * 0.07, size * 0.705);
-
-  // Stickers, tilted and aged.
-  ctx.fillStyle = ink;
-  let y = size * 0.825;
-  for (const sticker of options.stickers.slice(0, 1)) {
-    ctx.save();
-    ctx.translate(size * 0.08, y);
-    ctx.rotate(rng.range(-0.05, 0.05));
-    ctx.fillStyle = rng.chance(0.5) ? '#d8cfae' : '#cfd8d4';
-    const w = size * 0.66;
-    const h = size * 0.105;
-    ctx.fillRect(0, 0, w, h);
-    ctx.fillStyle = 'rgba(30,30,30,0.75)';
-    ctx.font = `${Math.floor(size * 0.055)}px "Courier New", monospace`;
-    /*
-     * The first word and the number, not the first fourteen characters.
-     *
-     * "CAMPGROUND INSPECTION 08" set small enough to fit is a grey smear, and
-     * cut to fourteen characters it is "CAMPGROUND INS", which reads as a
-     * string that got truncated by a bug. What is actually legible on a
-     * peeling inspection tag at two metres is one word and a number, so that
-     * is what is printed.
-     */
-    const words = sticker.split(/[\s,]+/).filter(Boolean);
-    const number = sticker.match(/\d+/)?.[0] ?? '';
-    ctx.fillText(`${words[0] ?? ''} ${number}`.trim().slice(0, 14), size * 0.02, size * 0.022);
-    ctx.restore();
-    y += size * 0.1;
-  }
-
-  // Wear: scuffs and paint loss.
-  const scuffs = Math.floor(options.wear * 16);
-  for (let i = 0; i < scuffs; i++) {
-    ctx.fillStyle = `rgba(120,118,112,${rng.range(0.05, 0.3).toFixed(3)})`;
-    ctx.fillRect(rng.range(0, size), rng.range(0, size), rng.range(1, size / 12), rng.range(1, 3));
-  }
-
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.magFilter = THREE.NearestFilter;
-  texture.minFilter = THREE.NearestFilter;
-  texture.generateMipmaps = false;
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.needsUpdate = true;
-  cache.set(cacheKey, texture);
-  return texture;
-}
-
-/**
  * The finished sandwich's ice cream texture — hero tier, so it gets a larger
  * canvas, a real swirl, and toasted flecks derived from the roast.
  */
@@ -1412,6 +1238,14 @@ export function createMachineBodyTexture(options: MachineSkinOptions): THREE.Tex
   return texture;
 }
 
+/** The paint going from round a key that has been pressed for years. */
+function handWear(ctx: Ctx2D, region: AtlasRegion, scale: number, h: number, v: number, rng: Rng): void {
+  for (let i = 0; i < 7; i++) {
+    const [fh, fv] = [h + rng.range(-0.05, 0.05), v + rng.range(-0.034, 0.034)];
+    metreRect(ctx, region, scale, fh, fv, fh + rng.range(0.007, 0.018), fv + 0.007, rng.chance(0.4) ? '#4a564b' : '#37423a');
+  }
+}
+
 /** The face the player operates: crown sign, panel recess, hinge rust. */
 function drawFrontElevation(ctx: Ctx2D, scale: number, rng: Rng, wear: number): void {
   const front = MACHINE_ATLAS.front;
@@ -1421,17 +1255,39 @@ function drawFrontElevation(ctx: Ctx2D, scale: number, rng: Rng, wear: number): 
   metreRect(ctx, front, scale, -0.34, 1.05, 0.34, 1.34, ENAMEL.darker);
   metreRect(ctx, front, scale, -0.325, 1.065, 0.325, 1.325, '#38443a');
   metreRect(ctx, front, scale, -0.31, 1.08, 0.31, 1.31, '#2c372e');
-  smoreMark(ctx, front, scale, 0, 1.196, 0.40, 0.225, 0);
+  // What it makes, and whose it is. The name was on the plate and nowhere else,
+  // a hand across and unreadable from any distance somebody would want to know.
+  smoreMark(ctx, front, scale, -0.168, 1.192, 0.25, 0.2, 0);
+  const [signX, signY] = atlasPoint(front, -0.013, 1.192, scale);
+  for (const [drop, ink] of [[1, '#141b16'], [0, SMORE.cream]] as const) {
+    ctx.fillStyle = ink;
+    signLetters((x, y) => {
+      ctx.fillRect(
+        Math.round(signX + x * scale),
+        Math.round(signY + (y + drop - SIGN_SIZE.down / 2) * scale),
+        Math.ceil(scale),
+        Math.ceil(scale),
+      );
+    });
+  }
 
   // A shadow gap under the crown, so it reads as bolted on, not moulded in.
   metreRect(ctx, front, scale, -0.34, 1.03, 0.34, 1.052, ENAMEL.shadow);
 
-  // The control-panel bay: the shallow recess the placard and the switches sit
-  // in. Painted, because a recess drawn in shadow costs nothing and a recess
-  // built in geometry costs twelve triangles and a seam.
+  // The control-panel bay: the shallow recess the placard and the desk sit in.
+  // Painted, because a recess drawn in shadow costs nothing and a recess built
+  // in geometry costs twelve triangles and a seam.
   metreRect(ctx, front, scale, -0.43, 0.742, 0.43, 1.008, ENAMEL.dark);
   metreRect(ctx, front, scale, -0.43, 0.990, 0.43, 1.008, ENAMEL.shadow);
   metreRect(ctx, front, scale, -0.43, 0.742, 0.43, 0.758, ENAMEL.light);
+
+  // The desk, which is a real slope standing out of it. As dark as the sign
+  // over it, so that pale keys and a lit readout are what is seen on it.
+  const [left, right] = [DESK.x - DESK.width / 2, DESK.x + DESK.width / 2];
+  metreRect(ctx, front, scale, left, DESK.bottom, right, DESK.top, ENAMEL.shadow);
+  metreRect(ctx, front, scale, left + 0.008, DESK.bottom + 0.008, right - 0.008, DESK.top - 0.008, '#28312a');
+  // A lighter band where the keys are let in, scuffed by whoever has used it.
+  for (const { x } of PROGRAM_KEYS) handWear(ctx, front, scale, DESK.x + x, DESK_AT[1] + KEY.y, rng);
 
   // The chamber surround: slightly darker than the flat, the way a pressing
   // that has been wiped ten thousand times goes.
@@ -1454,6 +1310,11 @@ function drawFrontElevation(ctx: Ctx2D, scale: number, rng: Rng, wear: number): 
   // them: this pair of numbers is the one place the paint and the geometry can
   // disagree without anything failing.
   metreRect(ctx, front, scale, -0.18, 0.064, 0.18, 0.222, ENAMEL.shadow);
+
+  // The striker plate behind the latch, dark so that a bright latch is seen on
+  // it: it is pale paint all round.
+  metreRect(ctx, front, scale, 0.295, 0.415, 0.368, 0.66, ENAMEL.shadow);
+  metreRect(ctx, front, scale, 0.302, 0.422, 0.361, 0.653, '#262e28');
 
   // Grease where the latch hand goes, and the scuff line where boots and an
   // armful of firewood have hit the plinth.

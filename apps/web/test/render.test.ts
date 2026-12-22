@@ -1,3 +1,4 @@
+import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { printedStations } from '../src/ui/RadioDial.js';
 import {
@@ -5,9 +6,12 @@ import {
   bayer4x4,
   DEFAULT_RENDER_SETTINGS,
   internalRenderSize,
+  LIGHTS_THAT_REACH,
+  pointSize,
   probeQualityTier,
   QUALITY,
   quantiseChannel,
+  rendererSettings,
   snapNdc,
   TIER_PARAMS,
 } from '../src/render/ps1.js';
@@ -134,6 +138,30 @@ describe('internal resolution', () => {
     expect(high.height).toBeGreaterThan(low.height);
   });
 
+  it('gives an upright phone as much to draw with as anybody else', () => {
+    // It had 110 pixels across: a quarter of what the same tier drew on a desk.
+    const square = internalRenderSize(1024, 768, QUALITY.mid);
+    for (const [width, height] of [[390, 844], [375, 667], [412, 915], [768, 1024]] as const) {
+      const drawn = internalRenderSize(width, height, QUALITY.mid);
+      expect(drawn.width / drawn.height).toBeCloseTo(width / height, 1);
+      expect(Math.abs(drawn.width * drawn.height - square.width * square.height)).toBeLessThan(square.height + square.width);
+    }
+    expect(internalRenderSize(390, 844, QUALITY.mid).width).toBeGreaterThan(180);
+  });
+
+  it('is the console’s own number of lines on anything wider than one, and gets there gradually', () => {
+    for (const aspect of [4 / 3, 1.5, 16 / 9, 21 / 9]) {
+      expect(internalRenderSize(1000 * aspect, 1000, QUALITY.mid).height).toBe(QUALITY.mid.internalHeight);
+    }
+    // Dragging the edge of a window is not a reason for the picture to jump.
+    let last = internalRenderSize(1400, 1000, QUALITY.mid).height;
+    for (let width = 1400; width > 600; width -= 1) {
+      const { height } = internalRenderSize(width, 1000, QUALITY.mid);
+      expect(Math.abs(height - last)).toBeLessThanOrEqual(1);
+      last = height;
+    }
+  });
+
   it('never collapses to nothing', () => {
     const tiny = internalRenderSize(0, 0, QUALITY.low, { ...DEFAULT_RENDER_SETTINGS, resolutionScale: 0.01 });
     expect(tiny.width).toBeGreaterThanOrEqual(160);
@@ -151,6 +179,44 @@ describe('internal resolution', () => {
     expect(QUALITY.low.patchLongitude * QUALITY.low.patchLatitude).toBeLessThan(
       QUALITY.mid.patchLongitude * QUALITY.mid.patchLatitude,
     );
+  });
+});
+
+describe('what the renderer is told', () => {
+  it('is all of it, by the canvas, with no shadows where they are not wanted', () => {
+    for (const quality of Object.values(QUALITY)) {
+      const { gl, shadows } = rendererSettings(quality);
+      expect(gl.toneMapping).toBe(THREE.ReinhardToneMapping);
+      expect(gl.toneMappingExposure).toBeGreaterThan(1);
+      expect(shadows).toEqual({ enabled: quality.enableShadows, type: THREE.BasicShadowMap });
+    }
+    // Set by hand, the library switched these back on for the weakest devices
+    // the first time anything changed.
+    expect(rendererSettings(QUALITY.low).shadows.enabled).toBe(false);
+  });
+
+  it('works a light out only where it gets to', () => {
+    const asked = LIGHTS_THAT_REACH.match(/RE_Direct\( directLight,/g)!;
+    const guarded = LIGHTS_THAT_REACH.match(/if \( directLight\.color != vec3\( 0\.0 \) \) RE_Direct\( directLight,/g)!;
+    // Point, spot and directional. A new three.js that spells it another way
+    // would quietly put a third of the frame back.
+    expect(asked.length).toBeGreaterThanOrEqual(3);
+    expect(guarded.length).toBe(asked.length);
+  });
+
+  it('draws a speck the size it is, through any lens', () => {
+    const lines = 240;
+    for (const fov of [17, 22, 46, 68]) {
+      const camera = new THREE.PerspectiveCamera(fov, 1.5, 0.05, 50);
+      camera.updateMatrixWorld(true);
+      for (const away of [0.6, 1.4, 5]) {
+        const top = new THREE.Vector3(0, 0.05, -away).project(camera);
+        const bottom = new THREE.Vector3(0, -0.05, -away).project(camera);
+        // What three.js makes of a size: half the lines, over how far off it is.
+        const drawn = (pointSize(0.1, camera) * lines) / 2 / away;
+        expect(drawn).toBeCloseTo(((top.y - bottom.y) / 2) * lines, 4);
+      }
+    }
   });
 });
 

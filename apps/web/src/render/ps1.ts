@@ -259,6 +259,20 @@ export const PS1_FOG = /* glsl */ `#ifdef USE_FOG
   gl_FragColor.rgb = mix(gl_FragColor.rgb, ps1Air(vViewPosition), ${PS1_HAZE});
 #endif`;
 
+/**
+ * three's own lighting, for the lights that get here.
+ *
+ * It does the whole sum for every light at every pixel, and a campsite's lamps
+ * are mostly out, or in reach of one stump. For those the sum comes to nothing
+ * and costs the same: with them all mounted for good it was a third of the
+ * frame. The first thing it works out about a light is how much of it arrives,
+ * so if that is none this stops there.
+ */
+export const LIGHTS_THAT_REACH = THREE.ShaderChunk.lights_fragment_begin.replaceAll(
+  'RE_Direct( directLight,',
+  'if ( directLight.color != vec3( 0.0 ) ) RE_Direct( directLight,',
+);
+
 export interface Ps1MaterialOptions {
   tier?: MaterialTier;
   settings?: RenderSettings;
@@ -339,6 +353,19 @@ export function setAir(sunX: number, sunZ: number, toward: THREE.Color, away: TH
 }
 
 const AIR_SCRATCH = { r: 0, g: 0, b: 0 };
+
+/**
+ * What to give a `PointsMaterial` as its size for its points to be this many
+ * metres across.
+ *
+ * three.js makes a point smaller the further off it is and takes no account of
+ * the lens, so when one narrowed everything in the picture grew but the sparks
+ * and the cold air, which were left behind as specks.
+ */
+export function pointSize(metres: number, camera: THREE.Camera): number {
+  const fov = (camera as Partial<THREE.PerspectiveCamera>).fov ?? 90;
+  return metres / Math.tan(THREE.MathUtils.degToRad(fov) / 2);
+}
 
 const materialRegistry = new Set<{ material: THREE.Material; uniforms: Ps1Uniforms; tier: MaterialTier }>();
 
@@ -421,6 +448,7 @@ export function createPs1Material(options: Ps1MaterialOptions = {}): THREE.MeshS
       material.specularColorBlended *= uSheen;
       material.specularF90 *= uSheen;`,
     );
+    shader.fragmentShader = shader.fragmentShader.replace('#include <lights_fragment_begin>', LIGHTS_THAT_REACH);
     shader.fragmentShader = shader.fragmentShader.replace(
       '#include <fog_fragment>',
       PS1_FOG,
@@ -489,9 +517,20 @@ export function registeredMaterialCount(): number {
 
 // --- Pure helpers (unit tested headlessly) ---------------------------------
 
+/** The shape the console drew. */
+const CONSOLE_ASPECT = 4 / 3;
+
 /**
- * Internal render size for a viewport. Kept pure so the resolution ladder can
- * be tested without a GPU.
+ * How many pixels the world is drawn at, for a window this shape.
+ *
+ * The tier says how many lines, and on anything as wide as a television that is
+ * the end of it. A phone held upright is not: the same number of lines down it
+ * left a hundred and ten pixels across, a quarter of what the same tier drew on
+ * a desk, and nothing in the world could be read. So a narrower window gets as
+ * many pixels as a four by three one, arranged to suit.
+ *
+ * `App` asks this and nothing else. It used to work the number out for itself,
+ * so this function had a floor under the width, tests to say so, and no caller.
  */
 export function internalRenderSize(
   viewportWidth: number,
@@ -499,10 +538,46 @@ export function internalRenderSize(
   quality: QualitySettings,
   settings: RenderSettings = DEFAULT_RENDER_SETTINGS,
 ): { width: number; height: number } {
-  const aspect = viewportHeight > 0 ? viewportWidth / viewportHeight : 4 / 3;
-  const height = Math.max(120, Math.round(quality.internalHeight * settings.resolutionScale));
-  const width = Math.max(160, Math.round(height * aspect));
-  return { width, height };
+  const aspect = viewportWidth > 0 && viewportHeight > 0 ? viewportWidth / viewportHeight : CONSOLE_ASPECT;
+  const upright = Math.sqrt(Math.max(1, CONSOLE_ASPECT / aspect));
+  const height = Math.max(120, Math.round(quality.internalHeight * settings.resolutionScale * upright));
+  return { width: Math.round(height * aspect), height };
+}
+
+/**
+ * How the renderer itself is set up, as the canvas wants to be told it.
+ *
+ * It has to be the canvas that is told. react-three-fiber puts its own answers
+ * back every time the component round it renders, and builds its first shaders
+ * with them: these were set on the renderer by hand, after the first frame, so
+ * every material in the game was compiled twice before anybody saw it, and then
+ * the first change of stage put the shadows back to the library's. They were
+ * switched on again for the devices they are switched off for.
+ *
+ * Reinhard and not ACES, on purpose. Something has to bring what is next to a
+ * fire back under white, or a marshmallow the model has browned to 0.68 is a
+ * white ball: a golden colour times a close light clips to (1, 1, 1) and has no
+ * hue left to lose. ACES takes highlights towards white by design. Reinhard
+ * holds their colour. The quantise and the dither run after it, on the picture
+ * it has made.
+ */
+export function rendererSettings(quality: QualitySettings): {
+  gl: Pick<THREE.WebGLRendererParameters, 'antialias' | 'powerPreference' | 'alpha'> & {
+    toneMapping: THREE.ToneMapping;
+    toneMappingExposure: number;
+  };
+  shadows: { enabled: boolean; type: THREE.ShadowMapType };
+} {
+  return {
+    gl: {
+      antialias: false,
+      powerPreference: 'high-performance',
+      alpha: false,
+      toneMapping: THREE.ReinhardToneMapping,
+      toneMappingExposure: 1.35,
+    },
+    shadows: { enabled: quality.enableShadows, type: THREE.BasicShadowMap },
+  };
 }
 
 /**

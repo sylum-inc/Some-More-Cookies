@@ -9,6 +9,7 @@ import {
   holdComponent,
   moveComponent,
   moveMarshmallow,
+  offered,
   operateMachine,
   pendingComponent,
   placeComponent,
@@ -21,6 +22,7 @@ import {
 } from '../src/ritual.js';
 import { runDuration } from '../src/machine.js';
 import { STACK_ORDER } from '../src/assembly.js';
+import { createPlayer, createWorld } from '../src/locomotion.js';
 import { SIM_DT, vec3 } from '../src/types.js';
 
 function seconds(ritual: RitualState, s: number): void {
@@ -414,5 +416,56 @@ describe('signals and scripting', () => {
     for (const v of Object.values(ritual.sandwich!.appearance)) {
       if (typeof v === 'number') expect(Number.isFinite(v)).toBe(true);
     }
+  });
+});
+
+describe('a finished s\'more in the hand', () => {
+  const world = createWorld({
+    seed: 7,
+    radius: 12,
+    interactables: [
+      { id: 'machine', x: -2.75, z: 1.75, reach: 1.5 },
+      { id: 'plate', x: 1.42, z: 1.32, reach: 1.1 },
+      { id: 'log-seat', x: -1.5, z: 0.9, reach: 1.0 },
+    ],
+  });
+  const built = (): RitualState => {
+    const ritual = createRitual({ campsiteSeed: 'camp-offered', environmentId: 'pine_hollow' });
+    arrive(ritual);
+    ritual.stage = 'machine';
+    return ritual;
+  };
+  /** Standing this far off the machine, on the side the camp is, looking this far off it. */
+  const standing = (metres: number, off: number) => {
+    const bearing = -0.55;
+    return createPlayer(
+      vec3(-2.75 + Math.cos(bearing) * metres, 0, 1.75 + Math.sin(bearing) * metres),
+      bearing + Math.PI + off,
+    );
+  };
+
+  it('goes in the machine, from where the whole of the machine can be seen', () => {
+    const ritual = built();
+    // Two and a quarter metres back is where a phone held upright stands, and
+    // its reach is a metre and a half: arriving there, nothing was offered.
+    for (const metres of [0.9, 1.5, 2, 2.3]) {
+      expect(offered(ritual, standing(metres, 0), world)?.id, `${metres} m`).toBe('machine');
+      expect(offered(ritual, standing(metres, 0.6), world)?.id, `${metres} m, half turned`).toBe('machine');
+    }
+  });
+
+  it('goes nowhere else, and is not offered it with their back to it', () => {
+    const ritual = built();
+    expect(offered(ritual, standing(1, Math.PI), world)).toBeNull();
+    expect(offered(ritual, standing(4, 0), world)).toBeNull();
+    // Beside the log, with the log in front of them.
+    expect(offered(ritual, createPlayer(vec3(-0.7, 0, 0.4), 2.6), world)?.id).not.toBe('log-seat');
+  });
+
+  it('is over once it is in: the machine is worked by hand from there', () => {
+    const ritual = built();
+    ritual.machine.stage = 'loaded';
+    expect(offered(ritual, standing(2.3, 0), world)?.id).not.toBe('machine');
+    expect(offered(ritual, standing(1.2, 0), world)?.id).toBe('machine');
   });
 });

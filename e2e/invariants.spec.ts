@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 
+import { QUALITY, internalRenderSize } from '../apps/web/src/render/ps1.js';
 import { act, waitForWorld } from './helpers.js';
 import { driveRitual, openWorld } from './stages.js';
 
@@ -30,6 +31,9 @@ import { driveRitual, openWorld } from './stages.js';
  *     out into the smooth gradient it existed to prevent.
  *   - A click handler on the sandwich with nothing wired to its output, so the
  *     object the whole ritual produces could not be touched.
+ *   - The cold air pouring out of the machine at the reveal, announced in the
+ *     captions and in no picture: whether to draw it was decided by where every
+ *     point of it had been before it moved.
  *
  * They are not ten unrelated mistakes. They are one mistake — a declaration
  * whose precondition is not met, in a renderer that fails silently rather than
@@ -58,28 +62,11 @@ import { driveRitual, openWorld } from './stages.js';
  * appearing must be deleted from this list — which is asserted below, so the
  * baseline cannot rot into a list of things that were fixed years ago.
  *
- * Every line is a real defect of the same family as the ten that shipped. None
- * of them is currently visible: the fogged materials are all within a couple
- * of metres of the camera where the fog factor is nil, and the untextured ones
- * are small. That is exactly what the ten looked like the day before they
- * became visible.
+ * It began with ten in it, and there is one left.
  */
 const KNOWN: readonly string[] = [
-  // Additive glows and the SM-01's interior dust, all leaving `fog` at its
-  // dangerous default. Harmless at two metres, and the same shape as the bug
-  // that painted every star in the game the colour of fog.
-  'fog::(unnamed mesh) MeshBasicMaterial#c9f49d',
-  'fog::(unnamed mesh) MeshBasicMaterial#ffffff',
-  'fog::(unnamed points under sm-01) PointsMaterial#d8ecf8',
-  // Lit surfaces with no texture and no vertex colours: flat plastic. Most of
-  // these are the SM-01's own panels and are being rebuilt as this goes in.
-  'untextured::(unnamed mesh under sm-01) MeshStandardMaterial#14181c',
+  // The torch in somebody's hand is a plain grey can.
   'untextured::(unnamed mesh under torch) MeshStandardMaterial#9aa5ae',
-  'untextured::(unnamed mesh) MeshStandardMaterial#6c6a66',
-  'untextured::(unnamed mesh) MeshStandardMaterial#8b8880',
-  'untextured::(unnamed mesh) MeshStandardMaterial#9a968c',
-  'untextured::(unnamed mesh) MeshStandardMaterial#d8d4c8',
-  'untextured::(unnamed mesh) MeshStandardMaterial#e8e5de',
 ];
 
 interface Finding {
@@ -225,6 +212,51 @@ async function audit(page: import('@playwright/test').Page): Promise<Finding[]> 
     });
 
     /*
+     * Rule 6 — a thing made of moving parts may not be left out by where they
+     * started.
+     *
+     * three.js works out one sphere round a cloud of points, or round every
+     * instance of a mesh, the first time it draws it, and never again. When
+     * that sphere is behind you none of it is drawn, wherever the parts have
+     * got to since. The sparks went out if you looked up from the pit, and the
+     * cold air was never seen at all.
+     */
+    scene.traverse((o) => {
+      if (o['frustumCulled'] !== true) return;
+      const parts =
+        o['isPoints'] === true
+          ? (o['geometry'] as { attributes: Record<string, { array: ArrayLike<number>; count: number }> }).attributes['position']
+          : undefined;
+      const instances = o['isInstancedMesh'] === true ? (o['instanceMatrix'] as { array: ArrayLike<number> }) : undefined;
+      if (!parts && !instances) return;
+      const sphere = (o['isPoints'] === true
+        ? (o['geometry'] as Record<string, unknown>)['boundingSphere']
+        : o['boundingSphere']) as { center: { x: number; y: number; z: number }; radius: number } | null | undefined;
+      if (!sphere || sphere.radius < 0) return;
+      let out = 0;
+      const check = (x: number, y: number, z: number): void => {
+        const past = Math.hypot(x - sphere.center.x, y - sphere.center.y, z - sphere.center.z) - sphere.radius;
+        out = Math.max(out, past);
+      };
+      if (parts) for (let i = 0; i < parts.count; i++) check(parts.array[i * 3]!, parts.array[i * 3 + 1]!, parts.array[i * 3 + 2]!);
+      if (instances) {
+        const { array } = instances;
+        for (let i = 0; i < (o['count'] as number); i++) {
+          // An instance that is put away is a point at its own origin.
+          const size = Math.hypot(array[i * 16]!, array[i * 16 + 1]!, array[i * 16 + 2]!);
+          if (size > 1e-6) check(array[i * 16 + 12]!, array[i * 16 + 13]!, array[i * 16 + 14]!);
+        }
+      }
+      if (out > 0.05) {
+        findings.push({
+          rule: 'left-out-by-where-it-began',
+          object: name(o),
+          detail: `parts of it are ${out.toFixed(2)} m outside the sphere it is culled by`,
+        });
+      }
+    });
+
+    /*
      * Rule 5 — if anything declares that it casts, something must be able to
      * receive that declaration.
      *
@@ -243,7 +275,73 @@ async function audit(page: import('@playwright/test').Page): Promise<Finding[]> 
   });
 }
 
+/** Everything about the renderer that every material on the screen is compiled with. */
+function rendererIsTold(page: import('@playwright/test').Page): Promise<string> {
+  return page.evaluate(() => {
+    const { gl, scene } = window.__someMore!.three!;
+    const lights = new Map<string, number>();
+    scene.traverse((object) => {
+      const { isLight, castShadow, type } = object as unknown as { isLight?: boolean; castShadow: boolean; type: string };
+      if (!isLight) return;
+      // Not whether it is lit: whether three.js will count it.
+      for (let node: typeof object | null = object; node; node = node.parent) if (!node.visible) return;
+      const kind = `${type}${castShadow ? ' with a shadow' : ''}`;
+      lights.set(kind, (lights.get(kind) ?? 0) + 1);
+    });
+    return [
+      ...[...lights].sort(([a], [b]) => (a < b ? -1 : 1)).map(([kind, count]) => `${count} ${kind}`),
+      `tone mapping ${gl.toneMapping}`,
+      gl.shadowMap.enabled ? `shadows of type ${gl.shadowMap.type}` : 'no shadows',
+    ].join(', ');
+  });
+}
+
 test.describe('what the renderer is actually being told', () => {
+  /*
+   * The low tier has its shadows switched off, and on the first change of
+   * stage the library switched them on again. And a torch is a light.
+   */
+  test('a weak device is not given shadows, nor anybody another light by picking up the torch', async ({ page }) => {
+    await openWorld(page, 'invariants', 'pine_hollow', 'low');
+    const before = await rendererIsTold(page);
+    expect(before).toContain('no shadows');
+    await act(page, 'arrive');
+    await waitForWorld(page, "r.stage === 'at-fire'", 'at fire', 40_000);
+    await act(page, 'beginRoasting');
+    await page.waitForTimeout(800);
+    expect(await rendererIsTold(page), 'roasting').toBe(before);
+    await act(page, 'finishRoasting');
+    await page.waitForTimeout(800);
+    expect(await rendererIsTold(page), 'at the stump').toBe(before);
+    await page.evaluate(() => {
+      const { torch } = window.__someMore!.store.state.ritual;
+      torch.held = true;
+      torch.on = true;
+      window.__someMore!.store.touch();
+    });
+    await page.waitForTimeout(800);
+    expect(await rendererIsTold(page), 'with the torch on').toBe(before);
+  });
+
+  /*
+   * An upright phone drew the world a hundred and ten pixels across, with a
+   * function beside it that said not to and that nothing called.
+   */
+  test('the picture is as many pixels as it is said to be, whichever way up the window is', async ({ page }) => {
+    for (const [width, height] of [[390, 844], [1280, 720]] as const) {
+      await page.setViewportSize({ width, height });
+      await openWorld(page, 'invariants', 'pine_hollow', 'mid');
+      const drawn = await page.evaluate(() => {
+        const { drawingBufferWidth, drawingBufferHeight } = window.__someMore!.three!.gl.getContext();
+        return { width: drawingBufferWidth, height: drawingBufferHeight };
+      });
+      const wanted = internalRenderSize(width, height, QUALITY.mid);
+      expect(Math.abs(drawn.height - wanted.height), `${width} by ${height}`).toBeLessThanOrEqual(2);
+      expect(Math.abs(drawn.width - wanted.width), `${width} by ${height}`).toBeLessThanOrEqual(2);
+      expect(drawn.width * drawn.height).toBeGreaterThan(70_000);
+    }
+  });
+
   test('every declaration in the scene has its precondition met', async ({ page }) => {
     await openWorld(page, 'invariants', 'pine_hollow', 'mid');
     await act(page, 'arrive');
@@ -251,10 +349,12 @@ test.describe('what the renderer is actually being told', () => {
     await page.waitForTimeout(1500);
 
     const seen = new Map<string, Finding>();
-    const collect = async (): Promise<void> => {
+    const told: string[] = [];
+    const collect = async (at?: string): Promise<void> => {
       for (const finding of await audit(page)) {
         seen.set(`${finding.rule}::${finding.object}`, finding);
       }
+      told.push(`${await rendererIsTold(page)} at ${at ?? 'the fire'}`);
     };
 
     // The whole ritual, because most of these objects are only mounted for one
@@ -262,6 +362,19 @@ test.describe('what the renderer is actually being told', () => {
     // build.
     await collect();
     await driveRitual(page, collect);
+
+    /*
+     * And the renderer was told the same thing all the way through.
+     *
+     * How many lights there are, how colour is brought into range and which
+     * kind of shadow it is are all built into every material. Change one of
+     * them and every material on the screen is compiled again, which on a
+     * device without a graphics card is two or three seconds of nothing. It
+     * happened at both ends of the roast and at the machine, because a lamp
+     * was added to the scene where one was needed and taken away afterwards.
+     */
+    const differently = told.filter((line) => line.split(' at ')[0] !== told[0]!.split(' at ')[0]);
+    expect(differently, `it began as: ${told[0]}`).toEqual([]);
 
     const line = (f: Finding): string => `  ${f.rule}: ${f.object} — ${f.detail}`;
     const keys = [...seen.keys()].sort();

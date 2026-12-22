@@ -83,6 +83,8 @@ interface Grip {
   readonly back: Point;
   /** What it is closed on, as spheres that stand in the light. */
   readonly holding: readonly { readonly at: Point; readonly radius: number }[];
+  /** Whether it is reaching for something, and more of the arm can be seen. */
+  readonly reaching?: boolean;
 }
 
 /**
@@ -159,6 +161,43 @@ function along(): Grip {
   };
 }
 
+/**
+ * Over something flat that is about to be put down on something else.
+ *
+ * By its near right corner: the thumb under the edge, the first two fingers on
+ * top and the others along for the ride. The wrist is above it. In the pinch it
+ * hangs below, which over a table is inside the table.
+ */
+function setting(height: number): Grip {
+  // The outside of an arch is up and away from the middle of it.
+  const arched = (thick: number, ...joints: [Point, Point, Point, Point]): Finger => {
+    const middle = add(between(joints[0], joints[3], 0.5), [0, -0.012, 0]);
+    return { thick, joints, back: (at) => sub(at, middle) };
+  };
+  const top = (right: number, up: number, away: number): Point => [right, height + up, away];
+  return {
+    fingers: [
+      arched(0.0107, top(0.0508, 0.048, -0.0419), top(0.021, 0.051, -0.0205), top(0.0115, 0.0315, -0.0155), top(0.008, 0.0088, -0.0135)),
+      arched(0.0111, top(0.0628, 0.049, -0.0247), top(0.03, 0.054, -0.002), top(0.0195, 0.0335, 0.0055), top(0.016, 0.0088, 0.008)),
+      arched(0.0106, top(0.0745, 0.0465, -0.0079), top(0.0455, 0.0515, 0.0165), top(0.0345, 0.0315, 0.0245), top(0.0305, 0.0085, 0.0265)),
+      arched(0.0092, top(0.0857, 0.041, 0.0081), top(0.061, 0.0435, 0.0275), top(0.0525, 0.0275, 0.0345), top(0.049, 0.009, 0.037)),
+    ],
+    thumb: {
+      back: unit([-0.1, -0.55, -0.8]),
+      thick: 0.0121,
+      joints: [[0.0949, 0.032, -0.0714], [0.066, 0.012, -0.058], [0.0385, -0.0055, -0.039], [0.0145, -0.0088, -0.0215]],
+    },
+    wrist: [0.135, 0.05, -0.075],
+    elbow: [0.315, 0.11, -0.235],
+    back: unit([0.1, 0.97, 0.14]),
+    holding: ([[-0.016, -0.016], [-0.016, 0.016], [0.016, -0.016], [0.016, 0.016]] as const).map(([right, away]) => ({
+      at: [right, height / 2, away] as Point,
+      radius: 0.008,
+    })),
+    reaching: true,
+  };
+}
+
 /** One of the s'more's eight sides, in radians. */
 const SIDE = (Math.PI * 2) / BITE_POSITIONS;
 /**
@@ -231,6 +270,11 @@ export function createHandGeometry(height = 0.043, turn = HELD_TURN): THREE.Buff
   return handOf(pinch(height, turn));
 }
 
+/** The hand on something flat this thick, over whatever it is going on. */
+export function createSettingGeometry(height: number): THREE.BufferGeometry {
+  return handOf(setting(height));
+}
+
 /** The hand on the roasting stick. */
 export function createGripGeometry(): THREE.BufferGeometry {
   return handOf(along());
@@ -243,7 +287,7 @@ export function createGripGeometry(): THREE.BufferGeometry {
  * that is held is most of the drawing at this size: what separates four fingers
  * is the dark between them.
  */
-function handOf({ fingers, thumb, wrist, elbow, back, holding }: Grip): THREE.BufferGeometry {
+function handOf({ fingers, thumb, wrist, elbow, back, holding, reaching = false }: Grip): THREE.BufferGeometry {
   const built = new Solid(HAND_SHEET, true);
   const tubes: Tube[] = [];
 
@@ -317,6 +361,13 @@ function handOf({ fingers, thumb, wrist, elbow, back, holding }: Grip): THREE.Bu
     { at: down(0.25), wide: 0.06, deep: 0.055 },
   ];
   tubes.push({ rings: sleeve, back, sides: ARM_SIDES, cell: SLEEVE });
+  if (reaching) {
+    const upper: Ring[] = [
+      { at: down(0.25), wide: 0.06, deep: 0.055 },
+      { at: down(0.46), wide: 0.068, deep: 0.062 },
+    ];
+    tubes.push({ rings: upper, back, sides: ARM_SIDES, cell: SLEEVE });
+  }
 
   for (const tube of tubes) {
     built.tube(tube);

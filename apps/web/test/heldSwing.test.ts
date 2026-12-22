@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { holdPointFor } from '../src/scene/World.js';
+import { holdPointFor } from '../src/scene/hold.js';
 import { createPlayer, vec3 } from '@somemore/sim';
 
 /**

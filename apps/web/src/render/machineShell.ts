@@ -19,6 +19,8 @@
  */
 
 import * as THREE from 'three';
+import { clamp01 } from '@somemore/sim';
+import { createWedgeGeometry, deskBody, deskTrim } from './controlDesk.js';
 import { mergePlaced, type PlacedPart } from './geometry.js';
 import {
   MACHINE_ATLAS,
@@ -70,7 +72,9 @@ export interface Slab {
   depth: number;
 }
 
-/** The door leaf, hinged at the group origin on its left edge. */
+/** What it is hung on, down its left side, and how far round it goes. */
+export const DOOR_HINGE = { at: [-0.29, CHAMBER.centreY, BODY.depth / 2 + 0.005], swing: 2.15 } as const;
+/** The door leaf, in the frame of its hinge. */
 export const DOOR: Slab = { x: 0.29, y: 0, width: 0.58, height: 0.48, z: 0.012, depth: 0.055 };
 /** The rubber seal on its inner face. */
 export const GASKET: Slab = { x: 0.29, y: 0, width: 0.56, height: 0.46, z: -0.016, depth: 0.012 };
@@ -93,29 +97,28 @@ export const DRIP_TRAY = { width: 0.42, y: 0.238, z: BODY.depth / 2 + 0.036 };
 export const FINS = { count: 6, baseY: 0.078, pitch: 0.026, width: 0.34, thickness: 0.011 };
 
 /**
- * The control panel's layout, shared between the trim geometry and the JSX.
+ * The rating plate, on the left of the control panel.
  *
- * It is here rather than spread across two files because the two halves of it
- * had drifted into each other: the rating plate is 0.40 m by 0.20 m and the
- * three programme detents sat 0.07 m below the panel centre, which put the
- * switches inside the plate — every machine in the game was drawn with its
- * programme knobs standing in the middle of the small print. Numbers that have
- * to clear each other belong next to each other, and `machineShell.test.ts`
- * asserts that they do.
+ * What is on the right of it is the desk the machine is worked from, which is
+ * in `controlDesk.ts`. The two of them and the top of the door have to clear
+ * each other, and `machineShell.test.ts` asserts that they do.
  */
 export const PANEL = {
-  /** Centre of the control-panel group, in cabinet space. */
-  y: 0.86,
-  z: BODY.depth / 2 + 0.002,
-  /** The riveted rating plate the printed decal is stuck to. */
-  plate: { x: -0.2, y: 0.9, width: 0.43, height: 0.215, depth: 0.019 },
+  /** The riveted plate the printed decal is stuck to, in cabinet space. */
+  plate: { x: -0.228, y: 0.905, width: 0.37, height: 0.19, depth: 0.019 },
   /** The printed decal itself, sitting a millimetre proud of the plate. */
-  decal: { width: 0.4, height: 0.2, standoff: 0.001 },
-  /** How far the switch row sits below the group centre. */
-  switchRowY: -0.1,
-  /** The largest control on that row, for the clearance check. */
-  switchRadius: 0.024,
+  decal: { width: 0.352, height: 0.176, standoff: 0.001 },
 };
+
+/**
+ * The hood over the sign, and the tube under the front of it.
+ *
+ * The machine has always lit its own controls, from a lamp nobody could see.
+ * This is where that light comes from, and it is what somebody sees of the
+ * machine from the other side of the fire.
+ */
+export const HOOD = { width: 0.74, y: 1.368, thick: 0.022, back: 0.16, front: 0.47 };
+export const TUBE = { length: 0.52, radius: 0.009, y: 1.34, z: 0.43 };
 
 const box = (w: number, h: number, d: number): THREE.BufferGeometry => new THREE.BoxGeometry(w, h, d);
 
@@ -147,6 +150,7 @@ export function buildEnamelShell(): THREE.BufferGeometry {
     { geometry: box(CHAMBER.width, above, CHAMBER.frontDepth), position: [0, BODY.height - above / 2, z] },
     { geometry: box(CHAMBER.width, below, CHAMBER.frontDepth), position: [0, below / 2, z] },
     { geometry: box(CROWN.width, CROWN.height, CROWN.depth), position: [0, CROWN.y, CROWN.z] },
+    deskBody(),
   ];
   for (const side of [-1, 1]) {
     parts.push({ geometry: box(CHAMBER.shell, BODY.height, BODY.depth), position: [side * (BODY.width / 2 - CHAMBER.shell / 2), BODY.height / 2, 0] });
@@ -197,7 +201,26 @@ export function buildAluminiumTrim(): THREE.BufferGeometry {
       geometry: box(PANEL.plate.width, PANEL.plate.height, PANEL.plate.depth),
       position: [PANEL.plate.x, PANEL.plate.y, BODY.depth / 2 + PANEL.plate.depth / 2 - 0.007],
     },
+    ...deskTrim(),
+    { geometry: box(HOOD.width, HOOD.thick, HOOD.front - HOOD.back), position: [0, HOOD.y, (HOOD.front + HOOD.back) / 2] },
   ];
+  // What the lever turns on: a plate on the flank, so that it is bolted to the
+  // machine and not standing in the air beside it.
+  parts.push({ geometry: box(0.012, 0.25, 0.13), position: [BODY.width / 2 + 0.005, LEVER_AT.y + 0.07, LEVER_AT.z - 0.005] });
+  parts.push({
+    geometry: new THREE.CylinderGeometry(0.017, 0.017, 0.03, 8),
+    position: [BODY.width / 2 + 0.018, LEVER_AT.y, LEVER_AT.z],
+    rotation: [0, 0, Math.PI / 2],
+  });
+  for (const sx of [-1, 1]) {
+    // A gusset at each end, wide at the top, and what holds the tube.
+    parts.push({
+      geometry: createWedgeGeometry(0.014, 0.12, HOOD.front - 0.25),
+      position: [sx * (HOOD.width / 2 - 0.02), HOOD.y - HOOD.thick / 2 - 0.06, (HOOD.front + 0.23) / 2],
+      rotation: [0, 0, Math.PI],
+    });
+    parts.push({ geometry: box(0.022, 0.032, 0.028), position: [sx * (TUBE.length / 2 + 0.008), TUBE.y + 0.004, TUBE.z] });
+  }
   // A bezel standing proud around the chamber mouth, so the door reads as set
   // into a frame rather than painted onto a wall.
   for (const sy of [1, -1]) {
@@ -259,6 +282,47 @@ export function buildAluminiumTrim(): THREE.BufferGeometry {
     parts.push({ geometry: box(0.014, 0.03, 0.078), position: [sx * (DRIP_TRAY.width / 2 - 0.007), DRIP_TRAY.y + 0.015, DRIP_TRAY.z] });
   }
   return bake(parts);
+}
+
+/* -------------------------------------------------------------------------- */
+/* What a hand takes hold of                                                  */
+/* -------------------------------------------------------------------------- */
+
+/** Where the lever turns, on the machine's right flank. */
+export const LEVER_AT = { x: 0.462, y: 0.72, z: 0.29 } as const;
+/** From there to the ball on the end of it, before it is pulled. */
+export const LEVER_BALL = { y: 0.19, z: 0.062 } as const;
+
+/** The door's handle, in the door's frame: a bar, and what holds it off the door. */
+export function buildDoorHandle(): THREE.BufferGeometry {
+  const parts: PlacedPart[] = [{ geometry: box(0.026, 0.21, 0.022), position: [0, 0, 0.008] }];
+  for (const side of [-1, 1]) parts.push({ geometry: box(0.022, 0.024, 0.032), position: [0, side * 0.084, -0.012] });
+  return bake(parts);
+}
+
+/** The latch: a boss that turns, and a paddle hanging off it to turn it by. */
+export function buildLatch(): THREE.BufferGeometry {
+  const paddle = new THREE.CylinderGeometry(0.02, 0.031, 0.13, 4);
+  // Four sides, stood square to the machine: a flat bar getting wider.
+  paddle.rotateY(Math.PI / 4);
+  paddle.scale(1, 1, 0.5);
+  return bake([
+    { geometry: new THREE.CylinderGeometry(0.024, 0.027, 0.062, 10), position: [0, 0, -0.02], rotation: [Math.PI / 2, 0, 0] },
+    { geometry: paddle, position: [0, -0.072, 0.002] },
+  ]);
+}
+
+/** The lever's arm, from where it turns to under the ball. */
+export function buildLever(): THREE.BufferGeometry {
+  const long = Math.hypot(LEVER_BALL.y, LEVER_BALL.z);
+  return bake([
+    {
+      geometry: new THREE.CylinderGeometry(0.0095, 0.0135, long, 7),
+      position: [0, LEVER_BALL.y / 2, LEVER_BALL.z / 2],
+      rotation: [Math.atan2(LEVER_BALL.z, LEVER_BALL.y), 0, 0],
+    },
+    { geometry: new THREE.CylinderGeometry(0.024, 0.024, 0.026, 9), rotation: [0, 0, Math.PI / 2] },
+  ]);
 }
 
 /**
@@ -381,9 +445,10 @@ export function applyElevationUvs(geometry: THREE.BufferGeometry, atlasSize = MA
     } else if (normal.getY(i) > 0) {
       coords = regionUv(MACHINE_ATLAS.top, x, z, atlasSize);
     } else {
-      // Undersides. Nobody stands under a freezer; they get the plain strip.
-      const hFrac = (x + BODY.width / 2) / BODY.width;
-      const vFrac = (z + BODY.depth / 2) / BODY.depth;
+      // Undersides. Nobody stands under a freezer; they get the plain strip,
+      // as far as it goes: what stands out past the cabinet has its last inch.
+      const hFrac = clamp01((x + BODY.width / 2) / BODY.width);
+      const vFrac = clamp01((z + BODY.depth / 2) / BODY.depth);
       coords = regionUv(MACHINE_ATLAS.misc, hFrac, vFrac, atlasSize);
     }
     uv.setXY(i, coords[0], coords[1]);

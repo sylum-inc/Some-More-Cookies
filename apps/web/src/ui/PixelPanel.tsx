@@ -559,7 +559,12 @@ const SETTLE_MS = 90;
  * from the fire — the two are lined up again at once, because nothing scrolls
  * then to do it for them.
  */
-function usePageScroll(spec: PanelSpec, scale: number, inUse: string | null): PageScroller {
+function usePageScroll(
+  spec: PanelSpec,
+  scale: number,
+  inUse: string | null,
+  pressed?: { readonly current: boolean },
+): PageScroller {
   const ref = useRef<HTMLDivElement | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const touched = useRef(false);
@@ -585,10 +590,13 @@ function usePageScroll(spec: PanelSpec, scale: number, inUse: string | null): Pa
     restOn(restAt(drawn.current.layout.scroll, node.scrollTop / scale, rest.current));
   }, [restOn, scale]);
 
+  // Nor under a button. Pressed while the wheel was still running down, the
+  // page came to rest between the press and the release, the release landed on
+  // the row above, and the tick box had not been ticked.
   const settleSoon = useCallback(() => {
     if (timer.current !== null) clearTimeout(timer.current);
-    timer.current = setTimeout(settle, SETTLE_MS);
-  }, [settle]);
+    timer.current = setTimeout(() => (pressed?.current ? settleSoon() : settle()), SETTLE_MS);
+  }, [settle, pressed]);
 
   const onScroll = useCallback(() => {
     const node = ref.current;
@@ -773,7 +781,7 @@ export function PixelPanel(props: PixelPanelProps): React.ReactElement {
   const { view } = page;
   const spec = useMemo(() => ({ ...page.spec, typing }), [page, typing]);
 
-  const scroll = usePageScroll(spec, view.scale, focusedId);
+  const scroll = usePageScroll(spec, view.scale, focusedId, pointerHeld);
   const { layout, restOn } = scroll;
   const close = useMemo(() => closeRect(layout.panel, layout.metrics.scale), [layout]);
 

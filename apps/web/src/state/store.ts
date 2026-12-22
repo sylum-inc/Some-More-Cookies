@@ -575,11 +575,17 @@ export class Store {
     for (const listener of this.listeners) listener();
   }
 
-  /** What was around you is about where you were, so it goes with the stage. */
+  /**
+   * What was around you is about where you were, so it goes with the stage.
+   *
+   * Except when the stage is the walk in ending. This runs a frame after it
+   * has, and that is just when anybody first asks: on a slow machine the
+   * answer was wiped off before it had been drawn.
+   */
   setStageFromRitual(): void {
-    if (this.state.ritual.stage !== this.state.stage) {
-      this.set({ stage: this.state.ritual.stage, survey: null });
-    }
+    const { ritual, stage: was, survey } = this.state;
+    if (ritual.stage === was) return;
+    this.set({ stage: ritual.stage, survey: was === 'arriving' ? survey : null });
   }
 
   /**

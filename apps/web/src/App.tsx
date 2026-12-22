@@ -45,6 +45,7 @@ import {
   takeTorchFromLog,
   footing,
   type WalkableWorld,
+  setDownSpot,
   terrainHeight,
   toggleTorch,
   bite as takeBiteAction,
@@ -265,6 +266,8 @@ export function App({ store }: AppProps): React.ReactElement {
    * posture should cost.
    */
   const inspectingRef = useRef<string | null>(null);
+  /** Something they have just put down, and look at once. */
+  const glanceRef = useRef<{ x: number; z: number } | null>(null);
   /** Frames the render loop has reported, and who is waiting on the second. */
   const framesDrawn = useRef(0);
   const onDrawn = useRef<(() => void) | null>(null);
@@ -1354,25 +1357,22 @@ export function App({ store }: AppProps): React.ReactElement {
    * rather watch from a distance can leave it at the edge of the clearing.
    * That is a real choice about how close you want something wild to come.
    *
-   * A step ahead along the way they are looking, not underfoot. The first
-   * version put it at the player's own position, directly beneath a camera
-   * that pitches 49° and no further — so you gave something away and the world
-   * showed you nothing at all. A metre and a half out is both where a person
-   * sets something down before backing off it, and inside the frame.
+   * Where they are looking, and as near to it as there is room (`setDownSpot`).
+   * Their head goes down after it, because from there a level look has it just
+   * under the bottom of the picture.
    *
    * Declared up here rather than beside `handleTakeSandwich` where it belongs
    * because the keyboard effect below closes over it, and a dependency array
    * cannot name a `const` declared after it.
    */
   const handleLeaveSandwich = useCallback(() => {
-    const reach = 1.6;
-    const x = player.position.x + Math.cos(player.facing) * reach;
-    const z = player.position.z + Math.sin(player.facing) * reach;
+    const { x, z } = setDownSpot(player, walkable);
     if (!leaveSandwichAction(ritual, x, z)) return;
+    glanceRef.current = { x, z };
     store.setNotice('You set it down on the ground and step back from it.');
     audioRef.current?.playFoley('stick');
     store.touch();
-  }, [ritual, player, store]);
+  }, [ritual, player, store, walkable]);
 
   // --- Keyboard ----------------------------------------------------------
   useEffect(() => {
@@ -2364,6 +2364,7 @@ export function App({ store }: AppProps): React.ReactElement {
           onStrike={handleStrike}
           quality={quality}
           inspectingRef={inspectingRef}
+          glanceRef={glanceRef}
           onFrame={onFrame}
           arrivalRef={arrivalRef}
           onSimStep={onSimStep}

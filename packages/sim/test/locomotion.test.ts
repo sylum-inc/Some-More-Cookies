@@ -11,6 +11,7 @@ import {
   LOCOMOTION,
   lookDirection,
   reachable,
+  setDownSpot,
   STEP_UP_M,
   stepPlayer,
   terrainHeight,
@@ -21,6 +22,7 @@ import {
   type WalkableWorld,
 } from '../src/locomotion.js';
 import { SIM_DT, vec3 } from '../src/types.js';
+import { bankDistance } from '../src/locomotion.js';
 
 const WORLD: WalkableWorld = createWorld({
   seed: 1234,
@@ -518,5 +520,62 @@ describe('things to stand on', () => {
     expect(footing(whale, 0, 0)).toBeCloseTo(0.8);
     expect(footing(whale, Math.cos(0.7) * 2.8, Math.sin(0.7) * 2.8)).toBeLessThan(0.05);
     expect(footing(whale, 0, 0, -0.2)).toBe(0);
+  });
+});
+
+describe('setting a thing down', () => {
+  const standing = (x: number, z: number, facing: number, pitch: number, world = WORLD): PlayerState => {
+    const player = createPlayer(vec3(x, footing(world, x, z), z), facing);
+    player.pitch = pitch;
+    return player;
+  };
+  const from = (player: PlayerState, spot: { x: number; z: number }): number =>
+    Math.hypot(spot.x - player.position.x, spot.z - player.position.z);
+
+  it('puts it where they are looking, or as far that way as they can lean', () => {
+    for (const [pitch, far] of [[-0.85, 1.58 / Math.tan(0.85)], [-0.8, 1.58 / Math.tan(0.8)], [-0.2, 1.6], [0, 1.6], [0.5, 1.6]] as const) {
+      const player = standing(5, -4, -0.4, pitch);
+      const spot = setDownSpot(player, WORLD);
+      expect(from(player, spot), `looking ${pitch}`).toBeCloseTo(far, 5);
+      expect(Math.atan2(spot.z - player.position.z, spot.x - player.position.x)).toBeCloseTo(-0.4, 5);
+    }
+  });
+
+  it('never puts it inside anything, or in the water, or out past the fence', () => {
+    const basin = { bearing: 0, distanceM: 6, depthM: 0.4 };
+    const lake = createWorld({ seed: 77, radius: 9, obstacles: WORLD.obstacles, basin });
+    let tried = 0;
+    for (const world of [WORLD, lake]) {
+      for (let x = -8; x <= 8; x += 1.37) {
+        for (let z = -8; z <= 8; z += 1.37) {
+          const inside = world.obstacles.some((thing) => Math.hypot(x - thing.x, z - thing.z) < thing.radius + LOCOMOTION.bodyRadius);
+          if (inside || Math.hypot(x, z) > world.radius || (world.basin && bankDistance(world.basin, x, z) < 0.1)) continue;
+          for (let facing = 0; facing < 6.2; facing += 0.7) {
+            const player = standing(x, z, facing, -0.5, world);
+            const spot = setDownSpot(player, world);
+            tried += 1;
+            const where = `from ${x.toFixed(1)}, ${z.toFixed(1)} facing ${facing.toFixed(1)}`;
+            expect(from(player, spot), where).toBeLessThan(1.61);
+            expect(Math.hypot(spot.x, spot.z), where).toBeLessThanOrEqual(world.radius);
+            for (const thing of world.obstacles) {
+              expect(Math.hypot(spot.x - thing.x, spot.z - thing.z), `${thing.id}, ${where}`).toBeGreaterThan(thing.radius);
+            }
+            if (world.basin) expect(bankDistance(world.basin, spot.x, spot.z), where).toBeGreaterThan(0);
+          }
+        }
+      }
+    }
+    expect(tried).toBeGreaterThan(1000);
+  });
+
+  it('will have it on a boardwalk over the water', () => {
+    const basin = { bearing: 0, distanceM: 4, depthM: 0.4 };
+    const world = createWorld({
+      seed: 77, radius: 12, basin, decks: [{ x: 6, z: 0, bearing: 0, halfLong: 3, halfWide: 0.6, y: 0.2 }],
+    });
+    const player = standing(4.5, 0, 0, -0.6, world);
+    const spot = setDownSpot(player, world);
+    expect(bankDistance(basin, spot.x, spot.z)).toBeLessThan(0);
+    expect(footing(world, spot.x, spot.z)).toBeCloseTo(0.2, 5);
   });
 });

@@ -775,6 +775,41 @@ export function wayRound(
   return out;
 }
 
+/** As far as somebody puts a thing down from them, and as near. */
+const SET_DOWN_M = 1.6;
+const AT_THEIR_FEET_M = 0.8;
+/** How far round they turn to find room, a little at a time. */
+const ROOM_FOR_IT = [0, 0.3, -0.3, 0.6, -0.6, 1, -1, 1.5, -1.5, 2.2, -2.2, Math.PI];
+
+/**
+ * Where a thing goes when it is set down: where they are looking, if that is
+ * within reach, or as near to it as there is somewhere clear and dry.
+ *
+ * It was a metre and a half straight ahead, whatever was a metre and a half
+ * straight ahead: the inside of the log, or the lake.
+ */
+export function setDownSpot(player: PlayerState, world: WalkableWorld): { x: number; z: number } {
+  const { x: fromX, y: fromY, z: fromZ } = player.position;
+  const gaze = player.pitch < 0 ? (LOCOMOTION.eyeHeight * player.stance) / Math.tan(-player.pitch) : Infinity;
+  const wanted = Math.min(SET_DOWN_M, Math.max(AT_THEIR_FEET_M, gaze));
+  const takesIt = (x: number, z: number): boolean => {
+    if (Math.hypot(x, z) > world.radius) return false;
+    if (world.obstacles.some((thing) => Math.hypot(x - thing.x, z - thing.z) < thing.radius + 0.1)) return false;
+    const top = footing(world, x, z, fromY);
+    if (Math.abs(top - fromY) > STEP_UP_M) return false;
+    const onDeck = top > terrainHeight(x, z, world.seed, world.amplitude, world.basin);
+    return onDeck || world.basin === undefined || bankDistance(world.basin, x, z) > 0.2;
+  };
+  for (const turn of ROOM_FOR_IT) {
+    const [ahead, across] = [Math.cos(player.facing + turn), Math.sin(player.facing + turn)];
+    for (let reach = wanted; reach > AT_THEIR_FEET_M - 0.01; reach -= 0.2) {
+      const [x, z] = [fromX + ahead * reach, fromZ + across * reach];
+      if (takesIt(x, z)) return { x, z };
+    }
+  }
+  return { x: fromX, z: fromZ };
+}
+
 /**
  * A walkable destination adjacent to an interactable — where you stand to use
  * a thing, rather than standing on top of it.

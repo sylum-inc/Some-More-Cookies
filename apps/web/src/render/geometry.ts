@@ -673,6 +673,22 @@ export interface TerrainGrid {
 }
 
 /**
+ * The ground a campsite this size is drawn on.
+ *
+ * Finer where there is water: a creek is two metres across, which is nothing at
+ * 1.8 m to a triangle, and the shore is the one edge that has to read. A bigger
+ * campsite gets more triangles and not bigger ones, because the drawn ground and
+ * the walked ground part company when they are too big to follow it. No more
+ * than so many, though: it goes up as the square.
+ */
+export function terrainGridFor(seed: number, extent: number, basin?: WaterBasin): TerrainGrid {
+  const size = Math.max(46, extent * 2 + 12);
+  const metresPerSegment = basin ? 46 / 44 : 46 / 26;
+  const segments = Math.min(basin ? 72 : 48, Math.round(size / metresPerSegment));
+  return { size, segments, seed, amplitude: 0.7, ...(basin ? { basin } : {}) };
+}
+
+/**
  * The height of the ground *as drawn*, which is not the height of the ground.
  *
  * `terrainHeight` is the analytic surface the player walks on; the mesh is a

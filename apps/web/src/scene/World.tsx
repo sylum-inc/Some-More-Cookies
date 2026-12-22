@@ -22,7 +22,9 @@ import {
   describeTooEarly,
   distanceFromFire,
   eyePosition,
+  footing,
   gatherFuel,
+  LOCOMOTION,
   offered,
   patchAt,
   visitLandmark,
@@ -79,6 +81,7 @@ import { benchEyeInWorld, overBench } from './bench.js';
 import { Carried } from './Carried.js';
 import { LAST_LOOK_S } from './carry.js';
 import { Crumbs } from './Crumbs.js';
+import { LeftOut } from './LeftOut.js';
 import { createCrumbs, shed } from './crumbs.js';
 import { STAGE_STANCE, approachFor, focusFor, isAnchored, isAtTheJob, lensFor, nearEnough } from './framing.js';
 import { HELD_OUT, HELD_TO_EAT, asideFor, holdPointFor } from './hold.js';
@@ -94,6 +97,7 @@ import {
   type HeldSwing,
 } from './cameraMotion.js';
 import { ON_THE_TRAY } from '../render/chamber.js';
+import { drawnTerrainHeight, terrainGridFor } from '../render/geometry.js';
 import { createHandGeometry, HELD_TURN, handTexture } from '../render/hand.js';
 import { atMouth, createArm, stepArm, wristDrift } from './arm.js';
 import { heldFrom, placeStick, roastEye, stickLie } from './roast.js';
@@ -338,6 +342,8 @@ export interface WorldProps {
    * honest way to stop a look that has been abandoned.
    */
   inspectingRef?: React.MutableRefObject<string | null>;
+  /** Something they have just put down. Taken, and looked at once. */
+  glanceRef?: React.MutableRefObject<{ x: number; z: number } | null>;
   /** Walkable world, derived from the environment manifest. */
   walkable: WalkableWorld;
   /** The trees standing in it. The walkable world already has their trunks. */
@@ -412,6 +418,7 @@ export function World({
   player,
   intentRef,
   inspectingRef,
+  glanceRef,
   walkable,
   wood,
   keepOut,
@@ -516,10 +523,9 @@ export function World({
   const crumbs = useMemo(createCrumbs, []);
   const lastShed = useRef(0);
   const crumbFrom = useMemo(() => new THREE.Vector3(), []);
-  const floorAt = useCallback(
-    (x: number, z: number) => terrainHeight(x, z, walkable.seed, walkable.amplitude, walkable.basin),
-    [walkable],
-  );
+  /** Where it was in the hand, for as long as it has been in one. */
+  const heldAt = useRef<THREE.Vector3 | null>(null);
+  const glanced = useRef<{ x: number; z: number } | null>(null);
   /** The bites that can be seen in it: a bite shows once it has reached the mouth. */
   const [bitesDrawn, setBitesDrawn] = useState(ritual.bite.bites);
   const heldHeight = ritual.sandwich ? sandwichHeight(ritual.sandwich) : null;
@@ -582,6 +588,18 @@ export function World({
   const heldSwing = useRef<HeldSwing>(NO_SWING);
   const seedNumber = useMemo(() => hashSeed(state.campsiteSeed), [state.campsiteSeed]);
   const environment = useMemo(() => getEnvironment(state.environmentId), [state.environmentId]);
+  // The environment's own draw distance, capped by the quality tier so a
+  // generous site cannot blow the budget on a weak device.
+  const drawDistance = Math.min(qualitySettings.drawDistance, environment?.scene.drawDistanceM ?? 30);
+  /** How high a thing lies here: on the ground as it is drawn, or on what is on it. */
+  const liesAt = useMemo(() => {
+    const grid = terrainGridFor(walkable.seed, Math.max(drawDistance, walkable.radius), walkable.basin);
+    return (x: number, z: number): number => {
+      const ground = terrainHeight(x, z, walkable.seed, walkable.amplitude, walkable.basin);
+      const top = footing(walkable, x, z, player.position.y);
+      return top > ground ? top : drawnTerrainHeight(x, z, grid);
+    };
+  }, [walkable, drawDistance, player]);
   /*
    * How thick the low scatter is tonight, from the ritual's own roll.
    *
@@ -874,7 +892,8 @@ export function World({
           const eye = eyeAt(doing);
           const wantFacing = Math.atan2(goal[2] - eye.z, goal[0] - eye.x);
           const flat = Math.hypot(goal[0] - eye.x, goal[2] - eye.z);
-          const wantPitch = Math.atan2(goal[1] - eye.y, Math.max(0.05, flat));
+          // No further down than a neck goes, or it is never got to.
+          const wantPitch = Math.max(LOCOMOTION.minPitch, Math.atan2(goal[1] - eye.y, Math.max(0.05, flat)));
           const rate = 1 - Math.exp(-5 * dt);
           let turn = wantFacing - player.facing;
           while (turn > Math.PI) turn -= Math.PI * 2;
@@ -995,6 +1014,7 @@ export function World({
       if (inFingersRef.current) {
         inFingersRef.current.visible = !gone;
         inFingersRef.current.rotation.y = arm.current.turn - HELD_TURN;
+        inFingersRef.current.getWorldPosition((heldAt.current ??= new THREE.Vector3()));
       }
       if (bitten && inFingersRef.current) {
         // From the side of it that is at the mouth.
@@ -1059,6 +1079,11 @@ export function World({
        * your head up off the freezer, and after that you are looking at it.
        */
       if (doing === 'eating') lookGoal.current = biteFraming(player, biteScratch);
+      const put = glanceRef?.current;
+      if (put && put !== glanced.current) {
+        glanced.current = put;
+        lookGoal.current = [put.x, liesAt(put.x, put.z), put.z];
+      }
       lastDoing.current = doing;
     }
     lastStage.current = ritual.stage;
@@ -1322,9 +1347,7 @@ export function World({
         // across a session and, until this line, none of it reached the screen.
         sky={ritual.stargazing.sky}
         settings={settings}
-        // The environment's own draw distance, capped by the quality tier so
-        // a generous site cannot blow the budget on a weak device.
-        drawDistance={Math.min(qualitySettings.drawDistance, environment?.scene.drawDistanceM ?? 30)}
+        drawDistance={drawDistance}
         {...(environment ? { environmentId: environment.id, clearDistance: environment.scene.drawDistanceM } : {})}
         // The world is drawn at least as far as it can be walked.
         walkableRadius={walkable.radius}
@@ -1676,27 +1699,24 @@ export function World({
         </group>
       )}
 
-      <Crumbs crumbs={crumbs} settings={settings} floor={floorAt} />
+      <Crumbs crumbs={crumbs} settings={settings} floor={liesAt} />
 
-      {/*
-        And on the ground, where you left it.
-
-        Drawn from the record the offering carries rather than from a generic
-        prop, because it is the s'more you made: the same browning, the same
-        crooked stack, the same chocolate. A placeholder here would quietly
-        undo the whole reason the ritual bothers to derive an appearance.
-
-        Set down flat and not spinning — it is sitting in the duff, not being
-        presented — and it disappears the moment something takes it.
-      */}
       {ritual.offering && (
-        <group name="offering" position={[ritual.offering.x, 0.02, ritual.offering.z]}>
-          <Sandwich sandwich={ritual.offering.sandwich} bite={null} settings={settings} lit={false} />
-        </group>
+        <LeftOut
+          offering={ritual.offering}
+          height={liesAt(ritual.offering.x, ritual.offering.z)}
+          heldAt={isNear(glanceRef?.current, ritual.offering) ? heldAt.current : null}
+          settings={settings}
+        />
       )}
 
     </HandLitContext.Provider>
   );
+}
+
+/** The same place, give or take the edge of the pit it was moved out of. */
+function isNear(a: { x: number; z: number } | null | undefined, b: { x: number; z: number }): boolean {
+  return a != null && Math.hypot(a.x - b.x, a.z - b.z) < 0.6;
 }
 
 /** A neck's limit, and far enough from the pole that the horizon cannot spin. */

@@ -826,6 +826,27 @@ test.describe('leaving the s’more out', () => {
     await act(page, 'takeSandwich');
     await waitForWorld(page, "r.stage === 'eating'", 'eating');
 
+    /*
+     * Out where the ground rolls, with the fire behind them. It was drawn at
+     * the height of the fire wherever they put it, which out here is some way
+     * down inside the ground.
+     */
+    await waitForCameraStill(page);
+    await page.evaluate(() => {
+      const player = window.__someMore!.player!;
+      Object.assign(player.position, { x: 6.9, z: 0 });
+      player.facing = 0;
+      player.pitch = -0.3;
+      const heights: number[] = [];
+      (window as unknown as { __heights: number[] }).__heights = heights;
+      const look = (): void => {
+        const put = window.__someMore!.three!.scene.getObjectByName('offering');
+        if (put) heights.push((put.children[0] ?? put).getWorldPosition(put.position.clone()).y);
+        if (heights.length < 60) requestAnimationFrame(look);
+      };
+      requestAnimationFrame(look);
+    });
+
     const leave = page.getByRole('button', { name: 'Leave it out' });
     await expect(leave).toBeVisible();
     await leave.click();
@@ -852,6 +873,37 @@ test.describe('leaving the s’more out', () => {
     expect(Math.hypot(placed!.x - set.offering!.x, placed!.z - set.offering!.z)).toBeLessThan(0.01);
     // Never on the coals, wherever the player was standing when they let go.
     expect(Math.hypot(placed!.x, placed!.z), 'it went in the fire').toBeGreaterThan(0.9);
+
+    // On the ground there, as the ground is drawn, once it has been put down.
+    await page.waitForFunction(() => {
+      const heights = (window as unknown as { __heights: number[] }).__heights;
+      return heights.length > 4 && Math.abs(heights.at(-1)! - heights.at(-3)!) < 1e-4;
+    });
+    const lies = await page.evaluate(() => {
+      const { scene } = window.__someMore!.three!;
+      const at = scene.getObjectByName('offering')!.position;
+      const ground = scene.getObjectByName('ground-terrain') as unknown as {
+        geometry: { index: { count: number; getX(i: number): number }; attributes: Record<string, unknown> };
+        localToWorld(v: typeof at): typeof at;
+      };
+      const { index, attributes } = ground.geometry;
+      const corner = (i: number): typeof at =>
+        ground.localToWorld(at.clone().fromBufferAttribute(attributes['position'] as never, index.getX(i)));
+      let under = NaN;
+      for (let i = 0; i < index.count; i += 3) {
+        const [a, b, c] = [corner(i), corner(i + 1), corner(i + 2)];
+        const whole = (b.z - c.z) * (a.x - c.x) + (c.x - b.x) * (a.z - c.z);
+        const u = ((b.z - c.z) * (at.x - c.x) + (c.x - b.x) * (at.z - c.z)) / whole;
+        const v = ((c.z - a.z) * (at.x - c.x) + (a.x - c.x) * (at.z - c.z)) / whole;
+        if (u >= -1e-6 && v >= -1e-6 && u + v <= 1 + 1e-6) under = u * a.y + v * b.y + (1 - u - v) * c.y;
+      }
+      return { above: at.y - under, under, heights: (window as unknown as { __heights: number[] }).__heights };
+    });
+    expect(Math.abs(lies.under), 'the ground is flat here, and this proves nothing').toBeGreaterThan(0.1);
+    expect(lies.above, 'it is not on the ground').toBeGreaterThan(0);
+    expect(lies.above, 'it is not on the ground').toBeLessThan(0.04);
+    // Put down, and not simply there: it starts at about the height of a hand.
+    expect(lies.heights[0]! - lies.under, 'it went from the hand to the ground in one frame').toBeGreaterThan(0.4);
 
     /*
      * Then turned to look at it, with the keys a player would use.

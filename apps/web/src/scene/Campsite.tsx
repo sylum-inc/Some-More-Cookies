@@ -65,7 +65,7 @@ import {
   createRockGeometry,
   createTerrainGeometry,
   drawnTerrainHeight,
-  type TerrainGrid,
+  terrainGridFor,
 } from '../render/geometry.js';
 import { createSplitLogGeometry, createWholeLogGeometry, woodTexture } from '../render/firewood.js';
 import { Landmarks, touch } from './Landmarks.js';
@@ -377,23 +377,7 @@ export function Campsite({
    */
   const extent = Math.max(drawDistance, walkableRadius);
 
-  /*
-   * A finer grid where there is water: a two-metre creek channel is invisible
-   * at 1.8 m per segment, and the shore is the one edge that has to read.
-   *
-   * Segments follow the size so that metres-per-vertex stays where it was
-   * rather than the grid coarsening as the world grows — the drawn ground and
-   * the walked ground are the same analytic function, and they stop agreeing
-   * when the mesh gets too loose to follow it. Capped, because the cost is
-   * quadratic and a 70 m basin at the fine spacing is 26,000 triangles on its
-   * own.
-   */
-  const terrainGrid = useMemo((): TerrainGrid => {
-    const size = Math.max(46, extent * 2 + 12);
-    const metresPerSegment = basin ? 46 / 44 : 46 / 26;
-    const segments = Math.min(basin ? 72 : 48, Math.round(size / metresPerSegment));
-    return { size, segments, seed, amplitude: 0.7, ...(basin ? { basin } : {}) };
-  }, [seed, basin, extent]);
+  const terrainGrid = useMemo(() => terrainGridFor(seed, extent, basin), [seed, basin, extent]);
 
   /** What is out there. Nothing, for a campsite nobody has described. */
   const skyline = useMemo(

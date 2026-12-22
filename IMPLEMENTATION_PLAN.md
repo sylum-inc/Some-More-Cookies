@@ -1482,6 +1482,11 @@ And what turned up on the way:
   and the ring round it took the end off whatever number was beside it.
 - **Most of the thunder was too low to hear.** A sound can be loud by every
   measure and not come out of a telephone.
+- **Every bite sent them off for a walk.** A press on the s'more in the hand was
+  a press on the ground behind it as well: three mouthfuls took somebody six and
+  a half metres into the trees, and each was aimed at a s'more swinging about in
+  the hand of somebody walking, so some of them missed. It looked like one test in
+  twenty failing on GitHub.
 
 ## What the tools measured
 

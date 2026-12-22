@@ -289,8 +289,23 @@ for (const person of PEOPLE) {
 
       await arrived(page);
       await page.waitForTimeout(700);
-      await press('the s’more in their hand', 'sandwich');
-      await expect.poll(async () => (await now(page)).bites, { message: 'a bite' }).toBe(1);
+      /*
+       * Three, one after another, from where they are standing. A press on it
+       * used to be a press on the ground behind it too, so the first bite sent
+       * them off into the trees and the ones after that were aimed at a s'more
+       * swinging about in the hand of somebody walking.
+       */
+      const feet = () => page.evaluate(() => ({ ...window.__someMore!.player!.position }));
+      const from = await feet();
+      for (const [taken, held] of [[1, 60], [2, 60], [3, 900]] as const) {
+        await hand.down(await onPage(page, 'the s’more in their hand', 'sandwich'));
+        await page.waitForTimeout(held);
+        await hand.up();
+        await expect.poll(async () => (await now(page)).bites, { message: `bite ${taken}` }).toBe(taken);
+        await page.waitForTimeout(1500);
+      }
+      const to = await feet();
+      expect(Math.hypot(to.x - from.x, to.z - from.z), 'how far eating it took them, in metres').toBeLessThan(0.05);
       expect(errors).toEqual([]);
     });
   });

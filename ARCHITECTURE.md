@@ -883,6 +883,10 @@ millimetre, which is as near as anybody gets to it.
   inside as its area times its thickness. For four months it was inside out:
   what was drawn was the far side of it, and a tap on it bit the side nobody was
   looking at.
+- **A press on it is a bite, and is nothing else.** One finger looks round, walks
+  and eats, and what is in the hand is in the way of the ground behind it. Which
+  of those a press is, is settled by where it landed (`onTheSmore`) and not by
+  what is under the finger when it lifts, because by then the s'more has moved.
 
 ### 4.1u The coals
 

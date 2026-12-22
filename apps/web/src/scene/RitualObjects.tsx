@@ -14,7 +14,7 @@ import * as THREE from 'three';
 import type { BiteState, FireState, MarshmallowState, SandwichRecord } from '@somemore/sim';
 import { createPs1Material, type RenderSettings } from '../render/ps1.js';
 import { createIceCreamTexture, getTexture } from '../render/textures.js';
-import { buildSandwichGeometry, sandwichShell, sideAt, smoreTexture } from '../render/smore.js';
+import { buildSandwichGeometry, sandwichShell, smoreTexture } from '../render/smore.js';
 import { overWood } from '../render/firewood.js';
 import { createGripGeometry, createStickGeometry, handTexture } from '../render/hand.js';
 import { createMarshmallowMesh, turnOverFire } from '../render/marshmallow.js';
@@ -230,7 +230,6 @@ export interface SandwichProps {
   turnedRef?: React.RefObject<THREE.Group | null>;
   /** Whether it is the one being looked at, or one that was left somewhere. */
   lit?: boolean;
-  onBite?: (position: number) => void;
 }
 
 export function Sandwich({
@@ -241,7 +240,6 @@ export function Sandwich({
   bites,
   turnedRef,
   lit = true,
-  onBite,
 }: SandwichProps): React.ReactElement {
   const own = useRef<THREE.Group>(null);
   const stackRef = turnedRef ?? own;
@@ -342,14 +340,6 @@ export function Sandwich({
     void state;
   });
 
-  const handleBite = (event: { stopPropagation: () => void; point: THREE.Vector3 }) => {
-    if (!onBite || !stackRef.current) return;
-    event.stopPropagation();
-    // Which side was clicked becomes which side is bitten.
-    const { x, z } = stackRef.current.worldToLocal(event.point.clone());
-    onBite(sideAt(x, z));
-  };
-
   return (
     <group position={position} rotation={[0, 0, sandwich.appearance.lean]} name="sandwich">
       <group ref={stackRef}>
@@ -361,7 +351,6 @@ export function Sandwich({
             position={[layer.offsetX, layer.y, layer.offsetZ]}
             castShadow
             receiveShadow
-            onClick={onBite ? handleBite : undefined}
           />
         ))}
         {sandwich.appearance.frost > 0.05 && <mesh ref={frostRef} geometry={frosted} material={frostMaterial} />}

@@ -27,6 +27,22 @@ describe('tap versus drag', () => {
     expect(control.end(DEFAULT_MOVEMENT_CONTROL.tapMaxDuration + 50)).toBeNull();
   });
 
+  it('knows a press that has gone nowhere, however long it has been there', () => {
+    // A bite: somebody may be slow to lift their finger, and it is still where they put it.
+    const control = new MovementController();
+    expect(control.still, 'nothing is down').toBe(false);
+    control.begin(300, 400, 0);
+    control.move(304, 401);
+    expect(control.still).toBe(true);
+    control.move(340, 400);
+    expect(control.still, 'looking round').toBe(false);
+    control.end(5000);
+    expect(control.still, 'lifted').toBe(false);
+    control.useJoystick = true;
+    control.begin(300, 400, 0);
+    expect(control.still, 'steering').toBe(false);
+  });
+
   it('small jitter within the threshold is still a tap', () => {
     const control = new MovementController();
     control.begin(300, 400, 0);

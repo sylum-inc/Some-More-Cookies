@@ -80,6 +80,11 @@ export class MovementController {
     return this.kind;
   }
 
+  /** Whether the press that is down has stayed where it landed, for however long it has been there. */
+  get still(): boolean {
+    return this.kind === 'undecided' && this.travelled < this.config.dragThreshold;
+  }
+
   begin(x: number, y: number, timeMs: number): void {
     this.startX = x;
     this.startY = y;

@@ -114,6 +114,7 @@ import { arrangementNote, describeArrangement } from '@somemore/sim';
 import { MARSHMALLOW_OBJECT_ID } from '../net/authority.js';
 import { QUALITY, type QualityTier, type RenderSettings } from '../render/ps1.js';
 import { createPs1Material } from '../render/ps1.js';
+import { sideAt } from '../render/smore.js';
 import type { Store } from '../state/store.js';
 import { applyRoastPose, type RoastController } from '../interaction/roastControl.js';
 
@@ -364,7 +365,6 @@ export interface WorldProps {
    * the middle of the payoff shot. The handler existed and the wire did not,
    * which is this codebase's favourite shape of bug.
    */
-  onBite?: (position: number) => void;
   /**
    * The frame a stride bottoms out, so a footstep can be put exactly there.
    *
@@ -405,6 +405,8 @@ export interface WorldProps {
    * and read when it turns out to have been a tap.
    */
   onTheMachineRef?: React.MutableRefObject<boolean>;
+  /** And on the s'more in their hand: which side of it, and whose press. */
+  onTheSmoreRef?: React.MutableRefObject<{ side: number; pointerId: number } | null>;
 }
 
 export function World({
@@ -425,12 +427,12 @@ export function World({
   stones,
   fallen,
   onReachChange,
-  onBite,
   onFootfall,
   onStrike,
   onUse,
   grabbedFuelRef,
   onTheMachineRef,
+  onTheSmoreRef,
 }: WorldProps): React.ReactElement {
   const { camera, gl, size } = useThree();
   const clock = useMemo(() => createClock(), []);
@@ -1681,7 +1683,17 @@ export function World({
         on the lens and on nothing a player would want to see.
       */}
       {showSandwichInHand && ritual.sandwich && handGeometry && (
-        <group ref={heldRef} name="held">
+        <group
+          ref={heldRef}
+          name="held"
+          onPointerDown={(event) => {
+            event.stopPropagation();
+            if (!onTheSmoreRef || !inFingersRef.current) return;
+            // Which side was pressed becomes which side is bitten.
+            const { x, z } = inFingersRef.current.worldToLocal(event.point.clone());
+            onTheSmoreRef.current = { side: sideAt(x, z), pointerId: event.pointerId };
+          }}
+        >
           <mesh ref={handRef} name="hand" geometry={handGeometry} material={handMaterial} castShadow={false} />
           {/* A quarter turn, so side 0 is the near one and its key light is on
               the side the player is looking at. And stood up straight: a stack
@@ -1693,7 +1705,6 @@ export function World({
               bites={bitesDrawn}
               settings={settings}
               turnedRef={inFingersRef}
-              {...(onBite === undefined ? {} : { onBite })}
             />
           </group>
         </group>

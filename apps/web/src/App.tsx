@@ -1129,6 +1129,8 @@ export function App({ store }: AppProps): React.ReactElement {
   const grabbedFuel = useRef<string | null>(null);
   /** And whether it was on the SM-01, which stands in the way of the ground behind it. */
   const onTheMachine = useRef(false);
+  /** Or on the s'more in their hand, which is in the way of the ground as well. */
+  const onTheSmore = useRef<{ side: number; pointerId: number } | null>(null);
 
   /** Stages where the fire is the thing in front of you and your hands are free. */
   const FIRESIDE_STAGES: ReadonlySet<string> = new Set(['at-fire', 'roasting', 'after']);
@@ -1243,7 +1245,8 @@ export function App({ store }: AppProps): React.ReactElement {
          * whatever the other last said standing. The drawn pad wins wherever
          * it exists, because a control you can see beats one you cannot.
          */
-        movement.useJoystick = state.accessibility.virtualJoystick && !coarsePointer;
+        const biting = onTheSmore.current?.pointerId === event.pointerId;
+        movement.useJoystick = state.accessibility.virtualJoystick && !coarsePointer && !biting;
         movement.begin(event.clientX, event.clientY, performance.now());
         (event.target as Element).setPointerCapture?.(event.pointerId);
         return;
@@ -1319,12 +1322,26 @@ export function App({ store }: AppProps): React.ReactElement {
     [ritual, roastControl, blowDetector, store, handleFinishRoasting, reportWithdraw, bench, player, carryPiece],
   );
 
+  const handleBite = useCallback(
+    (position: number) => {
+      takeBiteAction(ritual, position);
+      audioRef.current?.playFoley('bite');
+      // Cold enough, and the chocolate goes with a crack of its own.
+      if (ritual.bite.fracturedThisBite) audioRef.current?.playFoley('chocolate-fracture');
+      if (state.accessibility.haptics && typeof navigator.vibrate === 'function') navigator.vibrate(18);
+      store.touch();
+    },
+    [ritual, state.accessibility.haptics, store],
+  );
+
   const onPointerUp = useCallback((event: React.PointerEvent) => {
     if (hand.current !== null && hand.current !== event.pointerId) return;
     hand.current = null;
     // Whatever the press turns out to have been, the next one starts clean.
     const pressedMachine = onTheMachine.current;
     onTheMachine.current = false;
+    const mouthful = onTheSmore.current?.pointerId === event.pointerId ? onTheSmore.current : null;
+    onTheSmore.current = null;
     if (throwGesture.current) {
       throwGesture.current = null;
       throwHeldStone();
@@ -1338,15 +1355,28 @@ export function App({ store }: AppProps): React.ReactElement {
     }
     if (!isAnchored(ritual.stage) && ritual.stage !== 'arriving') {
       const wasJoystick = movement.gesture === 'joystick';
+      const { still } = movement;
       const tap = movement.end(performance.now());
       if (wasJoystick) intentRef.current.move = { forward: 0, strafe: 0 };
+      /*
+       * A press on what is in their hand is a bite, and that is all it is.
+       *
+       * It was a tap on the ground behind it as well, so every mouthful sent
+       * them off for a walk, and the next one was aimed at a s'more swinging
+       * about in the hand of somebody walking. Decided by where the press
+       * landed, because by the time it lifts the s'more has moved.
+       */
+      if (mouthful) {
+        if (still && event.type !== 'pointercancel') handleBite(mouthful.side);
+        return;
+      }
       if (tap) handleTap(tap.x, tap.y, pressedMachine);
       return;
     }
     if (!dragging.current) return;
     dragging.current = false;
     roastControl.end();
-  }, [ritual, roastControl, throwHeldStone, bench, setPieceDown]);
+  }, [ritual, roastControl, throwHeldStone, bench, setPieceDown, handleBite]);
 
   /*
    * Setting the s'more down and walking away from it.
@@ -2142,18 +2172,6 @@ export function App({ store }: AppProps): React.ReactElement {
     hadMore.current = state.noticeMore;
   }, [state.notice, state.noticeMore]);
 
-  const handleBite = useCallback(
-    (position: number) => {
-      takeBiteAction(ritual, position);
-      audioRef.current?.playFoley('bite');
-      // Cold enough, and the chocolate goes with a crack of its own.
-      if (ritual.bite.fracturedThisBite) audioRef.current?.playFoley('chocolate-fracture');
-      if (state.accessibility.haptics && typeof navigator.vibrate === 'function') navigator.vibrate(18);
-      store.touch();
-    },
-    [ritual, state.accessibility.haptics, store],
-  );
-
   const handlePhoto = useCallback(() => {
     const renderer = rendererRef.current;
     if (!renderer) return;
@@ -2359,7 +2377,6 @@ export function App({ store }: AppProps): React.ReactElement {
           onUse={useReach}
           roastControl={roastControl}
           onLiftSandwich={handleTakeSandwich}
-          onBite={handleBite}
           onFootfall={handleFootfall}
           onStrike={handleStrike}
           quality={quality}
@@ -2378,6 +2395,7 @@ export function App({ store }: AppProps): React.ReactElement {
           onReachChange={setReach}
           grabbedFuelRef={grabbedFuel}
           onTheMachineRef={onTheMachine}
+          onTheSmoreRef={onTheSmore}
         />
         <Swing settings={state.render} onFoot={ON_THEIR_FEET.has(ritual.stage)} />
 

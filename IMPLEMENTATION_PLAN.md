@@ -1413,11 +1413,26 @@ had nothing to do with them:
   away.
 - **Something grew up through what you stand on** at all ten of the campsites
   that have anything to stand on.
+- **A leaf in a gale was up to four metres long**, and there were as many out over
+  the lake as over the ground. Every streak in the air, the rain's as well, leaned
+  the other way from the way it was going.
+- **Cedar Switchback cost more than the best setting allows.** Every stone on its
+  creek bank was drawn again for each side of the fire, for shadows smaller than a
+  pixel. Only Pine Hollow had ever been measured. The two dearest are now.
 
 The checks for these had to be made twice. The first one for the brick passed on
 the shader that had the fault, because from where it stood the fault did not
 show. It lays its own slab now, from behind you to well in front, and nothing
 passes it by luck.
+
+Five checks then failed on GitHub's machine and never on this one, and the fault
+was in every one of them and not in the game. Two moved somebody in the same
+instant as they arrived, and the world, which hears of that one picture later, put
+them back by the fire. Arrive, wait for the camera to be still, and only then move
+anybody. Two looked again before a slow machine had drawn anything new, or while a
+page was still coming to rest. One read a row of the world as part of a button.
+What found the last of them, after two wrong guesses, was having the check keep
+the picture it had judged.
 
 ## What the tools measured
 
@@ -1429,9 +1444,10 @@ method, and what each tool can and cannot prove, is in
 | --- | --- | --- |
 | Simulation step ≤ 1.5 ms | worst stage (roasting) **0.0156 ms mean, 0.093 ms p99** | ~96× inside |
 | Retained heap growth | **0.264 B/step over 115,200 steps** (32 simulated minutes) | flat, no leak |
-| ≤ 120 draw calls | **87 peak**, at arrival | 73 % |
-| ≤ 75,000 triangles | 45,061, at arrival | 60 % |
-| ≤ 24 MB textures | 5.50 MB | 23 % |
+| ≤ 120 draw calls | **90 peak**, at arrival | 75 % |
+| ≤ 75,000 triangles | 47,321, at arrival | 63 % |
+| ≤ 24 MB textures | 5.59 MB | 23 % |
+| ≤ 200 draw calls and 88,000 triangles on the `high` setting | 174 at Loonwater Narrows, 84,721 at Cedar Switchback | 87 % and 96 % |
 | ≤ 6 dynamic lights in the world, ≤ 10 in the anchored close-ups | 5, and 10 in reveal/eating | accepted, and the budget rewritten to say so |
 | Audio: no clipping | **0 clipped samples across 25 sounds**, largest DC offset 0.0064 | pass |
 
@@ -1440,8 +1456,9 @@ Both breaches are now resolved rather than tolerated.
 Draw calls crossed 120 the moment the campsite became explorable (148 → 175
 objects at arrival) and reached 122 as the secondary activities landed. The
 deviation entry named the fix and the fix was done: the trees, rocks and
-woodpile are instanced, and the peak came down to 83. It is 87 now, with fifteen
-kinds of tree in the catalogue and not one. The woodpile still picks its wood by
+woodpile are instanced, and the peak came down to 83. It is 90 now, with fifteen
+kinds of tree in the catalogue and not one, and everything a campsite is said to
+have standing in it. The woodpile still picks its wood by
 `instanceId`, so reaching for a particular log still means a particular wood.
 
 What is counted is lamps that are lit. All thirteen are always there (Session 20).

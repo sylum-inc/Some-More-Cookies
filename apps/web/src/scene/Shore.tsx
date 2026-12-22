@@ -438,12 +438,12 @@ export function Shore({
       <mesh ref={surfaceRef} geometry={surfaceGeometry} material={surfaceMaterial} receiveShadow />
 
       {/* The bank. Wet stones along the waterline, so the water ends
-          somewhere. */}
+          somewhere. They throw no shadow: it is smaller than a pixel, and it
+          was all of them drawn over again for each side of the fire. */}
       <instancedMesh
         key={bankKey}
         ref={bankRef}
         args={[cobbleGeometry, wetMaterial, BANK_POOL.high]}
-        castShadow
         receiveShadow
         frustumCulled={false}
       />

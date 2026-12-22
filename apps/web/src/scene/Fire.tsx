@@ -1231,11 +1231,9 @@ export function Fire({
         castShadow={shadows}
         shadow-mapSize-width={512}
         shadow-mapSize-height={512}
+        // It reaches as far as the light does. `distance` is what three takes for
+        // that, and a `far` of nine metres that stood here was never used.
         shadow-camera-near={0.12}
-        // Short, because a point light's shadow camera is six faces and the
-        // precision is spent on whatever this range covers. Everything worth
-        // shadowing here is inside the fire ring's own few metres.
-        shadow-camera-far={9}
         shadow-bias={-0.004}
         shadow-normalBias={0.02}
       />

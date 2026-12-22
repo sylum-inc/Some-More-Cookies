@@ -512,6 +512,7 @@ test.describe('the clearing floor', () => {
     await openWorld(page, 'ground', 'pine_hollow', 'mid');
     await act(page, 'arrive');
     await waitForWorld(page, "r.stage === 'at-fire'", 'at fire', 40_000);
+    await waitForCameraStill(page);
 
     const size = page.viewportSize() ?? { width: 1280, height: 720 };
     const box = {
@@ -618,6 +619,9 @@ test.describe('what is underfoot', () => {
      */
     await openWorld(page, 'ground', 'copperline_halt', 'mid');
     await act(page, 'arrive');
+    // Arrived first and moved after. The other way about, whoever arrives is put
+    // by the fire a picture later, and this was a photograph of that.
+    await waitForCameraStill(page);
     await page.evaluate((bearing) => {
       const player = window.__someMore!.player!;
       Object.assign(player.position, { x: 1.4 * Math.cos(bearing), z: 1.4 * Math.sin(bearing) });
@@ -680,8 +684,8 @@ test.describe('what is underfoot', () => {
     await page.waitForTimeout(700);
     const size = page.viewportSize()!;
     const clip = { x: Math.round(size.width * 0.36), y: Math.round(size.height * 0.3), width: Math.round(size.width * 0.28), height: Math.round(size.height * 0.64) };
-    // Asked until it is so. Something may be going by, or the light still coming
-    // up; brick was there for as long as anybody stood on it.
+    // Asked until it is so, since something may be going by. Brick was there for
+    // as long as anybody stood on it.
     let picture: Buffer = Buffer.alloc(0);
     const share = async (): Promise<number> => {
       picture = await page.screenshot({ clip });

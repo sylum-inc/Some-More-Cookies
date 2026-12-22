@@ -10,7 +10,7 @@
  * So the same rows are made into a font when the page starts, and the page sets
  * it like any other. Nothing is downloaded and there is no font file anywhere
  * (ADR-0002): this is `GLYPHS` with a table of contents. If a browser will not
- * have it, the Courier behind it in `FONT_STACK.pixel` is what they had before.
+ * have it, the Courier behind it in `TYPEFACE` is what they had before.
  */
 
 import { BASELINE_ROW, CELL_HEIGHT, CELL_WIDTH, DEFAULT_TRACKING, SUPPORTED_CHARACTERS, glyphFor } from './bitmapFont.js';

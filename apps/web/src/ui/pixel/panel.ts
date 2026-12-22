@@ -66,6 +66,7 @@
 import { drawText, type PanelSurface, type Rect } from './surface.js';
 import { clipSurface, fillRect } from './surface.js';
 import { ditherGradient, scrim } from './dither.js';
+import { drawKeyCap, drawPlaces } from './places.js';
 import {
   drawAperture,
   drawButtonChrome,
@@ -206,6 +207,12 @@ function paintBlock(surface: PanelSurface, block: LaidOutBlock, options: DrawPan
   }
 
   if (block.kind === 'aperture') drawAperture(surface, block.rect);
+  if (block.block.kind === 'places') drawPlaces(surface, block.rect, block.block.of, high ? 'inkSoft' : 'paperShade');
+
+  for (const cap of block.caps) {
+    drawKeyCap(surface, cap.rect);
+    paintLines(surface, [cap.line], high);
+  }
 
   const seedOf = options.stampSeed ?? stampSeed;
   for (const mark of block.marks) {

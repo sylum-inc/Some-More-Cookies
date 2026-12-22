@@ -308,10 +308,36 @@ undo by accident:
 - `render/bitmapFont.ts` measures words by adding letter widths. Remeasuring the
   line at every word cost 230 ms on a full conversation in Japanese.
 
+- The way out is a tab on the corner of the page and not in it (`closeRect`).
+  Inside, it covered the end of whatever line had been scrolled up beside it.
+
+What a page has no use for words for is drawn: the keys as keys, and the places
+where stamps, photographs and tickets will go (`ui/pixel/places.ts`). Each has a
+sentence in the DOM for somebody who is having the page read to them.
+
 Every HUD channel draws on **one shared plate** (`ui/styles.ts`): warm-black,
-square-cornered, monospaced, with a stamped rule down its leading edge. Before
-that each channel styled its own slate rounded rectangle, so they disagreed
-about width, colour and radius, and two of them stacked at different offsets.
+square-cornered, with a stamped rule down its leading edge. Before that each
+channel styled its own slate rounded rectangle, so they disagreed about width,
+colour and radius, and two of them stacked at different offsets.
+
+**The letters are a typeface made when the page starts** (`render/pixelFace.ts`).
+The rows of dots in `GLYPHS` are written out in memory as a TrueType file and
+handed to the browser, so a notice is in the same hand as the booklet and is
+still real text: it wraps, it can be made larger, and it is read out. There is no
+font file. `type(textScale)` sizes it so that one dot is a whole number of the
+screen's own pixels, because at any other size every stem is smeared over two of
+them. If a browser will not have it, Courier is behind it.
+
+The name on the title is lettered from the same rows (`ui/pixel/logotype.ts`):
+forty-eight flickers of it are drawn once into one strip, and CSS steps along
+that. It has no `<canvas>`. The only one on the page while the world is up is the
+world's.
+
+**One thing is said at a time.** The title is one sentence, the walk in says one
+of the four written for it, and going up to something gives a sentence to a press
+with a mark when there is another (`state/arrival.ts`, `noticeMore` in the
+store). What the ground is like and how the land lies are told only to somebody
+who asks.
 
 ### 4.1c The camera has a neck
 
@@ -329,6 +355,22 @@ explodes on a stutter is worse than no camera lag.
 tests assert that at zero the module is bit-for-bit the old inert camera. The
 state still advances at zero, so turning the setting back on mid-session does
 not jump.
+
+**Turning drags whatever is bright** (`render/swing.ts`, `scene/Swing.tsx`). The
+finished frame is copied, and every pixel looks back along the way it came as
+the camera turned, over a tenth of a second at any frame rate. Only what is
+brighter than what is there already is kept, so the fire and the stars streak and
+the dark between them does not go grey.
+
+- **What is in the hand does not streak**, because it goes round with them.
+  Anything nearer than 95 cm is blacked out of the copy by its depth.
+- **The flare asks the picture how much of the sun shows.** It reads nine places
+  round the sun out of the same copy, so leaves, a trunk and a landmark all hide
+  it by the right amount and nothing has to be asked of the scene.
+- It is all drawn inside the frame's one `render()`. A second would put
+  `gl.info` back to nothing, and the budgets are read from that.
+- It is a kind of material of its own (§4.1s), so it is got ready two and a half
+  seconds in, away from the picture, when there is already something to look at.
 
 The vignette it reports reaches the screen as a **CSS custom property**, written
 from the frame loop. A value that changes sixty times a second must not
@@ -778,7 +820,14 @@ of them has changed.
 
 - **What falls, falls round whoever is looking** (`scene/falling.ts`). Rain and
   snow used to stop thirteen metres from the fire.
-
+- **A gale carries what is lying about** (`scene/Blown.tsx`): the leaves, needles
+  or ash of that campsite's own ground, in the material everything on the ground
+  wears, so they are dark in the dark and light up going past the fire. It was the
+  rain's streaks in tan, and the picture looked scratched. The flames and the
+  sparks take their lean from the same wind as the trees.
+- **A bite drops crumbs** (`scene/crumbs.ts`), as many as the simulation says that
+  bite shed, with chips of chocolate among them when it snapped. They fall and
+  lie where they land; under reduced motion they are simply lying there.
 - **Their size is in metres through the lens in use** (`pointSize`). three.js
   makes a point smaller with distance and takes no account of the field of view,
   so when the lens narrowed everything grew but the sparks.
@@ -919,7 +968,7 @@ The generators are behind a `MaterialSource` interface; a glTF/texture-atlas sou
 
 ## 5. Audio (`apps/web/src/audio`)
 
-Fully synthesised WebAudio (ADR-0002). Buses: `ambience`, `fire`, `machine`, `foley`, `ui`, `voice`, each independently attenuable for accessibility. Fire and ambience are continuous synths driven by simulation state; machine and foley are event-triggered voices. Reverb uses procedurally generated impulse responses per space type. Spatialisation goes through `PannerNode`s so multiplayer voice can attach to the same path.
+Fully synthesised WebAudio (ADR-0002). Buses: `ambience`, `fire`, `machine`, `foley`, `ui`, `voice`, each independently attenuable for accessibility, and each with something on the end of it. Fire and ambience are continuous synths driven by simulation state; machine and foley are event-triggered voices. What falls is a layer of its own on the ambience bus (`falling.ts`: rain in the trees and rain close by, snow on a sleeve, and thunder), and `pages.ts` is the paper and the keys of the interface. The flash and the thunder are one strike: `daylight.ts` decides when, and the engine is told how long after it to sound. Reverb uses procedurally generated impulse responses per space type. Spatialisation goes through `PannerNode`s so multiplayer voice can attach to the same path.
 
 ---
 

@@ -72,7 +72,7 @@ import { Passport, decodeSize, passportPage } from '../src/ui/Passport.js';
 import { Scan, scanPage } from '../src/ui/Scan.js';
 import { Terminal, terminalPage } from '../src/ui/Terminal.js';
 import { CampfirePanel, campfirePage } from '../src/ui/Campfire.js';
-import { overlayPage, overlayView } from '../src/ui/PixelPanel.js';
+import { closeRect, overlayPage, overlayView } from '../src/ui/PixelPanel.js';
 import { GLOBAL_CSS, TOKENS } from '../src/ui/styles.js';
 import { hasGlyph } from '../src/render/bitmapFont.js';
 import { deriveMachineIdentity, deriveSandwich, PROGRAMS, type SandwichRecord } from '@somemore/sim';
@@ -81,6 +81,7 @@ import type { ScanFlow, ScanState } from '../src/net/codes.js';
 import {
   PanelBuffer,
   controlById,
+  drawPlaces,
   drawStamp,
   focusTargets,
   keepPlace,
@@ -440,6 +441,75 @@ function restingOn(page: ReturnType<typeof laidOut>, id: string): PanelLayout {
   return found;
 }
 
+describe('drawn rather than said', () => {
+  const NEW: PassportState = { ...PASSPORT, stamps: [], photos: [], entries: [], redeemedCodes: [] };
+
+  it('leaves room in a new booklet, and does not write that it is empty', () => {
+    const { blocks } = passportPage(NEW, undefined, true);
+    const places = blocks.flatMap((block) => (block.kind === 'places' ? [block] : []));
+    expect(places.map((block) => block.of)).toEqual(['stamp', 'photo', 'stub', 'record']);
+    for (const block of blocks) if (block.kind === 'body') expect(block.text).not.toMatch(/yet|nothing/i);
+    // Whoever is having the page read to them is told.
+    const html = renderToStaticMarkup(
+      createElement(Passport, { passport: NEW, onClose: () => {}, onLink: () => {}, textScale: 1 }),
+    );
+    for (const block of places) expect(html).toContain(block.said);
+  });
+
+  it('draws every place, inside its own rectangle and differently from the next', () => {
+    const { blocks } = passportPage(NEW, undefined, true);
+    for (const text of [1, 1.8]) {
+      const { layout } = laidOut(blocks, [1280, 1400], text);
+      const drawn = new Set<string>();
+      for (const block of layout.blocks) {
+        if (block.block.kind !== 'places') continue;
+        const ink: string[] = [];
+        const { rect } = block;
+        drawPlaces(
+          {
+            width: 4000,
+            height: 4000,
+            fill: (x, y, w, h) => {
+              expect(x >= rect.x && y >= rect.y && x + w <= rect.x + rect.width && y + h <= rect.y + rect.height, `${block.id} at ${x},${y}`).toBe(true);
+              ink.push(`${x - rect.x},${y - rect.y},${w},${h}`);
+            },
+          },
+          rect,
+          block.block.of,
+        );
+        expect(ink.length, block.id).toBeGreaterThan(40);
+        drawn.add(ink.join(' '));
+      }
+      expect(drawn.size).toBe(4);
+    }
+  });
+
+  it('has a cap for every key, with the words for it left on the page', () => {
+    const html = settingsMarkup(1);
+    for (const said of ['Walk: W, A, S, D', 'left arrow, up arrow', 'left bracket, right bracket', 'Close: Esc']) {
+      expect(html).toContain(said);
+    }
+    for (const size of WINDOWS) {
+      const { layout } = laidOut(blocksFor('Settings'), size, 1);
+      const keys = layout.blocks.find((block) => block.kind === 'keys')!;
+      const { x, width } = layout.content;
+      expect(keys.caps.length).toBeGreaterThan(40);
+      keys.caps.forEach((cap, i) => {
+        expect(cap.rect.x).toBeGreaterThanOrEqual(x);
+        expect(cap.rect.x + cap.rect.width).toBeLessThanOrEqual(x + width);
+        expect(cap.line.rect.width).toBeLessThan(cap.rect.width);
+        // Not on the one before it, and not on any of the words.
+        for (const other of [...keys.caps.slice(0, i).map((c) => c.rect), ...keys.lines.map((line) => line.rect)]) {
+          const apart =
+            other.x + other.width <= cap.rect.x || cap.rect.x + cap.rect.width <= other.x ||
+            other.y + other.height <= cap.rect.y || cap.rect.y + cap.rect.height <= other.y;
+          expect(apart, `${cap.line.text} at ${size.join('x')}`).toBe(true);
+        }
+      });
+    }
+  });
+});
+
 describe('getting to all of a page', () => {
   /*
    * With offsets a scroller can reach, and no others. This was once checked
@@ -459,6 +529,20 @@ describe('getting to all of a page', () => {
           }
           const missing = focusTargets(layout).filter((target) => !shown.has(target.id));
           expect(missing.map((target) => target.id), `${name} at ${size.join('x')}, text ${text}`).toEqual([]);
+        }
+      }
+    }
+  });
+
+  it('never has the way out over the writing, wherever the page has got to', () => {
+    // The ring round it is three pixels wide.
+    const ring = 3;
+    for (const [name, blocks] of PAGES) {
+      for (const size of WINDOWS) {
+        for (const text of [1, 1.8]) {
+          const { layout } = laidOut(blocks, size, text);
+          const tab = closeRect(layout.panel, layout.metrics.scale);
+          expect(tab.y + tab.height + ring, `${name} at ${size.join('x')}, text ${text}`).toBeLessThanOrEqual(layout.content.y);
         }
       }
     }
@@ -796,6 +880,8 @@ describe('the copy all five panels ship', () => {
         return block.photos.map((photo) => photo.caption);
       case 'aperture':
         return [block.label];
+      case 'keys':
+        return block.rows.flatMap((row) => [row.what, ...row.keys]);
       case 'controls':
         return block.controls.flatMap((control) => [
           control.label,

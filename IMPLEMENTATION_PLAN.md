@@ -1439,6 +1439,50 @@ the world as part of a button, and one measured how dark a stormy night is in
 the instant of a flash of lightning. What found the hardest of them, after two
 wrong guesses, was having the check keep the picture it had judged.
 
+## Session 22 — What it says, what it sounds like, and turning round
+
+With the last of the stand-in shapes gone, the whole game was looked over from
+the first screen to the last bite and one list made of what was wrong with it,
+worst first.
+
+**It said too much.** Pine Hollow put a hundred and eighty words on the screen in
+its first half minute, over a picture of the things they describe. One sentence
+at a time now, and the ground and the shape of the land are for somebody who asks.
+Settings had a sentence of explanation under almost every dial and twenty lines of
+prose about keys. The keys are drawn as keys, and an empty booklet has empty
+places in it and not four ways of saying so.
+
+**It said it in somebody else's letters.** The booklets were lettered in the
+game's own dots and everything else was in whatever Courier the machine had. Those
+dots are made into a typeface when the page starts, and it is all in one hand. The
+name on the title is drawn, and smoulders at the edge.
+
+**A gale was the rain in another colour.** Leaves now, off that campsite's own
+ground, and the flames lean the way the trees do.
+
+**Rain, snow and thunder could be seen and not heard**, and one of the volumes in
+Settings had nothing on the end of it. Lightning struck every eight and a half
+seconds to the millisecond.
+
+**Turning round moved the body and left the picture alone.** What is bright drags
+across the dark now, for a tenth of a second, and the sun and a bright moon flare
+through whatever is in front of them.
+
+**A bite dropped nothing** (S19). Crumbs, and chocolate when it snaps.
+
+And what turned up on the way:
+
+- **The hint about how to walk was never shown to anybody.** Visits are counted
+  from one, and it took the first for a second. Once it was shown, it was gone
+  before it could be read: the last steps of the walk in counted as theirs.
+- **Thirty-five more sentences written to the team could reach a player**, among
+  them "the cosiest the game ever gets", on a beach. The check that looks for them
+  had not been reading the secrets or the radio.
+- **The button that closes a page had room in it for a dot and not for a cross**,
+  and the ring round it took the end off whatever number was beside it.
+- **Most of the thunder was too low to hear.** A sound can be loud by every
+  measure and not come out of a telephone.
+
 ## What the tools measured
 
 Automated verification now produces numbers rather than a tick. The full
@@ -1554,14 +1598,14 @@ Recorded plainly, because a plan that only lists wins is not a plan.
 | S16 | ~~In midwinter the night ends in the dark.~~ **Wrong, and withdrawn.** The night ends when the sun reaches −6°, which is three and a half to four minutes before sunrise on every date. What the date changes is how long that takes: 38 minutes from the middle of the evening in June, 60 at the equinoxes, 79 in December, at the one latitude every campsite uses. | `night.spec.ts` takes its last frame at a fixed 81 minutes — well into the morning in September, three minutes short of sunrise in December — and I read that one dark frame as a session of fixed length without working it out. | Nothing. Seasons are real on purpose, and the shortest night is still several rituals long. `sunclock.test.ts` now checks every month. |
 | S17 | ~~Most named landmarks are stand-ins.~~ **Closed** (Session 21). Fifty-four of the sixty are modelled, each to its own sentence and where that sentence puts it. The other six are four trees, grown with the wood, and two lights on the horizon. | Somebody walked over to a thing because its name was written well, and found a pole. | — |
 | S18 | **The first picture is later than it was.** 5.3 seconds on a machine with no graphics card, against 3.5 for the last build published, because there is a wood, a set of landmarks and a horizon to paint. | It is the longest wait in the game. | A real phone to measure on (S3) before anything is given up for it. |
-| S19 | **A bite drops nothing.** The simulation says how many crumbs each one sheds and whether the chocolate snapped, and neither is drawn. | §4.6 asks for both, and they are most of what makes eating look like eating. | A handful of specks and a broken edge, from `crumbsThisBite` and `fracturedThisBite`. |
+| S19 | ~~A bite drops nothing.~~ **Closed** (Session 22). Flakes come away at the mouth, as many as the simulation says, and chips and a crack when the chocolate was cold enough to snap. | §4.6 asks for both, and they are most of what makes eating look like eating. | — |
 | S20 | ~~The coals are duller than the interface.~~ **Closed** (Session 21). They read 212 to 222 now, against 147 to 157, and the interface is allowed 170 at night and 190 by day. | The bed was a light on the floor of the pit and a dozen specks, at the moment the game says to roast. | — |
 | S21 | ~~A fish can be hooked and never landed.~~ **Closed** (Session 21). Hold to wind in, let go to give line, and the strain is in the bend of the rod and in words. | It was offered, and it was a dead end. | — |
 | S22 | ~~At a shared fire the water is drawn on one side and dug on the other.~~ **Closed** (Session 21). There is one shore, taken from the simulation, and it keeps off the way in. | Somebody visiting a friend walked into a dry hole and across a pond. | — |
 | S23 | ~~The woods do not answer you.~~ **Closed** (Session 21). A heap goes down as it is carried off, and boulders, fallen trunks and landmarks are in the way. | The campsite stopped being a place the moment you noticed. | — |
 | S24 | ~~Rain, snow and leaves fall within thirteen metres of the fire~~ and nowhere else. **Closed** (Session 21). They fall round whoever is looking. | Walk out to the lake in the rain and it stopped. | — |
 | S25 | ~~A few numbers still reach a player.~~ **Closed** (Session 21). The cycle, the turns of the stick and how far off a shared fire is are all told in words. | §5.3. | — |
-| S7 | **Audio is unheard.** 102 tests cover its maths and scheduling; no human has listened to it. | The SM-01's mechanical narrative is carried by sound. | Someone with speakers. |
+| S7 | **Audio is unheard.** 172 tests cover its maths, its loudness and its scheduling; no human has listened to it. | The SM-01's mechanical narrative is carried by sound. | Someone with speakers. |
 
 ---
 

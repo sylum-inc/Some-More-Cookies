@@ -129,12 +129,7 @@ export function passportPage(
   // Stamps — a row of inked marks, not achievement tiles.
   blocks.push({ kind: 'heading', id: 'stamps-label', level: 2, text: 'Stamps' });
   if (passport.stamps.length === 0) {
-    blocks.push({
-      kind: 'body',
-      id: 'stamps-empty',
-      tone: 'soft',
-      text: 'No stamps yet. The first one comes with the first sandwich.',
-    });
+    blocks.push({ kind: 'places', id: 'stamps-empty', of: 'stamp', said: 'No stamps yet.' });
   } else {
     blocks.push({
       kind: 'stamps',
@@ -146,7 +141,7 @@ export function passportPage(
   // Photographs.
   blocks.push({ kind: 'heading', id: 'photos-label', level: 2, text: 'Photographs' });
   if (passport.photos.length === 0) {
-    blocks.push({ kind: 'body', id: 'photos-empty', tone: 'soft', text: 'Nothing developed yet.' });
+    blocks.push({ kind: 'places', id: 'photos-empty', of: 'photo', said: 'Nothing developed yet.' });
   } else {
     blocks.push({
       kind: 'photos',
@@ -165,7 +160,7 @@ export function passportPage(
   blocks.push({ kind: 'heading', id: 'stubs-label', level: 2, text: 'Ticket stubs' });
   const stubs = passport.redeemedCodes ?? [];
   if (stubs.length === 0) {
-    blocks.push({ kind: 'body', id: 'stubs-empty', tone: 'soft', text: 'Nothing scanned yet.' });
+    blocks.push({ kind: 'places', id: 'stubs-empty', of: 'stub', said: 'No stubs yet.' });
   } else {
     for (const stub of stubs.slice(0, MAX_STUBS)) {
       const id = `stub-${stub.id}`;
@@ -185,7 +180,7 @@ export function passportPage(
   // Sandwich records — receipts, not a leaderboard.
   blocks.push({ kind: 'heading', id: 'record-label', level: 2, text: 'Record of sandwiches' });
   if (passport.entries.length === 0) {
-    blocks.push({ kind: 'body', id: 'record-empty', tone: 'soft', text: 'None yet.' });
+    blocks.push({ kind: 'places', id: 'record-empty', of: 'record', said: 'None yet.' });
   } else {
     for (const entry of passport.entries.slice(0, MAX_ENTRIES)) {
       blocks.push({
@@ -243,8 +238,7 @@ export function passportPage(
       kind: 'body',
       id: 'keep-body',
       tone: 'soft',
-      text:
-        'This passport lives on this device. Linking an account keeps everything in it — nothing is lost, and nothing changes about how you play.',
+      text: 'It lives on this device. Link an account and it goes where you go.',
     });
     blocks.push({
       kind: 'controls',

@@ -271,18 +271,18 @@ export interface HudBox {
  * anything is meaningless.
  */
 export async function hudBoxes(page: Page): Promise<HudBox[]> {
-  const size = page.viewportSize() ?? { width: 1280, height: 720 };
-  const found: HudBox[] = [];
-  for (const id of HUD_CHANNELS) {
-    const locator = page.getByTestId(id);
-    if ((await locator.count()) === 0) continue;
-    const box = await locator.first().boundingBox();
-    if (!box || box.width <= 0 || box.height <= 0) continue;
-    const onScreen =
-      box.x + box.width > 0 && box.y + box.height > 0 && box.x < size.width && box.y < size.height;
-    if (onScreen) found.push({ id, box });
-  }
-  return found;
+  // All of them at once. Asked for one after another they are ten different
+  // moments, and a line that is up for four seconds can be in none of them.
+  return page.evaluate((ids) => {
+    const found: HudBox[] = [];
+    for (const id of ids) {
+      const box = document.querySelector(`[data-testid="${id}"]`)?.getBoundingClientRect();
+      if (!box || box.width <= 0 || box.height <= 0) continue;
+      const onScreen = box.right > 0 && box.bottom > 0 && box.left < window.innerWidth && box.top < window.innerHeight;
+      if (onScreen) found.push({ id, box: { x: box.x, y: box.y, width: box.width, height: box.height } });
+    }
+    return found;
+  }, HUD_CHANNELS);
 }
 
 /** Every pair of visible channels that shares pixels. */

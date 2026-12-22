@@ -582,32 +582,35 @@ test.describe('the heads-up display does not cover itself', () => {
     });
 
     /*
-     * Stand at a fuel patch and reach for a piece: the exact moment the
-     * catalogue's sentence about this wood and the prompt for picking it up
-     * are both on screen.
+     * Stand at a fuel patch and take a piece: something is said about the wood,
+     * and the prompt for the next one is still there under it.
+     *
+     * By pressing the prompt. This used to take the wood through the harness,
+     * which says nothing about it, and passed for as long as some remark from
+     * the walk in happened to be up still. The walk in has to be let go of as
+     * well, or it carries them back to the fire.
      */
-    const patch = await page.evaluate(() => {
-      const patches = (window.__someMore!.actions['fuelPatches'] as () => { id: string; x: number; z: number }[])();
-      return patches[0] ?? null;
-    });
-    expect(patch, 'this campsite has no firewood to walk to').not.toBeNull();
-    await page.evaluate((p) => {
+    const there = await page.evaluate(() => {
+      const patch = window.__someMore!.store.state.ritual.gathering.patches[0];
+      if (!patch) return false;
       const player = window.__someMore!.player!;
-      player.position.x = (p as { x: number }).x;
-      player.position.z = (p as { z: number }).z;
-    }, patch);
-    await page.evaluate((p) => {
-      (window.__someMore!.actions['gather'] as (id: string) => unknown)((p as { id: string }).id);
-    }, patch);
-    await page.waitForTimeout(500);
-
-    const onScreen = await hudBoxes(page);
-    // eslint-disable-next-line no-console
-    console.log(`  on screen: ${onScreen.map((c) => `${c.id}@${Math.round(c.box.y)}`).join(', ')}`);
+      player.moveTarget = null;
+      player.position.x = patch.x;
+      player.position.z = patch.z;
+      return true;
+    });
+    expect(there, 'this campsite has no firewood to walk to').toBe(true);
+    const prompt = page.getByTestId('reach');
+    await expect(prompt).toHaveAttribute('aria-label', /^Gather/, { timeout: 20_000 });
+    await prompt.click();
+    let onScreen: Awaited<ReturnType<typeof hudBoxes>> = [];
     // The two that used to collide had both better be here, or this proves
     // nothing at all.
-    expect(onScreen.map((c) => c.id)).toEqual(expect.arrayContaining(['notice', 'reach']));
-
+    await expect
+      .poll(async () => (onScreen = await hudBoxes(page)).map((c) => c.id), { timeout: 15_000, intervals: [100] })
+      .toEqual(expect.arrayContaining(['notice', 'reach']));
+    // eslint-disable-next-line no-console
+    console.log(`  on screen: ${onScreen.map((c) => `${c.id}@${Math.round(c.box.y)}`).join(', ')}`);
     expect(hudCollisions(onScreen)).toEqual([]);
   });
 });

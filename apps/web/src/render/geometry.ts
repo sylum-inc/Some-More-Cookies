@@ -2,9 +2,8 @@
  * Code-authored low-poly geometry (ADR-0002).
  *
  * PS1 geometry is simple enough that generating it in code is practical, and
- * doing so lets the marshmallow's patch grid and the sandwich's bite state map
- * directly onto vertices — the simulation drives the mesh rather than
- * selecting between canned meshes.
+ * doing so lets the sandwich's bite state map directly onto vertices — the
+ * simulation drives the mesh rather than selecting between canned meshes.
  */
 
 import * as THREE from 'three';
@@ -12,167 +11,12 @@ import {
   BITE_POSITIONS,
   clamp01,
   creekWander,
-  patchColor,
   sandwichLayers,
   terrainHeight,
   type BiteState,
-  type MarshmallowState,
-  type Patch,
   type SandwichRecord,
   type WaterBasin,
 } from '@somemore/sim';
-
-// --- Marshmallow -----------------------------------------------------------
-
-export interface MarshmallowMesh {
-  geometry: THREE.BufferGeometry;
-  /** Updates vertex colours and sag from simulation state. */
-  update(marshmallow: MarshmallowState): void;
-  dispose(): void;
-}
-
-/**
- * Builds a marshmallow whose vertices correspond 1:1 with simulation patches,
- * so browning, charring and flame appear exactly where the model put them.
- *
- * Non-indexed with flat shading: faceted is correct for the art direction and
- * lets each quad take its own patch colour without bleeding into neighbours.
- */
-export function createMarshmallowMesh(marshmallow: MarshmallowState): MarshmallowMesh {
-  const columns = countColumns(marshmallow.patches);
-  const rows = countRows(marshmallow.patches);
-  const radius = marshmallow.radius;
-  const halfLength = marshmallow.halfLength;
-
-  // One extra ring at each end closes the capsule.
-  const ringCount = rows + 2;
-  const quadCount = columns * (ringCount - 1);
-  const vertexCount = quadCount * 6;
-
-  const positions = new Float32Array(vertexCount * 3);
-  const normals = new Float32Array(vertexCount * 3);
-  const colors = new Float32Array(vertexCount * 3);
-  const uvs = new Float32Array(vertexCount * 2);
-  // Which patch each vertex reads its colour from.
-  const patchIndex = new Int32Array(vertexCount);
-  // Base positions, kept so sag can be re-applied from the original shape.
-  const basePositions = new Float32Array(vertexCount * 3);
-
-  /** Axial position (-1..1) of a ring. */
-  const ringAxial = (ring: number): number => {
-    if (ring === 0) return -1.12;
-    if (ring === ringCount - 1) return 1.12;
-    const t = rows === 1 ? 0.5 : (ring - 1) / (rows - 1);
-    return -1 + t * 2;
-  };
-
-  /** Marshmallow profile: a cylinder with softly rounded ends. */
-  const profile = (axial: number): number => {
-    const a = Math.min(1, Math.abs(axial));
-    return radius * Math.pow(Math.max(0, 1 - Math.pow(a, 5)), 0.34);
-  };
-
-  const patchFor = (ring: number, column: number): number => {
-    const row = Math.min(rows - 1, Math.max(0, ring - 1));
-    return row * columns + (column % columns);
-  };
-
-  let v = 0;
-  const write = (ring: number, column: number): void => {
-    const axial = ringAxial(ring);
-    const theta = (column / columns) * Math.PI * 2;
-    const r = profile(axial);
-    const x = Math.cos(theta) * r;
-    const z = Math.sin(theta) * r;
-    const y = axial * halfLength;
-
-    positions[v * 3] = x;
-    positions[v * 3 + 1] = y;
-    positions[v * 3 + 2] = z;
-    basePositions[v * 3] = x;
-    basePositions[v * 3 + 1] = y;
-    basePositions[v * 3 + 2] = z;
-
-    const nl = Math.hypot(x, z) || 1;
-    normals[v * 3] = x / nl;
-    normals[v * 3 + 1] = axial > 1 || axial < -1 ? Math.sign(axial) : 0;
-    normals[v * 3 + 2] = z / nl;
-
-    uvs[v * 2] = column / columns;
-    uvs[v * 2 + 1] = (axial + 1.2) / 2.4;
-
-    patchIndex[v] = patchFor(ring, column);
-    colors[v * 3] = 1;
-    colors[v * 3 + 1] = 1;
-    colors[v * 3 + 2] = 1;
-    v++;
-  };
-
-  for (let ring = 0; ring < ringCount - 1; ring++) {
-    for (let column = 0; column < columns; column++) {
-      const next = (column + 1) % columns;
-      write(ring, column);
-      write(ring + 1, column);
-      write(ring + 1, next);
-      write(ring, column);
-      write(ring + 1, next);
-      write(ring, next);
-    }
-  }
-
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-  geometry.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
-  geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-  geometry.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
-
-  const scratch: [number, number, number] = [0, 0, 0];
-
-  return {
-    geometry,
-    update(state: MarshmallowState) {
-      const colorAttr = geometry.getAttribute('color') as THREE.BufferAttribute;
-      const posAttr = geometry.getAttribute('position') as THREE.BufferAttribute;
-      const patches = state.patches;
-      const sag = state.sag;
-
-      for (let i = 0; i < vertexCount; i++) {
-        const patch = patches[patchIndex[i] as number];
-        if (patch) {
-          patchColor(patch, scratch);
-          // Blisters read as a slight darkening and swelling.
-          const bulge = 1 + patch.blister * 0.08;
-          colorAttr.setXYZ(i, scratch[0], scratch[1], scratch[2]);
-
-          const bx = basePositions[i * 3] as number;
-          const by = basePositions[i * 3 + 1] as number;
-          const bz = basePositions[i * 3 + 2] as number;
-          // Melting droops the marshmallow downward, most at the ends.
-          const droop = sag * 0.5 * (0.35 + Math.abs(by / halfLength));
-          posAttr.setXYZ(i, bx * bulge, by - droop * radius, bz * bulge);
-        }
-      }
-      colorAttr.needsUpdate = true;
-      posAttr.needsUpdate = true;
-      geometry.computeBoundingSphere();
-    },
-    dispose() {
-      geometry.dispose();
-    },
-  };
-}
-
-function countColumns(patches: readonly Patch[]): number {
-  let max = 0;
-  for (const p of patches) if (p.column > max) max = p.column;
-  return max + 1;
-}
-
-function countRows(patches: readonly Patch[]): number {
-  let max = 0;
-  for (const p of patches) if (p.row > max) max = p.row;
-  return max + 1;
-}
 
 // --- Sandwich --------------------------------------------------------------
 
@@ -246,6 +90,40 @@ export function buildSandwichGeometry(
     y += layer.thickness;
   }
   return meshes;
+}
+
+/**
+ * A skin over the whole stack, a little proud of it, for what settles on it.
+ *
+ * Cut from the same faces, so it has every bite in it that the s'more has.
+ */
+export function sandwichShell(layers: readonly SandwichLayerMesh[], proud: number): THREE.BufferGeometry {
+  const positions: number[] = [];
+  const normals: number[] = [];
+  const uvs: number[] = [];
+  for (const layer of layers) {
+    const position = layer.geometry.getAttribute('position');
+    const normal = layer.geometry.getAttribute('normal');
+    const uv = layer.geometry.getAttribute('uv');
+    for (let i = 0; i < position.count; i++) {
+      const nx = normal.getX(i);
+      const ny = normal.getY(i);
+      const nz = normal.getZ(i);
+      positions.push(
+        position.getX(i) + layer.offsetX + nx * proud,
+        position.getY(i) + layer.y + ny * proud,
+        position.getZ(i) + layer.offsetZ + nz * proud,
+      );
+      normals.push(nx, ny, nz);
+      uvs.push(uv.getX(i), uv.getY(i));
+    }
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geometry.computeBoundingSphere();
+  return geometry;
 }
 
 /** A rounded-square prism with bites carved out of its perimeter. */

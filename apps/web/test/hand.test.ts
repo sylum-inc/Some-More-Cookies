@@ -1,236 +1,282 @@
 import { describe, expect, it } from 'vitest';
-import { createHandGeometry, handAxes, HAND_REACH } from '../src/render/hand.js';
+import * as THREE from 'three';
+import { BITE_POSITIONS, createPlayer, createWorld, stepPlayer, takeBite, createBiteState } from '@somemore/sim';
+import type { BiteState, Rng, SandwichRecord } from '@somemore/sim';
+import {
+  createHandGeometry,
+  HAND_SHEET,
+  heldSide,
+  HELD_TURN,
+  paintHand,
+  sideAsSeen,
+  turnInFingers,
+} from '../src/render/hand.js';
+import { asideFor, holdPointFor } from '../src/scene/World.js';
+import { atMouth, createArm, stepArm } from '../src/scene/arm.js';
+import { rightOf } from '../src/scene/cameraMotion.js';
+import { look, patches } from './raster.js';
 
 /**
- * The hand is the only thing in this game that is guaranteed to be within half
- * a metre of the camera, which makes it the one piece of geometry where a
- * mistake is unmissable and a measurement is worth having. All of this is
- * cheap to check and none of it is checkable by looking at a screenshot: a
- * hand that is inside-out looks, at 320x240 in firelight, a great deal like a
- * hand that is merely dark.
+ * The hand is the only thing in this game that is always within half a metre
+ * of the camera, and it is there for the shot the whole ritual builds to. Three
+ * of them have shipped that passed their own measurements and were boxes. So
+ * most of this asks what is seen from the eye, through the game's own lens,
+ * and not what the vertices are.
  */
-describe('the hand', () => {
-  const geometry = createHandGeometry();
 
-  /*
-   * Measured along the hand's own axes rather than the world's.
-   *
-   * The pose is baked into the geometry now — the fingers are turned three-
-   * quarters away from the view axis on purpose — so the bounding box is a
-   * fact about that rotation and not about the hand. `handAxes()` gives the
-   * anatomical directions and every measurement below projects onto them,
-   * which is also what makes these assertions survive the next time somebody
-   * changes the angle.
-   */
-  const AXES = handAxes();
-  const along = (axis: readonly [number, number, number]) => {
-    const position = geometry.getAttribute('position');
-    let low = Infinity;
-    let high = -Infinity;
-    for (let i = 0; i < position.count; i++) {
-      const d =
-        position.getX(i) * axis[0] + position.getY(i) * axis[1] + position.getZ(i) * axis[2];
-      if (d < low) low = d;
-      if (d > high) high = d;
+/** The s'more's half width, from `buildSandwichGeometry`. */
+const HALF = 0.032;
+/** The shortest and tallest a s'more comes out, and an ordinary one. */
+const HEIGHTS = [0.036, 0.043, 0.052];
+const EXPLORE_FOV = 68;
+
+const player = (facing: number) =>
+  ({ ...createPlayer({ x: 0, y: 0, z: 0 }), facing }) as ReturnType<typeof createPlayer>;
+
+/** The geometry's points as (right, up, away) from the middle of the underside. */
+function points(geometry: THREE.BufferGeometry): [number, number, number][] {
+  const position = geometry.getAttribute('position');
+  return Array.from({ length: position.count }, (_, i) => [
+    -position.getX(i),
+    position.getY(i),
+    position.getZ(i),
+  ]);
+}
+
+/** The same, square to the s'more it is holding. */
+function squareToIt([right, up, away]: [number, number, number]): [number, number, number] {
+  const c = Math.cos(HELD_TURN);
+  const s = Math.sin(HELD_TURN);
+  return [right * c - away * s, up, away * c + right * s];
+}
+
+/** What the player sees of the hand, as texels of its sheet, or -1 where there is none. */
+function seen(height: number, width: number, tall: number, pitch: number): Int32Array {
+  const geometry = createHandGeometry(height);
+  const aspect = width / tall;
+  const camera = new THREE.PerspectiveCamera(EXPLORE_FOV, aspect, 0.05, 10);
+  const facing = 0.7;
+  const eye = holdPointFor(player(facing), undefined, { reach: 0, below: 0, aside: 0 });
+  camera.position.set(...eye);
+  camera.lookAt(
+    eye[0] + Math.cos(facing) * Math.cos(pitch),
+    eye[1] + Math.sin(pitch),
+    eye[2] + Math.sin(facing) * Math.cos(pitch),
+  );
+  const held = new THREE.Group();
+  held.position.set(
+    ...holdPointFor(player(facing), undefined, { reach: 0.3, below: 0.112, aside: asideFor(EXPLORE_FOV, aspect) }),
+  );
+  held.rotation.y = -facing + Math.PI / 2;
+  held.updateMatrixWorld(true);
+
+  return look(camera, width, tall, [{ geometry, world: held.matrixWorld, sheet: [HAND_SHEET, HAND_SHEET] }]).texel;
+}
+
+const sheet = paintHand();
+const brightness = (texel: number): number => sheet[texel * 4]!;
+
+describe('the hand holds the s’more', () => {
+  it.each(HEIGHTS)('touches it above and below and goes through none of it, %f m tall', (height) => {
+    let above = Infinity;
+    let below = -Infinity;
+    let deepest = 0;
+    for (const point of points(createHandGeometry(height))) {
+      const [right, up, away] = squareToIt(point);
+      if (Math.abs(right) > HALF || Math.abs(away) > HALF) continue;
+      if (up > height / 2) above = Math.min(above, up - height);
+      else below = Math.max(below, up);
+      const inside = Math.min(HALF - Math.abs(right), HALF - Math.abs(away), up, height - up);
+      deepest = Math.max(deepest, inside);
     }
-    return { low, high, span: high - low };
-  };
-
-  it('is small enough to be a hand and long enough to leave the frame', () => {
-    // A fist is about nine centimetres across. Anything near twice that is a
-    // boxing glove and anything near half is a doll's hand.
-    const across = along(AXES.across);
-    const back = along(AXES.backOfHand);
-    expect(across.span).toBeGreaterThan(0.09);
-    expect(across.span).toBeLessThan(0.2);
-    expect(back.span).toBeGreaterThan(0.09);
-    expect(back.span).toBeLessThan(0.2);
-    /*
-     * The forearm has to run back well past the fist, or the fist reads as
-     * severed and floating in the corner — but it must not be so long that it
-     * reaches the lens, which is what the first version did: 28 cm of arm
-     * starting from a fist 27 cm away arrived exactly at the camera and
-     * rendered as a featureless wall down one side of the frame.
-     *
-     * Asserted as a ratio rather than as a length, because the length that is
-     * right depends on how far out the hand is held and that is the scene's
-     * business, while "an arm is several times longer than a fist is deep" is
-     * true of every arm.
-     */
-    const reach = along(AXES.fingers);
-    const behind = -reach.low;
-    expect(behind / reach.span, 'most of the shape is forearm').toBeGreaterThan(0.55);
-    expect(behind, 'the arm reaches back past the fist').toBeGreaterThan(0.15);
-    expect(behind, 'the arm reaches the lens').toBeLessThan(0.3);
+    expect(Math.abs(above), 'the fingers on the top').toBeLessThan(0.0025);
+    expect(Math.abs(below), 'the thumb underneath').toBeLessThan(0.0045);
+    // A cracker gives a little under a finger. It does not have one in it.
+    expect(deepest, 'how far into it any corner of the hand is').toBeLessThan(0.0025);
   });
 
-  it('is turned away from the view axis, so it has a silhouette at all', () => {
-    /*
-     * The defect this exists for, and it shipped.
-     *
-     * The fingers used to point straight away from the eye. Anatomically
-     * obvious, and on screen it produced a black column with the s'more
-     * balanced on top: an art director called it "a staircase of untextured
-     * boxes... no wrist, no knuckles, no thumb". A fist seen end-on has no
-     * silhouette — it is a circle — and a hand is read from its silhouette.
-     *
-     * The runtime turns the whole group by `-facing + PI/2`, which maps this
-     * geometry's +Z onto the direction the player is looking. So the test is
-     * simply: how far off that axis do the fingers point? Under about
-     * thirty-five degrees and the fingers merge into one block again.
-     */
-    const offAxis = Math.acos(Math.abs(AXES.fingers[2]));
-    expect(offAxis, `fingers are ${((offAxis * 180) / Math.PI).toFixed(0)} degrees off the view axis`)
-      .toBeGreaterThan(0.61);
+  it('is the size of a hand', () => {
+    const across = points(createHandGeometry()).map(squareToIt);
+    // The knuckles run away from the player, so the width of the hand does too.
+    const knuckles = across.filter(([right, up]) => right > 0.06 && right < 0.075 && up > 0.035);
+    const span = Math.max(...knuckles.map((p) => p[2])) - Math.min(...knuckles.map((p) => p[2]));
+    expect(span).toBeGreaterThan(0.07);
+    expect(span).toBeLessThan(0.1);
   });
 
-  it('has outward normals on every triangle', () => {
-    /*
-     * The failure this exists for: a box wound the wrong way is invisible
-     * under a `FrontSide` material, and a hand that is invisible looks exactly
-     * like a hand that was never mounted. The tree geometry in this same
-     * codebase shipped exactly this bug during the same session — the whole
-     * canopy, wound inside-out and culled — and it was a measurement rather
-     * than a screenshot that found it.
-     *
-     * Checked by comparing each triangle's own winding normal against the
-     * stored vertex normal: they must agree, and the stored one must point
-     * away from the part's own centre.
-     */
-    const position = geometry.getAttribute('position');
-    const normal = geometry.getAttribute('normal');
-    let disagreements = 0;
-    for (let t = 0; t < position.count; t += 3) {
-      const ax = position.getX(t);
-      const ay = position.getY(t);
-      const az = position.getZ(t);
-      const ux = position.getX(t + 1) - ax;
-      const uy = position.getY(t + 1) - ay;
-      const uz = position.getZ(t + 1) - az;
-      const vx = position.getX(t + 2) - ax;
-      const vy = position.getY(t + 2) - ay;
-      const vz = position.getZ(t + 2) - az;
-      const nx = uy * vz - uz * vy;
-      const ny = uz * vx - ux * vz;
-      const nz = ux * vy - uy * vx;
-      const dot = nx * normal.getX(t) + ny * normal.getY(t) + nz * normal.getZ(t);
-      if (dot <= 0) disagreements++;
+  it('is turned round in the fingers when the side they were on has gone', () => {
+    const smore = { appearance: { crumbs: 0.4, firmness: 0.6 } } as SandwichRecord;
+    const rng = { range: () => 0.1, chance: () => false } as unknown as Rng;
+    const bite: BiteState = createBiteState();
+    expect(turnInFingers(bite.depths)).toBe(0);
+    // Every side in turn, as long as there is any of it left.
+    for (let n = 0; n < 40 && !bite.finished; n++) {
+      const bitten = (n * 3) % BITE_POSITIONS;
+      takeBite(bite, smore, bitten, rng);
+      const least = Math.min(...bite.depths);
+      expect(bite.depths[heldSide(bite.depths)]! - least).toBeLessThan(0.09);
+      expect(Math.abs(turnInFingers(bite.depths))).toBeLessThanOrEqual(Math.PI + 1e-9);
     }
-    expect(disagreements, 'triangles whose winding disagrees with their normal').toBe(0);
+    expect(bite.finished).toBe(true);
   });
 
-  it('carries three tone bands and no baked skin colour', () => {
+  it('puts each target of the keyboard’s ring on the side it bites', () => {
     /*
-     * Multipliers, not colours. A hand at a campfire is orange down one side
-     * and nearly black down the other, and at noon it is neither — so what
-     * decides the colour has to be the light, and all this attribute may do is
-     * say which parts of the hand catch more of it. A channel that differs
-     * from its neighbours would be a hue, which is a skin tone, which is the
-     * thing this must not contain.
+     * Asked of the scene's own nesting: where a side of the stack ends up,
+     * against where the ring draws its target. They were laid out the opposite
+     * way round from each other, and nobody saw because the s'more was always
+     * turning.
      */
-    const color = geometry.getAttribute('color');
-    const tones = new Set<number>();
-    for (let i = 0; i < color.count; i++) {
-      const r = color.getX(i);
-      expect(color.getY(i)).toBeCloseTo(r, 6);
-      expect(color.getZ(i)).toBeCloseTo(r, 6);
-      tones.add(Number(r.toFixed(4)));
+    for (const depths of [[], [0, 0, 0, 0, 0, 0.2, 0.7, 0.2], [0.7, 0.4, 0.2, 0, 0.2, 0.6, 0.8, 0.8]]) {
+      const held = new THREE.Group();
+      const facing = 1.9;
+      held.rotation.y = -facing + Math.PI / 2;
+      const quarter = new THREE.Group();
+      quarter.rotation.y = Math.PI / 2;
+      const stack = new THREE.Group();
+      stack.rotation.y = turnInFingers(depths) - HELD_TURN;
+      held.add(quarter);
+      quarter.add(stack);
+      held.updateMatrixWorld(true);
+      const right = rightOf(Math.cos(facing), Math.sin(facing));
+      for (let side = 0; side < BITE_POSITIONS; side++) {
+        const angle = (side / BITE_POSITIONS) * Math.PI * 2;
+        const at = new THREE.Vector3(Math.cos(angle), 0, Math.sin(angle)).applyMatrix4(stack.matrixWorld);
+        const toRight = at.x * right.x + at.z * right.z;
+        const away = at.x * Math.cos(facing) + at.z * Math.sin(facing);
+        // The ring: a quarter turn past the bottom of the screen is its left.
+        const drawn = Math.PI / 2 + (sideAsSeen(side, depths) / BITE_POSITIONS) * Math.PI * 2;
+        const agree = Math.cos(drawn) * toRight - Math.sin(drawn) * away;
+        expect(agree, `side ${side} with ${JSON.stringify(depths)}`).toBeGreaterThan(0.9);
+      }
     }
-    /*
-     * Three face bands times the per-part tone, so the exact count is not the
-     * property — what matters is that the range is worth having and that the
-     * cloth ends up genuinely darker than the skin. An art review's note was
-     * that the hand was the brightest object in a night frame, which is the
-     * wrong way round: the food is what the player is looking at.
-     */
-    const sorted = [...tones].sort((a, b) => a - b);
-    expect(tones.size, 'a hand with one value is a slab').toBeGreaterThan(3);
-    expect(sorted[sorted.length - 1]! / sorted[0]!).toBeGreaterThan(4);
-  });
-
-  it('is cheap enough to sit in front of the camera every frame', () => {
-    // Five boxes, twelve triangles each. If this ever grows past a couple of
-    // hundred it has stopped being a PS1 hand.
-    expect(position(geometry)).toBeLessThanOrEqual(240);
-  });
-
-  it('reaches about an arm', () => {
-    expect(HAND_REACH).toBeGreaterThan(0.2);
-    expect(HAND_REACH).toBeLessThan(0.6);
   });
 });
 
-function position(geometry: { getAttribute: (name: string) => { count: number } }): number {
-  return geometry.getAttribute('position').count / 3;
-}
+describe('the hand reads as one from the eye', () => {
+  const FRAMES: [string, number, number][] = [
+    ['4:3', 320, 240],
+    ['16:9', 428, 240],
+    ['a phone held upright', 112, 240],
+  ];
 
-describe('the hand reads as a hand', () => {
-  const geometry = createHandGeometry();
-
-  it('has gaps between the fingers', () => {
-    /*
-     * The failure this exists for, in an art director's words: "a two-tone
-     * tapering slab with one notch — no fingers, no thumb, no wrist". The
-     * first version drew the finger bank as ONE box with a ridge cut across
-     * it, to save triangles. A hand is read from its silhouette and the
-     * silhouette of a hand is the gaps BETWEEN the fingers, so that saving
-     * removed the only thing that made it a hand.
-     *
-     * Measured as vertical slices through the knuckle depth: a solid bank
-     * fills every slice, and four fingers leave holes.
-     *
-     * Sliced along the hand's own axes, not the world's. Written against x and
-     * z it kept passing after the pose was baked in — for the wrong reason,
-     * because a rotated hand leaves most of a world-aligned bucket range
-     * empty and empty buckets read as gaps. A test that passes for the wrong
-     * reason is worse than one that fails, and on this codebase that mistake
-     * has now been made often enough to be worth the extra four lines.
-     */
-    const axes = handAxes();
-    const position = geometry.getAttribute('position');
-    const project = (i: number, axis: readonly [number, number, number]) =>
-      position.getX(i) * axis[0] + position.getY(i) * axis[1] + position.getZ(i) * axis[2];
-    // The finger boxes live forward of the palm; sample across that slab.
-    const columns = new Array<number>(24).fill(0);
-    for (let i = 0; i < position.count; i++) {
-      if (project(i, axes.fingers) < 0.03) continue;
-      const x = project(i, axes.across);
-      const bucket = Math.floor(((x + 0.06) / 0.12) * columns.length);
-      if (bucket >= 0 && bucket < columns.length) columns[bucket]! += 1;
+  it.each(FRAMES)('has no way through it and no end to it, %s', (_, width, tall) => {
+    for (const pitch of [-0.7, -0.35, 0]) {
+      const texel = seen(0.043, width, tall, pitch);
+      const [hand, ...bits] = patches([width, tall], (i) => texel[i]! >= 0);
+      expect(hand, 'the hand is not in the picture').toBeDefined();
+      expect(hand!.count, 'too little of it to see').toBeGreaterThan(width * tall * 0.03);
+      expect(hand!.edge, 'an arm that ends in mid-air').toBe(true);
+      expect(bits.filter((bit) => bit.count > 2), 'pieces that are not joined on').toEqual([]);
+      // With the s'more gone the hand is a C, and nothing is shut inside a C.
+      // The second one here had a hole between the thumb and the palm.
+      const holes = patches([width, tall], (i) => texel[i]! < 0).filter((gap) => !gap.edge && gap.count > 2);
+      expect(holes, 'holes through the hand').toEqual([]);
     }
-    // Count runs of empty columns across the finger bank: four fingers give at
-    // least three gaps between them.
-    let gaps = 0;
-    let inGap = false;
-    for (const column of columns) {
-      if (column === 0 && !inGap) {
-        gaps += 1;
-        inGap = true;
-      } else if (column !== 0) {
-        inGap = false;
-      }
-    }
-    expect(gaps, `column occupancy: ${columns.join(',')}`).toBeGreaterThanOrEqual(3);
   });
 
-  it('ends in a cuff rather than in mid-air', () => {
-    // A forearm that simply stops reads as an amputation. The darkest parts of
-    // the geometry are the cloth, and they have to be the ones furthest back
-    // along the arm — measured along the fingers, which is the arm's own axis.
-    const axis = handAxes().fingers;
-    const position = geometry.getAttribute('position');
-    const color = geometry.getAttribute('color');
-    let darkestAlong = Infinity;
-    let darkest = Infinity;
+  it('shows fingernails and a shirt cuff', () => {
+    const size: [number, number] = [320, 240];
+    const texel = seen(0.043, ...size, -0.35);
+    // The nails are the only things on the sheet this pale.
+    const nails = patches(size, (i) => texel[i]! >= 0 && brightness(texel[i]!) > 126).filter((p) => p.count > 5);
+    expect(nails.length, 'nails that can be seen: the thumb’s, and at least one finger’s').toBeGreaterThanOrEqual(2);
+    // The cloth is the rows below the skin.
+    const cloth = texel.filter((at) => at >= 0 && Math.floor(at / HAND_SHEET) < HAND_SHEET - 52).length;
+    const all = texel.filter((at) => at >= 0).length;
+    expect(cloth / all).toBeGreaterThan(0.12);
+    expect(cloth / all).toBeLessThan(0.55);
+  });
+
+  it('is darker between the fingers than on them', () => {
+    const color = createHandGeometry().getAttribute('color');
+    let least = 1;
+    let most = 0;
     for (let i = 0; i < color.count; i++) {
-      if (color.getX(i) < darkest) {
-        darkest = color.getX(i);
-        darkestAlong =
-          position.getX(i) * axis[0] + position.getY(i) * axis[1] + position.getZ(i) * axis[2];
-      }
+      least = Math.min(least, color.getX(i));
+      most = Math.max(most, color.getX(i));
+      // Light, not a colour: what the hand is painted with is the sheet's.
+      expect(color.getY(i)).toBe(color.getX(i));
+      expect(color.getZ(i)).toBe(color.getX(i));
     }
-    expect(darkestAlong, 'the darkest material is at the far end, where cloth is').toBeLessThan(
-      -0.08,
-    );
+    expect(most).toBeGreaterThan(0.95);
+    expect(least).toBeLessThan(0.5);
+  });
+
+  it('is wound the way it faces, and is cheap', () => {
+    // A box wound inside out is not drawn, and a hand that is not drawn looks
+    // like a hand that was never mounted.
+    const geometry = createHandGeometry();
+    const position = geometry.getAttribute('position');
+    const normal = geometry.getAttribute('normal');
+    const [a, b, c, n] = Array.from({ length: 4 }, () => new THREE.Vector3()) as [
+      THREE.Vector3, THREE.Vector3, THREE.Vector3, THREE.Vector3,
+    ];
+    let wrong = 0;
+    for (let t = 0; t < position.count; t += 3) {
+      a.fromBufferAttribute(position, t);
+      b.fromBufferAttribute(position, t + 1).sub(a);
+      c.fromBufferAttribute(position, t + 2).sub(a);
+      if (b.cross(c).dot(n.fromBufferAttribute(normal, t)) <= 0) wrong++;
+    }
+    expect(wrong).toBe(0);
+    expect(position.count / 3).toBeLessThanOrEqual(900);
+  });
+});
+
+describe('the arm', () => {
+  const whole = { bites: 0, depths: new Array<number>(8).fill(0), finished: false };
+  const once = { bites: 1, depths: [0.55, 0.1, 0, 0, 0, 0, 0, 0.1], finished: false };
+
+  it('shows a bite at the mouth, and not before', () => {
+    const arm = createArm();
+    stepArm(arm, whole, false, 1 / 60);
+    let furthest = 0;
+    for (let t = 0; t < 1; t += 1 / 60) {
+      stepArm(arm, once, false, 1 / 60);
+      const near = atMouth(arm);
+      if (arm.drawn === 0) expect(near).toBeLessThan(1);
+      else if (furthest === 0) expect(near, 'where the bite appeared').toBeGreaterThan(0.9);
+      if (arm.drawn === 1) furthest = 1;
+    }
+    expect(arm.drawn).toBe(1);
+    expect(atMouth(arm), 'and it comes back down').toBe(0);
+  });
+
+  it('does not travel with reduced motion, and shows the bite at once', () => {
+    const arm = createArm();
+    stepArm(arm, whole, true, 1 / 60);
+    stepArm(arm, once, true, 1 / 60);
+    expect(arm.drawn).toBe(1);
+    expect(atMouth(arm)).toBe(0);
+    stepArm(arm, { ...once, bites: 2, finished: true }, true, 1 / 60);
+    expect(arm.lowered, 'an empty hand is gone, not leaving').toBe(1);
+  });
+
+  it('goes when there is nothing left, and is there for the next one', () => {
+    const arm = createArm();
+    const last = { bites: 9, depths: new Array<number>(8).fill(0.95), finished: true };
+    stepArm(arm, last, false, 1 / 60);
+    expect(arm.lowered, 'before the last bite has been seen').toBe(0);
+    for (let t = 0; t < 2; t += 1 / 60) stepArm(arm, last, false, 1 / 60);
+    expect(arm.lowered).toBe(1);
+    stepArm(arm, whole, false, 1 / 60);
+    expect(arm).toMatchObject({ lowered: 0, taken: 0, drawn: 0, turn: 0 });
+  });
+});
+
+describe('the camera and the body', () => {
+  it('agree about which way is right', () => {
+    const world = createWorld({ seed: 1, amplitude: 0, radius: 30 });
+    for (const facing of [0, 0.8, 2.4, -1.3]) {
+      const walker = createPlayer({ x: 6, y: 0, z: 6 });
+      walker.facing = facing;
+      const from = { ...walker.position };
+      for (let i = 0; i < 30; i++) stepPlayer(walker, world, { move: { forward: 0, strafe: 1 } }, 1 / 60);
+      const went = { x: walker.position.x - from.x, z: walker.position.z - from.z };
+      const right = rightOf(Math.cos(facing), Math.sin(facing));
+      const along = (went.x * right.x + went.z * right.z) / Math.hypot(went.x, went.z);
+      expect(along, `facing ${facing}`).toBeGreaterThan(0.99);
+    }
   });
 });

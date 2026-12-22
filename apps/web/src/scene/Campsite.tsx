@@ -58,12 +58,12 @@ import { createCurioGeometry, curioMaterial } from '../render/curios.js';
 import {
   createGroundCoverGeometry,
   createLitterGeometry,
-  createLogGeometry,
   createRockGeometry,
   createTerrainGeometry,
   drawnTerrainHeight,
   type TerrainGrid,
 } from '../render/geometry.js';
+import { createSplitLogGeometry, createWholeLogGeometry, woodTexture } from '../render/firewood.js';
 
 /** One empty list, so that a default is not a new one every render. */
 const NOTHING: readonly never[] = [];
@@ -175,6 +175,7 @@ export interface CampsiteProps {
 const MOON_FLOOR = 12;
 
 /** Scratch, so easing the sky every frame allocates nothing. */
+const PALE = new THREE.Color(0xffffff);
 const TMP_COLOR = new THREE.Color();
 /** A second one: the hour now moves four albedos, not one. */
 const TMP_COLOR_B = new THREE.Color();
@@ -872,7 +873,7 @@ export function Campsite({
     () =>
       createPs1Material({
         settings,
-        map: getTexture('bark', { size: 64 }),
+        map: woodTexture(),
         color: 0x8c8479,
         roughness: 1,
       }),
@@ -898,8 +899,8 @@ export function Campsite({
   );
 
   const woodMaterial = useMemo(
-    () => createPs1Material({ settings, map: getTexture('bark', { size: 64, seed }), roughness: 1 }),
-    [settings, seed],
+    () => createPs1Material({ settings, map: woodTexture(), roughness: 1 }),
+    [settings],
   );
 
   /*
@@ -948,7 +949,7 @@ export function Campsite({
   }, [seed, extent, basin, wood]);
 
   /** One trunk, reused for all seven at different lengths and angles. */
-  const deadfallGeometry = useMemo(() => createLogGeometry(2.6, 0.19), []);
+  const deadfallGeometry = useMemo(() => createWholeLogGeometry(2.6, 0.19, { broken: true, stubs: 4 }), []);
 
   /**
    * Four rock shapes rather than fourteen.
@@ -1024,18 +1025,32 @@ export function Campsite({
     return out;
   }, [rocks, deadfall]);
 
-  /** The woodpile, as one instanced stack. */
-  const woodpileItems = useMemo<ScatterItem[]>(
-    () =>
-      Array.from({ length: 8 }, (_, i) => ({
-        x: 1.7 + ((i % 3) * 0.14 - 0.14),
-        y: 0.07 + Math.floor(i / 3) * 0.13,
-        z: -0.9 + (i % 2) * 0.06,
-        rotationY: 0.1 * i,
-        scale: 1,
-      })),
-    [],
-  );
+  /**
+   * The woodpile, as one instanced stack.
+   *
+   * Side by side in rows, each row in the dips of the one under it, with the
+   * ends towards the fire. It used to be eight logs put down in the same three
+   * places along their own length, so they were mostly inside each other.
+   */
+  const woodpileItems = useMemo<ScatterItem[]>(() => {
+    const items: ScatterItem[] = [];
+    [5, 4, 3].forEach((across, row) => {
+      for (let i = 0; i < across; i++) {
+        const n = items.length;
+        const wobble = Math.sin(n * 12.9) * 0.5;
+        items.push({
+          x: 1.7 + wobble * 0.07,
+          y: 0.062 + row * 0.112,
+          z: -0.9 + (i - (across - 1) / 2) * 0.142 + wobble * 0.012,
+          rotationY: wobble * 0.11,
+          // Rolled, because about X is along it: on a split face, or bark up.
+          tilt: [0.7, -0.74, 2.5, -0.68, 0.76, -2.45][n % 6]!,
+          scale: 0.96 + wobble * 0.08,
+        });
+      }
+    });
+    return items;
+  }, []);
 
   /**
    * The pile, split into one instanced group per species it holds.
@@ -1058,12 +1073,14 @@ export function Campsite({
       items,
       material: createPs1Material({
         settings,
-        map: getTexture('bark', { size: 64, seed }),
-        color: WOOD_TYPES[woodId]?.bark ?? 0x5a4632,
+        map: woodTexture(),
+        // Half its bark's colour: the split faces are on the same sheet, and
+        // the whole of it would paint the pale half of the pile dark brown.
+        color: new THREE.Color(WOOD_TYPES[woodId]?.bark ?? 0x5a4632).lerp(PALE, 0.5),
         roughness: 1,
       }),
     }));
-  }, [woodpileItems, fuelIds, settings, seed]);
+  }, [woodpileItems, fuelIds, settings]);
 
   /*
    * The landmarks, one draw call each.
@@ -1167,7 +1184,7 @@ export function Campsite({
     const byWood: Record<string, THREE.Material> = {
       __fallback: createPs1Material({
         settings,
-        map: getTexture('bark', { size: 64, seed }),
+        map: woodTexture(),
         color: 0x5a4632,
         roughness: 1,
       }),
@@ -1179,13 +1196,13 @@ export function Campsite({
       const pale = new THREE.Color(WOOD_TYPES[patch.woodId]?.bark ?? 0x5a4632).lerp(new THREE.Color(0xcfc3a6), 0.45);
       byWood[patch.woodId] = createPs1Material({
         settings,
-        map: getTexture('bark', { size: 64, seed }),
+        map: woodTexture(),
         color: pale.getHex(),
         roughness: 1,
       });
     }
     return byWood;
-  }, [fuelPatches, settings, seed]);
+  }, [fuelPatches, settings]);
 
   const litterMaterial = useMemo(
     () => createPs1Material({ settings, map: getTexture('bark', { size: 64, seed }), color: 0xb9a98a, roughness: 1 }),
@@ -1234,8 +1251,8 @@ export function Campsite({
       }),
     [settings, seed],
   );
-  const logGeometry = useMemo(() => createLogGeometry(1.9, 0.19), []);
-  const woodpileGeometry = useMemo(() => createLogGeometry(0.55, 0.07), []);
+  const logGeometry = useMemo(() => createWholeLogGeometry(1.9, 0.19), []);
+  const woodpileGeometry = useMemo(() => createSplitLogGeometry(0.55, 0.07), []);
 
   /*
    * Deadfall, kindling and twigs, where the campsite says they are.
@@ -1247,12 +1264,12 @@ export function Campsite({
    */
   const deadfallGeometries = useMemo(
     () => ({
-      log: createLogGeometry(0.72, 0.085),
+      log: createWholeLogGeometry(0.72, 0.085, { broken: true, stubs: 1 }),
       // Thicker than life, on purpose: at internal resolution a
       // finger-thick stick twenty metres from the fire is under one pixel,
       // and the frame that exists to show "here is the wood" was black.
-      kindling: createLogGeometry(0.5, 0.035),
-      tinder: createLogGeometry(0.32, 0.024),
+      kindling: createWholeLogGeometry(0.5, 0.035, { broken: true, sides: 5 }),
+      tinder: createWholeLogGeometry(0.32, 0.024, { broken: true, sides: 4 }),
     }),
     [],
   );

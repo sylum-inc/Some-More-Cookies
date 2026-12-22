@@ -699,6 +699,11 @@ export function describeDaybreak(): string {
   return 'The sky has gone grey behind the trees, and the cold has that early edge to it. That is the night gone.';
 }
 
+/** What reaching for the marshmallows by day gets you. Not a refusal: a time. */
+export function describeTooEarly(): string {
+  return 'Not in daylight. That is for after dark, with the fire down to coals.';
+}
+
 /**
  * What took the s'more.
  *

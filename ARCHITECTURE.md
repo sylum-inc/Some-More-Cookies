@@ -616,6 +616,40 @@ bed shows through from above, by how clear the file says the water is.
 chips on the side it came down, sunk by a third, in the rock that campsite has.
 Where a file says silt or salt there are none.
 
+### 4.1m Hands, and what is in them
+
+`render/tubes.ts` runs a ring along a line and makes a shut, outward-facing
+solid of it, laid across one cell of a painted sheet. A finger, a forearm, a
+stick and a log are all that. `render/hand.ts` poses two grips against the thing
+they hold: a pinch round a s'more, and the way a fork is held along a stick.
+`render/firewood.ts` cuts every piece of wood in the game, on one sheet of bark,
+split face and sawn rings.
+
+What the player holds is placed from the camera and not in the world:
+
+- **The s'more** (`scene/arm.ts`) is brought up, bitten, and taken down with the
+  eaten side turned out of the fingers. The bite is the model's the moment it is
+  asked for; the arm only decides when it is seen.
+- **The stick** (`scene/roast.ts`) runs from the marshmallow, which is where the
+  simulation says, back to the player's right hand. The head leans in over the
+  coals (`roastEye`); the feet stay where the fire stops them. Only the person
+  whose hands are busy is moved: `handsOn()` in `World.tsx` keeps a spectator at
+  the fire.
+- **The marshmallow** (`render/marshmallow.ts`) is a texture painted from the
+  model's thirty-two patches. The model keeps it upright and heats it from the
+  side; on the stick it lies down and is heated from below. `turnOverFire` is the
+  one place that turns one into the other.
+
+A piece of wood in the pit is drawn at *minus* its bearing. The simulation's
+angles run from +X to +Z and `rotation.y` runs from +X to −Z, and every wrong
+way round found in this renderer has been that. `lying()` in `packages/sim` says
+how a piece lies for how far it is propped, and `layWood` draws it.
+
+These are tested by looking: `test/raster.ts` draws the real geometry from the
+real eye with a depth buffer, and the tests ask how much of the marshmallow is
+in the picture, whether anything is in front of it, and whether the arm goes all
+the way to the edge of the frame.
+
 ### 4.2 The fidelity bump
 
 Implemented as a **material tier** rather than a separate renderer, so the world stays cohesive:

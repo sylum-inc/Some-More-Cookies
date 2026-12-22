@@ -42,7 +42,7 @@ export const TIER_PARAMS: Record<MaterialTier, Ps1Params> = {
   // The SM-01 is Some More technology: crisper decals, real specular, but
   // still clearly of this world.
   ps1Plus: { jitterResolution: 320, jitterAmount: 0.45, affineness: 0.35, fogNear: 6, fogFar: 34 },
-  // The finished sandwich — the only object permitted the full bump.
+  // The finished sandwich, and the hand that is touching it. Nothing else.
   hero: { jitterResolution: 960, jitterAmount: 0, affineness: 0, fogNear: 10, fogFar: 60 },
 };
 

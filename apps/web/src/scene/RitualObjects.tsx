@@ -17,247 +17,216 @@ import {
   type AssemblyState,
   type BiteState,
   type ComponentKind,
+  type FireState,
   type MarshmallowState,
   type SandwichRecord,
 } from '@somemore/sim';
 import { createPs1Material, type RenderSettings } from '../render/ps1.js';
 import { createIceCreamTexture, getTexture } from '../render/textures.js';
-import { buildSandwichGeometry, createMarshmallowMesh } from '../render/geometry.js';
+import { buildSandwichGeometry, sandwichShell } from '../render/geometry.js';
+import { overWood } from '../render/firewood.js';
+import { createGripGeometry, createStickGeometry, handTexture } from '../render/hand.js';
+import { createMarshmallowMesh, turnOverFire } from '../render/marshmallow.js';
+import { createTongueGeometry } from './Fire.js';
+import { STICK_REACH } from './roast.js';
 
 // --- Marshmallow on a stick ------------------------------------------------
 
 export interface RoastingStickProps {
   marshmallow: MarshmallowState;
   settings: RenderSettings;
-  /** Direction the player is standing, radians around the fire. */
-  bearing: number;
+  /** Placed by the world each frame, once the eye is where it is going to be. */
+  stickRef: React.RefObject<THREE.Group | null>;
+  /** What is in the pit, for something that falls into it to land on. */
+  logs: FireState['logs'];
+  /** Whose stick it is. Somebody else's comes without our hand on it. */
+  ours: boolean;
 }
 
-export function RoastingStick({ marshmallow, settings, bearing }: RoastingStickProps): React.ReactElement {
-  const groupRef = useRef<THREE.Group>(null);
-  const meshRef = useRef<THREE.Mesh>(null);
-  const flameRef = useRef<THREE.Points>(null);
+const TONGUES = 9;
+/** What holds a stick that is not ours is over there, so it is a longer one. */
+const THEIR_STICK = 2.6;
+/** Past the far side of the marshmallow, from `createStickGeometry`. */
+const POINT = 0.036;
+
+export function RoastingStick({
+  marshmallow,
+  settings,
+  stickRef,
+  logs,
+  ours,
+}: RoastingStickProps): React.ReactElement {
+  const onStickRef = useRef<THREE.Group>(null);
+  const woodRef = useRef<THREE.Mesh>(null);
+  const handRef = useRef<THREE.Mesh>(null);
+  const tonguesRef = useRef<THREE.InstancedMesh>(null);
   const flameLightRef = useRef<THREE.PointLight>(null);
+  /** Seconds since it came off the stick. */
+  const falling = useRef(0);
 
   const mesh = useMemo(() => createMarshmallowMesh(marshmallow), [marshmallow]);
   useEffect(() => () => mesh.dispose(), [mesh]);
+  const hand = useMemo(() => createGripGeometry(), []);
+  const wood = useMemo(() => createStickGeometry(STICK_REACH), []);
+  const tongue = useMemo(() => createTongueGeometry(), []);
+  useEffect(() => () => [hand, wood, tongue].forEach((geometry) => geometry.dispose()), [hand, wood, tongue]);
 
   /*
-   * The marshmallow, which was rendering as a navy-and-white football.
+   * What it is coloured with, and what it gives back.
    *
-   * Two faults, both visible the moment somebody cropped a roasting frame and
-   * looked at it. `patchColor` only ever produces cream, gold, brown and
-   * black — there is no blue anywhere in the doneness ramp — so the navy was
-   * the scene's own night ambient, `0x33445f`, which is a strongly saturated
-   * blue. On a dark forest floor that reads as moonlight and is exactly right.
-   * On a near-white albedo forty centimetres from a fire it reads as blue
-   * plastic, and every face turned away from the flame became a blue wedge.
-   *
-   * The wedges were the second fault: flat shading on a twelve-patch sphere
-   * gives twelve hard facets, so what should be a gradient of browning came
-   * out as a beach ball. Doneness on a real marshmallow is continuous — the
-   * gold creeps round the curve — and it is the one thing this object exists
-   * to communicate.
-   *
-   * So: smooth normals, and a warm emissive floor. The floor is not physical
-   * and is not pretending to be; it is the fire's bounce off the sugar, which
-   * a single point light in the pit cannot produce, and it is what stops the
-   * shadow side from being lit by the moon alone. Scaled by the fire setting
-   * so a player who has turned the fire down does not get a glowing sweet.
+   * The glow is the fire's bounce off the sugar, which a single point light in
+   * the pit cannot produce and which is genuinely most of what lights the side
+   * of anything held over a campfire that is turned away from it. Without it
+   * the night's own blue won, and a marshmallow the model called golden was
+   * navy. It is scaled by the fire setting, so a player who has turned the fire
+   * down does not get a glowing sweet.
    */
   const marshmallowMaterial = useMemo(
     () =>
       createPs1Material({
         settings,
-        map: getTexture('marshmallow', { size: 64 }),
-        vertexColors: true,
-        roughness: 0.78,
+        tier: 'hero',
+        map: mesh.skin,
+        roughness: 0.7,
+        sheen: 0.6,
         flatShading: false,
-        /*
-         * Warm enough to beat the ambient, which is the actual requirement.
-         *
-         * The first value here was 0x3a1d0c at 0.85, which is about (49,25,10)
-         * — and the scene's night ambient is 0x33445f at an intensity of
-         * around 1.3, landing on a near-white sugar albedo, which is about
-         * (65,85,105). The blue simply won, and every face turned away from
-         * the flame came back navy on a white marshmallow forty centimetres
-         * from a fire. Being a floor is not enough; it has to be a floor that
-         * is higher than the thing it is flooring.
-         *
-         * This is the fire's bounce off the sugar, which a single point light
-         * in the pit cannot produce and which is genuinely most of what lights
-         * the shadow side of anything held over a campfire. Scaled by the fire
-         * setting so a player who has turned the fire down does not get a
-         * glowing sweet.
-         */
-        emissive: 0x6b3a18,
+        emissive: 0xffffff,
+        emissiveMap: mesh.glow,
         emissiveIntensity: 1.05 * settings.fireBrightness,
       }),
-    [settings],
+    [settings, mesh],
   );
+  useEffect(() => () => marshmallowMaterial.dispose(), [marshmallowMaterial]);
 
-  /*
-   * The stick, which was a pure black bar running off the edge of the frame.
-   *
-   * No colour was given, so it was white albedo times a bark texture times
-   * whatever light reached a seven-millimetre cylinder pointing away from the
-   * fire — which at night is nothing. A skewer is not black; it is a pale
-   * peeled green stick that goes brown at the end you have been holding over
-   * a fire. The emissive floor is the same argument as the marshmallow's and
-   * a third of the strength, because wood is not sugar.
-   */
-  const stickMaterial = useMemo(
+  // The fire is on the far side of the hand, so the side of it the player sees
+  // gets only what comes back off everything else.
+  const handMaterial = useMemo(
     () =>
       createPs1Material({
         settings,
-        map: getTexture('bark', { size: 32 }),
-        color: 0xa88752,
+        tier: 'hero',
+        map: handTexture(),
         roughness: 1,
-        emissive: 0x241408,
-        emissiveIntensity: 0.6 * settings.fireBrightness,
+        sheen: 0.35,
+        vertexColors: true,
+        emissive: 0xffb27a,
+        emissiveMap: handTexture(),
+        emissiveIntensity: 0.3 * settings.fireBrightness,
       }),
     [settings],
   );
-
-  const flameCount = 16;
-  const flameGeometry = useMemo(() => {
-    const geometry = new THREE.BufferGeometry();
-    geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(flameCount * 3), 3));
-    return geometry;
-  }, []);
+  useEffect(() => () => handMaterial.dispose(), [handMaterial]);
 
   const flameMaterial = useMemo(
     () =>
-      new THREE.PointsMaterial({
-        color: 0xffa33a,
-        size: 0.03,
-        sizeAttenuation: true,
+      new THREE.MeshBasicMaterial({
+        vertexColors: true,
         transparent: true,
-        opacity: 0,
         blending: THREE.AdditiveBlending,
         depthWrite: false,
+        side: THREE.DoubleSide,
         toneMapped: false,
       }),
     [],
   );
+  useEffect(() => () => flameMaterial.dispose(), [flameMaterial]);
+  const dummy = useMemo(() => new THREE.Object3D(), []);
+  const tint = useMemo(() => new THREE.Color(), []);
 
-  useFrame((state) => {
-    mesh.update(marshmallow);
+  useFrame((state, delta) => {
+    const seconds = state.clock.elapsedTime;
+    const still = settings.reducedMotion;
+    mesh.update(marshmallow, still ? 0 : seconds);
+
+    const turn = turnOverFire(marshmallow);
+    if (woodRef.current) woodRef.current.rotation.z = turn;
+    // Rolling a stick between a thumb and two fingers takes the wrist with it.
+    if (handRef.current) handRef.current.rotation.z = Math.sin(turn) * 0.07;
+
     /*
-     * Normals, every frame, because the ones the mesh ships are wrong.
-     *
-     * `createMarshmallowMesh` writes a normal attribute whose Y component is
-     * hard zero everywhere except the two end caps — every normal around the
-     * barrel points straight out horizontally. Under flat shading that never
-     * mattered: three.js derives face normals in the shader from screen-space
-     * derivatives and ignores the attribute entirely. Turning flat shading off
-     * to get a continuous browning gradient handed the lighting those normals
-     * for the first time, and a marshmallow held over a fire that is *below*
-     * it got a dot product of approximately zero across its whole surface.
-     *
-     * The result was not subtle and is worth recording: a pure black disc with
-     * a thin cream crescent on the side facing AWAY from the flame, in front
-     * of a blazing pit. It read as a hole cut in the picture. Nobody looking at
-     * the code would have found it — the material was right, the colours were
-     * right, the emissive floor was right, and the geometry had a normal
-     * attribute that looked populated.
-     *
-     * Recomputed rather than fixed at the source because the marshmallow
-     * swells and sags as it roasts, so its normals go stale anyway; it is
-     * twelve patches and the cost is nothing.
+     * One that has got too soft to stay on. The model leaves it where it was
+     * when it let go, because after that it is the fire's: so it is dropped
+     * from there onto the coals, while the stick goes on being held.
      */
-    mesh.geometry.computeVertexNormals();
-
-    const group = groupRef.current;
-    if (group) {
-      const p = marshmallow.position;
-      group.position.set(p.x, p.y, p.z);
-      // The stick points back toward the player.
-      group.rotation.set(0, -bearing, 0);
-    }
-    if (meshRef.current) {
-      // Spins about its own axis (local Y), inside the group that lays it
-      // along the stick.
-      meshRef.current.rotation.y = marshmallow.rotation;
-    }
-
-    // Fire on the marshmallow: its own light source, which is what makes
-    // igniting one feel like an event rather than a state flag.
-    const burning = marshmallow.patches.reduce((total, p) => total + p.aflame, 0) / marshmallow.patches.length;
-    const flame = flameRef.current;
-    if (flame) {
-      flameMaterial.opacity = Math.min(1, burning * 3.2);
-      flame.visible = burning > 0.005;
-      if (burning > 0.005) {
-        const t = state.clock.elapsedTime;
-        const positions = flameGeometry.getAttribute('position') as THREE.BufferAttribute;
-        for (let i = 0; i < flameCount; i++) {
-          const phase = (t * 1.6 + i * 0.21) % 1;
-          const angle = i * 2.399963229728653;
-          const spread = 0.02 * (1 - phase);
-          positions.setXYZ(
-            i,
-            Math.cos(angle) * spread,
-            phase * 0.14,
-            Math.sin(angle) * spread,
-          );
-        }
-        positions.needsUpdate = true;
+    const onStick = onStickRef.current;
+    const stick = stickRef.current;
+    if (onStick && stick) {
+      if (marshmallow.fallen) {
+        falling.current += delta;
+        const { x, y, z } = marshmallow.position;
+        const landed = Math.max(0.032, overWood(logs, x, z, marshmallow.radius * 0.55));
+        const height = still ? landed : Math.max(landed, y - 4.9 * falling.current ** 2);
+        const flat = height <= landed ? 1 : 0;
+        stick.updateMatrixWorld();
+        onStick.position.copy(stick.worldToLocal(dummy.position.set(x, height, z)));
+        onStick.scale.set(1 + flat * 0.24, 1 - flat * 0.4, 1 + flat * 0.1);
+      } else {
+        falling.current = 0;
+        onStick.position.set(0, 0, 0);
+        onStick.scale.setScalar(1);
       }
     }
-    if (flameLightRef.current) {
-      flameLightRef.current.intensity = burning * 3.4 * settings.fireBrightness;
+
+    // Alight, it is a small fire of its own, which is what makes igniting one
+    // an event rather than a word in the corner.
+    const burning = marshmallow.patches.reduce((total, p) => total + p.aflame, 0) / marshmallow.patches.length;
+    const tongues = tonguesRef.current;
+    if (tongues) {
+      tongues.visible = burning > 0.005;
+      if (tongues.visible) {
+        for (let i = 0; i < TONGUES; i++) {
+          const life = still ? 0.35 : (seconds * (1.1 + (i % 3) * 0.17) + i * 0.377) % 1;
+          // Off the top half of it, from one end to the other.
+          const round = ((i * 0.618) % 1) * Math.PI;
+          const along = (((i * 0.414) % 1) - 0.5) * marshmallow.halfLength * 1.7;
+          const from = marshmallow.radius * 0.72;
+          const tall = (0.045 + 0.075 * Math.min(1, burning * 2.4)) * (1 - life * 0.55) * (0.8 + ((i * 0.27) % 1) * 0.5);
+          dummy.position.set(
+            Math.cos(round) * from * (1 - life * 0.6),
+            Math.sin(round) * from * 0.7 + life * 0.05 - 0.008,
+            along * (1 - life * 0.4),
+          );
+          dummy.rotation.set(0, i * 1.7, Math.cos(round) * -0.35);
+          dummy.scale.set(tall * 0.42, tall, tall * 0.42);
+          dummy.updateMatrix();
+          tongues.setMatrixAt(i, dummy.matrix);
+          tongues.setColorAt(i, tint.setScalar(Math.min(1, burning * 4) * (1 - life) ** 1.1 * 0.85 * settings.fireBrightness));
+        }
+        tongues.instanceMatrix.needsUpdate = true;
+        if (tongues.instanceColor) tongues.instanceColor.needsUpdate = true;
+      }
     }
+    if (flameLightRef.current) flameLightRef.current.intensity = burning * 1.1 * settings.fireBrightness;
   });
 
+  const long = ours ? 1 : THEIR_STICK;
   return (
-    <group ref={groupRef}>
-      {/* The stick, running back toward the player's hand */}
+    <group ref={stickRef} name="roasting-stick">
+      {ours && <mesh ref={handRef} name="hand" geometry={hand} material={handMaterial} position={[0, 0, -STICK_REACH]} />}
       <mesh
-        material={stickMaterial}
-        position={[0, 0, 0.34]}
-        rotation={[Math.PI / 2, 0, 0]}
-        castShadow
-      >
+        ref={woodRef}
+        geometry={wood}
+        material={handMaterial}
+        position={[0, 0, POINT - (STICK_REACH + POINT) * long]}
+        scale={[1, 1, long]}
+      />
+      <group ref={onStickRef}>
+        <mesh geometry={mesh.geometry} material={marshmallowMaterial} castShadow />
+        <instancedMesh ref={tonguesRef} args={[tongue, flameMaterial, TONGUES]} frustumCulled={false} visible={false} />
         {/*
-          Tapered properly and a touch thicker at the hand end. A cylinder of
-          constant thickness at this length reads as a bar rather than as a
-          stick somebody cut, and the taper is most of what says which end is
-          which.
+          Its own rig, for the same reason the finished sandwich has one: it is
+          small, it is the thing you are looking at, and what it has to
+          communicate is a *colour*.
+
+          One over the player's left shoulder, which does for the hand as well,
+          and one underneath, where the coals are. Weak, because they are close:
+          ten times this is what was here, and it bleached the marshmallow until
+          a golden one and a raw one were the same white.
         */}
-        <cylinderGeometry args={[0.005, 0.013, 0.68, 5]} />
-      </mesh>
-
-      {/* Two levels on purpose: the outer group lays the marshmallow along the
-          stick, the inner mesh spins about its own axis. Combining both into
-          one Euler makes the spin wobble off-axis. */}
-      <group rotation={[0, 0, Math.PI / 2]}>
-        <mesh ref={meshRef} geometry={mesh.geometry} material={marshmallowMaterial} castShadow />
-        {/*
-          The marshmallow's own rig, for the same reason the finished sandwich
-          has one: it is small, it is the thing you are looking at, and what it
-          has to communicate is a *colour*.
-
-          This used to be a single 0.35 fill, which was right when the scene's
-          ambient was 0.12. Raising the night so the campsite was navigable at
-          all (mean frame luminance was 3/255, below the 5-bit quantisation
-          floor) also raised a *cool* ambient by roughly sevenfold, and it
-          swamped this. Looked at afterwards, a marshmallow the model called
-          "scorching" rendered cream on the fire side and cold blue-grey on the
-          other, with seventy seconds of browning invisible on both. Fixing the
-          world broke the close-up; only looking at it showed that.
-
-          Two fills rather than one, because a single warm key still left the
-          far side taking the blue: the point is that the browning reads all
-          the way round as it turns, which is the entire feedback loop of the
-          longest interaction in the product.
-        */}
-        <pointLight position={[0, 0, 0.07]} distance={0.5} decay={1.4} intensity={1.7} color={0xffd9a8} />
-        <pointLight position={[0, 0, -0.07]} distance={0.45} decay={1.6} intensity={0.9} color={0xffbe86} />
+        <pointLight position={[0.12, 0.14, -0.16]} distance={0.62} decay={1.4} intensity={0.52} color={0xffdcb4} />
+        <pointLight position={[-0.01, -0.075, 0.02]} distance={0.45} decay={1.6} intensity={0.13} color={0xff9a50} />
+        <pointLight ref={flameLightRef} position={[0, 0.06, 0]} distance={2.2} decay={2} color={0xff9a3c} />
       </group>
-
-      <points ref={flameRef} geometry={flameGeometry} material={flameMaterial} />
-      <pointLight ref={flameLightRef} position={[0, 0.05, 0]} distance={2.2} decay={2} color={0xff9a3c} />
     </group>
   );
 }
@@ -494,25 +463,41 @@ export interface SandwichProps {
   bite: BiteState | null;
   settings: RenderSettings;
   position?: [number, number, number];
-  /** Slow rotation for the hero inspection view. */
-  spin?: number;
+  /** How many of its bites to show, when that is not all of them yet. */
+  bites?: number;
+  /** The stack on its own, for a hand that turns it. The lights stay put. */
+  turnedRef?: React.RefObject<THREE.Group | null>;
   onBite?: (position: number) => void;
 }
 
-export function Sandwich({ sandwich, bite, settings, position = [0, 0, 0], spin = 0, onBite }: SandwichProps): React.ReactElement {
-  const groupRef = useRef<THREE.Group>(null);
+export function Sandwich({ sandwich, bite, settings, position = [0, 0, 0], bites, turnedRef, onBite }: SandwichProps): React.ReactElement {
+  const own = useRef<THREE.Group>(null);
+  const stackRef = turnedRef ?? own;
   const frostRef = useRef<THREE.Mesh>(null);
 
   // Rebuilt whenever a bite changes the geometry — the object really does get
   // smaller (spec deviation D3).
+  const bitten = bites ?? bite?.bites;
   const layers = useMemo(
     () => buildSandwichGeometry(sandwich, bite),
-    // `bite.bites` changes on every bite; depths mutate in place.
+    // The count changes on every bite; depths mutate in place.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [sandwich, bite?.bites],
+    [sandwich, bitten],
   );
+  // What settles on it, over whatever is left of it. These were two boxes a
+  // little bigger than the whole s'more, so a pale square of nothing hung
+  // round it and stayed there after the corner inside it had been eaten.
+  const frosted = useMemo(() => sandwichShell(layers, 0.0007), [layers]);
+  const beaded = useMemo(() => sandwichShell(layers, 0.0011), [layers]);
 
-  useEffect(() => () => layers.forEach((layer) => layer.geometry.dispose()), [layers]);
+  useEffect(
+    () => () => {
+      for (const layer of layers) layer.geometry.dispose();
+      frosted.dispose();
+      beaded.dispose();
+    },
+    [layers, frosted, beaded],
+  );
 
   const creamTexture = useMemo(
     () =>
@@ -537,16 +522,26 @@ export function Sandwich({ sandwich, bite, settings, position = [0, 0, 0], spin 
         // The contrast against the pale ice cream is what makes the object
         // read as an ice cream sandwich rather than a bread roll.
         color: 0x8a5a2c,
-        roughness: 0.88,
+        roughness: 0.92,
+        // Baked, so there is next to no shine in it. With any more the moon
+        // turned a cracker pink.
+        sheen: 0.1,
       }),
       chocolate: createPs1Material({
         tier: 'hero',
         settings,
         map: getTexture('chocolate', { size: 256, seed: sandwich.seed }),
-        color: 0x5a3520,
-        // Chocolate sheen is the fidelity bump's signature.
-        roughness: Math.max(0.08, 0.42 - a.sheen * 0.3),
-        metalness: 0.12 + a.sheen * 0.14,
+        // The darkest thing in the stack, and brown. Multiplied by a second
+        // brown it was as good as black, and black shows only what falls on it.
+        color: 0xb8a090,
+        // Chocolate sheen is the fidelity bump's signature: a soft bright edge.
+        // Soft, because any glossier and the moon in it was all there was to
+        // see: measured on the near side it was (139, 147, 162) with the moon
+        // and (50, 30, 23) without, and it went from brown to chrome and back
+        // as the wrist moved.
+        roughness: 0.68 - a.sheen * 0.1,
+        metalness: 0,
+        sheen: 0.02 + a.sheen * 0.03,
       }),
       cream: createPs1Material({
         tier: 'hero',
@@ -574,7 +569,6 @@ export function Sandwich({ sandwich, bite, settings, position = [0, 0, 0], spin 
   );
 
   useFrame((state, delta) => {
-    if (groupRef.current && spin !== 0) groupRef.current.rotation.y += spin * delta;
     if (frostRef.current) {
       // Frost sublimates slowly once it is out in the warm air.
       const material = frostRef.current.material as THREE.MeshStandardMaterial;
@@ -583,38 +577,46 @@ export function Sandwich({ sandwich, bite, settings, position = [0, 0, 0], spin 
     void state;
   });
 
-  const totalHeight = layers.reduce((t, l) => t + l.thickness, 0);
-
   const handleBite = (event: { stopPropagation: () => void; point: THREE.Vector3 }) => {
-    if (!onBite || !groupRef.current) return;
+    if (!onBite || !stackRef.current) return;
     event.stopPropagation();
     // Which side was clicked becomes which side is bitten.
-    const local = groupRef.current.worldToLocal(event.point.clone());
+    const local = stackRef.current.worldToLocal(event.point.clone());
     const angle = Math.atan2(local.z, local.x);
     const normalised = ((angle % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
     onBite(Math.round((normalised / (Math.PI * 2)) * 8) % 8);
   };
 
   return (
-    <group ref={groupRef} position={position} rotation={[0, 0, sandwich.appearance.lean]} name="sandwich">
-      {layers.map((layer, i) => (
-        <mesh
-          key={i}
-          geometry={layer.geometry}
-          material={materials[layer.kind]}
-          position={[layer.offsetX, layer.y, layer.offsetZ]}
-          castShadow
-          receiveShadow
-          onClick={onBite ? handleBite : undefined}
-        />
-      ))}
-
-      {/* Frost bloom over the whole object */}
-      {sandwich.appearance.frost > 0.05 && (
-        <mesh ref={frostRef} material={frostMaterial} position={[0, totalHeight / 2, 0]}>
-          <boxGeometry args={[0.069, totalHeight + 0.002, 0.069]} />
-        </mesh>
-      )}
+    <group position={position} rotation={[0, 0, sandwich.appearance.lean]} name="sandwich">
+      <group ref={stackRef}>
+        {layers.map((layer, i) => (
+          <mesh
+            key={i}
+            geometry={layer.geometry}
+            material={materials[layer.kind]}
+            position={[layer.offsetX, layer.y, layer.offsetZ]}
+            castShadow
+            receiveShadow
+            onClick={onBite ? handleBite : undefined}
+          />
+        ))}
+        {sandwich.appearance.frost > 0.05 && <mesh ref={frostRef} geometry={frosted} material={frostMaterial} />}
+        {/* Condensation beads catch the light — small, but it is what makes a
+            cold object read as cold rather than merely pale. */}
+        {sandwich.appearance.condensation > 0.2 && (
+          <mesh geometry={beaded}>
+            <meshStandardMaterial
+              map={getTexture('beads', { size: 64, seed: sandwich.seed })}
+              transparent
+              opacity={sandwich.appearance.condensation}
+              roughness={0.05}
+              metalness={0.3}
+              depthWrite={false}
+            />
+          </mesh>
+        )}
+      </group>
 
       {/* Local lighting is part of the fidelity bump (spec §2.1). Without it
           the sandwich reads as a dark silhouette against the fire, which is
@@ -626,22 +628,6 @@ export function Sandwich({ sandwich, bite, settings, position = [0, 0, 0], spin 
       <pointLight position={[0.17, 0.11, 0.15]} distance={0.8} decay={1.6} intensity={0.5} color={0xffd2a0} />
       <pointLight position={[-0.15, 0.02, -0.13]} distance={0.6} decay={2} intensity={0.11} color={0x9dc4e8} />
       <pointLight position={[-0.02, 0.21, -0.05]} distance={0.55} decay={1.9} intensity={0.26} color={0xfff4e4} />
-
-      {/* Condensation beads catch the light — small, but it is what makes a
-          cold object read as cold rather than merely pale. */}
-      {sandwich.appearance.condensation > 0.2 && (
-        <mesh position={[0, totalHeight / 2, 0]}>
-          <boxGeometry args={[0.0705, totalHeight * 0.9, 0.0705]} />
-          <meshStandardMaterial
-            color={0xffffff}
-            transparent
-            opacity={sandwich.appearance.condensation * 0.12}
-            roughness={0.05}
-            metalness={0.3}
-            depthWrite={false}
-          />
-        </mesh>
-      )}
     </group>
   );
 }

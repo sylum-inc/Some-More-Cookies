@@ -185,6 +185,17 @@ export interface HeldSwing {
   readonly up: number;
 }
 
+/**
+ * The right-hand side of somebody facing along (x, z).
+ *
+ * The body has an opinion about this too, in `locomotion.ts`, and for as long
+ * as the two were written out separately they were opposites: sidestepping
+ * right leaned the head left, and the view led a turn it should have trailed.
+ */
+export function rightOf(x: number, z: number): { x: number; z: number } {
+  return { x: -z, z: x };
+}
+
 /** A hand that is not swinging: the anchored close-ups, and reduced motion. */
 export const NO_SWING: HeldSwing = { yaw: 0, pitch: 0, right: 0, up: 0 };
 

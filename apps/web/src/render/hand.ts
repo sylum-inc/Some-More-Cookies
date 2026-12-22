@@ -1,356 +1,537 @@
 /**
- * A hand, because the camera belonged to nobody.
+ * The player's own right hand, closed on a s'more or along a stick.
  *
- * Two art reviews of this build named the same absence twice each. First: the
- * s'more — the object the entire ritual exists to produce — hangs at eye level
- * in the payoff shot with nothing holding it, no contact shadow and no body,
- * which reads as a physics bug rather than as eating. Second: no frame in the
- * game has anything in its near plane, so every shot is midground plus
- * background with no depth cue, no scale reference and no parallax.
+ * The s'more is held in a pinch, which is how everybody holds one: thumb
+ * underneath, four fingers over the top, the wrist off to the right and the
+ * forearm leaving through the corner of the frame. Seen from the eye that is a
+ * C with the s'more in the mouth of it, and a C with a thumb is a hand before a
+ * single detail is read. The stick is held the way a fork is, with the index
+ * finger laid along the top of it, and the arm behind it makes one long line
+ * from the corner of the frame to the marshmallow.
  *
- * One piece of geometry answers both. A first-person hand is the cheapest
- * foreground in the business: it is dark, it is close, it moves with the head,
- * and it tells you whose eyes these are.
+ * Three hands came before it. Each was a fist built of boxes and parked near
+ * the s'more, and each was described by an art review as boxes: a slab, a
+ * staircase, a robot. Nothing was wrong with how they were lit. They were not
+ * holding anything. So these are posed against the thing they hold: every
+ * joint below is a place on it or an anatomical distance from one, and the
+ * fingers move up as the s'more gets taller.
  *
- * **Blocky on purpose.** The reference is a console generation whose hands were
- * six boxes and a thumb, and at 320x240 that is not a limitation — a smooth,
- * anatomically hopeful hand at this resolution reads as a mitten. Hard edges
- * survive the downsample; curves do not.
+ * Points are written (right, up, away) in metres, as seen by whoever is holding
+ * it: from the middle of the underside of the s'more, or from a place on the
+ * line of the stick. `HELD_TURN` then turns the pinch about the s'more so the
+ * wrist comes back towards the eye.
  *
- * Vertex colours rather than a texture, and stored as **multipliers** rather
- * than as skin tones. What decides the actual colour is the light the hand is
- * standing in: at a fire it should be orange down one side and nearly black
- * down the other, and at noon it should be neither. Baking a skin tone in
- * would fight every hour of the day this build just spent a session earning.
+ * It also says which way round the s'more is in the fingers, because that is
+ * the hand's business: it is held by a side that has not been eaten.
  */
 
 import * as THREE from 'three';
-
-/** How far the wrist sits from the camera, in metres. Roughly an arm. */
-export const HAND_REACH = 0.34;
-
-/**
- * The bands, as multipliers on whatever colour the material carries.
- *
- * A hand is not flat: the back of it catches the sky, the knuckles catch
- * whatever is in front, and the underside catches almost nothing. Three values
- * is what the hardware being imitated would have had and it is enough — the
- * fourth is the outline the low resolution draws for free.
- */
-const LIT = 1.0;
-const MID = 0.6;
-const SHADE = 0.3;
-/**
- * The rim, which is the band that was missing.
- *
- * An art director's note on the eating shot: "no rim light from the fire it is
- * standing next to". The hand at that moment sits against a night frame at
- * almost exactly the background's own value, so it has no silhouette at all —
- * it reads as a dark shape stuck to the s'more rather than as a hand in front
- * of a night. A rim is the cheapest fix there is and the one the reference
- * hardware used: one band, on the faces that would actually catch a fire, a
- * long way above the next band down so it survives the colour depth.
- *
- * **A rim is an edge, not a surface.** The first attempt put 1.9 on two whole
- * faces of every part that stands proud, which was reasoned about in the hand's
- * own frame and rendered in the game's: after the three-quarter pose those two
- * faces are the largest ones facing the camera, so the "rim" became the fist,
- * and the eating shot came back with the hand as by far the brightest object in
- * a night frame — the exact complaint an earlier art review made about this
- * same mesh, reintroduced by the fix for a different one. It goes on the finger
- * tips alone now, and the whole band ladder came down with it.
- */
-const RIM = 1.28;
+import { BITE_POSITIONS, Rng } from '@somemore/sim';
+import {
+  add,
+  between,
+  cross,
+  dot,
+  length,
+  Solid,
+  sub,
+  unit,
+  type Back,
+  type Cell,
+  type Point,
+  type Ring,
+  type Tube,
+} from './tubes.js';
 
 /**
- * The pose the whole assembly is built in, and the reason it is baked here
- * rather than applied at runtime.
+ * How far the grip is turned about the s'more, in radians.
  *
- * The first version pointed the fingers straight away from the eye, which is
- * the anatomically obvious thing and produced, on screen, a black column with
- * the s'more balanced on top of it: an art director called it "a staircase of
- * untextured boxes... no wrist, no knuckles, no thumb", and rendering the
- * geometry offline through the game's own lens confirmed it exactly. The four
- * fingers were there; they were end-on, so all four read as one block, and the
- * palm, wrist, cuff and sleeve stepped outward in perspective because each was
- * nearer the lens than the last.
- *
- * A hand is read from its silhouette, and a fist seen end-on has no silhouette
- * — it is a circle. Turned three-quarters, the same ten boxes have four finger
- * gaps, a knuckle break, a thumb crossing the front and a forearm that leaves
- * through the corner of the frame instead of running back to the lens. Nothing
- * about the parts changed. Only the angle they are seen from.
- *
- * Expressed in the build frame, where **+X is to the player's left, +Y is up,
- * and +Z is away from the eye** — that is what the runtime's
- * `rotation.y = -facing + PI/2` maps to. Orthonormalised below, so these two
- * can be written as the directions they are rather than as a matrix.
+ * At nothing the fingers point straight across the view and only the index can
+ * be seen, with the other three hidden behind it. This much shows the backs of
+ * all four, and a corner of the s'more rather than one flat side of it.
  */
-const FINGERS: readonly [number, number, number] = [0.7, 0.7, 0.16];
-const BACK_OF_HAND: readonly [number, number, number] = [-0.36, 0.36, -0.86];
+export const HELD_TURN = 0.36;
 
-interface Box {
-  /** Centre, in the hand's own frame: +X right, +Y up, +Z away from the eye. */
-  readonly at: [number, number, number];
-  readonly size: [number, number, number];
-  /** Rotation about X then Y, in radians. Fingers are not axis-aligned. */
-  readonly tilt?: [number, number];
-  /**
-   * A multiplier on this part's tone bands, for the parts that are not skin.
-   *
-   * The cuff and sleeve are cloth and want to be much darker than a hand: an
-   * art review's note was that the hand is "the brightest object in a night
-   * frame", which is the wrong way round — the food is what the player is
-   * looking at and it has to win. Dark cloth also does the other half of the
-   * foreground's job, which is to be a dark shape at the edge that the eye
-   * travels past.
-   */
-  readonly tone?: number;
-  /**
-   * Whether this part carries the rim.
-   *
-   * Only the parts that stand proud of the silhouette — the finger tips and the
-   * knuckle line. Rimming everything would be a hand made of light rather than
-   * a hand catching some, and would put the brightest thing in the frame next
-   * to the food, which an earlier review already objected to once.
-   */
-  readonly rim?: boolean;
+export const HAND_SHEET = 128;
+/** Six facets round a finger, six texels each, from the knuckle to the tip. */
+const FINGER: Cell = { x: 0, y: 0, w: 36, h: 48 };
+const PALM: Cell = { x: 40, y: 0, w: 48, h: 40 };
+const SLEEVE: Cell = { x: 0, y: 52, w: 64, h: 48 };
+const CUFF: Cell = { x: 0, y: 104, w: 64, h: 12 };
+const LINING: Cell = { x: 72, y: 52, w: 8, h: 8 };
+/** Four texels to a facet, and the length of the stick down it. */
+const STICK: Cell = { x: 96, y: 0, w: 24, h: 128 };
+
+const FINGER_SIDES = 6;
+const ARM_SIDES = 8;
+
+/** The four joints of a finger from its knuckle to its tip, and how thick it is. */
+interface Finger {
+  readonly joints: readonly [Point, Point, Point, Point];
+  readonly thick: number;
+  /** Which way its nail faces. */
+  readonly back: Back;
+}
+
+/** Everything a hand needs to be told to hold something. */
+interface Grip {
+  readonly fingers: readonly [index: Finger, middle: Finger, ring: Finger, little: Finger];
+  readonly thumb: Finger;
+  readonly wrist: Point;
+  readonly elbow: Point;
+  /** Which way the back of the hand faces. */
+  readonly back: Point;
+  /** What it is closed on, as spheres that stand in the light. */
+  readonly holding: readonly { readonly at: Point; readonly radius: number }[];
 }
 
 /**
- * The parts. A fist is a palm block, a bank of fingers, a thumb across the
- * front, and a forearm running back out of frame.
+ * Round a s'more this tall.
  *
- * The forearm matters more than it looks: without it the fist is a severed
- * hand floating in the corner, and with it the eye reads an arm continuing
- * past the edge of the screen and stops asking.
+ * The tips rest on the top cracker one finger's thickness up from it, the
+ * middle joints arch, and each finger past the index is a little higher than
+ * the one before, because the hand is rolled that way when the elbow is out.
  */
-const PARTS: readonly Box[] = [
-  // Palm.
-  { at: [0, 0, 0], size: [0.086, 0.09, 0.05] },
-  /*
-   * Four fingers, curled over whatever is being held — as four separate boxes,
-   * which is the whole point.
-   *
-   * The first version drew the bank of fingers as ONE box with a ridge cut
-   * across it, on the reasoning that four boxes at this size are four pixels
-   * and a lot of triangles. That reasoning was wrong and an art director put it
-   * plainly: "a two-tone tapering slab with one notch — no fingers, no thumb,
-   * no wrist". A hand is read from its silhouette, and the silhouette of a hand
-   * is *the gaps between the fingers*. Four boxes with a pixel of air between
-   * them is the cheapest hand there is, and it is what the hardware being
-   * imitated actually shipped.
-   *
-   * Each is a little shorter and lower than the one inboard of it, because
-   * fingers are, and because a bank of four identical ones is the slab again.
-   */
-  { at: [-0.03, 0.014, 0.046], size: [0.017, 0.062, 0.05], tilt: [0.4, 0], rim: true },
-  { at: [-0.009, 0.02, 0.05], size: [0.017, 0.066, 0.054], tilt: [0.36, 0], rim: true },
-  { at: [0.012, 0.016, 0.048], size: [0.017, 0.062, 0.052], tilt: [0.38, 0], rim: true },
-  { at: [0.032, 0.008, 0.042], size: [0.016, 0.054, 0.046], tilt: [0.44, 0], rim: true },
-  // The knuckle line, which is what says the fingers are curled rather than
-  // splayed.
-  { at: [0, 0.046, 0.026], size: [0.086, 0.016, 0.038], rim: true },
-  // Thumb, lying across the front, which is how a hand holds something light.
-  { at: [-0.048, -0.014, 0.028], size: [0.028, 0.028, 0.058], tilt: [0.22, 0.4], rim: true },
-  // Wrist: narrower than both the fist and the sleeve, so there is a join.
-  { at: [0.008, -0.03, -0.052], size: [0.058, 0.06, 0.06], tilt: [0.14, 0] },
-  /*
-   * A cuff, and then the sleeve.
-   *
-   * The cuff is the trick: it hides where the arm stops being modelled. Without
-   * it the forearm has to terminate somewhere, and wherever that is reads as an
-   * amputation — with it, the arm goes into a sleeve and the sleeve goes out of
-   * frame, which is a thing eyes accept without asking.
-   */
-  { at: [0.012, -0.04, -0.1], size: [0.078, 0.08, 0.036], tilt: [0.16, 0], tone: 0.42 },
-  { at: [0.014, -0.046, -0.16], size: [0.07, 0.072, 0.14], tilt: [0.16, 0], tone: 0.34 },
-];
-
-/**
- * The hand, as one merged buffer geometry.
- *
- * Built by hand rather than with `BoxGeometry` + a merge helper, because every
- * box needs its own per-face vertex colours and the merge helpers in this
- * repository are for parts that share a material's colour.
- */
-export function createHandGeometry(): THREE.BufferGeometry {
-  const positions: number[] = [];
-  const normals: number[] = [];
-  const colors: number[] = [];
-
-  for (const part of PARTS) {
-    appendBox(part, positions, normals, colors);
-  }
-
-  // The three-quarter turn, applied once at build time. See `FINGERS`.
-  const pose = poseMatrix();
-  rotateInPlace(positions, pose);
-  rotateInPlace(normals, pose);
-
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
-  geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-  geometry.computeBoundingSphere();
-  return geometry;
-}
-
-/**
- * The hand's own axes, after the pose is baked in.
- *
- * Exported because the geometry is no longer axis-aligned and the measurements
- * worth making are anatomical, not axial: "the forearm runs back further than
- * the fist is deep" is a statement about the arm, and the arm now points down
- * and across. A test that reads the bounding box instead measures the box the
- * pose happens to sit in, which is a fact about the rotation and not about the
- * hand.
- */
-export interface HandAxes {
-  /** Unit vector along the fingers, away from the wrist. */
-  readonly fingers: Vec;
-  /** Unit vector out of the back of the hand. */
-  readonly backOfHand: Vec;
-  /** Unit vector across the knuckles, thumb side to little-finger side. */
-  readonly across: Vec;
-}
-
-export function handAxes(): HandAxes {
-  const m = poseMatrix();
-  // Columns of a row-major matrix are the images of the local axes.
+function pinch(height: number, turn: number): Grip {
+  const cos = Math.cos(turn);
+  const sin = Math.sin(turn);
+  // Turned about the middle of the s'more, wrist towards the eye. The elbow is
+  // on the end of a body, not of a s'more, so it stays where it is.
+  const about = ([right, up, away]: Point): Point => [right * cos + away * sin, up, away * cos - right * sin];
+  const top = (right: number, up: number, away: number): Point => about([right, height + up, away]);
+  const over = unit([0, 0.86, -0.51]);
   return {
-    across: [m[0]!, m[3]!, m[6]!],
-    backOfHand: [m[1]!, m[4]!, m[7]!],
-    fingers: [m[2]!, m[5]!, m[8]!],
+    fingers: [
+      { back: over, thick: 0.0107, joints: [top(0.066, 0.003, -0.012), top(0.034, 0.0215, -0.0145), top(0.0115, 0.0175, -0.0155), top(-0.0085, 0.0088, -0.015)] },
+      { back: over, thick: 0.0111, joints: [top(0.069, 0.0105, 0.008), top(0.031, 0.0325, 0.006), top(0.005, 0.0255, 0.005), top(-0.0175, 0.009, 0.005)] },
+      { back: over, thick: 0.0106, joints: [top(0.07, 0.0135, 0.0275), top(0.034, 0.0365, 0.0265), top(0.0095, 0.0275, 0.0255), top(-0.011, 0.0085, 0.025)] },
+      { back: over, thick: 0.0092, joints: [top(0.069, 0.0115, 0.0455), top(0.04, 0.03, 0.045), top(0.0205, 0.022, 0.0435), top(0.005, 0.0065, 0.042)] },
+    ],
+    thumb: {
+      // It presses up and away, so its nail faces down and towards the eye.
+      back: unit(about([-0.1, -0.35, -0.93])),
+      thick: 0.0121,
+      joints: [about([0.085, -0.037, -0.01]), about([0.053, -0.0295, -0.0295]), about([0.025, -0.0165, -0.0335]), about([-0.004, -0.0068, -0.0315])],
+    },
+    wrist: about([0.122, height - 0.07, -0.004]),
+    elbow: [0.25, -0.31, -0.31],
+    back: unit(about([0.55, 0.83, -0.1])),
+    holding: ([[-0.016, -0.016], [-0.016, 0.016], [0.016, -0.016], [0.016, 0.016]] as const).map(([right, away]) => ({
+      at: about([right, height / 2, away]),
+      radius: height / 2,
+    })),
   };
 }
 
-type Vec = readonly [number, number, number];
-
-const unit = (v: Vec): Vec => {
-  const n = Math.hypot(v[0], v[1], v[2]);
-  return [v[0] / n, v[1] / n, v[2] / n];
-};
-
-const cross = (a: Vec, b: Vec): Vec => [
-  a[1] * b[2] - a[2] * b[1],
-  a[2] * b[0] - a[0] * b[2],
-  a[0] * b[1] - a[1] * b[0],
-];
+/** How thick the stick is where the hand is, and how far it goes on behind that. */
+export const STICK_RADIUS = 0.0075;
+const STICK_BEHIND = 0.088;
 
 /**
- * `FINGERS` and `BACK_OF_HAND` as a rotation, orthonormalised.
+ * Along a stick, with the middle of the grip at nothing and the fire away.
  *
- * The two are written as the directions a person would describe, which means
- * they are not exactly perpendicular. Gram-Schmidt from the fingers outward:
- * the finger axis is the one that must be exact, because it is the one the
- * silhouette is made of, and the back of the hand only has to be roughly right
- * to decide which way the knuckles face.
- *
- * Returned row-major, so `rotateInPlace` reads it as three rows dotted against
- * the point rather than as three basis vectors — the same matrix either way,
- * but the loop is the hot one and this is the form it wants.
+ * Held as a fork is: the index laid along the top, the thumb against the near
+ * side, the other three curled round and under with the stick across them, and
+ * the end of it in the heel of the hand.
  */
-function poseMatrix(): number[] {
-  const z = unit(FINGERS);
-  const x = unit(cross(unit(BACK_OF_HAND), z));
-  const y = cross(z, x);
-  return [x[0], y[0], z[0], x[1], y[1], z[1], x[2], y[2], z[2]];
-}
-
-/** Rotates a flat xyz array by a row-major 3x3, in place. */
-function rotateInPlace(values: number[], m: number[]): void {
-  for (let i = 0; i < values.length; i += 3) {
-    const x = values[i]!;
-    const y = values[i + 1]!;
-    const z = values[i + 2]!;
-    values[i] = m[0]! * x + m[1]! * y + m[2]! * z;
-    values[i + 1] = m[3]! * x + m[4]! * y + m[5]! * z;
-    values[i + 2] = m[6]! * x + m[7]! * y + m[8]! * z;
-  }
-}
-
-/** The six faces of one box, each with its own flat normal and tone. */
-function appendBox(
-  box: Box,
-  positions: number[],
-  normals: number[],
-  colors: number[],
-): void {
-  const [hx, hy, hz] = [box.size[0] / 2, box.size[1] / 2, box.size[2] / 2];
-  const [tiltX, tiltY] = box.tilt ?? [0, 0];
-  const cx = Math.cos(tiltX);
-  const sx = Math.sin(tiltX);
-  const cy = Math.cos(tiltY);
-  const sy = Math.sin(tiltY);
-
-  const place = (x: number, y: number, z: number): [number, number, number] => {
-    // X then Y, matching the order the tilt is documented in.
-    const y1 = y * cx - z * sx;
-    const z1 = y * sx + z * cx;
-    const x2 = x * cy + z1 * sy;
-    const z2 = -x * sy + z1 * cy;
-    return [x2 + box.at[0], y1 + box.at[1], z2 + box.at[2]];
+function along(): Grip {
+  // The outside of a curl is away from the middle of it.
+  const curled = (thick: number, ...joints: [Point, Point, Point, Point]): Finger => {
+    const middle = add(between(joints[0], joints[3], 0.5), [0, -0.004, 0]);
+    return { thick, joints, back: (at) => sub(at, middle) };
   };
+  return {
+    fingers: [
+      curled(0.0105, [0, 0.0275, -0.018], [0.0015, 0.0335, 0.024], [0.0005, 0.0245, 0.047], [-0.0005, 0.0168, 0.0655]),
+      curled(0.0111, [0.0185, 0.0305, -0.012], [0.0265, 0.0205, 0.0285], [0.0205, -0.0005, 0.0405], [0.0075, -0.0135, 0.0375]),
+      curled(0.0106, [0.0375, 0.0265, -0.018], [0.0455, 0.0105, 0.017], [0.0365, -0.0105, 0.0235], [0.0205, -0.0185, 0.0165]),
+      curled(0.0092, [0.0535, 0.0175, -0.03], [0.0595, 0.0015, -0.0035], [0.051, -0.0155, -0.0005], [0.037, -0.0205, -0.0075]),
+    ],
+    thumb: {
+      back: unit([-0.86, 0.5, 0]),
+      thick: 0.0121,
+      joints: [[-0.006, 0.008, -0.082], [-0.0215, 0.0045, -0.044], [-0.0235, 0.0055, -0.012], [-0.0185, 0.0045, 0.0155]],
+    },
+    wrist: [0.018, 0.027, -0.1],
+    elbow: [0.11, -0.1, -0.32],
+    back: unit([0.22, 0.97, 0]),
+    holding: Array.from({ length: 14 }, (_, i) => ({ at: [0, 0, -0.08 + i * 0.012] as Point, radius: STICK_RADIUS })),
+  };
+}
 
-  // Corner index bits: 1 = +x, 2 = +y, 4 = +z.
-  const corner = (i: number): [number, number, number] =>
-    place(i & 1 ? hx : -hx, i & 2 ? hy : -hy, i & 4 ? hz : -hz);
+/** One of the s'more's eight sides, in radians. */
+const SIDE = (Math.PI * 2) / BITE_POSITIONS;
+/**
+ * The side it is picked up by. Side 0 is the one nearest the player and they
+ * run clockwise from there as the player looks down on it, so this is the right.
+ */
+const PICKED_UP_BY = 6;
 
-  /*
-   * Which faces are lit.
-   *
-   * Light in this game comes from a fire that is in front of and below the
-   * player, or from a sky that is above. So the top takes the sky band, the
-   * face pointing away from the eye takes the fire band, and the underside and
-   * the inboard side take the shade. Fixed rather than computed from the
-   * scene, because this is albedo variation and not lighting — the actual
-   * light is done by the actual lights.
-   */
-  const faces: { readonly quad: [number, number, number, number]; readonly tone: number }[] = [
-    { quad: [4, 5, 7, 6], tone: box.rim ? RIM : MID }, // +z, the finger tips
-    { quad: [1, 0, 2, 3], tone: SHADE }, // -z, toward the eye
-    { quad: [2, 6, 7, 3], tone: LIT }, // +y, the back of the hand
-    { quad: [1, 5, 4, 0], tone: SHADE }, // -y, the palm side
-    { quad: [5, 1, 3, 7], tone: MID }, // +x
-    { quad: [0, 4, 6, 2], tone: SHADE }, // -x, inboard and always in shadow
-  ];
-
-  for (const face of faces) {
-    const [a, b, c, d] = face.quad;
-    const pa = corner(a);
-    const pb = corner(b);
-    const pc = corner(c);
-    const pd = corner(d);
-    const normal = faceNormal(pa, pb, pc);
-    for (const tri of [
-      [pa, pb, pc],
-      [pa, pc, pd],
-    ]) {
-      const tone = face.tone * (box.tone ?? 1);
-      for (const point of tri) {
-        positions.push(point[0], point[1], point[2]);
-        normals.push(normal[0], normal[1], normal[2]);
-        colors.push(tone, tone, tone);
-      }
+/**
+ * Which of its sides the fingers are on.
+ *
+ * The least eaten one, and of those the nearest to where they already were, so
+ * it is only turned in the hand when what the hand was holding has gone.
+ */
+export function heldSide(depths: readonly number[]): number {
+  let best = PICKED_UP_BY;
+  let least = Infinity;
+  for (let side = 0; side < BITE_POSITIONS; side++) {
+    const round = Math.abs(side - PICKED_UP_BY);
+    const cost = (depths[side] ?? 0) + Math.min(round, BITE_POSITIONS - round) * 0.02;
+    if (cost < least) {
+      least = cost;
+      best = side;
     }
   }
+  return best;
 }
 
-function faceNormal(
-  a: readonly [number, number, number],
-  b: readonly [number, number, number],
-  c: readonly [number, number, number],
-): [number, number, number] {
-  const ux = b[0] - a[0];
-  const uy = b[1] - a[1];
-  const uz = b[2] - a[2];
-  const vx = c[0] - a[0];
-  const vy = c[1] - a[1];
-  const vz = c[2] - a[2];
-  const nx = uy * vz - uz * vy;
-  const ny = uz * vx - ux * vz;
-  const nz = ux * vy - uy * vx;
-  const length = Math.hypot(nx, ny, nz) || 1;
-  return [nx / length, ny / length, nz / length];
+/** How far it has been turned in the fingers since it was picked up, in radians. */
+export function turnInFingers(depths: readonly number[]): number {
+  let sides = heldSide(depths) - PICKED_UP_BY;
+  if (sides <= -BITE_POSITIONS / 2) sides += BITE_POSITIONS;
+  return sides * SIDE;
+}
+
+/**
+ * Where a side is as the player sees it: 0 nearest, then clockwise in eighths.
+ *
+ * What the ring of bite targets is laid out by, so that the target at the
+ * bottom is the side at the bottom.
+ */
+export function sideAsSeen(side: number, depths: readonly number[]): number {
+  const from = side - Math.round(turnInFingers(depths) / SIDE);
+  return ((from % BITE_POSITIONS) + BITE_POSITIONS) % BITE_POSITIONS;
+}
+
+/**
+ * A finger's rings: thick at the joints, thinner between them, round at the
+ * end. `root` is somewhere inside the hand for it to start from, so that the
+ * knuckle is a bump on the back of the hand and not the edge of a gap.
+ */
+function fingerRings({ joints, thick }: Finger, root?: Point): Ring[] {
+  const [knuckle, middle, last, tip] = joints;
+  const ring = (at: Point, k: number): Ring => ({ at, wide: thick * k, deep: thick * k * 0.94 });
+  const end = unit(sub(tip, last));
+  return [
+    ...(root ? [ring(add(knuckle, unit(sub(root, knuckle)), 0.018), 0.86)] : []),
+    ring(knuckle, 1.1),
+    ring(between(knuckle, middle, 0.55), 1),
+    ring(middle, 1.08),
+    ring(between(middle, last, 0.5), 0.93),
+    ring(last, 0.98),
+    ring(between(last, tip, 0.72), 0.94),
+    ring(add(tip, end, thick * 0.28), 0.6),
+  ];
+}
+
+/** The hand on a s'more this tall. */
+export function createHandGeometry(height = 0.043, turn = HELD_TURN): THREE.BufferGeometry {
+  return handOf(pinch(height, turn));
+}
+
+/** The hand on the roasting stick. */
+export function createGripGeometry(): THREE.BufferGeometry {
+  return handOf(along());
+}
+
+/**
+ * A hand, from where its joints are.
+ *
+ * The light that reaches each corner past the fingers, the sleeve and the thing
+ * that is held is most of the drawing at this size: what separates four fingers
+ * is the dark between them.
+ */
+function handOf({ fingers, thumb, wrist, elbow, back, holding }: Grip): THREE.BufferGeometry {
+  const built = new Solid(HAND_SHEET, true);
+  const tubes: Tube[] = [];
+
+  // The back of the hand passes a little under its knuckles.
+  const inside = add(wrist, back, -0.012);
+  for (const finger of fingers) {
+    tubes.push({ rings: fingerRings(finger, inside), back: finger.back, sides: FINGER_SIDES, cell: FINGER, closed: true });
+  }
+  tubes.push({ rings: fingerRings(thumb), back: thumb.back, sides: FINGER_SIDES, cell: FINGER, closed: true });
+
+  const index = fingers[0].joints[0];
+  const little = fingers[3].joints[0];
+  const knuckles = between(index, little, 0.5);
+  const span = length(sub(little, index)) / 2;
+  const arm = unit(sub(elbow, wrist));
+  const down = (metres: number): Point => add(wrist, arm, metres);
+  // One piece from the knuckles to inside the cuff. As two, there was a gap at
+  // the wrist as soon as it bent.
+  const palm: Ring[] = [
+    { at: add(knuckles, unit(sub(knuckles, wrist)), 0.005), wide: span + 0.0065, deep: 0.0098 },
+    { at: between(knuckles, wrist, 0.16), wide: span + 0.0112, deep: 0.0138 },
+    { at: between(knuckles, wrist, 0.5), wide: span + 0.0092, deep: 0.017 },
+    { at: between(knuckles, wrist, 0.8), wide: span * 0.96, deep: 0.0188 },
+    { at: wrist, wide: 0.0278, deep: 0.0195 },
+    { at: down(0.018), wide: 0.0285, deep: 0.0215 },
+    { at: down(0.06), wide: 0.031, deep: 0.026 },
+  ];
+  tubes.push({ rings: palm, back, sides: ARM_SIDES, cell: PALM });
+  // The heel of the thumb.
+  const [root, base] = thumb.joints;
+  const heel: Ring[] = [
+    { at: between(wrist, root, 0.2), wide: 0.0135, deep: 0.0135 },
+    { at: root, wide: 0.0195, deep: 0.0175 },
+    { at: between(root, base, 0.6), wide: 0.0162, deep: 0.015 },
+    { at: base, wide: 0.0127, deep: 0.0122 },
+  ];
+  tubes.push({ rings: heel, back, sides: FINGER_SIDES, cell: PALM });
+  /*
+   * And the web of skin between it and the index: a flat piece that starts at
+   * the wrist and ends in the curve the s'more sits in. Without it there is a
+   * hole through the hand, and a hand with a hole through it is tongs.
+   */
+  const crook = between(index, base, 0.5);
+  const reachOf = length(sub(index, base)) / 2;
+  const flat = unit(cross(sub(wrist, crook), sub(index, base)));
+  const web: Ring[] = [
+    { at: between(crook, wrist, 0.86), wide: 0.017, deep: 0.013 },
+    { at: between(crook, wrist, 0.5), wide: reachOf * 0.86, deep: 0.0135 },
+    { at: between(crook, wrist, 0.2), wide: reachOf * 0.99, deep: 0.0105 },
+    { at: between(crook, wrist, 0.09), wide: reachOf * 0.9, deep: 0.0062 },
+  ];
+  tubes.push({ rings: web, back: flat, sides: ARM_SIDES, cell: PALM, closed: true });
+
+  const cuff: Ring[] = [
+    { at: down(0.026), wide: 0.0395, deep: 0.0345 },
+    { at: down(0.0295), wide: 0.0418, deep: 0.0368 },
+    { at: down(0.052), wide: 0.0422, deep: 0.0372 },
+    { at: down(0.0545), wide: 0.04, deep: 0.035 },
+  ];
+  tubes.push({ rings: cuff, back, sides: ARM_SIDES, cell: CUFF });
+  const lining: Ring[] = [
+    { at: down(0.026), wide: 0.0395, deep: 0.0345 },
+    { at: down(0.047), wide: 0.029, deep: 0.024 },
+  ];
+  const sleeve: Ring[] = [
+    { at: down(0.0535), wide: 0.04, deep: 0.035 },
+    { at: down(0.064), wide: 0.05, deep: 0.0435 },
+    { at: down(0.09), wide: 0.0465, deep: 0.041 },
+    { at: down(0.11), wide: 0.0535, deep: 0.047 },
+    { at: down(0.16), wide: 0.0545, deep: 0.049 },
+    { at: down(0.25), wide: 0.06, deep: 0.055 },
+  ];
+  tubes.push({ rings: sleeve, back, sides: ARM_SIDES, cell: SLEEVE });
+
+  for (const tube of tubes) {
+    built.tube(tube);
+    built.block(tube.rings);
+  }
+  // Inside the cuff, seen past its edge. Faces inward, so it is wound by hand:
+  // `from` is a point outside it.
+  innerTube(built, lining, back);
+  for (const { at, radius } of holding) built.blocker(at, radius);
+  return built.finish();
+}
+
+/** The inside of a tube: the same rings, facing in. */
+function innerTube(built: Solid, rings: readonly Ring[], back: Point): void {
+  const facet = (Math.PI * 2) / ARM_SIDES;
+  const line = unit(sub(rings[1]!.at, rings[0]!.at));
+  const out = unit(add(back, line, -dot(back, line)));
+  const across = unit(cross(line, out));
+  const at = (ring: Ring, k: number): Point =>
+    add(add(ring.at, out, Math.cos((k - 0.5) * facet) * ring.deep), across, Math.sin((k - 0.5) * facet) * ring.wide);
+  const uv = built.uv(LINING.x + 4, LINING.y + 4);
+  for (let k = 0; k < ARM_SIDES; k++) {
+    const middle = between(rings[0]!.at, rings[1]!.at, 0.5);
+    const a = at(rings[0]!, k);
+    const outside = add(middle, sub(between(a, at(rings[0]!, k + 1), 0.5), rings[0]!.at), 3);
+    built.triangle(a, at(rings[0]!, k + 1), at(rings[1]!, k + 1), uv, uv, uv, outside);
+    built.triangle(a, at(rings[1]!, k + 1), at(rings[1]!, k), uv, uv, uv, outside);
+  }
+}
+
+/**
+ * The stick, from its point to the end in the heel of the hand.
+ *
+ * Cut from whatever was growing by the pitch: bark left on where it is held,
+ * whittled to a point where it is not, and not quite straight. The marshmallow
+ * is at `reach` from the middle of the grip and the point comes out of the far
+ * side of it.
+ */
+export function createStickGeometry(reach: number): THREE.BufferGeometry {
+  const built = new Solid(HAND_SHEET, true);
+  const tip = reach + 0.036;
+  const total = tip + STICK_BEHIND;
+  const ring = (away: number, radius: number, right = 0, up = 0): Ring => ({
+    at: [right, up, away],
+    wide: radius,
+    deep: radius,
+  });
+  // Straight where it goes through the marshmallow and where the fingers are.
+  const rings: Ring[] = [
+    ring(tip, 0.0012),
+    ring(tip - 0.012, 0.0036),
+    ring(reach - 0.03, 0.0044),
+    ring(tip - total * 0.4, 0.0052, 0.0022, 0.0012),
+    ring(tip - total * 0.47, 0.0057, 0.0026, 0.0004),
+    ring(tip - total * 0.485, 0.0069, 0.0024, 0),
+    ring(0.075, 0.0071, 0.0006, -0.0008),
+    ring(0.02, STICK_RADIUS),
+    ring(-STICK_BEHIND, STICK_RADIUS * 1.04),
+  ].sort((a, b) => b.at[2] - a.at[2]);
+  built.tube({ rings, back: [0, 1, 0], sides: 6, cell: STICK, closed: true });
+  // The hand's own shadow on it, and the marshmallow's.
+  for (const finger of along().fingers) built.block(fingerRings(finger));
+  built.blocker([0, 0.0, reach], 0.024);
+  return built.finish(0.7);
+}
+
+// --- What it is painted with -----------------------------------------------
+
+type Ink = readonly [number, number, number];
+
+const SKIN: Ink = [96, 60, 43];
+const SKIN_LIGHT: Ink = [112, 72, 53];
+const SKIN_WARM: Ink = [104, 58, 44];
+const SKIN_CREASE: Ink = [58, 33, 25];
+const PALM_SKIN: Ink = [110, 72, 56];
+const NAIL: Ink = [136, 95, 80];
+const NAIL_EDGE: Ink = [66, 39, 31];
+const NAIL_WHITE: Ink = [158, 128, 112];
+const FLANNEL_RED: Ink = [88, 28, 23];
+const FLANNEL_DARK: Ink = [24, 17, 19];
+const FLANNEL_BOTH: Ink = [51, 21, 20];
+const PEELED: Ink = [150, 116, 72];
+const PEELED_GRAIN: Ink = [118, 86, 50];
+const TOASTED: Ink = [92, 56, 28];
+const SCORCHED: Ink = [30, 21, 17];
+const UNDER_BARK: Ink = [128, 122, 66];
+const BARK: Ink = [58, 44, 33];
+const BARK_DARK: Ink = [36, 27, 22];
+const BARK_PALE: Ink = [92, 80, 66];
+
+/**
+ * The sheet: skin with joints and nails, and a flannel shirt.
+ *
+ * Painted rather than lit, like everything else here. The nail is what turns
+ * a tube into a finger, and it is six texels by nine.
+ */
+export function paintHand(): Uint8Array {
+  const data = new Uint8Array(HAND_SHEET * HAND_SHEET * 4);
+  const rng = new Rng('hand');
+  const put = (x: number, y: number, [r, g, b]: Ink, k = 1): void => {
+    // Row 0 of the sheet is its top; a texture's first row is its bottom.
+    const at = ((HAND_SHEET - 1 - y) * HAND_SHEET + x) * 4;
+    data[at] = Math.min(255, Math.round(r * k));
+    data[at + 1] = Math.min(255, Math.round(g * k));
+    data[at + 2] = Math.min(255, Math.round(b * k));
+    data[at + 3] = 255;
+  };
+  const mottle = (): number => 0.95 + rng.next() * 0.1;
+
+  // Everything not claimed below is skin, so nothing samples a hole.
+  for (let y = 0; y < HAND_SHEET; y++) for (let x = 0; x < HAND_SHEET; x++) put(x, y, SKIN, mottle());
+
+  const per = FINGER.w / FINGER_SIDES;
+  // Facets run from beside the palm, round over the back (the third), to the palm.
+  for (let y = 0; y < FINGER.h; y++) {
+    for (let x = 0; x < FINGER.w; x++) {
+      const facet = Math.floor(x / per);
+      const palmar = facet === 5;
+      const side = facet === 0 || facet === 4;
+      let ink: Ink = palmar ? PALM_SKIN : side ? SKIN : SKIN_LIGHT;
+      // Blood shows at the ends of fingers and over the joints.
+      if (!palmar && (y > 36 || Math.abs(y - 21) < 3)) ink = SKIN_WARM;
+      put(FINGER.x + x, FINGER.y + y, ink, mottle());
+    }
+  }
+  const crease = (y: number, from: number, to: number, ink: Ink = SKIN_CREASE): void => {
+    for (let x = from; x < to; x++) put(FINGER.x + x, FINGER.y + y, ink, mottle());
+  };
+  // Over the middle joint: two folds with a bright one between. Over the last: one.
+  crease(20, 9, 21);
+  crease(23, 10, 20);
+  crease(33, 10, 20);
+  // Under every joint, where it bends.
+  for (const y of [8, 21, 33]) crease(y, 30, 36);
+  // The nail, on the facet that faces out.
+  const nail = { x: 2 * per - 1, y: 37, w: per + 2, h: 9 };
+  for (let y = 0; y < nail.h; y++) {
+    for (let x = 0; x < nail.w; x++) {
+      const edge = x === 0 || x === nail.w - 1 || y === 0;
+      const ink = edge ? NAIL_EDGE : y >= nail.h - 2 ? NAIL_WHITE : NAIL;
+      put(FINGER.x + nail.x + x, FINGER.y + nail.y + y, ink, edge ? 1 : x === 2 ? 1.14 : 1);
+    }
+  }
+
+  // The back of the hand: paler over the bones that fan out to the knuckles.
+  for (let y = 0; y < PALM.h; y++) {
+    for (let x = 0; x < PALM.w; x++) {
+      const round = (x + 0.5) / PALM.w;
+      const onBack = Math.abs(round - 0.44) < 0.26;
+      const bone = Math.abs(((x + 1) % 6) - 2.5) < 1.2 && y < 18 - Math.abs(x - 21) * 0.3;
+      const knuckle = y < 3 && Math.abs(((x + 1) % 6) - 2.5) < 1.7;
+      const ink = !onBack ? PALM_SKIN : knuckle ? SKIN_WARM : bone ? SKIN_LIGHT : SKIN;
+      put(PALM.x + x, PALM.y + y, ink, mottle() * (knuckle ? 1.06 : 1));
+    }
+  }
+
+  const check = (x: number, y: number): Ink => {
+    const across = Math.floor(x / 4) % 2 === 0;
+    const along = Math.floor(y / 4) % 2 === 0;
+    return across && along ? FLANNEL_RED : across || along ? FLANNEL_BOTH : FLANNEL_DARK;
+  };
+  // A nap, so the light half of the check is not one flat red.
+  const nap = (x: number, y: number): number => 0.9 + rng.next() * 0.16 + ((x + y) % 2 === 0 ? 0.05 : 0);
+  for (let y = 0; y < SLEEVE.h; y++) {
+    for (let x = 0; x < SLEEVE.w; x++) put(SLEEVE.x + x, SLEEVE.y + y, check(x, y), nap(x, y));
+  }
+  for (let y = 0; y < CUFF.h; y++) {
+    for (let x = 0; x < CUFF.w; x++) {
+      // Stitched along both edges, and dark at the fold.
+      const stitch = (y === 2 || y === CUFF.h - 3) && x % 3 !== 0;
+      put(CUFF.x + x, CUFF.y + y, stitch ? [104, 52, 41] : check(x + 2, y + 1), nap(x, y) * (y === 0 ? 0.7 : 1));
+    }
+  }
+  for (let y = 0; y < LINING.h; y++) for (let x = 0; x < LINING.w; x++) put(LINING.x + x, LINING.y + y, [22, 9, 9]);
+
+  /*
+   * The stick, point first. Whittled as far as `cut`, by a knife that went
+   * round it, so the bark ends in a row of scallops with green under the edge.
+   */
+  const cut = 60;
+  const grain = Array.from({ length: STICK.w }, () => rng.next());
+  for (let x = 0; x < STICK.w; x++) {
+    const edge = cut + Math.round(Math.abs(((x + 1) % 6) - 3) * 1.6);
+    for (let y = 0; y < STICK.h; y++) {
+      let ink: Ink;
+      if (y < edge) {
+        ink = grain[x]! < 0.3 || (y + Math.floor(grain[x]! * 40)) % 23 === 0 ? PEELED_GRAIN : PEELED;
+        // Every fire it has been over is on the last hand's breadth of it.
+        const burnt = y + grain[x]! * 9;
+        if (burnt < 13) ink = SCORCHED;
+        else if (burnt < 24) ink = TOASTED;
+      } else if (y < edge + 2) {
+        ink = UNDER_BARK;
+      } else {
+        const rough = rng.next();
+        const lenticel = (y * 7 + Math.floor(x / 3) * 11) % 19 === 0;
+        ink = lenticel ? BARK_PALE : rough < 0.24 ? BARK_DARK : BARK;
+      }
+      put(STICK.x + x, STICK.y + y, ink, mottle());
+    }
+  }
+  return data;
+}
+
+let sheet: THREE.DataTexture | null = null;
+
+/** One sheet, however many hands. */
+export function handTexture(): THREE.DataTexture {
+  if (sheet) return sheet;
+  const texture = new THREE.DataTexture(paintHand(), HAND_SHEET, HAND_SHEET, THREE.RGBAFormat);
+  texture.magFilter = THREE.NearestFilter;
+  texture.minFilter = THREE.NearestFilter;
+  texture.generateMipmaps = false;
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.needsUpdate = true;
+  sheet = texture;
+  return texture;
 }

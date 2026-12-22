@@ -46,12 +46,14 @@ import {
   vec3,
   canPerform,
   describeDaybreak,
+  describeTooEarly,
   describeFailingFire,
   describeOffering,
   describeHearth,
   lookCloser,
   photograph,
   stopLooking,
+  SIM_DT,
   type Interactable,
   type MachineAction,
   type MachineEvent,
@@ -93,7 +95,7 @@ import { Passport } from './ui/Passport.js';
 import { Settings } from './ui/Settings.js';
 import { Terminal } from './ui/Terminal.js';
 import { RadioDial } from './ui/RadioDial.js';
-import { GLOBAL_CSS, TOKENS, FONT_STACK } from './ui/styles.js';
+import { FONT_STACK, GLOBAL_CSS, SR_ONLY, TOKENS } from './ui/styles.js';
 import { Store } from './state/store.js';
 import { AdaptiveQuality, applyRenderSettings, probeQualityTier, QUALITY, type QualityTier } from './render/ps1.js';
 import {
@@ -128,6 +130,7 @@ import { useViewportSize, useWakeLock } from './pwa/viewport.js';
 import { Frame, MotionVignette, bezelInset } from './ui/Frame.js';
 import { Sprite } from './ui/Sprite.js';
 import { biteSprite } from './ui/iconography.js';
+import { sideAsSeen } from './render/hand.js';
 import { ThumbStick } from './ui/ThumbStick.js';
 
 export interface AppProps {
@@ -890,7 +893,10 @@ export function App({ store }: AppProps): React.ReactElement {
         }
         break;
       case 'marshmallows':
-        if (ritual.stage === 'at-fire' || ritual.stage === 'after') beginRoastingAction(ritual);
+        // Offered by day as well, because the tin is there by day as well: so
+        // it says when, rather than doing nothing and leaving you to guess.
+        if (ritual.nightOver) store.setNotice(describeTooEarly());
+        else if (ritual.stage === 'at-fire' || ritual.stage === 'after') beginRoastingAction(ritual);
         break;
       case 'machine':
         if (ritual.stage === 'at-fire' || ritual.stage === 'after') {
@@ -1563,7 +1569,15 @@ export function App({ store }: AppProps): React.ReactElement {
   ]);
 
   // --- Simulation-driven audio and subtitles ------------------------------
-  const lastSubtitle = useRef<{ text: string; at: number } | null>(null);
+  /*
+   * The line being shown, and for how many seconds it has been.
+   *
+   * Counted in the simulation's own seconds, which allow a frame at most a
+   * quarter of one. By the clock on the wall a line said while the first frames
+   * were still compiling was taken down a tenth of a second after it could
+   * first be read, and on a slow enough device before that.
+   */
+  const lastSubtitle = useRef<{ text: string; shown: number } | null>(null);
   const listenerScratch = useRef({ eye: vec3(), look: vec3() });
   /** The last weather change already announced, so it is said once. */
   const lastWeatherAt = useRef(-1);
@@ -1597,7 +1611,7 @@ export function App({ store }: AppProps): React.ReactElement {
       if (events.length > 0) {
         const described = describeMachineEvent(events);
         if (described) {
-          lastSubtitle.current = { text: described, at: performance.now() };
+          lastSubtitle.current = { text: described, shown: 0 };
           store.setSubtitle(described);
         }
       }
@@ -1667,7 +1681,7 @@ export function App({ store }: AppProps): React.ReactElement {
        */
       if (r.place.remark) store.setNotice(r.place.remark.telling);
       if (r.place.heard) {
-        lastSubtitle.current = { text: `[${r.place.heard.note}]`, at: performance.now() };
+        lastSubtitle.current = { text: `[${r.place.heard.note}]`, shown: 0 };
         store.setSubtitle(`[${r.place.heard.note}]`);
       }
 
@@ -1789,13 +1803,13 @@ export function App({ store }: AppProps): React.ReactElement {
       }
 
       if (r.marshmallow.ignitedThisStep) {
-        lastSubtitle.current = { text: '[the marshmallow catches fire]', at: performance.now() };
+        lastSubtitle.current = { text: '[the marshmallow catches fire]', shown: 0 };
         store.setSubtitle('[the marshmallow catches fire]');
       }
       // The radio and the wildlife say what they are: the copy comes from the
       // simulation (`describeReception`, `describeSighting`), never from here.
       if (cue && cue.text !== lastSubtitle.current?.text) {
-        lastSubtitle.current = { text: cue.text, at: performance.now() };
+        lastSubtitle.current = { text: cue.text, shown: 0 };
         store.setSubtitle(cue.text);
       }
       // A line said from outside this loop — a reach act, a key — is timed
@@ -1803,9 +1817,9 @@ export function App({ store }: AppProps): React.ReactElement {
       // screen through the sweep, the refocus and everything after.
       const showing = store.state.subtitle;
       if (showing !== null && showing !== lastSubtitle.current?.text) {
-        lastSubtitle.current = { text: showing, at: performance.now() };
+        lastSubtitle.current = { text: showing, shown: 0 };
       }
-      if (lastSubtitle.current && performance.now() - lastSubtitle.current.at > 2600) {
+      if (lastSubtitle.current && (lastSubtitle.current.shown += SIM_DT) > 2.6) {
         lastSubtitle.current = null;
         store.setSubtitle(null);
       }
@@ -2220,6 +2234,7 @@ export function App({ store }: AppProps): React.ReactElement {
                   onBite={handleBite}
                   textScale={state.accessibility.textScale}
                   finished={ritual.bite.finished}
+                  depths={ritual.bite.depths}
                 />
               ),
             }
@@ -2589,10 +2604,13 @@ function BiteRing({
   onBite,
   textScale,
   finished,
+  depths,
 }: {
   onBite: (position: number) => void;
   textScale: number;
   finished: boolean;
+  /** How much of each side has gone, which is what decides how it is held. */
+  depths: readonly number[];
 }): React.ReactElement {
   /*
    * Whether a keyboard is in the ring. Local, because nothing else needs it
@@ -2601,24 +2619,9 @@ function BiteRing({
    * ring while they are tabbing and the clean shot the moment they are not.
    */
   const [keyboard, setKeyboard] = useState(false);
-  if (finished) {
-    return (
-      <div
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          gap: `${8 * textScale}px`,
-          fontFamily: FONT_STACK.hand,
-          fontSize: `${18 * textScale}px`,
-          color: 'rgba(232,224,205,0.85)',
-          whiteSpace: 'nowrap',
-        }}
-      >
-        <Sprite name="state-bite-crumbs" scale={1} />
-        <span>Nothing left but crumbs.</span>
-      </div>
-    );
-  }
+  // Said and not drawn. The hand has gone, which is the picture of it; the
+  // words were left hanging over the fire by themselves.
+  if (finished) return <span style={SR_ONLY}>Nothing left but crumbs.</span>;
   /*
    * A ring, not a row.
    *
@@ -2701,10 +2704,11 @@ function BiteRing({
       }}
     >
       {Array.from({ length: 8 }, (_, i) => {
-        // Position 0 is the near side, at the bottom, and they run clockwise —
-        // matching the order the model numbers them so a keyboard player and a
-        // thumb are talking about the same bite.
-        const angle = Math.PI / 2 + (i / 8) * Math.PI * 2;
+        // The near side at the bottom, clockwise from there, and turned when the
+        // s'more is turned in the hand — so a keyboard player and a thumb are
+        // talking about the same bite.
+        const seen = sideAsSeen(i, depths);
+        const angle = Math.PI / 2 + (seen / 8) * Math.PI * 2;
         return (
           <button
             key={i}
@@ -2714,7 +2718,7 @@ function BiteRing({
             style={{
               position: 'absolute',
               left: box / 2 + Math.cos(angle) * radius - target / 2,
-              top: box / 2 - Math.sin(angle) * radius - target / 2,
+              top: box / 2 + Math.sin(angle) * radius - target / 2,
               width: target,
               height: target,
               display: 'flex',
@@ -2725,7 +2729,8 @@ function BiteRing({
               border: 'none',
             }}
           >
-            <Sprite name={biteSprite(i)} scale={1} />
+            {/* The sprites run clockwise from the top, and the sides from the bottom. */}
+            <Sprite name={biteSprite(seen + 4)} scale={1} />
           </button>
         );
       })}

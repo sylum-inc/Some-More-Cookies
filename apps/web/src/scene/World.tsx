@@ -7,7 +7,7 @@
  * budget on reconciliation.
  */
 
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import {
@@ -19,12 +19,14 @@ import {
   createPlayer,
   createWorld,
   describeArmful,
+  describeTooEarly,
   distanceFromFire,
   eyePosition,
   gatherFuel,
   offered,
   patchAt,
   visitLandmark,
+  sandwichHeight,
   terrainHeight,
   isEmberBed,
   lookDirection,
@@ -68,11 +70,15 @@ import {
   createCameraMotion,
   heldSwingOf,
   NO_SWING,
+  rightOf,
   shakeCamera,
   stepCameraMotion,
   type HeldSwing,
 } from './cameraMotion.js';
-import { createHandGeometry } from '../render/hand.js';
+import { createHandGeometry, HELD_TURN, handTexture } from '../render/hand.js';
+import { atMouth, createArm, stepArm, wristDrift } from './arm.js';
+import { heldFrom, placeStick, roastEye, ROAST_FOV, ROAST_FOV_PORTRAIT, ROAST_LOOK_UP, stickLie } from './roast.js';
+import { overWood } from '../render/firewood.js';
 import { Radio } from './Radio.js';
 import { Wildlife } from './Wildlife.js';
 import { Shore } from './Shore.js';
@@ -172,11 +178,30 @@ export const HOLD_TURN = 1.15;
 /** Held high enough that the sight line clears the fire pit entirely. */
 const HOLD_HEIGHT = 1.24;
 const HOLD_RADIUS = 1.3;
-/** How far out in front of the eye a thing you are looking at is held. */
-const HOLD_REACH = 0.33;
-/** And how far below it, and to which side. Hands are not on your forehead. */
-const HOLD_BELOW_EYE = 0.12;
-const HOLD_ASIDE = 0.07;
+/** Where a thing in your hand is, from the eye: metres out, down and to the right. */
+export interface Hold {
+  readonly reach: number;
+  readonly below: number;
+  readonly aside: number;
+}
+/** Held up to be looked at. Below the eye and to one side: hands are not on your forehead. */
+const HELD_OUT: Hold = { reach: 0.3, below: 0.112, aside: 0.062 };
+/** And at the mouth, which is as close as it gets. */
+const HELD_TO_EAT: Hold = { reach: 0.165, below: 0.078, aside: 0.008 };
+
+/**
+ * How far to the side to hold it in a frame this shape.
+ *
+ * A phone held upright shows nine centimetres either side of the middle at
+ * arm's length, and six of those to the right put half the s'more and all of
+ * the hand off the edge of the glass. So it is held where there are eleven
+ * left on that side, which is a s'more and the hand as far as the palm.
+ */
+export function asideFor(fov: number, aspect: number): number {
+  const half = HELD_OUT.reach * Math.tan((fov * Math.PI) / 360) * aspect;
+  return Math.max(-0.03, Math.min(HELD_OUT.aside, half - 0.115));
+}
+
 /** Camera offset around the fire, so the pit is never directly behind. */
 const HOLD_VIEW_OFFSET = 0.38;
 
@@ -199,6 +224,7 @@ const HOLD_VIEW_OFFSET = 0.38;
 export function holdPointFor(
   player: PlayerState,
   swing: HeldSwing = NO_SWING,
+  hold: Hold = HELD_OUT,
 ): [number, number, number] {
   const eye = eyePosition(player, holdScratch);
   /*
@@ -216,13 +242,15 @@ export function holdPointFor(
   const forward = Math.cos(bearing);
   const forwardZ = Math.sin(bearing);
   return [
-    eye.x + forward * HOLD_REACH - forwardZ * HOLD_ASIDE + swing.right * -forwardZ,
-    eye.y - HOLD_BELOW_EYE + swing.up,
-    eye.z + forwardZ * HOLD_REACH + forward * HOLD_ASIDE + swing.right * forward,
+    eye.x + forward * hold.reach - forwardZ * hold.aside + swing.right * -forwardZ,
+    eye.y - hold.below + swing.up,
+    eye.z + forwardZ * hold.reach + forward * hold.aside + swing.right * forward,
   ];
 }
 
 
+
+const STILL_WRIST = [0, 0] as const;
 
 /** Reused so holding a sandwich allocates nothing per frame. */
 const holdScratch = vec3(0, 0, 0);
@@ -264,9 +292,9 @@ function biteFraming(player: PlayerState, out: [number, number, number]): [numbe
   // The fire is the campsite's origin, and is the only fixed light out here.
   const toFire = Math.atan2(-eye.z, -eye.x);
   const bearing = toFire + BITE_BEARING_OFF_FIRE;
-  out[0] = eye.x + Math.cos(bearing) * HOLD_REACH;
-  out[1] = eye.y - HOLD_BELOW_EYE;
-  out[2] = eye.z + Math.sin(bearing) * HOLD_REACH;
+  out[0] = eye.x + Math.cos(bearing) * HELD_OUT.reach;
+  out[1] = eye.y - HELD_OUT.below;
+  out[2] = eye.z + Math.sin(bearing) * HELD_OUT.reach;
   return out;
 }
 
@@ -305,11 +333,17 @@ const REVEAL_FOV = 30;
 /** How close the marshmallow has to come to somebody, and for how long, to be offered. */
 const HOLD_OUT_M = 1.0;
 const HOLD_OUT_SECONDS = 0.6;
+/** How quickly the head goes down over the coals and comes back up, per second. */
+const LEAN_RATE = 3.2;
 /** The same reveal on a frame taller than it is wide. */
 const REVEAL_FOV_PORTRAIT = 44;
 /** Roughly 7x glasses. Eyes only: the camera does not move. */
 const BINOCULAR_FOV = 22;
-const STAGE_FOV: Readonly<Partial<Record<RitualStage, number>>> = { reveal: REVEAL_FOV };
+const STAGE_FOV: Readonly<Partial<Record<RitualStage, number>>> = { reveal: REVEAL_FOV, roasting: ROAST_FOV };
+const STAGE_FOV_PORTRAIT: Readonly<Partial<Record<RitualStage, number>>> = {
+  reveal: REVEAL_FOV_PORTRAIT,
+  roasting: ROAST_FOV_PORTRAIT,
+};
 /**
  * How close to the fire's centre you kneel to roast.
  *
@@ -477,6 +511,8 @@ function approachFor(
  */
 function focusFor(stage: RitualStage): [number, number, number] | null {
   switch (stage) {
+    case 'roasting':
+      return [0, ROAST_LOOK_UP, 0];
     case 'assembling':
       return LAYOUT.assemblyTable;
     case 'machine':
@@ -759,6 +795,7 @@ export function World({
 
   const targetRef = useRef(new THREE.Vector3(0, 0.32, 0));
   const eyeScratch = useMemo(() => vec3(), []);
+  const stickAt = useMemo(() => vec3(), []);
   const lookScratch = useMemo(() => vec3(), []);
   /*
    * The weight of a head.
@@ -794,6 +831,18 @@ export function World({
    * `isAnchored(stage)`, as it always was.
    */
   const spectating = store.campfire?.spectating ?? false;
+  // The shared stick is in one pair of hands at a time.
+  const stickHolder = store.campfire?.authority.holderOf(MARSHMALLOW_OBJECT_ID) ?? null;
+  const stickIsOurs = !spectating && (stickHolder === null || stickHolder === store.campfire?.accountId);
+  /*
+   * What this player's own hands are doing, which is what their body follows.
+   *
+   * Kneeling, walking up to a task, turning to look at it and narrowing the
+   * lens all used to go by the shared stage: so when somebody else picked up a
+   * stick you were put on your knees, walked to the fire and had your view
+   * closed in on it. You are at the fire, watching, until it is handed to you.
+   */
+  const handsOn = (): RitualStage => ((store.campfire?.spectating ?? false) ? 'at-fire' : ritual.stage);
   /** Hands busy: the pointer drives the task, so movement intent is ignored. */
   const anchored = isAnchored(ritual.stage) && !spectating;
   /** Camera taken off the player entirely. Kneeling stages are deliberately not. */
@@ -802,54 +851,48 @@ export function World({
   /** Where a hand closed on the sandwich, while it is being lifted out. */
   const liftFrom = useRef<{ x: number; y: number } | null>(null);
   const lastStage = useRef<RitualStage>(ritual.stage);
-  /** The sandwich in the player's hands, moved every frame. */
-  const heldSandwichRef = useRef<THREE.Group>(null);
-  const handRef = useRef<THREE.Group>(null);
-  const handGeometry = useMemo(() => createHandGeometry(), []);
+  const lastDoing = useRef<RitualStage>(handsOn());
+  /** The hand and the s'more in it, moved every frame as the one thing they are. */
+  const heldRef = useRef<THREE.Group>(null);
+  const stickRef = useRef<THREE.Group>(null);
+  /** How far the head has gone down over the coals, 0 to 1. */
+  const lean = useRef(0);
+  const handRef = useRef<THREE.Mesh>(null);
+  /** The s'more, which can be turned round in the fingers. */
+  const inFingersRef = useRef<THREE.Group>(null);
+  const arm = useRef(createArm());
+  /** The bites that can be seen in it: a bite shows once it has reached the mouth. */
+  const [bitesDrawn, setBitesDrawn] = useState(ritual.bite.bites);
+  const heldHeight = ritual.sandwich ? sandwichHeight(ritual.sandwich) : null;
+  const handGeometry = useMemo(
+    () => (heldHeight === null ? null : createHandGeometry(heldHeight)),
+    [heldHeight],
+  );
   /*
-   * The hand's material.
+   * As dark as skin, and no darker.
    *
-   * A mid skin tone with the geometry's three tone bands multiplied into it,
-   * so what a hand actually looks like on screen is decided by the light it is
-   * standing in: orange down one side at a fire, blue-grey by moonlight,
-   * neither at noon. Flat shading, because the hardware being imitated had no
-   * other kind and because at 320x240 a smooth hand reads as a mitten.
+   * The s'more is what the player is looking at and has to be the brightest
+   * thing in the hand; an art review once found it was not. Measured in the
+   * finished shot the hand has to sit well under the s'more and well over
+   * nothing, and it is the frame that says so: an eye comparing two dark
+   * shapes in a small picture has been wrong about this both ways.
+   *
+   * Drawn at the s'more's own fidelity because it is touching it. At the
+   * ordinary one its corners snap about and the fingers come off the cracker.
    */
   const handMaterial = useMemo(
     () =>
       createPs1Material({
+        tier: 'hero',
         settings,
-        /*
-         * Darker than it was, and no darker, because the frame was measured
-         * rather than looked at.
-         *
-         * An art review once found the hand "the brightest object in a night
-         * frame", which is the wrong way round — the s'more is what the player
-         * is looking at and it has to win. Reading the finished bite shot by
-         * eye, it seemed that had come back: the hand looked pale grey-pink
-         * against a very dark surround, so the albedo was cut fourfold.
-         *
-         * Sampling the actual pixels said otherwise. In the shot the fist
-         * averages rgb(60, 49, 43), the s'more averages rgb(163, 143, 118) and
-         * the fire peaks at 255 — the hierarchy was already right, and the
-         * fourfold cut had pushed the forearm to rgb(16, 9, 8), which is a
-         * black shape at the edge of the frame and fails D7 for no gain. An
-         * object that is dark against something darker still reads as bright,
-         * and an eye comparing two dark regions in a small image is not an
-         * instrument.
-         *
-         * So: a little under the original, enough to give the food more of the
-         * range and not enough to lose the hand. The numbers above are what to
-         * re-measure against, not the impression.
-         */
-        color: 0x5c3a2a,
+        map: handTexture(),
         roughness: 1,
+        sheen: 0.35,
         vertexColors: true,
-        flatShading: true,
       }),
     [settings],
   );
-  useEffect(() => () => handGeometry.dispose(), [handGeometry]);
+  useEffect(() => () => handGeometry?.dispose(), [handGeometry]);
   /** What the player is turning to look at, or null once they have arrived. */
   const lookGoal = useRef<[number, number, number] | null>(null);
   /** Eye height last step, so a look goal is not abandoned while the stance is still moving. */
@@ -1061,7 +1104,8 @@ export function World({
        * roasting ignores movement intent and still needs the body to lower, so
        * the resting intent carries posture and nothing else.
        */
-      const stance = STAGE_STANCE[ritual.stage];
+      const doing = handsOn();
+      const stance = STAGE_STANCE[doing];
       /*
        * And squatting down at the fire, which is not a stage but a place you
        * are standing.
@@ -1139,7 +1183,7 @@ export function World({
        * in front of the freezer. Any look input still abandons it below, so
        * this steers your head onto the sandwich once and never holds it there.
        */
-      if (ritual.stage === 'eating' && lookGoal.current !== null) {
+      if (doing === 'eating' && lookGoal.current !== null) {
         lookGoal.current = biteFraming(player, biteScratch);
       }
       const goal = lookGoal.current;
@@ -1148,7 +1192,8 @@ export function World({
         if (look && (look.yaw !== 0 || look.pitch !== 0)) {
           lookGoal.current = null;
         } else {
-          const eye = eyePosition(player, eyeScratch);
+          // From where the head is going to be, not from where the neck is.
+          const eye = doing === 'roasting' ? roastEye(bearingFromFire(player)) : eyePosition(player, eyeScratch);
           const wantFacing = Math.atan2(goal[2] - eye.z, goal[0] - eye.x);
           const flat = Math.hypot(goal[0] - eye.x, goal[2] - eye.z);
           const wantPitch = Math.atan2(goal[1] - eye.y, Math.max(0.05, flat));
@@ -1231,77 +1276,47 @@ export function World({
       onSimStep?.(ritual);
     });
 
-    // The sandwich goes where the hands go — including where the hands are
-    // still catching up to. `swing` is last frame's arm lag; see `heldSwing`.
-    const swing = heldSwing.current;
-    const held = heldSandwichRef.current;
-    if (held) {
-      const [hx, hy, hz] = holdPointFor(player, swing);
-      held.position.set(hx, hy, hz);
-      // Turned to face whoever is holding it, so it reads as a sandwich rather
-      // than as a slab seen edge on.
-      held.rotation.y = player.facing + swing.yaw + Math.PI / 2;
-      // And tipped by the same lag, so a fast look down leaves the sandwich
-      // briefly flatter than the hand under it before it catches up.
-      held.rotation.z = swing.pitch;
-    }
-
     /*
-     * And the hand under it.
+     * The hand goes where the arm puts it, including where the arm is still
+     * catching up to: `swing` is last frame's lag, see `heldSwing`.
      *
-     * Parked just below and behind the hold point rather than at it, because
-     * the sandwich has to sit *in* the hand: at the hold point exactly, the
-     * fist would be inside the graham cracker. Facing is the player's own, so
-     * the forearm always runs back toward the camera and out of the bottom of
-     * the frame — which is the whole reason this exists, since an arm that
-     * ends inside the picture is a severed arm.
+     * Turned about its own axes in the order a body turns them. In the default
+     * order the tip came last and was about the world's x axis, so it was a
+     * tip when the player faced one way and a lean when they faced another.
      */
-    const hand = handRef.current;
-    if (hand) {
-      const [hx, hy, hz] = holdPointFor(player, swing);
-      const forward = Math.cos(player.facing + swing.yaw);
-      const forwardZ = Math.sin(player.facing + swing.yaw);
-      /*
-       * Under the s'more, a little nearer the eye, and out to the right.
-       *
-       * This has now been wrong in both directions. The first placement put
-       * the fist six centimetres *nearer* the eye than the thing it was
-       * holding and made a featureless slab down the side of the frame; the
-       * correction pushed it five centimetres further out than the s'more,
-       * which fixed the slab and produced the defect an art director named
-       * next — "a staircase of untextured boxes", the s'more balanced on a
-       * black column with no wrist, no knuckles and no thumb.
-       *
-       * Neither number was the problem. The hand was pointing its fingers
-       * straight away from the lens, and a fist seen end-on has no silhouette
-       * at all. `render/hand.ts` now bakes a three-quarter turn into the
-       * geometry, and with the parts side-on the assembly wants to sit where a
-       * hand holding something actually sits: slightly nearer than the object,
-       * below it, and off to the strong-hand side, so the forearm leaves
-       * through the corner of the frame instead of running back to the lens.
-       *
-       * The offsets below were chosen by rendering this geometry through the
-       * game's own 68-degree lens offline and looking at the result, rather
-       * than by reasoning about it — which is how both previous attempts went
-       * wrong.
-       */
-      const across = -forwardZ; // the camera's right, at this facing
-      const acrossZ = forward;
-      hand.position.set(
-        hx - forward * 0.02 + across * 0.065,
-        hy - 0.075,
-        hz - forwardZ * 0.02 + acrossZ * 0.065,
-      );
-      hand.rotation.y = -(player.facing + swing.yaw) + Math.PI / 2;
-      // Tipped with the head, so looking down at what you are holding brings
-      // the hand up rather than sliding it off the bottom of the screen — plus
-      // the wrist's own lag, which is what makes a flick of the look read as a
-      // hand being carried rather than a hand bolted to the lens.
-      hand.rotation.x = player.pitch * 0.35 + swing.pitch;
+    const held = heldRef.current;
+    if (held) {
+      const swing = heldSwing.current;
+      stepArm(arm.current, ritual.bite, settings.reducedMotion, delta);
+      if (arm.current.drawn !== bitesDrawn) setBitesDrawn(arm.current.drawn);
+      const lens = camera as THREE.PerspectiveCamera;
+      const near = atMouth(arm.current);
+      const aside = asideFor(lens.fov, lens.aspect);
+      const [hx, hy, hz] = holdPointFor(player, swing, {
+        reach: HELD_OUT.reach + (HELD_TO_EAT.reach - HELD_OUT.reach) * near,
+        below:
+          HELD_OUT.below + (HELD_TO_EAT.below - HELD_OUT.below) * near + arm.current.lowered ** 2 * 0.36,
+        aside: aside + (HELD_TO_EAT.aside - aside) * near,
+      });
+      const [turn, roll] = settings.reducedMotion ? STILL_WRIST : wristDrift(arm.current);
+      held.position.set(hx, hy, hz);
+      held.rotation.order = 'YXZ';
+      held.rotation.y = -(player.facing + swing.yaw) + Math.PI / 2 + turn;
+      // Tipped a little with the head, and behind it by the wrist's own lag.
+      held.rotation.x = -((player.pitch + 0.35) * 0.3 + swing.pitch);
       // The forearm rolls into a turn the way a wrist does. Bounded, because
       // past about fifteen degrees this stops being a wrist and starts being a
       // broken one.
-      hand.rotation.z = Math.max(-0.26, Math.min(0.26, swing.yaw * 0.85));
+      held.rotation.z = Math.max(-0.26, Math.min(0.26, swing.yaw * 0.85)) + roll;
+      // Put away, not taken out of the scene: the three small lights that go
+      // with a s'more are counted by every material there is, and dropping
+      // them would have all of them compiled again.
+      const gone = arm.current.lowered >= 1;
+      if (handRef.current) handRef.current.visible = !gone;
+      if (inFingersRef.current) {
+        inFingersRef.current.visible = !gone;
+        inFingersRef.current.rotation.y = arm.current.turn - HELD_TURN;
+      }
     }
 
     // A look delta is consumed once, not once per simulation step.
@@ -1321,13 +1336,14 @@ export function World({
       onReachChange?.(null);
     }
 
-    if (ritual.stage !== lastStage.current) {
+    const doing = handsOn();
+    if (doing !== lastDoing.current) {
       // Arriving puts the player at the fireside wherever they were before.
       // Done here rather than at the end of the walk-in animation so that
       // every route into the campsite lands the same way — including tests
       // and links that skip the walk.
       // Capture where the player was standing as the interaction begins.
-      if (isAnchored(ritual.stage) && !isAnchored(lastStage.current)) {
+      if (isAnchored(doing) && !isAnchored(lastDoing.current)) {
         anchorBearing.current = bearingFromFire(player);
       }
 
@@ -1346,23 +1362,24 @@ export function World({
        * still applies, which is what keeps this a movement rather than the
        * teleport it is replacing.
        */
-      if (ritual.stage !== lastStage.current) {
-        const approach = approachFor(ritual.stage, bearingFromFire(player));
-        if (approach) player.moveTarget = vec3(approach.x, 0, approach.z);
-        // And what to turn toward once there. Cleared the moment the player
-        // looks anywhere themselves.
-        lookGoal.current = focusFor(ritual.stage);
-        /*
-         * And look at what you have just taken out.
-         *
-         * `focusFor` cannot answer this one, because where the sandwich is
-         * depends on where you are standing: you finish the machine with your
-         * head down in its chamber, and the thing you came for is now in your
-         * hands. Snapshotted rather than followed — the ease only has to bring
-         * your head up off the freezer, and after that you are looking at it.
-         */
-        if (ritual.stage === 'eating') lookGoal.current = biteFraming(player, biteScratch);
-      }
+      const approach = approachFor(doing, bearingFromFire(player));
+      if (approach) player.moveTarget = vec3(approach.x, 0, approach.z);
+      // And what to turn toward once there. Cleared the moment the player
+      // looks anywhere themselves.
+      lookGoal.current = focusFor(doing);
+      /*
+       * And look at what you have just taken out.
+       *
+       * `focusFor` cannot answer this one, because where the sandwich is
+       * depends on where you are standing: you finish the machine with your
+       * head down in its chamber, and the thing you came for is now in your
+       * hands. Snapshotted rather than followed — the ease only has to bring
+       * your head up off the freezer, and after that you are looking at it.
+       */
+      if (doing === 'eating') lookGoal.current = biteFraming(player, biteScratch);
+      lastDoing.current = doing;
+    }
+    if (ritual.stage !== lastStage.current) {
       lastStage.current = ritual.stage;
       store.setStageFromRitual();
     }
@@ -1408,7 +1425,8 @@ export function World({
       // The camera's own right and forward, from the look direction. Up is
       // world up: a bob that tilts with the pitch feels like a broken neck.
       cameraForward.set(lookScratch.x, 0, lookScratch.z).normalize();
-      cameraRight.set(cameraForward.z, 0, -cameraForward.x);
+      const right = rightOf(cameraForward.x, cameraForward.z);
+      cameraRight.set(right.x, 0, right.z);
 
       /*
        * Sidestepping, measured rather than asked for.
@@ -1478,11 +1496,43 @@ export function World({
         lookScratch.z = Math.sin(yaw) * cos;
       }
 
+      /*
+       * Leaning in over the coals.
+       *
+       * The feet stay where the fire lets them. This is the head going forward
+       * and down from there, eased like a stance, and only once they have got
+       * near enough for it to be a lean and not a neck.
+       */
+      const near = Math.min(1, Math.max(0, (1.9 - distanceFromFire(player)) / 0.6));
+      const leaning = doing === 'roasting' ? near : 0;
+      lean.current += (leaning - lean.current) * (1 - Math.exp(-LEAN_RATE * delta));
+      if (lean.current > 1e-3) {
+        const over = roastEye(bearingFromFire(player));
+        eyeScratch.x += (over.x - eyeScratch.x) * lean.current;
+        eyeScratch.y += (over.y - eyeScratch.y) * lean.current;
+        eyeScratch.z += (over.z - eyeScratch.z) * lean.current;
+      }
+
       camera.position.set(
         eyeScratch.x + cameraRight.x * sway.right + cameraForward.x * sway.forward,
         eyeScratch.y + sway.up,
         eyeScratch.z + cameraRight.z * sway.right + cameraForward.z * sway.forward,
       );
+      if (stickRef.current) {
+        const { marshmallow } = ritual;
+        // The stick goes on being held when there is nothing left on it.
+        const at = marshmallow.fallen && stickIsOurs ? ritual.roastInput.position : marshmallow.position;
+        const from = heldFrom(at);
+        // Carried in with the player and put out over the coals as they get
+        // down to it. The model has it there from the start, two metres ahead
+        // of whoever is supposed to be holding it.
+        const carried = stickIsOurs ? 1 - lean.current : 0;
+        stickAt.x = at.x + (camera.position.x + cameraForward.x * 0.56 + cameraRight.x * 0.1 - at.x) * carried;
+        stickAt.y = at.y + (camera.position.y - 0.36 - at.y) * carried;
+        stickAt.z = at.z + (camera.position.z + cameraForward.z * 0.56 + cameraRight.z * 0.1 - at.z) * carried;
+        stickAt.y = Math.max(stickAt.y, overWood(ritual.fire.logs, stickAt.x, stickAt.z, marshmallow.radius));
+        placeStick(stickRef.current, stickAt, from, stickLie(size.width / size.height));
+      }
       targetRef.current.set(
         camera.position.x + lookScratch.x,
         camera.position.y + lookScratch.y,
@@ -1504,10 +1554,8 @@ export function World({
        * to darken the HUD and change nothing in view.
        */
       const portrait = size.height > size.width;
-      const fovTarget = CLOSE_WORK_STAGES.has(ritual.stage)
-        ? ritual.stage === 'reveal' && portrait
-          ? REVEAL_FOV_PORTRAIT
-          : (STAGE_FOV[ritual.stage] ?? CLOSE_WORK_FOV)
+      const fovTarget = CLOSE_WORK_STAGES.has(doing)
+        ? ((portrait ? STAGE_FOV_PORTRAIT[doing] : undefined) ?? STAGE_FOV[doing] ?? CLOSE_WORK_FOV)
         : ritual.stargazing.binoculars
           ? BINOCULAR_FOV
           : EXPLORE_FOV;
@@ -1804,7 +1852,8 @@ export function World({
           castShadow
           onClick={(event) => {
             event.stopPropagation();
-            if (ritual.stage === 'at-fire' || ritual.stage === 'after') {
+            if (ritual.nightOver) store.setNotice(describeTooEarly());
+            else if (ritual.stage === 'at-fire' || ritual.stage === 'after') {
               beginRoasting(ritual);
               store.touch();
             }
@@ -1821,7 +1870,13 @@ export function World({
       </group>
 
       {showStick && (
-        <RoastingStick marshmallow={ritual.marshmallow} settings={settings} bearing={anchorBearing.current} />
+        <RoastingStick
+          marshmallow={ritual.marshmallow}
+          settings={settings}
+          stickRef={stickRef}
+          logs={ritual.fire.logs}
+          ours={stickIsOurs}
+        />
       )}
 
       {showAssembly && <AssemblyTable assembly={ritual.assembly} settings={settings} position={LAYOUT.assemblyTable} />}
@@ -1887,39 +1942,35 @@ export function World({
       )}
 
       {/*
-        In your hands, and following them.
+        In your hand, and following it.
 
         Positioned in the frame loop rather than from a prop: a React render
         happens when the store says something changed, and a thing you are
         holding has to keep up with your feet, not with the store.
+
+        One group for the hand and the s'more. They were two, placed by two
+        sums that had to agree, and the s'more turned on the spot above the
+        knuckles like something in a shop window.
+
+        The hand is not cast into the shadow map: this close, its shadow lands
+        on the lens and on nothing a player would want to see.
       */}
-      {/*
-        The hand holding it.
-
-        Two art reviews named the same absence twice each: the s'more hangs
-        unheld at eye level in the payoff shot, and no frame in the game has
-        anything at all in its near plane. One piece of geometry answers both —
-        a first-person hand is dark, close, moves with the head, and is the
-        cheapest foreground available.
-
-        Not cast into the shadow map: at this distance a hand's own shadow
-        lands on the lens rather than on anything a player would want to see.
-      */}
-      {showSandwichInHand && (
-        <group ref={handRef}>
-          <mesh geometry={handGeometry} material={handMaterial} castShadow={false} />
-        </group>
-      )}
-
-      {showSandwichInHand && ritual.sandwich && (
-        <group ref={heldSandwichRef}>
-          <Sandwich
-            sandwich={ritual.sandwich}
-            bite={ritual.bite}
-            settings={settings}
-            spin={settings.reducedMotion ? 0 : 0.18}
-            {...(onBite === undefined ? {} : { onBite })}
-          />
+      {showSandwichInHand && ritual.sandwich && handGeometry && (
+        <group ref={heldRef} name="held">
+          <mesh ref={handRef} name="hand" geometry={handGeometry} material={handMaterial} castShadow={false} />
+          {/* A quarter turn, so side 0 is the near one and its key light is on
+              the side the player is looking at. And stood up straight: a stack
+              that leans on a tray has a thumb under it here. */}
+          <group rotation={[0, Math.PI / 2, -ritual.sandwich.appearance.lean]}>
+            <Sandwich
+              sandwich={ritual.sandwich}
+              bite={ritual.bite}
+              bites={bitesDrawn}
+              settings={settings}
+              turnedRef={inFingersRef}
+              {...(onBite === undefined ? {} : { onBite })}
+            />
+          </group>
         </group>
       )}
 

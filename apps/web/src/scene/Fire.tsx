@@ -29,7 +29,7 @@ import * as THREE from 'three';
 import { fireLightIntensity, fuelGrade, PIT, type FireState } from '@somemore/sim';
 import { getTexture } from '../render/textures.js';
 import { createPs1Material } from '../render/ps1.js';
-import { createLogGeometry } from '../render/geometry.js';
+import { crackTexture, createFuelGeometry, layWood, woodTexture } from '../render/firewood.js';
 import { WOODS } from '../render/woodMap.js';
 import type { RenderSettings } from '../render/ps1.js';
 
@@ -45,9 +45,6 @@ const SPARK_COUNT = 30;
  */
 const LOG_SLOTS = 12;
 const STEAM_COUNT = 14;
-
-/** Half the length of the drawn log, for working out where its raised end is. */
-const LOG_HALF_LENGTH = 0.2;
 
 /** The height a dragged piece is carried at — a hand's width above the ash. */
 const PIT_PLANE_Y = 0.07;
@@ -139,7 +136,7 @@ function flameRampAt(v: number, out: THREE.Color): THREE.Color {
  *
  * Unit-sized: one metre tall, one metre across, scaled per instance.
  */
-function createTongueGeometry(): THREE.BufferGeometry {
+export function createTongueGeometry(): THREE.BufferGeometry {
   // Pinched where it leaves the wood, widest just above it, drawn to a point.
   const widthAt = (v: number) => Math.pow(Math.max(0, 1 - v), 0.62) * Math.min(1, 0.42 + v * 6.5);
 
@@ -423,7 +420,13 @@ export function Fire({
     geometry.scale(1, 0.45, 1);
     return geometry;
   }, []);
-  const logGeometry = useMemo(() => createLogGeometry(0.4, 0.048), []);
+  // Three cuts of each kind, so an armful of it is not one piece repeated.
+  const fuelGeometries = useMemo(() => {
+    const cuts = (grade: 'log' | 'kindling' | 'tinder'): THREE.BufferGeometry[] =>
+      [0, 1, 2].map((seed) => createFuelGeometry(grade, seed));
+    return { log: cuts('log'), kindling: cuts('kindling'), tinder: cuts('tinder') };
+  }, []);
+  useEffect(() => () => Object.values(fuelGeometries).flat().forEach((geometry) => geometry.dispose()), [fuelGeometries]);
 
   const flameMaterial = useMemo(
     () =>
@@ -469,7 +472,7 @@ export function Fire({
     () =>
       Array.from({ length: LOG_SLOTS }, (_, i) =>
         createPs1Material({
-          map: getTexture('bark', { size: 64 }),
+          map: woodTexture(),
           settings,
           roughness: 1,
           /*
@@ -480,7 +483,7 @@ export function Fire({
            * slot rather than one shared, and the reason this is worth a
            * texture rather than a constant.
            */
-          emissiveMap: getTexture('charCracks', { size: 64, seed: 0x9e37 + i * 131 }),
+          emissiveMap: crackTexture(i),
           emissive: 0xffffff,
           emissiveIntensity: 0,
         }),
@@ -706,8 +709,14 @@ export function Fire({
          * than as one fire. Weighting the rise keeps most of them down in the
          * wood where a flame actually is, and the faster taper stops the last
          * one being a bright speck at head height.
+         *
+         * And two in three never leave it. When they all did, there were
+         * moments every few seconds with nothing on the wood and the whole fire
+         * a hand's breadth above it. What tears off and goes up is the top of a
+         * flame; the foot of it stays where the fuel is.
          */
-        const height = Math.pow(life, 1.5) * fire.flameHeight * 0.92 * rise;
+        const held = i % 3 === 0 ? 1 : 0.24;
+        const height = Math.pow(life, 1.5) * fire.flameHeight * 0.92 * rise * held;
         const shrink = Math.pow(Math.max(0, 1 - life), 0.85);
         const sway =
           Math.sin(t * 3 * flicker * motion + p.offset) *
@@ -889,21 +898,9 @@ export function Fire({
         const grade = fuelGrade(log.grade);
         const spot = log.spot;
 
-        // A leaned piece has its inner end up on the pile. The geometry runs
-        // along local +X, and `spot.angle` already points that end inward as
-        // the lean rises, so tilting about Z lifts the right end of it.
-        const tilt = spot.lean * 0.62;
-        mesh.position.set(
-          spot.x,
-          0.048 + Math.sin(tilt) * LOG_HALF_LENGTH * 0.9,
-          spot.z,
-        );
-        mesh.rotation.set(0, spot.angle, tilt, 'YZX');
-
-        // Thin fuel is thin. A handful of tinder should not read as a log.
-        const girth = log.grade === 'log' ? 1 : log.grade === 'kindling' ? 0.42 : 0.26;
-        const length = log.grade === 'log' ? 0.4 + log.mass * 0.6 : log.grade === 'kindling' ? 0.62 : 0.4;
-        mesh.scale.set(length, girth, girth);
+        const cuts = fuelGeometries[log.grade];
+        mesh.geometry = cuts[i % cuts.length]!;
+        layWood(mesh, log, i);
 
         const material = mesh.material as THREE.MeshStandardMaterial;
         // Fuel chars visibly as it burns, and thin fuel gets there far sooner.
@@ -1078,7 +1075,7 @@ export function Fire({
         {Array.from({ length: LOG_SLOTS }, (_, i) => (
           <mesh
             key={i}
-            geometry={logGeometry}
+            geometry={fuelGeometries.log[i % 3]!}
             material={logMaterials[i]}
             castShadow
             onPointerDown={

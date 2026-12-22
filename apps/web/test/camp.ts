@@ -6,12 +6,12 @@
  */
 
 import { ENVIRONMENTS, getEnvironment } from '@somemore/content';
-import { createRitual, terrainHeight } from '@somemore/sim';
+import { createRitual, terrainHeight, type RitualState } from '@somemore/sim';
 import { SPECIES_SPEC } from '../src/render/floraSpecies.js';
 import { buildCampground, type Campground } from '../src/scene/campground.js';
 import { plantUndergrowth, type Planting } from '../src/scene/undergrowth.js';
 import { isPlantedAsWood } from '../src/scene/wood.js';
-import { worldContentFor } from '../src/state/worldContent.js';
+import { campsiteRadiusM, worldContentFor } from '../src/state/worldContent.js';
 
 export const SEEDS = ['hollow', 'camp-night', 'a third place'];
 
@@ -19,7 +19,8 @@ export const SEEDS = ['hollow', 'camp-night', 'a third place'];
 export const EVERY_CAMP = ENVIRONMENTS.flatMap((e) => SEEDS.map((seed) => [e.id, seed] as const));
 
 export interface Camp extends Campground {
-  readonly landmarks: readonly { readonly id: string; readonly x: number; readonly z: number }[];
+  readonly ritual: RitualState;
+  readonly landmarks: RitualState['landmarks'];
 }
 
 const camps = new Map<string, Camp>();
@@ -28,8 +29,16 @@ export function camp(id: string, seed: string): Camp {
   const key = `${id}/${seed}`;
   const known = camps.get(key);
   if (known) return known;
-  const ritual = createRitual({ campsiteSeed: seed, environmentId: id, world: worldContentFor(getEnvironment(id)!) });
-  const made = { ...buildCampground(id, seed, ritual), landmarks: ritual.landmarks };
+  const environment = getEnvironment(id)!;
+  const ritual = createRitual({
+    campsiteSeed: seed,
+    environmentId: id,
+    world: worldContentFor(environment),
+    // The size it really is. Left out, everything was put where it would go in
+    // a clearing thirteen metres across, and that was the campsite tested.
+    walkableRadiusM: campsiteRadiusM(environment),
+  });
+  const made = { ...buildCampground(id, seed, ritual), ritual, landmarks: ritual.landmarks };
   camps.set(key, made);
   return made;
 }

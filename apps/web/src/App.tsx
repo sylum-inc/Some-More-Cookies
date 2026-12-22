@@ -12,17 +12,21 @@ import type * as THREE from 'three';
 import { Vector3 as ThreeVector3 } from 'three';
 import {
   approachPoint,
+  bankDistance,
   bearingFromFire,
   surveySurroundings,
   castLine,
   clamp01,
   createPlayer,
   describeArmful,
+  describeCatch,
   describeTorch,
   describeWindow,
+  dropStone,
   eyePosition,
   gatherFuel,
   patchAt,
+  playLine,
   visitLandmark,
   lieBack,
   lookDirection,
@@ -34,6 +38,7 @@ import {
   sitOnSeat,
   skipStone,
   standFromSeat,
+  stowFishingRod,
   strikeLine,
   takeFishingRod,
   takeStone,
@@ -54,10 +59,13 @@ import {
   photograph,
   stopLooking,
   SIM_DT,
+  type FishingEvent,
+  type FishingPhase,
   type Interactable,
   type MachineAction,
   type MachineEvent,
   type MoveIntent,
+  type SkipEvent,
   type RitualState,
 } from '@somemore/sim';
 /*
@@ -189,10 +197,10 @@ export function App({ store }: AppProps): React.ReactElement {
    * Patch positions are fixed for the life of a campsite, so this stays a
    * function of the seed even though it reads the simulation.
    */
-  const { world: walkable, wood, keepOut } = useMemo(
+  const { world: walkable, wood, keepOut, stones, fallen } = useMemo(
     () => buildCampground(state.environmentId, state.campsiteSeed, ritual),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [state.environmentId, state.campsiteSeed, ritual.gathering.patches, ritual.landmarks, ritual.curios],
+    [state.environmentId, state.campsiteSeed, ritual.gathering.patches, ritual.landmarks, ritual.curios, ritual.water],
   );
 
   const player = useMemo(() => {
@@ -755,6 +763,57 @@ export function App({ store }: AppProps): React.ReactElement {
     store.touch();
   }, [ritual, player, store]);
 
+  /**
+   * What is holding the line: a finger on the button, by its number, or a key.
+   *
+   * Winding in is the one thing here that is held rather than pressed, because
+   * the whole of playing a fish is knowing when to stop.
+   */
+  const winding = useRef<number | 'key' | null>(null);
+  useEffect(() => {
+    const letGo = (event: Event) => {
+      if (event.type === 'blur' || (event as PointerEvent).pointerId === winding.current) winding.current = null;
+    };
+    const events = ['pointerup', 'pointercancel', 'blur'];
+    for (const type of events) window.addEventListener(type, letGo, true);
+    return () => {
+      for (const type of events) window.removeEventListener(type, letGo, true);
+    };
+  }, []);
+  const handleWind = useCallback((by: number | 'key' | null) => {
+    winding.current = by;
+  }, []);
+
+  /** The whole of the rod, a press at a time: take it, cast, strike, put the fish back. */
+  const handleRod = useCallback(() => {
+    switch (ritual.fishing.phase) {
+      case 'stowed':
+        // It takes both hands. The stone goes back where it came from.
+        dropStone(ritual.skipping);
+        takeFishingRod(ritual);
+        store.setSubtitle('[you pick up the rod]');
+        break;
+      case 'nibble':
+        strikeLine(ritual);
+        break;
+      case 'landed':
+        releaseCatch(ritual);
+        break;
+      case 'playing':
+      case 'casting':
+        break;
+      default:
+        if (castLine(ritual, 0.55, player.facing)) audioRef.current?.playFoley('stick');
+        else store.setSubtitle('[the water is too far off from here]');
+    }
+    store.touch();
+  }, [ritual, player, store]);
+  const handleStowRod = useCallback(() => {
+    stowFishingRod(ritual);
+    store.setSubtitle('[you lean the rod back on the bank]');
+    store.touch();
+  }, [ritual, store]);
+
   /** Acts on one named thing, by id. The world offers; it never menus. */
   const useReach = useCallback((id: string) => {
     /*
@@ -976,16 +1035,7 @@ export function App({ store }: AppProps): React.ReactElement {
         }
         break;
       case 'rod':
-        if (ritual.fishing.phase === 'stowed') {
-          takeFishingRod(ritual);
-          store.setSubtitle('[you pick up the rod]');
-        } else if (ritual.fishing.phase === 'nibble') {
-          strikeLine(ritual);
-        } else if (ritual.fishing.phase === 'landed') {
-          releaseCatch(ritual);
-        } else {
-          castLine(ritual, throwRef.current.power, bearingFromFire(player) + Math.PI);
-        }
+        handleRod();
         break;
       case 'radio':
         // Picking it up switches it on. Nobody crouches over a dead radio.
@@ -997,7 +1047,7 @@ export function App({ store }: AppProps): React.ReactElement {
         break;
     }
     store.touch();
-  }, [player, walkable, ritual, state.environmentId, store, throwHeldStone]);
+  }, [player, walkable, ritual, state.environmentId, store, throwHeldStone, handleRod]);
 
   /** Acts on whatever is within reach: the reach button and the reach key. */
   const handleUse = useCallback(() => {
@@ -1433,7 +1483,8 @@ export function App({ store }: AppProps): React.ReactElement {
           const handsFull = ritual.skipping.held || (ritual.stage === 'assembling' && ritual.assembly.heldKind !== null);
           intentRef.current.lookRate = handsFull ? NO_LOOK : keyboard.look();
         }
-        if (event.key === 'e' || event.key === 'Enter' || event.key === ' ') handleUse();
+        // Once a press. Held down, it took the torch, lit it, and put it out.
+        if ((event.key === 'e' || event.key === 'Enter' || event.key === ' ') && !event.repeat) handleUse();
       }
       // Keyboard alternatives for the secondary activities (spec §12). Every
       // one of them reaches the same intent the gesture does; none of them
@@ -1476,13 +1527,13 @@ export function App({ store }: AppProps): React.ReactElement {
           if (event.key === ']') held.spin = clamp01(held.spin + 0.12);
           if (event.key === 't') throwHeldStone();
         }
-        if (event.key === 'r' && ritual.fishing.phase !== 'stowed') {
-          // One key for the whole rod: cast, strike, put it back. There is
-          // nothing else you can do with a fishing rod.
-          if (ritual.fishing.phase === 'nibble') strikeLine(ritual);
-          else if (ritual.fishing.phase === 'landed') releaseCatch(ritual);
-          else castLine(ritual, throwRef.current.power, player.facing);
-          store.touch();
+        if (ritual.fishing.phase !== 'stowed' && !event.repeat) {
+          // One key for the whole rod: cast, strike and go on holding to wind
+          // in, put the fish back. The reach key does the same as the button.
+          const { phase } = ritual.fishing;
+          if ((event.key === 'r' || event.key === 'e') && (phase === 'nibble' || phase === 'playing')) handleWind('key');
+          if (event.key === 'r') handleRod();
+          if (event.key === 'x') handleStowRod();
         }
       }
       // Keyboard alternative to the roasting drag (spec §12).
@@ -1627,6 +1678,7 @@ export function App({ store }: AppProps): React.ReactElement {
       }
     };
     const onKeyUp = (event: KeyboardEvent) => {
+      if (winding.current === 'key') winding.current = null;
       keyboard.up(event.key);
       intentRef.current.move = keyboard.intent();
       intentRef.current.lookRate = ritual.skipping.held ? NO_LOOK : keyboard.look();
@@ -1682,6 +1734,9 @@ export function App({ store }: AppProps): React.ReactElement {
   /** The last weather change already announced, so it is said once. */
   const lastWeatherAt = useRef(-1);
   const lastDiscoveryAt = useRef(-1);
+  const lastSkip = useRef<SkipEvent | null>(null);
+  const lastFish = useRef<FishingEvent | null>(null);
+  const lastLine = useRef<FishingPhase>('stowed');
   const offeringsTold = useRef(0);
   /** Whether daybreak and the fire's decline have already been remarked on. */
   const toldDaybreak = useRef(false);
@@ -1927,13 +1982,41 @@ export function App({ store }: AppProps): React.ReactElement {
         store.setSubtitle(null);
       }
 
+      /*
+       * What the water has to say for itself.
+       *
+       * The simulation has written down every touch of a skipped stone, "how
+       * loud the plip is", and everything that ever happened to a line, since
+       * both were built, and nothing read either: a stone crossed the lake in
+       * silence, and a fish was hooked, lost or landed without a word.
+       */
+      for (const event of since(r.skipEvents, lastSkip)) {
+        const big = event.kind === 'sunk' ? 0.55 : clamp01(event.speedMs / 40);
+        if (event.kind === 'sunk' || event.kind === 'skip') bridge?.playPlop(big, event.distanceM);
+      }
+      const { fishing } = r;
+      if (fishing.phase === 'playing') playLine(r, winding.current === null ? 0 : 1);
+      if (lastLine.current === 'casting' && fishing.phase === 'soaking') bridge?.playPlop(0.22, fishing.castDistanceM);
+      lastLine.current = fishing.phase;
+      for (const event of since(r.fishingEvents, lastFish)) {
+        if (event.kind === 'missed' || event.kind === 'released') store.setSubtitle(`[${event.label}]`);
+        if (event.kind === 'lost') store.setNotice(`${event.label.charAt(0).toUpperCase()}${event.label.slice(1).replace(/\.$/, '')}.`);
+        if (event.kind === 'landed') store.setNotice(describeCatch(fishing.caught[fishing.caught.length - 1]!));
+        if (event.kind === 'landed' || event.kind === 'lost' || event.kind === 'released') bridge?.playPlop(0.8);
+        else if (event.kind === 'nibble') bridge?.playPlop(0.12, fishing.castDistanceM);
+      }
+      // It lives at the water. Gone from there, it has been left there.
+      if (fishing.phase !== 'stowed' && walkable.basin && bankDistance(walkable.basin, player.position.x, player.position.z) > 6) {
+        handleStowRod();
+      }
+
       const says = changesByItself(r, player.seated, throwRef.current);
       if (says !== lastSaid.current) {
         lastSaid.current = says;
         store.touch();
       }
     },
-    [player, store],
+    [player, store, walkable, handleStowRod],
   );
 
   /**
@@ -2264,6 +2347,8 @@ export function App({ store }: AppProps): React.ReactElement {
           walkable={walkable}
           {...(wood ? { wood } : {})}
           keepOut={keepOut}
+          stones={stones}
+          fallen={fallen}
           onReachChange={setReach}
           grabbedFuelRef={grabbedFuel}
           onTheMachineRef={onTheMachine}
@@ -2309,6 +2394,8 @@ export function App({ store }: AppProps): React.ReactElement {
         onBinoculars={handleBinoculars}
         onTorchFocus={handleTorchFocus}
         onSurvey={handleSurvey}
+        onWind={handleWind}
+        onStowRod={handleStowRod}
         /*
          * Nothing is offered while your hands are full of sandwich.
          *
@@ -2589,7 +2676,7 @@ export function App({ store }: AppProps): React.ReactElement {
           }}
         >
           {campfire.roster.visible.length > 0
-            ? `At the fire · ${campfire.roster.visible.length + 1}`
+            ? `${headcount(campfire.roster.visible.length + 1)} at the fire`
             : campfireStatusWord(campfire.status)}
         </button>
       )}
@@ -2698,6 +2785,26 @@ export function App({ store }: AppProps): React.ReactElement {
 
 /** Shared, never mutated: the simulation only ever reads a look rate. */
 const NO_LOOK = { yaw: 0, pitch: 0 } as const;
+
+/** As anybody would say it, coming back from the woodpile. */
+function headcount(people: number): string {
+  return ['Nobody', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight'][people] ?? 'A crowd';
+}
+
+/**
+ * What has been written down since the last time anybody looked.
+ *
+ * By the last one seen rather than by a count of them, because the logs are
+ * trimmed from the front.
+ */
+function since<T>(events: readonly T[], seen: { current: T | null }): readonly T[] {
+  const last = events[events.length - 1] ?? null;
+  if (last === seen.current) return NOTHING_NEW;
+  const from = seen.current === null ? 0 : events.lastIndexOf(seen.current) + 1;
+  seen.current = last;
+  return events.slice(from);
+}
+const NOTHING_NEW: readonly never[] = [];
 
 function SideButton({ label, onClick, textScale }: { label: string; onClick: () => void; textScale: number }): React.ReactElement {
   return (

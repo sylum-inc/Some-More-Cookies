@@ -341,6 +341,8 @@ export interface WorldProps {
   wood?: Wood;
   /** What stands at the campsite already, for the undergrowth to keep off. */
   keepOut: Campground['keepOut'];
+  stones: Campground['stones'];
+  fallen: Campground['fallen'];
   /** Reports what the player can act on, so the interface can offer it. */
   onReachChange?: (interactable: Interactable | null) => void;
   /**
@@ -408,6 +410,8 @@ export function World({
   walkable,
   wood,
   keepOut,
+  stones,
+  fallen,
   onReachChange,
   onBite,
   onFootfall,
@@ -1348,6 +1352,8 @@ export function World({
         }}
         {...(walkable.basin ? { basin: walkable.basin } : {})}
         {...(wood ? { wood } : {})}
+        stones={stones}
+        fallen={fallen}
         {...(environment
           ? {
               palette: {

@@ -21,7 +21,7 @@
  * dependency must not invert.
  */
 
-import { approach, clamp, clamp01, lerp, smoothstep } from './math.js';
+import { angleDelta, approach, clamp, clamp01, lerp, smoothstep } from './math.js';
 import { fbm1D, hashString, hashToUnit, mixSeeds, valueNoise1D } from './rng.js';
 import type { WaterBasin } from './locomotion.js';
 
@@ -179,12 +179,33 @@ const RIPPLE_LIFE = 6;
  * visit and on every device — and far enough out that the fire, the machine
  * and the walk between them are unaffected by it.
  */
-export function shoreFor(campsiteSeed: number, walkableRadiusM: number): Shore {
+export function shoreFor(campsiteSeed: number, walkableRadiusM: number, trailBearing?: number): Shore {
   const seed = mixSeeds(campsiteSeed, hashString('water-shore'));
   const bearing = hashToUnit(seed, 1) * Math.PI * 2;
   // Out past the fireside furniture, inside the walkable bound.
   const distanceM = clamp(walkableRadiusM * 0.62, 3.4, 9.5);
-  return { bearing, distanceM, surfaceY: -0.16 };
+  return {
+    bearing: trailBearing === undefined ? bearing : clearOfTheTrail(bearing, trailBearing, distanceM, walkableRadiusM),
+    distanceM,
+    surfaceY: -0.16,
+  };
+}
+
+/** How far short of the water the way in passes, metres. */
+const TRAIL_DRY_M = 2.6;
+
+/**
+ * Turns the water off the way in.
+ *
+ * It could be anywhere, so at about four campsites in ten on open water the
+ * trail out was standing in the lake. Only those are moved, to whichever side
+ * was nearer, and not all to the one place.
+ */
+function clearOfTheTrail(bearing: number, trail: number, distanceM: number, radiusM: number): number {
+  const least = Math.acos(clamp((distanceM - TRAIL_DRY_M) / Math.max(radiusM, 1e-3), -1, 1));
+  const off = angleDelta(trail, bearing);
+  if (Math.abs(off) >= least) return bearing;
+  return trail + (off < 0 ? -1 : 1) * (least + (1 - Math.abs(off) / least) * 0.6);
 }
 
 /**
@@ -209,7 +230,7 @@ export function basinFor(spec: WaterFeatureSpec, shore: Shore): WaterBasin {
 
 export function createWater(
   spec: WaterFeatureSpec,
-  options: { campsiteSeed: number | string; walkableRadiusM?: number; stillness?: number },
+  options: { campsiteSeed: number | string; walkableRadiusM?: number; stillness?: number; trailBearing?: number },
 ): WaterState {
   const seed =
     typeof options.campsiteSeed === 'string'
@@ -218,7 +239,7 @@ export function createWater(
   const character = FLOW[spec.flow];
   return {
     spec,
-    shore: shoreFor(seed, options.walkableRadiusM ?? 13),
+    shore: shoreFor(seed, options.walkableRadiusM ?? 13, options.trailBearing),
     seed: mixSeeds(seed, hashString('water-surface')),
     chop: character.baseChop,
     glass: 1 - character.baseChop,

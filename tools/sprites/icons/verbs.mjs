@@ -534,4 +534,28 @@ export const SPRITES = [
       pix.outline();
     },
   },
+
+  {
+    // The rod going back in the fork it was leaning in, with the line wound on.
+    name: 'verb-rod-back',
+    draw(pix) {
+      ground(pix, 12, 16);
+      // The forked stick, behind.
+      stick(pix, 23, 26, 21, 14);
+      pix.line(21, 14, 17, 9, 'wood3');
+      pix.line(22, 14, 18, 9, 'wood2');
+      pix.line(22, 14, 26, 9, 'wood3');
+      pix.line(23, 14, 27, 9, 'wood2');
+      // The rod, across it.
+      pix.line(14, 18, 25, 3, 'wood4');
+      pix.line(15, 18, 26, 3, 'wood2');
+      pix.line(10, 25, 14, 18, 'cream3');
+      pix.line(11, 25, 15, 18, 'cream2');
+      pix.line(12, 25, 16, 18, 'cream1');
+      pix.disc(17, 20, 2.4, 2.4, 'steel2');
+      pix.disc(16.6, 19.6, 1.4, 1.4, 'steel4');
+      arrow(pix, 7, 20, 0, 1, 9);
+      pix.outline();
+    },
+  },
 ];

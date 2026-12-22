@@ -7,7 +7,7 @@
  * and the two corner affordances (Passport, settings).
  */
 
-import { useMemo } from 'react';
+import { useMemo, useRef } from 'react';
 import type { RitualStage, RitualState } from '@somemore/sim';
 import { Sprite, type SpriteName } from './Sprite.js';
 import { hudKey } from './hudKey.js';
@@ -15,6 +15,7 @@ import { REACH_SPRITES, fireSprite, roastSprite, timeSprite, weatherSprite } fro
 import { PixelNote } from './PixelPanel.js';
 import {
   describeArmful,
+  describeStrain,
   describeSeat,
   heatBand,
   type HeatBand,
@@ -53,6 +54,9 @@ export interface HudProps {
   onBinoculars?: () => void;
   onTorchFocus?: () => void;
   onSurvey?: () => void;
+  /** Winding in, held: the finger that is doing it, or a key, or null for letting go. */
+  onWind?: (by: number | 'key' | null) => void;
+  onStowRod?: () => void;
   onUse: () => void;
   exploring: boolean;
   stage: RitualStage;
@@ -202,11 +206,12 @@ export function reachLabel(id: string, ritual?: RitualState, seated = false, ins
           return 'Strike';
         case 'landed':
           return 'Put it back';
-        case 'ready':
-        case 'soaking':
-          return 'Cast';
-        default:
+        case 'playing':
+          return 'Hold to wind it in';
+        case 'casting':
           return 'The rod';
+        default:
+          return 'Cast';
       }
     }
   }
@@ -367,9 +372,11 @@ function guidanceFor(
           : 'Pull back to wind it up, sideways for spin. Let go to throw.';
       }
       if (ritual.fishing.phase === 'nibble') return keys ? 'The float is under. R strikes.' : 'The float is under. Strike, now.';
-      if (ritual.fishing.phase === 'soaking' || ritual.fishing.phase === 'playing') {
-        return keys ? 'Watch the float. R strikes when it goes under.' : 'Watch the float.';
+      if (ritual.fishing.phase === 'soaking') return keys ? 'Watch the float. R strikes when it goes under.' : 'Watch the float.';
+      if (ritual.fishing.phase === 'playing') {
+        return keys ? 'Hold R to wind it in. Let go when the line sings.' : 'Hold the rod to wind it in. Let go when the line sings.';
       }
+      if (ritual.fishing.phase === 'landed') return '';
       if (ritual.stargazing.posture === 'reclined') {
         return keys ? 'Look up. V raises the binoculars; C sits you up.' : 'Look up, and hold something in view.';
       }
@@ -429,7 +436,7 @@ function activityLine(ritual: RitualState, grip: ThrowGrip | undefined): string 
   if (ritual.skipping.phase === 'flying') return null;
   if (ritual.skipping.held && grip) return describeGrip(grip.power, grip.tilt, grip.spin);
   if (ritual.fishing.phase === 'nibble') return 'The float goes under.';
-  if (ritual.fishing.phase === 'playing') return 'Something is on.';
+  if (ritual.fishing.phase === 'playing') return describeStrain(ritual.fishing);
   if (ritual.fishing.phase === 'soaking') return 'The line is out.';
   if (ritual.stargazing.binoculars) return 'Hold something in view and it will resolve.';
   if (ritual.stargazing.posture === 'reclined') return 'The sky, for tonight.';
@@ -524,6 +531,8 @@ export function changesByItself(ritual: RitualState, seated: boolean, grip: Thro
 
 export function Hud(props: HudProps): React.ReactElement {
   const { ritual, stage, textScale, highContrast } = props;
+  /** Whether the press that is on the reach button began as winding in. */
+  const wound = useRef(false);
   // Whole pixels. A HUD drawn over a nearest-neighbour buffer cannot afford
   // half-pixel padding any more than it can afford half-pixel type; see `px`
   // in styles.ts for what the fractions were doing to the letterforms.
@@ -594,6 +603,9 @@ export function Hud(props: HudProps): React.ReactElement {
         testId: 'act-torch-focus',
       });
     }
+    if (ritual.fishing.phase === 'ready' || ritual.fishing.phase === 'soaking') {
+      acts.push({ label: 'Put the rod back', icon: 'verb-rod-back', onClick: props.onStowRod, testId: 'act-stow-rod' });
+    }
     acts.push({
       label: props.survey === null ? 'What is around me?' : 'Enough',
       icon: 'verb-look',
@@ -652,12 +664,28 @@ export function Hud(props: HudProps): React.ReactElement {
    * High contrast keeps the amber. That mode is for a player who needs the
    * target to shout, and it should.
    */
+  // The one button that is held: a fish is wound in, and not by tapping at it.
+  const winds = reach?.id === 'rod' && ritual.fishing.phase === 'playing';
   const reachButton =
     props.exploring && reach !== null ? (
       <button
         className="sm-focus"
         data-testid="reach"
-        onClick={props.onUse}
+        onPointerDown={(event) => {
+          wound.current = winds;
+          if (winds) props.onWind?.(event.pointerId);
+        }}
+        onKeyDown={(event) => {
+          if (event.key !== 'Enter' && event.key !== ' ') return;
+          if (!event.repeat) wound.current = winds;
+          if (winds) props.onWind?.('key');
+        }}
+        // Letting go is not a press. It would put the fish back unseen.
+        onClick={() => {
+          if (!wound.current) props.onUse();
+        }}
+        onPointerUp={() => setTimeout(() => (wound.current = false), 0)}
+        onKeyUp={() => setTimeout(() => (wound.current = false), 0)}
         aria-label={reachLabel(reach.id, ritual, props.seated ?? false, props.inspecting ?? null)}
         style={{
           display: 'flex',

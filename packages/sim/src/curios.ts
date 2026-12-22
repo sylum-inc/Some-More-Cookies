@@ -26,7 +26,7 @@
 
 import { clamp } from './math.js';
 import type { Rng } from './rng.js';
-import type { Occupied } from './landmarks.js';
+import type { DryGround, Occupied } from './landmarks.js';
 import type { PlacedLandmark } from './landmarks.js';
 import type { MysteryChannel, SecretDefinition } from './discovery.js';
 
@@ -60,6 +60,8 @@ export interface CurioOptions {
   readonly trailBearing: number;
   /** The fire, the machine, the table, the seat, the woodpile. */
   readonly occupied?: readonly Occupied[];
+  /** Where there is no water. Absent where there is none to be in. */
+  readonly dry?: DryGround;
   /** Placed first, so a curio never stands inside a landmark. */
   readonly landmarks?: readonly PlacedLandmark[];
   readonly rng: Rng;
@@ -197,7 +199,7 @@ export function placeCurios(options: CurioOptions): PlacedCurio[] {
       const pull = attempt < 12 ? 1 : 0.84;
       const x = Math.cos(bearing) * distance * pull;
       const z = Math.sin(bearing) * distance * pull;
-      if (!isClear(x, z, occupied, landmarks, placed)) continue;
+      if (!isClear(x, z, occupied, landmarks, placed) || options.dry?.(x, z, 0.8) === false) continue;
       placed.push({
         secretId: secret.id,
         label: secret.title,

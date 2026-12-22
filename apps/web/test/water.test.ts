@@ -9,8 +9,8 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { ENVIRONMENTS, getEnvironment } from '@somemore/content';
-import { bankDistance, createWater, creekWander, terrainHeight, type WaterKind } from '@somemore/sim';
+import { ENVIRONMENTS } from '@somemore/content';
+import { bankDistance, creekWander, terrainHeight, type WaterKind } from '@somemore/sim';
 import { SPECIES_SPEC } from '../src/render/floraSpecies.js';
 import { WATER_GLSL, murkOf, showsBeside, steepness } from '../src/render/water.js';
 import { WOOD_MAP, paintWoodMap } from '../src/render/woodMap.js';
@@ -19,10 +19,11 @@ import { SEEDS, camp, groundOf } from './camp.js';
 
 /** Every campsite with water, three visits each. */
 const WET = ENVIRONMENTS.flatMap((e) => (e.scene.water ? SEEDS.map((seed) => [e.id, seed] as const) : []));
-const widthOf = (id: string): number => getEnvironment(id)!.scene.water!.widthM;
-const waterOf = (id: string, seed: string) => createWater(getEnvironment(id)!.scene.water!, { campsiteSeed: seed, walkableRadiusM: camp(id, seed).world.radius });
-const CREEKS = WET.filter(([id]) => widthOf(id) < 8);
-const LAKES = WET.filter(([id]) => widthOf(id) >= 8);
+const waterOf = (id: string, seed: string) => camp(id, seed).ritual.water!;
+/** As wide as it is tonight: it is not the same after rain. */
+const widthOf = (id: string, seed: string): number => waterOf(id, seed).spec.widthM;
+const CREEKS = WET.filter(([id, seed]) => widthOf(id, seed) < 8);
+const LAKES = WET.filter(([id, seed]) => widthOf(id, seed) >= 8);
 
 /** A point by how far along the bank it is and how far out from the edge. */
 function by(id: string, seed: string, along: number, out: number): [number, number] {
@@ -40,7 +41,7 @@ describe('there is water in it', () => {
   it.each(CREEKS)('%s (%s): you can see down into the creek anywhere along it', (id, seed) => {
     const ground = groundOf(id, seed);
     const { surfaceY } = waterOf(id, seed).shore;
-    const width = widthOf(id);
+    const width = widthOf(id, seed);
     for (let along = -28; along <= 28; along += 1) {
       // Straight across, from well back on one side to well back on the other.
       let deepest = 0;
@@ -61,7 +62,7 @@ describe('there is water in it', () => {
     const ground = groundOf(id, seed);
     const { surfaceY } = waterOf(id, seed).shore;
     for (let along = -28; along <= 28; along += 1) {
-      for (const out of [-1.4, widthOf(id) + 1.4]) {
+      for (const out of [-1.4, widthOf(id, seed) + 1.4]) {
         const at = by(id, seed, along, out + creekWander(along));
         expect(bankDistance(basin!, ...at), `${along} m along`).toBeGreaterThan(1);
         expect(ground(...at) - surfaceY, `${along} m along, ${out} m out`).toBeGreaterThan(0.04);

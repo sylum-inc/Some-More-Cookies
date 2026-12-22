@@ -28,10 +28,11 @@
  * several have water with nothing in it.
  */
 
+import { creekWander } from './locomotion.js';
 import { approach, clamp, clamp01, lerp, smoothstep } from './math.js';
 import { Rng, hashString, mixSeeds } from './rng.js';
 import { createEvidence, type SignificanceEvidence } from './significance.js';
-import { disturbWater, type WaterFeatureSpec, type WaterKind, type WaterState } from './water.js';
+import { basinFor, disturbWater, type WaterFeatureSpec, type WaterKind, type WaterState } from './water.js';
 import type { ActivityWindow } from './wildlife.js';
 
 /* -------------------------------------------------------------------------- */
@@ -54,6 +55,8 @@ export interface FishKind {
   /** How hard it fights, 0..1. */
   readonly fight: number;
   readonly note: string;
+  /** It is not coming in, whatever anybody does. Nobody has ever seen it. */
+  readonly unseen?: true;
 }
 
 /**
@@ -68,12 +71,12 @@ const RESIDENTS: Partial<Record<WaterKind, readonly FishKind[]>> = {
     { label: 'a smallmouth', presence: 5, massKg: 0.7, fight: 0.7, note: 'All shoulders, and it goes straight down.' },
     { label: 'a walleye', presence: 3, massKg: 1.1, fight: 0.4, note: 'Comes up like a wet sack and then wakes up at the net.' },
     { label: 'a perch', presence: 6, massKg: 0.2, fight: 0.2, note: 'Barred, spiny, and much too small.' },
-    { label: 'something much larger', presence: 0.4, massKg: 6.5, fight: 0.95, note: 'It moves off without hurrying and there is nothing you can do about it.' },
+    { label: 'something much larger', presence: 0.4, massKg: 6.5, fight: 0.95, unseen: true, note: 'It moves off without hurrying and there is nothing you can do about it.' },
   ],
   river: [
     { label: 'a channel cat', presence: 5, massKg: 1.8, fight: 0.6, note: 'Dark, whiskered, and heavier than it looks.' },
     { label: 'a shiner', presence: 6, massKg: 0.1, fight: 0.1, note: 'Silver, and off the hook before it clears the water.' },
-    { label: 'the thing that rolls after midnight', presence: 0.3, massKg: 9, fight: 1, note: 'You never see it. You only feel the river change its mind.' },
+    { label: 'the thing that rolls after midnight', presence: 0.3, massKg: 9, fight: 1, unseen: true, note: 'You never see it. You only feel the river change its mind.' },
   ],
   creek: [
     { label: 'a small trout', presence: 6, massKg: 0.15, fight: 0.45, note: 'Spotted, cold, and back in the water in four seconds.' },
@@ -161,9 +164,15 @@ export interface FishingState {
   phase: FishingPhase;
   /** Metres out. Set by the cast. */
   castDistanceM: number;
-  /** Where the float is, in the water's frame. */
+  /** Where the float is. While something is on, where it has taken it. */
   floatX: number;
   floatZ: number;
+  /** Where the line comes back to: whoever cast it, on the bank. */
+  readonly bank: { x: number; z: number };
+  /** And where it went in. */
+  readonly landedAt: { x: number; z: number };
+  /** 0..1 how hard they are winding. Eased, because an arm is not a switch. */
+  effort: number;
   /** Seconds the line has been in the water on this cast. */
   soakSeconds: number;
   /** 0..1 how much the float is dipping right now. The only readout there is. */
@@ -189,6 +198,9 @@ export function createFishing(): FishingState {
     castDistanceM: 0,
     floatX: 0,
     floatZ: 0,
+    bank: { x: 0, z: 0 },
+    landedAt: { x: 0, z: 0 },
+    effort: 0,
     soakSeconds: 0,
     bob: 0,
     nibbleSeconds: 0,
@@ -293,20 +305,40 @@ export function stowRod(state: FishingState): void {
   state.nibbleSeconds = 0;
   state.soakSeconds = 0;
   state.bob = 0;
+  state.effort = 0;
 }
 
+/** As far as anybody can put a float, and as far as it is worth trying from. */
+const LONGEST_CAST_M = 13;
+
 /**
- * Casts.
+ * Casts, from where they are standing.
  *
  * `power` 0..1 decides how far out. There is no accuracy requirement and no
- * target: the whole of the water is a fine place to put a float.
+ * target: the whole of the water is a fine place to put a float, and it is the
+ * water it goes in, whichever way they were looking. It used to be measured
+ * from the fire, so from the bank it could come down behind them.
+ *
+ * False when there is no water near enough to reach.
  */
-export function cast(state: FishingState, water: WaterState, power: number, bearing: number): boolean {
+export function cast(
+  state: FishingState,
+  water: WaterState,
+  power: number,
+  bearing: number,
+  from: { readonly x: number; readonly z: number } = { x: 0, z: 0 },
+): boolean {
   if (state.phase !== 'ready' && state.phase !== 'soaking' && state.phase !== 'landed') return false;
-  const distance = lerp(3, 16, clamp01(power));
+  const wanted = lerp(3, LONGEST_CAST_M, clamp01(power));
+  const float = ontoTheWater(water, from.x + Math.cos(bearing) * wanted, from.z + Math.sin(bearing) * wanted);
+  const distance = Math.hypot(float.x - from.x, float.z - from.z);
+  if (distance > LONGEST_CAST_M + 3) return false;
   state.castDistanceM = distance;
-  state.floatX = Math.cos(bearing) * distance;
-  state.floatZ = Math.sin(bearing) * distance;
+  state.floatX = state.landedAt.x = float.x;
+  state.floatZ = state.landedAt.z = float.z;
+  state.bank.x = from.x;
+  state.bank.z = from.z;
+  state.effort = 0;
   state.soakSeconds = 0;
   state.bob = 0;
   state.interested = null;
@@ -318,6 +350,21 @@ export function cast(state: FishingState, water: WaterState, power: number, bear
   disturbWater(water, state.floatX, state.floatZ, 0.35);
   state.events.push({ kind: 'cast', at: state.elapsed, label: 'the float lands', rarity: 0 });
   return true;
+}
+
+/** The nearest place to this that a float would float. */
+function ontoTheWater({ spec, shore }: WaterState, x: number, z: number): { x: number; z: number } {
+  const c = Math.cos(shore.bearing);
+  const s = Math.sin(shore.bearing);
+  const across = z * c - x * s;
+  const half = basinFor(spec, shore).halfWidthM;
+  let out = x * c + z * s;
+  if (half === undefined) out = Math.max(out, shore.distanceM + 1.8);
+  else {
+    const middle = shore.distanceM + creekWander(across) + half;
+    out = clamp(out, middle - half * 0.5, middle + half * 0.5);
+  }
+  return { x: out * c - across * s, z: out * s + across * c };
 }
 
 /**
@@ -354,12 +401,32 @@ export function strike(state: FishingState): boolean {
 export function playFish(state: FishingState, pull: number, dt: number): void {
   const hooked = state.hooked;
   if (state.phase !== 'playing' || !hooked) return;
-  const effort = clamp01(pull);
-  hooked.seconds += dt;
-  hooked.distanceM = Math.max(0, hooked.distanceM - effort * 1.4 * dt);
+  const wanted = clamp01(pull);
+  state.effort = approach(state.effort, wanted, wanted > state.effort ? 2.4 : 7, dt);
+  // Something that is not coming in gives nothing.
+  if (!hooked.kind.unseen) hooked.distanceM = Math.max(0, hooked.distanceM - state.effort * 1.8 * dt);
   // The fish fights back hardest when it is being hauled.
-  const load = effort * (0.55 + hooked.kind.fight * 0.95) - 0.35;
-  hooked.tension = clamp(hooked.tension + load * dt * 1.5, 0, 1.6);
+  const load = state.effort * (0.55 + fightLeft(hooked) * 0.95) - 0.35;
+  hooked.tension = clamp(hooked.tension + load * dt * 0.95, 0, 1.6);
+}
+
+/** What fight it still has in it. They tire, which is how anybody ever lands one. */
+function fightLeft({ kind, seconds }: HookedFish): number {
+  return kind.unseen ? kind.fight : kind.fight * (1 - 0.55 * smoothstep(3, 32, seconds));
+}
+
+/**
+ * What the rod says, in words.
+ *
+ * A bend and a sound are the whole of the instrument, and neither is a figure:
+ * these are what somebody standing beside you would say. Null with nothing on.
+ */
+export function describeStrain({ hooked, effort, castDistanceM }: FishingState): string | null {
+  if (!hooked) return null;
+  if (hooked.tension > 0.92) return 'The line is singing. Let it run.';
+  if (hooked.tension > 0.6) return 'The rod is bent right over.';
+  if (effort < 0.25) return hooked.distanceM > castDistanceM + 0.6 ? 'It is taking line.' : 'It is out there, shaking its head.';
+  return hooked.distanceM < 3.2 ? 'It is in the shallows.' : 'It is coming in.';
 }
 
 /* -------------------------------------------------------------------------- */
@@ -370,6 +437,22 @@ export function playFish(state: FishingState, pull: number, dt: number): void {
 const NIBBLE_WINDOW = 2.1;
 /** Seconds of over-tension the line will take before it parts. */
 const BREAK_SECONDS = 1.6;
+/** Near enough to reach down for, metres of line. */
+const LANDED_M = 1.2;
+
+/**
+ * Where the float has been taken: in along the line as it comes, and from side
+ * to side as whatever has it runs one way and then the other.
+ */
+function whereItIs(state: FishingState, hooked: HookedFish, fight: number): void {
+  const { bank, landedAt } = state;
+  const dx = landedAt.x - bank.x;
+  const dz = landedAt.z - bank.z;
+  const far = Math.hypot(dx, dz) || 1;
+  const run = Math.sin(hooked.seconds * 1.3) * Math.min(1.7, hooked.distanceM * 0.3) * (0.25 + fight);
+  state.floatX = bank.x + (dx / far) * hooked.distanceM - (dz / far) * run;
+  state.floatZ = bank.z + (dz / far) * hooked.distanceM + (dx / far) * run;
+}
 
 export function stepFishing(
   state: FishingState,
@@ -434,23 +517,32 @@ export function stepFishing(
       hooked.seconds += dt;
       state.bob = 1;
       // Left alone, a hooked fish takes line back.
-      hooked.distanceM = Math.min(state.castDistanceM + 4, hooked.distanceM + hooked.kind.fight * 0.5 * dt);
-      hooked.tension = clamp(hooked.tension - 0.35 * dt, 0, 1.6);
-      disturbWater(water, state.floatX * 0.5, state.floatZ * 0.5, 0.25);
+      const fight = fightLeft(hooked);
+      const spool = state.castDistanceM + (hooked.kind.unseen ? 7 : 4);
+      hooked.distanceM = Math.min(spool, hooked.distanceM + fight * (hooked.kind.unseen ? 1.1 : 0.45) * dt);
+      hooked.tension = clamp(hooked.tension - 0.24 * dt, 0, 1.6);
+      whereItIs(state, hooked, fight);
+      disturbWater(water, state.floatX, state.floatZ, 0.12 + fight * 0.18);
 
-      if (hooked.tension > 1) {
-        // Over-tension is survivable for a moment and then it is not.
-        hooked.seconds += dt;
-        if (hooked.tension > 1 + BREAK_SECONDS * 0.2) {
-          state.hooked = null;
-          state.phase = 'soaking';
-          state.soakSeconds = 0;
-          state.events.push({ kind: 'lost', at: state.elapsed, label: hooked.kind.label, rarity: 0 });
-          return;
-        }
+      // Over-tension is survivable for a moment and then it is not, and some of
+      // them only ever run until there is no line left.
+      if (hooked.tension > 1 + BREAK_SECONDS * 0.2 || (hooked.kind.unseen && hooked.distanceM >= spool)) {
+        state.hooked = null;
+        state.phase = 'soaking';
+        state.soakSeconds = 0;
+        state.effort = 0;
+        state.floatX = state.landedAt.x;
+        state.floatZ = state.landedAt.z;
+        state.events.push({
+          kind: 'lost',
+          at: state.elapsed,
+          label: hooked.kind.unseen ? hooked.kind.note : 'the line comes back slack',
+          rarity: 0,
+        });
+        return;
       }
 
-      if (hooked.distanceM <= 0.35) {
+      if (hooked.distanceM <= LANDED_M) {
         state.caught.push({
           label: hooked.kind.label,
           note: hooked.kind.note,
@@ -459,6 +551,7 @@ export function stepFishing(
         });
         state.phase = 'landed';
         state.hooked = null;
+        state.effort = 0;
         state.events.push({
           kind: 'landed',
           at: state.elapsed,

@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { bankDistance } from '../src/locomotion.js';
 import {
+  basinFor,
   canFish,
   canSkipStones,
   createWater,
@@ -177,5 +179,26 @@ describe('the shore', () => {
       expect(shore.distanceM).toBeLessThan(radius);
       expect(shore.distanceM).toBeGreaterThan(3);
     }
+  });
+
+  /*
+   * Out on the trail is out past the shore line, so at four campsites in ten
+   * on open water the way in was along the bed of the lake.
+   */
+  it('leaves the way in dry, and only moves for that', () => {
+    const trail = 0.69;
+    let moved = 0;
+    for (let seed = 0; seed < 400; seed++) {
+      const [before, after] = [shoreFor(seed, 34), shoreFor(seed, 34, trail)];
+      const basin = basinFor(NARROWS, after);
+      for (let out = 1; out <= 33; out += 2) {
+        expect(bankDistance(basin, Math.cos(trail) * out, Math.sin(trail) * out), `seed ${seed}, ${out} m out`).toBeGreaterThan(1.5);
+      }
+      if (after.bearing === before.bearing) continue;
+      moved++;
+      expect(bankDistance(basinFor(NARROWS, before), Math.cos(trail) * 34, Math.sin(trail) * 34)).toBeLessThan(2.7);
+    }
+    expect(moved).toBeGreaterThan(100);
+    expect(moved).toBeLessThan(220);
   });
 });

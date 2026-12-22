@@ -44,7 +44,9 @@ import { InView } from '../render/inView.js';
 import { useBrush } from './Brush.js';
 import { Horizon } from './Horizon.js';
 import { skylineFor } from './skylines.js';
-import { layStones, rockOf, stoneColour } from './stones.js';
+import { TRUNK, type Trunk } from './fallen.js';
+import { BOX_M, COLUMN_M, rainFalls, snowFalls } from './falling.js';
+import { rockOf, stoneColour, type Stone } from './stones.js';
 import { plantUndergrowth, type BrushKit } from './undergrowth.js';
 
 import { AIR, CLEARING, createPs1Material, setAir, setSheen, type RenderSettings } from '../render/ps1.js';
@@ -147,6 +149,9 @@ export interface CampsiteProps {
   understorey?: readonly BrushKit[];
   /** Everything already standing here, which nothing may grow through. */
   keepOut?: readonly { readonly x: number; readonly z: number; readonly radius: number }[];
+  /** The rocks, and the trees that are down. Where they are is where you walk into them. */
+  stones?: readonly Stone[];
+  fallen?: readonly Trunk[];
   /**
    * The ground going down to the water, where this campsite has any.
    *
@@ -263,11 +268,6 @@ const TILE_UNDONE = {
  * which the snow is pink.
  */
 const SNOW_ON_GROUND = SNOW_LYING.clone().multiply(new THREE.Color(0.69, 1.07, 1.57)).multiplyScalar(7.5);
-/**
- * How far out the fallen trunks lie, in metres. Not the draw distance, which
- * is a setting: a trunk must not move because the picture got simpler.
- */
-const DEADFALL_REACH = 34;
 /** The stones lying in the dirt, and the sticks. See their materials. */
 const PEBBLE_TONE = 0x4a453e;
 const SPRIG_TONE = 0x6b5a44;
@@ -292,6 +292,8 @@ export function Campsite({
   wood,
   understorey = NOTHING,
   keepOut = NOTHING,
+  stones = NOTHING,
+  fallen = NOTHING,
   onTakeWood,
   fuelPatches,
   onGather,
@@ -910,53 +912,11 @@ export function Campsite({
     [settings],
   );
 
-  /*
-   * Deadfall, out where there is nothing else.
-   *
-   * An art review's note on every campfire frame was that the eye goes fire,
-   * then nothing, then trees: between the log you sit on and the treeline
-   * there is flat ground and a few rocks, so the middle distance has no scale
-   * and no depth cue. A wood this old has trees down in it, and a fallen trunk
-   * is the ideal thing to put there — it lies across the view rather than
-   * along it, which breaks the horizontal, and it is the one object in a
-   * forest whose length tells you how far away it is.
-   *
-   * Placed in a band between the walkable middle and the treeline, angled
-   * roughly tangentially so they cross the sight line rather than point at the
-   * camera, and seeded so a campsite has the same wood down in it every visit.
-   * Sunk slightly: a trunk resting exactly on an undulating heightfield floats
-   * at one end, and one that has lain there for years is into the duff anyway.
-   */
-  const deadfall = useMemo<ScatterItem[]>(() => {
-    const rng = mulberry(seed ^ 0x51d3);
-    const inner = DEADFALL_REACH * 0.55;
-    const outer = DEADFALL_REACH * 0.95;
-    // Only where there is a wood for them to have fallen out of. There were
-    // seven at every campsite, the salt flat among them. The rainforest's own
-    // fallen giants are planted with its trees and leave less room for these.
-    const standing = wood?.trees.length ?? 0;
-    const down = wood?.trees.some((tree) => tree.species === 'nurse_log') ? 2 : Math.min(7, Math.ceil(standing / 14));
-    return Array.from({ length: standing < 12 ? 0 : down }, () => {
-      const angle = rng() * Math.PI * 2;
-      const radius = inner + rng() * (outer - inner);
-      const x = Math.cos(angle) * radius;
-      const z = Math.sin(angle) * radius;
-      return {
-        x,
-        // Sampled where it lies rather than at the origin, or a trunk on the
-        // far slope hangs in the air.
-        y: terrainHeight(x, z, seed, 0.7, basin) - 0.06,
-        z,
-        // Tangential, plus a wide wobble: exactly tangential seven times reads
-        // as a fence. A turn about +Y takes +X towards -Z, hence the minus.
-        rotationY: -(angle + Math.PI / 2) + (rng() - 0.5) * 1.5,
-        scale: 0.8 + rng() * 1.5,
-      };
-    });
-  }, [seed, basin, wood]);
-
   /** One trunk, reused for all seven at different lengths and angles. */
-  const deadfallGeometry = useMemo(() => createWholeLogGeometry(2.6, 0.19, { broken: true, stubs: 4 }), []);
+  const deadfallGeometry = useMemo(
+    () => createWholeLogGeometry(TRUNK.lengthM, TRUNK.radiusM, { broken: true, stubs: 4 }),
+    [],
+  );
 
   /**
    * Four rock shapes rather than fourteen.
@@ -975,22 +935,10 @@ export function Campsite({
 
   const rock = rockOf(environmentId);
   const rocks = useMemo(() => {
-    const buckets: ScatterItem[][] = [[], [], [], []];
-    const stones = layStones({
-      seed: mixSeeds(seed, hashString(environmentId ?? '')),
-      rock,
-      ground: groundAt,
-      free: (x, z, radius) => {
-        if (basin && bankDistance(basin, x, z) < radius) return false;
-        // Not on the way in.
-        const along = x * Math.cos(TRAIL_BEARING) + z * Math.sin(TRAIL_BEARING);
-        if (along > 0 && Math.abs(z * Math.cos(TRAIL_BEARING) - x * Math.sin(TRAIL_BEARING)) < radius + 0.7) return false;
-        return keepOut.every((thing) => Math.hypot(thing.x - x, thing.z - z) > thing.radius + radius);
-      },
-    });
+    const buckets: Stone[][] = [[], [], [], []];
     for (const stone of stones) buckets[stone.shape]!.push(stone);
     return buckets;
-  }, [seed, environmentId, rock, basin, groundAt, keepOut]);
+  }, [stones]);
 
   /**
    * Which props get a pool, and how wide.
@@ -1019,7 +967,7 @@ export function Campsite({
       }
     };
     for (const bucket of rocks) add(bucket, 0.62);
-    add(deadfall, 0.46);
+    add(fallen, 0.46);
     /*
      * Pebbles are left out, having been in for exactly one render.
      *
@@ -1030,7 +978,7 @@ export function Campsite({
      * around; below that it is just a smudge under a speck.
      */
     return out;
-  }, [rocks, deadfall]);
+  }, [rocks, fallen]);
 
   /**
    * The woodpile, as one instanced stack.
@@ -1281,6 +1229,10 @@ export function Campsite({
     [],
   );
 
+  // The simulation takes from the patches where they lie, so the list is the
+  // same list however much has gone from it, and a heap somebody had carried
+  // off to the last stick was still there.
+  const lying = fuelPatches?.map((patch) => patch.remaining).join() ?? '';
   const deadfallGroups = useMemo(() => {
     if (!fuelPatches || fuelPatches.length === 0) return [];
     return fuelPatches.map((patch) => {
@@ -1305,7 +1257,8 @@ export function Campsite({
       }
       return { patch, items };
     });
-  }, [fuelPatches, seed, basin]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fuelPatches, lying, seed, basin]);
 
   // --- Sky ---------------------------------------------------------------
   /*
@@ -1443,9 +1396,9 @@ export function Campsite({
     const positions = new Float32Array(rainCount * 6);
     const rng = mulberry(0x7a1f);
     for (let i = 0; i < rainCount; i++) {
-      const x = (rng() - 0.5) * 26;
-      const y = rng() * 12;
-      const z = (rng() - 0.5) * 26;
+      const x = (rng() - 0.5) * BOX_M;
+      const y = rng() * COLUMN_M;
+      const z = (rng() - 0.5) * BOX_M;
       positions[i * 6] = x;
       positions[i * 6 + 1] = y;
       positions[i * 6 + 2] = z;
@@ -1474,9 +1427,9 @@ export function Campsite({
     const positions = new Float32Array(snowCount * 3);
     const rng = mulberry(0x2c93);
     for (let i = 0; i < snowCount; i++) {
-      positions[i * 3] = (rng() - 0.5) * 26;
-      positions[i * 3 + 1] = rng() * 12;
-      positions[i * 3 + 2] = (rng() - 0.5) * 26;
+      positions[i * 3] = (rng() - 0.5) * BOX_M;
+      positions[i * 3 + 1] = rng() * COLUMN_M;
+      positions[i * 3 + 2] = (rng() - 0.5) * BOX_M;
     }
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
@@ -2045,7 +1998,7 @@ export function Campsite({
       if (strength > 0.02) {
         const positions = rainGeometry.getAttribute('position') as THREE.BufferAttribute;
         /*
-         * The lean is the whole picture, and it is now the *state's* lean.
+         * The lean is the whole picture, and it is the *state's* lean.
          *
          * It used to be the instantaneous wind speed, which sounds right and is
          * not: the simulation's gust term swings between roughly half and one
@@ -2054,58 +2007,17 @@ export function Campsite({
          * which weather it was. `shear` takes the greater of what the *kind*
          * asks for and what the wind is actually doing, so a storm is always
          * hard over and a gale still lays the drizzle down.
-         */
-        // Blowing litter is almost flat and much slower to lose height; rain is
-        // steep. The one number that separates them is how much of the streak's
-        // length is horizontal.
-        const lean = blowing > 0 ? 2.6 + blowing * 3.4 : 0.06 + surfaces.shear * 0.62;
-        const length = 0.26 + strength * 0.34 + surfaces.shear * 0.3;
-        const fall = blowing > 0 ? 1.1 : 9 + strength * 7;
-        /*
-         * Litter blows through the clearing. It does not cross the sky.
          *
-         * The emitter's column is twelve metres because rain falls from above
-         * the treeline, and borrowing that column for litter put warm streaks
-         * over the stars and through the crowns — which reads as a scratch on
-         * the lens, not as weather. Needles and last year's leaves come off
-         * the duff and out of the low branches, so the band is the height of
-         * the trodden ring rather than the height of the wood. Anything
-         * already above it is recycled on the next frame instead of taking
-         * ten seconds to sink at the litter's 1.1 m/s.
+         * Blowing litter is almost flat and much slower to lose height; rain is
+         * steep. What separates them is how much of the streak is horizontal.
          */
-        const ceiling = blowing > 0 ? 2.6 : 12;
-        for (let i = 0; i < rainCount; i++) {
-          const head = i * 2;
-          let y = positions.getY(head) - fall * delta;
-          let x = positions.getX(head) + (0.4 + surfaces.shear * 5.2) * delta;
-          if (y < 0 || y > ceiling) {
-            /*
-             * Rain re-enters at the top of its column, less however far past
-             * the ground it had already fallen; litter is not falling from
-             * anywhere, so it re-enters anywhere in the band.
-             *
-             * Re-entering at exactly the top is right for one drop and wrong
-             * for a slow frame. Half a second is most of the column, so every
-             * drop landed at once and came back as one horizontal sheet, and
-             * stayed one: rain that flashed on and off instead of falling. The
-             * last metre and a half is there to dissolve a sheet that has
-             * already formed.
-             */
-            y =
-              blowing > 0
-                ? 0.2 + Math.random() * (ceiling - 0.2)
-                : ceiling + (Math.min(0, y) % ceiling) - Math.random() * 1.5;
-            // A drop that lands is a new drop somewhere else. Presentation
-            // only, so `Math.random` is allowed here (ADR-0001 is about
-            // `packages/sim`); making rain deterministic would make it
-            // visibly repeat.
-            x = (Math.random() - 0.5) * 26;
-          }
-          if (x > 13) x -= 26;
-          const z = positions.getZ(head);
-          positions.setXYZ(head, x, y, z);
-          positions.setXYZ(head + 1, x - lean * length, y - length, z);
-        }
+        rainFalls(positions.array as Float32Array, state.camera.position, delta, {
+          drift: 0.4 + surfaces.shear * 5.2,
+          length: 0.26 + strength * 0.34 + surfaces.shear * 0.3,
+          ...(blowing > 0
+            ? { fall: 1.1, lean: 2.6 + blowing * 3.4, ceiling: 2.6 }
+            : { fall: 9 + strength * 7, lean: 0.06 + surfaces.shear * 0.62 }),
+        });
         positions.needsUpdate = true;
       }
     }
@@ -2116,26 +2028,10 @@ export function Campsite({
       snowRef.current.visible = strength > 0.02;
       if (strength > 0.02) {
         const positions = snowGeometry.getAttribute('position') as THREE.BufferAttribute;
-        for (let i = 0; i < snowCount; i++) {
-          // A squall drives flakes almost flat; a still snowfall lets them sink.
-          let y = positions.getY(i) - (1.05 + surfaces.shear * 1.1) * delta;
-          // Flakes drift rather than fall: a sideways wander each one keeps to
-          // itself, so the field does not move as a sheet.
-          let x =
-            positions.getX(i) +
-            (surfaces.shear * 6.5 + Math.sin(state.clock.elapsedTime * 0.8 + i) * 0.22) * delta;
-          if (y < 0) {
-            // Carrying the overshoot, for the same reason the rain does.
-            y = 12 + (y % 12);
-            x = (Math.random() - 0.5) * 26;
-          }
-          if (x > 13) x -= 26;
-          positions.setXYZ(i, x, y, positions.getZ(i));
-        }
+        snowFalls(positions.array as Float32Array, state.camera.position, delta, surfaces.shear, state.clock.elapsedTime);
         positions.needsUpdate = true;
       }
     }
-    void state;
   });
 
   return (
@@ -2223,7 +2119,7 @@ export function Campsite({
       <Scatter
         geometry={deadfallGeometry}
         material={deadfallMaterial}
-        items={deadfall}
+        items={fallen}
         receiveShadow
       />
 

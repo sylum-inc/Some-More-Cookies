@@ -45,6 +45,9 @@ export interface PlacedLandmark {
   introduced: boolean;
 }
 
+/** Whether there is dry ground here with this much room round it, metres. */
+export type DryGround = (x: number, z: number, room: number) => boolean;
+
 /** Somewhere a landmark must not be put: the fire, the machine, the table. */
 export interface Occupied {
   readonly x: number;
@@ -93,6 +96,8 @@ export interface LandmarkOptions {
   shore?: { bearing: number; distanceM: number };
   /** Things already standing at this campsite. */
   occupied?: readonly Occupied[];
+  /** Where there is no water. Absent where there is none to be in. */
+  dry?: DryGround;
   rng: Rng;
 }
 
@@ -147,6 +152,8 @@ export function placeLandmarks(options: LandmarkOptions): PlacedLandmark[] {
       const x = Math.cos(bearing) * distance * pull;
       const z = Math.sin(bearing) * distance * pull;
       if (!isClear(x, z, CLEARANCE[spec.kind], occupied, placed)) continue;
+      // A fence was as likely to be on the bed of the lake as in the wood.
+      if (!wantsWater && options.dry?.(x, z, CLEARANCE[spec.kind]) === false) continue;
       placed.push({
         id: spec.id,
         label: spec.label,

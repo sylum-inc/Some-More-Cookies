@@ -362,9 +362,10 @@ export function campfirePage(
 function statusLine(fire: Campfire): string {
   switch (fire.status) {
     case 'joined':
-      // A round trip, because a slow one is worth knowing about. Not a tick
-      // count: this is a campsite, and nobody wants a telemetry readout.
-      return fire.catchingUp ? 'catching up with the fire…' : `at the fire · ${Math.round(fire.latencyMs)} ms`;
+      // A slow round trip is worth knowing about, and worth knowing about in
+      // words: this is a campsite, and nobody wants a telemetry readout.
+      if (fire.catchingUp) return 'catching up with the fire…';
+      return fire.latencyMs > 400 ? 'at the fire · it is a long way off' : 'at the fire';
     case 'joining':
       return 'walking in…';
     case 'connecting':

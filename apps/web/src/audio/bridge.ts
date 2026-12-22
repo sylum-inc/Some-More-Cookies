@@ -629,6 +629,11 @@ export class AudioBridge {
     this.engine?.foley?.footstep(material, intensity);
   }
 
+  /** Something going into the water, `size` 0..1, so many metres away. */
+  playPlop(size: number, metres = 0): void {
+    this.engine?.foley?.plop(size, 1 / (1 + metres / 9));
+  }
+
   playFoley(sound: FoleySound): void {
     const foley = this.engine?.foley;
     if (!foley) return;

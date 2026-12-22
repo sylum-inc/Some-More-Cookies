@@ -71,6 +71,7 @@ import {
   type Interactable,
   type PlayerState,
   type WalkableWorld,
+  bankDistance,
 } from './locomotion.js';
 import {
   createPlace,
@@ -83,6 +84,7 @@ import { placeCurios, curioAt, type PlacedCurio } from './curios.js';
 import {
   placeLandmarks,
   landmarkAt,
+  type DryGround,
   type LandmarkSpec,
   type PlacedLandmark,
   type Occupied,
@@ -145,6 +147,7 @@ import {
   type SecretDefinition,
 } from './discovery.js';
 import {
+  basinFor,
   canFish,
   canSkipStones,
   createWater,
@@ -1045,8 +1048,11 @@ export function createRitual(options: RitualOptions): RitualState {
         campsiteSeed: seed,
         walkableRadiusM,
         stillness: tonightsStillness(variations),
+        trailBearing: world.trailBearing ?? 0.69,
       })
     : null;
+  const basin = water && basinFor(water.spec, water.shore);
+  const dry: { dry?: DryGround } = basin ? { dry: (x, z, room) => bankDistance(basin, x, z) > room } : {};
 
   const landmarks = placeLandmarks({
     landmarks: world.landmarks ?? [],
@@ -1056,6 +1062,7 @@ export function createRitual(options: RitualOptions): RitualState {
     // before the things that stand beside it are placed.
     ...(water ? { shore: { bearing: water.shore.bearing, distanceM: water.shore.distanceM } } : {}),
     ...(world.occupied ? { occupied: world.occupied } : {}),
+    ...dry,
     rng: rng.split('landmarks'),
   });
 
@@ -1073,6 +1080,7 @@ export function createRitual(options: RitualOptions): RitualState {
     trailBearing: world.trailBearing ?? 0.69,
     landmarks,
     ...(world.occupied ? { occupied: world.occupied } : {}),
+    ...dry,
     rng: rng.split('curios'),
   });
 
@@ -1087,6 +1095,7 @@ export function createRitual(options: RitualOptions): RitualState {
       radius: walkableRadiusM,
       humidity: weather.humidity,
       variations,
+      ...dry,
       rng: rng.split('gathering'),
     }),
     weather,
@@ -1971,13 +1980,15 @@ export function offered(
   }
   /*
    * With the line out, the rod is what you are doing, wherever you are
-   * looking: eyes on the float, the prompt read "Pick up a stone", and the
-   * strike was only ever offered while facing the rod itself.
+   * looking and however far along the bank you have gone with it: eyes on the
+   * float, the prompt read "Pick up a stone", and the strike was only ever
+   * offered while standing where the rod is kept. In the hand with the line
+   * in, it gives way to anything that is not a stone.
    */
-  if (ritual.fishing.phase !== 'stowed' && ritual.fishing.phase !== 'ready') {
-    for (const candidate of reachable(player, world)) {
-      if (candidate.interactable.id === 'rod') return candidate.interactable;
-    }
+  if (ritual.fishing.phase !== 'stowed') {
+    const other = ritual.fishing.phase === 'ready' ? focused(player, world) : null;
+    const rod = world.interactables.find(({ id }) => id === 'rod');
+    if (rod && (other === null || other.id === 'stones' || other.id === 'water-edge')) return rod;
   }
   /*
    * And with a finished s'more in hand there is one place it goes. Offered
@@ -2372,7 +2383,7 @@ export function stowFishingRod(ritual: RitualState): void {
 export function castLine(ritual: RitualState, power: number, bearing: number): boolean {
   const water = ritual.water;
   if (!water || !canFish(water.spec)) return false;
-  return castAction(ritual.fishing, water, power, bearing);
+  return castAction(ritual.fishing, water, power, bearing, ritual.presence.position);
 }
 
 /** Strikes. Missing costs nothing at all. */
@@ -2380,7 +2391,7 @@ export function strikeLine(ritual: RitualState): boolean {
   return strike(ritual.fishing);
 }
 
-/** Winds in, or gives line. `pull` 0..1. */
+/** Winds in, or gives line. `pull` 0..1. Every step there is something on. */
 export function playLine(ritual: RitualState, pull: number, dt: number = SIM_DT): void {
   playFish(ritual.fishing, pull, dt);
 }

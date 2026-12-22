@@ -8,6 +8,7 @@ import {
   drainFishingEvents,
   fishingEvidence,
   fishingSignals,
+  describeStrain,
   playFish,
   releaseFish,
   residentsOf,
@@ -16,9 +17,11 @@ import {
   strike,
   takeRod,
   type FishingConditions,
+  type FishKind,
   type FishingState,
 } from '../src/fishing.js';
-import { createWater, stepWater, type WaterFeatureSpec } from '../src/water.js';
+import { bankDistance } from '../src/locomotion.js';
+import { basinFor, createWater, stepWater, type WaterFeatureSpec } from '../src/water.js';
 import { assertNoScoring } from '../src/activity.js';
 import { decideTrace } from '../src/significance.js';
 import { Rng } from '../src/rng.js';
@@ -230,6 +233,84 @@ describe('the strike, and missing it', () => {
     // Either it broke off or it came in; both are stories and neither is a
     // penalty. What must never happen is a stuck state.
     expect(['soaking', 'landed']).toContain(state.phase);
+  });
+
+  /** Hooks this one from the bank and plays it, until it is one thing or the other. */
+  function play(kind: FishKind, spec: WaterFeatureSpec, pull: (state: FishingState, seconds: number) => boolean) {
+    const surface = water(spec, 1);
+    const { bearing, distanceM } = surface.shore;
+    const bank = { x: Math.cos(bearing) * (distanceM - 1), z: Math.sin(bearing) * (distanceM - 1) };
+    const state = createFishing();
+    takeRod(state);
+    cast(state, surface, 0.55, bearing, bank);
+    state.phase = 'nibble';
+    state.interested = kind;
+    strike(state);
+    const words = new Set<string>();
+    const out = [Math.hypot(state.floatX - bank.x, state.floatZ - bank.z)];
+    for (let seconds = 0; seconds < 90 && state.hooked !== null; seconds += SIM_DT) {
+      playFish(state, pull(state, seconds) ? 1 : 0, SIM_DT);
+      words.add(describeStrain(state)!);
+      stepFishing(state, SIM_DT, surface, PATIENT, new Rng(1));
+      out.push(Math.hypot(state.floatX - bank.x, state.floatZ - bank.z));
+    }
+    return { state, words, out, bank, surface };
+  }
+  /** Winds until the rod says to stop, and starts again when it has eased. */
+  const listens = () => {
+    let on = true;
+    return (state: FishingState) => {
+      if (describeStrain(state)!.includes('singing')) on = false;
+      else if ((state.hooked?.tension ?? 0) < 0.5) on = true;
+      return on;
+    };
+  };
+
+  it('comes in for anybody who lets go when the line sings, and breaks for anybody who does not', () => {
+    const pike: FishKind = { label: 'a pike', presence: 1, massKg: 4, fight: 0.8, note: 'All teeth.' };
+    const minded = play(pike, NARROWS, listens());
+    expect(minded.state.phase).toBe('landed');
+    expect(minded.words.size, 'the rod says nothing about how it is going').toBeGreaterThan(2);
+    for (const line of minded.words) expect(line).not.toMatch(/\d|%/);
+    // It is brought in, rather than being out there and then being here.
+    expect(minded.out[0]).toBeGreaterThan(5);
+    expect(minded.out[minded.out.length - 2]).toBeLessThan(2);
+    expect(play(pike, NARROWS, () => true).state.phase).toBe('soaking');
+    // And one that is hardly a fish at all can simply be wound in.
+    expect(play({ ...pike, fight: 0.15 }, NARROWS, () => true).state.phase).toBe('landed');
+  });
+
+  it('never brings in the ones nobody has ever seen', () => {
+    for (const spec of [NARROWS, { ...NARROWS, kind: 'river' as const }]) {
+      const unseen = residentsOf(spec).find((kind) => kind.unseen)!;
+      expect(unseen.note).toMatch(/nothing you can do|never see it/);
+      for (const pull of [listens(), () => true, () => false]) {
+        const { state } = play(unseen, spec, pull);
+        expect(state.caught).toHaveLength(0);
+        expect(state.phase).toBe('soaking');
+        // And that is what is said about it.
+        expect(state.events.find((event) => event.kind === 'lost')!.label).toBe(unseen.note);
+      }
+    }
+  });
+
+  it('casts from where they stand, and into the water whichever way they face', () => {
+    for (const spec of [NARROWS, { ...NARROWS, kind: 'creek' as const, widthM: 3 }]) {
+      const surface = water(spec, 1);
+      const basin = basinFor(spec, surface.shore);
+      const { bearing, distanceM } = surface.shore;
+      const from = { x: Math.cos(bearing + 0.3) * (distanceM - 1), z: Math.sin(bearing + 0.3) * (distanceM - 1) };
+      for (let facing = 0; facing < 6.2; facing += 0.5) {
+        const state = createFishing();
+        takeRod(state);
+        expect(cast(state, surface, 0.55, facing, from)).toBe(true);
+        expect(bankDistance(basin, state.floatX, state.floatZ), `facing ${facing.toFixed(1)}`).toBeLessThan(-0.3);
+        expect(Math.hypot(state.floatX - from.x, state.floatZ - from.z)).toBeLessThan(17);
+      }
+      const far = createFishing();
+      takeRod(far);
+      expect(cast(far, surface, 0.55, bearing + Math.PI, { x: -Math.cos(bearing) * 20, z: -Math.sin(bearing) * 20 })).toBe(false);
+    }
   });
 
   it('brings one in when it is played patiently', () => {

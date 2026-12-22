@@ -34,7 +34,7 @@ containing one line). Everything below was built from zero.
 | Media storage · photo upload · campsite memory sync | ✅ |
 | Installable PWA · cold offline boot to a finished sandwich | ✅ |
 
-**2,898 unit, integration and seam tests in 142 files**, and 26 more that run
+**2,899 unit, integration and seam tests in 142 files**, and 26 more that run
 only against Postgres. Playwright has twenty projects that can fail, and every
 one of them runs in CI: `acceptance`, `access`, `perf` and `visual` as jobs of
 their own, the other sixteen as named entries in a matrix. That is checked by a

@@ -159,10 +159,12 @@ async function read(page: Page, height: number): Promise<Reading> {
     return 0.299 * image.data[i]! + 0.587 * image.data[i + 1]! + 0.114 * image.data[i + 2]!;
   };
 
+  // Whole pixels of a plate only. One that began part of the way down a pixel
+  // brought the row above it along, which is the world's.
   let hud = 0;
   for (const r of layout.rects) {
-    for (let y = Math.max(0, Math.floor(r.y)); y < Math.min(image.height, Math.ceil(r.y + r.h)); y += 1) {
-      for (let x = Math.max(0, Math.floor(r.x)); x < Math.min(image.width, Math.ceil(r.x + r.w)); x += 1) {
+    for (let y = Math.max(0, Math.ceil(r.y)); y < Math.min(image.height, Math.floor(r.y + r.h)); y += 1) {
+      for (let x = Math.max(0, Math.ceil(r.x)); x < Math.min(image.width, Math.floor(r.x + r.w)); x += 1) {
         hud = Math.max(hud, luma(x, y));
       }
     }

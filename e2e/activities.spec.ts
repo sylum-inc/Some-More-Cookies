@@ -4,7 +4,7 @@ import { expect, test } from '@playwright/test';
 
 import { TRAIL_BEARING } from '../apps/web/src/scene/wood.js';
 import { act, advanceSeconds, capture, holdWeather, waitForWorld } from './helpers.js';
-import { openWorld } from './stages.js';
+import { openWorld, waitForCameraStill } from './stages.js';
 
 /**
  * The things there are to do at a campsite besides make a s'more (spec §5.2).
@@ -64,6 +64,10 @@ function readActivities(page: import('@playwright/test').Page) {
 
 /** Stands the player somewhere and points them at the water. */
 async function standAtTheWater(page: import('@playwright/test').Page): Promise<void> {
+  // The world hears that somebody has arrived a picture after they have, and
+  // puts them by the fire. Moved in between, they were at the fire with the rod
+  // put away, on a machine quick enough to do it.
+  await waitForCameraStill(page);
   await page.evaluate(() => {
     const handle = window.__someMore!;
     const player = handle.player!;
@@ -481,6 +485,7 @@ test.describe('the woods answer', () => {
     await openWorld(page, 'activities', 'pine_hollow');
     await act(page, 'arrive');
     await waitForWorld(page, "r.stage === 'at-fire'", 'at the fire', 40_000);
+    await waitForCameraStill(page);
     const patch = await page.evaluate(() => {
       const { store, player } = window.__someMore!;
       const { patches } = (store.state.ritual as unknown as { gathering: { patches: { id: string; grade: string; x: number; z: number }[] } }).gathering;
@@ -512,6 +517,7 @@ test.describe('the woods answer', () => {
     await openWorld(page, 'activities', 'pine_hollow');
     await act(page, 'arrive');
     await waitForWorld(page, "r.stage === 'at-fire'", 'at the fire', 40_000);
+    await waitForCameraStill(page);
     await holdWeather(page, 'rain', { precipitation: 0.9, fog: 0.3, cloudCover: 1, windSpeed: 1 });
     const out = await page.evaluate((bearing) => {
       const player = window.__someMore!.player!;

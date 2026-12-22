@@ -75,6 +75,16 @@ const ROLL_FOLLOW = 5.5;
 const BREATH_RISE = 0.0075;
 const BREATH_ROLL = 0.0045;
 const BREATH_PERIOD = 5.4;
+/**
+ * How much of it is left while bent over something small, and how soon.
+ *
+ * A breath that is nothing across a clearing is not nothing from half a metre:
+ * with the head over the stump it slid the plate an inch back and forth under a
+ * pointer nobody had moved. This much is the same size in the picture as it is
+ * everywhere else.
+ */
+const BRACED_BREATH = 0.15;
+const BRACE_FOLLOW = 3;
 /** How fast an impulse dies. */
 const IMPULSE_DECAY = 7.5;
 /** Degrees of extra lens at full sprint. */
@@ -137,6 +147,8 @@ export interface CameraMotion {
   travelled: number;
   /** Seconds elapsed, for the breath only. */
   elapsed: number;
+  /** How far braced over close work, 0..1, eased so that nothing jumps. */
+  braced: number;
   /** Current roll, eased toward its target so a flick of the look does not snap. */
   roll: number;
   /** Remaining shake, 0..1, decaying. */
@@ -213,6 +225,7 @@ export function createCameraMotion(): CameraMotion {
   return {
     travelled: 0,
     elapsed: 0,
+    braced: 0,
     roll: 0,
     impulse: 0,
     impulsePhase: 0,
@@ -243,6 +256,8 @@ export interface MotionInput {
   readonly strafe: number;
   /** True while seated or lying back: a settled body barely moves. */
   readonly settled: boolean;
+  /** 0..1, how far they are bent over something they are doing with their fingers. Optional. */
+  readonly braced?: number;
   /** 0 disables every term. Reduced motion sets this to 0 (spec §12). */
   readonly scale: number;
 }
@@ -338,6 +353,7 @@ export function stepCameraMotion(
   motion.lensSpeed += (speed - motion.lensSpeed) * Math.min(1, step * 4);
   motion.impulse = Math.max(0, motion.impulse - motion.impulse * IMPULSE_DECAY * step);
   motion.landing = Math.max(0, motion.landing - motion.landing * LAND_DECAY * step);
+  motion.braced += (clamp(input.braced ?? 0, 0, 1) - motion.braced) * Math.min(1, step * BRACE_FOLLOW);
 
   /*
    * Acceleration, smoothed hard.
@@ -442,8 +458,9 @@ export function stepCameraMotion(
   // --- Breath -------------------------------------------------------------
   // Never stops, and is the only term that survives sitting down.
   const breath = (motion.elapsed / BREATH_PERIOD) * Math.PI * 2;
-  const breathUp = Math.sin(breath) * BREATH_RISE * (input.settled ? 0.55 : 1);
-  const breathRoll = Math.sin(breath * 0.5 + 1.1) * BREATH_ROLL;
+  const held = 1 - motion.braced * (1 - BRACED_BREATH);
+  const breathUp = Math.sin(breath) * BREATH_RISE * (input.settled ? 0.55 : 1) * held;
+  const breathRoll = Math.sin(breath * 0.5 + 1.1) * BREATH_ROLL * held;
 
   // --- Impulse ------------------------------------------------------------
   // Two incommensurable frequencies so a shake does not read as a wobble, and

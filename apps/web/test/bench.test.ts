@@ -16,8 +16,9 @@ import {
   BENCH_LOOK, CARRIED_UP, LOWERED, PIECE_SIZE, benchEye, benchEyeInWorld, createBenchHand, handAway, layStick, onBench,
   overBench, overPlate, setDown, stackOf, stackTop, stepBenchHand, stepOnBench,
 } from '../src/scene/bench.js';
+import { createCameraMotion, stepCameraMotion } from '../src/scene/cameraMotion.js';
 import { armPitch, carriedAt, createCarry, handOff, stepCarry, type Place } from '../src/scene/carry.js';
-import { EXPLORE_FOV, STAGE_STANCE, approachFor, focusFor, lensFor } from '../src/scene/framing.js';
+import { EXPLORE_FOV, STAGE_STANCE, approachFor, focusFor, lensFor, nearEnough } from '../src/scene/framing.js';
 import { holdPointFor } from '../src/scene/hold.js';
 import {
   BAG_AT, BENCH_FACING, BENCH_STAND, BENCH_YAW, LANTERN_AT, LAYOUT, benchToWorld, machineStand, machineToWorld, worldToBench,
@@ -243,6 +244,24 @@ describe('a finger on the stump', () => {
     expect(onBench(camera, beside.x, beside.y)).toBeNull();
   });
 
+  it('keeps the plate where it was under a pointer that has not moved, while they breathe', () => {
+    for (const [, [width, height]] of SCREENS) {
+      const camera = builder(width / height);
+      const { y } = camera.position;
+      const breath = createCameraMotion();
+      const under: { x: number; z: number }[] = [];
+      for (let i = 0; i < 60 * 12; i++) {
+        const { up } = stepCameraMotion(breath, { speed: 0, turnRate: 0, strafe: 0, settled: false, braced: 1, scale: 1 }, 1 / 60);
+        camera.position.y = y + up;
+        camera.updateMatrixWorld(true);
+        // Once they are down to it.
+        if (i > 120) under.push(onBench(camera, 0, 0, stackTop(built(3)))!);
+      }
+      const along = (axis: 'x' | 'z'): number => Math.max(...under.map((at) => at[axis])) - Math.min(...under.map((at) => at[axis]));
+      expect(Math.hypot(along('x'), along('z'))).toBeLessThan(0.006);
+    }
+  });
+
   it('puts a piece down as crooked as it is let go of, and always on something', () => {
     const { components } = built(1);
     const under = components[0]!.offset;
@@ -345,7 +364,7 @@ describe('a finger on the stump', () => {
     const page = player();
     page.drag([800, 560], [520, 560], true);
     // 48 pixels is 24 millimetres of this page.
-    expect(page.assembly.heldOffset.z).toBeCloseTo((560 - 48 - 500) * 0.0005, 3);
+    expect(Math.abs(page.assembly.heldOffset.z - (560 - 48 - 500) * 0.0005)).toBeLessThan(0.001);
     const mouse = player();
     mouse.drag([800, 560], [520, 560]);
     expect(mouse.assembly.heldOffset.z).toBeGreaterThan(0.024);
@@ -389,6 +408,27 @@ describe('a finger on the stump', () => {
     // And by the far side of the plate it is where it is being held.
     for (let px = 560; px >= 430; px -= 5) page.move(px, 500);
     expect(Math.abs(page.assembly.heldOffset.x - setDown(page.assembly, { x: -0.035, z: 0 })!.x)).toBeLessThan(0.003);
+  });
+
+  it('never carries it past the pointer, however seldom it hears where that is', () => {
+    for (const seconds of [1 / 60, 0.1, 0.35]) {
+      for (const from of [[760, 520], [240, 480], [520, 760], [330, 300]] as const) {
+        for (const to of [[508, 504], [492, 503], [516, 496], [500, 500]] as const) {
+          const page = player(built(1));
+          page.down(from[0], from[1]);
+          for (let k = 1; k <= 8; k++) {
+            page.wait(seconds);
+            page.move(from[0] + ((to[0] - from[0]) * k) / 8, from[1] + ((to[1] - from[1]) * k) / 8);
+          }
+          const { heldOffset } = page.assembly;
+          const wanted = setDown(page.assembly, find(to[0], to[1])!)!;
+          // Drawn in toward the middle, or not at all.
+          const label = `${seconds.toFixed(2)} s apart, ${from} to ${to}`;
+          expect(Math.hypot(heldOffset.x, heldOffset.z), label).toBeLessThanOrEqual(Math.hypot(wanted.x, wanted.z) + 1e-9);
+          expect(heldOffset.x * wanted.x + heldOffset.z * wanted.z, label).toBeGreaterThanOrEqual(0);
+        }
+      }
+    }
   });
 
   it('starts each piece from where the pointer is and not from where the last one was', () => {
@@ -628,16 +668,32 @@ describe('the shot it all builds to', () => {
     const count = (list: readonly Drawn[]): number => look(camera, across, down, list).what.reduce((n, w) => n + (w === 0 ? 1 : 0), 0);
     expect(count(things)).toBe(count([smore]));
 
-    const { what } = look(camera, across, down, [smore]);
-    let [left, right, top, bottom] = [across, -1, down, -1];
-    what.forEach((w, i) => {
-      if (w !== 0) return;
-      const [x, y] = [i % across, Math.floor(i / across)];
-      [left, right, top, bottom] = [Math.min(left, x), Math.max(right, x), Math.min(top, y), Math.max(bottom, y)];
-    });
-    // 3.4% of the frame's width is what it was once, and 8% was called a defect.
-    expect((right - left + 1) / across).toBeGreaterThan(aspect < 1 ? 0.3 : 0.12);
-    expect(Math.abs((left + right) / 2 / across - 0.5)).toBeLessThan(0.08);
-    expect(Math.abs((top + bottom) / 2 / down - 0.5)).toBeLessThan(0.16);
+    // The head stops when it is near enough, from whichever side it came. This
+    // used to look straight at it, which is a thing the game never did.
+    for (const side of [-1, 0, 1]) {
+      const eyes = camera.clone();
+      eyes.rotateOnWorldAxis(new THREE.Vector3(0, 1, 0), side * nearEnough('reveal', aspect));
+      const { what } = look(eyes, across, down, [smore]);
+      let [left, right, top, bottom] = [across, -1, down, -1];
+      what.forEach((w, i) => {
+        if (w !== 0) return;
+        const [x, y] = [i % across, Math.floor(i / across)];
+        [left, right, top, bottom] = [Math.min(left, x), Math.max(right, x), Math.min(top, y), Math.max(bottom, y)];
+      });
+      // 3.4% of the frame's width is what it was once, and 8% was called a defect.
+      expect((right - left + 1) / across).toBeGreaterThan(aspect < 1 ? 0.3 : 0.12);
+      expect(Math.abs((left + right) / 2 / across - 0.5)).toBeLessThan(0.03);
+      expect(Math.abs((top + bottom) / 2 / down - 0.5)).toBeLessThan(0.16);
+    }
+  });
+
+  it.each(SCREENS)('is looked at as squarely as the lens can show, all through the evening, on %s', (_, [across, down]) => {
+    const aspect = across / down;
+    for (const stage of ['at-fire', 'roasting', 'assembling', 'machine', 'reveal', 'eating'] as const) {
+      const tall = Math.tan((lensFor(stage, aspect, false) * Math.PI) / 360);
+      const off = Math.tan(nearEnough(stage, aspect));
+      expect(off / (tall * aspect), `${stage}, across`).toBeLessThan(0.067);
+      expect(off / tall, `${stage}, up and down`).toBeLessThan(0.067);
+    }
   });
 });

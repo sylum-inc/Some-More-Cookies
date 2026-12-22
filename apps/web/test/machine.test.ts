@@ -20,7 +20,7 @@ import { DOOR_RIME, doorPanes, paintRime, rimeAt } from '../src/render/rime.js';
 import { focusFor, lensFor } from '../src/scene/framing.js';
 import { machineStand, machineToWorld, LAYOUT } from '../src/scene/layout.js';
 import {
-  GO_TARGET, LATCH_AT, LATCH_TARGET, LEVER_TARGET, PROGRAM_TARGET, nextControl, type PressTarget,
+  GO_TARGET, LATCH_AT, LATCH_TARGET, LEVER_TARGET, MOUTH_TARGET, PROGRAM_TARGET, nextControl, type PressTarget,
 } from '../src/scene/machineControls.js';
 import { flaws, look } from './raster.js';
 
@@ -105,8 +105,8 @@ function seen(camera: THREE.PerspectiveCamera, across: number, down: number, doo
 }
 
 /** Which control answers to a press at a pixel: the first of their boxes along the way. */
-function answers(camera: THREE.PerspectiveCamera, across: number, down: number): (i: number) => string | null {
-  const boxes = CONTROLS.map(({ name, target, world }) => {
+function answers(camera: THREE.PerspectiveCamera, across: number, down: number, controls: readonly Pick<(typeof CONTROLS)[number], 'name' | 'target' | 'world'>[] = CONTROLS): (i: number) => string | null {
+  const boxes = controls.map(({ name, target, world }) => {
     const mesh = new THREE.Mesh(new THREE.BoxGeometry(...target.size).translate(...target.at));
     mesh.matrixAutoUpdate = false;
     mesh.matrix.copy(world);
@@ -220,6 +220,23 @@ describe('pressing it', () => {
     for (const { name } of CONTROLS) expect(view.count(name), name).toBeGreaterThan(40);
   });
 
+  it.each(SCREENS)('takes a s\u2019more anywhere in the open mouth, and nowhere that something else is, on %s', (_, size, [across, down]) => {
+    const camera = worker(size.width / size.height);
+    const view = seen(camera, across, down, 1);
+    const pressed = answers(camera, across, down, [...CONTROLS, { name: 'mouth', target: MOUTH_TARGET, world: STANDS }]);
+    let [left, right, top, bottom] = [across, -1, down, -1];
+    for (let i = 0; i < across * down; i++) {
+      if (view.at(i) === 'tray') expect(pressed(i), 'pressing the tray').toBe('mouth');
+      else if (view.at(i) !== null) expect(pressed(i), 'pressing a control').toBe(view.at(i));
+      if (pressed(i) !== 'mouth') continue;
+      [left, right] = [Math.min(left, i % across), Math.max(right, i % across)];
+      [top, bottom] = [Math.min(top, Math.floor(i / across)), Math.max(bottom, Math.floor(i / across))];
+    }
+    // The shelf by itself was twenty-odd pixels deep, with the ground just under it.
+    expect(((right - left + 1) / across) * size.width).toBeGreaterThan(88);
+    expect(((bottom - top + 1) / down) * size.height).toBeGreaterThan(88);
+  });
+
   it('has the whole machine in the picture, sign and all, and the ground it stands on', () => {
     const extent = [
       new THREE.Vector3(-BODY.width / 2, 0, BODY.depth / 2),
@@ -329,15 +346,20 @@ describe('what is written on it', () => {
     };
     expect(ink(paintPlate({ ...fresh, decalFade: 1 }))).toBeGreaterThan(ink(plain) + 30);
     expect(ink(paintPlate({ ...fresh, decalFade: 1 }))).toBeLessThan(100);
-    // Stuck on, and the number under it can still be made out.
+    // Stuck on, with an edge to it, and clear of the number beside it. Without
+    // the edge, 2002D and HANDLE were read as one word.
     const stuck = paintPlate({ ...fresh, stickers: ['TESTED · PASSED'] });
     expect(stuck).not.toEqual(plain);
-    const row = (data: Uint8Array, y: number): number => {
-      let n = 0;
-      for (let x = 2; x < 32; x++) if (data[((PLATE_SIZE.down - 1 - y) * PLATE_SIZE.across + x) * 4]! < 90) n++;
-      return n;
-    };
-    for (let y = 18; y < 22; y++) expect(row(stuck, y), `row ${y}`).toBe(row(plain, y));
+    const red = (data: Uint8Array, x: number, y: number): number => data[((PLATE_SIZE.down - 1 - y) * PLATE_SIZE.across + x) * 4]!;
+    const row = (data: Uint8Array, y: number, to: number): string =>
+      Array.from({ length: to - 2 }, (_, x) => (red(data, x + 2, y) < 80 ? '#' : '.')).join('');
+    const year = 3 + smallWidth('1998B');
+    for (let y = 11; y < 16; y++) {
+      expect(row(stuck, y, year), `row ${y}`).toBe(row(plain, y, year));
+      expect(red(stuck, year, y), `the edge, row ${y}`).toBeLessThan(red(plain, year, y) * 0.6);
+      expect(red(stuck, year + 1, y), `the paper, row ${y}`).toBeGreaterThan(190);
+    }
+    for (let y = 18; y < 22; y++) expect(row(stuck, y, 32), `row ${y}`).toBe(row(plain, y, 32));
   });
 
   it('comes down to one word off a sticker, in letters it has', () => {

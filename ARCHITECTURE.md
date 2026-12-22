@@ -167,7 +167,7 @@ Browning follows a temperature-gated sigmoid rate; char begins above a higher th
 
 | Effect | Technique |
 | --- | --- |
-| Low internal resolution | Render to a `WebGLRenderTarget` at 320×240–640×480 depending on tier, upscaled with `NearestFilter` |
+| Low internal resolution | The canvas itself is 180, 240 or 360 lines by tier and the browser scales it up without smoothing. A window narrower than 4:3 gets as many pixels as a 4:3 one, so a phone held upright is not drawn at a quarter of a desk's (`internalRenderSize`) |
 | Vertex jitter | Vertex shader snaps clip-space position to a virtual raster grid before perspective divide |
 | Affine texture instability | UVs passed with `noperspective`-equivalent behaviour: multiply UV by `w` in the vertex shader, divide by an interpolated `w` in the fragment shader, blended by a per-material `affineness` factor |
 | Pixelated textures | All procedural textures use `NearestFilter`, no mipmaps by default, small power-of-two sizes |
@@ -650,6 +650,150 @@ real eye with a depth buffer, and the tests ask how much of the marshmallow is
 in the picture, whether anything is in front of it, and whether the arm goes all
 the way to the edge of the frame.
 
+### 4.1n Where somebody stands, and what they look through
+
+`scene/framing.ts` is the whole of the direction in this game: where the feet go
+for each part of the evening, which way the head turns, and the lens. Each of
+the close stages has two lenses, one for a frame that is wide and one for a frame
+that is upright. `App`, `World` and the tests all ask it, so a stance and the
+shot it was chosen for cannot come apart, which they had.
+
+- **A place to look is not a place to walk to.** `MoveIntent.watching` turns the
+  head and leaves the feet alone. A tapped destination is handed over once and
+  dropped when it is reached or given up on. It used to be kept, and anybody who
+  let go of the stick was walked back to it.
+- **The walk to a job goes round what is in the way** (`wayRound` in
+  `locomotion.ts`), since the straight line from the table to the machine goes
+  through the log.
+- **How near is near enough depends on the lens** (`nearEnough`). The head stops
+  turning when it is almost on what it is turning to. A degree short is nothing
+  on foot, and at the reveal it is a fifth of the way across a phone.
+- **The head holds still over close work.** Breathing moves the view by up to
+  seven millimetres, which is nothing across a clearing. On the stump it slid
+  the plate three centimetres under a pointer that had not moved, and a piece
+  let go of slowly landed beside it. `cameraMotion.ts` takes out most of the
+  breath while they build, and while they look at what came out of the machine.
+
+### 4.1o The table
+
+The stump, the plate and the lantern are there for the whole visit
+(`scene/Bench.tsx`, `render/bench.ts`). Building on it is direct:
+`interaction/benchControl.ts` finds the spot on the stump under the pointer
+through whatever lens is on, takes up the next piece there, and puts it down
+where it is let go. A mouse carries a piece a little way up off the wood, and a
+tap puts one exactly where the finger was.
+
+From the end of August until late December the keyboard was the only way to do
+this, and every test passed, because every test called the action and none of
+them moved a pointer.
+`e2e/hands.spec.ts` builds the whole thing with a mouse and then with a finger,
+and presses only what is on the screen with nothing drawn over it.
+
+`scene/carry.ts` then has the finished s'more in the player's hand between the
+plate and the tray. It used to be nowhere for as long as that walk took.
+
+The stump is to one side of the way in. It was straight between the trail and the
+pit, so in the first picture anybody saw, the fire was coming out of the top of
+it. `LAYOUT.assemblyTable` is the only place that says where it is.
+
+### 4.1p The SM-01
+
+- **What is pressed is where it can be seen.** `render/controlDesk.ts` puts the
+  readout, the lamp, the three programme keys and the confirm on a desk above
+  the door, because all of them are used with the door shut and they had been
+  behind it. `scene/machineControls.ts` says how big each one is to a finger and
+  which one is next, and that one is lit. The tray is a shelf seen from nearly
+  level, a couple of dozen pixels deep on a phone, so with a s'more in hand the
+  whole of the open mouth takes it.
+- **Lettering is painted no finer than it is seen.** `render/machinePrint.ts`
+  sets the sign, the plate and the readout by the pixel. At twice the texels,
+  nearest sampling keeps whichever half of a letter it lands on.
+- **The inside is a freezer** (`render/chamber.ts`): a pressed liner, the cold
+  plate's pipe, rails and a punched tray.
+- **Frost is a drawing of when.** `render/rime.ts` paints ferns growing in from
+  the seams and stores how early each texel freezes. Growing it is one number,
+  `alphaTest`, and nothing has to blend.
+
+### 4.1q Every lamp is there for good
+
+three.js writes the number of lights into every lit shader. Mounting a lamp with
+the thing it lights therefore rebuilds the whole picture, and the picture stops
+while it does. So the lights never change: nine point lights, two spots and two
+directional, mounted once, mostly out. `scene/HandLights.tsx` carries three of
+them to whatever is in the player's hand. The sun and the moon stay in the scene
+while they are down, and only the drawing of the sun's shadow stops: taking them
+out stopped the picture for three and a half seconds at every sunrise.
+
+A lamp that is out costs the same to add up as one that is lit, which with all of
+them mounted was a third of the frame. `LIGHTS_THAT_REACH` in `ps1.ts` works out
+how much of a light arrives at a pixel first, and does the rest of the sum only
+if that is something.
+
+The same goes for anything else the shaders are built from. **Tone mapping,
+shadows and exposure are given to `<Canvas>` and nowhere else**
+(`rendererSettings`), because react-three-fiber puts its own answers back
+whenever the component round it renders. Set on the renderer by hand, they lasted
+until the first change of stage, and the devices that shadows are switched off
+for had them switched back on. `e2e/invariants.spec.ts` reads the count of
+lights, the tone mapping and the kind of shadow at every stage and fails if any
+of them has changed.
+
+### 4.1r Things that are made of specks
+
+- **Their size is in metres through the lens in use** (`pointSize`). three.js
+  makes a point smaller with distance and takes no account of the field of view,
+  so when the lens narrowed everything grew but the sparks.
+- **They are never culled.** three.js measures where a cloud of points is once,
+  the first time it is drawn, and leaves it out of the picture when that place
+  is out of view. The cold air at the reveal began as a point at nothing and was
+  never drawn at all, and the sparks went out when somebody looked up from the
+  fire. Anything whose parts are moved each frame has `frustumCulled={false}`,
+  and the invariants suite looks for any that has not.
+
+### 4.1s The first picture
+
+Nothing can be seen until every different kind of material in view has been got
+ready, and once the page has loaded that is most of what anybody waits for. So
+there are as few kinds as there can be.
+
+- **Everything painted is one shader** (`createPs1Material`). The tiers of §4.2
+  are the same shader with other numbers in it. So is whether a thing has a
+  colour of its own at each corner, or glows in some places and not in others,
+  both of which three.js would write another shader for. It does mean that every
+  one of these materials says `vertexColors: true`. Which of them mean it is
+  `userData.uPainted`, and that is what anything checking them has to ask.
+- **Added light is drawn once.** Of anything see-through and two-sided three.js
+  draws the backs and then the fronts, each with a shader of its own. A flame or
+  a star comes to the same in any order, so those set `forceSinglePass`.
+- **What the first picture needs goes in a layout effect.** An ordinary one runs
+  after it. The wood used to be put in by one, and the camera used to start on
+  the ground and ease up, so the game opened on a bare campsite seen by somebody
+  lying down. A fast machine shows that for one frame and a slow one for a
+  second.
+
+That is 17 kinds where there were 27, and the first picture after 5.0 seconds
+where it was 6.7, on a machine with no graphics card. `e2e/invariants.spec.ts`
+holds the first picture to the one that stays, and to eighteen kinds.
+
+### 4.1t The finished s'more
+
+`render/smore.ts` makes five flat solids, one to a layer, painted a texel to the
+millimetre, which is as near as anybody gets to it.
+
+- **A bite is a hole in the edge**, with teeth marks round it, cut through all
+  five layers in the one place. The simulation says how much has gone from each
+  of eight sides. Drawing that as how far out the edge goes in each direction,
+  which is how it was done, can only make a narrower s'more.
+- **Every straight piece of an edge is cut against every other**
+  (`whatIsLeft`), and two that cross are cut at the same spot, so nothing can be
+  seen between them. When two bites meet and take a corner off, only the piece
+  in the fingers is kept.
+- **It is asked whether it is a solid.** `smore.test.ts` wants a face on both
+  sides of every edge, every face wound the way it says it faces, and as much
+  inside as its area times its thickness. For four months it was inside out:
+  what was drawn was the far side of it, and a tap on it bit the side nobody was
+  looking at.
+
 ### 4.2 The fidelity bump
 
 Implemented as a **material tier** rather than a separate renderer, so the world stays cohesive:
@@ -658,13 +802,13 @@ Implemented as a **material tier** rather than a separate renderer, so the world
 | --- | --- | --- |
 | `ps1` | everything | full jitter, full affine, 64–128px textures, quantised |
 | `ps1Plus` | the SM-01 | reduced jitter, crisp decals, real specular |
-| `hero` | the finished sandwich only | jitter off, affine off, 256–512px textures, sheen/frost/condensation, local light, higher-density geometry |
+| `hero` | the finished sandwich only | jitter off, affine off, a texel to the millimetre or better, sheen/frost/condensation, local light, higher-density geometry |
 
 The post-process dither and low-res pass still apply to hero objects, which is what keeps them *of* the world rather than pasted onto it.
 
 ### 4.3 Procedural materials
 
-No binary assets exist (see ADR-0002). Textures are generated at runtime into `OffscreenCanvas`/`canvas` and cached by key: graham crumb, chocolate, marshmallow, char, bark, foliage, dirt, gravel, water, enamel, brushed aluminium, smoked plastic, decals, serial plates, sticker sheets, frost. Every generator is seeded, so a campsite's machine wear is reproducible from its serial.
+No binary assets exist (see ADR-0002). Everything seen from close to is unwrapped onto a small sheet painted a texel at a time (`render/sheet.ts`): the hands and the stick, the firewood, the stump and what is on it, the marshmallow, the finished s'more, the machine's lettering, chamber and frost. The rest is drawn into a `canvas` and cached by key (`render/textures.ts`): bark, soil, enamel, brushed aluminium, smoked plastic, decals, ice cream, frost. Every generator is seeded, so a campsite's machine wear is reproducible from its serial.
 
 The generators are behind a `MaterialSource` interface; a glTF/texture-atlas source can replace any key without touching call sites.
 
@@ -870,30 +1014,42 @@ eleventh light, so the simulation stows the torch on entering a stage that
 needs both hands — you cannot hold a torch and a marshmallow — which makes the
 constraint a product rule rather than a render trick.
 
+What is counted is lamps that are lit. There are always thirteen in the scene,
+and one that is out, or out of reach, is stepped over at each pixel (§4.1q).
+
 Both figures are pinned in `tools/budgets.mjs` so neither can quietly drift.
 
-**The `high` tier has its own recorded price: ≤ 200 draw calls · ≤ 60k
+**The `high` tier has its own recorded price: ≤ 200 draw calls · ≤ 88k
 triangles.** The 120 above is written for `mid` and the wording always said so,
-but for a long time nothing could check any other tier: the tier comes from a
-startup probe that reads cores and memory, so on a four-core CI runner the
-answer is always `mid`, and the tier carrying the single most expensive thing
-in the build — the campfire's cube shadow — was invisible to every run. The
-measurement, once taken, is that a point light's shadow is six faces, so
+but for a long time nothing checked any other tier, and the single most
+expensive thing in the build — the campfire's cube shadow — is only on `high`.
+The measurement, once taken, is that a point light's shadow is six faces, so
 everything that casts is drawn six more times: **76 draw calls on `mid` against
 153 on `high` at the same moment at the same fire**. That is the price of the
 shadow, and it is a price worth paying on hardware that can afford it, which is
-why the fire casts on `high` and nowhere else.
+why the fire casts on `high` and nowhere else. `HIGH_TIER_BUDGETS` in
+`tools/budgets.mjs` records it.
 
-Recording it changes two things. `tools/budgets.mjs` gains `HIGH_TIER_BUDGETS`
-so the number cannot drift unwatched, and the mid-tier test now *pins* its tier
-rather than accepting whatever the probe returns. That second one is not
-housekeeping: `AdaptiveQuality` promotes as readily as it demotes, so a run that
-rendered cheaply for a few seconds would be measured on `high`, pick up the cube
-shadow, and report 182 draw calls against the 120 ceiling. The failure was real
-and the measurement was not — it was the wrong tier's number held to the mid
-tier's budget. A budget that names a tier has to be measured on that tier.
+**Adaptive quality tiers** (`low`, `mid`, `high`) scale internal resolution, shadow map size, particle counts, patch grid resolution, draw distance, post-processing, and environment density. Tier is chosen by a startup probe and then put right by asking the device — never by device string sniffing.
 
-**Adaptive quality tiers** (`low`, `mid`, `high`) scale internal resolution, shadow map size, particle counts, patch grid resolution, draw distance, post-processing, and environment density. Tier is chosen by a startup probe and adjusted by a rolling frame-time monitor — never by device string sniffing.
+What it is asked is **how long a frame takes all the way through**, the drawing
+as well as the game's own work. A browser hands the drawing over and carries on,
+so a clock round the game's own work reads a few milliseconds on anything at all.
+That was the clock this used to go by, and it moved every device up to `high`,
+about a second and a half after it arrived, the ones managing ten frames a second
+along with the rest. The only way to have the real answer is to read a pixel back
+and wait for it, so `AdaptiveQuality` asks while the title is up, where the
+answer can go either way, and then only if frames begin to come late. After the
+title the tier only goes down, since each change rebuilds the picture (§4.1q).
+Frames that come late from a device with nothing much to do are left alone: that
+is a phone saving its battery.
+
+A harness build has its tier held still, on `mid` unless a test asks for another,
+because the runner has no graphics card and would otherwise be stepped down half
+way through everything. That is also how the fault above stayed hidden: twice it
+turned up in a measurement and was pinned out of the way. So one test in
+`perf.spec.ts` runs with `?quality=auto`, which is what a visitor gets, and
+fails if a slow device is ever given more.
 
 **Rule:** responsiveness during tactile interaction outranks fidelity. Input → visible response must stay under 50 ms even when frames are being dropped.
 
@@ -974,7 +1130,8 @@ observation about this minute rather than a preference.
 | Protocol | Accept/reject tests on every schema; state-machine legality |
 | Backend | HTTP integration tests against a real server on port 0, including authz failures and idempotency replay/conflict |
 | Client logic | Unit tests for pure helpers (materials, input mapping, PS1 math, audio math) |
-| E2E | Playwright drives the full ritual in Chromium and captures screenshots per stage |
+| E2E | Playwright drives the full ritual in Chromium and captures screenshots per stage. Most suites call the game's actions, which is quick and goes round the input; `hands` does the whole ritual with a mouse and then a finger, pressing only what can be seen |
+| Geometry | `apps/web/test/raster.ts` draws the real meshes from the real eye with a depth buffer, so a test can ask what is in the picture and what is in front of it, with no browser |
 | Visual | Screenshot capture at each ritual stage for human inspection, plus frame-health metrics, plus the guidance line read back as **text** — a whole-frame pixel ratio cannot see a line of 13px type, so without that the words on the screen were unverified |
 | Performance | Frame-time instrumentation with a headless budget assertion |
 

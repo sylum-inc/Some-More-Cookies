@@ -64,11 +64,13 @@ test.describe('visual regression', () => {
     const guidanceByStage: Record<string, string> = {};
     const noise: { stage: string; ratio: number }[] = [];
     let roast: RoastOutcome | null = null;
+    let turns = 0;
     const warnings: string[] = [];
 
     // The moon is tonight's real moon, and a baseline cannot be of every night.
     await pinNight(page, MOONLESS);
-    await openWorld(page, 'camp-visual');
+    // The picture most people get, which is the one worth keeping an eye on.
+    await openWorld(page, 'camp-visual', 'pine_hollow', 'high');
 
     await driveRitual(
       page,
@@ -129,8 +131,9 @@ test.describe('visual regression', () => {
       // Longer settle than the perf suite: a screenshot of a half-composed
       // frame is a false positive nobody can debug.
       1400,
-      (outcome) => {
+      (outcome, presses) => {
         roast = outcome;
+        turns = presses;
       },
     );
 
@@ -150,14 +153,15 @@ test.describe('visual regression', () => {
      */
     if (roast) {
       const r = roast as RoastOutcome;
-      // Twenty-four presses of a quarter-radian each. Anything much short of
-      // that means presses are being dropped somewhere between the key and the
-      // simulation — which is what defect #25 was, and which produced sixteen
-      // entirely plausible screenshots of a marshmallow browned on one face.
-      if (r.rotation < 24 * 0.22 * 0.9) {
+      // A quarter-radian a press, for as many as it took to brown. Anything
+      // much short of that means presses are being dropped somewhere between
+      // the key and the simulation — which is what defect #25 was, and which
+      // produced sixteen entirely plausible screenshots of a marshmallow
+      // browned on one face.
+      if (r.rotation < turns * 0.22 * 0.9) {
         warnings.push(
-          `The marshmallow barely turned: roastInput.rotation is ${r.rotation} after 24 ArrowRight ` +
-            `presses, which should give ${(24 * 0.22).toFixed(2)}. Presses are being dropped between the ` +
+          `The marshmallow barely turned: roastInput.rotation is ${r.rotation} after ${turns} ArrowRight ` +
+            `presses, which should give ${(turns * 0.22).toFixed(2)}. Presses are being dropped between the ` +
             'key and the simulation, so these roast stages are one-sided and every baseline downstream of ' +
             'them shows a marshmallow browned on one face only. The keyboard-only roasting path is the ' +
             'accessibility alternative to the drag (spec §12); ritual.spec.ts asserts it directly and is ' +

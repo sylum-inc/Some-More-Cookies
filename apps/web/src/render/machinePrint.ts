@@ -224,12 +224,15 @@ export function paintPlate({ serial, wear, decalFade, stickers }: PlatePrint): U
       const word = stickerWord(stickers[0] ?? '');
       if (word) {
         const wide = smallWidth(word) + 2;
-        const left = across - 1 - wide;
+        // Over the border, so that the longest word still clears the number.
+        const left = across - wide;
         const paper: Ink = rng.chance(0.5) ? [216, 206, 168] : [206, 216, 208];
         // Put on by somebody who was not looking: its far half is a texel up.
         const fold = 4 * Math.ceil(word.length / 2);
         const up = (x: number): number => (x > fold ? -1 : 0);
         for (let y = 0; y < 7; y++) for (let x = 0; x < wide; x++) put(left + x, 10 + y + up(x), paper);
+        // It is lifting along this edge. Flat, it read as more of the number.
+        for (let y = 0; y < 7; y++) put(left - 1, 10 + y, mixed(PLATE, 0.45));
         letter((x, y, ink) => put(x, y + up(x - left), ink), word, left + 1, 11, [44, 42, 40]);
       }
     },

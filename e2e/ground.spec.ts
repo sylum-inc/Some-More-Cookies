@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 
+import { campFurniture } from '../apps/web/src/scene/layout.js';
 import { decodePng } from './strip.js';
 import { act, waitForWorld } from './helpers.js';
 import { openWorld } from './stages.js';
@@ -34,6 +35,27 @@ const LOOK_AHEAD = 1.45;
 /** Where the samples are taken, in metres from the fire. Chosen to straddle
  *  the worn ring's nominal 3.1 m and the duff mat's 7.6 m outer edge. */
 const RADII = [0.9, 1.3, 1.7, 2.3, 2.9, 3.5, 4.2, 5.0, 6.0, 7.0, 8.0, 9.5, 11.0, 13.0, 16.0] as const;
+
+/**
+ * Which way to walk out from the fire so that all there is to look at is floor.
+ *
+ * It was a number, 0.7, and then the stump was put there for good: the test
+ * measured the plate on top of it and reported a pale zone in the ground.
+ */
+const SPOKE = ((): number => {
+  const clear = (bearing: number): boolean =>
+    campFurniture()
+      .filter(({ x, z }) => Math.hypot(x, z) > 0.1)
+      .every(({ x, z, radius }) => {
+        const along = x * Math.cos(bearing) + z * Math.sin(bearing);
+        const aside = Math.abs(z * Math.cos(bearing) - x * Math.sin(bearing));
+        return along < 0 || aside > radius + 0.45;
+      });
+  for (let off = 0; off < Math.PI; off += 0.05) {
+    for (const bearing of [0.7 + off, 0.7 - off]) if (clear(bearing)) return bearing;
+  }
+  throw new Error('there is something standing in every direction');
+})();
 
 test.describe('the clearing floor', () => {
   test('has zones a player can see, not one brown wash', async ({ page }) => {
@@ -82,18 +104,17 @@ test.describe('the clearing floor', () => {
 
     const sampleAt = async (radius: number): Promise<{ mean: number; grain: number; actual: number }> => {
       await page.evaluate(
-        ([r, ahead]) => {
+        ([r, ahead, bearing]) => {
           const player = window.__someMore!.player!;
-          // A fixed bearing so every sample walks the same spoke of the mat,
-          // and facing outward so the fire itself is never in the crop.
-          const bearing = 0.7;
+          // The same spoke of the mat for every sample, and facing outward so
+          // the fire itself is never in the crop.
           const stand = Math.max(0.1, (r as number) - (ahead as number));
           player.position.x = Math.cos(bearing) * stand;
           player.position.z = Math.sin(bearing) * stand;
           player.facing = bearing;
           player.pitch = -0.85;
         },
-        [radius, LOOK_AHEAD] as const,
+        [radius, LOOK_AHEAD, SPOKE] as const,
       );
       await page.waitForTimeout(420);
       /*
@@ -147,7 +168,7 @@ test.describe('the clearing floor', () => {
 
     // eslint-disable-next-line no-console
     console.log(
-      '\n  ground value against distance from the fire, at midday\n' +
+      `\n  ground value against distance from the fire, at midday, going out at ${SPOKE.toFixed(2)}\n` +
         profile
           .map((p) => `    aimed ${p.radius.toFixed(1).padStart(4)} m  hit ${p.actual.toFixed(2).padStart(5)} m   value ${p.mean.toFixed(1).padStart(5)}   grain ${p.grain.toFixed(1).padStart(4)}`)
           .join('\n') +
@@ -241,13 +262,13 @@ test.describe('the clearing floor', () => {
      * one for "does it look like anywhere". Both failure modes have happened
      * here, so the measurement leaves a frame behind as well as a table.
      */
-    await page.evaluate(() => {
+    await page.evaluate((bearing) => {
       const player = window.__someMore!.player!;
-      player.position.x = Math.cos(0.7) * 7.5;
-      player.position.z = Math.sin(0.7) * 7.5;
+      player.position.x = Math.cos(bearing) * 7.5;
+      player.position.z = Math.sin(bearing) * 7.5;
       player.facing = Math.atan2(-player.position.z, -player.position.x);
       player.pitch = -0.3;
-    });
+    }, SPOKE);
     await page.waitForTimeout(700);
     await page.screenshot({ path: 'artifacts/ground-profile.png' });
 

@@ -17,6 +17,7 @@ import {
   describeArmful,
   describeSeat,
   heatBand,
+  type HeatBand,
   isBanked,
   isEmberBed,
   patchAt,
@@ -507,21 +508,13 @@ export function Hud(props: HudProps): React.ReactElement {
 
   // Non-numeric heat reading — heat must be legible without relying on colour
   // alone (spec §12).
-  let heatLabel = '';
-  let heatBandName = 'cold';
+  let heat: HeatBand = 'cold';
   if (stage === 'roasting') {
     const sample = sampleHeat(ritual.fire, ritual.marshmallow.position);
-    const total = sample.radiant + sample.convective;
-    const band = heatBand(total);
-    heatBandName = band;
-    heatLabel = {
-      cold: 'cold',
-      warm: 'warm',
-      toasting: 'toasting',
-      browning: 'browning',
-      scorching: 'scorching',
-      burning: 'burning',
-    }[band];
+    heat = heatBand(sample.radiant + sample.convective);
+    // In the hottest place there is, it is still only scorching until it
+    // catches. The card said BURNING over one that had just gone golden.
+    if (heat === 'burning') heat = 'scorching';
   }
 
   /*
@@ -1050,14 +1043,9 @@ export function Hud(props: HudProps): React.ReactElement {
                 word underneath is the non-colour channel §12 requires, which
                 the bar never was — an amber fill is colour twice over.
               */}
-              <Sprite name={roastSprite(heatBandName, ritual.marshmallow.burning)} scale={2} />
-              <div>
-                <div style={machineText(textScale)}>{heatLabel}</div>
-                {ritual.marshmallow.burning && (
-                  <div style={{ fontSize: scale(11), marginTop: 3, color: TOKENS.ember, fontWeight: 600 }}>
-                    on fire
-                  </div>
-                )}
+              <Sprite name={roastSprite(heat, ritual.marshmallow.burning)} scale={2} />
+              <div style={{ ...machineText(textScale), ...(ritual.marshmallow.burning ? { color: TOKENS.ember, fontWeight: 600 } : {}) }}>
+                {ritual.marshmallow.burning ? 'on fire' : heat}
               </div>
             </div>
             {/* Kept mounted rather than conditionally rendered on `controls`,

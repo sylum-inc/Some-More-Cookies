@@ -267,11 +267,24 @@ export const PS1_FOG = /* glsl */ `#ifdef USE_FOG
  * and costs the same: with them all mounted for good it was a third of the
  * frame. The first thing it works out about a light is how much of it arrives,
  * so if that is none this stops there.
+ *
+ * The sum is written out again for every light. Going round a loop instead is a
+ * much shorter shader, and the first picture came sooner for it, but on a
+ * machine with no graphics card every one after that took two fifths longer.
  */
 export const LIGHTS_THAT_REACH = THREE.ShaderChunk.lights_fragment_begin.replaceAll(
   'RE_Direct( directLight,',
   'if ( directLight.color != vec3( 0.0 ) ) RE_Direct( directLight,',
 );
+
+/** three's own, but the geometry need not have any. See `createPs1Material`. */
+const COLOUR_IF_ANY = THREE.ShaderChunk.color_vertex
+  .replace('vColor *= color;', 'vColor *= mix( vec4( 1.0 ), color, uPainted );')
+  .replace('vColor.rgb *= color;', 'vColor.rgb *= mix( vec3( 1.0 ), color, uPainted );');
+
+/** What glows evenly glows through this. */
+const EVENLY = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
+EVENLY.needsUpdate = true;
 
 export interface Ps1MaterialOptions {
   tier?: MaterialTier;
@@ -376,6 +389,11 @@ const materialRegistry = new Set<{ material: THREE.Material; uniforms: Ps1Unifor
  * bespoke `ShaderMaterial` keeps Three's lighting, shadows and fog working —
  * the selective modern rendering the spec asks for sits *inside* the PS1
  * pipeline rather than beside it.
+ *
+ * They all come out as the same shader, because every different one has to be
+ * got ready before the first picture. three writes another for a material with
+ * vertex colours, and another for one with a map of where it glows. So all of
+ * them have both, and those with no colours of their own say so in a uniform.
  */
 export function createPs1Material(options: Ps1MaterialOptions = {}): THREE.MeshStandardMaterial {
   const tier = options.tier ?? 'ps1';
@@ -386,9 +404,9 @@ export function createPs1Material(options: Ps1MaterialOptions = {}): THREE.MeshS
     map: options.map ?? null,
     color: options.color ?? 0xffffff,
     emissive: options.emissive ?? 0x000000,
-    emissiveMap: options.emissiveMap ?? null,
+    emissiveMap: options.emissiveMap ?? EVENLY,
     emissiveIntensity: options.emissiveIntensity ?? 1,
-    vertexColors: options.vertexColors ?? false,
+    vertexColors: true,
     transparent: options.transparent ?? false,
     opacity: options.opacity ?? 1,
     side: options.side ?? THREE.FrontSide,
@@ -406,14 +424,18 @@ export function createPs1Material(options: Ps1MaterialOptions = {}): THREE.MeshS
     uSheen: { value: options.sheen ?? 1 },
   };
   material.userData['uSheen'] = uniforms.uSheen;
+  const painted = { uPainted: { value: options.vertexColors ? 1 : 0 } };
+  // `vertexColors` is true of all of them. This is which of them mean it.
+  material.userData['uPainted'] = painted.uPainted;
 
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, uniforms, AIR);
+    Object.assign(shader.uniforms, uniforms, painted, AIR);
 
     shader.vertexShader = shader.vertexShader.replace(
       '#include <common>',
-      `#include <common>\n${PS1_VERTEX_CHUNK}`,
+      `#include <common>\nuniform float uPainted;\n${PS1_VERTEX_CHUNK}`,
     );
+    shader.vertexShader = shader.vertexShader.replace('#include <color_vertex>', COLOUR_IF_ANY);
     // Capture UV*w and w for the affine recovery, then snap the position.
     shader.vertexShader = shader.vertexShader.replace(
       '#include <project_vertex>',
@@ -461,8 +483,7 @@ export function createPs1Material(options: Ps1MaterialOptions = {}): THREE.MeshS
     );
   };
 
-  // Changing the key forces a recompile when tiers or settings change.
-  material.customProgramCacheKey = () => `ps1-${tier}`;
+  material.customProgramCacheKey = () => 'ps1';
   materialRegistry.add({ material, uniforms, tier });
   return material;
 }
@@ -584,7 +605,7 @@ export function rendererSettings(quality: QualitySettings): {
  * Picks a starting quality tier from a cheap capability probe.
  *
  * Deliberately not device-string sniffing (ARCHITECTURE §10) — this is a
- * starting guess that the frame-time monitor then corrects.
+ * starting guess, which `AdaptiveQuality` then corrects by asking the device.
  */
 export function probeQualityTier(input: {
   deviceMemoryGb?: number;
@@ -600,56 +621,122 @@ export function probeQualityTier(input: {
   return 'mid';
 }
 
+/** Tiers in the order of what they cost. */
+const TIERS: readonly QualityTier[] = ['low', 'mid', 'high'];
+/** How many whole frames it goes by, taking the middle one. */
+const ASKED = 12;
+/** How many frames it goes on asking for, and how many it watches between. */
+const WINDOW = 90;
+
 /**
- * Rolling frame-time monitor that adjusts the tier.
+ * How much this device is given to draw.
  *
- * Hysteresis matters: a tier that oscillates is worse than a tier that is
- * slightly wrong, because every change causes a visible resolution pop.
+ * It asks the device what a frame costs all the way through, the drawing as
+ * well as the game's own work. The drawing is the half that has to be asked
+ * about. A browser hands it to the graphics card and carries on, so a clock
+ * round the game's own work reads two milliseconds on a device that is managing
+ * ten frames a second, and that clock is what this went by. It took every slow
+ * device for a fast one, and moved it up to the most expensive picture there is
+ * a second and a half after it arrived.
+ *
+ * The answer can only be had by waiting for the card to finish, so it is asked
+ * for while the title is up, where it can go either way, and after that only if
+ * frames begin to come late. From then on it can only go down, and it stays
+ * there. Every change of tier builds the whole picture again in front of
+ * whoever is looking at it, so one that comes and goes is worse than one that
+ * is slightly wrong.
  */
 export class AdaptiveQuality {
-  private samples: number[] = [];
-  private cooldown = 0;
+  private arriving = true;
+  private asking = true;
+  private lowered = false;
+  /** What the last few whole frames cost. */
+  private costs: number[] = [];
+  private askedFor = 0;
+  /** How far apart the frames have been coming. */
+  private gaps: number[] = [];
+  private patience = 1;
 
   constructor(
     public tier: QualityTier,
     private readonly targetMs = 16.7,
-    private readonly windowSize = 90,
   ) {}
 
-  /** Feeds a frame time in milliseconds. Returns the tier to use. */
-  sample(frameMs: number): QualityTier {
-    if (Number.isFinite(frameMs) && frameMs > 0) {
-      this.samples.push(frameMs);
-      if (this.samples.length > this.windowSize) this.samples.shift();
-    }
-    if (this.cooldown > 0) {
-      this.cooldown--;
-      return this.tier;
-    }
-    if (this.samples.length < this.windowSize) return this.tier;
-
-    const sorted = [...this.samples].sort((a, b) => a - b);
-    // The 90th percentile, not the mean: a smooth average hides the stutters
-    // players actually feel.
-    const p90 = sorted[Math.floor(sorted.length * 0.9)] ?? this.targetMs;
-
-    if (p90 > this.targetMs * 1.35 && this.tier !== 'low') {
-      this.tier = this.tier === 'high' ? 'mid' : 'low';
-      this.reset();
-    } else if (p90 < this.targetMs * 0.7 && this.tier !== 'high') {
-      this.tier = this.tier === 'low' ? 'mid' : 'high';
-      this.reset();
-    }
+  /**
+   * One frame. Returns the tier to use.
+   *
+   * `gapMs` is how long it has been since the last one began. `costMs` waits
+   * for this one to be finished and says how long the whole of it took, and is
+   * only called when that is worth waiting for.
+   */
+  sample(gapMs: number, costMs: () => number): QualityTier {
+    if (!this.asking) this.watch(gapMs);
+    else if (this.arriving) this.weighUp(gapMs, costMs());
+    else this.weighDown(costMs());
     return this.tier;
   }
 
-  private reset(): void {
-    this.samples = [];
-    this.cooldown = this.windowSize;
+  /** The middle one of the last dozen, or nothing until there are a dozen. */
+  private typical(costMs: number): number | null {
+    // Some browsers blur their clocks on purpose. Nought is not an answer.
+    if (Number.isFinite(costMs) && costMs > 0) this.costs.push(costMs);
+    if (this.costs.length > ASKED) this.costs.shift();
+    if (this.costs.length < ASKED) return null;
+    return [...this.costs].sort((a, b) => a - b)[ASKED / 2] ?? null;
   }
 
-  get sampleCount(): number {
-    return this.samples.length;
+  private weighUp(gapMs: number, costMs: number): void {
+    const typical = this.typical(costMs);
+    // Room for it three times over, because the title is much the least there
+    // is to draw. This can be seen at once.
+    if (typical !== null && typical < this.targetMs / 3 && !this.lowered && this.move(1)) return;
+    // The other answer waits, because the first frames on any device are slow
+    // ones: a second and a half, or thirty of them if they take longer.
+    this.askedFor += Math.min(3, Math.max(1, gapMs / this.targetMs || 1));
+    if (this.askedFor < WINDOW) return;
+    // Not even with the two halves of it done side by side.
+    if (typical !== null && typical > this.targetMs * 2 && this.move(-1)) return;
+    this.settle();
+  }
+
+  private weighDown(costMs: number): void {
+    const typical = this.typical(costMs);
+    this.askedFor += 1;
+    if (typical === null && this.askedFor < WINDOW) return;
+    // Late, and nothing here to blame for it: a phone that is saving its
+    // battery draws every other frame, however little there is in it.
+    if (typical === null || typical <= this.targetMs) this.patience *= 4;
+    else this.move(-1);
+    this.settle();
+  }
+
+  private watch(gapMs: number): void {
+    if (this.tier === 'low' || !(gapMs > 0)) return;
+    this.gaps.push(gapMs);
+    if (this.gaps.length < WINDOW * this.patience) return;
+    // The slowest tenth, not the mean: a smooth average hides the stutters
+    // players actually feel.
+    const late = this.gaps.sort((a, b) => a - b)[Math.floor(this.gaps.length * 0.9)] ?? 0;
+    this.gaps = [];
+    this.asking = late > this.targetMs * 1.35;
+  }
+
+  /** One tier up or down, if there is one. It then has to be asked about again. */
+  private move(step: 1 | -1): boolean {
+    const next = TIERS[TIERS.indexOf(this.tier) + step];
+    if (next === undefined) return false;
+    this.tier = next;
+    this.lowered ||= step < 0;
+    this.costs = [];
+    this.askedFor = 0;
+    return true;
+  }
+
+  private settle(): void {
+    this.costs = [];
+    this.askedFor = 0;
+    this.asking = false;
+    this.arriving = false;
   }
 }
 

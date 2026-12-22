@@ -8,6 +8,7 @@
  */
 
 import type { RitualStage } from '@somemore/sim';
+import { ON_THE_TRAY } from '../render/chamber.js';
 import { BENCH_FOV, BENCH_FOV_PORTRAIT, BENCH_LOOK } from './bench.js';
 import { BENCH_STAND, LAYOUT, benchToWorld, machineStand, machineToWorld } from './layout.js';
 import { ROAST_FOV, ROAST_FOV_PORTRAIT, ROAST_LOOK_UP } from './roast.js';
@@ -56,6 +57,19 @@ export function lensFor(stage: RitualStage, aspect: number, binoculars: boolean)
   const work = STAGE_FOV[stage];
   if (work) return work[aspect < 1 ? 1 : 0];
   return binoculars ? BINOCULAR_FOV : EXPLORE_FOV;
+}
+
+/**
+ * How far off somebody can still be looking and be looking at it, in radians.
+ *
+ * It was one angle for everything, a little over a degree: nothing through the
+ * lens they walk about with, and a fifth of the way across a phone through the
+ * one for the reveal. The head stopped short every time, and always on the same
+ * side, so the s'more was never in the middle of its own picture.
+ */
+export function nearEnough(stage: RitualStage, aspect: number): number {
+  const half = Math.tan((lensFor(stage, aspect, false) * Math.PI) / 360) * Math.min(1, aspect);
+  return Math.min(0.02, half * 0.03);
 }
 
 /**
@@ -198,8 +212,8 @@ export function focusFor(stage: RitualStage, aspect: number): [number, number, n
       // upright, where there is room under it for what is in the hand.
       return machineToWorld([0.02, aspect < 1 ? 0.5 : 0.69, 0]);
     case 'reveal':
-      // Onto the tray, where the sandwich actually is.
-      return machineToWorld([0, 0.43, 0.15]);
+      // Over the middle of the tray, where the sandwich actually is.
+      return machineToWorld([ON_THE_TRAY[0], 0.43, ON_THE_TRAY[2]]);
     default:
       return null;
   }

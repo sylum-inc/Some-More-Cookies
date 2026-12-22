@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { act, advanceUntil, capture, readWorld, runMachine, waitForWorld } from './helpers.js';
+import { waitForCameraStill } from './stages.js';
 
 /**
  * The Priority 1 acceptance test.
@@ -714,7 +715,9 @@ test.describe('the machine can be loaded by hand', () => {
     await page.waitForFunction(() => window.__someMore!.store.state.ritual.machine.door > 0.9, null, {
       timeout: 30_000,
     });
-    await page.waitForTimeout(1200);
+    // Their own feet take them there, and a press on the ground in the meantime
+    // is somebody changing their mind.
+    await waitForCameraStill(page, 30_000);
 
     expect(
       await page.evaluate(() => window.__someMore!.store.state.ritual.machine.stage),

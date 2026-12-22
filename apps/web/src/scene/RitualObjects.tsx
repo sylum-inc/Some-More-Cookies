@@ -14,7 +14,7 @@ import * as THREE from 'three';
 import type { BiteState, FireState, MarshmallowState, SandwichRecord } from '@somemore/sim';
 import { createPs1Material, type RenderSettings } from '../render/ps1.js';
 import { createIceCreamTexture, getTexture } from '../render/textures.js';
-import { buildSandwichGeometry, sandwichShell } from '../render/geometry.js';
+import { buildSandwichGeometry, sandwichShell, sideAt, smoreTexture } from '../render/smore.js';
 import { overWood } from '../render/firewood.js';
 import { createGripGeometry, createStickGeometry, handTexture } from '../render/hand.js';
 import { createMarshmallowMesh, turnOverFire } from '../render/marshmallow.js';
@@ -118,6 +118,7 @@ export function RoastingStick({
         blending: THREE.AdditiveBlending,
         depthWrite: false,
         side: THREE.DoubleSide,
+        forceSinglePass: true,
         toneMapped: false,
         // As the fire's own are, and for the same reason (`Fire.tsx`).
         fog: false,
@@ -288,11 +289,7 @@ export function Sandwich({
       graham: createPs1Material({
         tier: 'hero',
         settings,
-        map: getTexture('graham', { size: 256, seed: sandwich.seed }),
-        // Darker than the ice cream on purpose: a baked cookie, not a wafer.
-        // The contrast against the pale ice cream is what makes the object
-        // read as an ice cream sandwich rather than a bread roll.
-        color: 0x8a5a2c,
+        map: smoreTexture(),
         roughness: 0.92,
         // Baked, so there is next to no shine in it. With any more the moon
         // turned a cracker pink.
@@ -301,10 +298,7 @@ export function Sandwich({
       chocolate: createPs1Material({
         tier: 'hero',
         settings,
-        map: getTexture('chocolate', { size: 256, seed: sandwich.seed }),
-        // The darkest thing in the stack, and brown. Multiplied by a second
-        // brown it was as good as black, and black shows only what falls on it.
-        color: 0xb8a090,
+        map: smoreTexture(),
         // Chocolate sheen is the fidelity bump's signature: a soft bright edge.
         // Soft, because any glossier and the moon in it was all there was to
         // see: measured on the near side it was (139, 147, 162) with the moon
@@ -352,10 +346,8 @@ export function Sandwich({
     if (!onBite || !stackRef.current) return;
     event.stopPropagation();
     // Which side was clicked becomes which side is bitten.
-    const local = stackRef.current.worldToLocal(event.point.clone());
-    const angle = Math.atan2(local.z, local.x);
-    const normalised = ((angle % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
-    onBite(Math.round((normalised / (Math.PI * 2)) * 8) % 8);
+    const { x, z } = stackRef.current.worldToLocal(event.point.clone());
+    onBite(sideAt(x, z));
   };
 
   return (

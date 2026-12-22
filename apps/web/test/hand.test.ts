@@ -11,6 +11,7 @@ import {
   sideAsSeen,
   turnInFingers,
 } from '../src/render/hand.js';
+import { SMORE_HALF as HALF } from '../src/render/smore.js';
 import { asideFor, holdPointFor } from '../src/scene/hold.js';
 import { atMouth, createArm, stepArm } from '../src/scene/arm.js';
 import { rightOf } from '../src/scene/cameraMotion.js';
@@ -24,8 +25,6 @@ import { look, patches } from './raster.js';
  * and not what the vertices are.
  */
 
-/** The s'more's half width, from `buildSandwichGeometry`. */
-const HALF = 0.032;
 /** The shortest and tallest a s'more comes out, and an ordinary one. */
 const HEIGHTS = [0.036, 0.043, 0.052];
 const EXPLORE_FOV = 68;

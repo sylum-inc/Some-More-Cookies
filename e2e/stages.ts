@@ -126,15 +126,11 @@ export async function openWorld(
   camp: string,
   env = 'pine_hollow',
   /*
-   * Pin the quality tier, for the checks that are about a tier.
-   *
-   * Honoured only in a harness build (see `App.tsx`). The reason it exists:
-   * `probeQualityTier` reads the device's cores and memory, and this runner
-   * has four cores, so it can only ever return `mid` — which left the `high`
-   * tier, where the most expensive thing in the build lives, impossible to
-   * measure here at all.
+   * The quality tier, which a harness build holds still (see `App.tsx`): `mid`
+   * unless a check asks for another. `auto` is what a visitor gets, a tier that
+   * is guessed at and then put right.
    */
-  quality?: 'low' | 'mid' | 'high',
+  quality?: 'low' | 'mid' | 'high' | 'auto',
 ): Promise<void> {
   await page.goto(`/?camp=${camp}&env=${env}${quality ? `&quality=${quality}` : ''}`);
   await page.waitForFunction(() => Boolean(window.__someMore?.three));
@@ -255,7 +251,7 @@ export async function driveRitual(
   page: Page,
   visit: StageVisitor,
   settleMs = 900,
-  onRoast?: (outcome: RoastOutcome) => void,
+  onRoast?: (outcome: RoastOutcome, turns: number) => void,
 ): Promise<void> {
   const at = async (stage: StageId): Promise<void> => {
     await page.waitForTimeout(settleMs);
@@ -388,10 +384,12 @@ export async function driveRitual(
    * a stopwatch is what anybody does, and it keeps this driver measuring the
    * ritual instead of measuring the weather.
    */
-  for (let turn = 0; turn < 90; turn += 1) {
+  let turns = 0;
+  while (turns < 90) {
     await page.keyboard.press('ArrowRight');
+    turns += 1;
     await act(page, 'advanceSeconds', 1.6);
-    if (turn < 11) continue;
+    if (turns < 12) continue;
     const done = await page.evaluate(() => {
       const m = (window.__someMore!.store.state.ritual as unknown as {
         marshmallow: { patches: { brown: number; char: number }[]; burning: boolean };
@@ -406,7 +404,7 @@ export async function driveRitual(
   // Measured, not assumed. See `RoastOutcome`: the suites that use this driver
   // report the result so a roasting stage that has stopped roasting shows up as
   // a number rather than as a slightly different picture nobody looks at.
-  onRoast?.(await readRoast(page));
+  onRoast?.(await readRoast(page), turns);
   await at('roasted');
 
   // --- Assembly ----------------------------------------------------------

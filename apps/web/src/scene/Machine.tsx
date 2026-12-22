@@ -87,6 +87,7 @@ import {
   LATCH_AT,
   LATCH_TARGET,
   LEVER_TARGET,
+  MOUTH_TARGET,
   PROGRAM_TARGET,
   nextControl,
   type MachineControl,
@@ -515,7 +516,8 @@ export function Machine({
         g || 0.001,
         b || 0.001,
       );
-      indicatorLightRef.current.intensity = Math.max(r, g, b) * 0.2;
+      // Dim white is a lamp that is on. It is not one that lights anything.
+      indicatorLightRef.current.intensity = Math.max(0, Math.max(r, g, b) - 0.4) * 0.33;
     }
 
     /*
@@ -685,18 +687,11 @@ export function Machine({
       <mesh material={steel} geometry={inside.liner} />
       <mesh ref={rimeRef} material={rime.chamber} geometry={inside.rime} visible={false} />
 
-      {/* Tray. Also the target for setting the s'more down inside. */}
-      <mesh
-        name="tray"
-        material={steel}
-        geometry={inside.tray}
-        receiveShadow
-        onClick={canLoad ? act({ type: 'load' }) : undefined}
-        {...(canLoad ? pointerProps('tray') : {})}
-      />
+      <mesh name="tray" material={steel} geometry={inside.tray} receiveShadow />
 
       {/*
-        A lit pad on the tray while it is waiting to be loaded.
+        A lit pad on the tray while it is waiting to be loaded, and the whole of
+        the open mouth to press.
 
         The tray is a thin aluminium shelf inside a dark box, and "click the
         shelf" is not a thing anybody guesses. This is the same hint treatment
@@ -704,20 +699,29 @@ export function Machine({
         did not have it.
       */}
       {canLoad && (
-        <mesh
-          position={[0, CHAMBER.centreY - CHAMBER.height / 2 + 0.023, BODY.depth / 2 - 0.18]}
-          rotation={[-Math.PI / 2, 0, 0]}
-          onClick={act({ type: 'load' })}
-          {...pointerProps('tray')}
-        >
-          <planeGeometry args={[CHAMBER.width - 0.09, 0.26]} />
-          <meshBasicMaterial
-            color={0xffd9a0}
-            transparent
-            opacity={hintEnabled ? (hovered === 'tray' ? 0.34 : 0.2) : 0.06}
-            toneMapped={false}
-          />
-        </mesh>
+        <>
+          <mesh
+            position={[0, CHAMBER.centreY - CHAMBER.height / 2 + 0.023, BODY.depth / 2 - 0.18]}
+            rotation={[-Math.PI / 2, 0, 0]}
+          >
+            <planeGeometry args={[CHAMBER.width - 0.09, 0.26]} />
+            <meshBasicMaterial
+              color={0xffd9a0}
+              transparent
+              opacity={hintEnabled ? (hovered === 'tray' ? 0.34 : 0.2) : 0.06}
+              toneMapped={false}
+            />
+          </mesh>
+          <mesh
+            name="target-mouth"
+            visible={false}
+            position={[...MOUTH_TARGET.at]}
+            onClick={act({ type: 'load' })}
+            {...pointerProps('tray')}
+          >
+            <boxGeometry args={[...MOUTH_TARGET.size]} />
+          </mesh>
+        </>
       )}
 
       <group ref={doorRef} position={[...DOOR_HINGE.at]}>

@@ -9,7 +9,7 @@
 
 import type { MachineState } from '@somemore/sim';
 import { CONFIRM, CONFIRM_TARGET, KEY, KEY_TARGET } from '../render/controlDesk.js';
-import { BODY } from '../render/machineShell.js';
+import { BODY, CHAMBER } from '../render/machineShell.js';
 
 export type MachineControl = 'tray' | 'door' | 'latch' | 'confirm' | 'lever';
 
@@ -24,6 +24,16 @@ export interface PressTarget {
   readonly at: readonly [number, number, number];
   readonly size: readonly [number, number, number];
 }
+/**
+ * With a s'more to put in it, the whole of the open mouth takes it. Its shelf
+ * is all there is to aim at otherwise, and that is seen from nearly level: a
+ * strip a couple of dozen dots deep on a telephone, with bare ground under it
+ * that walks you away from the machine.
+ */
+export const MOUTH_TARGET: PressTarget = {
+  at: [0, CHAMBER.centreY, BODY.depth / 2 - 0.02],
+  size: [CHAMBER.width, CHAMBER.height, 0.04],
+};
 export const LATCH_AT = [0.33, 0.56, BODY.depth / 2 + 0.055] as const;
 export const LATCH_TARGET: PressTarget = { at: [0, -0.05, 0.01], size: [0.11, 0.21, 0.06] };
 export const LEVER_TARGET: PressTarget = { at: [0.015, 0.11, 0.06], size: [0.11, 0.3, 0.12] };

@@ -30,6 +30,8 @@ const MALLOW: Cell = { x: 160, y: 56, w: 16, h: 16 };
 const PLAIN: Cell = { x: 161, y: 57, w: 14, h: 14 };
 const EDGE: Cell = { x: 176, y: 56, w: 16, h: 16 };
 const WRAPPER: Cell = { x: 128, y: 72, w: 32, h: 20 };
+/** As much of it as goes over the edge. */
+const FOLD: Cell = { x: 128, y: 72, w: 32, h: 4 };
 
 /** Across the top of the stump, from the middle to the bark. */
 export const STUMP_RADIUS = 0.25;
@@ -147,7 +149,7 @@ export function createBenchGeometry(): THREE.BufferGeometry {
     up,
     bar[2] - x * Math.sin(turn) + z * Math.cos(turn),
   ];
-  solid.slab({ at: along(-0.018, 0.005, 0), size: [0.062, 0.01, 0.046], yaw: turn, top: WRAPPER, side: WRAPPER, end: FOIL });
+  solid.slab({ at: along(-0.018, 0.005, 0), size: [0.062, 0.01, 0.046], yaw: turn, top: WRAPPER, side: FOLD, end: FOIL });
   solid.slab({ at: along(0.019, 0.0045, 0.001), size: [0.018, 0.009, 0.049], yaw: turn, top: FOIL });
   solid.slab({ at: along(0.035, 0.0038, 0), size: [0.03, 0.0064, 0.04], yaw: turn, top: CHOCOLATE });
   solid.blocker([bar[0], 0.004, bar[2]], 0.024);
@@ -319,6 +321,14 @@ const GREEN: Ink = [52, 84, 68];
 const METAL: Ink = [148, 150, 148];
 const CREAM: Ink = [226, 208, 172];
 const OXBLOOD: Ink = [98, 40, 32];
+/** Lettering nobody was meant to be able to read said something worse. */
+const COCOA_LABEL = [
+  '### ### ### ### ###',
+  '#   # # #   # # # #',
+  '#   # # #   # # ###',
+  '#   # # #   # # # #',
+  '### ### ### ### # #',
+];
 const SWEET: Ink = [244, 238, 226];
 
 export function paintBench(): Uint8Array {
@@ -413,12 +423,8 @@ export function paintBench(): Uint8Array {
       return u === 0 || v === 0 ? mix(COCOA, SPLIT, 0.7) : u === 1 || v === 1 ? mix(COCOA, BAKED, 0.3) : COCOA;
     }, mottle(0.1));
     fillCell(put, WRAPPER, (x, y) => {
-      if (y > 4 && y < 15) {
-        // Lettering, at a size where nobody could read it.
-        const stroke = y > 7 && y < 12 && x > 4 && x < 27 && (x % 4 !== 0) && !(x % 4 === 2 && (y === 9 || y === 10));
-        return stroke ? OXBLOOD : CREAM;
-      }
-      return OXBLOOD;
+      if (y < 5 || y > 14) return OXBLOOD;
+      return COCOA_LABEL[y - 7]?.[x - 6] === '#' ? OXBLOOD : CREAM;
     }, mottle(0.1));
     fillCell(put, MALLOW, () => SWEET, mottle(0.07));
   });

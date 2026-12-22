@@ -189,7 +189,9 @@ export const KNOWN_DEVIATIONS = Object.freeze({
       'over a hundred visible triangles is not the cost of ten lights over a campsite. The two cases ' +
       'cannot overlap, either — a lit torch would have been an eleventh light, and the simulation now ' +
       'stows the torch on entering a stage that needs both hands, so the world budget and the hero budget ' +
-      'are never in the shader at the same time. Pinned at ten so it cannot quietly become twelve.',
+      'are never being spent at the same time. What is counted is lamps that are lit: all thirteen are ' +
+      'always in the shader, and one that is out is stepped over. Pinned at ten so it cannot quietly ' +
+      'become twelve.',
   }),
 });
 

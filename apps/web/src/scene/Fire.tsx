@@ -442,6 +442,7 @@ export function Fire({
         blending: THREE.AdditiveBlending,
         depthWrite: false,
         side: THREE.DoubleSide,
+        forceSinglePass: true,
         toneMapped: false,
         /*
          * Fog off, and this is not cosmetic.
@@ -459,6 +460,15 @@ export function Fire({
 
   const emberMaterial = useMemo(
     () => createPs1Material({ map: getTexture('ember', { size: 32 }), settings, emissive: 0xff5a12, emissiveIntensity: 1.6 }),
+    [settings],
+  );
+
+  /*
+   * Tinted well down: raw ash albedo this close to the fire light blows out to
+   * white paper and swallows the coals.
+   */
+  const ashMaterial = useMemo(
+    () => createPs1Material({ map: getTexture('ash', { size: 64 }), settings, color: 0x4a453e, roughness: 1 }),
     [settings],
   );
 
@@ -549,6 +559,7 @@ export function Fire({
         blending: THREE.AdditiveBlending,
         depthWrite: false,
         side: THREE.DoubleSide,
+        forceSinglePass: true,
         toneMapped: false,
         // Same reason as the flame: fog replaces an additive fragment rather
         // than tinting it.
@@ -1005,6 +1016,7 @@ export function Fire({
       */}
       <mesh
         ref={ashRef}
+        material={ashMaterial}
         rotation={[-Math.PI / 2, 0, 0]}
         position={[0, 0.005, 0]}
         receiveShadow
@@ -1060,9 +1072,6 @@ export function Fire({
         }}
       >
         <circleGeometry args={[0.42, 12]} />
-        {/* Tinted well down: raw ash albedo this close to the fire light
-            blows out to white paper and swallows the coals. */}
-        <meshStandardMaterial map={getTexture('ash', { size: 64 })} color={0x4a453e} roughness={1} />
       </mesh>
 
       {/*

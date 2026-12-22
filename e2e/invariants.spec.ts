@@ -97,6 +97,20 @@ async function audit(page: import('@playwright/test').Page): Promise<Finding[]> 
       return under === '' ? `(unnamed ${kind})` : `(unnamed ${kind} under ${under})`;
     };
 
+    /*
+     * Everything painted is one shader, so every one of those materials says
+     * it has vertex colours and a map of where it glows. What it was really
+     * given is a uniform, and a map with more than one texel in it.
+     */
+    const painted = (m: Record<string, unknown>): boolean => {
+      const says = (m['userData'] as { uPainted?: { value: number } } | undefined)?.uPainted;
+      return says === undefined ? m['vertexColors'] === true : says.value > 0;
+    };
+    const glowsInPlaces = (m: Record<string, unknown>): boolean => {
+      const map = m['emissiveMap'] as { image?: { width?: number } } | null | undefined;
+      return map != null && (map.image?.width ?? 0) > 1;
+    };
+
     let anyLightCasts = false;
     let anyMeshCasts = false;
 
@@ -128,11 +142,21 @@ async function audit(page: import('@playwright/test').Page): Promise<Finding[]> 
          * away. This shipped on the terrain under a comment saying the tint
          * was baked in.
          */
-        if (material['vertexColors'] === true && geometry?.attributes?.['color'] === undefined) {
+        const corners = geometry?.attributes?.['color'] as { array: ArrayLike<number> } | undefined;
+        if (painted(material) && corners === undefined) {
           findings.push({
             rule: 'vertex-colours-declared-but-not-supplied',
             object: `${name(o)} ${fingerprint(material)}`,
-            detail: 'material sets vertexColors: true and the geometry has no colour attribute',
+            detail: 'the material reads a colour at each corner and the geometry has none',
+          });
+        }
+        // And the other way about: painted corner by corner, and drawn plain.
+        // White at every corner is a shape nobody has painted.
+        if (corners !== undefined && !painted(material) && Array.from(corners.array).some((tone) => tone < 0.99)) {
+          findings.push({
+            rule: 'vertex-colours-supplied-but-not-read',
+            object: `${name(o)} ${fingerprint(material)}`,
+            detail: 'the geometry has a colour at each corner and the material never looks at it',
           });
         }
 
@@ -172,8 +196,8 @@ async function audit(page: import('@playwright/test').Page): Promise<Finding[]> 
           o['isMesh'] === true &&
           lit &&
           material['map'] == null &&
-          material['vertexColors'] !== true &&
-          material['emissiveMap'] == null &&
+          !painted(material) &&
+          !glowsInPlaces(material) &&
           material['transparent'] !== true;
         if (untextured) {
           findings.push({
@@ -321,6 +345,70 @@ test.describe('what the renderer is actually being told', () => {
     });
     await page.waitForTimeout(800);
     expect(await rendererIsTold(page), 'with the torch on').toBe(before);
+  });
+
+  /*
+   * The sun and the moon are lights too. Each was taken out of the scene while
+   * it was down, so the picture stopped for as long as it takes to build every
+   * shader in the game, just as the sun came up.
+   */
+  test('the sun comes up without everything being built again', async ({ page }) => {
+    const sunlight = (): Promise<number> =>
+      page.evaluate(() => {
+        let most = 0;
+        window.__someMore!.three!.scene.traverse((object) => {
+          const light = object as unknown as { isDirectionalLight?: boolean; castShadow: boolean; intensity: number };
+          if (light.isDirectionalLight && light.castShadow) most = Math.max(most, light.intensity);
+        });
+        return most;
+      });
+    await openWorld(page, 'invariants', 'pine_hollow', 'mid');
+    await act(page, 'arrive');
+    await waitForWorld(page, "r.stage === 'at-fire'", 'at fire', 40_000);
+    const night = await rendererIsTold(page);
+    expect(await sunlight(), 'it is not night').toBe(0);
+    for (let turns = 0; turns < 14 && (await sunlight()) < 1; turns += 1) {
+      await act(page, 'advanceSeconds', 600);
+      await page.waitForTimeout(1200);
+    }
+    expect(await sunlight(), 'the sun never came up').toBeGreaterThan(1);
+    expect(await rendererIsTold(page)).toBe(night);
+  });
+
+  /*
+   * It had no wood in it, because what decides which trees are in view was not
+   * asked until after it, and it was taken from the ground, where the canvas
+   * puts its camera. A fast machine shows it for a sixtieth of a second. One
+   * with no graphics card showed it for the best part of a whole one.
+   *
+   * Nothing is seen at all until every different kind of material has been got
+   * ready, so how many of those there are is how long people wait.
+   */
+  test('the first picture is the one that stays, and is not long coming', async ({ page }) => {
+    await page.addInitScript(() => {
+      const first: { triangles?: number; eye?: number; materials?: number } = ((window as unknown as { __first: object }).__first = {});
+      const look = (): void => {
+        const three = window.__someMore?.three;
+        if (three && three.gl.info.render.frame > 0) {
+          const { info } = three.gl;
+          Object.assign(first, { triangles: info.render.triangles, eye: three.camera.position.y, materials: info.programs?.length });
+        } else requestAnimationFrame(look);
+      };
+      requestAnimationFrame(look);
+    });
+    await openWorld(page, 'invariants', 'cedar_switchback', 'mid');
+    await page.waitForFunction(() => window.__someMore!.three!.gl.info.render.frame > 5);
+    const { first, settled } = await page.evaluate(() => {
+      const { gl, camera } = window.__someMore!.three!;
+      return {
+        first: (window as unknown as { __first: { triangles: number; eye: number; materials: number } }).__first,
+        settled: { triangles: gl.info.render.triangles, eye: camera.position.y },
+      };
+    });
+    console.log(`[invariants] the first picture: ${first.triangles} triangles of ${settled.triangles}, ${first.materials} kinds of material`);
+    expect(first.triangles, 'something was put in after it').toBeGreaterThan(settled.triangles * 0.9);
+    expect(first.eye, 'not taken from where they are standing').toBeCloseTo(settled.eye, 1);
+    expect(first.materials).toBeLessThanOrEqual(18);
   });
 
   /*

@@ -156,6 +156,23 @@ describe('the head has weight', () => {
     expect(spread, 'the frame was completely dead').toBeGreaterThan(0.001);
     expect(spread, 'sitting still was seasick').toBeLessThan(0.02);
   });
+
+  it('holds stiller over close work, without a jump on the way in or out of it', () => {
+    const motion = createCameraMotion();
+    const spread = (frames: { up: number }[]): number =>
+      Math.max(...frames.map((f) => f.up)) - Math.min(...frames.map((f) => f.up));
+    const looking = spread(run(motion, STILL, 6));
+    const across = [
+      ...run(motion, STILL, 1.3),
+      ...run(motion, { ...STILL, braced: 1 }, 3),
+      ...run(motion, STILL, 3),
+    ];
+    for (let i = 1; i < across.length; i++) expect(Math.abs(across[i]!.up - across[i - 1]!.up)).toBeLessThan(0.0006);
+    run(motion, { ...STILL, braced: 1 }, 3);
+    const working = spread(run(motion, { ...STILL, braced: 1 }, 6));
+    expect(working).toBeLessThan(looking / 5);
+    expect(working).toBeGreaterThan(0.001);
+  });
 });
 
 describe('impulses', () => {

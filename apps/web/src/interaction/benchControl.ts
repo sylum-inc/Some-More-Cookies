@@ -77,9 +77,11 @@ export class BenchController {
   /**
    * Where the pointer has the piece now, or null for no change.
    *
-   * The model draws a piece in toward the stack while it is held still over
-   * it. That is kept, and given back over the next few centimetres: put
-   * straight back under the pointer, the piece shivers.
+   * The model draws a piece in toward the middle while it is held over the
+   * plate. That is kept, and given back over the next few centimetres: put
+   * straight back under the pointer, the piece shivers. It is kept as how far
+   * in, not as which way, or a piece brought quickly across the middle goes on
+   * past it, by a centimetre on a slow machine.
    */
   move(clientX: number, clientY: number, assembly: AssemblyState, find: FindOnStump): OnStump | null {
     const { press } = this;
@@ -91,16 +93,18 @@ export class BenchController {
     if (!at) return null;
 
     const wanted = setDown(assembly, at) ?? at;
-    let { x, z } = wanted;
-    if (this.at && this.wanted && this.moving === assembly.heldKind) {
-      const slack = Math.exp(-Math.hypot(at.x - this.at.x, at.z - this.at.z) / CATCHES_UP_M);
-      x += (assembly.heldOffset.x - this.wanted.x) * slack;
-      z += (assembly.heldOffset.z - this.wanted.z) * slack;
+    let drawnIn = 0;
+    const out = this.wanted && this.moving === assembly.heldKind ? Math.hypot(this.wanted.x, this.wanted.z) : 0;
+    // In the very middle there is no in.
+    if (this.at && out > 1e-4) {
+      const { heldOffset } = assembly;
+      drawnIn = Math.max(0, 1 - Math.hypot(heldOffset.x, heldOffset.z) / out);
+      drawnIn *= Math.exp(-Math.hypot(at.x - this.at.x, at.z - this.at.z) / CATCHES_UP_M);
     }
     this.at = at;
     this.wanted = wanted;
     this.moving = assembly.heldKind;
-    return { x, z };
+    return { x: wanted.x * (1 - drawnIn), z: wanted.z * (1 - drawnIn) };
   }
 
   /** The end of a press. True if what is in the hand goes down here. */

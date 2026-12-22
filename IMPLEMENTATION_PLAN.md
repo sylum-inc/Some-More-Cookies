@@ -1,6 +1,6 @@
 # Some More — Implementation Plan
 
-**Status:** living document · updated continuously · last updated: session 2
+**Status:** living document · updated continuously · last updated: session 20
 **Companions:** [`PRODUCT_SPEC.md`](./PRODUCT_SPEC.md) · [`ARCHITECTURE.md`](./ARCHITECTURE.md)
 
 ---
@@ -34,13 +34,12 @@ containing one line). Everything below was built from zero.
 | Media storage · photo upload · campsite memory sync | ✅ |
 | Installable PWA · cold offline boot to a finished sandwich | ✅ |
 
-**1,897 unit, integration and seam tests across 111 files**, plus Playwright
-projects for acceptance, activities, accessibility, multiplayer, offline boot,
-service-worker update, mobile layout, night legibility, code redemption, the
-live-ops console, performance budgets and visual regression. 26 further tests
-run only against Postgres. Every one of those thirteen projects runs in CI —
-five as their own job, the rest as a named matrix entry — because eight of them
-were green and enforced by nobody until this was checked.
+**2,869 unit, integration and seam tests in 141 files**, and 26 more that run
+only against Postgres. Playwright has twenty projects that can fail, and every
+one of them runs in CI: `acceptance`, `access`, `perf` and `visual` as jobs of
+their own, the other sixteen as named entries in a matrix. That is checked by a
+test, because eight of them were once green and enforced by nobody. The
+twenty-first, `gallery`, asserts nothing. It takes the pictures people look at.
 
 ### What "playable" currently means
 
@@ -1219,7 +1218,8 @@ measurement also caught the §10 test drifting from 85 draw calls to 182 against
 a 120 ceiling, and the regression was not in the scene: `AdaptiveQuality`
 promotes as readily as it demotes, so a run that rendered cheaply for a few
 seconds was being measured on `high` and held to the mid tier's budget. A budget
-that names a tier has to be measured on that tier.
+that names a tier has to be measured on that tier. (That was not the whole of it.
+See Session 20: it promoted every device there is and demoted none.)
 
 **The hand had never been seen through the game's lens.** The eating shot —
 the emotional climax — was graded "the single most programmer's test scene
@@ -1295,6 +1295,72 @@ delete — and it was watched catching a deliberately broken material before it
 was trusted, because a net nobody has seen catch anything might have a hole in
 it.
 
+### Session 20: the list, in order, and the thing nobody could do
+
+A panel of three critics scored the build within 0.2 of each other, and within
+0.5 of every score before that. The number had stopped saying anything, so it was
+dropped and their ranked list was worked from the top instead. Eight of the nine
+are done ([`docs/ART_DIRECTION_PANEL.md`](./docs/ART_DIRECTION_PANEL.md) says how
+each was settled). Every campsite now has its own ground, trees, undergrowth,
+stones, water and horizon, all from the sentences already in its file, and the
+hands, the stick, the fire, the stump and the SM-01 have been modelled.
+
+Doing it turned up things the pictures had not shown, and they matter more.
+
+**Nobody could build a s'more with a mouse or a finger.** From 31 August until 22
+December the pieces on the stump could not be picked up except from the keyboard,
+and the keys that start the machine were behind its shut door. Every suite was
+green, because every suite got through that part by calling the model.
+`e2e/hands.spec.ts` does it with a pointer, presses only what is on the screen
+with nothing in front of it, and fails at the first drag on the build before.
+
+**Every device was given the most expensive picture.** `AdaptiveQuality` timed the
+game's own work, which takes a few milliseconds on anything, and not the drawing,
+which is where the time goes. So about a second and a half after arriving,
+everything was moved up to `high`, the slowest along with the rest. It had turned
+up in measurements twice before, and both times the answer was to hold the tier
+still in the harness, which is how it stayed hidden. One test now runs the way a
+visitor does.
+
+**The picture stopped whenever a lamp came or went.** three.js writes the number
+of lights into every shader, so each change of stage, and the sunrise, rebuilt all
+of them. The lamps are all there from the start now, and mostly out.
+
+**The game opened on a bare campsite, seen from the ground.** The wood was put in
+just after the first picture instead of just before, and the head had to come up
+from nought. A test caught the missing trees by reading the first frame, and the
+first explanation was that the test had read too early.
+
+**The sky was a mirror image**, constellations and all (S14).
+
+**The s'more was inside out**, from its first day. Every face of it was wound
+against the way it said it faced, so what was drawn was the far side of it, seen
+through the near one. The holes in the crackers had been painted all along and
+nobody had ever seen them, and a tap on it bit the side facing away. It had taken
+five passes of light and colour to make it look good to eat (R3), and none of
+them asked which way out it was. It is five closed solids now, a bite is a hole
+with teeth marks through all of them, and a test asks whether it is a solid at
+all.
+
+**It was never in the middle of its own picture.** The head stopped turning once
+it was within a degree or so of what it was turning to. Through the lens for the
+reveal that is a fifth of the way across a phone, always on the same side. The
+unit test for that shot looked straight at the s'more, which the game never did.
+
+**The stump was on fire.** It stood straight between the trail and the pit, so in
+the title picture the flames came out of the top of it. It was found by looking at
+the sixteen reference pictures one at a time before accepting them, and so were
+the last of the bites, a wrapper that spelled nothing, and a card that said
+BURNING over a golden marshmallow.
+
+What these have in common is in Session 19 already: nothing was wrong with the
+part that was tested. The five new kinds of check are a real pointer, the tier a
+visitor gets, the first picture against the settled one, drawing the real
+geometry from the real eye without a browser (`apps/web/test/raster.ts`), and
+asking of a solid whether it is one.
+
+Still to come: the named landmarks are mostly plain poles and boxes (S17), and
+then the critics look again.
 
 ## What the tools measured
 
@@ -1306,10 +1372,10 @@ method, and what each tool can and cannot prove, is in
 | --- | --- | --- |
 | Simulation step ≤ 1.5 ms | worst stage (roasting) **0.0156 ms mean, 0.093 ms p99** | ~96× inside |
 | Retained heap growth | **0.264 B/step over 115,200 steps** (32 simulated minutes) | flat, no leak |
-| ≤ 120 draw calls | **83 peak**, 78 at arrival | was 122; fixed by instancing the trees, rocks and woodpile |
-| ≤ 60,000 triangles | 10,370 | 17 % |
-| ≤ 24 MB textures | 1.61 MB | 7 % |
-| ≤ 6 dynamic lights in the world, ≤ 10 in the anchored close-ups | 10 in reveal/eating | accepted, and the budget rewritten to say so |
+| ≤ 120 draw calls | **87 peak**, at arrival | 73 % |
+| ≤ 75,000 triangles | 45,061, at arrival | 60 % |
+| ≤ 24 MB textures | 5.50 MB | 23 % |
+| ≤ 6 dynamic lights in the world, ≤ 10 in the anchored close-ups | 5, and 10 in reveal/eating | accepted, and the budget rewritten to say so |
 | Audio: no clipping | **0 clipped samples across 25 sounds**, largest DC offset 0.0064 | pass |
 
 Both breaches are now resolved rather than tolerated.
@@ -1317,10 +1383,11 @@ Both breaches are now resolved rather than tolerated.
 Draw calls crossed 120 the moment the campsite became explorable (148 → 175
 objects at arrival) and reached 122 as the secondary activities landed. The
 deviation entry named the fix and the fix was done: the trees, rocks and
-woodpile are instanced, and the peak is **83**. The woodpile still picks its
-wood by `instanceId`, so reaching for a particular log still means a particular
-wood.
+woodpile are instanced, and the peak came down to 83. It is 87 now, with fifteen
+kinds of tree in the catalogue and not one. The woodpile still picks its wood by
+`instanceId`, so reaching for a particular log still means a particular wood.
 
+What is counted is lamps that are lit. All thirteen are always there (Session 20).
 The light count was the finished sandwich's key/fill/rim rig, which exists
 because without it the most important object in the product rendered as a
 silhouette (defect #5). Rather than bake it away, §10's single figure was
@@ -1393,7 +1460,7 @@ Recorded plainly, because a plan that only lists wins is not a plan.
 
 | # | Shortfall | Why it matters | What it needs |
 | --- | --- | --- | --- |
-| S1 | **Two affordances are still HUD buttons, and four acts are now offered as buttons rather than keys.** Lying back, the binoculars, the beam's width and the survey had no way in except a key (Session 8, F16); they are offered in the top band while they apply, which is the same compromise as the two below, made for the same reason. Taking the marshmallow to the plate and taking the sandwich off the tray are screen buttons. The woodpile and the ember bed are now touched directly, and which log you reach for decides what wood goes on the fire. | The remaining two are transitions rather than manipulations, so they read less wrongly — but the spec's spirit is that you carry the marshmallow, not press "take". | Drag the roasting stick to the plate; pick the sandwich off the tray. Both buttons stay as an accessibility fallback for anyone who cannot drag. |
+| S1 | **Four acts are offered as buttons.** Lying back, the binoculars, the beam's width and the survey had no way in except a key (Session 8, F16), and are offered in the top band while they apply. ~~Taking the marshmallow to the plate and the sandwich off the tray are screen buttons.~~ **Closed** (Session 5): the stick is pulled back past the coals and the sandwich is lifted, and the buttons are there only for a keyboard or a screen reader. | None of the four is part of the ritual, so they read less wrongly. | Something in the world to pick up or lie down on, if one suggests itself. |
 | S2 | **Never run on a touch device.** | Roasting is a two-axis drag; risk R7 is unresolved without a thumb on real glass. | A device lab, or at minimum a phone. |
 | S3 | **Never profiled on real hardware.** | The 60 FPS target is unverified; SwiftShader here cannot answer it. | Real device profiling against the budgets in ARCHITECTURE §10. |
 | S4 | ~~Multiplayer is architected, not built.~~ **Built.** RFC 6455 framing, handshake, rooms, authority hand-off with fencing, blocks and anti-grief, all with no new dependencies. Voice is behind a LiveKit adapter that reports "not configured" without credentials. Proximity mixing now applies `proximityGain` per track per frame, with the panner's own distance model turned off so the two curves cannot multiply. | — | Remaining: participant truth is in-process rather than read from a provider, because there is no provider and no WebRTC SDK in this build. `attach(accountId, stream)` is the seam it arrives through. |
@@ -1406,6 +1473,9 @@ Recorded plainly, because a plan that only lists wins is not a plan.
 | S14 | ~~The sky has a dawn, and it has no east.~~ **Closed.** The dome mixes round the horizon as well as up it: one pair of colours on the sun's side, another behind you, and a glow lying where the sun is or is about to be. Distance fog is taken from the same side of the sky as the thing standing in it. A sunrise is pinker than a sunset. | It was also a mirror image. The simulation measures azimuth from the south going west and the renderer read it as going east, with the same sign in five places, so the sun crossed the sky backwards and so did every constellation. Every test passed, because each asked the drawing whether it agreed with itself. `sky.test.ts` asks where the sun comes up and which of Orion's shoulders is red. | — |
 | S15 | ~~`e2e/` is typechecked by nothing.~~ **Closed.** `e2e/tsconfig.json` is a `tsc -b` reference, so `npx tsc -b` — what CI runs — and `npm run typecheck` both cover the fifteen specs. The specs read `window.__someMore` through the one declaration the app makes (`apps/web/src/testHandle.ts`), which removed the thirty-seven `unknown` results at a stroke: they were the suite's own copy of the store type, not the app's. The three that were left were real: a bad cast in `helpers.ts`, actions typed as taking `never`, and one dormant bug (finding 60). | The first typecheck of the suite found a message that would have thrown at the one moment it existed for. | — |
 | S16 | ~~In midwinter the night ends in the dark.~~ **Wrong, and withdrawn.** The night ends when the sun reaches −6°, which is three and a half to four minutes before sunrise on every date. What the date changes is how long that takes: 38 minutes from the middle of the evening in June, 60 at the equinoxes, 79 in December, at the one latitude every campsite uses. | `night.spec.ts` takes its last frame at a fixed 81 minutes — well into the morning in September, three minutes short of sunrise in December — and I read that one dark frame as a session of fixed length without working it out. | Nothing. Seasons are real on purpose, and the shortest night is still several rituals long. `sunclock.test.ts` now checks every month. |
+| S17 | **Most named landmarks are stand-ins.** There is a shape for each kind of thing, seven in all, so a lamp post, a tide gauge and a stake line are the same pole. The four that are trees are grown as trees, and the ones on the horizon are painted there. The torch in the hand is a plain white can with nobody holding it. | Somebody walks over to a thing because its name is written well, and finds a pole. | A model for each, in a pull request of their own. |
+| S18 | **The first picture is later than it was.** 5.0 seconds on a machine with no graphics card, against 3.5 for the last build published, because there is a wood and a horizon to paint. | It is the longest wait in the game. | A real phone to measure on (S3) before anything is given up for it. |
+| S19 | **A bite drops nothing.** The simulation says how many crumbs each one sheds and whether the chocolate snapped, and neither is drawn. | §4.6 asks for both, and they are most of what makes eating look like eating. | A handful of specks and a broken edge, from `crumbsThisBite` and `fracturedThisBite`. |
 | S7 | **Audio is unheard.** 102 tests cover its maths and scheduling; no human has listened to it. | The SM-01's mechanical narrative is carried by sound. | Someone with speakers. |
 
 ---
@@ -1430,12 +1500,12 @@ audio ─────┘        protocol ──► api ──► commerce/reward
 | --- | --- | --- | --- |
 | R1 | **Roasting may not feel good.** A thermal model can be correct and still be unsatisfying — the single biggest product risk. | Tuned against measured outcomes across the whole distance band, three times. Coals now give a wide window between golden and charred; open flame gives almost none. Still unvalidated by a human hand on a real screen. | partly open |
 | R2 | **The transformation may not feel rewarding.** If the machine reads as a loading screen, the product fantasy collapses. | Built as specified: twelve operable stages, a 50 s standard run, real amber→blue lighting, growing frost, and a mechanical audio sequence. Reads well in stills; the pacing needs a human. | partly open |
-| R3 | **The sandwich may not look delicious** at PS1 fidelity. | Took five passes against screenshots: local key/fill/rim lighting, warmer ice cream at both ends of the browning range, thicker chocolate, a darker cookie for contrast, and framing that turns away from the fire. Now legibly an ice cream sandwich. Appetite is a human judgement and remains the weakest-evidenced claim in this build. | partly open |
+| R3 | **The sandwich may not look delicious** at PS1 fidelity. | Took five passes against screenshots: local key/fill/rim lighting, warmer ice cream at both ends of the browning range, thicker chocolate, a darker cookie for contrast, and framing that turns away from the fire. Now legibly an ice cream sandwich, and since Session 20 the right way out. Appetite is a human judgement and remains the weakest-evidenced claim in this build. | partly open |
 | R4 | **PS1 authenticity vs. appetite.** Dithering and low resolution can make food look unappetising. | Affine/jitter are per-material and dialled *down* on food; the fidelity bump is earned; accessibility controls double as art-direction dials. | open |
 | R5 | **No assets, no artist.** | ADR-0002: everything procedural, behind swap-in interfaces. Aesthetically correct for PS1. | mitigated |
 | R6 | **Determinism is load-bearing** for multiplayer and reward validation; a careless `Math.random` or wall-clock read silently breaks it. | Seeded splittable PRNG only; fixed timestep; replay tests assert identical outcomes. | mitigated by tests |
 | R7 | **Mobile input for a two-axis roasting control** could be fiddly. | One continuous drag mapped to distance/rotation, unit tested for range, clamping and no-jump-on-touch; keyboard alternative and auto-rotation assist both work. **Never tested on a real touch device** — the most important untested claim here. | open |
-| R8 | **60 FPS on 4–5-year-old phones.** | Rendering at 320×240 buys most of it; adaptive tiers with hysteresis are implemented and unit tested against synthetic frame times. **Never profiled on real hardware** — the SwiftShader environment here cannot answer this. | open |
+| R8 | **60 FPS on 4–5-year-old phones.** | Drawing 180 to 360 lines buys most of it. The tier is chosen by timing whole frames while the title is up, and after that it only goes down. A test with a slow device in it fails if it is ever given more. **Never profiled on real hardware** — the SwiftShader environment here cannot answer this. | open |
 
 ---
 

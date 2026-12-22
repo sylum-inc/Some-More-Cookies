@@ -260,6 +260,7 @@ export function Shore({
         depthWrite: false,
         toneMapped: false,
         side: THREE.DoubleSide,
+        forceSinglePass: true,
       }),
     [],
   );

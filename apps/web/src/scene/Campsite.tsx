@@ -853,10 +853,12 @@ export function Campsite({
   /*
    * What is in front of the camera, worked out by whichever camera is about to
    * take the picture. From a frame callback it would be a frame behind on a
-   * quick turn, and would not run at all for a photograph.
+   * quick turn, and would not run at all for a photograph. And a layout effect,
+   * because an ordinary one runs after the first picture, which then had no
+   * wood in it for as long as that machine takes to make a second.
    */
   const scene = useThree((three) => three.scene);
-  useEffect(() => {
+  useLayoutEffect(() => {
     scene.onBeforeRender = (_renderer, _scene, camera) => inView.update(camera);
     return () => {
       scene.onBeforeRender = () => {};
@@ -1670,17 +1672,22 @@ export function Campsite({
      * swapping one for the other at a threshold pops — and at civil twilight
      * both bodies really are up and neither is doing much, which is precisely
      * the moment a cut would be visible.
+     *
+     * The one that is down stays in the scene, for the reason the lamps do
+     * (`HandLights.tsx`). Taking it out built every lit shader in the game again
+     * and without a graphics card that is three seconds, so the picture stopped
+     * just as the sun came up. All that is saved is the sun's shadow, which is
+     * not drawn while there is no sun.
      */
     if (sunRef.current) {
       const sun = sunRef.current;
-      sun.intensity += (look.sunIntensity - sun.intensity) * k;
+      sun.intensity = fadeTo(sun.intensity, look.sunIntensity, k);
       sun.color.lerp(TMP_COLOR.setHex(look.sunColor), k);
-      sun.visible = sun.intensity > 0.005;
+      sun.shadow.autoUpdate = sun.intensity > 0;
     }
     if (moonRef.current) {
       const target = moonlight.intensity * (1 - look.sunShare);
-      moonRef.current.intensity += (target - moonRef.current.intensity) * k;
-      moonRef.current.visible = moonRef.current.intensity > 0.005;
+      moonRef.current.intensity = fadeTo(moonRef.current.intensity, target, k);
     }
     if (ambientRef.current) {
       const ambient = ambientRef.current;
@@ -2467,7 +2474,8 @@ export function Campsite({
 
         Mounted always and lit by intensity, so there is never a frame where
         the scene has no key at all. `look.sunIntensity` is zero while the sun
-        is below the horizon, so at night this costs one unlit light.
+        is below the horizon, and a light that is out is stepped over
+        (`LIGHTS_THAT_REACH`).
       */}
       {/*
         And it casts, which nothing in this scene has ever done.
@@ -2499,8 +2507,8 @@ export function Campsite({
         position={sunPosition}
         intensity={0}
         color={0xfff0d8}
-        visible={false}
         castShadow
+        shadow-autoUpdate={false}
         shadow-mapSize-width={512}
         shadow-mapSize-height={512}
         shadow-camera-near={55}
@@ -2522,6 +2530,12 @@ export function Campsite({
       />
     </group>
   );
+}
+
+/** Some of the way to a new brightness, and right out once there is none to see. */
+function fadeTo(now: number, target: number, share: number): number {
+  const next = now + (target - now) * share;
+  return target < 0.005 && next < 0.005 ? 0 : next;
 }
 
 /**

@@ -17,7 +17,11 @@ export const LAYOUT = {
   playerBearing: 0.42,
   /** How far the player stands from the fire while roasting. */
   playerDistance: 1.5,
-  assemblyTable: [1.42, 0.34, 1.32] as [number, number, number],
+  /*
+   * The stump. Off to one side of the way in: it stood exactly between the
+   * trail and the pit, and the first thing anybody saw was a burning stump.
+   */
+  assemblyTable: [0.7, 0.34, 1.81] as [number, number, number],
   /** The log people sit on, and where the radio has been left. */
   logSeat: [-1.5, 0, 0.9] as [number, number, number],
   radio: [-1.72, 0.36, 0.54] as [number, number, number],

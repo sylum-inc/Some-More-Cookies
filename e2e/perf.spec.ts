@@ -40,15 +40,7 @@ test.describe('performance budgets', () => {
 
     const samples: RenderSample[] = [];
     /*
-     * Pinned to `mid`, because §10's budget is a mid-tier budget.
-     *
-     * The tier used to be whatever `probeQualityTier` decided, which on this
-     * four-core runner is `mid` — but only at startup. `AdaptiveQuality`
-     * watches frame time and *promotes* as readily as it demotes, so a run
-     * that happened to render cheaply for a few seconds would be measured on
-     * `high`, pick up the campfire's cube shadow, and report 182 draw calls
-     * against a 120 budget. The failure was real and the measurement was not:
-     * it was the wrong tier's number held to the mid tier's ceiling.
+     * On `mid`, because §10's budget is a mid-tier budget.
      *
      * The `high` tier is not left unmeasured — see "what the high tier costs"
      * below, which prices it deliberately.
@@ -334,11 +326,8 @@ test.describe('what the high tier costs', () => {
   /*
    * The tier the budget is *not* written for, measured on purpose.
    *
-   * Everything above checks §10's "≤ 120 draw calls on the mid tier". Nothing
-   * checked `high`, and nothing could: the tier comes from a probe that reads
-   * cores and memory, so on a four-core runner the answer is always `mid` and
-   * the tier carrying the most expensive thing in the build — the campfire's
-   * cube shadow — was invisible to every run.
+   * Everything above checks §10's "≤ 120 draw calls on the mid tier". `high`
+   * carries the most expensive thing in the build, the campfire's cube shadow.
    *
    * This is a recorded price rather than a raised budget. If the gap between
    * the tiers grows, that is a decision somebody should make on purpose, and
@@ -381,5 +370,66 @@ test.describe('what the high tier costs', () => {
       high.drawCalls,
       'high costs no more than mid — the fire has stopped casting',
     ).toBeGreaterThan(mid.drawCalls);
+  });
+});
+
+test.describe('what a slow device is given', () => {
+  /*
+   * As a visitor gets it, with nothing held still.
+   *
+   * Every other check in here says which picture it wants, or is given one,
+   * and that is how this went unseen: a runner with no graphics card, managing
+   * ten frames a second, was being moved up to the most expensive picture in
+   * the game. Twice it was taken for noise in a measurement and the tier was
+   * pinned so that it would stop. Then the most expensive picture came to have
+   * a shadow in it that the others do not, and moving up to it rebuilt every
+   * lit thing in the camp in front of whoever was walking in. Five seconds of
+   * the walk were one still picture and the end of it was never said.
+   */
+  test('is less to draw and never more, and the walk in carries on', async ({ page }) => {
+    interface Seen {
+      lines: string[];
+      heights: number[];
+      longestGapMs: number;
+    }
+    await page.addInitScript(() => {
+      const seen: Seen = { lines: [], heights: [], longestGapMs: 0 };
+      (window as unknown as { __seen: Seen }).__seen = seen;
+      let last = 0;
+      const look = (now: number): void => {
+        const canvas = window.__someMore?.three?.gl.domElement;
+        if (canvas && seen.heights[seen.heights.length - 1] !== canvas.height) seen.heights.push(canvas.height);
+        const line = document.querySelector('[data-testid="arrival-beat"]')?.textContent ?? '';
+        if (line && seen.lines[seen.lines.length - 1] !== line) seen.lines.push(line);
+        if (last > 0) seen.longestGapMs = Math.max(seen.longestGapMs, now - last);
+        last = now;
+        requestAnimationFrame(look);
+      };
+      requestAnimationFrame(look);
+    });
+    const seen = (): Promise<Seen> => page.evaluate(() => (window as unknown as { __seen: Seen }).__seen);
+
+    await openWorld(page, 'perf-slow', 'pine_hollow', 'auto');
+    await expect
+      .poll(async () => (await seen()).heights.at(-1), { timeout: 30_000, message: 'it was never given less' })
+      .toBeLessThan((await seen()).heights[0]!);
+
+    await page.evaluate(() => {
+      const now = (window as unknown as { __seen: Seen }).__seen;
+      now.lines = [];
+      now.longestGapMs = 0;
+    });
+    await page.locator('canvas').first().click({ position: { x: 640, y: 400 } });
+    await waitForWorld(page, "r.stage === 'at-fire'", 'at fire', 60_000);
+
+    const { lines, heights, longestGapMs } = await seen();
+    // eslint-disable-next-line no-console
+    console.log(
+      `  a slow device — ${heights.join(' then ')} lines; walking in, ${lines.length} things said, ` +
+        `longest still picture ${Math.round(longestGapMs)} ms`,
+    );
+    expect(Math.max(...heights), 'a slow device was given more to draw').toBe(heights[0]);
+    expect(lines, 'the path in, and the four things written to be said along it').toHaveLength(5);
+    expect(longestGapMs, 'the walk in stopped dead').toBeLessThan(2000);
   });
 });

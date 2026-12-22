@@ -72,8 +72,8 @@ const from = (start: number, full: number, v: number, much: () => number): numbe
   v <= start ? 0 : ease(start, full, v) * much();
 /** How far round from a bearing this is, either way, 0 to half a turn. */
 const roundFrom = (x: number, z: number, bearing: number): number => {
-  const off = Math.atan2(z, x) - bearing;
-  return Math.abs(Math.atan2(Math.sin(off), Math.cos(off)));
+  const off = Math.abs(Math.atan2(z, x) - bearing) % (2 * Math.PI);
+  return off > Math.PI ? 2 * Math.PI - off : off;
 };
 /** Which side of it, too. */
 const turnFrom = (x: number, z: number, bearing: number): number => {

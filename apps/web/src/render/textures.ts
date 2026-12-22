@@ -16,17 +16,11 @@ import { DESK, DESK_AT, KEY, PROGRAM_KEYS } from './controlDesk.js';
 import { SIGN_SIZE, signLetters } from './machinePrint.js';
 
 export type TextureKey =
-  | 'graham'
-  | 'chocolate'
-  | 'marshmallow'
   | 'bark'
   | 'dirt'
   | 'duff'
   | 'trodden'
   | 'paintedMetal'
-  | 'gravel'
-  | 'grass'
-  | 'water'
   | 'enamel'
   | 'aluminium'
   | 'smokedPlastic'
@@ -35,7 +29,6 @@ export type TextureKey =
   | 'beads'
   | 'ash'
   | 'ember'
-  | 'flame'
   | 'steam'
   | 'stone'
   | 'canvas'
@@ -229,55 +222,6 @@ function normaliseLinearMean(ctx: Ctx2D, size: number, target: number): void {
 // --- Generators ------------------------------------------------------------
 
 const GENERATORS: Record<TextureKey, (ctx: Ctx2D, size: number, rng: Rng, colors?: string[]) => void> = {
-  graham: (ctx, size, rng) => {
-    fill(ctx, size, '#c98a4b');
-    speckle(ctx, size, rng, ['#b9793e', '#d89a5c', '#a86c35', '#e0a86c'], 0.55);
-    // The docking holes that say "graham cracker" at a glance.
-    const spacing = size / 4;
-    ctx.fillStyle = '#8f5a28';
-    for (let x = 0; x < 4; x++) {
-      for (let y = 0; y < 4; y++) {
-        ctx.fillRect(
-          Math.floor(spacing * (x + 0.5)),
-          Math.floor(spacing * (y + 0.5)),
-          Math.max(1, size / 42),
-          Math.max(1, size / 42),
-        );
-      }
-    }
-    // Toasted edge.
-    ctx.strokeStyle = '#8f5a28';
-    ctx.lineWidth = Math.max(1, size / 32);
-    ctx.strokeRect(0, 0, size, size);
-  },
-
-  chocolate: (ctx, size, rng) => {
-    fill(ctx, size, '#4a2a17');
-    speckle(ctx, size, rng, ['#3d2213', '#57331d', '#2f1a0f'], 0.35);
-    // Moulded squares.
-    ctx.strokeStyle = '#331c10';
-    ctx.lineWidth = Math.max(1, size / 32);
-    const cells = 4;
-    for (let i = 1; i < cells; i++) {
-      const p = (size / cells) * i;
-      ctx.beginPath();
-      ctx.moveTo(p, 0);
-      ctx.lineTo(p, size);
-      ctx.moveTo(0, p);
-      ctx.lineTo(size, p);
-      ctx.stroke();
-    }
-    // A highlight band so chocolate reads as glossy even before specular.
-    ctx.fillStyle = 'rgba(255,220,190,0.10)';
-    ctx.fillRect(0, Math.floor(size * 0.16), size, Math.max(1, size / 16));
-  },
-
-  marshmallow: (ctx, size, rng) => {
-    fill(ctx, size, '#f6f1e2');
-    speckle(ctx, size, rng, ['#efe7d3', '#fbf7ec', '#e6dcc6'], 0.4);
-    blotches(ctx, size, rng, ['rgba(230,220,200,0.5)'], 6, size / 20, size / 9);
-  },
-
   bark: (ctx, size, rng) => {
     fill(ctx, size, '#4b3a2c');
     // Vertical fissures.
@@ -289,24 +233,6 @@ const GENERATORS: Record<TextureKey, (ctx: Ctx2D, size: number, rng: Rng, colors
     }
     speckle(ctx, size, rng, ['#2f241b', '#65503c'], 0.25);
   },
-
-  /**
-   * A bough of conifer, not a field of green noise.
-   *
-   * The old tile was a 0.6-density one-pixel speckle over four close greens
-   * with a dozen low-contrast blotches. Every one of those decisions works
-   * against the only thing this texture has to do, which is survive being
-   * minified onto a tree thirty pixels tall: uncorrelated one-pixel noise
-   * averages to its own mean under any downsample, and four colours within
-   * 12/255 of each other have no mean worth seeing. Graded, correctly, as "the
-   * trees are untextured silhouettes".
-   *
-   * So the structure is at the scale a bough actually is. Dark gaps between
-   * the whorls, lit clumps on top of them, and needles as strokes rather than
-   * as dots — with a value range from #0f2015 to #74a05e, which is four times
-   * the spread the old tile had and is what puts a second value inside the
-   * mass of a tree.
-   */
 
   /**
    * Compacted soil, for the sides of the pit and for the terrain past the mats.
@@ -464,36 +390,6 @@ const GENERATORS: Record<TextureKey, (ctx: Ctx2D, size: number, rng: Rng, colors
     speckle(ctx, size, rng, ['#565d50', '#43483e', '#63594a'], 0.14);
   },
 
-  gravel: (ctx, size, rng) => {
-    fill(ctx, size, '#4a4741');
-    blotches(ctx, size, rng, ['#5b574f', '#3c3934', '#6a655c', '#333029'], 90, 1, Math.max(2, size / 22));
-  },
-
-  grass: (ctx, size, rng) => {
-    fill(ctx, size, '#2b3f24');
-    speckle(ctx, size, rng, ['#354c2b', '#22331d', '#3d5730', '#1b2917'], 0.65);
-    // Sparse blades.
-    ctx.strokeStyle = '#3f5a31';
-    ctx.lineWidth = 1;
-    for (let i = 0; i < size / 2; i++) {
-      const x = rng.range(0, size);
-      const y = rng.range(0, size);
-      ctx.beginPath();
-      ctx.moveTo(x, y);
-      ctx.lineTo(x + rng.range(-1, 1), y - rng.range(1, size / 16));
-      ctx.stroke();
-    }
-  },
-
-  water: (ctx, size, rng) => {
-    fill(ctx, size, '#16242e');
-    for (let y = 0; y < size; y += 2) {
-      ctx.fillStyle = rng.chance(0.5) ? '#1b2c38' : '#132029';
-      ctx.fillRect(0, y, size, 1);
-    }
-    speckle(ctx, size, rng, ['#2b4453', '#0f1a21'], 0.12);
-  },
-
   enamel: (ctx, size, rng) => {
     // Industrial white enamel, slightly warm and never pure white.
     fill(ctx, size, '#e6e3dc');
@@ -574,41 +470,6 @@ const GENERATORS: Record<TextureKey, (ctx: Ctx2D, size: number, rng: Rng, colors
     fill(ctx, size, '#241109');
     blotches(ctx, size, rng, ['#7a2408', '#b53c07', '#e06012', '#f08a1e'], 40, 1, Math.max(2, size / 14));
     speckle(ctx, size, rng, ['#ffb347', '#301508'], 0.2);
-  },
-
-  /**
-   * One tongue of flame, with an alpha channel.
-   *
-   * The fire used to be drawn with the `ember` tile above, which is an opaque
-   * square of coal colours: every flame in the pit was therefore a hard-edged
-   * orange rectangle, and the only reason nobody had noticed is that until the
-   * player could kneel down to the fire it was never more than a dozen pixels
-   * across. Additively blending an opaque texture does not make it a flame; it
-   * makes a lit block. This is a tongue — widest a little above the fuel,
-   * drawn to a point, hottest up its middle, and transparent everywhere else.
-   */
-  flame: (ctx, size, rng) => {
-    const image = ctx.createImageData(size, size);
-    const data = image.data;
-    for (let y = 0; y < size; y++) {
-      // 0 at the base of the tongue, 1 at the tip.
-      const v = 1 - y / (size - 1);
-      const halfWidth = 0.46 * Math.pow(1 - v, 0.7) * (0.55 + 0.45 * Math.min(1, v / 0.18));
-      for (let x = 0; x < size; x++) {
-        const across = halfWidth <= 0 ? 2 : Math.abs(x / (size - 1) - 0.5) / halfWidth;
-        let alpha = across >= 1 ? 0 : Math.pow(1 - across * across, 1.5);
-        // Densest low down, and torn up a little so the edge is not a curve.
-        alpha *= 0.5 + 0.5 * (1 - v);
-        alpha *= 0.78 + rng.range(0, 0.4);
-        const core = Math.max(0, 1 - across * 1.7) * (1 - v * 0.55);
-        const i = (y * size + x) * 4;
-        data[i] = 255;
-        data[i + 1] = Math.round(72 + core * 165);
-        data[i + 2] = Math.round(14 + core * 96);
-        data[i + 3] = Math.round(Math.min(1, alpha) * 255);
-      }
-    }
-    ctx.putImageData(image, 0, 0);
   },
 
   /** A wisp coming off wet wood. Widens as it rises, and goes nowhere fast. */
@@ -828,6 +689,8 @@ export function createIceCreamTexture(options: {
   texture.magFilter = THREE.LinearFilter;
   texture.minFilter = THREE.LinearFilter;
   texture.generateMipmaps = false;
+  texture.wrapS = THREE.RepeatWrapping;
+  texture.wrapT = THREE.RepeatWrapping;
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.needsUpdate = true;
   cache.set(cacheKey, texture);

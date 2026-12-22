@@ -111,3 +111,23 @@ Three critics arrived at it separately, from different complaints, and
 each named it as the one change that buys the most. Until it is a place
 rather than a surface, the score does not move — and four rounds of
 evidence say it has not.
+
+## What became of the nine
+
+The number was dropped after this round and the list was worked in order. As of
+22 December 2026:
+
+| # | Finding | Now | Held by |
+| --- | --- | --- | --- |
+| 1 | The ground | Each campsite has its own colour, a floor worn bare where people walk, and litter that thins toward the fire. | `ground` |
+| 2 | Snow does not accumulate | It lies, and the floor is brighter for it. The ground had not been reflecting it. | `ground` |
+| 3 | The weathers are one picture | Rain darkens and cools the ground, mist has a height of its own at each campsite, and the plants bend in the wind. The pictures are still taken from one place, so that nothing but the weather differs. | `ground`, `night` |
+| 4 | One cone repeated | Fifteen kinds of tree at the heights in the catalogue, planted by how each one grows. | `apps/web/test` |
+| 5 | The hand | A modelled hand and sleeve, holding the stick, the s'more and the sandwich in three different ways. | `apps/web/test/hand.test.ts` |
+| 6 | The machine shot is mostly void | The player stands closer, through a lens chosen for the machine, and it has a lit sign, a desk and an inside. | `apps/web/test/machine.test.ts` |
+| 7 | The HUD outbids the fire | Its brightest ink has a ceiling below the dimmest fire. | `hud` |
+| 8 | An upright phone clips the fire | Upright frames have lenses of their own, and as many pixels as a wide one. | `apps/web/test`, `mobile` |
+| 9 | The overlays are sharper than the world | **Open.** | |
+
+The next panel looks once the named landmarks have been modelled. It gives a
+ranked list and no scores.

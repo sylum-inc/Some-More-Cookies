@@ -103,6 +103,10 @@ Open it and do nothing for thirty seconds. Just look.
   stop and write down exactly what did it. That is the most important finding
   in this document.
 
+- **Time it.** From opening the page to the first picture, and again the second
+  time you open it. This has only been measured on a machine with no graphics
+  card, where it is five seconds.
+
 Now walk in.
 
 - Did the walk feel like arriving somewhere, or like a loading screen?
@@ -156,8 +160,13 @@ Then, honestly: **did you want to eat it?**
 
 ## 4. Assembly (3 minutes)
 
-Build the s'more by hand. Place the pieces badly on purpose at least once.
+Build the s'more by hand: drag each piece from the stump to the plate, or tap
+it and then tap where it should go. Place the pieces badly on purpose at least
+once.
 
+- Did you see what to pick up without being told? Did it come with you when you
+  moved? **Until December this could not be done with a mouse or a finger at
+  all**, and it has still never been done with a real thumb.
 - Did the pieces feel like objects with weight, or like icons snapping to a
   grid?
 - Did the assist help or did it fight you?
@@ -170,6 +179,7 @@ Build the s'more by hand. Place the pieces badly on purpose at least once.
 Operate the machine. Read its panel. Look at its wear, its stickers, its
 serial number. Try a different program on your second run.
 
+- Did you always know what to press next, and could you hit it first time?
 - Does it read as a real appliance, or as a game object?
 - Late-90s industrial refrigeration meets early-Y2K plastic meets restrained
   Rams minimalism — did any of that come across? What did it actually remind

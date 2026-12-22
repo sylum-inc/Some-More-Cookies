@@ -524,7 +524,10 @@ test.describe('the survey says what a campsite is for', () => {
 test.describe('the treeline is as closed as the manifest says', () => {
   async function trianglesAt(page: import('@playwright/test').Page, env: string): Promise<number> {
     await page.goto(`/?camp=camp-cover&env=${env}`);
-    await page.waitForFunction(() => Boolean(window.__someMore?.three));
+    await page.waitForFunction(() => {
+      const gl = window.__someMore?.three?.gl as { info: { render: { frame: number } } } | undefined;
+      return (gl?.info.render.frame ?? 0) > 3;
+    });
     await page.waitForTimeout(1200);
     return page.evaluate(() => {
       const gl = window.__someMore!.three!.gl as { info: { render: { triangles: number } } };

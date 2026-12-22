@@ -416,7 +416,7 @@ test.describe('gallery', () => {
       signatures.set(claim.group, group);
     };
 
-    await openWorld(page, 'gallery');
+    await openWorld(page, 'gallery', 'pine_hollow', 'high');
 
     // --- the ritual, stage by stage ---------------------------------------
     await driveRitual(page, async (stage) => {
@@ -493,7 +493,7 @@ test.describe('gallery', () => {
     await page.waitForTimeout(300);
 
     // --- out in the world -------------------------------------------------
-    await openWorld(page, 'gallery-wood');
+    await openWorld(page, 'gallery-wood', 'pine_hollow', 'high');
     await act(page, 'arrive');
     await waitForWorld(page, "r.stage === 'at-fire'", 'at fire');
     await page.waitForTimeout(900);
@@ -576,7 +576,7 @@ test.describe('gallery', () => {
      * condition where the hours differ from each other, and the weather gets
      * reviewed separately below.
      */
-    await openWorld(page, 'gallery-hours');
+    await openWorld(page, 'gallery-hours', 'pine_hollow', 'high');
     await act(page, 'arrive');
     await waitForWorld(page, "r.stage === 'at-fire'", 'at fire');
     // Clear, so the hours differ from each other at all. Weather gets its own
@@ -794,7 +794,7 @@ test.describe('gallery', () => {
    * is the only part of a spring worth looking at.
    */
   test('captures motion as contact strips', async ({ page }) => {
-    await openWorld(page, 'gallery-motion');
+    await openWorld(page, 'gallery-motion', 'pine_hollow', 'high');
     await act(page, 'arrive');
     await waitForWorld(page, "r.stage === 'at-fire'", 'at fire', 40_000);
     await page.waitForTimeout(1200);

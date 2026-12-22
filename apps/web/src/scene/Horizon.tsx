@@ -160,6 +160,7 @@ function FarLights({
         blending: THREE.AdditiveBlending,
         depthWrite: false,
         side: THREE.DoubleSide,
+        forceSinglePass: true,
         fog: false,
         toneMapped: false,
       }),

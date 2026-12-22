@@ -290,16 +290,16 @@ input silently stops reaching the simulation still produces sixteen perfectly
 plausible screenshots, and a pixel comparison against baselines captured under
 the same broken driver will happily pass forever.
 
-**It caught exactly that.** `ArrowLeft`/`ArrowRight` no longer turn the
-marshmallow: the explorable-campsite work bound the arrow keys to walking, and
-`movementControl`'s `normaliseKey` consumes them first, so
-`roastInput.rotation` stays at `0` through 24 presses. The stages still roast —
+**It caught exactly that**, once. `ArrowLeft`/`ArrowRight` had stopped turning
+the marshmallow: the explorable-campsite work bound the arrow keys to walking,
+and `movementControl`'s `normaliseKey` consumed them first, so
+`roastInput.rotation` stayed at `0` through 24 presses. The stages still roasted —
 walking around the fire changes the bearing — but one-sidedly (spread 0.16), and
 the keyboard-only roasting path that spec §12 offers as the accessibility
-alternative to the drag is currently broken. The acceptance suite asserts that
-path directly and is correctly red for it; this suite reports it as a warning
-rather than failing, because its job is baselines, not interaction — but it
-refuses to bless them silently.
+alternative to the drag was broken. The acceptance suite asserts that path
+directly and went red for it. It has been fixed since. This suite reports it as a
+warning rather than failing, because its job is baselines, not interaction — but
+it refuses to bless them silently.
 
 ### `npm run audio:analyse` — offline audio analysis
 
@@ -472,13 +472,13 @@ most easily lost:
 | --- | --- |
 | **That the roast stages here were really roasted** | **Fixed, and now measured.** The explorable-campsite work briefly bound arrow keys to walking, and this driver roasts with those keys — so the roast stages were becoming pictures of a one-sided marshmallow while the pixel comparison passed happily against baselines captured under the same broken driver. The acceptance suite went red for it and the regression is fixed; this suite now reads back browning, char, rotation and one-sidedness on every run and warns by name if the marshmallow never turned, so the same silent degradation cannot recur. |
 | **Touch feel** (S2, R7) | **Untouched by everything here.** No touch digitiser is involved anywhere in this environment. Playwright's synthetic pointer events are not a thumb on glass, and roasting is a two-axis drag whose whole risk is how it feels under one. This needs a phone. |
-| **60 FPS on real hardware** (S3, R8) | **Narrowed, not closed.** What has been removed is the possibility that the simulation or the scene composition is the bottleneck: the model uses under 2 % of its frame budget and the scene draws ~121 calls of ~5 200 triangles. What remains — GPU main pass, post, fill rate, shader compilation, thermal throttling — is entirely device-side. |
+| **60 FPS on real hardware** (S3, R8) | **Narrowed, not closed.** What has been removed is the possibility that the simulation or the scene composition is the bottleneck: the model uses under 2 % of its frame budget and the scene peaks at 87 draw calls and 45,000 triangles. What remains — GPU main pass, post, fill rate, shader compilation, thermal throttling — is entirely device-side. |
 | **Audio quality** (S7) | **Narrowed, not closed.** The sounds are provably well-formed. Whether they sound *good*, and whether the SM-01's sequence is paced right, still needs a person with speakers. |
 | **"Does the sandwich look delicious?"** (R3) | Untouched. Visual regression proves the picture has not *changed*; appetite is a human judgement. |
 | **Whether roasting is satisfying** (R1) | Untouched. The thermal model is provably correct and provably cheap. Neither of those is the question. |
 
 A green CI run on this repository means: it compiles, the unit suite and the
 acceptance suite pass, the simulation is fast and does not leak, the scene stays
-inside its budgets except for two pinned, documented deviations, every stage
+inside its budgets except for one pinned, documented deviation, every stage
 still looks like its baseline and is a well-formed frame, and every sound is
 well-formed. It does not mean the product is good.

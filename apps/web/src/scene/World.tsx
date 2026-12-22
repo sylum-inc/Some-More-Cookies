@@ -8,7 +8,7 @@
  */
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useFrame, useThree } from '@react-three/fiber';
+import { addAfterEffect, addEffect, useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import {
   advance,
@@ -79,7 +79,7 @@ import { Bench } from './Bench.js';
 import { benchEyeInWorld, overBench } from './bench.js';
 import { Carried } from './Carried.js';
 import { LAST_LOOK_S } from './carry.js';
-import { STAGE_STANCE, approachFor, focusFor, isAnchored, isAtTheJob, lensFor } from './framing.js';
+import { STAGE_STANCE, approachFor, focusFor, isAnchored, isAtTheJob, lensFor, nearEnough } from './framing.js';
 import { HELD_OUT, HELD_TO_EAT, asideFor, holdPointFor } from './hold.js';
 import { HandLights, HandLitContext, type HandLit } from './HandLights.js';
 import { RoastingStick, Sandwich } from './RitualObjects.js';
@@ -312,7 +312,14 @@ export interface WorldProps {
   store: Store;
   roastControl: RoastController;
   quality: QualityTier;
-  onFrame?: (frameMs: number) => void;
+  /**
+   * After every frame, once it has been handed over to be drawn.
+   *
+   * `gapMs` is how long since the one before it began. `costMs` waits for the
+   * drawing to be finished, which stops everything else, and says how long the
+   * whole frame took.
+   */
+  onFrame?: (gapMs: number, costMs: () => number) => void;
   /** Set while the arrival walk is playing. */
   arrivalRef: React.MutableRefObject<number>;
   onSimStep?: (ritual: RitualState) => void;
@@ -460,6 +467,8 @@ export function World({
    * closed in on it. You are at the fire, watching, until it is handed to you.
    */
   /** Seconds since the s'more was finished, or for ever if it was not here. */
+  /** Whether there has been a picture yet. */
+  const opened = useRef(false);
   const sinceBuilt = useRef(Infinity);
   const handsOn = (): RitualStage => {
     if (store.campfire?.spectating ?? false) return 'at-fire';
@@ -686,9 +695,41 @@ export function World({
     player.moveTarget = null;
   };
 
+  /*
+   * Timed from outside: from before anything has moved to after it is all drawn.
+   *
+   * This was a clock round the step below, which is a few milliseconds on any
+   * device there is.
+   */
+  useEffect(() => {
+    if (!onFrame) return undefined;
+    const context = gl.getContext();
+    const pixel = new Uint8Array(4);
+    let began = 0;
+    let gap = 0;
+    const before = addEffect(() => {
+      const now = performance.now();
+      gap = began > 0 ? now - began : 0;
+      began = now;
+    });
+    const after = addAfterEffect(() => {
+      onFrame(gap, () => {
+        // Reading one pixel back is the only question a graphics card cannot
+        // answer until it has finished everything it was given.
+        context.readPixels(0, 0, 1, 1, context.RGBA, context.UNSIGNED_BYTE, pixel);
+        return performance.now() - began;
+      });
+    });
+    return () => {
+      before();
+      after();
+    };
+  }, [gl, onFrame]);
+
   useFrame((_, delta) => {
-    const frameStart = typeof performance !== 'undefined' ? performance.now() : 0;
     const aspect = size.width / size.height;
+    const opening = !opened.current;
+    opened.current = true;
     if (ritual.stage === 'machine' && lastStage.current === 'assembling') sinceBuilt.current = 0;
     else sinceBuilt.current += delta;
 
@@ -832,7 +873,8 @@ export function World({
           const eyeSettled = Math.abs(eye.y - lastEyeY.current) < 0.002;
           lastEyeY.current = eye.y;
           // And they are there: somebody walking is looking where they are going.
-          if (eyeSettled && !player.moveTarget && Math.abs(turn) < 0.02 && Math.abs(wantPitch - player.pitch) < 0.02) {
+          const near = nearEnough(doing, size.width / size.height);
+          if (eyeSettled && !player.moveTarget && Math.abs(turn) < near && Math.abs(wantPitch - player.pitch) < near) {
             lookGoal.current = null;
           }
         }
@@ -1085,6 +1127,7 @@ export function World({
           pitchRate,
           strafe,
           settled: player.seated || ritual.stargazing.posture === 'reclined',
+          braced: doing === 'reveal' ? 1 : bend.current,
           scale: settings.reducedMotion ? 0 : 1,
         },
         delta,
@@ -1192,7 +1235,6 @@ export function World({
       // Handed to next frame's hand placement. See `heldSwing`'s comment for
       // why this is a ref and not a local.
       heldSwing.current = heldSwingOf(sway);
-      if (onFrame && typeof performance !== 'undefined') onFrame(performance.now() - frameStart);
       return;
     }
 
@@ -1209,7 +1251,9 @@ export function World({
     // Reduced motion damps the ease rather than removing it — an instant cut
     // between stages is more disorienting, not less.
     const ease = settings.reducedMotion ? 6 : 2.6;
-    const factor = 1 - Math.exp(-ease * delta);
+    // Before the first picture there is nowhere to ease from: the canvas starts
+    // its camera on the ground, and the game opened with a head coming up off it.
+    const factor = opening ? 1 : 1 - Math.exp(-ease * delta);
 
     camera.position.x += (pose.position[0] - camera.position.x) * factor;
     camera.position.y += (pose.position[1] - camera.position.y) * factor;
@@ -1225,8 +1269,6 @@ export function World({
     }
 
     camera.lookAt(targetRef.current);
-
-    if (onFrame && typeof performance !== 'undefined') onFrame(performance.now() - frameStart);
   });
 
   const inHand = useRef(null) as HandLit;

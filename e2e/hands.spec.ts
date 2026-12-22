@@ -276,8 +276,10 @@ for (const person of PEOPLE) {
       for (const [frame, { x, y }] of track.entries()) {
         expect(Math.max(Math.abs(x), Math.abs(y)), `the s'more on frame ${frame} of ${track.length}, from the middle`).toBeLessThan(0.75);
       }
+      // And in the middle, once they have stopped. It used to be a fifth of the
+      // way over to one side on a phone, because the head stopped turning first.
       const last = track[track.length - 1]!;
-      expect(Math.abs(last.x)).toBeLessThan(0.2);
+      expect(Math.abs(last.x), 'how far to one side it ends up').toBeLessThan(0.1);
       expect(Math.abs(last.y)).toBeLessThan(0.35);
 
       const smore = await onPage(page, 'the s’more', 'sandwich');

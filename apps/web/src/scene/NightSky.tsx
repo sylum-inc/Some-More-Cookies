@@ -573,6 +573,9 @@ export function createSkyMaterials(): SkyMaterials {
       blending: THREE.AdditiveBlending,
       depthWrite: false,
       side: THREE.DoubleSide,
+      // Added light comes to the same in any order. three draws the backs and
+      // then the fronts of anything see-through, with a shader for each.
+      forceSinglePass: true,
       fog: false,
       toneMapped: false,
     });

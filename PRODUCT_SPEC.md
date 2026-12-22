@@ -89,6 +89,8 @@ Late-1990s industrial refrigeration + early-Y2K technology + restrained Dieter-R
 
 No RGB. No rainbow. No decorative light shows.
 
+**It can be found and worked in the dark.** A sign on top has the game's name on it, lit by one white tube on a photocell. The rating plate, the readout and the controls are above the door, in front of whoever is standing at it.
+
 ### 3.2 The signature ritual
 
 Every stage is operable and every stage has a sound:
@@ -96,7 +98,7 @@ Every stage is operable and every stage has a sound:
 1. **Load** the s'more onto the tray, into the chamber
 2. **Close** the heavy door (weighted, resists, settles)
 3. **Engage** the latch (two-stage clunk)
-4. **Set/confirm** controls (detented switches, a dial, a confirm)
+4. **Set/confirm** controls (three programme keys, a confirm, a readout that says what it is doing)
 5. **Pull** the lever (the commitment moment — physical throw with resistance)
 6. **Amber processing** — the chamber works while still warm
 7. **Relays / compressor / fans engage** — audible mechanical sequence
@@ -106,6 +108,10 @@ Every stage is operable and every stage has a sound:
 11. **Release latch**
 12. **Cold vapour** falls out of the opening door
 13. **Reveal** the sandwich
+
+**One thing is lit at a time, and it is the next thing.** Every control can be seen from where the player stands when they need it, and pressed with a mouse, a finger or a key.
+
+**The s'more is never out of the player's sight.** Between the plate and the tray it is in their hand.
 
 **Timing target:** the full run is ~45–75 seconds. Long enough to feel like real refrigeration work, short enough to want to do again. The player may watch through the window, walk away and tend the fire, or talk to friends during the run — the machine does not demand attention, it rewards it.
 
@@ -175,7 +181,7 @@ Roasting is the tactile heart of the game and must be systemic, not a timer.
 
 The hot s'more is physically assembled in 3D: graham cracker → chocolate → roasted marshmallow → graham cracker.
 
-**Method:** freeform placement with subtle magnetic assistance. Placement genuinely matters (offset, rotation, tilt are recorded and visible in the final sandwich) but never becomes fiddly on a phone. Assist strength is an accessibility setting.
+**Method:** freeform placement with subtle magnetic assistance. A piece is picked up off the stump and set down on the plate, by dragging it, by a tap to take it and a tap to put it down, or from the keyboard. Placement genuinely matters (offset, rotation, tilt are recorded and visible in the final sandwich) but never becomes fiddly on a phone. Assist strength is an accessibility setting.
 
 **Materials respond:** chocolate softens and slumps against a hot marshmallow · marshmallow squishes when the top cracker presses down · graham crumbs shed at the edges · smears and drips appear where hot meets cool · a badly aligned stack leans and stays leaning.
 
@@ -482,6 +488,8 @@ Accessibility is part of the architecture, not a settings screen bolted on.
 
 **Scaled per tier:** internal resolution · lighting · shadows · particles · texture quality · draw distance · physics complexity · post-processing · environment density.
 
+**What a device is given is decided by how long it takes to draw it**, timed while the title is up. After that it is only ever given less.
+
 **Rules:** profile real bottlenecks, never guess. **Responsiveness during tactile interactions is prioritised over visual fidelity** — if a frame must be dropped, drop it in the trees, never in the player's hands.
 
 Budgets live in [`ARCHITECTURE.md`](./ARCHITECTURE.md#performance-budgets).
@@ -562,7 +570,7 @@ Recorded honestly, with reasoning, as permitted by the brief's creative authorit
 | D2 | **Rapier is deferred behind a physics abstraction**; the shipped loop uses purpose-built deterministic solvers. | Every P1 interaction (roasting, assembly, machine, eating) needs *deterministic, tuned, networkable* behaviour, which general rigid-body physics makes harder, not easier. Rapier's real value is secondary props (tossed sticks, skipped stones, crumbs). Adding a WASM physics engine before it is needed costs bundle size and startup time against zero P1 benefit. See ADR-0004. |
 | D3 | **Eating removes real geometry** rather than swapping bite-state meshes. | Directly serves "eating should be tactile" and costs little. |
 | D4 | The **ember bed is the superior roasting surface**, discoverable rather than taught. | Gives roasting genuine skill depth without a tutorial, and rewards fire tending — linking two systems that would otherwise be independent. Measured: over coals there is a wide window between golden and charred; in the flame column there is almost none. |
-| D5 | **The SM-01 lights its own chamber and control panel.** | Not in the original design language, but a real freezer does exactly this, and without it the machine is unreadable in a dark campsite. Functional lighting, consistent with §3.1 — it is not decorative. |
+| D5 | **The SM-01 lights its own chamber, control panel and sign.** | Not in the original design language, but a real freezer does exactly this, and without it the machine is unreadable in a dark campsite. Functional lighting, consistent with §3.1 — it is not decorative. |
 | D6 | **The sandwich carries its own key/fill/rim lighting.** | The spec permits "improved local lighting" as part of the fidelity bump. Without it the finished product rendered as a black silhouette, which is the one thing this object may never be. |
 | D7 | **The night has a light floor that is not physically justified.** Ambient and hemisphere terms sit well above what moonlight alone would give. | The PS1 pipeline quantises to 5 bits per channel, so anything under about 8/255 renders as pure black rather than as very dark. A physically honest moonless night therefore renders as a black rectangle, not a dark wood. The floor stands for dark adaptation, which the renderer has no model of and a person sitting by a fire for ten minutes genuinely has. Everything above the floor is still the real moon: altitude, azimuth and illuminated fraction for the date, attenuated by the weather's own cloud cover. The difference between nights is real but compressed: the ground by a dead fire reads about 13/255 with no moon and 19 under a full one, because at the honest ratio a full moon left the fire with nothing to do. The floor holds in bad weather as well as clear (`e2e/night.spec.ts` measures both). |
 | D8 | **The order terminal asks the service what it can take, rather than knowing.** | The client reads `paymentsConfigured` and the provider name off `/v1/meta` and shows what that implies. It means a deployment with no processor says so truthfully instead of the client guessing, and the day credentials are configured the terminal starts taking payments with no client change. |

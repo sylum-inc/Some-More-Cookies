@@ -168,30 +168,32 @@ export function paintWoodMap(wood: Wood | undefined, seed: number, ground: (x: n
     const furthest = RINGS * RING * tree.scale;
     const from = (v: number): number => Math.max(0, Math.floor((v - furthest + halfM) / step));
     const to = (v: number): number => Math.min(size - 1, Math.ceil((v + furthest + halfM) / step));
+    const put = (o: number, foot: number, top: number, tone: number): void => {
+      const high = share(tree.y + top * tree.scale, TALLEST);
+      if (high >= data[o]!) {
+        data[o] = high;
+        data[o + 3] = tone;
+      }
+      data[o + 1] = Math.min(data[o + 1]!, share(tree.y + foot * tree.scale, TALLEST));
+    };
     for (let row = from(tree.z); row <= to(tree.z); row++) {
+      const dz = at(row) - tree.z;
       for (let column = from(tree.x); column <= to(tree.x); column++) {
-        const away = Math.hypot(at(column) - tree.x, at(row) - tree.z);
+        const dx = at(column) - tree.x;
+        const away = Math.sqrt(dx * dx + dz * dz);
         const ring = Math.floor(away / tree.scale / RING);
         if (ring >= RINGS) continue;
         const o = (row * size + column) * 4;
         // Light comes through a tree. More of it toward the outside.
         const sparse = speck(column, row, seed + 5);
-        const put = (foot: number, top: number, tone: number): void => {
-          const high = share(tree.y + top * tree.scale, TALLEST);
-          if (high >= data[o]!) {
-            data[o] = high;
-            data[o + 3] = tone;
-          }
-          data[o + 1] = Math.min(data[o + 1]!, share(tree.y + foot * tree.scale, TALLEST));
-        };
         // The square it stands in, whatever part of the square that is.
-        const here = Math.abs(at(column) - tree.x) <= step / 2 && Math.abs(at(row) - tree.z) <= step / 2;
+        const here = Math.abs(dx) <= step / 2 && Math.abs(dz) <= step / 2;
         if (here || away < trunk) {
-          put(-1, Math.max(profile.barkTop[0]!, 0.2), Math.round(tree.tone * 120));
+          put(o, -1, Math.max(profile.barkTop[0]!, 0.2), Math.round(tree.tone * 120));
         } else if (profile.leafTop[ring]! > -Infinity) {
-          if (sparse < 0.93 - 0.05 * ring) put(profile.leafFoot[ring]!, profile.leafTop[ring]!, 134 + Math.round(tree.tone * 120));
+          if (sparse < 0.93 - 0.05 * ring) put(o, profile.leafFoot[ring]!, profile.leafTop[ring]!, 134 + Math.round(tree.tone * 120));
         } else if (profile.barkTop[ring]! > -Infinity && sparse < 0.3) {
-          put(profile.barkTop[ring]! * 0.4, profile.barkTop[ring]!, Math.round(tree.tone * 120));
+          put(o, profile.barkTop[ring]! * 0.4, profile.barkTop[ring]!, Math.round(tree.tone * 120));
         }
       }
     }

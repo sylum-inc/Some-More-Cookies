@@ -11,6 +11,7 @@ import type { FootstepMaterial } from './audio/foley.js';
 import type * as THREE from 'three';
 import { Vector3 as ThreeVector3 } from 'three';
 import {
+  MAX_CATCH_UP_SECONDS,
   approachPoint,
   bearingFromFire,
   surveySurroundings,
@@ -268,23 +269,24 @@ export function App({ store }: AppProps): React.ReactElement {
   const scanRef = useRef<ScanFlow | null>(null);
 
   /*
-   * The quality tier, with a harness-only way to pin it.
+   * The quality tier, held still in a harness build.
    *
-   * `probeQualityTier` reads the device's cores and memory, which is right for
-   * a player and useless for a budget check: this runner has four cores, so it
-   * always returns `mid`, and the `high` tier — which is where the fire's cube
-   * shadow lives — could not be measured on it at all. A cost that cannot be
-   * measured is a cost that will not be noticed getting worse.
+   * The harness has no graphics card. It draws a frame in a tenth of a second,
+   * which is a device to be given less, so left alone every test would start on
+   * one picture and finish on another. It gets `mid` unless it asks for a tier
+   * by name, and `?quality=auto` for what a player has: a tier that is guessed
+   * at and then put right.
    *
-   * Honoured only in a harness build, the same rule the `token` and `ws`
-   * parameters follow above and for a related reason: a player who lands on a
-   * link with `?quality=high` in it should get the tier their device can
-   * actually carry, not the tier the link asked for.
+   * Only in a harness build, the same rule the `token` and `ws` parameters
+   * follow above and for a related reason: a player who lands on a link with
+   * `?quality=high` in it should get the tier their device can actually carry,
+   * not the tier the link asked for.
    */
   const pinnedQuality = useMemo<QualityTier | null>(() => {
     if (import.meta.env['VITE_E2E'] !== '1') return null;
     const asked = new URLSearchParams(location.search).get('quality');
-    return asked === 'low' || asked === 'mid' || asked === 'high' ? asked : null;
+    if (asked === 'auto') return null;
+    return asked === 'low' || asked === 'high' ? asked : 'mid';
   }, []);
   const [quality, setQuality] = useState<QualityTier>(() => {
     if (pinnedQuality !== null) return pinnedQuality;
@@ -686,13 +688,20 @@ export function App({ store }: AppProps): React.ReactElement {
   const beginArrival = useCallback(() => {
     if (arrivingRef.current || ritual.stage !== 'arriving') return;
     arrivingRef.current = true;
-    const started = performance.now();
+    let last = performance.now();
+    let walked = 0;
     // A real walk in is half a minute. This is the part of it worth watching.
     const walk = arrival ? clamp01((arrival.walkSeconds.min - 12) / 30) : 0;
     const duration = state.render.reducedMotion ? 4200 : 6800 + walk * 6000;
     const tick = () => {
       if (skipArrival.current) arrivalRef.current = 1;
-      const t = skipArrival.current ? 1 : Math.min(1, (performance.now() - started) / duration);
+      // As the simulation counts it: a frame that took seconds is not seconds of
+      // walking. Going by the clock, a stall ended the walk, and whatever was
+      // going to be said on the way was never on the screen.
+      const now = performance.now();
+      walked += Math.min(MAX_CATCH_UP_SECONDS * 1000, now - last);
+      last = now;
+      const t = skipArrival.current ? 1 : Math.min(1, walked / duration);
       arrivalRef.current = easeInOut(t);
       // Beats spread across the walk, the last one landing as the place opens.
       if (arrivalLines.length > 0) {
@@ -2076,24 +2085,14 @@ export function App({ store }: AppProps): React.ReactElement {
     store.touch();
   }, [ritual, store]);
 
-  // Adaptive quality from measured frame time, and the count of frames the
-  // loop has reported, which is what the socket waits on above.
+  // What the device can carry, from what its frames cost it, and the count of
+  // frames the loop has reported, which is what the socket waits on above.
   const onFrame = useCallback(
-    (frameMs: number) => {
+    (gapMs: number, costMs: () => number) => {
       framesDrawn.current += 1;
       if (framesDrawn.current === 2) onDrawn.current?.();
-      const next = adaptive.sample(frameMs);
-      /*
-       * A pinned tier stays pinned.
-       *
-       * The rolling frame-time monitor exists to protect a real player from a
-       * tier their device cannot carry, and under a software rasteriser with
-       * no GPU it would do exactly that — drop a harness that asked for `high`
-       * straight back to `mid` within a second or two, which would make the
-       * pin useless for the one thing it is for, measuring what the high tier
-       * costs.
-       */
       if (pinnedQuality !== null) return;
+      const next = adaptive.sample(gapMs, costMs);
       if (next !== quality) setQuality(next);
     },
     [adaptive, quality, pinnedQuality],

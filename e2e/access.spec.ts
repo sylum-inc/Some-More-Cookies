@@ -797,6 +797,19 @@ test.describe('a page that is longer than the window', () => {
     const box = page.getByRole('checkbox', { name: /Walk with a joystick/ });
     await box.scrollIntoViewIfNeeded();
     await expect(box).toHaveCSS('pointer-events', 'auto');
+    // At rest first. It comes to rest a moment after it has been moved, and one
+    // that did so between here and the press took the row out of the picture:
+    // it was right not to be ticked. Two pictures and it has heard that it was
+    // moved, and what it does about that is done sooner than this looks again.
+    await sheet.evaluate(async (node) => {
+      const picture = (): Promise<unknown> => new Promise((drawn) => requestAnimationFrame(drawn));
+      for (let at = -1; at !== node.scrollTop; ) {
+        at = node.scrollTop;
+        await picture();
+        await picture();
+        await new Promise((rested) => setTimeout(rested, 200));
+      }
+    });
     // On a slow machine the page hears that it has been scrolled a while after
     // it has. The row ends up in the last of the window, where there is no
     // room to draw it, and it is pressed before the page has found that out.

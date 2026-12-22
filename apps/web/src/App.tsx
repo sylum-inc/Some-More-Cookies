@@ -92,7 +92,7 @@ import { KeyboardMovement, MovementController, marchToGround } from './interacti
 import { getEnvironment, inWorld } from '@somemore/content';
 import { campsiteRadiusM, worldContentFor } from './state/worldContent.js';
 import { nextCampsite, rootSeed, settleAt } from './state/journey.js';
-import { Hud } from './ui/Hud.js';
+import { Hud, changesByItself } from './ui/Hud.js';
 import { Passport } from './ui/Passport.js';
 import { Settings } from './ui/Settings.js';
 import { Terminal } from './ui/Terminal.js';
@@ -1014,10 +1014,15 @@ export function App({ store }: AppProps): React.ReactElement {
    * once do any of these. The same intents the keys reach, offered on screen
    * when they apply.
    */
+  /** Whether they were on the log when they lay back, or on their feet. */
+  const satBefore = useRef(false);
   const handleLieBack = useCallback(() => {
     const reclined = ritual.stargazing.posture !== 'reclined';
     lieBack(ritual, reclined);
-    if (reclined) intentRef.current.sit = true;
+    // And getting up puts them back the way they were. It used to leave them
+    // sitting on the ground, where nothing offers "Stand up".
+    if (reclined) satBefore.current = intentRef.current.sit === true;
+    intentRef.current.sit = reclined || satBefore.current;
     store.touch();
   }, [ritual, store]);
   const handleBinoculars = useCallback(() => {
@@ -1040,6 +1045,15 @@ export function App({ store }: AppProps): React.ReactElement {
 
   // --- Pointer handling --------------------------------------------------
   const dragging = useRef(false);
+  /**
+   * The finger that is on the world.
+   *
+   * Every finger's movement arrives here, and one controller was given all of
+   * it: walking with the left thumb and looking with the right measured each
+   * from where the other was, and threw the view round by a third of a turn at
+   * a time.
+   */
+  const hand = useRef<number | null>(null);
 
   /*
    * How far the stick has been pulled back, for the guidance line only.
@@ -1148,6 +1162,10 @@ export function App({ store }: AppProps): React.ReactElement {
        * say is that the press stops at the control.
        */
       if (event.target !== rendererRef.current?.gl.domElement) return;
+      // One finger has the world at a time. `isPrimary` is a hand that has
+      // just come back to an untouched screen, whatever we thought was down.
+      if (hand.current !== null && hand.current !== event.pointerId && !event.isPrimary) return;
+      hand.current = event.pointerId;
 
       // On the stump, with a s'more to build: the press is a hand on a piece.
       // Anywhere else it is still looking round, or walking off.
@@ -1236,6 +1254,7 @@ export function App({ store }: AppProps): React.ReactElement {
           return;
         }
       }
+      if (hand.current !== null && hand.current !== event.pointerId) return;
       if (!isAnchored(ritual.stage) && ritual.stage !== 'arriving') {
         const look = movement.move(event.clientX, event.clientY);
         if (look) intentRef.current.look = look;
@@ -1268,6 +1287,8 @@ export function App({ store }: AppProps): React.ReactElement {
   );
 
   const onPointerUp = useCallback((event: React.PointerEvent) => {
+    if (hand.current !== null && hand.current !== event.pointerId) return;
+    hand.current = null;
     // Whatever the press turns out to have been, the next one starts clean.
     const pressedMachine = onTheMachine.current;
     onTheMachine.current = false;
@@ -1326,7 +1347,9 @@ export function App({ store }: AppProps): React.ReactElement {
   // --- Keyboard ----------------------------------------------------------
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
+      const button = event.target instanceof Element ? event.target.closest('button') : null;
       if (event.key === 'Escape') {
+        if (state.overlay === 'none') button?.blur();
         store.setOverlay('none');
         return;
       }
@@ -1335,6 +1358,22 @@ export function App({ store }: AppProps): React.ReactElement {
       // Escape is excluded on purpose: dismissing an overlay is not a
       // statement about how somebody intends to play.
       store.setControls('keyboard');
+      /*
+       * One key does one thing.
+       *
+       * Enter on a button presses the button, and it used to act on the world
+       * as well: "Take a log" took two, and shutting Settings at the stump
+       * left every Enter picking up a cracker and opening Settings again. So
+       * a button you have moved to keeps its own keys, and any other key is
+       * back to the campsite. One that only a mouse has touched is not where
+       * anybody is — nothing on the screen says so — and gives way at once.
+       */
+      if (button !== null) {
+        const press = event.key === 'Enter' || event.key === ' ';
+        if (press && button.matches(':focus-visible')) return;
+        if (press) event.preventDefault();
+        if (press || event.key.length === 1 || event.key.startsWith('Arrow')) button.blur();
+      }
       /*
        * What is around me (audit A5).
        *
@@ -1389,9 +1428,10 @@ export function App({ store }: AppProps): React.ReactElement {
         if (keyboard.active || before) {
           intentRef.current.move = keyboard.intent();
           // A stone in the hand borrows the arrows to wind itself up, exactly
-          // as a stone in the hand borrows the drag. Looking resumes the
-          // moment it leaves.
-          intentRef.current.lookRate = ritual.skipping.held ? NO_LOOK : keyboard.look();
+          // as a stone in the hand borrows the drag, and a piece of the s'more
+          // borrows them to be moved. Looking resumes the moment it leaves.
+          const handsFull = ritual.skipping.held || (ritual.stage === 'assembling' && ritual.assembly.heldKind !== null);
+          intentRef.current.lookRate = handsFull ? NO_LOOK : keyboard.look();
         }
         if (event.key === 'e' || event.key === 'Enter' || event.key === ' ') handleUse();
       }
@@ -1412,14 +1452,9 @@ export function App({ store }: AppProps): React.ReactElement {
           store.setSubtitle(describeTorch(ritual.torch));
           store.touch();
         }
-        if (event.key === 'c') {
-          // Lying back. The camera stays the player's own eyes; what changes
-          // is that the sky is steady enough to actually look at.
-          const reclined = ritual.stargazing.posture !== 'reclined';
-          lieBack(ritual, reclined);
-          if (reclined) intentRef.current.sit = true;
-          store.touch();
-        }
+        // Lying back. The camera stays the player's own eyes; what changes is
+        // that the sky is steady enough to actually look at.
+        if (event.key === 'c') handleLieBack();
         if (event.key === 'v') {
           raiseBinoculars(ritual, !ritual.stargazing.binoculars);
           store.touch();
@@ -1658,6 +1693,9 @@ export function App({ store }: AppProps): React.ReactElement {
   /** Which of this campsite's activities have introduced themselves. */
   const activitiesMet = useRef<Set<string>>(new Set());
 
+  /** What the screen last said of its own accord. See `changesByItself`. */
+  const lastSaid = useRef('');
+
   const onSimStep = useCallback(
     (r: RitualState) => {
       const bridge = audioRef.current;
@@ -1887,6 +1925,12 @@ export function App({ store }: AppProps): React.ReactElement {
       if (lastSubtitle.current && (lastSubtitle.current.shown += SIM_DT) > 2.6) {
         lastSubtitle.current = null;
         store.setSubtitle(null);
+      }
+
+      const says = changesByItself(r, player.seated, throwRef.current);
+      if (says !== lastSaid.current) {
+        lastSaid.current = says;
+        store.touch();
       }
     },
     [player, store],
@@ -2525,12 +2569,13 @@ export function App({ store }: AppProps): React.ReactElement {
           style={{
             position: 'fixed',
             /*
-             * Top left, which is the one corner nothing else uses. Bottom left
-             * is the HUD's own action button — "take the plate" and "at the
-             * fire · 2" printed on top of each other during a roast.
+             * Under the pictures of the fire, the hour and the sky, in the top
+             * left. Bottom left is the HUD's own action button — "take the
+             * plate" and "at the fire · 2" printed on top of each other during
+             * a roast.
              */
-            left: 'calc(14px + env(safe-area-inset-left, 0px))',
-            top: 'calc(14px + env(safe-area-inset-top, 0px))',
+            left: `calc(${bezelInset(viewport.width, showFrame) + 12}px + env(safe-area-inset-left, 0px))`,
+            top: `calc(${bezelInset(viewport.width, showFrame) + 56 + Math.round(6 * state.accessibility.textScale)}px + env(safe-area-inset-top, 0px))`,
             zIndex: 26,
             background: 'rgba(8,10,14,0.6)',
             color: 'rgba(232,224,205,0.9)',

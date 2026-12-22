@@ -575,9 +575,10 @@ export class Store {
     for (const listener of this.listeners) listener();
   }
 
+  /** What was around you is about where you were, so it goes with the stage. */
   setStageFromRitual(): void {
     if (this.state.ritual.stage !== this.state.stage) {
-      this.set({ stage: this.state.ritual.stage });
+      this.set({ stage: this.state.ritual.stage, survey: null });
     }
   }
 
@@ -660,8 +661,7 @@ export class Store {
       clearTimeout(this.noticeTimer);
       this.noticeTimer = null;
     }
-    if (this.state.notice === line) return;
-    this.set({ notice: line });
+    if (this.state.notice !== line) this.set({ notice: line });
     if (line === null) return;
     // Roughly 12 characters a second with a floor of four seconds, capped so
     // the longest note in the catalogue cannot camp on the screen either.

@@ -259,6 +259,100 @@ test.describe('turning your head without a pointer', () => {
   });
 });
 
+test.describe('one key does one thing', () => {
+  const at = (page: import('@playwright/test').Page) =>
+    page.evaluate(() => {
+      const { position, facing } = window.__someMore!.player!;
+      return { x: position.x, z: position.z, facing };
+    });
+
+  test('C lies you back, C again gets you up, and then you can walk', async ({ page }) => {
+    await boot(page);
+    await page.keyboard.press('Enter');
+    await waitForWorld(page, "r.stage === 'at-fire'", 'arrival', 40_000);
+    // Anywhere but the log, which has a "Stand up" of its own.
+    await page.evaluate(() => {
+      const player = window.__someMore!.player!;
+      player.moveTarget = null;
+      player.position.x = 3.2;
+      player.position.z = -2.4;
+    });
+    const seated = () => page.evaluate(() => window.__someMore!.player!.seated);
+    await page.keyboard.press('c');
+    await expect.poll(seated).toBe(true);
+    await page.keyboard.press('c');
+    await expect.poll(seated).toBe(false);
+    const from = await at(page);
+    await page.keyboard.down('w');
+    await expect
+      .poll(async () => Math.hypot((await at(page)).x - from.x, (await at(page)).z - from.z), { timeout: 20_000 })
+      .toBeGreaterThan(0.4);
+    await page.keyboard.up('w');
+  });
+
+  test('Enter on a button presses the button, once, and leaves the world alone', async ({ page }) => {
+    await boot(page);
+    await page.keyboard.press('Enter');
+    await waitForWorld(page, "r.stage === 'at-fire'", 'arrival', 40_000);
+    await page.evaluate(() => {
+      const player = window.__someMore!.player!;
+      player.moveTarget = null;
+      player.position.x = -1.7;
+      player.position.z = 1.9;
+      player.facing = Math.atan2(-0.57, 0.46);
+    });
+    const prompt = page.getByTestId('reach');
+    await expect(prompt).toHaveAttribute('aria-label', /torch/i, { timeout: 20_000 });
+    const torch = () =>
+      page.evaluate(() => {
+        const { held, on } = window.__someMore!.store.state.ritual.torch;
+        return { held, on };
+      });
+    await page.keyboard.press('Tab');
+    await prompt.focus();
+    await page.keyboard.press('Enter');
+    await expect.poll(async () => (await torch()).held).toBe(true);
+    await page.waitForTimeout(300);
+    // It comes on in the hand. The second act of the same press switched it off.
+    expect(await torch()).toEqual({ held: true, on: true });
+  });
+
+  test('moving a cracker with the arrows does not turn your head', async ({ page }) => {
+    await boot(page);
+    for (const step of ['arrive', 'beginRoasting', 'finishRoasting']) await act(page, step);
+    await waitForWorld(page, "r.stage === 'assembling'", 'the stump');
+    await waitForCameraStill(page);
+    await page.keyboard.press('Enter');
+    await expect.poll(async () => (await readAssembly(page)).heldKind).not.toBeNull();
+    const [before, was] = [await at(page), await readAssembly(page)];
+    for (let i = 0; i < 5; i++) await page.keyboard.press('ArrowRight', { delay: 60 });
+    await page.waitForTimeout(400);
+    expect((await readAssembly(page)).heldOffset).not.toEqual(was.heldOffset);
+    expect((await at(page)).facing).toBeCloseTo(before.facing, 3);
+  });
+
+  /*
+   * The world moving without anybody touching it, which nothing told the
+   * screen about: a float that went under was "The line is out." until some
+   * other remark came along. Set in the simulation, the way a fish does it.
+   */
+  test('the screen says so when a float goes under by itself', async ({ page }) => {
+    await boot(page);
+    await act(page, 'arrive');
+    await waitForCameraStill(page);
+    const phase = (to: 'soaking' | 'nibble') =>
+      page.evaluate((next) => {
+        const { fishing } = window.__someMore!.store.state.ritual;
+        fishing.phase = next;
+        fishing.nibbleSeconds = 60;
+      }, to);
+    await phase('soaking');
+    await expect(page.getByText('The line is out.')).toBeVisible({ timeout: 2_000 });
+    await phase('nibble');
+    await expect(page.getByText('The float goes under.')).toBeVisible({ timeout: 2_000 });
+  });
+});
+
 test.describe('what a screen reader is given', () => {
   test('subtitles are announced, not merely drawn', async ({ page }) => {
     await boot(page);

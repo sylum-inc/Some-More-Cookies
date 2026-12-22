@@ -499,6 +499,29 @@ function ReachNotches(): React.ReactElement {
   );
 }
 
+/** Non-numeric: heat must be legible without relying on colour alone (spec §12). */
+function heatAtTheStick(ritual: RitualState): HeatBand {
+  const sample = sampleHeat(ritual.fire, ritual.marshmallow.position);
+  const heat = heatBand(sample.radiant + sample.convective);
+  // In the hottest place there is, it is still only scorching until it
+  // catches. The card said BURNING over one that had just gone golden.
+  return heat === 'burning' ? 'scorching' : heat;
+}
+
+/**
+ * Everything on this screen that changes without anybody doing anything.
+ *
+ * React draws again when the store says something has happened, and none of
+ * these tell it: the stick moves in the hand, a float goes under, a body
+ * finishes sitting down. The heat card kept whatever word it had when the
+ * roast began. So the simulation loop asks for this each step, and has the
+ * screen drawn again when the answer is a different one.
+ */
+export function changesByItself(ritual: RitualState, seated: boolean, grip: ThrowGrip): string {
+  const heat = ritual.stage === 'roasting' ? `${heatAtTheStick(ritual)}/${ritual.marshmallow.burning}` : '';
+  return `${heat}/${seated}/${ritual.stargazing.posture}/${ritual.fishing.phase}/${activityLine(ritual, grip) ?? ''}`;
+}
+
 export function Hud(props: HudProps): React.ReactElement {
   const { ritual, stage, textScale, highContrast } = props;
   // Whole pixels. A HUD drawn over a nearest-neighbour buffer cannot afford
@@ -506,16 +529,7 @@ export function Hud(props: HudProps): React.ReactElement {
   // in styles.ts for what the fractions were doing to the letterforms.
   const scale = (n: number) => uiPx(n, textScale);
 
-  // Non-numeric heat reading — heat must be legible without relying on colour
-  // alone (spec §12).
-  let heat: HeatBand = 'cold';
-  if (stage === 'roasting') {
-    const sample = sampleHeat(ritual.fire, ritual.marshmallow.position);
-    heat = heatBand(sample.radiant + sample.convective);
-    // In the hottest place there is, it is still only scorching until it
-    // catches. The card said BURNING over one that had just gone golden.
-    if (heat === 'burning') heat = 'scorching';
-  }
+  const heat = stage === 'roasting' ? heatAtTheStick(ritual) : 'cold';
 
   /*
    * What is offered, filtered by the stage.
@@ -844,7 +858,7 @@ export function Hud(props: HudProps): React.ReactElement {
           {statusCluster ?? <span />}
           <div style={{ display: 'flex', gap: 8 }}>
           <CornerButton label="Passport" icon="obj-camera" onClick={props.onOpenPassport} textScale={textScale} highContrast={highContrast} />
-          <CornerButton label="Settings" icon="verb-look" onClick={props.onOpenSettings} textScale={textScale} highContrast={highContrast} />
+          <CornerButton label="Settings" icon="obj-sliders" onClick={props.onOpenSettings} textScale={textScale} highContrast={highContrast} />
           </div>
         </div>
 

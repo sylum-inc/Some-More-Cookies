@@ -33,6 +33,8 @@ export function ThumbStick({
   const centre = useRef({ x: 0, y: 0 });
   const [knob, setKnob] = useState({ x: 0, y: 0 });
   const [held, setHeld] = useState(false);
+  /** The thumb that has it. The other one is looking round, and is not ours. */
+  const thumb = useRef<number | null>(null);
 
   // The pad grows with the text scale like everything else: a player who has
   // asked for larger type is usually asking for larger targets too.
@@ -40,6 +42,9 @@ export function ThumbStick({
   const size = radius * 2;
 
   const down = useCallback((event: React.PointerEvent<HTMLDivElement>) => {
+    event.stopPropagation();
+    if (thumb.current !== null) return;
+    thumb.current = event.pointerId;
     const box = event.currentTarget.getBoundingClientRect();
     centre.current = { x: box.left + box.width / 2, y: box.top + box.height / 2 };
     event.currentTarget.setPointerCapture(event.pointerId);
@@ -53,7 +58,9 @@ export function ThumbStick({
 
   const move = useCallback(
     (event: React.PointerEvent<HTMLDivElement>) => {
-      if (!held) return;
+      // Not past here: the page under the pad would take it for a look.
+      event.stopPropagation();
+      if (!held || event.pointerId !== thumb.current) return;
       const reading = readStick(event.clientX - centre.current.x, event.clientY - centre.current.y, radius);
       setKnob({ x: reading.knobX, y: reading.knobY });
       onMove(reading.forward, reading.strafe);
@@ -62,6 +69,7 @@ export function ThumbStick({
   );
 
   const release = useCallback(() => {
+    thumb.current = null;
     setHeld(false);
     setKnob({ x: 0, y: 0 });
     onMove(0, 0);
@@ -69,6 +77,8 @@ export function ThumbStick({
 
   const up = useCallback(
     (event: React.PointerEvent<HTMLDivElement>) => {
+      event.stopPropagation();
+      if (event.pointerId !== thumb.current) return;
       if (event.currentTarget.hasPointerCapture(event.pointerId)) {
         event.currentTarget.releasePointerCapture(event.pointerId);
       }
@@ -104,7 +114,10 @@ export function ThumbStick({
 
   useEffect(() => {
     if (!held) return undefined;
-    const stop = (): void => release();
+    const stop = (event: Event): void => {
+      if (event instanceof PointerEvent && event.pointerId !== thumb.current) return;
+      release();
+    };
     window.addEventListener('pointerup', stop);
     window.addEventListener('pointercancel', stop);
     window.addEventListener('blur', stop);

@@ -19,7 +19,7 @@
  */
 
 import { expect, test, type Page } from '@playwright/test';
-import { SHOTS, hudBoxes, hudCollisions } from './helpers.js';
+import { SHOTS, act, hudBoxes, hudCollisions } from './helpers.js';
 import { advanceUntil } from './helpers.js';
 import { waitForCameraStill } from './stages.js';
 
@@ -681,6 +681,75 @@ test.describe('the pad you walk with', () => {
     expect(drift, 'the pad vanished and left the player walking').toBeLessThan(0.5);
   });
 
+});
+
+test.describe('two thumbs', () => {
+  test.use({ viewport: { width: 852, height: 393 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true });
+
+  /*
+   * Which is how a phone is held. Everything else here has one pointer, so
+   * nothing here could see that each thumb's movement was being measured from
+   * where the other one was.
+   */
+  test('one walks while the other looks, and neither undoes the other', async ({ page }) => {
+    await page.goto('/?camp=camp-stick&env=pine_hollow');
+    await page.waitForFunction(() => Boolean(window.__someMore?.three));
+    await act(page, 'arrive');
+    await waitForCameraStill(page);
+    const pad = (await page.getByTestId('stick').boundingBox())!;
+    const cdp = await page.context().newCDPSession(page);
+    const left = { id: 1, x: pad.x + pad.width / 2, y: pad.y + pad.height / 2 };
+    const right = { id: 2, x: 600, y: 150 };
+    const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', points: (typeof left)[]) =>
+      cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points.map((point) => ({ ...point })) });
+    const body = () =>
+      page.evaluate(() => {
+        const { facing, position, speed } = window.__someMore!.player!;
+        return { facing, x: position.x, z: position.z, speed };
+      });
+    const turned = (from: number, to: number): number => Math.abs(Math.atan2(Math.sin(to - from), Math.cos(to - from)));
+
+    await touch('touchStart', [left]);
+    await touch('touchStart', [left, right]);
+    const start = await body();
+    let last = start;
+    let widest = 0;
+    for (let i = 0; i < 24; i++) {
+      left.y = Math.max(pad.y + 6, left.y - 2);
+      right.x += 3;
+      await touch('touchMove', [left, right]);
+      await page.waitForTimeout(40);
+      const now = await body();
+      widest = Math.max(widest, turned(last.facing, now.facing));
+      last = now;
+    }
+    // eslint-disable-next-line no-console
+    console.log(`  widest turn between two frames: ${((widest * 180) / Math.PI).toFixed(1)} degrees`);
+    expect(widest, 'the view was thrown round').toBeLessThan(0.35);
+    expect(turned(start.facing, last.facing), 'the right thumb did not look').toBeGreaterThan(0.05);
+
+    // Lift the looking thumb, which is said by leaving it out: the walking one
+    // is still walking.
+    await touch('touchMove', [left]);
+    const from = await body();
+    await expect
+      .poll(async () => Math.hypot((await body()).x - from.x, (await body()).z - from.z), { timeout: 15_000 })
+      .toBeGreaterThan(0.3);
+    await touch('touchEnd', []);
+    await expect.poll(async () => (await body()).speed, { timeout: 10_000 }).toBeLessThan(0.05);
+  });
+
+  test('what was around you is put away when you start a roast', async ({ page }) => {
+    await page.goto('/?camp=camp-stick&env=pine_hollow');
+    await page.waitForFunction(() => Boolean(window.__someMore?.three));
+    await act(page, 'arrive');
+    await waitForCameraStill(page);
+    await page.getByTestId('act-survey').tap();
+    await expect(page.getByTestId('survey')).toBeVisible();
+    await act(page, 'beginRoasting');
+    await expect.poll(() => page.evaluate(() => window.__someMore!.store.state.stage)).toBe('roasting');
+    await expect(page.getByTestId('survey')).toHaveCount(0);
+  });
 });
 
 test.describe('and no pad where there is no thumb', () => {

@@ -797,6 +797,28 @@ millimetre, which is as near as anybody gets to it.
   what was drawn was the far side of it, and a tap on it bit the side nobody was
   looking at.
 
+### 4.1u The coals
+
+`render/coals.ts` is a low heap of broken charcoal on one 64-texel sheet, one
+draw call and under 900 triangles. A face is six texels across, because from
+standing height a coal is about five pixels: at fourteen, what reached the screen
+was one texel in three of them, which looks like confetti.
+
+- **What glows is a table look-up.** Each texel has a heat it reaches when the bed
+  is at its best, and twelve times a second that is put through sixteen colours
+  by how hot the simulation says the bed is and how much ash is on it. Nothing is
+  drawn again but one small texture, and there is no shader of its own to build.
+- **The middle is alight all over, and the edge is black with a split in it.** A
+  bed that is black on top everywhere has too little that is bright, however
+  bright it is.
+- **A dusting of ash hides next to nothing, and banking it hides nearly all.** In
+  proportion, ten minutes' ordinary ash took a fifth of the light away.
+- **They light the ground from 20 cm up**, not from among themselves, where the
+  light burnt out the one beside it and only grazed the ground.
+
+`hud.spec.ts` holds them, like the flames, to being brighter than anything in the
+interface, in the clear at night, at midday, and in snow at dusk.
+
 ### 4.2 The fidelity bump
 
 Implemented as a **material tier** rather than a separate renderer, so the world stays cohesive:

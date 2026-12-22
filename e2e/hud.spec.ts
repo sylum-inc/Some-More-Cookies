@@ -22,8 +22,9 @@ import { decodePng } from './strip.js';
  * night, where the HUD is supposed to be quietest; midday, where the fire is
  * weakest against the sky; and snow, which was the worst frame in the sheet.
  *
- * All of it is about flames. Coals are duller than the interface is, at every
- * hour, and that is a shortfall of the coals (IMPLEMENTATION_PLAN S20).
+ * Flames, and then what they leave. Coals are what the evening is about and the
+ * moment the marshmallow is offered, and for a long time the brightest of them
+ * read 140 under a button that is allowed 170.
  *
  * Measured on the screen rather than asserted on the stylesheet, because the
  * stylesheet cannot tell you what a CSS filter actually does to a pixel —
@@ -115,10 +116,14 @@ async function buildUpTheFire(page: Page): Promise<void> {
   await advanceUntil(page, 'r.fire.flame > 0.95 && r.fire.logs.some((l) => l.mass > 0.4 && l.ignition > 0.9)', 'a good fire');
 }
 
-/** Flames are never still, so this is what they mostly look like. */
-async function readFor(page: Page, pictures: number): Promise<Reading> {
+/** How high over the pit to look: at the middle of the flames, or of the coals. */
+const FLAMES = 0.45;
+const COALS = 0.04;
+
+/** Neither is ever still, so this is what they mostly look like. */
+async function readFor(page: Page, pictures: number, height = FLAMES): Promise<Reading> {
   const all: Reading[] = [];
-  for (let i = 0; i < pictures; i++) all.push(await read(page));
+  for (let i = 0; i < pictures; i++) all.push(await read(page, height));
   const fires = all.map((r) => r.fire).sort((a, b) => a - b);
   return {
     hud: Math.max(...all.map((r) => r.hud)),
@@ -127,16 +132,16 @@ async function readFor(page: Page, pictures: number): Promise<Reading> {
   };
 }
 
-async function read(page: Page): Promise<Reading> {
-  const layout = await page.evaluate((selector) => {
+async function read(page: Page, height: number): Promise<Reading> {
+  const layout = await page.evaluate(([selector, height]) => {
     const rects = [...document.querySelectorAll(selector)]
       .map((el) => el.getBoundingClientRect())
       .filter((r) => r.width > 4 && r.height > 4)
       .map((r) => ({ x: r.x, y: r.y, w: r.width, h: r.height }));
     const camera = window.__someMore!.three!.camera;
-    const flame = camera.position.clone().set(0, 0.45, 0).project(camera);
+    const flame = camera.position.clone().set(0, height, 0).project(camera);
     return { rects, flame: { x: flame.x, y: flame.y, z: flame.z } };
-  }, CHROME);
+  }, [CHROME, height] as const);
 
   const png = await page.screenshot();
   const image = decodePng(png);
@@ -168,6 +173,12 @@ async function read(page: Page): Promise<Reading> {
   return { hud, fire, plates: layout.rects.length };
 }
 
+const CONDITIONS: { label: string; window: ActivityWindow; regime: keyof typeof CEILING; weather: string; c: Record<string, number> }[] = [
+  { label: 'clear night', window: 'early-night', regime: 'night', weather: 'clear', c: { precipitation: 0, fog: 0.04, cloud: 0.05, wind: 0.6 } },
+  { label: 'midday', window: 'midday', regime: 'day', weather: 'clear', c: { precipitation: 0, fog: 0.04, cloud: 0.05, wind: 0.6 } },
+  { label: 'snow at dusk', window: 'dusk', regime: 'twilight', weather: 'snow', c: { precipitation: 0.5, fog: 0.45, cloud: 0.95, wind: 1.3 } },
+];
+
 test.describe('the heads-up display', () => {
   test('never outshines the fire', async ({ page }) => {
     await openWorld(page, 'hud', 'pine_hollow', 'mid');
@@ -180,14 +191,8 @@ test.describe('the heads-up display', () => {
     await page.screenshot({ path: 'artifacts/hud-at-fire.png' });
     await buildUpTheFire(page);
 
-    const conditions: { label: string; window: ActivityWindow; regime: keyof typeof CEILING; weather: string; c: Record<string, number> }[] = [
-      { label: 'clear night', window: 'early-night', regime: 'night', weather: 'clear', c: { precipitation: 0, fog: 0.04, cloud: 0.05, wind: 0.6 } },
-      { label: 'midday', window: 'midday', regime: 'day', weather: 'clear', c: { precipitation: 0, fog: 0.04, cloud: 0.05, wind: 0.6 } },
-      { label: 'snow at dusk', window: 'dusk', regime: 'twilight', weather: 'snow', c: { precipitation: 0.5, fog: 0.45, cloud: 0.95, wind: 1.3 } },
-    ];
-
     const lines: string[] = [];
-    for (const condition of conditions) {
+    for (const condition of CONDITIONS) {
       await setHour(page, condition.window);
       await setWeather(page, condition.weather, condition.c);
       await faceTheFire(page);
@@ -209,6 +214,33 @@ test.describe('the heads-up display', () => {
     }
     // eslint-disable-next-line no-console
     console.log(`\n  the HUD against the fire\n${lines.join('\n')}\n`);
+  });
+
+  test('never outshines the coals', async ({ page }) => {
+    await openWorld(page, 'hud', 'pine_hollow', 'mid');
+    await act(page, 'arrive');
+    await waitForWorld(page, "r.stage === 'at-fire'", 'at fire', 40_000);
+
+    const lines: string[] = [];
+    for (const condition of CONDITIONS) {
+      await setHour(page, condition.window);
+      await setWeather(page, condition.weather, condition.c);
+      await faceTheFire(page);
+      // Left to itself, and nobody has raked it.
+      await advanceUntil(page, 'r.fire.flame < 0.02', 'nothing but coals', 400);
+      await page.waitForTimeout(2500);
+      const r = await readFor(page, 5, COALS);
+      const { flame, emberTemp } = await page.evaluate(() => window.__someMore!.store.state.ritual.fire);
+      expect(flame, `${condition.label}: something has caught`).toBeLessThan(0.05);
+      expect(emberTemp, `${condition.label}: nobody would roast over that`).toBeGreaterThan(480);
+      lines.push(
+        `    ${condition.label.padEnd(13)} hud ${r.hud.toFixed(1).padStart(5)} (${r.plates} plates)   coals ${r.fire.toFixed(1).padStart(5)} at ${emberTemp.toFixed(0)} degrees   lead ${(r.fire - r.hud).toFixed(1).padStart(6)}`,
+      );
+      expect(r.plates, `${condition.label}: no HUD plates found to measure`).toBeGreaterThan(0);
+      expect.soft(r.fire - r.hud, `${condition.label}: the coals are duller than the interface`).toBeGreaterThanOrEqual(FIRE_MARGIN);
+    }
+    // eslint-disable-next-line no-console
+    console.log(`\n  the HUD against the coals\n${lines.join('\n')}\n`);
   });
 
   test('comes up to full brightness for a player using it from the keyboard', async ({ page }) => {

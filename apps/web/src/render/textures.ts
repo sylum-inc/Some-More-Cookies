@@ -28,7 +28,6 @@ export type TextureKey =
   | 'frost'
   | 'beads'
   | 'ash'
-  | 'ember'
   | 'steam'
   | 'stone'
   | 'canvas'
@@ -464,12 +463,6 @@ const GENERATORS: Record<TextureKey, (ctx: Ctx2D, size: number, rng: Rng, colors
   ash: (ctx, size, rng) => {
     fill(ctx, size, '#3a3733');
     speckle(ctx, size, rng, ['#4a4741', '#2c2a27', '#5c5852'], 0.55);
-  },
-
-  ember: (ctx, size, rng) => {
-    fill(ctx, size, '#241109');
-    blotches(ctx, size, rng, ['#7a2408', '#b53c07', '#e06012', '#f08a1e'], 40, 1, Math.max(2, size / 14));
-    speckle(ctx, size, rng, ['#ffb347', '#301508'], 0.2);
   },
 
   /** A wisp coming off wet wood. Widens as it rises, and goes nowhere fast. */

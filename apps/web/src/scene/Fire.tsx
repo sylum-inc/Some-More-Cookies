@@ -28,13 +28,13 @@ import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { fireLightIntensity, fuelGrade, PIT, type FireState } from '@somemore/sim';
 import { getTexture } from '../render/textures.js';
-import { createPs1Material, pointSize } from '../render/ps1.js';
+import { createPs1Material, pointSize, releasePs1Material } from '../render/ps1.js';
+import { createCoalsGeometry, createCoalsTextures, dust, turnOver } from '../render/coals.js';
 import { crackTexture, createFuelGeometry, layWood, woodTexture } from '../render/firewood.js';
 import { WOODS } from '../render/woodMap.js';
 import type { RenderSettings } from '../render/ps1.js';
 
 const FLAME_COUNT = 24;
-const EMBER_COUNT = 22;
 const SPARK_COUNT = 30;
 /** How big a spark is. */
 const SPARK_M = 0.015;
@@ -47,6 +47,19 @@ const SPARK_M = 0.015;
  */
 const LOG_SLOTS = 12;
 const STEAM_COUNT = 14;
+
+/** How bright a texel of the hottest coal is, before the tone mapping has it. */
+const COALS_BRIGHT = 3.4;
+/** How often they are looked at again, in seconds. Coals are slow, and twelve times is plenty. */
+const COALS_EVERY = 1 / 12;
+
+/**
+ * How high over the pit the coals' own light hangs.
+ *
+ * Down among them, where it was, it lit the one it was next to white and
+ * missed the ground altogether, which it only grazed.
+ */
+const EMBER_LIGHT_M = 0.2;
 
 /** The height a dragged piece is carried at — a hand's width above the ash. */
 const PIT_PLANE_Y = 0.07;
@@ -392,7 +405,9 @@ export function Fire({
   canTouch,
 }: FireProps): React.ReactElement {
   const flamesRef = useRef<THREE.InstancedMesh>(null);
-  const embersRef = useRef<THREE.InstancedMesh>(null);
+  const coalsRef = useRef<THREE.Mesh>(null);
+  /** When the coals were last turned over, and how much ash was on them. */
+  const coalsAt = useRef({ t: -1, ash: 0 });
   const sparksRef = useRef<THREE.Points>(null);
   const lightRef = useRef<THREE.PointLight>(null);
   const emberLightRef = useRef<THREE.PointLight>(null);
@@ -410,18 +425,21 @@ export function Fire({
   // one geometry, so density is bought in vertices and vertices are the thing
   // this scene has room for.
   const flameCount = Math.min(FLAME_COUNT, Math.max(5, Math.floor(maxParticles / 10)));
-  const emberCount = Math.min(EMBER_COUNT, Math.max(6, Math.floor(maxParticles / 8)));
   const sparkCount = Math.min(SPARK_COUNT, Math.max(8, Math.floor(maxParticles / 6)));
   const steamCount = Math.min(STEAM_COUNT, Math.max(4, Math.floor(maxParticles / 14)));
 
   const flameGeometry = useMemo(() => createTongueGeometry(), []);
   useEffect(() => () => flameGeometry.dispose(), [flameGeometry]);
-  // Flattened: coals are a bed, not a pile of marbles.
-  const emberGeometry = useMemo(() => {
-    const geometry = new THREE.IcosahedronGeometry(0.021, 0);
-    geometry.scale(1, 0.45, 1);
-    return geometry;
-  }, []);
+  const coalsGeometry = useMemo(() => createCoalsGeometry(), []);
+  const coals = useMemo(() => createCoalsTextures(), []);
+  useEffect(
+    () => () => {
+      coalsGeometry.dispose();
+      coals.made.dispose();
+      coals.alight.dispose();
+    },
+    [coalsGeometry, coals],
+  );
   // Three cuts of each kind, so an armful of it is not one piece repeated.
   const fuelGeometries = useMemo(() => {
     const cuts = (grade: 'log' | 'kindling' | 'tinder'): THREE.BufferGeometry[] =>
@@ -458,9 +476,9 @@ export function Fire({
     [],
   );
 
-  const emberMaterial = useMemo(
-    () => createPs1Material({ map: getTexture('ember', { size: 32 }), settings, emissive: 0xff5a12, emissiveIntensity: 1.6 }),
-    [settings],
+  const coalsMaterial = useMemo(
+    () => createPs1Material({ settings, map: coals.made, emissive: 0xffffff, emissiveMap: coals.alight, vertexColors: true, roughness: 1, sheen: 0.3 }),
+    [settings, coals],
   );
 
   /*
@@ -527,6 +545,15 @@ export function Fire({
         roughness: 1,
       }),
     [settings],
+  );
+  useEffect(
+    () => () => {
+      for (const material of [coalsMaterial, ashMaterial, stoneMaterial, ...logMaterials]) {
+        releasePs1Material(material);
+        material.dispose();
+      }
+    },
+    [coalsMaterial, ashMaterial, stoneMaterial, logMaterials],
   );
 
   /*
@@ -606,7 +633,7 @@ export function Fire({
    */
   const phases = useMemo(
     () =>
-      Array.from({ length: Math.max(flameCount, emberCount, sparkCount, steamCount) }, (_, i) => ({
+      Array.from({ length: Math.max(flameCount, sparkCount, steamCount) }, (_, i) => ({
         offset: (i * 2.399963229728653) % (Math.PI * 2),
         radius: 0.04 + ((i * 37) % 100) / 100 * 0.14,
         speed: 0.6 + ((i * 53) % 100) / 100 * 0.9,
@@ -614,7 +641,7 @@ export function Fire({
         slenderness: 0.24 + ((i * 43) % 100) / 100 * 0.2,
         yaw: ((i * 61) % 100) / 100 * Math.PI,
       })),
-    [flameCount, emberCount, sparkCount, steamCount],
+    [flameCount, sparkCount, steamCount],
   );
 
   /** The fire ring: nine cobbles, one geometry, one draw call. */
@@ -667,15 +694,6 @@ export function Fire({
     // arriving at one needs telling that there is anything alive in it.
     const buried = 1 - fire.ashCover * 0.92;
     const emberGlow = Math.min(1, fire.emberMass) * buried;
-    /*
-     * The coals' own light, not just their colour.
-     *
-     * Their per-instance colour already followed the glow, but the emissive
-     * term on the shared material did not, so a banked bed — "grey ash, and
-     * heat still under it" — still showed ten bright orange coals sitting on
-     * top of the ash. One write, one material.
-     */
-    emberMaterial.emissiveIntensity = 1.6 * emberGlow;
     /*
      * The ring's own warmth, so no stone in it is ever a black shape.
      *
@@ -805,27 +823,24 @@ export function Fire({
       flames.visible = intensity > 0.02;
     }
 
-    // --- Ember bed --------------------------------------------------------
-    const embers = embersRef.current;
-    if (embers) {
-      for (let i = 0; i < emberCount; i++) {
-        const p = phases[i] ?? FALLBACK_PHASE;
-        const r = p.radius * 1.9;
-        dummy.position.set(Math.cos(p.angle) * r * 0.85, 0.012, Math.sin(p.angle) * r * 0.85);
-        dummy.rotation.set(0, p.angle, 0);
-        dummy.scale.setScalar(0.75 + emberGlow * 0.5);
-        dummy.updateMatrix();
-        embers.setMatrixAt(i, dummy.matrix);
-
-        // Coals pulse slowly and independently — the bed is never uniform.
-        const pulse = 0.55 + Math.sin(t * 1.4 * flicker + p.offset * 3) * 0.25;
-        const glow = emberGlow * pulse * brightness;
-        color.setRGB(glow * 1.1, glow * 0.32, glow * 0.06);
-        embers.setColorAt(i, color);
+    // --- The coals --------------------------------------------------------
+    const heap = coalsRef.current;
+    if (heap) {
+      const much = Math.min(1, fire.emberMass / 0.6);
+      heap.visible = much > 0.02;
+      heap.scale.set(0.5 + much * 0.5, 0.35 + much * 0.65, 0.5 + much * 0.5);
+      coalsMaterial.emissiveIntensity = COALS_BRIGHT * brightness;
+      const last = coalsAt.current;
+      if (Math.abs(t - last.t) > COALS_EVERY) {
+        last.t = t;
+        turnOver(coals.alight.image.data as Uint8Array, coals.bed, fire, t, flicker);
+        coals.alight.needsUpdate = true;
       }
-      embers.instanceMatrix.needsUpdate = true;
-      if (embers.instanceColor) embers.instanceColor.needsUpdate = true;
-      embers.visible = emberGlow > 0.01;
+      if (Math.abs(fire.ashCover - last.ash) > 0.03) {
+        last.ash = fire.ashCover;
+        dust(coals.made.image.data as Uint8Array, coals.bed, fire.ashCover);
+        coals.made.needsUpdate = true;
+      }
     }
 
     // --- Sparks -----------------------------------------------------------
@@ -1179,7 +1194,7 @@ export function Fire({
           out every spark over it. */}
       <instancedMesh ref={steamRef} args={[steamGeometry, steamMaterial, steamCount]} frustumCulled={false} />
 
-      <instancedMesh ref={embersRef} args={[emberGeometry, emberMaterial, emberCount]} />
+      <mesh ref={coalsRef} name="coals" geometry={coalsGeometry} material={coalsMaterial} receiveShadow />
       <instancedMesh ref={flamesRef} args={[flameGeometry, flameMaterial, flameCount]} frustumCulled={false} />
       <points ref={sparksRef} geometry={sparkGeometry} material={sparkMaterial} frustumCulled={false} />
 
@@ -1224,7 +1239,7 @@ export function Fire({
         shadow-bias={-0.004}
         shadow-normalBias={0.02}
       />
-      <pointLight ref={emberLightRef} position={[0, 0.06, 0]} distance={26} decay={2} />
+      <pointLight ref={emberLightRef} position={[0, EMBER_LIGHT_M, 0]} distance={26} decay={2} />
     </group>
   );
 }

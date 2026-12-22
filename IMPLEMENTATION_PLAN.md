@@ -1370,6 +1370,13 @@ asking of a solid whether it is one.
 Still to come: the named landmarks are mostly plain poles and boxes (S17), and
 then the critics look again.
 
+## Session 21 — What is standing about in it
+
+**The coals were a smudge.** What a fire burns down to is a heap of charcoal now,
+yellow in the middle, going over to black and red at the edge, that dims under ash
+and comes back up when it is raked. It outshines the buttons on a clear night, at
+midday and in snow at dusk, which it never did (S20).
+
 ## What the tools measured
 
 Automated verification now produces numbers rather than a tick. The full
@@ -1484,7 +1491,7 @@ Recorded plainly, because a plan that only lists wins is not a plan.
 | S17 | **Most named landmarks are stand-ins.** There is a shape for each kind of thing, seven in all, so a lamp post, a tide gauge and a stake line are the same pole. The four that are trees are grown as trees, and the ones on the horizon are painted there. The torch in the hand is a plain white can with nobody holding it. | Somebody walks over to a thing because its name is written well, and finds a pole. | A model for each, in a pull request of their own. |
 | S18 | **The first picture is later than it was.** 5.0 seconds on a machine with no graphics card, against 3.5 for the last build published, because there is a wood and a horizon to paint. | It is the longest wait in the game. | A real phone to measure on (S3) before anything is given up for it. |
 | S19 | **A bite drops nothing.** The simulation says how many crumbs each one sheds and whether the chocolate snapped, and neither is drawn. | §4.6 asks for both, and they are most of what makes eating look like eating. | A handful of specks and a broken edge, from `crumbsThisBite` and `fracturedThisBite`. |
-| S20 | **The coals are duller than the interface.** Flames read 240 or so at every hour. Burned down to coals the brightest of it reads about 140, and the interface is allowed 170 at night and 190 by day. The bed is a light on the floor of the pit and a dozen specks. | It is the moment the game says to roast, and what the whole evening is about. | A bed of coals worth looking into. First in the next pull request. |
+| S20 | ~~The coals are duller than the interface.~~ **Closed** (Session 21). They read 212 to 222 now, against 147 to 157, and the interface is allowed 170 at night and 190 by day. | The bed was a light on the floor of the pit and a dozen specks, at the moment the game says to roast. | — |
 | S7 | **Audio is unheard.** 102 tests cover its maths and scheduling; no human has listened to it. | The SM-01's mechanical narrative is carried by sound. | Someone with speakers. |
 
 ---

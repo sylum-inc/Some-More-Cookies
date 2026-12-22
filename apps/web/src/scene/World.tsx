@@ -28,7 +28,6 @@ import {
   visitLandmark,
   sandwichHeight,
   terrainHeight,
-  isEmberBed,
   lookDirection,
   lookAtSky,
   pointTorch,
@@ -1276,7 +1275,6 @@ export function World({
   const showStick = ritual.stage === 'roasting';
   const showSandwichOnTray = ritual.stage === 'reveal' && ritual.sandwich !== null;
   const showSandwichInHand = (ritual.stage === 'eating' || ritual.stage === 'after') && ritual.sandwich !== null;
-  const embers = isEmberBed(ritual.fire);
 
   return (
     <HandLitContext.Provider value={inHand}>
@@ -1642,14 +1640,6 @@ export function World({
         </group>
       )}
 
-      {/* Ember glow reflected on the ground: a quiet cue that the coals are
-          ready, which is the roasting discovery the spec wants unlabelled. */}
-      {embers && (
-        <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.008, 0]}>
-          <circleGeometry args={[0.9, 16]} />
-          <meshBasicMaterial color={0xff5f18} transparent opacity={0.06} depthWrite={false} toneMapped={false} />
-        </mesh>
-      )}
     </HandLitContext.Provider>
   );
 }

@@ -40,7 +40,14 @@ export interface SettingsProps {
 /* -------------------------------------------------------------------------- */
 
 type Bus = 'master' | 'ambience' | 'fire' | 'machine' | 'foley' | 'ui';
-const BUSES: readonly Bus[] = ['master', 'ambience', 'fire', 'machine', 'foley', 'ui'];
+const BUSES: Readonly<Record<Bus, string>> = {
+  master: 'Overall',
+  ambience: 'Night and weather',
+  fire: 'Fire',
+  machine: 'SM-01',
+  foley: 'Hands and feet',
+  ui: 'Pages and buttons',
+};
 
 interface SliderSpec {
   readonly id: string;
@@ -63,33 +70,37 @@ interface ToggleSpec {
 }
 
 /**
- * The keys, written down.
+ * The keys.
  *
- * Every interaction in this world has a keyboard path (spec §12) and none of
- * them was written anywhere a player could read it, which makes an alternate
- * control scheme that exists and cannot be found. It sits under Assists
- * because that is where somebody looking for one would look, and it is a list
- * rather than a rebinding screen because rebinding is a bigger thing than this
- * and nobody has asked for it.
+ * Every interaction in this world has a keyboard path (spec §12), and this is
+ * where somebody looking for one would look. They are drawn as keys: twenty
+ * rows of "Arrow keys, then [ and ]" had to be read, and these can be found.
  */
-const KEYS: readonly (readonly [string, string])[] = [
-  ['Walk', 'W A S D'],
-  ['Look around', 'Arrow keys'],
-  ['Reach for what is in front of you', 'E, Enter or Space'],
-  ['Roast: nearer, further, turn', 'Arrow keys'],
-  ['Blow it out', 'B'],
-  ['Assemble: pick up, set down', 'Enter or Space'],
-  ['Assemble: shift the piece, turn it', 'Arrow keys, then [ and ]'],
-  ['SM-01: load, door, latch', 'L, D, X'],
-  ['SM-01: program, confirm, lever', '1 2 3, Enter, P'],
-  ['Torch on and off, and its beam', 'F, then G'],
-  ['Lie back, raise the binoculars', 'C, V'],
-  ['Stone: wind up, spin, throw', 'Arrow keys, [ and ], T'],
-  ['— while a stone is in your hand, the arrows wind it up', ''],
-  ['The rod: cast, strike, put it back', 'R'],
-  ['What is around you', 'Q'],
-  ['Who is at the fire', 'K'],
-  ['Close anything that is open', 'Escape'],
+const ARROWS = ['←', '↑', '↓', '→'];
+
+const KEYS: readonly { readonly what: string; readonly keys: readonly string[] }[] = [
+  { what: 'Walk', keys: ['W', 'A', 'S', 'D'] },
+  { what: 'Look', keys: ARROWS },
+  { what: 'Reach', keys: ['E', 'Enter', 'Space'] },
+  { what: 'Torch, and its beam', keys: ['F', 'G'] },
+  { what: 'What is around you', keys: ['Q'] },
+  { what: 'Lie back', keys: ['C'] },
+  { what: 'Binoculars', keys: ['V'] },
+  { what: 'Roast', keys: ARROWS },
+  { what: 'Blow it out', keys: ['B'] },
+  { what: 'Build: take it, set it down', keys: ['Enter', 'Space'] },
+  { what: 'Build: shift it', keys: ARROWS },
+  { what: 'Build: turn it', keys: ['[', ']'] },
+  { what: 'SM-01: load, door, latch', keys: ['L', 'D', 'X'] },
+  { what: 'SM-01: programs', keys: ['1', '2', '3'] },
+  { what: 'SM-01: confirm, lever', keys: ['Enter', 'P'] },
+  { what: 'Set the s’more down', keys: ['L'] },
+  { what: 'Stone: wind up', keys: ARROWS },
+  { what: 'Stone: spin, throw', keys: ['[', ']', 'T'] },
+  { what: 'Rod: cast, strike, wind', keys: ['R'] },
+  { what: 'Rod: lean it back', keys: ['X'] },
+  { what: 'Who is at the fire', keys: ['K'] },
+  { what: 'Close', keys: ['Esc'] },
 ];
 
 export function Settings({
@@ -209,14 +220,12 @@ export function settingsPage(
     toggle({
       id: 'reduced-motion',
       label: 'Reduced motion',
-      hint: 'Damps camera movement and shake.',
       checked: render.reducedMotion,
       apply: (v) => on.onRender({ reducedMotion: v }),
     }),
     slider({
       id: 'flicker',
       label: 'Flicker',
-      hint: 'How much the fire and lamps pulse.',
       value: render.flicker,
       min: 0,
       max: 1,
@@ -226,7 +235,6 @@ export function settingsPage(
     slider({
       id: 'fire-brightness',
       label: 'Fire brightness',
-      hint: 'Tames the fire without removing it.',
       value: render.fireBrightness,
       min: 0.35,
       max: 1.5,
@@ -246,7 +254,6 @@ export function settingsPage(
        * but a control whose label disagrees with what it does is the exact
        * defect `sliderReadout` below has a page of notes about. So it says so.
        */
-      hint: 'Two sizes of type. The rest of this dial buys line spacing.',
       value: accessibility.textScale,
       min: 0.85,
       max: 1.8,
@@ -262,7 +269,7 @@ export function settingsPage(
     toggle({
       id: 'subtitles',
       label: 'Subtitles',
-      hint: 'Describes sounds that carry information.',
+      hint: 'What you would have heard.',
       checked: accessibility.subtitles,
       apply: (v) => on.onAccessibility({ subtitles: v }),
     }),
@@ -272,7 +279,6 @@ export function settingsPage(
     slider({
       id: 'dither',
       label: 'Dithering',
-      hint: 'The ordered pattern in the shading.',
       value: render.dither,
       min: 0,
       max: 1,
@@ -282,7 +288,6 @@ export function settingsPage(
     slider({
       id: 'jitter',
       label: 'Vertex wobble',
-      hint: 'The period-accurate shake in the geometry.',
       value: render.jitter,
       min: 0,
       max: 1,
@@ -292,7 +297,6 @@ export function settingsPage(
     slider({
       id: 'affine',
       label: 'Texture swim',
-      hint: 'Affine texture instability.',
       value: render.affine,
       min: 0,
       max: 1,
@@ -302,7 +306,6 @@ export function settingsPage(
     slider({
       id: 'colour-depth',
       label: 'Colour depth',
-      hint: 'Bits per channel. Higher is smoother.',
       value: render.colorDepth,
       min: 3,
       max: 8,
@@ -329,7 +332,7 @@ export function settingsPage(
     kind: 'body',
     id: 'assists-note',
     tone: 'soft',
-    text: 'Assists change how much dexterity a thing takes. They never change what you can make.',
+    text: 'The s’more comes out just the same.',
   });
   blocks.push({
     kind: 'controls',
@@ -338,7 +341,6 @@ export function settingsPage(
       slider({
         id: 'auto-rotate',
         label: 'Automatic turning',
-        hint: 'Turns the marshmallow for you.',
         value: accessibility.autoRotate,
         min: 0,
         max: 2,
@@ -349,7 +351,6 @@ export function settingsPage(
       slider({
         id: 'assembly-assist',
         label: 'Assembly snapping',
-        hint: 'How strongly pieces settle into place.',
         value: accessibility.assemblyAssist,
         min: 0,
         max: 1,
@@ -371,27 +372,18 @@ export function settingsPage(
       toggle({
         id: 'simplified-gestures',
         label: 'Simplified gestures',
-        hint: 'Buttons for tending the fire, instead of reaching for it.',
+        hint: 'Buttons for tending the fire.',
         checked: accessibility.simplifiedGestures,
         apply: (v) => on.onAccessibility({ simplifiedGestures: v }),
       }),
       toggle({
         id: 'virtual-joystick',
         label: 'Walk with a joystick',
-        hint: 'For a mouse or trackpad — a touchscreen already draws one.',
+        hint: 'For a mouse.',
         checked: accessibility.virtualJoystick,
         apply: (v) => on.onAccessibility({ virtualJoystick: v }),
       }),
     ],
-  });
-
-  blocks.push({ kind: 'heading', id: 'keys-label', level: 2, text: 'Keys' });
-  // A body block rather than a machine one: `machine` sets small capitals, and
-  // seventeen rows of shouted key names is a wall. These are sentences.
-  blocks.push({
-    kind: 'body',
-    id: 'keys-list',
-    text: KEYS.map(([what, keys]) => (keys === '' ? what : `${what} — ${keys}`)).join('\n'),
   });
 
   group('sound', 'Sound', [
@@ -404,14 +396,13 @@ export function settingsPage(
     toggle({
       id: 'reduced-intensity',
       label: 'Soften sudden sounds',
-      hint: 'Tames loud transients like the latch and compressor.',
       checked: audio.reducedIntensity,
       apply: (v) => on.onAudio({ reducedIntensity: v }),
     }),
-    ...BUSES.map((bus) =>
+    ...(Object.keys(BUSES) as Bus[]).map((bus) =>
       slider({
         id: `bus-${bus}`,
-        label: bus === 'master' ? 'Overall' : bus[0]!.toUpperCase() + bus.slice(1),
+        label: BUSES[bus],
         value: audio[bus],
         min: 0,
         max: 1,
@@ -420,6 +411,10 @@ export function settingsPage(
       }),
     ),
   ]);
+
+  // Last, because nobody holding a telephone has any of them.
+  blocks.push({ kind: 'heading', id: 'keys-label', level: 2, text: 'Keys' });
+  blocks.push({ kind: 'keys', id: 'keys-list', rows: KEYS });
 
   return { blocks, sliders, knobs, toggles };
 }

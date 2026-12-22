@@ -7,9 +7,12 @@ import {
   distanceFromFire,
   eyePosition,
   focused,
+  footing,
   LOCOMOTION,
   lookDirection,
   reachable,
+  setDownSpot,
+  STEP_UP_M,
   stepPlayer,
   terrainHeight,
   terrainNormal,
@@ -19,6 +22,7 @@ import {
   type WalkableWorld,
 } from '../src/locomotion.js';
 import { SIM_DT, vec3 } from '../src/types.js';
+import { bankDistance } from '../src/locomotion.js';
 
 const WORLD: WalkableWorld = createWorld({
   seed: 1234,
@@ -474,5 +478,104 @@ describe('being sent somewhere', () => {
     expect(wayRound({ x: 4, z: 4 }, { x: 4, z: -4 }, WORLD.obstacles)).toMatchObject({ x: 4, z: -4 });
     const against = { x: -2.75 + 0.7, z: 1.75 };
     expect(wayRound({ x: 1, z: 3.4 }, against, WORLD.obstacles)).toMatchObject(against);
+  });
+});
+
+describe('things to stand on', () => {
+  // On the flat, so that every height is the deck's own.
+  const flat = (decks: WalkableWorld['decks']) => createWorld({ seed: 1234, radius: 12, amplitude: 0, ...(decks ? { decks } : {}) });
+  const north = -Math.PI / 2;
+
+  it('is stepped up onto and off again, a step at a time', () => {
+    const world = flat([{ x: 0, z: 0, bearing: north, halfLong: 1, halfWide: 1, y: 0.4 }]);
+    const player = createPlayer(vec3(0, 0, 3), north);
+    let [last, most, top] = [0, 0, 0];
+    for (let i = 0; i < 6 / SIM_DT; i++) {
+      stepPlayer(player, world, { move: { forward: 1, strafe: 0 } }, SIM_DT);
+      most = Math.max(most, Math.abs(player.position.y - last));
+      top = Math.max(top, (last = player.position.y));
+    }
+    expect(top).toBeCloseTo(0.4, 5);
+    expect(player.position.z).toBeLessThan(-1.2);
+    expect(player.position.y).toBeCloseTo(0, 5);
+    // A cut is what it looks like when it is all at once.
+    expect(most).toBeLessThan(0.05);
+  });
+
+  it('is in the way when it is higher than a step, and is slid along', () => {
+    const world = flat([{ x: 0, z: 0, bearing: 0, halfLong: 2, halfWide: 1, y: STEP_UP_M + 0.2 }]);
+    const player = createPlayer(vec3(-1, 0, 3), north);
+    walk(player, { move: { forward: 1, strafe: 0.4 } }, 4, world);
+    expect(player.position.z).toBeGreaterThanOrEqual(1 - 1e-6);
+    expect(player.position.x).toBeGreaterThan(-0.2);
+    expect(player.position.y).toBe(0);
+  });
+
+  it('slopes, and is rounded', () => {
+    const ramp = flat([{ x: 0, z: 0, bearing: 0, halfLong: 2, halfWide: 1, y: 0, rise: 0.1 }]);
+    expect(footing(ramp, 1.5, 0)).toBeCloseTo(0.15);
+    // Under the ground at its low end, where the ground is what there is.
+    expect(footing(ramp, -1.5, 0)).toBe(0);
+    const whale = flat([{ x: 0, z: 0, bearing: 0.7, halfLong: 3, halfWide: 2, y: 0.8, round: 0.9 }]);
+    expect(footing(whale, 0, 0)).toBeCloseTo(0.8);
+    expect(footing(whale, Math.cos(0.7) * 2.8, Math.sin(0.7) * 2.8)).toBeLessThan(0.05);
+    expect(footing(whale, 0, 0, -0.2)).toBe(0);
+  });
+});
+
+describe('setting a thing down', () => {
+  const standing = (x: number, z: number, facing: number, pitch: number, world = WORLD): PlayerState => {
+    const player = createPlayer(vec3(x, footing(world, x, z), z), facing);
+    player.pitch = pitch;
+    return player;
+  };
+  const from = (player: PlayerState, spot: { x: number; z: number }): number =>
+    Math.hypot(spot.x - player.position.x, spot.z - player.position.z);
+
+  it('puts it where they are looking, or as far that way as they can lean', () => {
+    for (const [pitch, far] of [[-0.85, 1.58 / Math.tan(0.85)], [-0.8, 1.58 / Math.tan(0.8)], [-0.2, 1.6], [0, 1.6], [0.5, 1.6]] as const) {
+      const player = standing(5, -4, -0.4, pitch);
+      const spot = setDownSpot(player, WORLD);
+      expect(from(player, spot), `looking ${pitch}`).toBeCloseTo(far, 5);
+      expect(Math.atan2(spot.z - player.position.z, spot.x - player.position.x)).toBeCloseTo(-0.4, 5);
+    }
+  });
+
+  it('never puts it inside anything, or in the water, or out past the fence', () => {
+    const basin = { bearing: 0, distanceM: 6, depthM: 0.4 };
+    const lake = createWorld({ seed: 77, radius: 9, obstacles: WORLD.obstacles, basin });
+    let tried = 0;
+    for (const world of [WORLD, lake]) {
+      for (let x = -8; x <= 8; x += 1.37) {
+        for (let z = -8; z <= 8; z += 1.37) {
+          const inside = world.obstacles.some((thing) => Math.hypot(x - thing.x, z - thing.z) < thing.radius + LOCOMOTION.bodyRadius);
+          if (inside || Math.hypot(x, z) > world.radius || (world.basin && bankDistance(world.basin, x, z) < 0.1)) continue;
+          for (let facing = 0; facing < 6.2; facing += 0.7) {
+            const player = standing(x, z, facing, -0.5, world);
+            const spot = setDownSpot(player, world);
+            tried += 1;
+            const where = `from ${x.toFixed(1)}, ${z.toFixed(1)} facing ${facing.toFixed(1)}`;
+            expect(from(player, spot), where).toBeLessThan(1.61);
+            expect(Math.hypot(spot.x, spot.z), where).toBeLessThanOrEqual(world.radius);
+            for (const thing of world.obstacles) {
+              expect(Math.hypot(spot.x - thing.x, spot.z - thing.z), `${thing.id}, ${where}`).toBeGreaterThan(thing.radius);
+            }
+            if (world.basin) expect(bankDistance(world.basin, spot.x, spot.z), where).toBeGreaterThan(0);
+          }
+        }
+      }
+    }
+    expect(tried).toBeGreaterThan(1000);
+  });
+
+  it('will have it on a boardwalk over the water', () => {
+    const basin = { bearing: 0, distanceM: 4, depthM: 0.4 };
+    const world = createWorld({
+      seed: 77, radius: 12, basin, decks: [{ x: 6, z: 0, bearing: 0, halfLong: 3, halfWide: 0.6, y: 0.2 }],
+    });
+    const player = standing(4.5, 0, 0, -0.6, world);
+    const spot = setDownSpot(player, world);
+    expect(bankDistance(basin, spot.x, spot.z)).toBeLessThan(0);
+    expect(footing(world, spot.x, spot.z)).toBeCloseTo(0.2, 5);
   });
 });

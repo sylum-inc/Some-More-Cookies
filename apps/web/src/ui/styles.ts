@@ -24,6 +24,8 @@
 // `React.CSSProperties` the style helpers below are typed as.
 import type React from 'react';
 
+import { FACE_EM, PIXEL_FAMILY } from '../render/pixelFace.js';
+
 export const TOKENS = {
   paper: '#e8e0cd',
   paperEdge: '#d6cbb1',
@@ -36,12 +38,36 @@ export const TOKENS = {
   ember: '#ff6a1f',
 } as const;
 
-export const FONT_STACK = {
-  hand: '"Bradley Hand", "Segoe Print", "Comic Sans MS", cursive',
-  serif: 'Georgia, "Times New Roman", serif',
-  mono: '"Courier New", ui-monospace, monospace',
-  sans: '"Helvetica Neue", Arial, sans-serif',
-} as const;
+/**
+ * The game's own type, and only behind it whatever the machine has.
+ *
+ * There were four stacks here, a hand, a serif, a typewriter and a sans, and
+ * between them everything the interface said was in somebody else's letters.
+ */
+export const TYPEFACE = `"${PIXEL_FAMILY}", "Courier New", ui-monospace, monospace`;
+
+/**
+ * How many CSS pixels across one pixel of the type is.
+ *
+ * Always a whole number of the screen's own, or every stem is smeared over two
+ * of them. One and three fifths is what the player's setting multiplies: that
+ * comes to two on a desk and one and a half on most telephones.
+ */
+export function typePixel(textScale = 1): number {
+  const dense = (typeof devicePixelRatio === 'number' && devicePixelRatio) || 1;
+  return Math.max(1, Math.round(1.6 * textScale * dense)) / dense;
+}
+
+/** Type at the player's size, with three rows between one line and the next. */
+export function type(textScale = 1): React.CSSProperties {
+  return {
+    fontFamily: TYPEFACE,
+    fontSize: `${FACE_EM * typePixel(textScale)}px`,
+    fontWeight: 400,
+    lineHeight: 1.2,
+    letterSpacing: 0,
+  };
+}
 
 /**
  * Whole pixels, everywhere, always.
@@ -60,18 +86,6 @@ export const FONT_STACK = {
  */
 export function px(n: number, scale = 1): string {
   return `${Math.round(n * scale)}px`;
-}
-
-/**
- * The same, for type, with a floor.
- *
- * Eight pixels is where a monospaced capital stops being a letter and becomes
- * a smudge; the smallest thing on these panels is a 10px label, so at the
- * bottom of the text-scale range (0.85) it lands on 9 and the floor never
- * fires. It is here so that a future 7px caption cannot quietly ship.
- */
-export function typePx(n: number, scale = 1): string {
-  return `${Math.max(8, Math.round(n * scale))}px`;
 }
 
 /**
@@ -141,11 +155,7 @@ export function plate(textScale: number, high = false): React.CSSProperties {
     borderRadius: 0,
     boxShadow: SURFACE.bevelIn,
     padding: `${px(7, textScale)} ${px(12, textScale)}`,
-    fontFamily: FONT_STACK.mono,
-    // 12, not 12.5: see `px` above. Half a pixel of body type is the single
-    // largest source of antialiasing in the whole interface.
-    fontSize: typePx(12, textScale),
-    lineHeight: 1.42,
+    ...type(textScale),
     textAlign: 'left',
   };
 }
@@ -183,12 +193,11 @@ export const SR_ONLY: React.CSSProperties = {
   border: 0,
 };
 
-/** Small monospaced capitals, for what a machine or the sky is reporting. */
+/** Spaced capitals, for what a machine or the sky is reporting. */
 export function machineText(textScale: number): React.CSSProperties {
   return {
-    fontFamily: FONT_STACK.mono,
-    fontSize: typePx(10, textScale),
-    letterSpacing: '0.18em',
+    ...type(textScale),
+    letterSpacing: '0.1em',
     textTransform: 'uppercase',
     color: SURFACE.inkSoft,
   };
@@ -210,7 +219,7 @@ export function machineText(textScale: number): React.CSSProperties {
 export const GLOBAL_CSS = `
   * { box-sizing: border-box; }
   html, body, #root { height: 100%; margin: 0; padding: 0; background: ${TOKENS.night}; overflow: hidden; }
-  body { font-family: ${FONT_STACK.sans}; color: ${TOKENS.paper}; -webkit-font-smoothing: antialiased; overscroll-behavior: none; }
+  body { font: 20px/1.2 ${TYPEFACE}; font-synthesis: none; color: ${TOKENS.paper}; -webkit-font-smoothing: antialiased; overscroll-behavior: none; }
   /* The low internal resolution is upscaled with nearest, which is the whole
      point of ADR-0003 — never let the browser smooth it. */
   canvas { image-rendering: pixelated; image-rendering: crisp-edges; touch-action: none; display: block; }
@@ -322,5 +331,31 @@ export const GLOBAL_CSS = `
   .sm-hud-chrome { filter: brightness(var(--hud-key, 1)); }
   .sm-hud-chrome:has(:focus-visible), .sm-hud-chrome:has(:active) { filter: none; }
   .sm-focus:focus-visible { outline: 3px solid ${TOKENS.amber}; outline-offset: 2px; }
+  /*
+    There is another line, and the same press will say it. Three rows of square
+    pixels, nodding a pixel at a time, which is how a handheld's text box has
+    always said so.
+  */
+  .sm-more {
+    display: inline-block; width: 0.5em; height: 0.3em; margin-left: 0.4em; vertical-align: 0.1em;
+    background:
+      linear-gradient(${TOKENS.amber}, ${TOKENS.amber}) 0 0 / 0.5em 0.1em no-repeat,
+      linear-gradient(${TOKENS.amber}, ${TOKENS.amber}) 0.1em 0.1em / 0.3em 0.1em no-repeat,
+      linear-gradient(${TOKENS.amber}, ${TOKENS.amber}) 0.2em 0.2em / 0.1em 0.1em no-repeat;
+    animation: sm-more 1s steps(1) infinite;
+  }
+  @keyframes sm-more { 50% { transform: translateY(0.1em); } }
+  /* The one slider that is not drawn on a page. Square, like everything it is screwed to. */
+  .sm-range { -webkit-appearance: none; appearance: none; width: 6em; height: 1.2em; background: transparent; }
+  .sm-range::-webkit-slider-runnable-track { height: 6px; background: #0b0c10; box-shadow: 0 2px 0 rgba(214,203,177,0.22); }
+  .sm-range::-moz-range-track { height: 6px; background: #0b0c10; box-shadow: 0 2px 0 rgba(214,203,177,0.22); }
+  .sm-range::-webkit-slider-thumb { -webkit-appearance: none; width: 10px; height: 18px; margin-top: -6px; background: ${TOKENS.paperEdge}; box-shadow: inset -2px -2px 0 rgba(0,0,0,0.4); }
+  .sm-range::-moz-range-thumb { width: 10px; height: 18px; border: 0; border-radius: 0; background: ${TOKENS.paperEdge}; box-shadow: inset -2px -2px 0 rgba(0,0,0,0.4); }
+  /* The name, a flicker at a time down a strip of them. See ui/Title.tsx. */
+  .sm-logotype { image-rendering: pixelated; background-repeat: no-repeat; }
+  @keyframes sm-logotype { to { background-position-y: 100%; } }
+  /* What to press, on the title: down a shade and up again, never gone. */
+  .sm-breath { animation: sm-breath 1.8s steps(1) infinite; }
+  @keyframes sm-breath { 0%, 50% { opacity: 1; } 25%, 75% { opacity: 0.8; } 62% { opacity: 0.6; } }
   @media (prefers-reduced-motion: reduce) { * { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; } }
 `;

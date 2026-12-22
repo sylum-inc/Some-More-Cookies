@@ -29,6 +29,7 @@ import type { WildlifeAnimalAudio } from './wildlife.js';
 import type { AudioSettings } from '../state/store.js';
 
 import type { FootstepMaterial } from './foley.js';
+import type { PageSound } from './pages.js';
 
 export type FoleySound = 'blow-out' | 'graham-snap' | 'chocolate-fracture' | 'squish' | 'bite' | 'stick';
 
@@ -256,6 +257,13 @@ export class AudioBridge {
       wetness: Math.min(1, ritual.weather.precipitation + ritual.weather.humidity * 0.3),
     });
 
+    const snowing = ritual.weather.kind === 'snow' || ritual.weather.kind === 'snow-squall';
+    engine.setFallingState({
+      rain: snowing ? 0 : ritual.weather.precipitation,
+      snow: snowing ? ritual.weather.precipitation : 0,
+      wind: Math.min(1, ritual.weather.windSpeed / 6),
+    });
+
     // --- Marshmallow sizzle ----------------------------------------------
     if (ritual.stage === 'roasting') {
       let heat = 0;
@@ -337,6 +345,16 @@ export class AudioBridge {
 
     void isEmberBed;
     return cue;
+  }
+
+  /** After a flash, by as long as the sound of it takes to get here. */
+  thunder(seconds: number): void {
+    if (this.started) this.engine?.falling?.thunder(seconds);
+  }
+
+  /** A page, a button, a slider or the next line of something. */
+  page(sound: PageSound): void {
+    if (this.started) this.engine?.pages?.play(sound);
   }
 
   /* ----------------------------------------------------------------- radio */
@@ -627,6 +645,11 @@ export class AudioBridge {
    */
   playFootstep(material: FootstepMaterial, intensity = 1): void {
     this.engine?.foley?.footstep(material, intensity);
+  }
+
+  /** Something going into the water, `size` 0..1, so many metres away. */
+  playPlop(size: number, metres = 0): void {
+    this.engine?.foley?.plop(size, 1 / (1 + metres / 9));
   }
 
   playFoley(sound: FoleySound): void {

@@ -54,6 +54,10 @@ PS1-era low-poly with **selective** modern polish.
 
 **Modern where it earns it:** fire, lighting, food appeal, particles, tactile response curves, animation blending, accessibility, performance.
 
+**The picture has a lens, and a moment's memory.** What is bright drags across the dark as somebody turns, and the sun flares through whatever leaves it is behind. Neither happens under reduced motion.
+
+**One hand did all the lettering.** Everything written anywhere, from the name on the title to a volume in Settings, is in the game's own five-pixel letters.
+
 **The fidelity bump.** The finished Some More sandwich is the only object permitted a deliberate fidelity increase: higher texture resolution, chocolate sheen, visible graham structure, frost, crumbs, condensation, and improved local lighting — while remaining cohesive with the world. The bump is *earned by the ritual* and reads as the object being more real than its surroundings. Nothing else in the world gets it. (The SM-01 gets a *half* step: crisper decals and better specular response, because it is Some More technology.)
 
 ### 2.2 Mood
@@ -247,6 +251,8 @@ Fishing · skipping stones · stargazing · binoculars/telescope · photography 
 
 **Rules:** some may be surprisingly deep. None may compete with making Some More. None generates currency, XP, or obligation.
 
+**What you are using is in your hands.** The rod, the torch, the fork and the s'more are held, by a hand with an arm to it, and do what they do from there: the line runs from the tip of the rod, and the torch lights what its own glass is pointed at. A fish is played by winding in and letting go, and how hard it pulls is told in the bend of the rod and in words. Two of the things in the water are never seen, and never landed.
+
 ### 5.3 Forbidden structures
 
 No quest markers. No XP bars. No daily chores. No battle passes. No grind. No conventional level design. No checklists presented to the player.
@@ -261,7 +267,7 @@ Each launch environment has its own systemic personality: soundscape · weather 
 
 **And its SM-01 is its own.** Each site's manifest weights which quirks the local unit tends to have and names the sticker it tends to carry. A campsite that says damp gets into the door gasket gets a unit whose door is more likely to stick. This is recognition, never difficulty (§3.3): coming back and finding the same fault is the point of it.
 
-**A campsite remarks on itself, when the remark is true.** Each environment carries a paragraph of sensory writing — what the ground is, what shape the land is in, what the wind does here and what it moves through, how cold it gets, whether there are insects, how the place sounds, and three or four things you might hear a long way off. None of it is read out on arrival. The wind note lands when the wind actually gets up; the cold note when the night actually turns cold; what this place does to a fire, while it is doing it. Each lands once. Distant sounds are rare by their own stated minimum gaps and are subtitled, because they are sounds. Asking what is around you answers with whatever of it is true at that moment.
+**A campsite remarks on itself, when the remark is true.** Each environment carries a paragraph of sensory writing — what the ground is, what shape the land is in, what the wind does here and what it moves through, how cold it gets, whether there are insects, how the place sounds, and three or four things you might hear a long way off. None of it is read out on arrival, and the ground and the shape of the land are never volunteered at all: they are in front of whoever is standing there. The wind note lands when the wind actually gets up; the cold note when the night actually turns cold; what this place does to a fire, while it is doing it. Each lands once, and says one sentence. Distant sounds are rare by their own stated minimum gaps and are subtitled, because they are sounds. Asking what is around you answers with whatever of it is true at that moment.
 
 **And it is a different night every night.** Each environment names five things about itself that change between visits, with a range and a unit for each: how much wood is on the stack, how wet the duff is, whether the marine layer is in, how high the creek is, how far off the storm is, how bold the grey jay is tonight. They are rolled from the campsite *and which visit this is* — so going back finds the same place on a different night, a shared night is the same night for everybody at that fire, and a replay is the same night again. Each draws from its own named stream, so adding one to a campsite cannot change the others. What stays fixed between visits is stated separately, as the campsite's invariants: the site post and its violet card, the dent in the bear box, the loose middle stepping stone. The roll never rewrites the place: a salt flat whose manifest gives fog a weight of zero does not fog, however hazy the night rolls, and an animal is never made so shy it cannot be found. About a fifth of what is declared drives nothing yet, and is recorded as driving nothing rather than quietly ignored.
 
@@ -271,9 +277,9 @@ Each launch environment has its own systemic personality: soundscape · weather 
 
 **Construction:** modular biome kits + data-driven scene manifests + procedural variation + handcrafted landmarks. An environment is *data*; adding one requires no engine change.
 
-**The arrival is the campsite's own.** Each environment describes its walk in as five beats — the path, the first thing audible before anything is visible, the first thing that resolves out of the dark, what the ground does underfoot, and the moment the site is finally *there*. They land in order across the walk, and a second tap goes straight in: nobody is held in a title sequence.
+**The arrival is the campsite's own.** Each environment describes its walk in as five beats — the path, the first thing audible before anything is visible, the first thing that resolves out of the dark, what the ground does underfoot, and the moment the site is finally *there*. The path in is one sentence on the title. One of the other four is said on the walk, up for the whole of it so that it can be read, and the next visit says the next; a second tap goes straight in: nobody is held in a title sequence.
 
-**Landmarks are things you can walk to.** Each campsite names three or four and describes them exactly — a numbered site post with a violet laminated card, an olive-drab bear box dented on the top left, a dead pine caught in the crotch of a living one, three flat stones with the middle one wobbling. They are placed by what kind of thing they are: signage where you come in past it, built things at the edge of the firelight, natural ones out at the treeline, water ones at the water. Reaching one tells you what it is, in the words written for it, once. A shape per *kind* rather than a mesh per landmark — this world is built from procedural kits by rule — and what makes it the bear box rather than a box is that you can go to it and it says so.
+**Landmarks are things you can walk to.** Each campsite names four to six and describes them exactly — a numbered site post with a violet laminated card, an olive-drab bear box dented on the top left, a dead pine caught in the crotch of a living one, three flat stones with the middle one wobbling. Each one is made to its own sentence and to no other, still by rule and from code, so the dent is on the top left and the middle stone does wobble. Each stands where its sentence puts it: eleven metres up the trail, back from the water, across the creek with an end on either bank. You walk round them, and on to the ones that were built to be walked on. What grows there grows round them. Reaching one tells you what it is, in the words written for it, once: a sentence to a press, with a mark when there is another. The SM-01 is told the same way.
 
 **Geography:** environments are fictional but inspired by recognisable landscapes. Approximate region may lightly weight which environments appear early. **Every player must eventually be able to discover every core environment** — region never locks content.
 
@@ -285,7 +291,9 @@ Weather evolves during a session and affects fire, visibility, sound, wildlife, 
 
 **Weather announces itself.** A change takes the best part of a minute to arrive, and it is remarked on as it *starts* — sensory, never a forecast and never a countdown: *"The wind has turned around, and there is rain in it."* That minute is the whole difference between weather you respond to and weather that happens to you, and everything a person needs to do inside it — sweep the ash over the coals, bring the wood in off the stones — fits comfortably. Rain on an open bed costs a couple of hundred degrees and comes straight back; on a banked one it costs almost nothing. **Weather threatens the fire and never the night.**
 
-**The night has an arc.** A session carries about six hours of sky across roughly an hour of playing: the moon genuinely crosses and goes down, the constellations that were rising when you arrived are overhead by the time you are eating, and the animals keep their hours. The cold comes on through it and is worst just before it gets light, which is why the fire matters more at four in the morning than it did at ten — the same wood is slower to dry and slower to take. Each part of the night is remarked on once as it turns over. Nothing unlocks, nothing is scored, and staying out is never rewarded; the night simply goes by, and now you can feel it. The one hard rule: the world is always night, and the sky model must never put the sun up over the campfire.
+**Weather is heard as well as seen, and it is one weather.** There is rain on the trees and rain on the ground, a tick of snow on a sleeve, and thunder as long after the light as the storm is far off. A gale carries off whatever lies on the ground at that campsite, and the trees, the flames and the sparks all lean the one way.
+
+**The night has an arc.** A session carries about six hours of sky across roughly an hour of playing: the moon genuinely crosses and goes down, the constellations that were rising when you arrived are overhead by the time you are eating, and the animals keep their hours. The cold comes on through it and is worst just before it gets light, which is why the fire matters more at four in the morning than it did at ten — the same wood is slower to dry and slower to take. Each part of the night is remarked on once as it turns over. Nothing unlocks, nothing is scored, and staying out is never rewarded; the night simply goes by, and now you can feel it.
 
 Real astronomy may drive moon phase/position, constellations, planets, and meteor showers — rendered through the PS1 art direction (dithered, low-res, beautiful).
 
@@ -317,8 +325,10 @@ Four consequences are binding, not incidental:
 
 - **The DOM is not optional.** A canvas has one node in the accessibility tree. Every heading, paragraph, stamp, photograph and control on a drawn panel is also a real element, positioned exactly over the pixels that stand for it and painted out with `opacity: 0` — never `display: none`, `visibility: hidden`, `aria-hidden` or a one-pixel clip. Focus lives in the DOM; the canvas draws a ring around whatever the DOM says has it (§12).
 - **Photographs are developed, not displayed.** A photograph is a runtime capture with no palette. It is box-filtered down to a print about eighty pixels across and ordered-dithered onto the panel's own paper-to-ink ramp — a halftone print in the booklet's ink, which is what a photograph in a campground scrapbook is. It is never an `<img>` floating over the buffer.
-- **Type has two sizes, and the text slider still has twenty stops.** A five-pixel bitmap face has 1x and 2x and nothing between. Inside a drawn panel the accessibility dial lands on those; the rest of its range buys line spacing and page margin, which is the half of "larger text" a bitmap face can actually deliver. Everywhere else in the interface it still scales continuously, so nothing about the setting is lost.
+- **Type has two sizes, and the text slider still has twenty stops.** A five-pixel bitmap face has 1x and 2x and nothing between. Inside a drawn panel the accessibility dial lands on those; the rest of its range buys line spacing and page margin, which is the half of "larger text" a bitmap face can actually deliver. Everywhere else in the interface the same letters grow by one pixel of the screen at a time, which is more steps than two.
 - **§5.3 is unchanged and unrelaxed.** The Passport is a record of sandwiches. Moving it into the buffer is not an invitation to add a number to it.
+
+**What has not happened yet is drawn as the room left for it.** A dotted ring where a stamp goes, four mounts for a photograph, the outline of a ticket, a line to write on. A new booklet does not say four times over that it is empty.
 
 **The conversion is complete.** It shipped in two parts, and the second part matters because a half-converted set of overlays is the same defect as none of them: the Passport, Settings and the spoken survey moved first, and the code reader (§14), the order terminal (§11) and the fireside panel (§9) followed. Every overlay in the product is now drawn in the same eleven colours and the same 5x9 face, and the CSS that used to make them — `.sm-overlay`, `.sm-panel`, the frame-and-scroll-region pair, the mark at the cut, the repainted range input — is deleted rather than left shipped.
 
@@ -472,7 +482,8 @@ Accessibility is part of the architecture, not a settings screen bolted on.
   to**. The guidance line follows whatever the player last used, so a keyboard
   player is told about the arrow keys rather than told to drag. A path nobody
   is told about is a path nobody takes, and it is not a settings toggle: there
-  is nothing to find and nothing to switch on.
+  is nothing to find and nothing to switch on. A hint goes once it has been
+  acted on. The whole list is in Settings, drawn as keys.
 - Every act in the ritual is the act, not a control that performs it. Taking the
   marshmallow off the fire is pulling the stick back past the coals; taking the
   sandwich out is taking hold of it and lifting. Where a button remains for the

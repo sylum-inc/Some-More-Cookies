@@ -7,7 +7,7 @@
  * budget on reconciliation.
  */
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { addAfterEffect, addEffect, useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import {
@@ -22,13 +22,14 @@ import {
   describeTooEarly,
   distanceFromFire,
   eyePosition,
+  footing,
   gatherFuel,
+  LOCOMOTION,
   offered,
   patchAt,
   visitLandmark,
   sandwichHeight,
   terrainHeight,
-  isEmberBed,
   lookDirection,
   lookAtSky,
   pointTorch,
@@ -57,7 +58,7 @@ import {
  * direct mutations (ADR-0006). See `net/shared.ts`.
  */
 import { beginRoasting, layFuel, operateMachine, stepRitual, tendFire } from '../net/shared.js';
-import { getEnvironment } from '@somemore/content';
+import { getEnvironment, inTurns } from '@somemore/content';
 import {
   BENCH_STAND,
   LAYOUT,
@@ -79,6 +80,9 @@ import { Bench } from './Bench.js';
 import { benchEyeInWorld, overBench } from './bench.js';
 import { Carried } from './Carried.js';
 import { LAST_LOOK_S } from './carry.js';
+import { Crumbs } from './Crumbs.js';
+import { LeftOut } from './LeftOut.js';
+import { createCrumbs, shed } from './crumbs.js';
 import { STAGE_STANCE, approachFor, focusFor, isAnchored, isAtTheJob, lensFor, nearEnough } from './framing.js';
 import { HELD_OUT, HELD_TO_EAT, asideFor, holdPointFor } from './hold.js';
 import { HandLights, HandLitContext, type HandLit } from './HandLights.js';
@@ -93,6 +97,7 @@ import {
   type HeldSwing,
 } from './cameraMotion.js';
 import { ON_THE_TRAY } from '../render/chamber.js';
+import { drawnTerrainHeight, terrainGridFor } from '../render/geometry.js';
 import { createHandGeometry, HELD_TURN, handTexture } from '../render/hand.js';
 import { atMouth, createArm, stepArm, wristDrift } from './arm.js';
 import { heldFrom, placeStick, roastEye, stickLie } from './roast.js';
@@ -100,6 +105,7 @@ import { overWood } from '../render/firewood.js';
 import { Radio } from './Radio.js';
 import { Wildlife } from './Wildlife.js';
 import { Shore } from './Shore.js';
+import { RodInTheHand, useKitMaterial } from './Rod.js';
 import { Torch } from './Torch.js';
 import { NightSky } from './NightSky.js';
 import { reclineLift, skyAzimuth } from './skyAim.js';
@@ -336,12 +342,16 @@ export interface WorldProps {
    * honest way to stop a look that has been abandoned.
    */
   inspectingRef?: React.MutableRefObject<string | null>;
+  /** Something they have just put down. Taken, and looked at once. */
+  glanceRef?: React.MutableRefObject<{ x: number; z: number } | null>;
   /** Walkable world, derived from the environment manifest. */
   walkable: WalkableWorld;
   /** The trees standing in it. The walkable world already has their trunks. */
   wood?: Wood;
   /** What stands at the campsite already, for the undergrowth to keep off. */
   keepOut: Campground['keepOut'];
+  stones: Campground['stones'];
+  fallen: Campground['fallen'];
   /** Reports what the player can act on, so the interface can offer it. */
   onReachChange?: (interactable: Interactable | null) => void;
   /**
@@ -366,6 +376,8 @@ export interface WorldProps {
    * had never once been called.
    */
   onFootfall?: (weight: number) => void;
+  /** Lightning, and how near. */
+  onStrike?: (near: number) => void;
   /** Acting on a thing by touching it, when it is within reach. Same path as the reach button. */
   onUse?: (id: string) => void;
   /**
@@ -406,12 +418,16 @@ export function World({
   player,
   intentRef,
   inspectingRef,
+  glanceRef,
   walkable,
   wood,
   keepOut,
+  stones,
+  fallen,
   onReachChange,
   onBite,
   onFootfall,
+  onStrike,
   onUse,
   grabbedFuelRef,
   onTheMachineRef,
@@ -503,6 +519,13 @@ export function World({
   /** The s'more, which can be turned round in the fingers. */
   const inFingersRef = useRef<THREE.Group>(null);
   const arm = useRef(createArm());
+  /** What has come off it, and as of which bite. */
+  const crumbs = useMemo(createCrumbs, []);
+  const lastShed = useRef(0);
+  const crumbFrom = useMemo(() => new THREE.Vector3(), []);
+  /** Where it was in the hand, for as long as it has been in one. */
+  const heldAt = useRef<THREE.Vector3 | null>(null);
+  const glanced = useRef<{ x: number; z: number } | null>(null);
   /** The bites that can be seen in it: a bite shows once it has reached the mouth. */
   const [bitesDrawn, setBitesDrawn] = useState(ritual.bite.bites);
   const heldHeight = ritual.sandwich ? sandwichHeight(ritual.sandwich) : null;
@@ -565,6 +588,18 @@ export function World({
   const heldSwing = useRef<HeldSwing>(NO_SWING);
   const seedNumber = useMemo(() => hashSeed(state.campsiteSeed), [state.campsiteSeed]);
   const environment = useMemo(() => getEnvironment(state.environmentId), [state.environmentId]);
+  // The environment's own draw distance, capped by the quality tier so a
+  // generous site cannot blow the budget on a weak device.
+  const drawDistance = Math.min(qualitySettings.drawDistance, environment?.scene.drawDistanceM ?? 30);
+  /** How high a thing lies here: on the ground as it is drawn, or on what is on it. */
+  const liesAt = useMemo(() => {
+    const grid = terrainGridFor(walkable.seed, Math.max(drawDistance, walkable.radius), walkable.basin);
+    return (x: number, z: number): number => {
+      const ground = terrainHeight(x, z, walkable.seed, walkable.amplitude, walkable.basin);
+      const top = footing(walkable, x, z, player.position.y);
+      return top > ground ? top : drawnTerrainHeight(x, z, grid);
+    };
+  }, [walkable, drawDistance, player]);
   /*
    * How thick the low scatter is tonight, from the ritual's own roll.
    *
@@ -857,7 +892,8 @@ export function World({
           const eye = eyeAt(doing);
           const wantFacing = Math.atan2(goal[2] - eye.z, goal[0] - eye.x);
           const flat = Math.hypot(goal[0] - eye.x, goal[2] - eye.z);
-          const wantPitch = Math.atan2(goal[1] - eye.y, Math.max(0.05, flat));
+          // No further down than a neck goes, or it is never got to.
+          const wantPitch = Math.max(LOCOMOTION.minPitch, Math.atan2(goal[1] - eye.y, Math.max(0.05, flat)));
           const rate = 1 - Math.exp(-5 * dt);
           let turn = wantFacing - player.facing;
           while (turn > Math.PI) turn -= Math.PI * 2;
@@ -952,6 +988,8 @@ export function World({
       const swing = heldSwing.current;
       stepArm(arm.current, ritual.bite, settings.reducedMotion, delta);
       if (arm.current.drawn !== bitesDrawn) setBitesDrawn(arm.current.drawn);
+      const bitten = arm.current.drawn > lastShed.current;
+      lastShed.current = arm.current.drawn;
       const lens = camera as THREE.PerspectiveCamera;
       const near = atMouth(arm.current);
       const aside = asideFor(lens.fov, lens.aspect);
@@ -976,6 +1014,12 @@ export function World({
       if (inFingersRef.current) {
         inFingersRef.current.visible = !gone;
         inFingersRef.current.rotation.y = arm.current.turn - HELD_TURN;
+        inFingersRef.current.getWorldPosition((heldAt.current ??= new THREE.Vector3()));
+      }
+      if (bitten && inFingersRef.current) {
+        // From the side of it that is at the mouth.
+        inFingersRef.current.getWorldPosition(crumbFrom).lerp(camera.position, 0.2);
+        shed(crumbs, crumbFrom, { x: Math.cos(player.facing), z: Math.sin(player.facing) }, ritual.bite);
       }
     }
 
@@ -1035,6 +1079,11 @@ export function World({
        * your head up off the freezer, and after that you are looking at it.
        */
       if (doing === 'eating') lookGoal.current = biteFraming(player, biteScratch);
+      const put = glanceRef?.current;
+      if (put && put !== glanced.current) {
+        glanced.current = put;
+        lookGoal.current = [put.x, liesAt(put.x, put.z), put.z];
+      }
       lastDoing.current = doing;
     }
     lastStage.current = ritual.stage;
@@ -1272,11 +1321,19 @@ export function World({
     camera.lookAt(targetRef.current);
   });
 
-  const inHand = useRef(null) as HandLit;
+  const inHand = useRef([]) as HandLit;
+  /** Both hands are on something, or in front of the eyes, and what else they had is put by. */
+  const handsBusy = (): boolean => anchored || ritual.stage === 'arriving' || ritual.stargazing.binoculars;
+  /** The s'more is held in the right one, and so is the rod. */
+  const rightHandBusy = (): boolean =>
+    handsBusy() ||
+    ritual.stage === 'machine' ||
+    ritual.stage === 'reveal' ||
+    (showSandwichInHand && arm.current.lowered < 1);
+  const kitMaterial = useKitMaterial(settings);
   const showStick = ritual.stage === 'roasting';
   const showSandwichOnTray = ritual.stage === 'reveal' && ritual.sandwich !== null;
   const showSandwichInHand = (ritual.stage === 'eating' || ritual.stage === 'after') && ritual.sandwich !== null;
-  const embers = isEmberBed(ritual.fire);
 
   return (
     <HandLitContext.Provider value={inHand}>
@@ -1284,14 +1341,13 @@ export function World({
 
       <Campsite
         seed={seedNumber}
+        {...(onStrike ? { onStrike } : {})}
         weather={ritual.weather}
         // The hour the simulation is actually at. Six hours of real sky run
         // across a session and, until this line, none of it reached the screen.
         sky={ritual.stargazing.sky}
         settings={settings}
-        // The environment's own draw distance, capped by the quality tier so
-        // a generous site cannot blow the budget on a weak device.
-        drawDistance={Math.min(qualitySettings.drawDistance, environment?.scene.drawDistanceM ?? 30)}
+        drawDistance={drawDistance}
         {...(environment ? { environmentId: environment.id, clearDistance: environment.scene.drawDistanceM } : {})}
         // The world is drawn at least as far as it can be walked.
         walkableRadius={walkable.radius}
@@ -1308,7 +1364,7 @@ export function World({
           if (Math.hypot(player.position.x - landmark.x, player.position.z - landmark.z) > reach) return;
           const met = visitLandmark(ritual, id);
           if (!met) return;
-          if (met.telling) store.setNotice(met.telling);
+          store.tell(id, met.telling ? inTurns(met.telling) : []);
           store.touch();
         }}
         onGather={(patchId) => {
@@ -1345,11 +1401,13 @@ export function World({
            * rate off a panel.
            */
           const wood = WOOD_TYPES[woodId];
-          if (wood) store.setNotice(`${wood.label}. ${wood.note}`);
+          if (wood) store.tell(`wood:${woodId}`, [`${wood.label}. ${wood.note}`]);
           store.touch();
         }}
         {...(walkable.basin ? { basin: walkable.basin } : {})}
         {...(wood ? { wood } : {})}
+        stones={stones}
+        fallen={fallen}
         {...(environment
           ? {
               palette: {
@@ -1357,6 +1415,7 @@ export function World({
                 foliage: environment.scene.nightPalette.foliage,
                 fog: environment.scene.fog.colour,
                 sky: environment.scene.nightPalette.zenith,
+                ...(environment.scene.nightPalette.water ? { water: environment.scene.nightPalette.water } : {}),
               },
               // Which wood this campsite offers, in the order the pile shows it.
               fuelIds: environment.fuel.sources.map((source) => source.woodId),
@@ -1391,19 +1450,34 @@ export function World({
           session's date, and whatever is streaking across them. */}
       <NightSky ritual={ritual} still={settings.reducedMotion} />
 
-      {/* The torch. One spot light, and only while it is lit. */}
+      {/* What is in their hands besides the s'more: the torch in the left, the rod in the right. */}
       <Torch
         torch={ritual.torch}
         player={player}
         settings={settings}
         restPosition={LAYOUT.torch}
+        swing={heldSwing}
+        handMaterial={handMaterial}
+        busy={handsBusy}
         onTouch={touchIfInReach}
       />
+      {ritual.fishing.phase !== 'stowed' && (
+        <RodInTheHand
+          ritual={ritual}
+          player={player}
+          settings={settings}
+          swing={heldSwing}
+          material={kitMaterial}
+          handMaterial={handMaterial}
+          busy={rightHandBusy}
+        />
+      )}
 
       <Wildlife ritual={ritual} settings={settings} walkable={walkable} />
 
       <Fire
         fire={ritual.fire}
+        wind={ritual.weather}
         settings={settings}
         maxParticles={qualitySettings.maxParticles}
         /*
@@ -1625,33 +1699,24 @@ export function World({
         </group>
       )}
 
-      {/*
-        And on the ground, where you left it.
+      <Crumbs crumbs={crumbs} settings={settings} floor={liesAt} />
 
-        Drawn from the record the offering carries rather than from a generic
-        prop, because it is the s'more you made: the same browning, the same
-        crooked stack, the same chocolate. A placeholder here would quietly
-        undo the whole reason the ritual bothers to derive an appearance.
-
-        Set down flat and not spinning — it is sitting in the duff, not being
-        presented — and it disappears the moment something takes it.
-      */}
       {ritual.offering && (
-        <group name="offering" position={[ritual.offering.x, 0.02, ritual.offering.z]}>
-          <Sandwich sandwich={ritual.offering.sandwich} bite={null} settings={settings} lit={false} />
-        </group>
+        <LeftOut
+          offering={ritual.offering}
+          height={liesAt(ritual.offering.x, ritual.offering.z)}
+          heldAt={isNear(glanceRef?.current, ritual.offering) ? heldAt.current : null}
+          settings={settings}
+        />
       )}
 
-      {/* Ember glow reflected on the ground: a quiet cue that the coals are
-          ready, which is the roasting discovery the spec wants unlabelled. */}
-      {embers && (
-        <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.008, 0]}>
-          <circleGeometry args={[0.9, 16]} />
-          <meshBasicMaterial color={0xff5f18} transparent opacity={0.06} depthWrite={false} toneMapped={false} />
-        </mesh>
-      )}
     </HandLitContext.Provider>
   );
+}
+
+/** The same place, give or take the edge of the pit it was moved out of. */
+function isNear(a: { x: number; z: number } | null | undefined, b: { x: number; z: number }): boolean {
+  return a != null && Math.hypot(a.x - b.x, a.z - b.z) < 0.6;
 }
 
 /** A neck's limit, and far enough from the pole that the horizon cannot spin. */

@@ -47,11 +47,11 @@ export const MIRROR_FLATS: EnvironmentManifest = {
       { kitId: 'kit_salt_grass', label: 'Salt grass tuft', density: 6, heightRange: { min: 0.1, max: 0.3 }, lowTierDrop: true, note: 'Bleached, sparse, growing out of the gravel where the causeway was built up.' },
     ],
     landmarks: [
-      { id: 'picnic_table', label: 'The picnic table', kind: 'camp', handcrafted: true, note: 'Steel frame, wooden top, bolted to a concrete pad on a gravel island in the middle of a salt lake. Somebody decided this should exist and did the work.' },
-      { id: 'boat_ramp', label: 'The boat ramp', kind: 'abandoned', handcrafted: true, note: 'A concrete ramp running down into two centimetres of water, with a sign that says NO WAKE. It has not been usable in decades and it is maintained.' },
-      { id: 'the_causeway', label: 'The causeway', kind: 'built', handcrafted: true, note: 'Nine hundred metres of white gravel going back the way you came, visible end to end, with your own footprints on it.' },
-      { id: 'far_range', label: 'The range on the horizon', kind: 'natural', handcrafted: true, note: 'A low blue line, forty kilometres off, doubled by the water so it reads as a lens rather than a mountain.' },
-      { id: 'the_pole', label: 'The measuring pole', kind: 'signage', handcrafted: true, note: 'A striped pole driven into the pan a hundred metres out, marked in centimetres. The water has never reached the second mark.' },
+      { id: 'picnic_table', label: 'The picnic table', kind: 'camp', handcrafted: true, stands: { from: 'across', outM: 6, roomM: 1.9, behindM: 1.2 }, note: 'Steel frame, wooden top, bolted to a concrete pad on a gravel island in the middle of a salt lake. Somebody decided this should exist and did the work.' },
+      { id: 'boat_ramp', label: 'The boat ramp', kind: 'abandoned', handcrafted: true, stands: { from: 'shore', outM: 1.6, asideM: 5, roomM: 1.9 }, note: 'A concrete ramp running down into two centimetres of water, with a sign that says NO WAKE. It has not been usable in decades and it is maintained.' },
+      { id: 'the_causeway', label: 'The causeway', kind: 'built', handcrafted: true, stands: { from: 'trail', outM: 9, roomM: 0.9 }, note: 'Nine hundred metres of white gravel going back the way you came, visible end to end, with your own footprints on it.' },
+      { id: 'far_range', label: 'The range on the horizon', kind: 'natural', handcrafted: true, stands: { from: 'shore', outM: 1.4, asideM: -6, roomM: 1.2 }, note: 'A low blue line, forty kilometres off, doubled by the water so it reads as a lens rather than a mountain.' },
+      { id: 'the_pole', label: 'The measuring pole', kind: 'signage', handcrafted: true, stands: { from: 'shore', outM: 0.9, asideM: -3.4, roomM: 0.6 }, note: 'A striped pole driven into the pan a hundred metres out, marked in centimetres. The water has never reached the second mark.' },
     ],
     elevation: 'flat',
     elevationNote:
@@ -207,7 +207,7 @@ export const MIRROR_FLATS: EnvironmentManifest = {
     stations: [
       { id: 'ksal_1078', dial: 107.8, band: 'fm', name: 'KSAL — Automated', character: 'ambient', reception: 0.68, note: 'An unattended transmitter playing a four-hour playlist that has been on shuffle since before you were born. Station ident every twenty minutes, in a voice recorded once.' },
       { id: 'border_blaster', dial: 1570, band: 'am', name: 'A very large transmitter, somewhere south', character: 'community', reception: 0.8, note: 'Enormous signal, in another language, playing brass band music and then a man talking for a very long time, warmly.' },
-      { id: 'the_beacon_310', dial: 310, band: 'am', name: 'NDB — three letters', character: 'environmental', reception: 0.85, note: 'A non-directional beacon repeating three letters in Morse forever. It is the loudest, clearest and least informative signal in the entire product.' },
+      { id: 'the_beacon_310', dial: 310, band: 'am', name: 'NDB — three letters', character: 'environmental', reception: 0.85, note: 'A non-directional beacon repeating three letters in Morse forever. It is the loudest, clearest and least informative signal on the dial.' },
       { id: 'empty_band', dial: 98.1, band: 'fm', name: 'A carrier with nothing on it', character: 'strange', reception: 0.4, note: 'A dead-flat carrier that suppresses the static entirely. You tune to it and the radio goes silent in a way that is different from being off.' },
     ],
     baseReception: 0.72,

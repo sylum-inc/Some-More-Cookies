@@ -4,7 +4,8 @@
  * Everything to do with the water lives here, because at a campsite everything
  * to do with the water lives in one place: the surface, the rings a thing
  * makes when it touches it, the stones lying about to throw, the one in the
- * air, and the rod somebody left leaning on a log.
+ * air, and the stick the rod is kept in. What it does once somebody has taken
+ * it is `Rod.tsx`.
  *
  * Rendered only where the environment manifest actually has water — several
  * campsites are a salt flat, a mesa or a rail siding, and at those this
@@ -12,8 +13,7 @@
  *
  * Draw calls are the constraint here (ARCHITECTURE §10 budgets 120 and the
  * arrival frame is already at the ceiling), so the loose stones and the
- * ripples are each one `InstancedMesh` rather than one object apiece, and the
- * rod, the line and the float only exist while the rod is in somebody's hands.
+ * ripples are each one `InstancedMesh` rather than one object apiece.
  *
  * The surface is the size and the shape of the water the catalogue declares,
  * turned to lie along its bank, and what it looks like is `render/water.ts`.
@@ -37,9 +37,14 @@ import { createPs1Material, releasePs1Material, type QualityTier, type RenderSet
 import { creekLines } from '../render/geometry.js';
 import { BED } from '../render/outskirts.js';
 import { LAND } from '../render/skyline.js';
+import { createRingsGeometry, createRingsMaterial } from '../render/rings.js';
 import { getTexture } from '../render/textures.js';
 import { WATER, createWaterMaterial, showsBeside, stirWater, type WaterUniforms } from '../render/water.js';
+import { RodOnTheBank, useKitMaterial } from './Rod.js';
 import { rockOf, stoneColour } from './stones.js';
+
+/** Until there is a sky to be the colour of. */
+const NO_SKY = new THREE.Color(0x0c1018);
 
 /**
  * How much of the surface is drawn, and how finely.
@@ -181,9 +186,6 @@ export function Shore({
   const stoneRef = useRef<THREE.InstancedMesh>(null);
   const bankRef = useRef<THREE.InstancedMesh>(null);
   const flyingRef = useRef<THREE.Mesh>(null);
-  const floatRef = useRef<THREE.Mesh>(null);
-  const lineRef = useRef<THREE.LineSegments>(null);
-  const rodRef = useRef<THREE.Group>(null);
 
   /**
    * The surface: a mirror along itself and a window from above. See `render/water.ts`.
@@ -208,7 +210,7 @@ export function Shore({
   /** What the campsite's rock is, and what is left of it when water has had it. */
   const rock = rockOf(environmentId);
   const shingleMaterial = useMemo(
-    () => createPs1Material({ settings, map: getTexture('stone', { size: 64 }), roughness: 1 }),
+    () => createPs1Material({ settings, map: getTexture('stone', { size: 64 }), roughness: 1, holdsSnow: 1 }),
     [settings],
   );
   /** The same, darker and shinier, because it is wet: what reads as a waterline from eight metres off. */
@@ -249,21 +251,12 @@ export function Shore({
   }, [plan, water, walkable]);
   useEffect(() => () => surfaceGeometry.dispose(), [surfaceGeometry]);
 
-  const rippleGeometry = useMemo(() => new THREE.RingGeometry(0.85, 1, 14), []);
+  const rippleGeometry = useMemo(() => createRingsGeometry(), []);
   useEffect(() => () => rippleGeometry.dispose(), [rippleGeometry]);
-  const rippleMaterial = useMemo(
-    () =>
-      new THREE.MeshBasicMaterial({
-        color: 0xffffff,
-        transparent: true,
-        opacity: 0.45,
-        depthWrite: false,
-        toneMapped: false,
-        side: THREE.DoubleSide,
-        forceSinglePass: true,
-      }),
-    [],
-  );
+  const rippleMaterial = useMemo(() => createRingsMaterial(), []);
+  useEffect(() => () => rippleMaterial.dispose(), [rippleMaterial]);
+  const kit = useKitMaterial(settings);
+  const rodAt = walkable.interactables.find(({ id }) => id === 'rod');
 
   const stoneGeometry = useMemo(() => new THREE.DodecahedronGeometry(0.05, 0), []);
   /** Rounded, and wider than it is high. Twenty faces, each with a little of its own to it. */
@@ -345,7 +338,7 @@ export function Shore({
     if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
   }, [water, shore, plan, walkable, dummy, rippleColour, quality, bankKey]);
 
-  useFrame(() => {
+  useFrame(({ scene }) => {
     if (!water || !shore || !plan) return;
 
     // --- What it is doing ---------------------------------------------------
@@ -387,6 +380,7 @@ export function Shore({
     const ripples = rippleRef.current;
     if (ripples) {
       let used = 0;
+      const sky = (scene.fog as THREE.FogExp2 | null)?.color ?? NO_SKY;
       for (const ripple of water.ripples) {
         if (used >= RIPPLE_POOL) break;
         const presence = ripplePresence(ripple);
@@ -404,10 +398,10 @@ export function Shore({
         dummy.scale.setScalar(radius);
         dummy.updateMatrix();
         ripples.setMatrixAt(used, dummy.matrix);
-        // Instanced meshes cannot vary opacity per instance, so the fade is
-        // done in colour: the ring dims toward the water it is sitting on.
-        rippleColour.setRGB(presence * 0.75, presence * 0.84, presence * 0.9);
-        ripples.setColorAt(used, rippleColour);
+        // The side of a ripple shows a piece of sky that flat water does not,
+        // so it is as bright as the sky is, and thins as it goes out.
+        rippleColour.copy(sky).multiplyScalar(1.5).addScalar(0.035);
+        ripples.setColorAt(used, rippleColour.multiplyScalar(presence * Math.min(1, 1.6 / radius)));
         used++;
       }
       // Anything unused is scaled to nothing rather than left where it was.
@@ -435,47 +429,6 @@ export function Shore({
         flying.rotation.z = skipping.tilt;
       }
     }
-
-    // --- The rod, the line and the float ----------------------------------
-    const fishing = ritual.fishing;
-    const out = fishing.phase !== 'stowed' && fishing.phase !== 'ready';
-    const rod = rodRef.current;
-    if (rod) {
-      // Always there, whether or not anybody has picked it up: a rod leaning
-      // on the bank is how you know there is fishing here at all.
-      rod.visible = water.spec.fishable;
-      if (rod.visible) {
-        const x = shore.x - shore.cos * 0.35;
-        const z = shore.z - shore.sin * 0.35;
-        rod.position.set(x, terrainHeight(x, z, walkable.seed, walkable.amplitude, walkable.basin), z);
-        rod.rotation.y = -water.shore.bearing;
-      }
-    }
-    const bobber = floatRef.current;
-    if (bobber) {
-      bobber.visible = out;
-      if (bobber.visible) {
-        // The float rides the surface, and dips when something is interested.
-        const dip = fishing.bob * 0.09;
-        bobber.position.set(
-          fishing.floatX,
-          shore.surfaceY + waveAt(water, fishing.floatX, fishing.floatZ) + 0.05 - dip,
-          fishing.floatZ,
-        );
-      }
-    }
-    const line = lineRef.current;
-    if (line && bobber) {
-      line.visible = out;
-      if (line.visible && rod) {
-        const geometry = line.geometry as THREE.BufferGeometry;
-        const position = geometry.getAttribute('position') as THREE.BufferAttribute;
-        position.setXYZ(0, rod.position.x, rod.position.y + 1.35, rod.position.z);
-        position.setXYZ(1, bobber.position.x, bobber.position.y, bobber.position.z);
-        position.needsUpdate = true;
-        geometry.computeBoundingSphere();
-      }
-    }
   });
 
   if (!water || !shore || !plan) return null;
@@ -485,12 +438,12 @@ export function Shore({
       <mesh ref={surfaceRef} geometry={surfaceGeometry} material={surfaceMaterial} receiveShadow />
 
       {/* The bank. Wet stones along the waterline, so the water ends
-          somewhere. */}
+          somewhere. They throw no shadow: it is smaller than a pixel, and it
+          was all of them drawn over again for each side of the fire. */}
       <instancedMesh
         key={bankKey}
         ref={bankRef}
         args={[cobbleGeometry, wetMaterial, BANK_POOL.high]}
-        castShadow
         receiveShadow
         frustumCulled={false}
       />
@@ -517,33 +470,18 @@ export function Shore({
       {/* The one in the air */}
       <mesh ref={flyingRef} geometry={stoneGeometry} material={shingleMaterial} visible={false} />
 
-      {/* The rod, leaning where somebody left it */}
-      <group ref={rodRef}>
-        <mesh
-          position={[0, 0.78, 0]}
-          rotation={[0.36, 0, 0]}
-          material={shingleMaterial}
-          onClick={(event) => {
-            event.stopPropagation();
-            onTouch?.('rod');
-          }}
-        >
-          <cylinderGeometry args={[0.006, 0.013, 1.7, 5]} />
-        </mesh>
-      </group>
-
-      <mesh ref={floatRef} visible={false}>
-        <sphereGeometry args={[0.045, 6, 5]} />
-        <meshBasicMaterial color={0xd8452c} toneMapped={false} />
-      </mesh>
-
-      {/* The line. One segment, rod tip to float, rewritten each frame. */}
-      <lineSegments ref={lineRef} visible={false} frustumCulled={false}>
-        <bufferGeometry>
-          <bufferAttribute attach="attributes-position" args={[new Float32Array(6), 3]} />
-        </bufferGeometry>
-        <lineBasicMaterial color={0xdfe6ea} transparent opacity={0.5} toneMapped={false} />
-      </lineSegments>
+      {/* The rod, in the stick it is kept in. Which is how you know there is
+          fishing here at all, so the stick stays when the rod has gone. */}
+      {rodAt && (
+        <RodOnTheBank
+          at={rodAt}
+          bearing={water.shore.bearing}
+          walkable={walkable}
+          material={kit}
+          there={ritual.fishing.phase === 'stowed'}
+          {...(onTouch === undefined ? {} : { onTouch })}
+        />
+      )}
     </group>
   );
 }

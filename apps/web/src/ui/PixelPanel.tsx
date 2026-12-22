@@ -250,30 +250,6 @@ export function overlayPage(
   // happens in a small window: at 1x a five-pixel letter is five screen pixels,
   // and that is not type, it is a texture.
   const type = panelTextMetrics(textScale, view.scale <= 1 ? 2 : 1);
-  /*
-   * Room for the close mark, reserved in the flow rather than hoped for.
-   *
-   * The mark sits three pixels inside the page's top-right corner, which is
-   * three glyph-scales *below* where the content starts — so the first line of
-   * every dialog runs under it, and on a narrow page the first line is the one
-   * that wraps to the full measure. Nothing about the drawing would have said
-   * so: the type is drawn, then the mark on top of it, and the result is a
-   * kicker with a box through the end of it.
-   *
-   * A spacer rather than a shorter first line, because the layout's promise is
-   * that a block's rectangle is what was drawn in it, and a measure that
-   * changes for one line would be a second measure nothing else knows about.
-   * The cost is three pixels of paper at the top, which a booklet has anyway.
-   */
-  // The mark's bottom edge, less where the content already starts. Written as
-  // the arithmetic rather than as a constant, so moving the mark cannot leave
-  // a stale number behind.
-  const gap = 2 + 6 * type.scale - (1 + 2 + (type.metrics.padding ?? 4 * type.scale));
-  const clearance: PanelBlock[] =
-    options.anchor === 'corner' || gap <= 0
-      ? []
-      : [{ kind: 'spacer', id: 'close-clearance', height: gap }];
-  const page = [...clearance, ...blocks];
   const area =
     options.anchor === 'corner'
       ? (() => {
@@ -286,15 +262,16 @@ export function overlayPage(
             height: Math.max(1, view.area.y + view.area.height - top),
           };
         })()
-      : view.area;
-  const sized = pageRect(area, page, type.scale, type.metrics, options.maxFraction ?? 1);
+      : // With room above it for the tab.
+        { ...view.area, y: view.area.y + TAB_UP - 2, height: Math.max(1, view.area.height - TAB_UP + 2) };
+  const sized = pageRect(area, blocks, type.scale, type.metrics, options.maxFraction ?? 1);
   return {
     view,
     spec: {
       // A note sits in the corner of the frame; a dialog is a place you have
       // been taken to and sits in the middle of it.
       rect: options.anchor === 'corner' ? { ...sized, x: area.x, y: area.y } : sized,
-      blocks: page,
+      blocks,
       scale: type.scale,
       metrics: type.metrics,
     },
@@ -322,44 +299,34 @@ function paint(canvas: HTMLCanvasElement | null, view: OverlayView): PanelSurfac
   return canvasSurface(ctx, view.width, view.height);
 }
 
+/** How far the way out stands up from the page, and how far out to the side. */
+const TAB_UP = 5;
+const TAB_OUT = 3;
+
 /**
- * Where the way out sits: the page's top-right corner, tight against the bevel.
+ * Where the way out sits: a tab on the page's top right-hand corner.
  *
- * Six pixels and two from the edge rather than seven and three, and the two
- * pixels are load-bearing. The mark hangs below the top of the content area,
- * so the flow has to be pushed down to clear it (`overlayPage`) — and at large
- * print that push is a whole *atom*: a slider row at 2x is a third of the
- * viewport, so three pixels of clearance can be the difference between a
- * control being on the first screen and being below the cut. Every pixel taken
- * off this mark is a pixel the page does not have to spend.
+ * On the corner and not in it. It used to be inside the page, which had to
+ * start lower to clear it; that worked for the first line of a page and for no
+ * other, so once a page was turned the ring round this took the end off
+ * whatever number was up there. It stops short of the first line by the width
+ * of that ring now, wherever the page has got to.
  */
 export function closeRect(panel: Rect, scale: number): Rect {
-  const size = 6 * scale;
-  return { x: panel.x + panel.width - size - 2, y: panel.y + 2, width: size, height: size };
+  const size = TAB_UP + 4 * scale;
+  return { x: panel.x + panel.width - size + TAB_OUT, y: panel.y - TAB_UP, width: size, height: size };
 }
 
-/** How far the flow has to start below the page's top to clear the mark. */
-export function closeClearance(panel: Rect, contentTop: number, scale: number): number {
-  return Math.max(0, closeRect(panel, scale).y + closeRect(panel, scale).height - contentTop);
-}
-
-/**
- * The X, drawn rather than set.
- *
- * `overlay-panels.test.ts` has insisted since this panel was CSS that the mark
- * is not a glyph, and it was right for a reason that survives the move: U+00D7
- * in the system sans at 22 points was the most obviously webby thing on the
- * page. It is two diagonals on a bevelled cap now, which is what the button on
- * a handheld's menu looked like — and the font has no multiplication sign to
- * set it in anyway.
- */
+/** The X, drawn rather than set, and big enough to be one. */
 export function drawCloseMark(surface: PanelSurface, area: Rect): void {
   drawBevelBox(surface, area, 'paper', 'out', 'ink');
   const inset = 2;
   const span = area.width - inset * 2;
+  const thick = Math.max(1, Math.round(span / 5));
   for (let i = 0; i < span; i++) {
-    surface.fill(area.x + inset + i, area.y + inset + i, 1, 1, 'ink');
-    surface.fill(area.x + inset + i, area.y + area.height - 1 - inset - i, 1, 1, 'ink');
+    const wide = Math.min(thick, span - i);
+    surface.fill(area.x + inset + i, area.y + inset + i, wide, 1, 'ink');
+    surface.fill(area.x + inset + i, area.y + area.height - 1 - inset - i, wide, 1, 'ink');
   }
 }
 
@@ -490,10 +457,30 @@ function semanticsFor(
           ))}
         </ul>
       );
+    case 'places':
+      return <p {...attrs}>{source.said}</p>;
+    case 'keys':
+      return (
+        <ul {...attrs}>
+          {source.rows.map((row) => (
+            <li key={row.what}>{`${row.what}: ${row.keys.map((key) => KEY_NAMES[key] ?? key).join(', ')}`}</li>
+          ))}
+        </ul>
+      );
     default:
       return null;
   }
 }
+
+/** What a key is called, where what is printed on it cannot be read out. */
+const KEY_NAMES: Readonly<Record<string, string>> = {
+  '←': 'left arrow',
+  '→': 'right arrow',
+  '↑': 'up arrow',
+  '↓': 'down arrow',
+  '[': 'left bracket',
+  ']': 'right bracket',
+};
 
 /** Rows of the drawn window that stay clear round what is put in it. */
 const RETICLE = 4;
@@ -947,15 +934,19 @@ export function PixelPanel(props: PixelPanelProps): React.ReactElement {
           event.stopPropagation();
           props.onClose();
         }}
-        onFocus={focus('close')}
+        // Whoever is on a keyboard is shown where they are. Opening a page with
+        // a mouse puts them here too, and a ring they did not ask for is noise.
+        onFocus={(event) => {
+          if (event.currentTarget.matches(':focus-visible')) focus('close')();
+        }}
         onBlur={blur}
         style={{
           ...boxStyle(close, view.scale, MIRROR),
           /*
            * Grown to a thumb, concentrically.
            *
-           * The drawn mark is six buffer pixels, which at a 2x upscale is
-           * twelve screen pixels and not something anybody hits on a phone.
+           * The drawn mark is nine buffer pixels, which at a 2x upscale is
+           * eighteen screen pixels and not something anybody hits on a phone.
            * `panel.ts` forbids mirroring a control *somewhere else* — a target
            * that disagrees with the picture — and this does not: the picture
            * stays inside the target and centred in it, which is what every

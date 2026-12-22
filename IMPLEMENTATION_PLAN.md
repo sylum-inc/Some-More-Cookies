@@ -1375,8 +1375,113 @@ visitor gets, the first picture against the settled one, drawing the real
 geometry from the real eye without a browser (`apps/web/test/raster.ts`), and
 asking of a solid whether it is one.
 
-Still to come: the named landmarks are mostly plain poles and boxes (S17), and
-then the critics look again.
+The named landmarks were still mostly plain poles and boxes at the end of it
+(S17). They are Session 21.
+
+## Session 21 — What is standing about in it
+
+**The coals were a smudge.** What a fire burns down to is a heap of charcoal now,
+yellow in the middle, going over to black and red at the edge, that dims under ash
+and comes back up when it is raked. It outshines the buttons on a clear night, at
+midday and in snow at dusk, which it never did (S20).
+
+**Fifty-four things were seven shapes.** Every campsite names four to six things
+and describes each in a sentence, and a lamp post, a tide gauge and a stake line
+were the same pole. Each is made to its own sentence now, stands where the
+sentence says and not where things of its sort go, and is solid: you walk round
+the wall and up on to the platform (S17). A catalogue entry can say where it
+stands, so the bridge is over the creek and not up the trail.
+
+**The rod never left the bank**, whatever the words said, and the torch was a
+white tube that floated along beside you. Both are in your hands.
+
+**A fish could be hooked and never landed** (S21). Nothing had ever called the
+part of the simulation that plays one.
+
+**At four in ten of the campsites on open water, the way in ran along the bed of
+the lake** (S22), and a visitor at a shared fire found the ground dug on one side
+and the water drawn on the other. One shore, now, for everybody.
+
+Standing the landmarks up and walking over to each of them turned up faults that
+had nothing to do with them:
+
+- **A seventh of the litter was under the ground**, at every campsite, and the
+  rest was drawn at half the sharpness of what it lay on. Both halves of the sum
+  that did it were right by themselves.
+- **Concrete turned to brick when you stood on it.** The warp in the textures
+  divides by how far off a corner is, and one behind you is less than nothing
+  away.
+- **Something grew up through what you stand on** at all ten of the campsites
+  that have anything to stand on.
+- **A leaf in a gale was up to four metres long**, and there were as many out over
+  the lake as over the ground. Every streak in the air, the rain's as well, leaned
+  the other way from the way it was going.
+- **Cedar Switchback cost more than the best setting allows.** Every stone on its
+  creek bank was drawn again for each side of the fire, for shadows smaller than a
+  pixel. Only Pine Hollow had ever been measured. The two dearest are now.
+- **Snow fell on the ground, the trees and the rocks, and on nothing else.** The
+  machine, the log, the woodpile and every landmark stood bare in it, the rocks
+  were white down to the ground, and the leaves stayed brown. It lies on whatever
+  faces up now, a fleck here and there and then the lot, and between the leaves.
+
+The checks for these had to be made twice. The first one for the brick passed on
+the shader that had the fault, because from where it stood the fault did not
+show. It lays its own slab now, from behind you to well in front, and nothing
+passes it by luck.
+
+Six checks then failed that should not have, five of them only on GitHub's
+machine, and the fault was in every one of them and not in the game. Two moved
+somebody in the same instant as they arrived, and the world, which hears of that
+one picture later, put them back by the fire. Arrive, wait for the camera to be
+still, and only then move anybody. Two looked again before a slow machine had
+drawn anything new, or while a page was still coming to rest. One read a row of
+the world as part of a button, and one measured how dark a stormy night is in
+the instant of a flash of lightning. What found the hardest of them, after two
+wrong guesses, was having the check keep the picture it had judged.
+
+## Session 22 — What it says, what it sounds like, and turning round
+
+With the last of the stand-in shapes gone, the whole game was looked over from
+the first screen to the last bite and one list made of what was wrong with it,
+worst first.
+
+**It said too much.** Pine Hollow put a hundred and eighty words on the screen in
+its first half minute, over a picture of the things they describe. One sentence
+at a time now, and the ground and the shape of the land are for somebody who asks.
+Settings had a sentence of explanation under almost every dial and twenty lines of
+prose about keys. The keys are drawn as keys, and an empty booklet has empty
+places in it and not four ways of saying so.
+
+**It said it in somebody else's letters.** The booklets were lettered in the
+game's own dots and everything else was in whatever Courier the machine had. Those
+dots are made into a typeface when the page starts, and it is all in one hand. The
+name on the title is drawn, and smoulders at the edge.
+
+**A gale was the rain in another colour.** Leaves now, off that campsite's own
+ground, and the flames lean the way the trees do.
+
+**Rain, snow and thunder could be seen and not heard**, and one of the volumes in
+Settings had nothing on the end of it. Lightning struck every eight and a half
+seconds to the millisecond.
+
+**Turning round moved the body and left the picture alone.** What is bright drags
+across the dark now, for a tenth of a second, and the sun and a bright moon flare
+through whatever is in front of them.
+
+**A bite dropped nothing** (S19). Crumbs, and chocolate when it snaps.
+
+And what turned up on the way:
+
+- **The hint about how to walk was never shown to anybody.** Visits are counted
+  from one, and it took the first for a second. Once it was shown, it was gone
+  before it could be read: the last steps of the walk in counted as theirs.
+- **Thirty-five more sentences written to the team could reach a player**, among
+  them "the cosiest the game ever gets", on a beach. The check that looks for them
+  had not been reading the secrets or the radio.
+- **The button that closes a page had room in it for a dot and not for a cross**,
+  and the ring round it took the end off whatever number was beside it.
+- **Most of the thunder was too low to hear.** A sound can be loud by every
+  measure and not come out of a telephone.
 
 ## What the tools measured
 
@@ -1388,9 +1493,10 @@ method, and what each tool can and cannot prove, is in
 | --- | --- | --- |
 | Simulation step ≤ 1.5 ms | worst stage (roasting) **0.0156 ms mean, 0.093 ms p99** | ~96× inside |
 | Retained heap growth | **0.264 B/step over 115,200 steps** (32 simulated minutes) | flat, no leak |
-| ≤ 120 draw calls | **87 peak**, at arrival | 73 % |
-| ≤ 75,000 triangles | 45,061, at arrival | 60 % |
-| ≤ 24 MB textures | 5.50 MB | 23 % |
+| ≤ 120 draw calls | **90 peak**, at arrival | 75 % |
+| ≤ 75,000 triangles | 47,321, at arrival | 63 % |
+| ≤ 24 MB textures | 5.59 MB | 23 % |
+| ≤ 200 draw calls and 88,000 triangles on the `high` setting | 174 at Loonwater Narrows, 84,721 at Cedar Switchback | 87 % and 96 % |
 | ≤ 6 dynamic lights in the world, ≤ 10 in the anchored close-ups | 5, and 10 in reveal/eating | accepted, and the budget rewritten to say so |
 | Audio: no clipping | **0 clipped samples across 25 sounds**, largest DC offset 0.0064 | pass |
 
@@ -1399,8 +1505,9 @@ Both breaches are now resolved rather than tolerated.
 Draw calls crossed 120 the moment the campsite became explorable (148 → 175
 objects at arrival) and reached 122 as the secondary activities landed. The
 deviation entry named the fix and the fix was done: the trees, rocks and
-woodpile are instanced, and the peak came down to 83. It is 87 now, with fifteen
-kinds of tree in the catalogue and not one. The woodpile still picks its wood by
+woodpile are instanced, and the peak came down to 83. It is 90 now, with fifteen
+kinds of tree in the catalogue and not one, and everything a campsite is said to
+have standing in it. The woodpile still picks its wood by
 `instanceId`, so reaching for a particular log still means a particular wood.
 
 What is counted is lamps that are lit. All thirteen are always there (Session 20).
@@ -1489,16 +1596,16 @@ Recorded plainly, because a plan that only lists wins is not a plan.
 | S14 | ~~The sky has a dawn, and it has no east.~~ **Closed.** The dome mixes round the horizon as well as up it: one pair of colours on the sun's side, another behind you, and a glow lying where the sun is or is about to be. Distance fog is taken from the same side of the sky as the thing standing in it. A sunrise is pinker than a sunset. | It was also a mirror image. The simulation measures azimuth from the south going west and the renderer read it as going east, with the same sign in five places, so the sun crossed the sky backwards and so did every constellation. Every test passed, because each asked the drawing whether it agreed with itself. `sky.test.ts` asks where the sun comes up and which of Orion's shoulders is red. | — |
 | S15 | ~~`e2e/` is typechecked by nothing.~~ **Closed.** `e2e/tsconfig.json` is a `tsc -b` reference, so `npx tsc -b` — what CI runs — and `npm run typecheck` both cover the fifteen specs. The specs read `window.__someMore` through the one declaration the app makes (`apps/web/src/testHandle.ts`), which removed the thirty-seven `unknown` results at a stroke: they were the suite's own copy of the store type, not the app's. The three that were left were real: a bad cast in `helpers.ts`, actions typed as taking `never`, and one dormant bug (finding 60). | The first typecheck of the suite found a message that would have thrown at the one moment it existed for. | — |
 | S16 | ~~In midwinter the night ends in the dark.~~ **Wrong, and withdrawn.** The night ends when the sun reaches −6°, which is three and a half to four minutes before sunrise on every date. What the date changes is how long that takes: 38 minutes from the middle of the evening in June, 60 at the equinoxes, 79 in December, at the one latitude every campsite uses. | `night.spec.ts` takes its last frame at a fixed 81 minutes — well into the morning in September, three minutes short of sunrise in December — and I read that one dark frame as a session of fixed length without working it out. | Nothing. Seasons are real on purpose, and the shortest night is still several rituals long. `sunclock.test.ts` now checks every month. |
-| S17 | **Most named landmarks are stand-ins.** There is a shape for each kind of thing, seven in all, so a lamp post, a tide gauge and a stake line are the same pole. The four that are trees are grown as trees, and the ones on the horizon are painted there. The torch in the hand is a plain white can with nobody holding it. | Somebody walks over to a thing because its name is written well, and finds a pole. | A model for each, in a pull request of their own. |
-| S18 | **The first picture is later than it was.** 5.0 seconds on a machine with no graphics card, against 3.5 for the last build published, because there is a wood and a horizon to paint. | It is the longest wait in the game. | A real phone to measure on (S3) before anything is given up for it. |
-| S19 | **A bite drops nothing.** The simulation says how many crumbs each one sheds and whether the chocolate snapped, and neither is drawn. | §4.6 asks for both, and they are most of what makes eating look like eating. | A handful of specks and a broken edge, from `crumbsThisBite` and `fracturedThisBite`. |
-| S20 | **The coals are duller than the interface.** Flames read 240 or so at every hour. Burned down to coals the brightest of it reads about 140, and the interface is allowed 170 at night and 190 by day. The bed is a light on the floor of the pit and a dozen specks. | It is the moment the game says to roast, and what the whole evening is about. | A bed of coals worth looking into. First in the next pull request. |
-| S21 | **A fish can be hooked and never landed.** Nothing calls `playLine`, so once something is on, the line is out for the rest of the night. It cannot be put away either. | It is offered, and it is a dead end. | Hold to wind in, let go to give line, and words for the strain on the rod. |
-| S22 | **At a shared fire the water is drawn on one side and dug on the other.** The simulation is given the campsite's seed as text and the ground as a number, and they put the shore in different places. At about four in ten campsites on open water, the way out is standing in the lake as well. | Somebody visiting a friend walks into a dry hole and across a pond. | One shore, taken from the simulation, and a trail that never points at it. |
-| S23 | **The woods do not answer you.** Wood you pick up is still lying there, and boulders, fallen trunks and landmarks can be walked through. | The campsite stops being a place the moment you notice. | Redraw a heap when it changes, and give the big things an outline to walk round. |
-| S24 | **Rain, snow and leaves fall within thirteen metres of the fire** and nowhere else. | Walk out to the lake in the rain and it stops. | Let the weather follow the person. |
-| S25 | **A few numbers still reach a player**: the cycle's seconds, the turns of the stick, how many milliseconds away a shared fire is. | §5.3. | Words. |
-| S7 | **Audio is unheard.** 102 tests cover its maths and scheduling; no human has listened to it. | The SM-01's mechanical narrative is carried by sound. | Someone with speakers. |
+| S17 | ~~Most named landmarks are stand-ins.~~ **Closed** (Session 21). Fifty-four of the sixty are modelled, each to its own sentence and where that sentence puts it. The other six are four trees, grown with the wood, and two lights on the horizon. | Somebody walked over to a thing because its name was written well, and found a pole. | — |
+| S18 | **The first picture is later than it was.** 5.3 seconds on a machine with no graphics card, against 3.5 for the last build published, because there is a wood, a set of landmarks and a horizon to paint. | It is the longest wait in the game. | A real phone to measure on (S3) before anything is given up for it. |
+| S19 | ~~A bite drops nothing.~~ **Closed** (Session 22). Flakes come away at the mouth, as many as the simulation says, and chips and a crack when the chocolate was cold enough to snap. | §4.6 asks for both, and they are most of what makes eating look like eating. | — |
+| S20 | ~~The coals are duller than the interface.~~ **Closed** (Session 21). They read 212 to 222 now, against 147 to 157, and the interface is allowed 170 at night and 190 by day. | The bed was a light on the floor of the pit and a dozen specks, at the moment the game says to roast. | — |
+| S21 | ~~A fish can be hooked and never landed.~~ **Closed** (Session 21). Hold to wind in, let go to give line, and the strain is in the bend of the rod and in words. | It was offered, and it was a dead end. | — |
+| S22 | ~~At a shared fire the water is drawn on one side and dug on the other.~~ **Closed** (Session 21). There is one shore, taken from the simulation, and it keeps off the way in. | Somebody visiting a friend walked into a dry hole and across a pond. | — |
+| S23 | ~~The woods do not answer you.~~ **Closed** (Session 21). A heap goes down as it is carried off, and boulders, fallen trunks and landmarks are in the way. | The campsite stopped being a place the moment you noticed. | — |
+| S24 | ~~Rain, snow and leaves fall within thirteen metres of the fire~~ and nowhere else. **Closed** (Session 21). They fall round whoever is looking. | Walk out to the lake in the rain and it stopped. | — |
+| S25 | ~~A few numbers still reach a player.~~ **Closed** (Session 21). The cycle, the turns of the stick and how far off a shared fire is are all told in words. | §5.3. | — |
+| S7 | **Audio is unheard.** 172 tests cover its maths, its loudness and its scheduling; no human has listened to it. | The SM-01's mechanical narrative is carried by sound. | Someone with speakers. |
 
 ---
 

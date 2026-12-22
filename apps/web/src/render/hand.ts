@@ -198,6 +198,44 @@ function setting(height: number): Grip {
   };
 }
 
+/**
+ * Round something as thick as a torch, with the thumb on the top of it.
+ *
+ * It lies across the fingers, which come down the outside, under, and up the
+ * near side of it, so from above there is the back of a hand on one side of
+ * the barrel and four fingertips on the other. Written for a right hand like
+ * the rest; it is the left that holds the torch.
+ */
+function around(radius: number): Grip {
+  /** A place this far round from the outside, going over the top. */
+  const round = (degrees: number, out: number, away: number): Point => {
+    const angle = (degrees * Math.PI) / 180;
+    return [Math.cos(angle) * (radius + out), Math.sin(angle) * (radius + out), away];
+  };
+  const wrapped = (thick: number, away: number, out: number, reaches: number): Finger => ({
+    thick,
+    joints: [
+      round(44, 0.0165 + out, away - 0.006),
+      round(-26, 0.0148 + out, away + 0.003),
+      round(-104, 0.0108, away + 0.005),
+      round(reaches, 0.0094, away + 0.004),
+    ],
+    back: ([right, up]) => unit([right, up, 0]),
+  });
+  return {
+    fingers: [wrapped(0.0107, 0.034, 0, -176), wrapped(0.0111, 0.012, 0.0016, -184), wrapped(0.0106, -0.0095, 0.001, -180), wrapped(0.0092, -0.029, -0.0014, -168)],
+    thumb: {
+      back: unit([-0.2, 0.97, 0.1]),
+      thick: 0.0121,
+      joints: [[0.024, 0.0215, -0.064], [0.0135, 0.0305, -0.031], [0.004, 0.0318, 0], [-0.0005, 0.0268, 0.0235]],
+    },
+    wrist: [0.0385, 0.0035, -0.091],
+    elbow: [0.112, -0.115, -0.31],
+    back: unit([0.93, 0.36, 0]),
+    holding: Array.from({ length: 8 }, (_, i) => ({ at: [0, 0, -0.085 + i * 0.024] as Point, radius })),
+  };
+}
+
 /** One of the s'more's eight sides, in radians. */
 const SIDE = (Math.PI * 2) / BITE_POSITIONS;
 /**
@@ -275,6 +313,11 @@ export function createSettingGeometry(height: number): THREE.BufferGeometry {
   return handOf(setting(height));
 }
 
+/** The left hand, on a torch. */
+export function createTorchGripGeometry(radius: number): THREE.BufferGeometry {
+  return handOf(around(radius), 'left');
+}
+
 /** The hand on the roasting stick. */
 export function createGripGeometry(): THREE.BufferGeometry {
   return handOf(along());
@@ -287,8 +330,12 @@ export function createGripGeometry(): THREE.BufferGeometry {
  * that is held is most of the drawing at this size: what separates four fingers
  * is the dark between them.
  */
-function handOf({ fingers, thumb, wrist, elbow, back, holding, reaching = false }: Grip): THREE.BufferGeometry {
-  const built = new Solid(HAND_SHEET, true);
+function handOf(
+  { fingers, thumb, wrist, elbow, back, holding, reaching = false }: Grip,
+  side: 'right' | 'left' = 'right',
+): THREE.BufferGeometry {
+  // To the right of whoever is holding it is not the scene's own x. To the left is.
+  const built = new Solid(HAND_SHEET, side === 'right');
   const tubes: Tube[] = [];
 
   // The back of the hand passes a little under its knuckles.

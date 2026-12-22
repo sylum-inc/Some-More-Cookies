@@ -6,7 +6,7 @@
  * PS1 work while also being the reason the world is cheap to render.
  */
 
-import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import {
@@ -27,6 +27,8 @@ import {
 } from '@somemore/sim';
 import {
   lightningStrike,
+  strikeIn,
+  strikeTurn,
   luminance,
   skyLook,
   sunwardness,
@@ -38,22 +40,24 @@ import { LAYOUT, isWater } from './layout.js';
 import { meshKey } from './meshKey.js';
 import { useWood } from './Trees.js';
 import { TRAIL_BEARING, type Wood } from './wood.js';
-import { SPECIES_SPEC } from '../render/floraSpecies.js';
+import { SPECIES_SPEC, trunkOf } from '../render/floraSpecies.js';
 import { floraAloft } from '../render/floraMaterial.js';
 import { InView } from '../render/inView.js';
 import { useBrush } from './Brush.js';
 import { Horizon } from './Horizon.js';
 import { skylineFor } from './skylines.js';
-import { layStones, rockOf, stoneColour } from './stones.js';
+import { TRUNK, type Trunk } from './fallen.js';
+import { Blown } from './Blown.js';
+import { BOX_M, COLUMN_M, rainFalls, snowFalls } from './falling.js';
+import { rockOf, stoneColour, type Stone } from './stones.js';
 import { plantUndergrowth, type BrushKit } from './undergrowth.js';
 
-import { AIR, CLEARING, createPs1Material, setAir, setSheen, type RenderSettings } from '../render/ps1.js';
+import { AIR, CLEARING, LYING, createPs1Material, setAir, setSheen, type RenderSettings } from '../render/ps1.js';
 import { LAND, LAND_EXPOSURE, lightLand } from '../render/skyline.js';
 import { showsBeside } from '../render/water.js';
-import { OUTSKIRTS, TILE_MEAN, goOverToCountry, paintOutskirts } from '../render/outskirts.js';
+import { OUTSKIRTS, TILE_MEAN, goOverToCountry, paintOutskirts, thinLitter } from '../render/outskirts.js';
 import { WOODS } from '../render/woodMap.js';
 import { getTexture } from '../render/textures.js';
-import { createLandmarkGeometry, isPlaceable } from '../render/landmarks.js';
 import { createCurioGeometry, curioMaterial } from '../render/curios.js';
 import {
   createGroundCoverGeometry,
@@ -61,15 +65,19 @@ import {
   createRockGeometry,
   createTerrainGeometry,
   drawnTerrainHeight,
-  type TerrainGrid,
+  terrainGridFor,
 } from '../render/geometry.js';
 import { createSplitLogGeometry, createWholeLogGeometry, woodTexture } from '../render/firewood.js';
+import { Landmarks, touch } from './Landmarks.js';
+import { earthOver, standLandmarks } from './landmarks.js';
 
 /** One empty list, so that a default is not a new one every render. */
 const NOTHING: readonly never[] = [];
 
 export interface CampsiteProps {
   seed: number;
+  /** Lightning, and how near it was. The sound of it follows. */
+  onStrike?: (near: number) => void;
   /** Taking a log from the pile — the diegetic route to feeding the fire. */
   onTakeWood?: (woodId: string) => void;
   /**
@@ -129,6 +137,7 @@ export interface CampsiteProps {
     foliage: string;
     fog: string;
     sky: string;
+    water?: string;
   };
   /**
    * Every tree here and where it stands, planted by `plantWood`.
@@ -147,6 +156,9 @@ export interface CampsiteProps {
   understorey?: readonly BrushKit[];
   /** Everything already standing here, which nothing may grow through. */
   keepOut?: readonly { readonly x: number; readonly z: number; readonly radius: number }[];
+  /** The rocks, and the trees that are down. Where they are is where you walk into them. */
+  stones?: readonly Stone[];
+  fallen?: readonly Trunk[];
   /**
    * The ground going down to the water, where this campsite has any.
    *
@@ -263,11 +275,6 @@ const TILE_UNDONE = {
  * which the snow is pink.
  */
 const SNOW_ON_GROUND = SNOW_LYING.clone().multiply(new THREE.Color(0.69, 1.07, 1.57)).multiplyScalar(7.5);
-/**
- * How far out the fallen trunks lie, in metres. Not the draw distance, which
- * is a setting: a trunk must not move because the picture got simpler.
- */
-const DEADFALL_REACH = 34;
 /** The stones lying in the dirt, and the sticks. See their materials. */
 const PEBBLE_TONE = 0x4a453e;
 const SPRIG_TONE = 0x6b5a44;
@@ -281,6 +288,7 @@ const DEFAULT_PALETTE = {
 
 export function Campsite({
   seed,
+  onStrike,
   weather,
   settings,
   environmentId,
@@ -292,6 +300,8 @@ export function Campsite({
   wood,
   understorey = NOTHING,
   keepOut = NOTHING,
+  stones = NOTHING,
+  fallen = NOTHING,
   onTakeWood,
   fuelPatches,
   onGather,
@@ -348,6 +358,8 @@ export function Campsite({
   const sceneFog = useMemo(() => new THREE.Fog(0x0b1016, 2.5, 30), []);
   const sceneBackground = useMemo(() => new THREE.Color(0x070a0f), []);
   const rainRef = useRef<THREE.LineSegments>(null);
+  /** The turn of the storm whose bolt has been. */
+  const struck = useRef(-1);
   /** How much snow is lying, eased so a squall whitens the ground over seconds. */
   const snowCover = useRef(0);
   const snowRef = useRef<THREE.Points>(null);
@@ -365,23 +377,7 @@ export function Campsite({
    */
   const extent = Math.max(drawDistance, walkableRadius);
 
-  /*
-   * A finer grid where there is water: a two-metre creek channel is invisible
-   * at 1.8 m per segment, and the shore is the one edge that has to read.
-   *
-   * Segments follow the size so that metres-per-vertex stays where it was
-   * rather than the grid coarsening as the world grows — the drawn ground and
-   * the walked ground are the same analytic function, and they stop agreeing
-   * when the mesh gets too loose to follow it. Capped, because the cost is
-   * quadratic and a 70 m basin at the fine spacing is 26,000 triangles on its
-   * own.
-   */
-  const terrainGrid = useMemo((): TerrainGrid => {
-    const size = Math.max(46, extent * 2 + 12);
-    const metresPerSegment = basin ? 46 / 44 : 46 / 26;
-    const segments = Math.min(basin ? 72 : 48, Math.round(size / metresPerSegment));
-    return { size, segments, seed, amplitude: 0.7, ...(basin ? { basin } : {}) };
-  }, [seed, basin, extent]);
+  const terrainGrid = useMemo(() => terrainGridFor(seed, extent, basin), [seed, basin, extent]);
 
   /** What is out there. Nothing, for a campsite nobody has described. */
   const skyline = useMemo(
@@ -474,6 +470,11 @@ export function Campsite({
       vertexColors: true,
     });
     goOverToCountry(material);
+    // Everything that lies on it is a centimetre or two above it, which is less
+    // than its corners are moved by being snapped to the picture.
+    material.polygonOffset = true;
+    material.polygonOffsetFactor = 1;
+    material.polygonOffsetUnits = 1;
     return material;
   }, [settings, groundTexture, palette.ground]);
 
@@ -600,9 +601,10 @@ export function Campsite({
         spokes: drawDistance < 26 ? 14 : drawDistance < 36 ? 20 : 26,
         outerRadius: 9.4,
         height: groundAt,
+        grid: terrainGrid,
         lanes: wornLanes,
       }),
-    [seed, groundAt, drawDistance, wornLanes],
+    [seed, groundAt, terrainGrid, drawDistance, wornLanes],
   );
   useEffect(
     () => () => {
@@ -621,20 +623,23 @@ export function Campsite({
    * boundary, which is the "variation in grain between the trodden ring and
    * the untrodden ground" that four reviews have asked for, and it cannot come
    * from a tint.
+   *
+   * `createGroundCoverGeometry` has already counted the mat's UVs in tiles, so
+   * these repeat once. They used to be divided by the tile again here, and the
+   * litter, which is most of what anybody stands on, was drawn at half the
+   * terrain's sharpness, with a hard line round it where the one met the other.
    */
   const coverTextures = useMemo(() => {
-    const make = (key: 'duff' | 'trodden', metres: number): THREE.Texture | null => {
+    const make = (key: 'duff' | 'trodden'): THREE.Texture | null => {
       const base = getTexture(key, { size: 64, seed });
       if (!base) return null;
       const tiled = base.clone();
       tiled.wrapS = THREE.RepeatWrapping;
       tiled.wrapT = THREE.RepeatWrapping;
-      // The mat's UVs are already in metres, so the repeat is the tile size.
-      tiled.repeat.set(1 / metres, 1 / metres);
       tiled.needsUpdate = true;
       return tiled;
     };
-    return { duff: make('duff', 2), trodden: make('trodden', 0.85) };
+    return { duff: make('duff'), trodden: make('trodden') };
   }, [seed]);
   useEffect(
     () => () => {
@@ -652,17 +657,17 @@ export function Campsite({
   const contactTexture = useMemo(() => getTexture('contact', { size: 64, seed: seed ^ 0x4d1e }), [seed]);
   useEffect(() => () => contactTexture?.dispose(), [contactTexture]);
 
-  const duffMaterial = useMemo(
-    () =>
-      createPs1Material({
-        settings,
-        map: coverTextures.duff,
-        color: palette.ground,
-        roughness: 1,
-        vertexColors: true,
-      }),
-    [settings, coverTextures.duff, palette.ground],
-  );
+  const duffMaterial = useMemo(() => {
+    const material = createPs1Material({
+      settings,
+      map: coverTextures.duff,
+      color: palette.ground,
+      roughness: 1,
+      vertexColors: true,
+    });
+    thinLitter(material, 'litter', groundCover.edge);
+    return material;
+  }, [settings, coverTextures.duff, palette.ground, groundCover]);
 
   /*
    * The worn ring wears the campsite's own ground colour, exactly like the
@@ -676,17 +681,17 @@ export function Campsite({
    * failed on it. Keeping the colour shared also means a mesa's worn ring is
    * a mesa's, with no second palette to keep in step.
    */
-  const wornMaterial = useMemo(
-    () =>
-      createPs1Material({
-        settings,
-        map: coverTextures.trodden,
-        color: palette.ground,
-        roughness: 1,
-        vertexColors: true,
-      }),
-    [settings, coverTextures.trodden, palette.ground],
-  );
+  const wornMaterial = useMemo(() => {
+    const material = createPs1Material({
+      settings,
+      map: coverTextures.trodden,
+      color: palette.ground,
+      roughness: 1,
+      vertexColors: true,
+    });
+    thinLitter(material, 'bare', groundCover.edge);
+    return material;
+  }, [settings, coverTextures.trodden, palette.ground, groundCover]);
 
   /**
    * What is lying on it.
@@ -825,6 +830,19 @@ export function Campsite({
   const inView = useMemo(() => new InView(), []);
   const woodScene = useWood(wood, { seed, settings, foliage: palette.foliage, inView, mirrored: basin ? groundAt : undefined });
 
+  /*
+   * The named things, each made to its own sentence and standing on the ground
+   * as it is drawn. What stops you at them and what you can stand on is worked
+   * out from the same models by `buildCampground`.
+   *
+   * Four of them are trees, and those are grown with the rest of the wood. All
+   * that is left of them here is something to tap, which is never drawn.
+   */
+  const standing = useMemo(
+    () => standLandmarks({ environmentId: environmentId ?? '', seed, radius: walkableRadius, basin, ground: groundAt, floor: skyline?.floor, landmarks: landmarks ?? [] }),
+    [environmentId, seed, walkableRadius, basin, groundAt, skyline, landmarks],
+  );
+
   /** And everything below them: `undergrowth.ts` for where, `brush.ts` for what. */
   const plantings = useMemo(
     () =>
@@ -832,18 +850,18 @@ export function Campsite({
         seed,
         radius: walkableRadius,
         kits: understorey,
-        ground: groundAt,
+        ground: earthOver(standing, groundAt),
         ...(basin ? { basin } : {}),
         trees: (wood?.trees ?? []).map((tree) => ({
           x: tree.x,
           z: tree.z,
-          trunk: SPECIES_SPEC[tree.species].trunkM * tree.scale,
+          trunk: trunkOf(tree),
           crown: SPECIES_SPEC[tree.species].crownM * tree.scale,
         })),
         keepOut,
         landmarks: landmarks ?? [],
       }),
-    [seed, walkableRadius, understorey, groundAt, basin, wood, keepOut, landmarks],
+    [seed, walkableRadius, understorey, standing, groundAt, basin, wood, keepOut, landmarks],
   );
   const brushScene = useBrush(plantings, {
     seed,
@@ -883,6 +901,7 @@ export function Campsite({
         map: woodTexture(),
         color: 0x8c8479,
         roughness: 1,
+        holdsSnow: 1,
       }),
     [settings],
   );
@@ -901,62 +920,22 @@ export function Campsite({
         map: getTexture('stone', { size: 64, seed }),
         roughness: 1,
         vertexColors: true,
+        holdsSnow: 1,
       }),
     [settings, seed],
   );
 
+  // Near enough the fire to keep some of it off.
   const woodMaterial = useMemo(
-    () => createPs1Material({ settings, map: woodTexture(), roughness: 1 }),
+    () => createPs1Material({ settings, map: woodTexture(), roughness: 1, holdsSnow: 0.55 }),
     [settings],
   );
 
-  /*
-   * Deadfall, out where there is nothing else.
-   *
-   * An art review's note on every campfire frame was that the eye goes fire,
-   * then nothing, then trees: between the log you sit on and the treeline
-   * there is flat ground and a few rocks, so the middle distance has no scale
-   * and no depth cue. A wood this old has trees down in it, and a fallen trunk
-   * is the ideal thing to put there — it lies across the view rather than
-   * along it, which breaks the horizontal, and it is the one object in a
-   * forest whose length tells you how far away it is.
-   *
-   * Placed in a band between the walkable middle and the treeline, angled
-   * roughly tangentially so they cross the sight line rather than point at the
-   * camera, and seeded so a campsite has the same wood down in it every visit.
-   * Sunk slightly: a trunk resting exactly on an undulating heightfield floats
-   * at one end, and one that has lain there for years is into the duff anyway.
-   */
-  const deadfall = useMemo<ScatterItem[]>(() => {
-    const rng = mulberry(seed ^ 0x51d3);
-    const inner = DEADFALL_REACH * 0.55;
-    const outer = DEADFALL_REACH * 0.95;
-    // Only where there is a wood for them to have fallen out of. There were
-    // seven at every campsite, the salt flat among them. The rainforest's own
-    // fallen giants are planted with its trees and leave less room for these.
-    const standing = wood?.trees.length ?? 0;
-    const down = wood?.trees.some((tree) => tree.species === 'nurse_log') ? 2 : Math.min(7, Math.ceil(standing / 14));
-    return Array.from({ length: standing < 12 ? 0 : down }, () => {
-      const angle = rng() * Math.PI * 2;
-      const radius = inner + rng() * (outer - inner);
-      const x = Math.cos(angle) * radius;
-      const z = Math.sin(angle) * radius;
-      return {
-        x,
-        // Sampled where it lies rather than at the origin, or a trunk on the
-        // far slope hangs in the air.
-        y: terrainHeight(x, z, seed, 0.7, basin) - 0.06,
-        z,
-        // Tangential, plus a wide wobble: exactly tangential seven times reads
-        // as a fence. A turn about +Y takes +X towards -Z, hence the minus.
-        rotationY: -(angle + Math.PI / 2) + (rng() - 0.5) * 1.5,
-        scale: 0.8 + rng() * 1.5,
-      };
-    });
-  }, [seed, basin, wood]);
-
   /** One trunk, reused for all seven at different lengths and angles. */
-  const deadfallGeometry = useMemo(() => createWholeLogGeometry(2.6, 0.19, { broken: true, stubs: 4 }), []);
+  const deadfallGeometry = useMemo(
+    () => createWholeLogGeometry(TRUNK.lengthM, TRUNK.radiusM, { broken: true, stubs: 4 }),
+    [],
+  );
 
   /**
    * Four rock shapes rather than fourteen.
@@ -975,22 +954,10 @@ export function Campsite({
 
   const rock = rockOf(environmentId);
   const rocks = useMemo(() => {
-    const buckets: ScatterItem[][] = [[], [], [], []];
-    const stones = layStones({
-      seed: mixSeeds(seed, hashString(environmentId ?? '')),
-      rock,
-      ground: groundAt,
-      free: (x, z, radius) => {
-        if (basin && bankDistance(basin, x, z) < radius) return false;
-        // Not on the way in.
-        const along = x * Math.cos(TRAIL_BEARING) + z * Math.sin(TRAIL_BEARING);
-        if (along > 0 && Math.abs(z * Math.cos(TRAIL_BEARING) - x * Math.sin(TRAIL_BEARING)) < radius + 0.7) return false;
-        return keepOut.every((thing) => Math.hypot(thing.x - x, thing.z - z) > thing.radius + radius);
-      },
-    });
+    const buckets: Stone[][] = [[], [], [], []];
     for (const stone of stones) buckets[stone.shape]!.push(stone);
     return buckets;
-  }, [seed, environmentId, rock, basin, groundAt, keepOut]);
+  }, [stones]);
 
   /**
    * Which props get a pool, and how wide.
@@ -1019,7 +986,7 @@ export function Campsite({
       }
     };
     for (const bucket of rocks) add(bucket, 0.62);
-    add(deadfall, 0.46);
+    add(fallen, 0.46);
     /*
      * Pebbles are left out, having been in for exactly one render.
      *
@@ -1030,7 +997,7 @@ export function Campsite({
      * around; below that it is just a smudge under a speck.
      */
     return out;
-  }, [rocks, deadfall]);
+  }, [rocks, fallen]);
 
   /**
    * The woodpile, as one instanced stack.
@@ -1089,38 +1056,14 @@ export function Campsite({
     }));
   }, [woodpileItems, fuelIds, settings]);
 
-  /*
-   * The landmarks, one draw call each.
-   *
-   * A shape per kind rather than a mesh per landmark: this world is built out
-   * of procedural kits by rule (ADR-0003), and forty-eight bespoke props is
-   * not that. What makes it the bear box rather than a box is that you can
-   * walk up to it and it tells you, in the words the catalogue wrote.
-   *
-   * Four of them are trees, and those are grown with the rest of the wood. All
-   * that is left of them here is something to tap, which is never drawn.
-   */
-  const landmarkProps = useMemo(() => {
-    if (!landmarks || landmarks.length === 0) return [];
-    return landmarks
-      .filter((landmark) => isPlaceable(landmark.kind))
-      .map((landmark) => {
-        const grown = wood?.trees.some((tree) => tree.landmarkId === landmark.id) ?? false;
-        return {
-          landmark,
-          drawn: !grown,
-          geometry: grown ? new THREE.CylinderGeometry(1.6, 1.6, 9, 6) : createLandmarkGeometry(landmark.kind, landmark.seed),
-          y: terrainHeight(landmark.x, landmark.z, seed, 0.7, basin),
-        };
-      });
-  }, [landmarks, seed, basin, wood]);
+  const grown = useMemo(() => (landmarks ?? []).filter((landmark) => wood?.trees.some((tree) => tree.landmarkId === landmark.id)), [landmarks, wood]);
+  const weathered = useRef({ wet: 0 });
 
   /*
    * And the small things you find by crouching over them.
    *
-   * Built beside the landmarks and wearing the same three materials, so the
-   * whole campsite is dressed from one palette and the draw-call budget pays
-   * for three materials rather than six.
+   * Three materials between all of them, so that they are dressed from one
+   * palette and the draw-call budget pays for three rather than six.
    */
   const curioProps = useMemo(() => {
     if (!curios || curios.length === 0) return [];
@@ -1281,6 +1224,10 @@ export function Campsite({
     [],
   );
 
+  // The simulation takes from the patches where they lie, so the list is the
+  // same list however much has gone from it, and a heap somebody had carried
+  // off to the last stick was still there.
+  const lying = fuelPatches?.map((patch) => patch.remaining).join() ?? '';
   const deadfallGroups = useMemo(() => {
     if (!fuelPatches || fuelPatches.length === 0) return [];
     return fuelPatches.map((patch) => {
@@ -1305,7 +1252,8 @@ export function Campsite({
       }
       return { patch, items };
     });
-  }, [fuelPatches, seed, basin]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fuelPatches, lying, seed, basin]);
 
   // --- Sky ---------------------------------------------------------------
   /*
@@ -1443,9 +1391,9 @@ export function Campsite({
     const positions = new Float32Array(rainCount * 6);
     const rng = mulberry(0x7a1f);
     for (let i = 0; i < rainCount; i++) {
-      const x = (rng() - 0.5) * 26;
-      const y = rng() * 12;
-      const z = (rng() - 0.5) * 26;
+      const x = (rng() - 0.5) * BOX_M;
+      const y = rng() * COLUMN_M;
+      const z = (rng() - 0.5) * BOX_M;
       positions[i * 6] = x;
       positions[i * 6 + 1] = y;
       positions[i * 6 + 2] = z;
@@ -1457,6 +1405,9 @@ export function Campsite({
     geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
     return geometry;
   }, []);
+
+  /** Where leaves blow about: a stride or two out from the bank, and no further. */
+  const overLand = useCallback((x: number, z: number) => !basin || bankDistance(basin, x, z) > -2, [basin]);
 
   const rainMaterial = useMemo(
     () =>
@@ -1474,9 +1425,9 @@ export function Campsite({
     const positions = new Float32Array(snowCount * 3);
     const rng = mulberry(0x2c93);
     for (let i = 0; i < snowCount; i++) {
-      positions[i * 3] = (rng() - 0.5) * 26;
-      positions[i * 3 + 1] = rng() * 12;
-      positions[i * 3 + 2] = (rng() - 0.5) * 26;
+      positions[i * 3] = (rng() - 0.5) * BOX_M;
+      positions[i * 3 + 1] = rng() * COLUMN_M;
+      positions[i * 3 + 2] = (rng() - 0.5) * BOX_M;
     }
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
@@ -1546,6 +1497,13 @@ export function Campsite({
      */
     const flash =
       surfaces.lightning && !settings.reducedMotion ? lightningStrike(state.clock.elapsedTime) : 0;
+    const turn = strikeTurn(state.clock.elapsedTime);
+    const bolt = surfaces.lightning && turn !== struck.current ? strikeIn(turn) : null;
+    if (bolt && state.clock.elapsedTime >= bolt.at) {
+      struck.current = turn;
+      // Seen or not. It is only the flash that reduced motion has asked to go without.
+      if (state.clock.elapsedTime < bolt.at + 1) onStrike?.(bolt.near);
+    }
     SKY.uFlash.value = flash;
     /*
      * The deck's own colour, which is the sky's plus a lift.
@@ -1763,17 +1721,16 @@ export function Campsite({
         (1 - surfaces.gloom * 0.3);
       hemisphere.intensity += (target - hemisphere.intensity) * k;
       /*
-       * And the weather's own colour on the tops of things, which is where the
-       * whole "snow on every upward-facing face" read comes from.
+       * And the weather's own colour on the tops of things.
        *
        * A hemisphere light shades by the surface normal's Y and by nothing
        * else, which is exactly and only "upward-facing faces". So a squall
-       * drives this white and hard and the log top, the stone tops, the
-       * machine's roof and the crowns all take snow together, with their sides
-       * left dry — and rain drives it a cold steel blue at half the strength,
-       * which is a wet sheen on the same faces. Nine states, one uniform, no
-       * cap geometry and no draw calls, which is what makes it affordable at
-       * all: a snow cap per prop would be a mesh and a call for each.
+       * drives this white and hard, and rain drives it a cold steel blue at
+       * half the strength, which is a wet sheen on the same faces.
+       *
+       * It was also meant to be the snow lying on them, and it is not: white
+       * light on rust is bright rust. The snow is paint, and `LYING` in
+       * `render/ps1.ts` is what puts it there.
        */
       TMP_COLOR.copy(ease.sky);
       if (surfaces.topColor !== 0) {
@@ -1827,6 +1784,8 @@ export function Campsite({
     snowCover.current +=
       (surfaces.settling - snowCover.current) * Math.min(1, delta * (settling ? 0.65 : 0.12));
     const lying = snowCover.current;
+    weathered.current.wet = surfaces.wet;
+    LYING.value = lying;
 
     // The hills, by the same lamps, now that every one of them has been set.
     if (sunRef.current && moonRef.current && ambientRef.current && hemisphereRef.current) {
@@ -1912,7 +1871,6 @@ export function Campsite({
     // Stone and fallen wood soak too, and stone shows it most.
     rockMaterial.roughness = 1 - surfaces.wet * 0.62;
     stoneColour(rock.colour, showsBeside(LAND), surfaces.wet, rockMaterial.color);
-    if (lying > 0.004) rockMaterial.color.lerp(SNOW_ON_GROUND, lying * 0.7);
     deadfallMaterial.roughness = 1 - surfaces.wet * 0.5;
     woodMaterial.roughness = 1 - surfaces.wet * 0.5;
 
@@ -1998,54 +1956,14 @@ export function Campsite({
     const isSnow = weather.kind === 'snow' || weather.kind === 'snow-squall';
     const falling = weather.precipitation;
 
-    /*
-     * What is in the air when nothing is falling out of it.
-     *
-     * `wind` was the one state in the set with no signature at all. Its cloud
-     * is 0.3, its fog is 0.03 and its precipitation is zero, so every channel
-     * the renderer had was showing it as a slightly hazier clear night — and a
-     * gale that looks like a calm one is the plainest possible case of "the
-     * player cannot name the weather from the picture". Its own caption says
-     * "you hear wind before you feel it", which is fine as a line and is not a
-     * picture.
-     *
-     * A wood in a gale has things flying through it: needles off the crowns,
-     * dust off the trodden ring, last year's leaves. Drawn on the emitter the
-     * rain already owns — the same 420 segments, the same one draw call, warm
-     * brown instead of blue-grey and nearly flat instead of nearly vertical —
-     * so a state that had nothing now has motes streaking across the clearing
-     * and costs the frame nothing it was not already paying.
-     */
-    /*
-     * Keyed on `gale` and not on `shear`, and the difference is a bug.
-     *
-     * `shear` takes the greater of the kind's lean and the live wind, so that a
-     * lull in a storm still lays the rain over. Asked "is this a gale", it
-     * answers for the gust: the simulation's wind swings to roughly one and a
-     * half of the base at all times, so a clear night whose authored shear is
-     * 0.08 was crossing a 0.45 threshold several times a minute and drawing
-     * windblown litter in still air. It showed up in the gallery as thin pale
-     * diagonals across the stars and through the crowns and took a while to
-     * recognise, because every other bug of the year has been a thing that was
-     * computed and never reached the screen; this is the one that reached it
-     * and should not have.
-     *
-     * `gale` is the kind's own lean with no gust in it. The threshold sits
-     * above `rain`'s 0.52 as well, so a rain state captured without its
-     * scalars — which is exactly what the harness does when it sets a kind and
-     * no precipitation — stays empty rather than quietly filling with leaves.
-     * Only `wind` (0.95) and `storm` (1) are above it, and the storm is raining.
-     */
-    const blowing = falling < 0.02 ? clamp01((surfaces.gale - 0.6) / 0.35) : 0;
     if (rainRef.current) {
-      const strength = isSnow ? 0 : Math.max(falling, blowing * 0.55);
+      const strength = isSnow ? 0 : falling;
       rainMaterial.opacity = strength * 0.62;
-      rainMaterial.color.setHex(blowing > 0 ? 0x8a7047 : 0x8fa3b8);
       rainRef.current.visible = strength > 0.02;
       if (strength > 0.02) {
         const positions = rainGeometry.getAttribute('position') as THREE.BufferAttribute;
         /*
-         * The lean is the whole picture, and it is now the *state's* lean.
+         * The lean is the whole picture, and it is the *state's* lean.
          *
          * It used to be the instantaneous wind speed, which sounds right and is
          * not: the simulation's gust term swings between roughly half and one
@@ -2055,57 +1973,12 @@ export function Campsite({
          * asks for and what the wind is actually doing, so a storm is always
          * hard over and a gale still lays the drizzle down.
          */
-        // Blowing litter is almost flat and much slower to lose height; rain is
-        // steep. The one number that separates them is how much of the streak's
-        // length is horizontal.
-        const lean = blowing > 0 ? 2.6 + blowing * 3.4 : 0.06 + surfaces.shear * 0.62;
-        const length = 0.26 + strength * 0.34 + surfaces.shear * 0.3;
-        const fall = blowing > 0 ? 1.1 : 9 + strength * 7;
-        /*
-         * Litter blows through the clearing. It does not cross the sky.
-         *
-         * The emitter's column is twelve metres because rain falls from above
-         * the treeline, and borrowing that column for litter put warm streaks
-         * over the stars and through the crowns — which reads as a scratch on
-         * the lens, not as weather. Needles and last year's leaves come off
-         * the duff and out of the low branches, so the band is the height of
-         * the trodden ring rather than the height of the wood. Anything
-         * already above it is recycled on the next frame instead of taking
-         * ten seconds to sink at the litter's 1.1 m/s.
-         */
-        const ceiling = blowing > 0 ? 2.6 : 12;
-        for (let i = 0; i < rainCount; i++) {
-          const head = i * 2;
-          let y = positions.getY(head) - fall * delta;
-          let x = positions.getX(head) + (0.4 + surfaces.shear * 5.2) * delta;
-          if (y < 0 || y > ceiling) {
-            /*
-             * Rain re-enters at the top of its column, less however far past
-             * the ground it had already fallen; litter is not falling from
-             * anywhere, so it re-enters anywhere in the band.
-             *
-             * Re-entering at exactly the top is right for one drop and wrong
-             * for a slow frame. Half a second is most of the column, so every
-             * drop landed at once and came back as one horizontal sheet, and
-             * stayed one: rain that flashed on and off instead of falling. The
-             * last metre and a half is there to dissolve a sheet that has
-             * already formed.
-             */
-            y =
-              blowing > 0
-                ? 0.2 + Math.random() * (ceiling - 0.2)
-                : ceiling + (Math.min(0, y) % ceiling) - Math.random() * 1.5;
-            // A drop that lands is a new drop somewhere else. Presentation
-            // only, so `Math.random` is allowed here (ADR-0001 is about
-            // `packages/sim`); making rain deterministic would make it
-            // visibly repeat.
-            x = (Math.random() - 0.5) * 26;
-          }
-          if (x > 13) x -= 26;
-          const z = positions.getZ(head);
-          positions.setXYZ(head, x, y, z);
-          positions.setXYZ(head + 1, x - lean * length, y - length, z);
-        }
+        rainFalls(positions.array as Float32Array, state.camera.position, delta, {
+          drift: 0.4 + surfaces.shear * 5.2,
+          fall: 9 + strength * 7,
+          length: 0.26 + strength * 0.34 + surfaces.shear * 0.3,
+          lean: 0.06 + surfaces.shear * 0.62,
+        });
         positions.needsUpdate = true;
       }
     }
@@ -2116,26 +1989,10 @@ export function Campsite({
       snowRef.current.visible = strength > 0.02;
       if (strength > 0.02) {
         const positions = snowGeometry.getAttribute('position') as THREE.BufferAttribute;
-        for (let i = 0; i < snowCount; i++) {
-          // A squall drives flakes almost flat; a still snowfall lets them sink.
-          let y = positions.getY(i) - (1.05 + surfaces.shear * 1.1) * delta;
-          // Flakes drift rather than fall: a sideways wander each one keeps to
-          // itself, so the field does not move as a sheet.
-          let x =
-            positions.getX(i) +
-            (surfaces.shear * 6.5 + Math.sin(state.clock.elapsedTime * 0.8 + i) * 0.22) * delta;
-          if (y < 0) {
-            // Carrying the overshoot, for the same reason the rain does.
-            y = 12 + (y % 12);
-            x = (Math.random() - 0.5) * 26;
-          }
-          if (x > 13) x -= 26;
-          positions.setXYZ(i, x, y, positions.getZ(i));
-        }
+        snowFalls(positions.array as Float32Array, state.camera.position, delta, surfaces.shear, state.clock.elapsedTime);
         positions.needsUpdate = true;
       }
     }
-    void state;
   });
 
   return (
@@ -2223,7 +2080,7 @@ export function Campsite({
       <Scatter
         geometry={deadfallGeometry}
         material={deadfallMaterial}
-        items={deadfall}
+        items={fallen}
         receiveShadow
       />
 
@@ -2285,46 +2142,21 @@ export function Campsite({
         walks on, and each one reachable — which is the whole difference
         between a campsite that was described and a campsite that is there.
       */}
-      {landmarkProps.map(({ landmark, drawn, geometry, y }) => (
-        <mesh
-          key={landmark.id}
-          name={landmark.id}
-          // The raycaster does not care whether a thing is visible, so a tree
-          // can still be tapped.
-          visible={drawn}
-          geometry={geometry}
-          material={
-            landmark.kind === 'built' || landmark.kind === 'signage'
-              ? landmarkMaterials.metal
-              : landmark.kind === 'water'
-                ? landmarkMaterials.stone
-                : landmarkMaterials.wood
-          }
-          position={[landmark.x, y, landmark.z]}
-          rotation={[0, landmark.rotation, 0]}
-          castShadow
-          receiveShadow
-          {...(onVisitLandmark
-            ? {
-                onClick: (event: { stopPropagation: () => void }) => {
-                  // Not stopped: out of reach this is a tap on a thing across
-                  // the clearing, which means walk me over there. The handler
-                  // decides, and lets the movement layer have it if it is a
-                  // walk. See `onGather` for the same rule about firewood.
-                  onVisitLandmark(landmark.id);
-                  void event;
-                },
-                onPointerOver: (event: { stopPropagation: () => void }) => {
-                  event.stopPropagation();
-                  if (typeof document !== 'undefined') document.body.style.cursor = 'pointer';
-                },
-                onPointerOut: () => {
-                  if (typeof document !== 'undefined') document.body.style.cursor = 'auto';
-                },
-              }
-            : {})}
-        />
-      ))}
+      <Landmarks
+        standing={standing}
+        settings={settings}
+        water={palette.water ?? '#16242c'}
+        wind={weather}
+        weathered={weathered.current}
+        onVisit={onVisitLandmark}
+      />
+      {/* The raycaster does not care whether a thing is visible, so a tree can still be tapped. */}
+      {onVisitLandmark &&
+        grown.map(({ id, x, z }) => (
+          <mesh key={id} name={id} visible={false} position={[x, groundAt(x, z), z]} {...touch(() => onVisitLandmark(id))}>
+            <cylinderGeometry args={[1.6, 1.6, 9, 6]} />
+          </mesh>
+        ))}
 
       {/*
         The small things. Drawn dull and low on purpose: a landmark is what you
@@ -2419,6 +2251,7 @@ export function Campsite({
         material={snowMaterial}
         frustumCulled={false}
       />
+      <Blown environmentId={environmentId} weather={weather} settings={settings} drawDistance={drawDistance} over={overLand} />
 
       {/*
         Night light.

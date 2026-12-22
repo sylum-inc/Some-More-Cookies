@@ -377,6 +377,27 @@ export class FoleyKit implements PumpableLayer {
   }
 
   /**
+   * Something going into water. `size` 0..1, from the touch of a skipped stone
+   * to a fish turning over, and `loud` for how far off it was.
+   *
+   * What is heard is the bubble closing behind it, which is a note that goes
+   * *up*, and lower the bigger the hole; then what was thrown up coming down.
+   */
+  plop(size = 0.4, loud = 1, when?: number): number {
+    const t = this.synth.at(when);
+    const rng = this.deps.rng;
+    const s = clamp01(size);
+    const note = (760 - 560 * s) * rng.range(0.9, 1.12);
+    this.synth.noiseBurst(t, 3400 - 2300 * s, 0.8, 0.002, 0.03 + 0.12 * s, (0.04 + 0.15 * s) * loud, 'bandpass', 2000 - 1400 * s);
+    let end = this.synth.thump(t + 0.01, note, note * 1.9, 0.03 + 0.05 * s, 0.05 + 0.09 * s, (0.09 + 0.13 * s) * loud);
+    for (let i = 0; i < Math.round(1 + 5 * s); i += 1) {
+      const drop = rng.range(900, 1900);
+      end = this.synth.thump(t + 0.09 + rng.range(0, 0.1 + 0.25 * s), drop, drop * 1.7, 0.02, 0.03, rng.range(0.01, 0.045) * loud);
+    }
+    return end;
+  }
+
+  /**
    * Graham cracker. Brittle laminated biscuit: one decisive snap along the
    * score line, then crumbs. The snap is a hard modal tick; the crumble is a
    * scatter of small grains over the next ~180 ms.

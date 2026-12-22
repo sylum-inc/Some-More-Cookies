@@ -41,7 +41,6 @@ function conditions(overrides: Partial<PlaceConditions> = {}): PlaceConditions {
     temperatureC: 9,
     windSpeed: 0.6,
     precipitation: 0,
-    distanceFromFire: 1.2,
     fireHarried: false,
     ...overrides,
   };
@@ -72,9 +71,13 @@ function listen(
 }
 
 describe('a place saying what it is like', () => {
-  it('says the ground under your feet, once, shortly after you arrive', () => {
-    const { remarks } = listen(NOTES, 60, conditions({ elapsed: 0 }));
-    expect(remarks.filter((id) => id === 'ground')).toHaveLength(1);
+  it('leaves the ground and the shape of the land to somebody who asks', () => {
+    // Both are in front of whoever is standing there, at every moment, and
+    // neither is news. On the wildest night there is it still says neither.
+    const wild = conditions({ windSpeed: 5, temperatureC: 1, deepNight: true, fireHarried: true });
+    const { remarks } = listen(NOTES, 600, wild);
+    expect(remarks).toEqual(['wind', 'exposure', 'temperature']);
+    expect(surveyPlace(NOTES, wild)).toEqual(expect.arrayContaining([NOTES.ground, NOTES.elevation]));
   });
 
   it('says nothing at all about wind until the wind does something', () => {
@@ -110,7 +113,7 @@ describe('a place saying what it is like', () => {
     const rng = new Rng(11);
     const said: string[] = [];
     for (let i = 0; i < 60 * 900; i++) {
-      stepPlace(place, NOTES, conditions({ elapsed: i * SIM_DT, windSpeed: 4, temperatureC: 2, deepNight: true, distanceFromFire: 8, fireHarried: true }), SIM_DT, rng);
+      stepPlace(place, NOTES, conditions({ elapsed: i * SIM_DT, windSpeed: 4, temperatureC: 2, deepNight: true, fireHarried: true }), SIM_DT, rng);
       if (place.remark) said.push(place.remark.id);
       // A remark and a distant sound in the same breath is a paragraph.
       if (place.remark) expect(place.heard).toBeNull();
@@ -299,12 +302,12 @@ describe('eeriness', () => {
 /**
  * A campsite does not introduce itself over its own title card.
  *
- * The elevation remark's condition is "more than five and a half metres from
- * the fire", which is true of every frame of the walk in — so the campsite's
- * own description arrived during `arriving`, in a box, underneath the arrival
- * beat and on top of the title. Two pieces of prose about the same place at
- * once, before the player had done anything, which is the "loading screen with
- * trees" this module's own docstring exists to rule out.
+ * A remark can be true from the first frame — a cold night is cold all the way
+ * down the trail — so one used to arrive during `arriving`, in a box,
+ * underneath the arrival beat and on top of the title. Two pieces of prose
+ * about the same place at once, before the player had done anything, which is
+ * the "loading screen with trees" this module's own docstring exists to rule
+ * out.
  *
  * Found by opening the screenshot. Every assertion in the suite passed: they
  * knew the remark had been made and not where on the screen it was.
@@ -312,13 +315,15 @@ describe('eeriness', () => {
 describe('arriving', () => {
   const worldOf = () => ({
     place: {
-      ground: NOTES.ground,
-      elevation: NOTES.elevation,
+      temperature: NOTES.temperature,
+      // Cold by this place's own account whatever the weather rolls, so that
+      // there is always something it would like to say.
+      nightRangeC: { min: 40, max: 50 },
       distant: NOTES.distant,
     } as PlaceNotes,
   });
 
-  /** Walks in from out on the trail, which is where the elevation note fires. */
+  /** Stands out on the trail, and then at the fire. */
   function walkIn(seconds: number, stage: 'arriving' | 'settled'): string[] {
     const ritual = createRitual({ campsiteSeed: 'arrival', environmentId: 'pine_hollow', world: worldOf() });
     if (stage !== 'arriving') arrive(ritual);
@@ -338,16 +343,14 @@ describe('arriving', () => {
 
   it('and says it the moment they are actually here', () => {
     const said = walkIn(240, 'settled');
-    expect(said).toContain('ground');
-    expect(said).toContain('elevation');
+    expect(said).toContain('temperature');
   });
 
   /*
    * The same mistake at the other end of the night.
    *
-   * Walking to the SM-01 is walking away from the fire, so the elevation
-   * remark comes due — and lands while the player is looking into the open
-   * chamber at the thing the whole hour has been building to.
+   * A remark that comes due just then lands while the player is looking into
+   * the open chamber at the thing the whole hour has been building to.
    */
   it('says nothing over the reveal either', () => {
     const ritual = createRitual({ campsiteSeed: 'reveal', environmentId: 'pine_hollow', world: worldOf() });

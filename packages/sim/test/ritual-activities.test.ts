@@ -11,6 +11,7 @@
 
 import { describe, expect, it } from 'vitest';
 import {
+  CAST_SECONDS,
   castLine,
   createRitual,
   lieBack,
@@ -350,6 +351,8 @@ describe('fishing, through the ritual', () => {
     seconds(ritual, 5);
     const before = ritual.water!.ripples.length;
     castLine(ritual, 0.6, 0);
+    expect(ritual.water!.ripples.length, 'before the float is down').toBe(before);
+    seconds(ritual, CAST_SECONDS + 0.1);
     expect(ritual.water!.ripples.length).toBeGreaterThan(before);
   });
 

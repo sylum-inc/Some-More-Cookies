@@ -1,7 +1,11 @@
 /**
  * The torch.
  *
- * A real cone of light the player aims.
+ * A real cone of light the player aims, out of the front of a torch they are
+ * holding. For a long time it came from nowhere much: the torch was a white
+ * tube that went along beside them, and a torch that had been picked up and
+ * not lit stayed on the log, because the only thing that moved it was the
+ * light being on.
  *
  * There is deliberately no volumetric beam. One was written and screenshotted,
  * and because the beam is always aimed where the camera is looking it was
@@ -22,10 +26,16 @@
  */
 
 import { useEffect, useMemo, useRef } from 'react';
-import { useFrame } from '@react-three/fiber';
+import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
-import { eyePosition, type PlayerState, type TorchState } from '@somemore/sim';
+import type { PlayerState, TorchState } from '@somemore/sim';
+import { createTorchGripGeometry } from '../render/hand.js';
+import { TORCH_LENS_M, TORCH_RADIUS, createLensGeometry, createTorchGeometry } from '../render/kit.js';
 import type { RenderSettings } from '../render/ps1.js';
+import type { HeldSwing } from './cameraMotion.js';
+import { LitInTheHand, type HandRig } from './HandLights.js';
+import { holdPointFor } from './hold.js';
+import { useKitMaterial } from './Rod.js';
 
 export interface TorchProps {
   torch: TorchState;
@@ -40,24 +50,45 @@ export interface TorchProps {
    * cannot tell.
    */
   restPosition: readonly [number, number, number];
+  swing: React.RefObject<HeldSwing>;
+  handMaterial: THREE.Material;
+  /** Whether both hands are wanted for something else just now. */
+  busy: () => boolean;
   /** Tapped where it lies. Gated by reach in the world, not here. */
   onTouch?: (id: 'torch') => void;
 }
 
-export function Torch({ torch, player, settings, restPosition, onTouch }: TorchProps): React.ReactElement {
+/**
+ * On the back of the hand. +Z is away and +X to their left.
+ *
+ * What comes back off whatever is lit, when it is on; and a little of the night
+ * when it is not, or the hand is a black shape with a shiny thing in it.
+ */
+const BEHIND_THE_BEAM: HandRig = [
+  { at: [-0.05, 0.1, 0.2], colour: 0xffc27a, strength: 0.24, reach: 0.7, decay: 1.5 },
+  { at: [-0.16, 0.16, -0.1], colour: 0xb8c8e0, strength: 0.13, reach: 0.7, decay: 1.6 },
+  { at: [0, 0, 0], colour: 0xffffff, strength: 0, reach: 1, decay: 2 },
+];
+
+/** Where the arm carries it, and how far out along the view the hand is aiming. */
+const HELD = { reach: 0.4, below: 0.215, aside: -0.2 };
+const AIMS_AT_M = 7;
+
+export function Torch({
+  torch,
+  player,
+  settings,
+  restPosition,
+  swing,
+  handMaterial,
+  busy,
+  onTouch,
+}: TorchProps): React.ReactElement {
   const lightRef = useRef<THREE.SpotLight>(null);
   const targetRef = useRef<THREE.Object3D>(null);
-  const bodyRef = useRef<THREE.Mesh>(null);
-
-  const eye = useMemo(() => ({ x: 0, y: 0, z: 0 }), []);
-
-  /** The barrel, lying along +Z so `lookAt` aims it. */
-  const bodyGeometry = useMemo(() => {
-    const geometry = new THREE.CylinderGeometry(0.021, 0.026, 0.15, 8);
-    geometry.rotateX(Math.PI / 2);
-    return geometry;
-  }, []);
-  useEffect(() => () => bodyGeometry.dispose(), [bodyGeometry]);
+  const material = useKitMaterial(settings);
+  const body = useMemo(() => createTorchGeometry(), []);
+  useEffect(() => () => body.dispose(), [body]);
 
   // A spot light aims at a target object, which has to be wired up once the
   // refs exist rather than passed as a prop on the first render.
@@ -66,86 +97,7 @@ export function Torch({ torch, player, settings, restPosition, onTouch }: TorchP
   }, []);
 
   useFrame(() => {
-    const lit = torch.held && torch.on;
-
-    const light = lightRef.current;
-    const target = targetRef.current;
-    const body = bodyRef.current;
-
-    if (body) {
-      body.visible = true;
-      if (!torch.held) {
-        // Lying on the log where somebody left it, pointing along it.
-        body.position.set(restPosition[0], restPosition[1], restPosition[2]);
-        body.rotation.set(0, 0.5, Math.PI / 2);
-      }
-    }
-    if (!lit) {
-      if (light) light.intensity = 0;
-      return;
-    }
-
-    eyePosition(player, eye);
-    // Held at the hip and slightly out to the side, the way a torch is.
-    const handX = eye.x + Math.cos(player.facing - 0.4) * 0.22;
-    const handZ = eye.z + Math.sin(player.facing - 0.4) * 0.22;
-    const handY = eye.y - 0.34;
-
-    const cosPitch = Math.cos(torch.pitch);
-    const dirX = Math.cos(torch.yaw) * cosPitch;
-    const dirY = Math.sin(torch.pitch);
-    const dirZ = Math.sin(torch.yaw) * cosPitch;
-
-    if (light && target) {
-      light.position.set(handX, handY, handZ);
-      target.position.set(handX + dirX * torch.rangeM, handY + dirY * torch.rangeM, handZ + dirZ * torch.rangeM);
-      target.updateMatrixWorld();
-      light.angle = torch.beamAngle;
-      /*
-       * The reach, well past where the beam is still worth seeing.
-       *
-       * `distance` is not a soft horizon: three.js multiplies the falloff by a
-       * window that hits exactly zero at that radius with a discontinuous
-       * slope, so setting it to the torch's game-rule range drew a crisp
-       * circular arc across the ground and across whatever tree the beam
-       * happened to land on. The same bug was fixed on the campfire this
-       * session; this is the other light that had it, and an art review found
-       * it in the same words — a hard-edged decal rather than light.
-       *
-       * The reach is still `rangeM`; what decides it is now the falloff, which
-       * is what decides it in life. The cut-off is pushed out to where the
-       * beam is already below the quantisation floor and cannot be seen to
-       * end.
-       */
-      light.distance = torch.rangeM * 2.4;
-      /*
-       * Calibrated against the fire, which is the only other light in the
-       * camp: it runs at about 11 with a decay of 1.35 and only just clears
-       * the quantisation floor at the treeline (ARCHITECTURE §4.1 — below
-       * about 8/255 a surface renders as nothing, not as very dark). A torch
-       * has to beat that comfortably or it is a light that lights nothing,
-       * which is what the first version of this was: measured at roughly two
-       * fifths of the fire's brightness at the same distance, and invisible.
-       *
-       * Focused beams are brighter as well as narrower: the same lamp, less
-       * sky. Fire brightness is an accessibility control and the torch honours
-       * it too, because the torch is the second brightest thing out here.
-       */
-      light.intensity = (30 + torch.focus * 44) * settings.fireBrightness;
-      /*
-       * A soft-edged cone. Half a penumbra still left a readable ring on the
-       * ground, and a beam with a traceable outline reads as a projected
-       * texture rather than as light — which is exactly what it was called.
-       * Focusing the beam tightens the edge as well as narrowing it, because
-       * that is what focusing a torch does.
-       */
-      light.penumbra = 0.92 - torch.focus * 0.24;
-    }
-
-    if (body && torch.held) {
-      body.position.set(handX, handY, handZ);
-      body.lookAt(handX + dirX, handY + dirY, handZ + dirZ);
-    }
+    if (!(torch.held && torch.on) && lightRef.current) lightRef.current.intensity = 0;
   });
 
   return (
@@ -158,7 +110,7 @@ export function Torch({ torch, player, settings, restPosition, onTouch }: TorchP
          * `0xffeccc` was near-white enough that landing on green foliage it
          * came back olive, which is what a reviewer saw and called sickly.
          */
-        color={0xffc27a}
+        color={0xffd9a2}
         // Steeper, so the pool has a middle and an edge rather than being a
         // flat fill out to its own boundary.
         decay={1.75}
@@ -166,28 +118,154 @@ export function Torch({ torch, player, settings, restPosition, onTouch }: TorchP
         intensity={0}
       />
       <object3D ref={targetRef} />
-      {/* The torch itself, in the hand. Small, and mostly out of frame. */}
-      {/* Aluminium rather than black plastic, with a floor under it.
-          A dark-grey torch on a dark log in a dark camp is an invisible
-          object, and the whole affordance is "pick the torch up off the log" —
-          the same quantisation floor that makes an unlit surface render as
-          nothing rather than as very dark (ARCHITECTURE §4.1). */}
-      <mesh
-        ref={bodyRef}
-        geometry={bodyGeometry}
-        castShadow
-        onClick={(event) => {
-          event.stopPropagation();
-          onTouch?.('torch');
-        }}
-      >
-        <meshStandardMaterial
-          color={0x9aa5ae}
-          emissive={0x1c2228}
-          roughness={0.42}
-          metalness={0.6}
+      {torch.held ? (
+        <TorchInTheHand
+          torch={torch}
+          player={player}
+          settings={settings}
+          swing={swing}
+          body={body}
+          material={material}
+          handMaterial={handMaterial}
+          busy={busy}
+          lightRef={lightRef}
+          targetRef={targetRef}
         />
+      ) : (
+        // On the log where somebody left it, along the grain, slide upwards.
+        <mesh
+          name="torch-on-the-log"
+          geometry={body}
+          material={material}
+          position={[restPosition[0], restPosition[1] + TORCH_RADIUS, restPosition[2]]}
+          rotation={[0, 0.5, 0.35]}
+          castShadow
+          onClick={(event) => {
+            event.stopPropagation();
+            onTouch?.('torch');
+          }}
+        />
+      )}
+    </group>
+  );
+}
+
+interface TorchInTheHandProps extends Pick<TorchProps, 'torch' | 'player' | 'settings' | 'swing' | 'handMaterial' | 'busy'> {
+  body: THREE.BufferGeometry;
+  material: THREE.Material;
+  lightRef: React.RefObject<THREE.SpotLight | null>;
+  targetRef: React.RefObject<THREE.Object3D | null>;
+}
+
+/** Mounted when it is picked up, so that this runs after the head has moved and not before. */
+function TorchInTheHand({
+  torch,
+  player,
+  settings,
+  swing,
+  body,
+  material,
+  handMaterial,
+  busy,
+  lightRef,
+  targetRef,
+}: TorchInTheHandProps): React.ReactElement {
+  const camera = useThree((state) => state.camera) as THREE.PerspectiveCamera;
+  const heldRef = useRef<THREE.Group>(null);
+  const glassRef = useRef<THREE.Mesh>(null);
+  /** 1 as it comes up into the picture, 0 once it is there. */
+  const raised = useRef(1);
+  const hand = useMemo(() => createTorchGripGeometry(TORCH_RADIUS), []);
+  const glass = useMemo(() => createLensGeometry(), []);
+  useEffect(() => () => [hand, glass].forEach((geometry) => geometry.dispose()), [hand, glass]);
+
+  useFrame((_, delta) => {
+    raised.current = settings.reducedMotion ? 0 : raised.current * Math.exp(-6 * Math.min(0.1, delta));
+    const held = heldRef.current;
+    if (!held) return;
+    const wide = Math.tan((camera.fov * Math.PI) / 360) * camera.aspect;
+    const lag = swing.current;
+    const [x, y, z] = holdPointFor(
+      player,
+      lag,
+      { ...HELD, aside: Math.max(HELD.aside, -HELD.reach * wide * 0.72), below: HELD.below + raised.current * 0.22 },
+      player.pitch,
+    );
+    // At something out in front of the eye, from beside it.
+    const eye = { x: player.position.x, z: player.position.z };
+    const yaw = torch.yaw + lag.yaw;
+    const aimX = eye.x + Math.cos(yaw) * AIMS_AT_M;
+    const aimZ = eye.z + Math.sin(yaw) * AIMS_AT_M;
+    const bearing = Math.atan2(aimZ - z, aimX - x);
+    const pitch = torch.pitch + 0.03 + raised.current * 0.5;
+    held.position.set(x, y, z);
+    held.rotation.set(-pitch, Math.PI / 2 - bearing, Math.max(-0.2, Math.min(0.2, lag.yaw * 0.7)), 'YXZ');
+    held.visible = !busy();
+
+    const light = lightRef.current;
+    const target = targetRef.current;
+    if (glassRef.current) glassRef.current.visible = torch.on;
+    if (!torch.on || !light || !target) return;
+    const dirX = Math.cos(bearing) * Math.cos(torch.pitch);
+    const dirY = Math.sin(torch.pitch);
+    const dirZ = Math.sin(bearing) * Math.cos(torch.pitch);
+    // Out of the glass, so that it does not light the hand it is in.
+    light.position.set(x + dirX * TORCH_LENS_M, y + dirY * TORCH_LENS_M, z + dirZ * TORCH_LENS_M);
+    target.position.copy(light.position);
+    target.position.x += dirX * torch.rangeM;
+    target.position.y += dirY * torch.rangeM;
+    target.position.z += dirZ * torch.rangeM;
+    target.updateMatrixWorld();
+    light.angle = torch.beamAngle;
+    /*
+     * The reach, well past where the beam is still worth seeing.
+     *
+     * `distance` is not a soft horizon: three.js multiplies the falloff by a
+     * window that hits exactly zero at that radius with a discontinuous
+     * slope, so setting it to the torch's game-rule range drew a crisp
+     * circular arc across the ground and across whatever tree the beam
+     * happened to land on. The same bug was fixed on the campfire this
+     * session; this is the other light that had it, and an art review found
+     * it in the same words — a hard-edged decal rather than light.
+     *
+     * The reach is still `rangeM`; what decides it is now the falloff, which
+     * is what decides it in life. The cut-off is pushed out to where the
+     * beam is already below the quantisation floor and cannot be seen to
+     * end.
+     */
+    light.distance = torch.rangeM * 2.4;
+    /*
+     * Calibrated against the fire, which is the only other light in the
+     * camp: it runs at about 11 with a decay of 1.35 and only just clears
+     * the quantisation floor at the treeline (ARCHITECTURE §4.1 — below
+     * about 8/255 a surface renders as nothing, not as very dark). A torch
+     * has to beat that comfortably or it is a light that lights nothing,
+     * which is what the first version of this was: measured at roughly two
+     * fifths of the fire's brightness at the same distance, and invisible.
+     *
+     * Focused beams are brighter as well as narrower: the same lamp, less
+     * sky. Fire brightness is an accessibility control and the torch honours
+     * it too, because the torch is the second brightest thing out here.
+     */
+    light.intensity = (72 + torch.focus * 96) * settings.fireBrightness;
+    /*
+     * A soft-edged cone. Half a penumbra still left a readable ring on the
+     * ground, and a beam with a traceable outline reads as a projected
+     * texture rather than as light — which is exactly what it was called.
+     * Focusing the beam tightens the edge as well as narrowing it, because
+     * that is what focusing a torch does.
+     */
+    light.penumbra = 0.92 - torch.focus * 0.24;
+  });
+
+  return (
+    <group ref={heldRef} name="torch-held">
+      <mesh name="hand" geometry={hand} material={handMaterial} castShadow={false} />
+      <mesh name="torch-body" geometry={body} material={material} castShadow={false} />
+      <mesh ref={glassRef} name="torch-glass" geometry={glass}>
+        <meshBasicMaterial color={0xffe6b4} toneMapped={false} fog={false} />
       </mesh>
+      <LitInTheHand rig={BEHIND_THE_BEAM} level={(lamp) => (busy() || (lamp === 0 && !torch.on) ? 0 : 1)} />
     </group>
   );
 }

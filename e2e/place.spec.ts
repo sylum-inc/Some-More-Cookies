@@ -9,7 +9,8 @@
  * tests are about whether a player meets any of it.
  */
 import { expect, test } from '@playwright/test';
-import { act, advanceUntil, capture } from './helpers.js';
+import { act, advanceUntil, capture, waitForWorld } from './helpers.js';
+import { waitForCameraStill } from './stages.js';
 
 interface LandmarkReadout {
   id: string;
@@ -31,22 +32,23 @@ function readLandmarks(page: import('@playwright/test').Page): Promise<LandmarkR
 }
 
 test.describe('the arrival is this campsite’s arrival', () => {
-  test('the walk in is told in the words the manifest wrote for this place', async ({ page }) => {
+  test('the walk in says one thing, in the words the manifest wrote for this place', async ({ page }) => {
     await page.goto('/?camp=camp-place&env=pine_hollow');
     await page.waitForFunction(() => Boolean(window.__someMore?.three));
     await page.waitForTimeout(1400);
 
-    // Before you tap: the path in.
-    const body = page.locator('body');
-    await expect(body).toContainText('gravel spur', { timeout: 10_000 });
+    // Before you tap: the path in, and one sentence of it.
+    const line = page.getByTestId('arrival-beat');
+    await expect(line).toHaveText('A gravel spur off the loop road, sloping down between two rows of lodgepole.', {
+      timeout: 10_000,
+    });
     await capture(page, '50-arrival-approach');
 
     /*
-     * Walking: the beats, in order, one at a time.
+     * Walking: one of the four, and it is up until the walk is over.
      *
      * Written down by the page as each is put up. Asked for from out here every
-     * so often, the last two could come and go while the picture of the second
-     * was being taken.
+     * so often, one could come and go while a picture was being taken.
      */
     const seen = await page.evaluateHandle(() => {
       const line = document.querySelector('[data-testid="arrival-beat"]')!;
@@ -58,20 +60,51 @@ test.describe('the arrival is this campsite’s arrival', () => {
       return beats;
     });
     await page.locator('canvas').click({ position: { x: 640, y: 400 } });
-    await page.waitForFunction((beats) => beats.length >= 2, seen, { timeout: 40_000 });
+    await page.waitForFunction((beats) => beats.length >= 1, seen, { timeout: 40_000 });
     await capture(page, '51-arrival-beat');
     await page.waitForFunction(() => window.__someMore!.store.state.ritual.stage !== 'arriving', null, {
       timeout: 40_000,
     });
 
-    // Four beats were written for this place. A player should meet them.
+    // Four used to go by in one walk, faster than anybody can read. The first
+    // time it is the creek, which you hear before there is anything to see.
     const beats = await seen.jsonValue();
-    expect(beats, `beats seen: ${JSON.stringify(beats)}`).toHaveLength(4);
-    const all = beats.join(' ');
-    // The creek you hear before you see anything, and the reflector that is
-    // the first thing to resolve out of the dark. Pine Hollow's own words.
-    expect(all).toMatch(/creek|white noise/i);
-    expect(all).toMatch(/reflector|needles|bowl/i);
+    expect(beats, `said on the way in: ${JSON.stringify(beats)}`).toHaveLength(1);
+    expect(beats[0]).toMatch(/creek.*white noise/i);
+  });
+
+  test('stops telling them how to walk once they have', async ({ page }) => {
+    await page.goto('/?camp=camp-feet&env=pine_hollow');
+    await page.waitForFunction(() => window.__someMore?.three !== undefined);
+    await act(page, 'arrive');
+    await waitForWorld(page, "r.stage === 'at-fire'", 'at the fire');
+    await waitForCameraStill(page);
+    const how = page.getByTestId('guidance');
+    await expect(how).toContainText('Look around');
+    const wide = async (): Promise<number> => (await how.boundingBox())?.width ?? 0;
+    expect(await wide()).toBeGreaterThan(100);
+    await page.keyboard.down('s');
+    await expect.poll(wide, { message: 'it is still up', timeout: 30_000 }).toBeLessThan(2);
+    await page.keyboard.up('s');
+    // It is out of the picture, and not out of the document.
+    await expect(how).toContainText('Look around');
+  });
+
+  test('says everything in the game’s own letters', async ({ page }) => {
+    await page.goto('/?camp=camp-face&env=pine_hollow');
+    await expect(page.getByTestId('logotype')).toBeVisible();
+    const set = await page.getByTestId('arrival-beat').evaluate(async (line) => {
+      await document.fonts.ready;
+      const words = document.createElement('span');
+      words.style.cssText = 'position:absolute;white-space:nowrap';
+      words.textContent = 'A gravel spur off';
+      line.append(words);
+      const wide = words.getBoundingClientRect().width;
+      words.remove();
+      return { wide, em: parseFloat(getComputedStyle(line).fontSize) };
+    });
+    // Eighty-six pixels of the face from one end to the other, which no other is.
+    expect(set.wide / (set.em / 10)).toBeCloseTo(86, 1);
   });
 
   test('the walk in can be skipped by anybody who has seen it', async ({ page }) => {
@@ -262,9 +295,11 @@ test.describe('the campsite has a voice', () => {
       for (const id of spoke.lastHeard) if (!heard.includes(id)) heard.push(id);
     }
 
-    // It talked about itself, and it was not a list read out on arrival.
-    expect(said.length, `said: ${said.join(', ')}`).toBeGreaterThan(1);
-    expect(said).toContain('ground');
+    // It talked about itself, and never about what is in front of whoever is
+    // standing there.
+    expect(said.length, `said: ${said.join(', ')}`).toBeGreaterThan(0);
+    expect(said).not.toContain('ground');
+    expect(said).not.toContain('elevation');
     // And something happened out past the treeline that had nothing to do
     // with the player.
     expect(heard.length, `heard: ${heard.join(', ')}`).toBeGreaterThan(0);

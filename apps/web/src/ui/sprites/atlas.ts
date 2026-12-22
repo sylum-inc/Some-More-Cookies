@@ -102,6 +102,7 @@ export type SpriteName =
   | 'verb-photo'
   | 'verb-poke'
   | 'verb-rake'
+  | 'verb-rod-back'
   | 'verb-sit'
   | 'verb-stand'
   | 'verb-strike'
@@ -196,8 +197,9 @@ export const SPRITES: Record<SpriteName, { readonly x: number; readonly y: numbe
   'verb-photo': { x: 160, y: 320 },
   'verb-poke': { x: 192, y: 320 },
   'verb-rake': { x: 224, y: 320 },
-  'verb-sit': { x: 0, y: 352 },
-  'verb-stand': { x: 32, y: 352 },
-  'verb-strike': { x: 64, y: 352 },
-  'verb-take': { x: 96, y: 352 },
+  'verb-rod-back': { x: 0, y: 352 },
+  'verb-sit': { x: 32, y: 352 },
+  'verb-stand': { x: 64, y: 352 },
+  'verb-strike': { x: 96, y: 352 },
+  'verb-take': { x: 128, y: 352 },
 };

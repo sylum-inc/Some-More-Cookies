@@ -19,7 +19,10 @@ import {
   hasEnvironment,
   hasAuthorAside,
   hexToLinearRgb,
+  asMuchAs,
+  inTurns,
   inWorld,
+  opening,
   listEnvironments,
   requireEnvironment,
   validateCatalogue,
@@ -617,7 +620,8 @@ describe('every authored field reaches somebody', () => {
  *
  * These pin the split, so that what a player hears is something a person read.
  */
-const ARTEFACT = /\b(the game|the catalogue|the product|this environment)\b/i;
+const ARTEFACT =
+  /\b(the game|the catalogue|(?:the|entire|whole) product|environments?|players?|mechanic|microphone|the mix|insect layer|low-poly|PS1)\b/i;
 
 describe('the voice a note is written in', () => {
   it('never tells a player about the game, the catalogue or the product', () => {
@@ -735,6 +739,20 @@ describe('the voice a note is written in', () => {
           (activity): [string, string] => [`activities.${activity.id}`, activity.note],
         ),
       ];
+      /*
+       * And what is shown as it was written, with no filter in between: what a
+       * secret tells whoever finds it and what is on the dial. Two of those
+       * told somebody sitting on a beach that this was the cosiest the game
+       * ever got.
+       */
+      for (const [path, text] of [
+        ...environment.secrets.map((secret): [string, string] => [`secrets.${secret.id}`, `${secret.discovery} ${secret.telling} ${secret.leavesEvidence ?? ''}`]),
+        ...environment.radio.stations.map((station): [string, string] => [`radio.${station.id}`, station.note]),
+        ['radio.betweenStations', environment.radio.betweenStations],
+        ['radio.receptionNote', environment.radio.receptionNote],
+      ] as [string, string][]) {
+        if (ARTEFACT.test(text)) leaked.push(`${environment.id}/${path}: ${text}`);
+      }
       for (const [path, text] of fields) {
         checked++;
         // A typo in the list above would silently check nothing — the first
@@ -752,6 +770,53 @@ describe('the voice a note is written in', () => {
     expect(checked).toBeGreaterThan(350);
     expect(fieldsWereStrings, 'a field name in this list does not exist').toBe(checked);
     expect(leaked).toEqual([]);
+  });
+
+  /*
+   * What a place says without being asked is one sentence.
+   *
+   * It was paragraphs, and at Pine Hollow a hundred and eighty words of them in
+   * the first half minute, over a picture of the things they described.
+   */
+  it('volunteers a sentence, and keeps the rest for whoever asks', () => {
+    for (const environment of ENVIRONMENTS) {
+      const w = environment.weatherCharacter;
+      for (const note of [
+        environment.arrival.approach,
+        w.windNote,
+        w.temperatureNote,
+        w.exposureNote,
+        environment.ambience.insectNote,
+        ...environment.activities.map((a) => a.note),
+        ...environment.ambience.distantEvents.map((e) => e.note),
+      ]) {
+        const said = opening(note);
+        const words = said.split(/\s+/).length;
+        // Enough to mean something, unless that is all there is of it, and not
+        // enough to be a page.
+        if (said !== inWorld(note)) expect(words, `${environment.id}: "${said}"`).toBeGreaterThan(3);
+        expect(words, `${environment.id}: "${said}"`).toBeLessThan(41);
+        expect(inWorld(note).startsWith(said), said).toBe(true);
+        // Nothing is lost between one press and the next.
+        expect(inTurns(note).join(' ')).toBe(inWorld(note));
+      }
+    }
+  });
+
+  it('takes the next sentence along when the first is only a word or two', () => {
+    expect(inTurns('Enormous. Crickets in layers, near and far. It stops all at once, sometimes.')).toEqual([
+      'Enormous. Crickets in layers, near and far.',
+      'It stops all at once, sometimes.',
+    ]);
+    expect(inTurns('Seven of them, in a line. All leaning.')).toEqual(['Seven of them, in a line. All leaning.']);
+    expect(opening('')).toBe('');
+  });
+
+  it('cuts at a sentence or not at all when there is only so long to read', () => {
+    const note = 'Stars. Below you. The water is holding the entire sky.';
+    expect(asMuchAs(note, 4)).toBe('Stars. Below you.');
+    expect(asMuchAs(note, 100)).toBe(note);
+    expect(asMuchAs('The reflector on the site post, catching your flashlight.', 5)).toBe('');
   });
 
   it('does not cut a sticker in half at an abbreviation', () => {

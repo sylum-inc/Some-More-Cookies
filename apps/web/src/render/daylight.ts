@@ -1010,22 +1010,54 @@ export function weatherLook(weather: {
   };
 }
 
+/** How often there may be one, and how late in its turn it can come. */
+const STRIKE_EVERY_S = 8.5;
+const STRIKE_LATE_S = 5;
+
+export interface Strike {
+  /** When, in seconds. */
+  readonly at: number;
+  /** Nought for the far side of the hills, one for the next field. */
+  readonly near: number;
+}
+
 /**
- * The lightning, as one number.
+ * The bolt in this turn of a storm, if it has one.
  *
- * Driven off elapsed time rather than a roll so it cannot fire twice in a frame
- * or stutter, and returned rather than applied so that the reduced-motion path
- * is a single call site that passes zero. Two strikes close together the way
- * they actually come, then a long wait; the second is the same bolt's
- * afterglow and is weaker.
+ * It struck every eight and a half seconds to the millisecond, all night, and
+ * always as hard. A storm that keeps time is a lamp on a timer. One turn in four
+ * passes with nothing in it, and the others come early or late and near or far.
+ */
+export function strikeIn(turn: number): Strike | null {
+  const lot = (k: number): number => {
+    const n = Math.sin(turn * 127.1 + k * 311.7) * 43758.5453;
+    return n - Math.floor(n);
+  };
+  if (lot(1) < 0.25) return null;
+  return { at: turn * STRIKE_EVERY_S + lot(2) * STRIKE_LATE_S, near: lot(3) };
+}
+
+/** Which turn of the storm it is. */
+export function strikeTurn(elapsedSeconds: number): number {
+  return Math.floor(elapsedSeconds / STRIKE_EVERY_S);
+}
+
+/**
+ * How much of the picture is lightning at this moment, nought to one.
+ *
+ * Deterministic in elapsed time so it cannot fire twice in one frame, and the
+ * caller passes nought under reduced motion. The bolt and then its afterglow,
+ * two close together the way they actually come and then a long wait.
  */
 export function lightningStrike(elapsedSeconds: number): number {
-  const beat = elapsedSeconds % 8.5;
+  const strike = strikeIn(strikeTurn(elapsedSeconds));
+  if (strike === null) return 0;
+  const beat = elapsedSeconds - strike.at;
   // A short spike: instant on, quick off, nothing in between.
   const pulse = (at: number, width: number): number => {
     if (at < 0 || at > width) return 0;
     const k = 1 - at / width;
     return k * k;
   };
-  return Math.max(pulse(beat, 0.06), pulse(beat - 0.19, 0.09) * 0.55);
+  return Math.max(pulse(beat, 0.06), pulse(beat - 0.19, 0.09) * 0.55) * (0.6 + 0.4 * strike.near);
 }

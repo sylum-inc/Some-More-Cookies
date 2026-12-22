@@ -28,12 +28,14 @@ import { createAudioContext, isAudioContextSupported, safeDisconnect } from './c
 import type { FireAudioState, FireBedOptions } from './fire.js';
 import { FireBed } from './fire.js';
 import type { FoleyOptions, SizzleState } from './foley.js';
+import { FallingBed, type FallingState } from './falling.js';
 import { FoleyKit } from './foley.js';
 import { ImpulseCache, type SpaceType } from './impulse.js';
 import type { LayerDeps, PumpableLayer } from './layer.js';
 import type { MachineKitOptions } from './machine.js';
 import { MachineKit } from './machine.js';
 import type { RadioKitOptions } from './radio.js';
+import { PagesKit } from './pages.js';
 import { RadioKit } from './radio.js';
 import type { ReverbOptions } from './reverb.js';
 import { DEFAULT_REVERB_SENDS, ReverbBus } from './reverb.js';
@@ -95,6 +97,8 @@ export class AudioEngine {
   private foleyLayer: FoleyKit | null = null;
   private radioLayer: RadioKit | null = null;
   private wildlifeLayer: WildlifeKit | null = null;
+  private fallingLayer: FallingBed | null = null;
+  private pagesLayer: PagesKit | null = null;
   private fireEmitterValue: SpatialEmitter | null = null;
   private machineEmitterValue: SpatialEmitter | null = null;
   private radioEmitterValue: SpatialEmitter | null = null;
@@ -162,6 +166,16 @@ export class AudioEngine {
   /** Calls, movement and the watched presence. Also on the `ambience` bus. */
   get wildlife(): WildlifeKit | null {
     return this.wildlifeLayer;
+  }
+
+  /** Rain, snow and thunder. On the `ambience` bus with the wind they come on. */
+  get falling(): FallingBed | null {
+    return this.fallingLayer;
+  }
+
+  /** Paper and keys, and the only thing on the `ui` bus. */
+  get pages(): PagesKit | null {
+    return this.pagesLayer;
   }
 
   get reverb(): ReverbBus | null {
@@ -245,6 +259,7 @@ export class AudioEngine {
     this.foleyLayer?.dispose();
     this.radioLayer?.dispose();
     this.wildlifeLayer?.dispose();
+    this.fallingLayer?.dispose();
     for (const emitter of this.emitters) emitter.dispose();
     this.emitters.clear();
     this.reverbBus?.dispose();
@@ -259,6 +274,8 @@ export class AudioEngine {
     this.foleyLayer = null;
     this.radioLayer = null;
     this.wildlifeLayer = null;
+    this.fallingLayer = null;
+    this.pagesLayer = null;
     this.fireEmitterValue = null;
     this.machineEmitterValue = null;
     this.radioEmitterValue = null;
@@ -380,7 +397,12 @@ export class AudioEngine {
         ...this.options.wildlife,
       });
       this.pumpables.push(this.wildlifeLayer);
+
+      this.fallingLayer = new FallingBed(deps(ambienceBus));
+      this.pumpables.push(this.fallingLayer);
     }
+    const uiBus = this.busGains.ui;
+    if (uiBus) this.pagesLayer = new PagesKit(deps(uiBus));
 
     this.unsubscribeMixer = this.mixer.subscribe((change) => this.onMixerChange(change));
   }
@@ -489,6 +511,10 @@ export class AudioEngine {
     this.ambienceLayer?.setConditions(conditions);
   }
 
+  setFallingState(state: Partial<FallingState>): void {
+    this.fallingLayer?.setState(state);
+  }
+
   setSizzleState(state: Partial<SizzleState>): void {
     this.foleyLayer?.setSizzleState(state);
   }
@@ -498,11 +524,13 @@ export class AudioEngine {
     this.fireLayer?.start();
     this.ambienceLayer?.start();
     this.wildlifeLayer?.start();
+    this.fallingLayer?.start();
   }
 
   stopBeds(): void {
     this.fireLayer?.stop();
     this.ambienceLayer?.stop();
+    this.fallingLayer?.stop();
   }
 
   /* -------------------------------------------------------------- spatial */

@@ -20,7 +20,7 @@
 
 import { expect, test } from '@playwright/test';
 import { waitForCameraStill } from './stages.js';
-import { FULL_MOON, MOONLESS, advanceSeconds, holdWeather, pinNight, waitForWorld } from './helpers.js';
+import { FULL_MOON, MOONLESS, act, advanceSeconds, holdWeather, pinNight, waitForWorld } from './helpers.js';
 
 /** Mean luminance and the fraction of pixels above the quantisation floor. */
 async function measure(page: import('@playwright/test').Page): Promise<{
@@ -187,7 +187,14 @@ test.describe('the night is dark and legible', () => {
     for (const [kind, scalars] of skies) {
       await holdWeather(page, kind, scalars);
       await page.waitForTimeout(4000);
-      const away = await measure(page);
+      let away = await measure(page);
+      // A storm has lightning in it, a tenth of a second or so of every nine. A
+      // look that lands on it is of the lightning. If it is never dark between
+      // one and the next, that is still a failure.
+      for (let look = 0; kind === 'storm' && away.mean >= 30 && look < 3; look++) {
+        await page.waitForTimeout(700);
+        away = await measure(page);
+      }
       if (kind === 'clear') await page.screenshot({ path: 'artifacts/screenshots/night-treeline.png' });
       // eslint-disable-next-line no-console
       console.log(`  treeline, ${kind}: frame ${away.mean.toFixed(1)}, ground ${away.groundMean.toFixed(1)}`);
@@ -328,5 +335,104 @@ test.describe('the night is dark and legible', () => {
     expect(day, 'the sun came up and nothing changed').toBeGreaterThan(40);
     expect(day, 'the morning was no brighter than the night').toBeGreaterThan(darkest * 2);
     await page.screenshot({ path: 'artifacts/screenshots/night-arc-4-over.png' });
+  });
+});
+
+/**
+ * What the picture does when it is swung round, and what it is seen through.
+ *
+ * Asked of the pixels: the frame as it stands against the same frame without
+ * it, in dots that came out different. Both only ever add light.
+ */
+test.describe('a picture that is swung round', () => {
+  interface Swung {
+    /** Dots with more light in them, and dots with less. */
+    more: number;
+    less: number;
+  }
+
+  const swung = (page: import('@playwright/test').Page, looking: { at: number; up: number; rate: number }): Promise<Swung> =>
+    page.evaluate(
+      ({ at, up, rate }) =>
+        new Promise<Swung>((done) => {
+          const { player, three } = window.__someMore!;
+          const { gl, scene, camera } = three!;
+          const context = gl.getContext();
+          const { drawingBufferWidth: w, drawingBufferHeight: h } = context;
+          const swing = scene.getObjectByName('swing')!;
+          const frame = (visible: boolean): Uint8Array => {
+            swing.visible = visible;
+            gl.render(scene, camera);
+            const pixels = new Uint8Array(w * h * 4);
+            context.readPixels(0, 0, w, h, context.RGBA, context.UNSIGNED_BYTE, pixels);
+            return pixels;
+          };
+          let last = performance.now();
+          let turned = 0;
+          player!.pitch = up;
+          player!.facing = at - rate;
+          const step = (now: number): void => {
+            const dt = Math.min(0.12, (now - last) / 1000);
+            last = now;
+            turned += dt;
+            player!.moveTarget = null;
+            // Goes past it at an even pace a second in, on however few frames.
+            player!.facing = at + rate * (turned - 1);
+            if (turned < 1) return void requestAnimationFrame(step);
+            requestAnimationFrame(() => {
+              const has = swing.visible;
+              const [on, off] = [frame(has), frame(false)];
+              swing.visible = has;
+              let [more, less] = [0, 0];
+              for (let i = 0; i < on.length; i += 4) {
+                const by = on[i]! + on[i + 1]! + on[i + 2]! - off[i]! - off[i + 1]! - off[i + 2]!;
+                if (by > 0) more += 1;
+                if (by < 0) less += 1;
+              }
+              done({ more, less });
+            });
+          };
+          requestAnimationFrame(step);
+        }),
+      looking,
+    );
+
+  test('streaks as they turn, flares in the moon, and does neither for somebody who has asked for less', async ({ page }) => {
+    await pinNight(page, FULL_MOON);
+    await page.goto('/?camp=camp-swing&env=longlight_shore');
+    await page.waitForFunction(() => Boolean(window.__someMore?.three));
+    await act(page, 'arrive');
+    await waitForWorld(page, "r.stage === 'at-fire'", 'at the fire');
+    await waitForCameraStill(page);
+    await holdWeather(page, 'clear', CLEAR);
+    await page.evaluate(() => {
+      const { position } = window.__someMore!.player!;
+      [position.x, position.z] = [2.6, 0];
+    });
+    await page.waitForTimeout(1500);
+
+    const moon = await page.evaluate(() => {
+      let way: { x: number; y: number; z: number } | null = null;
+      window.__someMore!.three!.scene.traverse((object) => {
+        const { uniforms } = ((object as unknown as { material?: { uniforms?: Record<string, { value: typeof way }> } }).material ?? {});
+        way ??= uniforms?.uMoonWay?.value ?? null;
+      });
+      const { x, y, z } = way!;
+      return { at: Math.atan2(z, x), up: Math.asin(y) };
+    });
+    const fire = { at: Math.PI, up: -0.2 };
+    const still = await swung(page, { ...fire, rate: 0 });
+    const turning = await swung(page, { ...fire, rate: 2.4 });
+    const under = await swung(page, { at: moon.at + 0.2, up: Math.min(1.2, moon.up - 0.15), rate: 0 });
+    await page.evaluate(() => window.__someMore!.store.updateRender({ reducedMotion: true }));
+    const asked = await swung(page, { ...fire, rate: 2.4 });
+    const askedUnder = await swung(page, { at: moon.at + 0.2, up: Math.min(1.2, moon.up - 0.15), rate: 0 });
+    console.log(`  dots with more light: still ${still.more}, turning ${turning.more}, under the moon ${under.more}; with less motion ${asked.more} and ${askedUnder.more}`);
+
+    expect(still.more, 'standing still at the fire').toBe(0);
+    expect(turning.more, 'turning past the fire').toBeGreaterThan(300);
+    expect(under.more, 'looking near the moon').toBeGreaterThan(300);
+    expect([still.less, turning.less, under.less], 'it took light away').toEqual([0, 0, 0]);
+    expect([asked.more, askedUnder.more], 'with less motion asked for').toEqual([0, 0]);
   });
 });

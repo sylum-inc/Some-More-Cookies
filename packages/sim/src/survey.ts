@@ -171,7 +171,6 @@ export function surveySurroundings(
     temperatureC: ritual.weather.temperatureC,
     windSpeed: ritual.weather.windSpeed,
     precipitation: ritual.weather.precipitation,
-    distanceFromFire: Math.hypot(player.position.x, player.position.z),
     fireHarried: false,
   })) {
     lines.push(line);

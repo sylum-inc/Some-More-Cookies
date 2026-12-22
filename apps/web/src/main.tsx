@@ -46,6 +46,7 @@ import {
   vec3,
 } from '@somemore/sim';
 import { App } from './App.js';
+import { installPixelFace } from './render/pixelFace.js';
 import { LAYOUT, campFurniture } from './scene/layout.js';
 import { facingForSkyAzimuth, pitchForSkyAltitude, reclineLift } from './scene/skyAim.js';
 import { overlayForBoot } from './net/overlay.js';
@@ -334,6 +335,7 @@ if (typeof window !== 'undefined') {
 const container = document.getElementById('root');
 if (!container) throw new Error('Missing #root');
 
+installPixelFace();
 createRoot(container).render(
   <StrictMode>
     <App store={store} />

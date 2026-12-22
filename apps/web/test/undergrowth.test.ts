@@ -15,9 +15,10 @@ import { bankDistance } from '@somemore/sim';
 import { BRUSH_SPEC, KIT_BRUSH } from '../src/render/brush.js';
 import type { BrushKind } from '../src/render/brushAtlas.js';
 import { isWater } from '../src/scene/layout.js';
+import { earthOver, into, type StandingLandmark } from '../src/scene/landmarks.js';
 import { MOSS_RINGS, TRACK, TRODDEN_M, ventsOf, type Plant } from '../src/scene/undergrowth.js';
 import { TRAIL_BEARING, isPlantedAsWood } from '../src/scene/wood.js';
-import { EVERY_CAMP, SEEDS, camp, growUndergrowth, groundOf, standing, undergrowth } from './camp.js';
+import { EVERY_CAMP, SEEDS, camp, growUndergrowth, groundOf, models, standing, undergrowth } from './camp.js';
 
 const plants = (id: string, seed: string, kind: BrushKind): readonly Plant[] =>
   undergrowth(id, seed).find((planting) => planting.kind === kind)?.plants ?? [];
@@ -97,6 +98,19 @@ function dispersion(id: string, seed: string, kind: BrushKind, reach = camp(id, 
   return cells.reduce((a, b) => a + (b - mean) ** 2, 0) / cells.length / mean;
 }
 
+/** Whether a point is over the boards or the concrete of a landmark: the flat of it, whichever way it runs. */
+const onBoards = (one: StandingLandmark, p: { x: number; z: number }): boolean => {
+  const [x, z] = into(one, p);
+  return one.made.treads.some(({ from, to, wide, earth }) => {
+    if (earth) return false;
+    const [dx, dz] = [to[0] - from[0], to[2] - from[2]];
+    const long = Math.hypot(dx, dz);
+    const along = ((x - from[0]) * dx + (z - from[2]) * dz) / long;
+    const aside = ((z - from[2]) * dx - (x - from[0]) * dz) / long;
+    return along > 0 && along < long && Math.abs(aside) < wide / 2;
+  });
+};
+
 describe('the undergrowth a campsite is described as having', () => {
   it('is the same on every visit', () => {
     expect(growUndergrowth('pine_hollow', 'x')).toEqual(growUndergrowth('pine_hollow', 'x'));
@@ -118,7 +132,8 @@ describe('the undergrowth a campsite is described as having', () => {
 
   it.each(EVERY_CAMP)('%s (%s) grows nothing in the clearing, on the path, or through anything', (id, seed) => {
     const { keepOut, world } = camp(id, seed);
-    const ground = groundOf(id, seed);
+    const built = models(id, seed);
+    const ground = earthOver(built, groundOf(id, seed));
     const trunks = standing(id, seed);
     // Gathered up and asserted on once: there are four thousand of them.
     const wrong = new Set<string>();
@@ -129,6 +144,7 @@ describe('the undergrowth a campsite is described as having', () => {
         if (along > 0 && aside < 0.95) wrong.add(`${kind} on the path`);
         if (keepOut.some((thing) => Math.hypot(thing.x - p.x, thing.z - p.z) < thing.radius)) wrong.add(`${kind} through something you can reach`);
         if (trunks.some((tree) => Math.hypot(tree.x - p.x, tree.z - p.z) < tree.trunk)) wrong.add(`${kind} inside a trunk`);
+        if (built.some((one) => onBoards(one, p))) wrong.add(`${kind} up through what you stand on`);
         const floor = ground(p.x, p.z);
         // What floats is on the water, and nothing else is under it.
         if (isWater(world.basin, p.x, p.z, floor)) {
@@ -139,6 +155,18 @@ describe('the undergrowth a campsite is described as having', () => {
       }
     }
     expect([...wrong]).toEqual([]);
+  });
+
+  it.each([['foxglove_fells', 'peat_cutting', 0.5], ['ashfall_barrens', 'ash_dunes', 0.25]] as const)('grows on the earth at %s that is in the %s, and not under it', (id, landmark, up) => {
+    for (const seed of SEEDS) {
+      const heap = models(id, seed).filter((one) => one.id === landmark);
+      expect(heap).toHaveLength(1);
+      const bare = groundOf(id, seed);
+      const over = earthOver(heap, bare);
+      const on = undergrowth(id, seed).flatMap((planting) => planting.plants).filter((p) => over(p.x, p.z) - bare(p.x, p.z) > up);
+      expect(on.length, seed).toBeGreaterThan(id === 'foxglove_fells' ? 25 : 1);
+      for (const p of on) expect(Math.abs(p.y - over(p.x, p.z))).toBeLessThan(0.03);
+    }
   });
 
   it('grows in a hollow that is lower than the lake and nowhere near it', () => {

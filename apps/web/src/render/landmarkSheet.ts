@@ -1,0 +1,371 @@
+/**
+ * What the named things at the campsites are painted with.
+ *
+ * One sheet for all twelve places, because a weathered board is a weathered
+ * board. Wood runs down its cells, so it runs along whatever is made of it.
+ * Signs are lettered with the game's own letters, a texel to the pixel.
+ */
+
+import * as THREE from 'three';
+import { Rng } from '@somemore/sim';
+import { blitText } from './bitmapFont.js';
+import { fillCell, layOut, mix, paintRidges, paintSheet, sheetTexture, type Ink, type Put } from './sheet.js';
+import type { Cell } from './tubes.js';
+
+export const LANDMARK_SHEET = 256;
+
+export const CELLS = layOut(LANDMARK_SHEET, {
+  board: [16, 64], boardOld: [16, 64], silver: [32, 64], bark: [32, 64], birch: [32, 64], gauge: [14, 64], cedar: [16, 48], pole: [12, 48], sleeper: [16, 48], track: [48, 40],
+  stripes: [8, 48], kelp: [16, 48], concrete: [48, 48], stone: [48, 48], drystone: [64, 48], brick: [48, 48], cobbles: [48, 48], bearDoor: [64, 44],
+  gravel: [32, 32], ballast: [32, 32], corrugated: [48, 32], rust: [32, 32], galvanised: [32, 32], olive: [32, 32], slabTop: [32, 32], peatFace: [64, 32], iron: [16, 32],
+  portage: [44, 34], sand: [32, 32], roof: [32, 32], polished: [48, 24], salt: [24, 24], greenPool: [24, 24], turf: [24, 24], char: [24, 24], duckweed: [24, 24], noWake: [32, 24],
+  cacheLid: [40, 22], webbing: [16, 16], endGrain: [16, 16], endOld: [16, 16], card: [14, 18], glowHole: [16, 16], snow: [16, 16], soil: [16, 16], rope: [16, 8],
+  plate: [16, 14], halt: [100, 16], trailA: [74, 13], trailB: [74, 13], trailC: [74, 13], lintel: [32, 11], edgeLine: [48, 8], yellowLine: [32, 8], rail: [8, 32], can: [16, 12], pages: [12, 12],
+  reflector: [8, 8], sulphur: [16, 16], redGlass: [6, 6], greenGlass: [6, 6], green: [4, 4], white: [4, 4], black: [4, 4], yellow: [4, 4], orange: [4, 4], steel: [4, 4], brass: [4, 4], frog: [4, 4],
+});
+
+const INK: Ink = [26, 24, 24];
+
+/** Soft blotches, 0 to 1, about `size` texels across. */
+function blotches(rng: Rng, size: number): (x: number, y: number) => number {
+  const grid = Array.from({ length: 24 * 24 }, () => rng.next());
+  const at = (i: number, j: number): number => grid[(((j % 24) + 24) % 24) * 24 + (((i % 24) + 24) % 24)]!;
+  return (x, y) => {
+    const [u, v] = [x / size, y / size];
+    const [i, j] = [Math.floor(u), Math.floor(v)];
+    const [s, t] = [(u - i) ** 2 * (3 - 2 * (u - i)), (v - j) ** 2 * (3 - 2 * (v - j))];
+    return (at(i, j) * (1 - s) + at(i + 1, j) * s) * (1 - t) + (at(i, j + 1) * (1 - s) + at(i + 1, j + 1) * s) * t;
+  };
+}
+
+/** Long grain with cracks in it, and a knot or two. */
+function wood(put: Put, cell: Cell, rng: Rng, pale: Ink, dark: Ink, { cracks = 3, knots = 1, joins = 0 } = {}): void {
+  const tone: number[] = [];
+  let t = 0.5;
+  for (let x = 0; x < cell.w; x++) tone.push((t = Math.max(0, Math.min(1, t + rng.range(-0.34, 0.34)))));
+  const wander = blotches(rng, 11);
+  const rounds = Array.from({ length: knots }, () => [rng.range(2, cell.w - 3), rng.range(5, cell.h - 6)] as const);
+  fillCell(put, cell, (x, y) => {
+    let k = 0.62 * tone[Math.max(0, Math.min(cell.w - 1, Math.round(x + (wander(x, y / 3) - 0.5) * 3)))]! + 0.38 * wander(x * 2.4, y / 2.2);
+    for (const [kx, ky] of rounds) {
+      const d = Math.hypot(x - kx, (y - ky) * 0.62);
+      if (d < 1.1) k = 1;
+      else if (d < 2.6) k = d % 1 < 0.5 ? 0.85 : 0.2;
+    }
+    return mix(pale, dark, k);
+  }, () => 0.93 + rng.next() * 0.13);
+  for (let i = 0; i < cracks; i++) {
+    let x = 1 + Math.floor(rng.next() * (cell.w - 2));
+    const from = Math.floor(rng.next() * cell.h * 0.7);
+    for (let y = from; y < Math.min(cell.h, from + 8 + rng.next() * 26); y++) {
+      put(cell.x + x, cell.y + y, mix(dark, INK, 0.62));
+      if (rng.chance(0.12)) x = Math.max(0, Math.min(cell.w - 1, x + (rng.chance(0.5) ? 1 : -1)));
+    }
+  }
+  for (let i = 1; i <= joins; i++) for (let y = 0; y < cell.h; y++) put(cell.x + Math.round((i * cell.w) / (joins + 1)), cell.y + y, mix(dark, INK, 0.75));
+}
+
+/** Rings, off the middle, with a split across them. */
+function endGrain(put: Put, cell: Cell, rng: Rng, pale: Ink, dark: Ink): void {
+  const [mx, my] = [cell.w * 0.46, cell.h * 0.54];
+  fillCell(put, cell, (x, y) => {
+    const d = Math.hypot(x - mx, y - my);
+    const split = Math.abs(x - mx - (y - my) * 0.4) < 0.6 && y < my + 2;
+    return split || d > cell.w * 0.49 ? mix(dark, INK, 0.5) : mix(pale, dark, d % 2.4 < 1 ? 0.75 : 0.2);
+  }, () => 0.92 + rng.next() * 0.14);
+}
+
+/** Rock: grain, a few cracks, and what has grown on it. */
+function rock(put: Put, cell: Cell, rng: Rng, face: Ink, dark: Ink, lichen: Ink, grown = 0.72): void {
+  const [big, small, patch] = [blotches(rng, 12), blotches(rng, 3.4), blotches(rng, 6)];
+  fillCell(put, cell, (x, y) => {
+    const base = mix(face, dark, 0.55 * big(x, y) + 0.4 * small(x, y));
+    return patch(x + 40, y) > grown ? mix(base, lichen, 0.62) : base;
+  }, () => 0.88 + rng.next() * 0.22);
+  for (let i = 0; i < 3; i++) {
+    let [x, y] = [rng.next() * cell.w, 0];
+    const lean = rng.range(-0.8, 0.8);
+    for (; y < cell.h; y++) {
+      x += lean + rng.range(-0.7, 0.7);
+      if (rng.chance(0.86)) put(cell.x + ((Math.round(x) % cell.w) + cell.w) % cell.w, cell.y + y, mix(dark, INK, 0.45));
+    }
+  }
+}
+
+/** Stones or bricks in rows, each its own tone, lit along the top. */
+function courses(
+  put: Put, cell: Cell, rng: Rng, face: Ink, dark: Ink, gap: Ink,
+  { high, wide, even = false }: { high: readonly [number, number]; wide: readonly [number, number]; even?: boolean },
+): void {
+  fillCell(put, cell, () => gap, () => 0.85 + rng.next() * 0.3);
+  let row = 0;
+  for (let y = 0; y < cell.h; row++) {
+    const h = Math.min(cell.h - y, Math.round(rng.range(...high)));
+    for (let x = even ? (row % 2 ? -wide[0] / 2 : 0) : -Math.round(rng.next() * wide[0]); x < cell.w; ) {
+      const w = Math.round(rng.range(...wide));
+      const tone = rng.range(0.74, 1.16);
+      const own = mix(face, dark, rng.next() * 0.7);
+      const trim = even ? 0 : Math.floor(rng.next() * 2);
+      for (let j = 0; j < h - 1; j++) {
+        for (let i = 0; i < w - 1; i++) {
+          if (!even && (j === 0 || j === h - 2) && (i < trim || i >= w - 1 - trim)) continue;
+          const at = x + i;
+          if (at < 0 || at >= cell.w) continue;
+          put(cell.x + at, cell.y + y + j, own, tone * (j === 0 ? 1.18 : j === h - 2 ? 0.74 : 1) * (0.92 + rng.next() * 0.16));
+        }
+      }
+      x += w;
+    }
+    y += h;
+  }
+}
+
+/** Rounded stones lying on one another, on `bed`. */
+function pebbles(put: Put, cell: Cell, rng: Rng, tones: readonly Ink[], bed: Ink, from: number, to: number): void {
+  fillCell(put, cell, () => bed, () => 0.7 + rng.next() * 0.4);
+  for (let i = 0; i < (cell.w * cell.h) / ((from + to) ** 2 * 0.42); i++) {
+    const [cx, cy, r] = [rng.next() * cell.w, rng.next() * cell.h, rng.range(from, to)];
+    const ink = tones[Math.floor(rng.next() * tones.length)]!;
+    const tone = rng.range(0.8, 1.12);
+    for (let y = -Math.ceil(r); y <= r; y++) {
+      for (let x = -Math.ceil(r * 1.3); x <= r * 1.3; x++) {
+        const d = Math.hypot(x / 1.3, y) / r;
+        if (d > 1) continue;
+        const [px, py] = [Math.floor(cx + x + cell.w) % cell.w, Math.floor(cy + y + cell.h) % cell.h];
+        put(cell.x + px, cell.y + py, ink, tone * (d > 0.74 ? 0.6 : 1.04 - (y / r) * 0.24));
+      }
+    }
+  }
+}
+
+/** Painted or bare sheet metal, going to rust from the bottom and wherever it is scratched. */
+function metal(put: Put, cell: Cell, rng: Rng, face: Ink, { ribs = 0, rust = 0.35, runs = 4 } = {}): void {
+  const [spangle, spots] = [blotches(rng, 3), blotches(rng, 5)];
+  const bottom = Array.from({ length: cell.w }, () => rng.range(0.05, 0.42));
+  const RUST: Ink = [122, 66, 36];
+  const DEEP: Ink = [66, 36, 26];
+  fillCell(put, cell, (x, y) => {
+    const up = (cell.h - y) / cell.h;
+    const rib = ribs > 0 ? 0.82 + 0.3 * Math.sin((x / ribs) * Math.PI * 2) : 1;
+    const own = mix(face, [face[0] * 0.8, face[1] * 0.8, face[2] * 0.8], spangle(x, y));
+    const eaten = spots(x, y) + (up < bottom[x]! ? 0.45 : 0) > 1 - rust * 0.8;
+    const ink = eaten ? mix(RUST, DEEP, spots(y, x)) : own;
+    return [ink[0] * rib, ink[1] * rib, ink[2] * rib];
+  }, () => 0.93 + rng.next() * 0.14);
+  for (let i = 0; i < runs; i++) {
+    const x = Math.floor(rng.next() * cell.w);
+    const from = Math.floor(rng.next() * cell.h * 0.6);
+    const long = 4 + rng.next() * cell.h * 0.5;
+    for (let y = from; y < Math.min(cell.h, from + long); y++) put(cell.x + x, cell.y + y, mix(RUST, face, (y - from) / long));
+  }
+}
+
+/** A board with something written on it. */
+function sign(put: Put, cell: Cell, rng: Rng, ground: Ink, ink: Ink, words: readonly (readonly [text: string, x: number, y: number])[], worn = 0.06): void {
+  const dirt = blotches(rng, 7);
+  fillCell(put, cell, (x, y) => mix(ground, [ground[0] * 0.66, ground[1] * 0.64, ground[2] * 0.6], dirt(x, y) * 0.7), () => 0.95 + rng.next() * 0.1);
+  for (const [text, x, y] of words) {
+    blitText((px, py) => {
+      if (!rng.chance(worn)) put(cell.x + px, cell.y + py, ink, 0.92 + rng.next() * 0.16);
+    }, x, y, text);
+  }
+}
+
+const flat = (put: Put, cell: Cell, ink: Ink): void => fillCell(put, cell, () => ink);
+
+export function paintLandmarks(): { readonly paint: Uint8Array; readonly glow: Uint8Array } {
+  const C = CELLS;
+  const paint = paintSheet(LANDMARK_SHEET, (put) => {
+    const rng = new Rng(0x1a4d);
+    const own = (name: string): Rng => rng.split(name);
+
+    wood(put, C.board, own('board'), [150, 138, 122], [92, 82, 72]);
+    wood(put, C.boardOld, own('board-old'), [118, 108, 96], [66, 58, 52], { cracks: 6, knots: 2 });
+    wood(put, C.silver, own('silver'), [176, 172, 164], [112, 108, 104], { cracks: 10, knots: 2 });
+    wood(put, C.cedar, own('cedar'), [142, 92, 62], [88, 54, 40], { cracks: 2, joins: 0 });
+    wood(put, C.pole, own('pole'), [172, 146, 108], [122, 98, 70], { cracks: 2, knots: 2 });
+    paintRidges(put, C.bark, own('bark'), 5);
+    endGrain(put, C.endGrain, own('end'), [172, 146, 108], [118, 90, 62]);
+    endGrain(put, C.endOld, own('end-old'), [140, 132, 122], [82, 74, 66]);
+
+    // White, with the long black mouths a birch has.
+    const birch = own('birch');
+    const peel = blotches(birch, 8);
+    fillCell(put, C.birch, (x, y) => mix([206, 200, 188], [168, 152, 136], peel(x, y) * 0.8), () => 0.94 + birch.next() * 0.1);
+    for (let i = 0; i < 26; i++) {
+      const [x, y, w] = [Math.floor(birch.next() * 32), Math.floor(birch.next() * 63), 2 + Math.floor(birch.next() * 8)];
+      for (let k = 0; k < w; k++) {
+        put(C.birch.x + ((x + k) % 32), C.birch.y + y, INK, 1.4);
+        if (w > 6 && k > 1 && k < w - 2) put(C.birch.x + ((x + k) % 32), C.birch.y + y + 1, INK, 1.7);
+      }
+    }
+
+    rock(put, C.stone, own('stone'), [158, 154, 148], [104, 102, 100], [150, 152, 122]);
+    rock(put, C.slabTop, own('slab'), [168, 162, 152], [122, 118, 112], [176, 172, 136], 0.6);
+    // Rough stone, and in the middle of it what a great many shoulders have been
+    // rubbed on. It gives out a texel at a time.
+    rock(put, C.polished, own('polished'), [158, 154, 148], [104, 102, 100], [150, 152, 122]);
+    const rubbed = own('rubbed');
+    const ragged = blotches(rubbed, 6);
+    for (let y = 0; y < C.polished.h; y++) {
+      for (let x = 0; x < C.polished.w; x++) {
+        const [u, up] = [((x + 0.5) / C.polished.w) * 2 - 1, 1 - (y + 0.5) / C.polished.h];
+        const deep = 1 - Math.hypot(u * 1.2, Math.max(0, up - 0.24) / 0.44) + (ragged(x, y) - 0.5) * 0.6;
+        if (deep > rubbed.next() * 0.34) put(C.polished.x + x, C.polished.y + y, mix([192, 184, 176], [170, 162, 154], ragged(y + 9, x)), 0.96 + rubbed.next() * 0.08);
+      }
+    }
+    // Crust, and what has blown into the cracks of it.
+    rock(put, C.salt, own('salt'), [184, 176, 172], [142, 132, 130], [198, 190, 184], 0.6);
+    courses(put, C.drystone, own('drystone'), [150, 146, 138], [98, 96, 94], [30, 29, 30], { high: [5, 10], wide: [8, 19] });
+    courses(put, C.brick, own('brick'), [138, 74, 56], [98, 54, 46], [112, 104, 94], { high: [6, 6], wide: [12, 12], even: true });
+    rock(put, C.concrete, own('concrete'), [164, 160, 150], [134, 130, 122], [118, 116, 100], 0.78);
+    for (let y = 0; y < 48; y += 24) for (let x = 0; x < 48; x++) put(C.concrete.x + x, C.concrete.y + y, [92, 90, 84]);
+    const line = own('line');
+    fillCell(put, C.edgeLine, (_x, y) => mix([158, 154, 144], [104, 100, 92], y / 8), () => 0.9 + line.next() * 0.16);
+    pebbles(put, C.cobbles, own('cobbles'), [[150, 146, 140], [128, 118, 108], [168, 160, 148], [118, 120, 122]], [70, 66, 60], 2, 4.4);
+    pebbles(put, C.gravel, own('gravel'), [[196, 192, 184], [184, 180, 172], [174, 168, 160]], [160, 155, 146], 1.4, 2.4);
+    // Ballast that has had the rust of a hundred years washed into it, and a
+    // length of the line as it is from far enough off: two sleepers, end on.
+    const stones: readonly Ink[] = [[134, 122, 110], [112, 100, 92], [150, 138, 122], [98, 84, 74]];
+    pebbles(put, C.ballast, own('ballast'), stones, [78, 66, 58], 1.2, 2.2);
+    pebbles(put, C.track, own('track'), stones, [78, 66, 58], 1.2, 2.2);
+    wood(put, C.sleeper, own('sleeper'), [96, 82, 70], [54, 46, 42], { cracks: 5, knots: 0 });
+    for (const y of [7, 27]) fillCell(put, { x: C.track.x, y: C.track.y + y, w: 48, h: 6 }, (x, k) => (k === 5 ? [40, 34, 32] : mix([92, 78, 68], [60, 50, 46], ((x * 7) % 5) / 5)), () => 0.9 + line.next() * 0.2);
+    fillCell(put, C.rail, (x) => (x > 2 && x < 5 ? [156, 138, 122] : [104, 62, 42]), () => 0.88 + line.next() * 0.2);
+    fillCell(put, C.yellowLine, () => (line.chance(0.16) ? [150, 146, 136] : [200, 162, 54]), () => 0.9 + line.next() * 0.16);
+    const sand = own('sand');
+    const ripple = blotches(sand, 9);
+    fillCell(put, C.sand, (x, y) => mix([190, 180, 164], [160, 150, 136], 0.5 + 0.5 * Math.sin((y + ripple(x, y) * 9) * 1.05)), () => 0.94 + sand.next() * 0.12);
+    fillCell(put, C.snow, () => [226, 232, 240], () => 0.94 + sand.next() * 0.08);
+
+    metal(put, C.rust, own('rust'), [116, 70, 46], { rust: 0.9 });
+    metal(put, C.galvanised, own('galvanised'), [150, 154, 156], { rust: 0.24 });
+    metal(put, C.corrugated, own('corrugated'), [148, 152, 154], { ribs: 6, rust: 0.4, runs: 7 });
+    metal(put, C.roof, own('roof'), [116, 104, 98], { ribs: 5, rust: 0.66, runs: 6 });
+    metal(put, C.olive, own('olive'), [88, 92, 62], { rust: 0.16, runs: 1 });
+    metal(put, C.iron, own('iron'), [70, 72, 74], { ribs: 5, rust: 0.3, runs: 2 });
+
+    // "Olive drab, dented on the top left, latch worn to bare metal."
+    const door = own('door');
+    metal(put, C.bearDoor, door, [94, 98, 66], { rust: 0.14, runs: 3 });
+    fillCell(put, { x: C.bearDoor.x + 7, y: C.bearDoor.y + 5, w: 15, h: 11 }, (x, y) => {
+      const d = Math.hypot((x - 7) / 8, (y - 5) / 6);
+      return d > 1 ? [92, 96, 65] : y < 5 ? mix([44, 46, 34], [92, 96, 65], d) : mix([142, 146, 108], [92, 96, 65], d);
+    }, () => 0.94 + door.next() * 0.12);
+    const edge = (x: number, y: number, k = 1): void => put(C.bearDoor.x + x, C.bearDoor.y + y, [48, 50, 38], k);
+    for (let y = 2; y < 42; y++) for (const x of [2, 31, 32, 61]) edge(x, y, x === 32 ? 0.6 : 1);
+    for (let x = 2; x < 62; x++) for (const y of [2, 41]) edge(x, y);
+    for (const y of [8, 34]) for (const x of [3, 4, 59, 60]) for (let k = 0; k < 4; k++) edge(x, y + k, 0.8);
+    fillCell(put, { x: C.bearDoor.x + 27, y: C.bearDoor.y + 19, w: 10, h: 7 }, (_x, y) => (y === 0 ? [204, 206, 204] : y === 6 ? [84, 84, 80] : [160, 162, 160]), () => 0.9 + door.next() * 0.2);
+    fillCell(put, { x: C.bearDoor.x + 43, y: C.bearDoor.y + 9, w: 11, h: 8 }, (x, y) => (x === 0 || y === 0 || x === 10 || y === 7 ? INK : [206, 172, 62]));
+    for (const [x, y] of [[46, 13], [47, 12], [48, 12], [49, 12], [50, 13], [46, 14], [48, 14], [50, 14], [47, 13], [48, 13], [49, 13]] as const) put(C.bearDoor.x + x, C.bearDoor.y + y, INK);
+
+    // Peat, cut with a spade, so the marks go down it.
+    const peat = own('peat');
+    const cuts = Array.from({ length: 64 }, (_, x) => (x % 9 === 0 ? 0.5 : 0.86 + peat.next() * 0.28));
+    const seams = blotches(peat, 6);
+    fillCell(put, C.peatFace, (x, y) => (y < 4 ? [92, 90, 52] : mix([78, 56, 42], [44, 32, 28], seams(x / 2, y * 1.6))), () => 0.88 + peat.next() * 0.2);
+    for (let y = 5; y < 32; y++) for (let x = 0; x < 64; x++) if (cuts[x]! < 0.6) put(C.peatFace.x + x, C.peatFace.y + y, [34, 25, 23]);
+    const turf = blotches(peat, 3);
+    fillCell(put, C.turf, (x, y) => mix([98, 100, 56], [62, 70, 40], turf(x, y)), () => 0.84 + peat.next() * 0.3);
+    fillCell(put, C.soil, () => [58, 44, 36], () => 0.8 + peat.next() * 0.4);
+
+    const kelp = own('kelp');
+    fillCell(put, C.kelp, (x, y) => mix([92, 78, 36], [48, 42, 24], Math.abs(x - 7.5) / 8 + (y % 7 === 0 ? 0.25 : 0)), () => 0.8 + kelp.next() * 0.4);
+    fillCell(put, C.rope, (x, y) => ((x + y) % 4 < 2 ? [170, 148, 108] : [118, 98, 70]), () => 0.92 + kelp.next() * 0.16);
+    fillCell(put, C.duckweed, (x, y) => (kelp.chance(0.86) ? mix([112, 136, 52], [74, 104, 42], turf(x + 9, y)) : [24, 34, 26]), () => 0.86 + kelp.next() * 0.28);
+    fillCell(put, C.char, () => (kelp.chance(0.16) ? [128, 124, 120] : [40, 38, 38]), () => 0.7 + kelp.next() * 0.6);
+    const burnt = blotches(own('burnt'), 4);
+    fillCell(put, C.sulphur, (x, y) => mix([190, 176, 84], [156, 148, 132], burnt(x, y)), () => 0.86 + kelp.next() * 0.24);
+
+    // Folding chairs with plastic webbing, from a garage sale.
+    fillCell(put, C.webbing, (x, y) => {
+      if (x % 5 === 4 && y % 5 === 4) return INK;
+      return (x % 5 === 4 ? Math.floor(y / 5) : Math.floor(x / 5)) % 2 === 0 ? [72, 118, 96] : [196, 192, 176];
+    }, () => 0.9 + kelp.next() * 0.16);
+    metal(put, C.can, own('can'), [146, 52, 44], { rust: 0.6, runs: 3 });
+    fillCell(put, C.pages, (x, y) => (y % 3 === 1 && x > 1 && x < 10 && kelp.chance(0.8) ? [92, 96, 128] : [208, 200, 178]));
+
+    sign(put, C.plate, own('plate'), [112, 88, 62], [226, 214, 178], [['11', 3, 3]], 0.04);
+    // The ink has gone violet, the way a laminated card's does.
+    sign(put, C.card, own('card'), [214, 210, 208], [124, 92, 168], [], 0);
+    for (let y = 3; y < 15; y += 2) for (let x = 2; x < (y === 13 ? 7 : 12); x++) if (rng.chance(0.82)) put(C.card.x + x, C.card.y + y, [134, 104, 176]);
+    // "Matched the lettering carefully and got the spacing slightly wrong."
+    sign(put, C.halt, own('halt'), [36, 62, 50], [220, 218, 204], [['COPPERLINE', 5, 5], ['H', 68, 5], ['A', 75, 5], ['LT', 81, 5]], 0.03);
+    for (let x = 1; x < 99; x++) for (const y of [1, 14]) put(C.halt.x + x, C.halt.y + y, [198, 196, 182]);
+    sign(put, C.noWake, own('no-wake'), [216, 212, 200], [150, 38, 34], [['NO', 11, 3], ['WAKE', 5, 13]], 0.08);
+    for (let x = 0; x < 32; x++) for (const y of [0, 23]) put(C.noWake.x + x, C.noWake.y + y, [150, 38, 34]);
+    for (let y = 0; y < 24; y++) for (const x of [0, 31]) put(C.noWake.x + x, C.noWake.y + y, [150, 38, 34]);
+    // Rockered, routed, and one arrow short.
+    const routed: Ink = [44, 26, 22];
+    const trail = (cell: Cell, words: string, miles: string, arrow: boolean): void => {
+      wood(put, cell, own(words), [150, 98, 66], [104, 64, 46], { cracks: 0, knots: 0 });
+      blitText((x, y) => put(cell.x + x, cell.y + y, routed), 4, 3, words);
+      blitText((x, y) => put(cell.x + x, cell.y + y, routed), 61 - miles.length * 6, 3, miles);
+      for (let k = 0; k < 9; k++) {
+        const wide = k < 5 ? 3 - Math.abs(k - 4) + 1 : 1;
+        for (let j = -Math.min(3, wide); j <= Math.min(3, wide); j++) {
+          if (arrow) put(cell.x + 72 - k, cell.y + 6 + (k < 4 ? Math.sign(j) * Math.min(Math.abs(j), k) : Math.abs(j) < 1 ? 0 : 99), routed);
+          // Where it was: cleaner wood, and the two holes that held it.
+          else put(cell.x + 63 + k, cell.y + 6 + j, k === 2 || k === 7 ? (j === 0 ? INK : [182, 128, 92]) : [182, 128, 92]);
+        }
+      }
+    };
+    trail(C.trailA, 'HOLLOW', '6.2', true);
+    trail(C.trailB, 'N FORK', '11', true);
+    trail(C.trailC, 'LAKE', '3.4', false);
+
+    sign(put, C.portage, own('portage'), [206, 168, 44], INK, [['90 RODS', 1, 23]], 0.03);
+    // A canoe, on its side and under a pair of legs: carried.
+    for (let x = 0; x < 30; x++) {
+      const deep = 5.4 * Math.sqrt(Math.max(0, 1 - ((x - 14.5) / 15.5) ** 2));
+      for (let y = 0; y < deep; y++) put(C.portage.x + 7 + x, C.portage.y + 11 - y, INK);
+    }
+    for (let y = 11; y < 20; y++) for (const x of [20, 21, 24, 25]) put(C.portage.x + x + (y > 15 ? (x < 22 ? -1 : 1) : 0), C.portage.y + y, INK);
+    sign(put, C.cacheLid, own('cache'), [76, 82, 54], [206, 188, 92], [['TRAIL', 6, 2], ['CACHE', 6, 11]], 0.12);
+    sign(put, C.lintel, own('lintel'), [146, 142, 134], [92, 88, 84], [['1741', 5, 2]], 0.34);
+    // Tenths, and a figure at every foot.
+    const gauge = own('gauge');
+    fillCell(put, C.gauge, () => [212, 208, 192], () => 0.88 + gauge.next() * 0.14);
+    for (let y = 0; y < 64; y++) for (let x = 0; x < (y % 10 === 0 ? 7 : y % 2 === 0 ? 3 : 0); x++) put(C.gauge.x + x, C.gauge.y + y, INK);
+    for (let k = 0; k < 6; k++) blitText((x, y) => put(C.gauge.x + x, C.gauge.y + y, k === 2 ? [168, 44, 36] : INK), 8, 1 + k * 10, `${7 - k}`);
+    for (let y = 52; y < 64; y++) for (let x = 0; x < 14; x++) if (gauge.chance((y - 50) / 16)) put(C.gauge.x + x, C.gauge.y + y, [78, 84, 58]);
+    fillCell(put, C.stripes, (_x, y) => (Math.floor(y / 6) % 2 === 0 ? [208, 204, 194] : [168, 48, 38]), () => 0.9 + gauge.next() * 0.14);
+
+    fillCell(put, C.reflector, (x, y) => ((x + y) % 2 === 0 ? [226, 128, 34] : [188, 88, 20]));
+    fillCell(put, C.glowHole, (x, y) => mix([255, 186, 74], [150, 42, 14], Math.min(1, Math.hypot(x - 7.5, y - 9) / 8)), () => 0.86 + gauge.next() * 0.28);
+    fillCell(put, C.greenPool, (x, y) => mix([44, 92, 74], [16, 30, 30], Math.min(1, Math.hypot(x - 11.5, y - 11.5) / 12)));
+    fillCell(put, C.redGlass, (x, y) => (x < 2 && y < 2 ? [240, 150, 130] : [156, 26, 24]));
+    fillCell(put, C.greenGlass, (x, y) => (x < 2 && y < 2 ? [176, 236, 190] : [28, 120, 72]));
+    flat(put, C.green, [40, 66, 54]);
+    flat(put, C.white, [208, 204, 194]);
+    flat(put, C.black, [36, 34, 34]);
+    flat(put, C.yellow, [208, 168, 44]);
+    flat(put, C.orange, [204, 98, 34]);
+    flat(put, C.steel, [132, 136, 140]);
+    flat(put, C.brass, [168, 132, 66]);
+    flat(put, C.frog, [104, 132, 48]);
+  });
+
+  /** What shines by itself, and what throws a torch back. */
+  const glow = paintSheet(LANDMARK_SHEET, (put) => {
+    fillCell(put, C.glowHole, (x, y) => mix([255, 170, 60], [90, 18, 4], Math.min(1, Math.hypot(x - 7.5, y - 9) / 8)));
+    fillCell(put, C.reflector, () => [70, 34, 6]);
+    // "Holds a green light even at night."
+    fillCell(put, C.greenPool, (x, y) => mix([22, 74, 54], [0, 0, 0], Math.min(1, Math.hypot(x - 11.5, y - 11.5) / 11.5)));
+    fillCell(put, C.redGlass, () => [58, 8, 6]);
+    fillCell(put, C.greenGlass, () => [6, 40, 22]);
+  });
+  return { paint, glow };
+}
+
+let textures: { readonly map: THREE.DataTexture; readonly glow: THREE.DataTexture } | null = null;
+
+/** The sheet, painted the first time anybody asks. Every campsite uses the one. */
+export function landmarkTextures(): { readonly map: THREE.DataTexture; readonly glow: THREE.DataTexture } {
+  if (!textures) {
+    const { paint, glow } = paintLandmarks();
+    textures = { map: sheetTexture(paint, LANDMARK_SHEET), glow: sheetTexture(glow, LANDMARK_SHEET) };
+  }
+  return textures;
+}

@@ -46,12 +46,12 @@ export const LOONWATER_NARROWS: EnvironmentManifest = {
       { kitId: 'kit_shore_alder', label: 'Alder on the shoreline', density: 18, heightRange: { min: 1.5, max: 3.5 }, lowTierDrop: true, note: 'A dense fringe everywhere the rock is not, which is what makes the open point feel like a room with one wall missing.' },
     ],
     landmarks: [
-      { id: 'the_point', label: 'The point', kind: 'natural', handcrafted: true, note: 'A whaleback of granite going out into the water, with the fire grate at the top and a natural bench where the rock steps down.' },
-      { id: 'iron_grate', label: 'The fire grate', kind: 'camp', handcrafted: true, note: 'A steel grate on legs, drilled and bolted into the granite, with a decade of soot and the bolt heads worn shiny by boots.' },
-      { id: 'portage_sign', label: 'The portage sign', kind: 'signage', handcrafted: true, note: 'A yellow plastic sign on a birch, with a canoe pictogram and a distance in rods, which is a unit nobody uses for anything else.' },
-      { id: 'the_quartz_seam', label: 'The quartz seam', kind: 'natural', handcrafted: true, note: 'A white band a hand wide running across the point and straight down into the water, visible under the surface for several metres.' },
-      { id: 'canoe_rest', label: 'The canoe rest', kind: 'built', handcrafted: false, note: 'Two peeled poles lashed between two birches at shoulder height, on the portage, polished smooth on top.' },
-      { id: 'far_island', label: 'The island', kind: 'natural', handcrafted: true, note: 'A dark humped shape four hundred metres out with three tall spruce on it. It is the thing everybody looks at.' },
+      { id: 'the_point', label: 'The point', kind: 'natural', handcrafted: true, stands: { from: 'shore', outM: 2.2, asideM: 5.6, roomM: 2.6 }, note: 'A whaleback of granite going out into the water, with the fire grate at the top and a natural bench where the rock steps down.' },
+      { id: 'iron_grate', label: 'The fire grate', kind: 'camp', handcrafted: true, stands: { from: 'across', outM: 5.6, roomM: 1, behindM: 0.4 }, note: 'A steel grate on legs, drilled and bolted into the granite, with a decade of soot and the bolt heads worn shiny by boots.' },
+      { id: 'portage_sign', label: 'The portage sign', kind: 'signage', handcrafted: true, stands: { from: 'trail', outM: 8.6, asideM: 2.1, roomM: 0.5 }, note: 'A yellow plastic sign on a birch, with a canoe pictogram and a distance in rods, which is a unit nobody uses for anything else.' },
+      { id: 'the_quartz_seam', label: 'The quartz seam', kind: 'natural', handcrafted: true, stands: { from: 'shore', outM: 1, asideM: 2.2, roomM: 0.5 }, note: 'A white band a hand wide running across the point and straight down into the water, visible under the surface for several metres.' },
+      { id: 'canoe_rest', label: 'The canoe rest', kind: 'built', handcrafted: false, stands: { from: 'trail', outM: 13, asideM: -3.2, roomM: 1.6 }, note: 'Two peeled poles lashed between two birches at shoulder height, on the portage, polished smooth on top.' },
+      { id: 'far_island', label: 'The island', kind: 'natural', handcrafted: true, stands: { from: 'shore', outM: 0.8, asideM: -3.4, roomM: 0.8 }, note: 'A dark humped shape four hundred metres out with three tall spruce on it. It is the thing everybody looks at.' },
     ],
     elevation: 'bench',
     elevationNote:

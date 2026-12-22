@@ -259,6 +259,12 @@ export const GLYPHS: Readonly<Record<string, string>> = {
   // pixels apart and read as a dashed line.
   '…': '...../...../...../...../...../...../#.#.#/...../.....',
 
+  // The arrow keys, for the caps in the booklet.
+  '←': '...../...../..#../.#.../#####/.#.../..#../...../.....',
+  '→': '...../...../..#../...#./#####/...#./..#../...../.....',
+  '↑': '...../...../..#../.###./#.#.#/..#../..#../...../.....',
+  '↓': '...../...../..#../..#../#.#.#/.###./..#../...../.....',
+
   /*
    * What names, addresses and prices need beyond English. Letters that are
    * one of ours with a mark on it are put together in `accents.ts`; these are

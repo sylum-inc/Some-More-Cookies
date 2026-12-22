@@ -71,6 +71,8 @@ export interface Slab {
   readonly top: Cell;
   readonly side?: Cell;
   readonly end?: Cell;
+  /** Its back, if that is not its front again. Reads the right way round from behind. */
+  readonly back?: Cell;
 }
 
 /** Something made on a lathe, standing up. */
@@ -96,6 +98,9 @@ export class Solid {
   private readonly uvs: number[] = [];
   /** Everything that can stand between a surface and the light: middle, radius. */
   private readonly blockers: { at: Point; radius: number }[] = [];
+  private readonly tints: Point[] = [];
+  /** What the sheet is multiplied by on whatever is added from here on. */
+  tint: Point = [1, 1, 1];
 
   /**
    * @param sheet The size of the square sheet its cells are on, in texels.
@@ -124,6 +129,7 @@ export class Solid {
       this.normals.push(normal[0] * x, normal[1], normal[2]);
       this.uvs.push(uv[0], uv[1]);
       this.corners.push(point);
+      this.tints.push(this.tint);
     }
   }
 
@@ -176,7 +182,7 @@ export class Solid {
     if (closedAtStart) shut(0, Math.min(1, rings.length - 1));
   }
 
-  slab({ at, size: [w, h, d], yaw = 0, pitch = 0, roll = 0, top, side = top, end = side }: Slab): void {
+  slab({ at, size: [w, h, d], yaw = 0, pitch = 0, roll = 0, top, side = top, end = side, back }: Slab): void {
     const [cy, sy] = [Math.cos(yaw), Math.sin(yaw)];
     const [cx, sx] = [Math.cos(pitch), Math.sin(pitch)];
     const [cz, sz] = [Math.cos(roll), Math.sin(roll)];
@@ -200,7 +206,9 @@ export class Solid {
       this.triangle(a, c, e, this.uv(l, t), this.uv(r, u), this.uv(l, u), at);
     };
     for (const j of [1, -1]) face(top, corner(-1, j, -1), corner(1, j, -1), corner(1, j, 1), corner(-1, j, 1));
-    for (const k of [1, -1]) face(side, corner(-1, 1, k), corner(1, 1, k), corner(1, -1, k), corner(-1, -1, k));
+    face(side, corner(-1, 1, 1), corner(1, 1, 1), corner(1, -1, 1), corner(-1, -1, 1));
+    if (back) face(back, corner(1, 1, -1), corner(-1, 1, -1), corner(-1, -1, -1), corner(1, -1, -1));
+    else face(side, corner(-1, 1, -1), corner(1, 1, -1), corner(1, -1, -1), corner(-1, -1, -1));
     for (const i of [1, -1]) face(end, corner(i, 1, -1), corner(i, 1, 1), corner(i, -1, 1), corner(i, -1, -1));
   }
 
@@ -266,8 +274,9 @@ export class Solid {
   }
 
   /**
-   * The finished thing. `color` is light, not a colour: how much of it reaches
-   * each corner past everything marked as standing in the way.
+   * The finished thing. `color` is light, and a colour only where a tint was
+   * asked for: how much reaches each corner past everything marked as standing
+   * in the way.
    *
    * @param own How much bigger than itself a blocker's own surface counts as.
    *   A finger does not shade the finger it is part of.
@@ -287,7 +296,9 @@ export class Solid {
         const facing = dot(normal, to) / distance;
         if (facing > 0) shut += facing * (radius / distance) ** 2;
       }
-      tones.fill(1 / (1 + shut * shade), i * 3, i * 3 + 3);
+      const light = 1 / (1 + shut * shade);
+      const tint = this.tints[i]!;
+      tones.set([tint[0] * light, tint[1] * light, tint[2] * light], i * 3);
     }
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position', new THREE.Float32BufferAttribute(this.positions, 3));

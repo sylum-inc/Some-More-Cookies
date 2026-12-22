@@ -22,6 +22,7 @@
  * one wood, and you will not have been anywhere.
  */
 
+import type { DryGround } from './landmarks.js';
 import { clamp, clamp01, lerp } from './math.js';
 import { FUEL_GRADES, woodType, type FuelGrade } from './fire.js';
 import type { Rng } from './rng.js';
@@ -125,6 +126,8 @@ function stockFor(grade: FuelGrade, weight: number, plenty: number, size: number
 }
 
 export interface GatheringOptions {
+  /** Where there is no water. Absent where there is none to be in. */
+  readonly dry?: DryGround;
   sources: readonly FuelSourceSpec[];
   /** Walkable radius of the campsite, metres. */
   radius: number;
@@ -175,12 +178,13 @@ export function createGathering(options: GatheringOptions): GatheringState {
       const spread = rng.range(-0.5, 0.5);
       const angle = bearing + (grade === 'log' ? 0 : grade === 'kindling' ? 0.24 : -0.24);
       const r = clamp(distance * pull + spread, 2.4, radius - 1.2);
+      const [x, z] = onDryGround(angle, r, options.dry);
       patches.push({
         id: `fuel-${source.woodId}-${grade}`,
         woodId: wood.id,
         grade,
-        x: Math.cos(angle) * r,
-        z: Math.sin(angle) * r,
+        x,
+        z,
         // Thin fuel off the ground dries faster and wets faster than a log.
         moisture: clamp01(
           wood.defaultMoisture +
@@ -199,6 +203,22 @@ export function createGathering(options: GatheringOptions): GatheringState {
     index++;
   }
   return { patches, armful: [], gathered: 0 };
+}
+
+/**
+ * The nearest place round this circle that is not in the water.
+ *
+ * A fallen trunk was as likely to be lying on the bed of the lake as anywhere
+ * else, and "Gather driftwood" out past the shallows is a prompt for something
+ * under a metre of water.
+ */
+function onDryGround(angle: number, r: number, dry: DryGround | undefined): readonly [x: number, z: number] {
+  for (let step = 0; step < 32; step++) {
+    const at = angle + Math.ceil(step / 2) * 0.2 * (step % 2 === 0 ? 1 : -1);
+    const spot = [Math.cos(at) * r, Math.sin(at) * r] as const;
+    if (!dry || dry(spot[0], spot[1], 1.1)) return spot;
+  }
+  return [Math.cos(angle) * r, Math.sin(angle) * r];
 }
 
 export function patchAt(state: GatheringState, patchId: string): FuelPatch | null {

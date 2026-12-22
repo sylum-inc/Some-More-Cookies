@@ -71,6 +71,7 @@ export const PINE_HOLLOW: EnvironmentManifest = {
         label: 'Site post 11',
         kind: 'signage',
         handcrafted: true,
+        stands: { from: 'trail', outM: 8.2, asideM: 1.5, roomM: 0.4 },
         note: 'A weathered post with a reflector and a laminated card whose ink has gone violet. The site number never changes.',
       },
       {
@@ -78,6 +79,7 @@ export const PINE_HOLLOW: EnvironmentManifest = {
         label: 'Steel bear box',
         kind: 'built',
         handcrafted: true,
+        stands: { from: 'across', outM: 6.6, roomM: 1.3, behindM: 0.5 },
         note: 'Olive drab, dented on the top left, latch worn to bare metal. Firewood is stacked against its north side.',
       },
       {
@@ -85,6 +87,7 @@ export const PINE_HOLLOW: EnvironmentManifest = {
         label: 'The leaning snag',
         kind: 'natural',
         handcrafted: true,
+        stands: { from: 'anywhere', outM: 15, roomM: 2.8 },
         note: 'A dead pine caught in the crotch of a living one, at maybe fifteen degrees. It creaks in wind and never falls.',
       },
       {
@@ -92,6 +95,7 @@ export const PINE_HOLLOW: EnvironmentManifest = {
         label: 'Creek stepping stones',
         kind: 'water',
         handcrafted: false,
+        stands: { from: 'shore', outM: 0.5, asideM: 2.8, roomM: 0.8 },
         note: 'Three flat stones across the narrow point. The middle one wobbles.',
       },
     ],
@@ -188,7 +192,7 @@ export const PINE_HOLLOW: EnvironmentManifest = {
       canPersist: true,
       investigatesObjects: false,
       traces: ['a scratch of claws on bark somewhere above', 'a soft thump on the bear box lid'],
-      note: 'Only appears for players who have been genuinely still for a while. Crosses the gap between two trunks in one silent line and is gone.',
+      note: 'Only comes to people who have been genuinely still for a while. Crosses the gap between two trunks in one silent line and is gone.',
     },
     {
       id: 'saw_whet_owl',
@@ -233,13 +237,13 @@ export const PINE_HOLLOW: EnvironmentManifest = {
     nightFloorDb: -52,
   },
   activities: [
-    { id: 'fire-tending', label: 'Tend the fire', prominence: 'signature', note: 'The oak pieces reward a player who plans an hour ahead.' },
+    { id: 'fire-tending', label: 'Tend the fire', prominence: 'signature', note: 'The oak pieces reward planning an hour ahead.' },
     { id: 'fishing', label: 'Fish the creek', prominence: 'available', note: 'Small trout behind the stones. Catch-and-release, and mostly an excuse to sit on a rock.' },
     { id: 'stargazing', label: 'Stargaze', prominence: 'available', note: 'Only a ragged patch of sky through the crowns — which makes the meteor that crosses it feel personal.' },
     { id: 'photography', label: 'Photograph', prominence: 'notable', note: 'Firelight on straight trunks. The most forgiving light in the catalogue.' },
     { id: 'radio', label: 'Radio', prominence: 'available', note: 'Decent FM in the bowl if you angle the aerial toward the gap in the ridge.' },
     { id: 'flashlight', label: 'Flashlight', prominence: 'available', note: 'The reflector on the site post answers from anywhere in the site.' },
-    { id: 'wildlife-watching', label: 'Watch for wildlife', prominence: 'notable', note: 'Stillness is the entire mechanic here.' },
+    { id: 'wildlife-watching', label: 'Watch for wildlife', prominence: 'notable', note: 'Sit still for long enough and you stop being the thing they are listening for.' },
     { id: 'foraging', label: 'Gather kindling', prominence: 'available', note: 'Dry twigs under the young firs, always.' },
     { id: 'moth-sheet', label: 'Hang the moth sheet', prominence: 'signature', note: 'A pale sheet over the clothesline and a light behind it. Within ten minutes it has moths, a lacewing, and one beetle that will not leave.' },
   ],

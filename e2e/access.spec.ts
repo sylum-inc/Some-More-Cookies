@@ -344,6 +344,14 @@ test.describe('one key does one thing', () => {
     await boot(page);
     await act(page, 'arrive');
     await waitForCameraStill(page);
+    // By the water: the rod is put back for anybody who wanders off with it.
+    await page.evaluate(() => {
+      const { store, player } = window.__someMore!;
+      const { bearing, distanceM } = store.state.ritual.water!.shore;
+      player!.position.x = Math.cos(bearing) * (distanceM - 1);
+      player!.position.z = Math.sin(bearing) * (distanceM - 1);
+      player!.moveTarget = null;
+    });
     const phase = (to: 'soaking' | 'nibble') =>
       page.evaluate((next) => {
         const { fishing } = window.__someMore!.store.state.ritual;
@@ -452,8 +460,17 @@ test.describe('the assists a player can actually reach', () => {
     await boot(page);
     await page.getByRole('button', { name: 'Settings' }).click();
     const dialog = page.getByRole('dialog', { name: 'Settings' });
-    await expect(dialog).toContainText('SM-01: load, door, latch');
-    await expect(dialog).toContainText('Assemble: pick up, set down');
+    // The keys are pictures of keys. What a reader is given is each one's name.
+    for (const [what, keys] of [
+      ['SM-01: load, door, latch', ['L', 'D', 'X']],
+      ['Build: take it, set it down', ['Enter', 'Space']],
+      ['Walk', ['W', 'A', 'S', 'D']],
+      ['Look', ['left arrow', 'right arrow', 'up arrow', 'down arrow']],
+    ] as const) {
+      const row = dialog.getByRole('listitem').filter({ hasText: what });
+      await expect(row, `${what} is not written down`).toHaveCount(1);
+      for (const key of keys) await expect(row, `${what} does not say which key`).toContainText(key);
+    }
   });
 });
 

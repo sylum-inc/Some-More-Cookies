@@ -9,15 +9,31 @@
  */
 
 import { getEnvironment } from '@somemore/content';
-import { basinFor, createWorld, shoreFor, type Interactable, type RitualState, type WalkableWorld } from '@somemore/sim';
+import {
+  bankDistance,
+  basinFor,
+  createWorld,
+  hashString,
+  mixSeeds,
+  terrainHeight,
+  type Interactable,
+  type RitualState,
+  type WalkableWorld,
+} from '@somemore/sim';
 import { campsiteRadiusM } from '../state/worldContent.js';
+import { layTrunks, trunksInTheWay, type Trunk } from './fallen.js';
+import { landmarksCover, landmarksInTheWay, landmarksKeepClear, landmarksUnderfoot, standLandmarks } from './landmarks.js';
 import { BAG_AT, LAYOUT, benchToWorld, campFurniture, hashSeed } from './layout.js';
+import { layStones, rockOf, stonesInTheWay, type Stone } from './stones.js';
 import { TRAIL_BEARING, plantWood, type Wood } from './wood.js';
 
 export interface Campground {
   readonly world: WalkableWorld;
   /** The trees, or null somewhere the catalogue does not know. */
   readonly wood: Wood | null;
+  /** The trees that are down, and the rocks. */
+  readonly fallen: readonly Trunk[];
+  readonly stones: readonly Stone[];
   /** Everything standing or reachable here, and the room each needs. */
   readonly keepOut: readonly { readonly x: number; readonly z: number; readonly radius: number }[];
 }
@@ -25,17 +41,18 @@ export interface Campground {
 export function buildCampground(
   environmentId: string,
   campsiteSeed: string,
-  ritual: Pick<RitualState, 'gathering' | 'landmarks' | 'curios'>,
+  ritual: Pick<RitualState, 'gathering' | 'landmarks' | 'curios' | 'water'>,
 ): Campground {
   const environment = getEnvironment(environmentId);
   const seed = hashSeed(campsiteSeed);
   const radius = campsiteRadiusM(environment);
   // Where the water is, if this campsite has any. Everything at the water —
   // the shore you walk to, the stones you reach down for, the rod leaning on
-  // the bank — hangs off this one point, and it is derived from the seed so
-  // it is in the same place on every visit.
-  const spec = environment?.scene.water;
-  const shore = spec ? shoreFor(seed, radius) : null;
+  // the bank — hangs off this one point, and it is the simulation's own, which
+  // is what the water is drawn from. Worked out again here, it was somewhere
+  // else at a shared fire, whose seed is a number on one side and that number
+  // written down on the other.
+  const { spec, shore } = ritual.water ?? {};
   const basin = spec && shore ? basinFor(spec, shore) : null;
   const shoreX = shore ? Math.cos(shore.bearing) * (shore.distanceM - 0.7) : 0;
   const shoreZ = shore ? Math.sin(shore.bearing) * (shore.distanceM - 0.7) : 0;
@@ -166,7 +183,12 @@ export function buildCampground(
    * a trunk is planted round the firewood and the bear box, not through
    * them. The scene draws this same list.
    */
-  const keepOut = interactables.map((thing) => ({ x: thing.x, z: thing.z, radius: 0.9 }));
+  const reachables = interactables.map((thing) => ({ x: thing.x, z: thing.z, radius: 0.9 }));
+  const ground = (x: number, z: number): number => terrainHeight(x, z, seed, 0.7, basin ?? undefined);
+  // What was built here, or fell here with a name, was here before the wood was.
+  const standing = standLandmarks({ environmentId, seed, radius, basin: basin ?? undefined, ground, landmarks: ritual.landmarks, planOnly: true });
+  const inTheWay = landmarksInTheWay(standing);
+  const clear = [...reachables, ...landmarksKeepClear(standing)];
   const wood = environment
     ? plantWood({
         seed,
@@ -180,14 +202,29 @@ export function buildCampground(
           maxHeight: kit.heightRange.max,
         })),
         ...(basin ? { basin } : {}),
-        keepOut,
+        keepOut: clear,
         landmarks: ritual.landmarks,
       })
     : null;
 
+  // What grows low can grow on the line and in the wash, and does.
+  const keepOut = [...reachables, ...landmarksCover(standing), ...campFurniture()];
+  const taken = [...clear, ...keepOut];
+  /** Whether something this wide could lie there: not in the water, not on the way in, not in the machine. */
+  const free = (x: number, z: number, room: number): boolean => {
+    if (basin && bankDistance(basin, x, z) < room) return false;
+    const along = x * Math.cos(TRAIL_BEARING) + z * Math.sin(TRAIL_BEARING);
+    if (along > 0 && Math.abs(z * Math.cos(TRAIL_BEARING) - x * Math.sin(TRAIL_BEARING)) < room + 0.7) return false;
+    return taken.every((thing) => Math.hypot(thing.x - x, thing.z - z) > thing.radius + room);
+  };
+  const stones = layStones({ seed: mixSeeds(seed, hashString(environmentId)), rock: rockOf(environmentId), ground, free });
+  const fallen = layTrunks({ seed, wood, ground, free });
+
   return {
     wood,
-    keepOut: [...keepOut, ...campFurniture()],
+    stones,
+    fallen,
+    keepOut,
     world: createWorld({
       seed,
       radius,
@@ -198,9 +235,13 @@ export function buildCampground(
         { id: 'stump', x: LAYOUT.assemblyTable[0], z: LAYOUT.assemblyTable[2], radius: 0.3 },
         { id: 'log', x: -1.5, z: 0.9, radius: 0.4 },
         { id: 'woodpile', x: 1.7, z: -0.9, radius: 0.35 },
+        ...inTheWay,
         ...(wood?.obstacles ?? []),
+        ...stonesInTheWay(stones, ground),
+        ...trunksInTheWay(fallen),
       ],
       interactables,
+      decks: landmarksUnderfoot(standing),
     }),
   };
 }

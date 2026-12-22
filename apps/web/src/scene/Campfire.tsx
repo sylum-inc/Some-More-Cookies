@@ -35,6 +35,7 @@ import * as THREE from 'three';
 import {
   eyePosition,
   lookDirection,
+  footing,
   terrainHeight,
   vec3,
   type PlayerState,
@@ -432,7 +433,7 @@ export function CampfireScene({
       fire.release(TORCH_OBJECT_ID, 'prop');
     }
 
-    fire.roster.step(tick, dt, (x, z) => terrainHeight(x, z, walkable.seed, walkable.amplitude));
+    fire.roster.step(tick, dt, (x, z) => footing(walkable, x, z));
 
     const people = fire.roster.visible;
     speakersScratch.length = 0;

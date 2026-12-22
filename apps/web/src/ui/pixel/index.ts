@@ -17,6 +17,7 @@ export * from './palette.js';
 export * from './surface.js';
 export * from './dither.js';
 export * from './photo.js';
+export * from './places.js';
 export * from './chrome.js';
 export * from './field.js';
 export * from './layout.js';

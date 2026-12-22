@@ -62,12 +62,9 @@ import { driveRitual, openWorld } from './stages.js';
  * appearing must be deleted from this list — which is asserted below, so the
  * baseline cannot rot into a list of things that were fixed years ago.
  *
- * It began with ten in it, and there is one left.
+ * It began with ten in it. There are none left, and it stays for the next one.
  */
-const KNOWN: readonly string[] = [
-  // The torch in somebody's hand is a plain grey can.
-  'untextured::(unnamed mesh under torch) MeshStandardMaterial#9aa5ae',
-];
+const KNOWN: readonly string[] = [];
 
 interface Finding {
   readonly rule: string;
@@ -556,15 +553,11 @@ test.describe('what the renderer is actually being told', () => {
         let visible = false;
         let topY = 0;
         window.__someMore!.three!.scene.traverse((object) => {
-          if (object.name !== 'precipitation-rain') return;
+          if (object.name !== 'blown-leaves') return;
           visible = object.visible;
           if (!object.visible) return;
-          const position = (
-            object as unknown as {
-              geometry: { attributes: { position: { count: number; getY(i: number): number } } };
-            }
-          ).geometry.attributes.position;
-          for (let i = 0; i < position.count; i++) topY = Math.max(topY, position.getY(i));
+          const { array, count } = (object as unknown as { instanceMatrix: { array: Float32Array; count: number } }).instanceMatrix;
+          for (let i = 0; i < count; i++) topY = Math.max(topY, array[i * 16 + 13]!);
         });
         return { visible, topY };
       });
@@ -590,9 +583,9 @@ test.describe('what the renderer is actually being told', () => {
       .toBe(true);
 
     /*
-     * And it blows through the clearing rather than across the sky. The
-     * emitter's column is twelve metres because rain falls from above the
-     * treeline; litter borrowing it put warm diagonals over the stars.
+     * And it blows through the clearing rather than across the sky. It used to
+     * be the rain's own streaks, in the rain's twelve metre column, and put
+     * warm diagonals over the stars.
      */
     expect((await emitter()).topY, 'blowing litter is above the clearing').toBeLessThan(3);
 

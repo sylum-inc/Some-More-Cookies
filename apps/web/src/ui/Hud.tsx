@@ -7,7 +7,7 @@
  * and the two corner affordances (Passport, settings).
  */
 
-import { useMemo } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { RitualStage, RitualState } from '@somemore/sim';
 import { Sprite, type SpriteName } from './Sprite.js';
 import { hudKey } from './hudKey.js';
@@ -15,6 +15,7 @@ import { REACH_SPRITES, fireSprite, roastSprite, timeSprite, weatherSprite } fro
 import { PixelNote } from './PixelPanel.js';
 import {
   describeArmful,
+  describeStrain,
   describeSeat,
   heatBand,
   type HeatBand,
@@ -26,14 +27,13 @@ import {
   MAX_ARMFUL,
 } from '@somemore/sim';
 import {
-  FONT_STACK,
   SR_ONLY,
   SURFACE,
   TOKENS,
   machineText,
   plate,
   px as uiPx,
-  typePx,
+  type,
 } from './styles.js';
 
 export interface HudProps {
@@ -53,14 +53,21 @@ export interface HudProps {
   onBinoculars?: () => void;
   onTorchFocus?: () => void;
   onSurvey?: () => void;
+  /** Winding in, held: the finger that is doing it, or a key, or null for letting go. */
+  onWind?: (by: number | 'key' | null) => void;
+  onStowRod?: () => void;
   onUse: () => void;
   exploring: boolean;
+  /** Whether they have walked anywhere yet, and so know how. */
+  onFoot: boolean;
   stage: RitualStage;
   subtitle: string | null;
   /** Pointer or keyboard, so the guidance line names the right controls. */
   controls: 'pointer' | 'keyboard';
   /** A report that must reach the player whether or not subtitles are on. */
   notice: string | null;
+  /** Whether asking again would be told more than the notice says. */
+  noticeMore: boolean;
   /** How far the roasting stick has been pulled back toward the plate, 0..1. */
   withdraw: number;
   /** What is around the player, when they have asked. Null when they have not. */
@@ -202,11 +209,12 @@ export function reachLabel(id: string, ritual?: RitualState, seated = false, ins
           return 'Strike';
         case 'landed':
           return 'Put it back';
-        case 'ready':
-        case 'soaking':
-          return 'Cast';
-        default:
+        case 'playing':
+          return 'Hold to wind it in';
+        case 'casting':
           return 'The rod';
+        default:
+          return 'Cast';
       }
     }
   }
@@ -320,6 +328,11 @@ function needsFineFuel(ritual: RitualState): boolean {
   const hasFineInHand = ritual.gathering.armful.some((piece) => piece.grade !== 'log');
   return !hasFine && !hasFineInHand;
 }
+/** On the keys, and by hand. */
+const HOW_TO_WALK = ['Look around. WASD walks, the arrow keys look.', 'Look around. Tap to walk, drag to look.'] as const;
+/** How long any other hint that has not changed stays where it is. */
+const HINT_MS = 12_000;
+
 
 function guidanceFor(
   ritual: RitualState,
@@ -367,18 +380,18 @@ function guidanceFor(
           : 'Pull back to wind it up, sideways for spin. Let go to throw.';
       }
       if (ritual.fishing.phase === 'nibble') return keys ? 'The float is under. R strikes.' : 'The float is under. Strike, now.';
-      if (ritual.fishing.phase === 'soaking' || ritual.fishing.phase === 'playing') {
-        return keys ? 'Watch the float. R strikes when it goes under.' : 'Watch the float.';
+      if (ritual.fishing.phase === 'soaking') return keys ? 'Watch the float. R strikes when it goes under.' : 'Watch the float.';
+      if (ritual.fishing.phase === 'playing') {
+        return keys ? 'Hold R to wind it in. Let go when the line sings.' : 'Hold the rod to wind it in. Let go when the line sings.';
       }
+      if (ritual.fishing.phase === 'landed') return '';
       if (ritual.stargazing.posture === 'reclined') {
         return keys ? 'Look up. V raises the binoculars; C sits you up.' : 'Look up, and hold something in view.';
       }
       if (ritual.torch.held) {
         return keys ? 'Look around to sweep the beam. G twists the head, F puts it out.' : 'Look around to sweep the beam.';
       }
-      return keys
-        ? 'Look around. WASD walks, the arrow keys look.'
-        : 'Look around. Tap to walk, drag to look.';
+      return HOW_TO_WALK[keys ? 0 : 1];
     case 'roasting':
       // Somebody else has the stick: there is nothing to drag and nothing
       // to take off, and the line saying otherwise was the defect.
@@ -429,7 +442,7 @@ function activityLine(ritual: RitualState, grip: ThrowGrip | undefined): string 
   if (ritual.skipping.phase === 'flying') return null;
   if (ritual.skipping.held && grip) return describeGrip(grip.power, grip.tilt, grip.spin);
   if (ritual.fishing.phase === 'nibble') return 'The float goes under.';
-  if (ritual.fishing.phase === 'playing') return 'Something is on.';
+  if (ritual.fishing.phase === 'playing') return describeStrain(ritual.fishing);
   if (ritual.fishing.phase === 'soaking') return 'The line is out.';
   if (ritual.stargazing.binoculars) return 'Hold something in view and it will resolve.';
   if (ritual.stargazing.posture === 'reclined') return 'The sky, for tonight.';
@@ -524,6 +537,8 @@ export function changesByItself(ritual: RitualState, seated: boolean, grip: Thro
 
 export function Hud(props: HudProps): React.ReactElement {
   const { ritual, stage, textScale, highContrast } = props;
+  /** Whether the press that is on the reach button began as winding in. */
+  const wound = useRef(false);
   // Whole pixels. A HUD drawn over a nearest-neighbour buffer cannot afford
   // half-pixel padding any more than it can afford half-pixel type; see `px`
   // in styles.ts for what the fractions were doing to the letterforms.
@@ -594,6 +609,9 @@ export function Hud(props: HudProps): React.ReactElement {
         testId: 'act-torch-focus',
       });
     }
+    if (ritual.fishing.phase === 'ready' || ritual.fishing.phase === 'soaking') {
+      acts.push({ label: 'Put the rod back', icon: 'verb-rod-back', onClick: props.onStowRod, testId: 'act-stow-rod' });
+    }
     acts.push({
       label: props.survey === null ? 'What is around me?' : 'Enough',
       icon: 'verb-look',
@@ -652,12 +670,29 @@ export function Hud(props: HudProps): React.ReactElement {
    * High contrast keeps the amber. That mode is for a player who needs the
    * target to shout, and it should.
    */
+  // The one button that is held: a fish is wound in, and not by tapping at it.
+  const winds = reach?.id === 'rod' && ritual.fishing.phase === 'playing';
   const reachButton =
     props.exploring && reach !== null ? (
       <button
         className="sm-focus"
         data-testid="reach"
-        onClick={props.onUse}
+        data-by-hand
+        onPointerDown={(event) => {
+          wound.current = winds;
+          if (winds) props.onWind?.(event.pointerId);
+        }}
+        onKeyDown={(event) => {
+          if (event.key !== 'Enter' && event.key !== ' ') return;
+          if (!event.repeat) wound.current = winds;
+          if (winds) props.onWind?.('key');
+        }}
+        // Letting go is not a press. It would put the fish back unseen.
+        onClick={() => {
+          if (!wound.current) props.onUse();
+        }}
+        onPointerUp={() => setTimeout(() => (wound.current = false), 0)}
+        onKeyUp={() => setTimeout(() => (wound.current = false), 0)}
         aria-label={reachLabel(reach.id, ritual, props.seated ?? false, props.inspecting ?? null)}
         style={{
           display: 'flex',
@@ -670,8 +705,7 @@ export function Hud(props: HudProps): React.ReactElement {
           boxShadow:
             'inset 2px 2px 0 rgba(221,201,163,0.16), inset -2px -2px 0 rgba(0,0,0,0.6), 0 2px 12px rgba(0,0,0,0.55)',
           padding: `${uiPx(9, textScale)} ${uiPx(12, textScale)}`,
-          fontSize: scale(12),
-          letterSpacing: '0.08em',
+          ...type(textScale),
           borderRadius: 0,
           textAlign: 'right',
           maxWidth: '100%',
@@ -751,6 +785,21 @@ export function Hud(props: HudProps): React.ReactElement {
    */
   const survey = props.survey !== null && props.survey.length > 0 ? props.survey : null;
   const surveyOpen = survey !== null;
+  const guidance = guidanceFor(ritual, stage, props.controls, props.withdraw, props.stickHolder ?? null);
+  /*
+   * How to walk used to stay up for the whole evening, under everything else.
+   *
+   * It goes once they have walked, and any other standing hint once it has been
+   * there long enough to have been read a few times over. It is still in the
+   * document, for anybody who is reading that and not the picture.
+   */
+  const [known, setKnown] = useState('');
+  useEffect(() => {
+    if (!props.exploring || !props.onFoot || guidance === '') return;
+    const timer = setTimeout(() => setKnown(guidance), HINT_MS);
+    return () => clearTimeout(timer);
+  }, [guidance, props.exploring, props.onFoot]);
+  const toldAlready = props.exploring && props.onFoot && (guidance === known || guidance === HOW_TO_WALK[0] || guidance === HOW_TO_WALK[1]);
   /*
    * One block a line, memoised on the survey itself.
    *
@@ -778,6 +827,7 @@ export function Hud(props: HudProps): React.ReactElement {
         style={surveyOpen ? SR_ONLY : plate(textScale, highContrast)}
       >
         {props.notice}
+        {props.noticeMore && <span aria-hidden="true" data-testid="notice-more" className="sm-more" />}
       </div>
     ) : null;
 
@@ -804,7 +854,7 @@ export function Hud(props: HudProps): React.ReactElement {
         inset: props.frameInset ?? 0,
         pointerEvents: 'none',
         zIndex: 20,
-        fontFamily: FONT_STACK.sans,
+        ...type(textScale),
       }}
     >
       {/*
@@ -969,7 +1019,7 @@ export function Hud(props: HudProps): React.ReactElement {
           // Shrinks to whatever the two ends leave it, and never past zero:
           // without `minWidth`, a flex item refuses to go below its longest
           // word and pushes the thumb column off the screen instead.
-          maxWidth: 'min(38ch, 100%)',
+          maxWidth: 'min(34ch, 100%)',
           minWidth: 0,
           pointerEvents: 'none',
         }}
@@ -981,7 +1031,7 @@ export function Hud(props: HudProps): React.ReactElement {
             aria-live="polite"
             aria-atomic="true"
             data-testid="subtitle"
-            style={surveyOpen ? SR_ONLY : { ...plate(textScale, true), fontSize: scale(13) }}
+            style={surveyOpen ? SR_ONLY : plate(textScale, true)}
           >
             {props.subtitle}
           </div>
@@ -1017,7 +1067,7 @@ export function Hud(props: HudProps): React.ReactElement {
               {activityLine(ritual, props.grip)}
             </div>
             {ritual.fishing.phase === 'nibble' && (
-              <div style={{ fontSize: scale(11), marginTop: 5, color: TOKENS.ember, fontWeight: 600 }}>now</div>
+              <div style={{ marginTop: 5, color: TOKENS.ember }}>now</div>
             )}
           </div>
         )}
@@ -1058,7 +1108,7 @@ export function Hud(props: HudProps): React.ReactElement {
                 the bar never was — an amber fill is colour twice over.
               */}
               <Sprite name={roastSprite(heat, ritual.marshmallow.burning)} scale={2} />
-              <div style={{ ...machineText(textScale), ...(ritual.marshmallow.burning ? { color: TOKENS.ember, fontWeight: 600 } : {}) }}>
+              <div style={{ ...machineText(textScale), ...(ritual.marshmallow.burning ? { color: TOKENS.ember } : {}) }}>
                 {ritual.marshmallow.burning ? 'on fire' : heat}
               </div>
             </div>
@@ -1088,19 +1138,19 @@ export function Hud(props: HudProps): React.ReactElement {
           aria-live="polite"
           data-testid="guidance"
           style={{
-            letterSpacing: '0.04em',
             ...plate(textScale, highContrast),
             // Quieter than the notice: this is the game telling you which keys
             // exist, not the campsite telling you something happened, and the
             // two must not read as the same voice.
             borderLeftColor: 'rgba(214,203,177,0.30)',
-            fontSize: scale(12),
             overflowWrap: 'break-word',
-            // Last, so it wins over the plate above it. See `surveyOpen`.
-            ...(surveyOpen ? SR_ONLY : null),
+            // Last, so it wins over the plate above it. See `surveyOpen`. A plate
+            // with nothing on it is a small dark box, and on the title it is the
+            // fire that says the fire is ahead.
+            ...(surveyOpen || guidance === '' || stage === 'arriving' || toldAlready ? SR_ONLY : null),
           }}
         >
-          {guidanceFor(ritual, stage, props.controls, props.withdraw, props.stickHolder ?? null)}
+          {guidance}
         </span>
       </div>
 
@@ -1116,6 +1166,7 @@ export function Hud(props: HudProps): React.ReactElement {
       {props.bottomCentre !== undefined && (
         <div
           className="sm-hud-bite"
+          data-by-hand
           style={{
             display: 'flex',
             justifyContent: 'center',
@@ -1370,12 +1421,9 @@ function CornerButton({
           ? 'none'
           : 'inset 2px 2px 0 rgba(200,215,235,0.20), inset -2px -2px 0 rgba(0,0,0,0.55), 0 2px 4px rgba(0,0,0,0.5)',
         padding: `${Math.round(pad)}px ${Math.round(pad + (showWord ? 6 : 2) * textScale)}px`,
-        fontSize: typePx(11, textScale),
-        letterSpacing: '0.08em',
+        ...type(textScale),
         textTransform: 'uppercase',
         borderRadius: 0,
-        fontWeight: accent ? 700 : 500,
-        lineHeight: 1.1,
       }}
     >
       {icon ? <Sprite name={icon} scale={scale} /> : null}

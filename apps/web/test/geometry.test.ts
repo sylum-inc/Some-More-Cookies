@@ -14,6 +14,9 @@ import {
   drawnTerrainHeight,
   mergeGeometries,
 } from '../src/render/geometry.js';
+import { ENVIRONMENTS } from '@somemore/content';
+import { bankDistance } from '@somemore/sim';
+import { camp } from './camp.js';
 
 const triangles = (g: THREE.BufferGeometry): number =>
   (g.getAttribute('position') as THREE.BufferAttribute).count / 3;
@@ -66,6 +69,19 @@ describe('merging', () => {
  * culled, a tint that is never attached and a texture magnified past the point
  * of being a texture all look identical to a flat brown field.
  */
+/** How far above the drawn ground a piece of it is, all over every one of its triangles. */
+function clearances(piece: THREE.BufferGeometry, grid: Parameters<typeof drawnTerrainHeight>[2]): number[] {
+  const at = piece.getAttribute('position');
+  const found: number[] = [];
+  for (let t = 0; t < at.count; t += 3) {
+    for (const [a, b] of [[1 / 3, 1 / 3], [0.8, 0.1], [0.1, 0.8], [0.1, 0.1], [0.45, 0.45], [0.45, 0.1], [0.1, 0.45]] as const) {
+      const mix = (of: 'getX' | 'getY' | 'getZ'): number => at[of](t) * a + at[of](t + 1) * b + at[of](t + 2) * (1 - a - b);
+      found.push(mix('getY') - drawnTerrainHeight(mix('getX'), mix('getZ'), grid));
+    }
+  }
+  return found;
+}
+
 describe('the ground', () => {
   /** Every triangle's face normal. */
   function faceNormals(geometry: THREE.BufferGeometry): THREE.Vector3[] {
@@ -149,17 +165,8 @@ describe('the ground', () => {
   it('gives the worn ring a ragged edge rather than a circle', () => {
     // A circle reads as a decal, which is the failure every other fix in this
     // area has been correcting.
-    const cover = createGroundCoverGeometry({ seed: 3, height: flat });
-    const position = cover.duff.getAttribute('position') as THREE.BufferAttribute;
-    let min = Infinity;
-    let max = -Infinity;
-    for (let i = 0; i < position.count; i++) {
-      const r = Math.hypot(position.getX(i), position.getZ(i));
-      // The inner rim only: the outer one is a circle on purpose.
-      if (r > 5) continue;
-      if (r < min) min = r;
-      if (r > max) max = r;
-    }
+    const { worn } = createGroundCoverGeometry({ seed: 3, height: flat }).edge;
+    const [min, max] = [Math.min(...worn), Math.max(...worn)];
     expect(max - min).toBeGreaterThan(0.6);
   });
 
@@ -171,15 +178,47 @@ describe('the ground', () => {
      * and a half is swallowed across a good fraction of its area, in patches.
      */
     const grid = { size: 46, segments: 26, seed: 7, amplitude: 0.7 };
-    const cover = createGroundCoverGeometry({
-      seed: 7,
-      height: (x: number, z: number) => drawnTerrainHeight(x, z, grid),
-    });
-    const position = cover.duff.getAttribute('position') as THREE.BufferAttribute;
-    for (let i = 0; i < position.count; i++) {
-      const above = position.getY(i) - drawnTerrainHeight(position.getX(i), position.getZ(i), grid);
-      expect(above).toBeGreaterThan(0);
+    const cover = createGroundCoverGeometry({ seed: 7, grid, height: (x, z) => drawnTerrainHeight(x, z, grid) });
+    for (const above of clearances(cover.duff, grid)) expect(above).toBeCloseTo(0.015, 4);
+    for (const above of clearances(cover.worn, grid)) {
+      // The end of it is under the litter, and may be a few millimetres in the ground.
+      expect(above).toBeGreaterThan(-0.01);
       expect(above).toBeLessThan(0.05);
+    }
+  });
+
+  it.each(ENVIRONMENTS.map((one) => one.id))('has its litter lying on it at %s, all of it', (id) => {
+    /*
+     * It was laid from one height to the next across two and three metres of
+     * ground, and a seventh of it was under the ground in between.
+     */
+    const { world } = camp(id, 'hollow');
+    const size = Math.max(46, world.radius * 2 + 12);
+    const segments = Math.min(world.basin ? 72 : 48, Math.round(size / (world.basin ? 46 / 44 : 46 / 26)));
+    const grid = { size, segments, seed: world.seed, amplitude: 0.7, ...(world.basin ? { basin: world.basin } : {}) };
+    const { duff, edge } = createGroundCoverGeometry({ seed: world.seed, outerRadius: 9.4, grid, height: (x, z) => drawnTerrainHeight(x, z, grid) });
+    for (const above of clearances(duff, grid)) expect(above).toBeCloseTo(0.015, 4);
+
+    // And everywhere it is meant to be, once: from the end of the trodden ground outwards.
+    const at = duff.getAttribute('position');
+    const over = (x: number, z: number): number => {
+      let count = 0;
+      for (let t = 0; t < at.count; t += 3) {
+        const side = [0, 1, 2].map((k) => {
+          const [a, b] = [t + k, t + ((k + 1) % 3)];
+          return (at.getX(b) - at.getX(a)) * (z - at.getZ(a)) - (at.getZ(b) - at.getZ(a)) * (x - at.getX(a));
+        });
+        if (side.every((s) => s < 0)) count += 1;
+      }
+      return count;
+    };
+    for (let i = 0; i < 40; i++) {
+      const turn = i * 2.399;
+      const from = edge.worn[Math.floor((turn / (Math.PI * 2)) % 1 * edge.worn.length)]! + 0.3;
+      const r = from + (9.2 - from) * ((i * 0.618) % 1);
+      const [x, z] = [Math.cos(turn) * r + 1e-4, Math.sin(turn) * r + 2e-4];
+      if (world.basin && bankDistance(world.basin, x, z) < 2.6) continue;
+      expect(over(x, z), `${x.toFixed(2)}, ${z.toFixed(2)}`).toBe(1);
     }
   });
 
@@ -196,14 +235,44 @@ describe('the ground', () => {
      * untrodden floor. Forty triangles at the coarsest tier against a
      * measured scene peak of 60,520 is the cheapest fix available to any
      * complaint on the panel's list.
+     *
+     * And to 860 to lay the litter on the ground's own triangles, there being
+     * half as many of those again to a metre where there is water.
      */
     for (const spokes of [14, 20, 26]) {
-      const cover = createGroundCoverGeometry({ seed: 1, spokes, height: flat });
-      expect(cover.triangles).toBeLessThanOrEqual(520);
+      const cover = createGroundCoverGeometry({ seed: 1, spokes, outerRadius: 9.4, grid: { size: 75.2, segments: 72 }, height: flat });
+      expect(cover.triangles).toBeLessThanOrEqual(1000);
       expect(triangles(cover.worn) + triangles(cover.duff)).toBe(cover.triangles);
     }
     expect(triangles(createLitterGeometry('pebble', 1))).toBeLessThanOrEqual(8);
     expect(triangles(createLitterGeometry('sprig', 1))).toBeLessThanOrEqual(4);
+  });
+
+  it('draws the litter as finely as the ground it lies on', () => {
+    /*
+     * These count in tiles. `Campsite` used to divide them by the tile a
+     * second time, and the litter was drawn at half the sharpness of the
+     * terrain, with a hard line round it. `e2e/ground.spec.ts` measures what
+     * is really drawn.
+     */
+    const { duff, worn } = createGroundCoverGeometry({ seed: 3, height: flat });
+    for (const [piece, metres] of [[duff, 2], [worn, 0.85]] as const) {
+      const [at, uv] = [piece.getAttribute('position'), piece.getAttribute('uv')];
+      const long = Math.hypot(at.getX(0) - at.getX(1), at.getZ(0) - at.getZ(1));
+      expect(Math.hypot(uv.getX(0) - uv.getX(1), uv.getY(0) - uv.getY(1)) / long).toBeCloseTo(1 / metres, 4);
+    }
+  });
+
+  it('goes on under the first of the litter, which thins out over it', () => {
+    const { worn, edge } = createGroundCoverGeometry({ seed: 3, height: flat });
+    const at = worn.getAttribute('position');
+    const reach = Array.from({ length: at.count }, (_, i) => Math.hypot(at.getX(i), at.getZ(i)));
+    expect(Math.min(...edge.worn) + edge.inM).toBeLessThan(Math.max(...reach));
+    for (let i = 0; i < at.count; i++) {
+      const turn = (Math.atan2(at.getZ(i), at.getX(i)) / (Math.PI * 2) + 1) % 1;
+      const from = edge.worn[Math.round(turn * edge.worn.length) % edge.worn.length]!;
+      expect(reach[i]!).toBeLessThan(from + edge.inM + 0.6);
+    }
   });
 
   it('is the same ground twice for the same seed', () => {

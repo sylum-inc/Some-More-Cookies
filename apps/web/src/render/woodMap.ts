@@ -13,7 +13,7 @@
 import * as THREE from 'three';
 import type { Wood } from '../scene/wood.js';
 import { createSpeciesGeometries } from './flora.js';
-import { SPECIES_SPEC, type SpeciesId } from './floraSpecies.js';
+import { trunkOf, type SpeciesId } from './floraSpecies.js';
 import { speck } from './skyline.js';
 
 /** How far the map goes from the fire, each way, and how many squares it is across. */
@@ -164,7 +164,7 @@ export function paintWoodMap(wood: Wood | undefined, seed: number, ground: (x: n
       shapes.set(tree.species, profiles);
     }
     const profile = profiles[tree.variant] ?? profiles[0]!;
-    const trunk = Math.max(step * 0.5, SPECIES_SPEC[tree.species].trunkM * tree.scale);
+    const trunk = Math.max(step * 0.5, trunkOf(tree));
     const furthest = RINGS * RING * tree.scale;
     const from = (v: number): number => Math.max(0, Math.floor((v - furthest + halfM) / step));
     const to = (v: number): number => Math.min(size - 1, Math.ceil((v + furthest + halfM) / step));

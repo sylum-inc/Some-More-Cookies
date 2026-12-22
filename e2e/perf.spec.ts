@@ -14,7 +14,7 @@ import {
 import { ENVIRONMENTS } from '@somemore/content';
 import { QUALITY } from '../apps/web/src/render/ps1.js';
 import { sampleRenderer, type RenderSample } from './instrument.js';
-import { driveRitual, openWorld, type StageId } from './stages.js';
+import { driveRitual, openWorld, waitForCameraStill, type StageId } from './stages.js';
 import { act, waitForWorld } from './helpers.js';
 
 /**
@@ -372,6 +372,47 @@ test.describe('what the high tier costs', () => {
       'high costs no more than mid — the fire has stopped casting',
     ).toBeGreaterThan(mid.drawCalls);
   });
+
+  /*
+   * And at the campsites with the most in them, whichever way somebody faces.
+   *
+   * One campsite was measured, from one place, with the fire in front of it.
+   * Cedar Switchback went over what is allowed and nothing said so: seventy
+   * stones on the creek bank were drawn again for each side of the fire, for
+   * shadows smaller than a pixel.
+   */
+  for (const [campsite, x, z] of [['cedar_switchback', -7, -7], ['loonwater_narrows', 6, -8]] as const) {
+    test(`is kept to at ${campsite}, facing any way`, async ({ page }) => {
+      const most = { drawCalls: 0, triangles: 0 };
+      await openWorld(page, 'perf-tiers', campsite, 'high');
+      await act(page, 'arrive');
+      await waitForWorld(page, "r.stage === 'at-fire'", 'at fire', 40_000);
+      await waitForCameraStill(page);
+      for (let way = 0; way < 8; way++) {
+        const { calls, triangles } = await page.evaluate(
+          ({ x, z, facing }) =>
+            new Promise<{ calls: number; triangles: number }>((drawn) => {
+              const { player, three } = window.__someMore!;
+              Object.assign(player!.position, { x, z });
+              Object.assign(player!, { facing, pitch: -0.08, moveTarget: null });
+              let pictures = 0;
+              const look = (): void => {
+                if (++pictures < 4) requestAnimationFrame(look);
+                else drawn({ calls: three!.gl.info.render.calls, triangles: three!.gl.info.render.triangles });
+              };
+              requestAnimationFrame(look);
+            }),
+          { x, z, facing: (way * Math.PI) / 4 },
+        );
+        most.drawCalls = Math.max(most.drawCalls, calls);
+        most.triangles = Math.max(most.triangles, triangles);
+      }
+      // eslint-disable-next-line no-console
+      console.log(`  ${campsite} — at most ${most.drawCalls} draws / ${most.triangles} tris on high`);
+      expect(most.drawCalls).toBeLessThanOrEqual(HIGH_TIER_BUDGETS.drawCalls);
+      expect(most.triangles).toBeLessThanOrEqual(HIGH_TIER_BUDGETS.triangles);
+    });
+  }
 });
 
 test.describe('what a slow device is given', () => {
@@ -431,7 +472,7 @@ test.describe('what a slow device is given', () => {
         `longest still picture ${Math.round(longestGapMs)} ms`,
     );
     expect(Math.max(...heights), 'a slow device was given more to draw').toBe(heights[0]);
-    expect(lines, 'the path in, and the four things written to be said along it').toHaveLength(5);
+    expect(lines, 'the path in, and the one thing said along it').toHaveLength(2);
     expect(longestGapMs, 'the walk in stopped dead').toBeLessThan(2000);
   });
 

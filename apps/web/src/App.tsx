@@ -12,17 +12,21 @@ import type * as THREE from 'three';
 import { Vector3 as ThreeVector3 } from 'three';
 import {
   approachPoint,
+  bankDistance,
   bearingFromFire,
   surveySurroundings,
   castLine,
   clamp01,
   createPlayer,
   describeArmful,
+  describeCatch,
   describeTorch,
   describeWindow,
+  dropStone,
   eyePosition,
   gatherFuel,
   patchAt,
+  playLine,
   visitLandmark,
   lieBack,
   lookDirection,
@@ -34,10 +38,14 @@ import {
   sitOnSeat,
   skipStone,
   standFromSeat,
+  stowFishingRod,
   strikeLine,
   takeFishingRod,
   takeStone,
   takeTorchFromLog,
+  footing,
+  type WalkableWorld,
+  setDownSpot,
   terrainHeight,
   toggleTorch,
   bite as takeBiteAction,
@@ -54,10 +62,13 @@ import {
   photograph,
   stopLooking,
   SIM_DT,
+  type FishingEvent,
   type Interactable,
   type MachineAction,
   type MachineEvent,
   type MoveIntent,
+  type SkipEvent,
+  type RitualStage,
   type RitualState,
 } from '@somemore/sim';
 /*
@@ -84,12 +95,13 @@ import {
   layFuel,
 } from './net/shared.js';
 import { isAnchored } from './scene/framing.js';
+import { Swing } from './scene/Swing.js';
 import { World } from './scene/World.js';
 import { CARRIED_UP, LOWERED, atTheStump, onBench, setDown, stackTop, stepOnBench } from './scene/bench.js';
 import { LAYOUT, hashSeed } from './scene/layout.js';
 import { buildCampground } from './scene/campground.js';
 import { KeyboardMovement, MovementController, marchToGround } from './interaction/movementControl.js';
-import { getEnvironment, inWorld } from '@somemore/content';
+import { getEnvironment, inTurns, opening } from '@somemore/content';
 import { campsiteRadiusM, worldContentFor } from './state/worldContent.js';
 import { nextCampsite, rootSeed, settleAt } from './state/journey.js';
 import { Hud, changesByItself } from './ui/Hud.js';
@@ -97,7 +109,9 @@ import { Passport } from './ui/Passport.js';
 import { Settings } from './ui/Settings.js';
 import { Terminal } from './ui/Terminal.js';
 import { RadioDial } from './ui/RadioDial.js';
-import { FONT_STACK, GLOBAL_CSS, SR_ONLY, TOKENS } from './ui/styles.js';
+import { GLOBAL_CSS, SR_ONLY, TOKENS, plate, type } from './ui/styles.js';
+import { Title } from './ui/Title.js';
+import { saidOnTheWay, walkMs } from './state/arrival.js';
 import { Store } from './state/store.js';
 import {
   AdaptiveQuality,
@@ -189,10 +203,10 @@ export function App({ store }: AppProps): React.ReactElement {
    * Patch positions are fixed for the life of a campsite, so this stays a
    * function of the seed even though it reads the simulation.
    */
-  const { world: walkable, wood, keepOut } = useMemo(
+  const { world: walkable, wood, keepOut, stones, fallen } = useMemo(
     () => buildCampground(state.environmentId, state.campsiteSeed, ritual),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [state.environmentId, state.campsiteSeed, ritual.gathering.patches, ritual.landmarks, ritual.curios],
+    [state.environmentId, state.campsiteSeed, ritual.gathering.patches, ritual.landmarks, ritual.curios, ritual.water],
   );
 
   const player = useMemo(() => {
@@ -252,6 +266,8 @@ export function App({ store }: AppProps): React.ReactElement {
    * posture should cost.
    */
   const inspectingRef = useRef<string | null>(null);
+  /** Something they have just put down, and look at once. */
+  const glanceRef = useRef<{ x: number; z: number } | null>(null);
   /** Frames the render loop has reported, and who is waiting on the second. */
   const framesDrawn = useRef(0);
   const onDrawn = useRef<(() => void) | null>(null);
@@ -661,58 +677,39 @@ export function App({ store }: AppProps): React.ReactElement {
   const arrival = useMemo(() => getEnvironment(state.environmentId)?.arrival ?? null, [state.environmentId]);
 
   /*
-   * Filtered on the way to the screen, like every other line the catalogue
-   * says out loud.
-   *
-   * Foxglove Fells' first-heard beat used to end "the single most evocative
-   * sound in the catalogue", which is a true and useful sentence to have
-   * written down and not one to read to somebody walking in through fog.
+   * One sentence before the first tap and one thing said on the way in, both
+   * filtered on the way to the screen like every other line the catalogue says
+   * out loud. See `state/arrival.ts` for why it is one and not four.
    */
-  const arrivalLines = useMemo(
-    () =>
-      arrival
-        ? [arrival.firstHeard, arrival.firstSeen, arrival.underfoot, arrival.arrivalBeat]
-            .filter((line): line is string => typeof line === 'string' && line.length > 0)
-            .map((line) => inWorld(line))
-            .filter((line) => line.length > 0)
-        : [],
-    [arrival],
+  const approachLine = useMemo(() => (arrival ? opening(arrival.approach) : ''), [arrival]);
+  const walkFor = walkMs(arrival, state.render.reducedMotion);
+  const wayLine = useMemo(
+    () => (arrival ? saidOnTheWay(arrival, ritual.options.visitIndex, walkFor) : ''),
+    [arrival, ritual, walkFor],
   );
 
-  /** The path in, shown before the first tap. Filtered the same way. */
-  const approachLine = useMemo(() => (arrival ? inWorld(arrival.approach) : ''), [arrival]);
-
-  const [arrivalLine, setArrivalLine] = useState(-1);
+  const [walking, setWalking] = useState(false);
 
   const beginArrival = useCallback(() => {
     if (arrivingRef.current || ritual.stage !== 'arriving') return;
     arrivingRef.current = true;
+    setWalking(true);
     let last = performance.now();
     let walked = 0;
-    // A real walk in is half a minute. This is the part of it worth watching.
-    const walk = arrival ? clamp01((arrival.walkSeconds.min - 12) / 30) : 0;
-    const duration = state.render.reducedMotion ? 4200 : 6800 + walk * 6000;
-    // One picture takes up no more of the walk than one line does, so that a
-    // stall cannot end it with things unsaid. No less than that either: at a
-    // quarter of a second each, a device that draws two a second walked in at
-    // half the speed.
-    const longest = duration / (arrivalLines.length + 1);
+    // One picture takes up no more than a fifth of the walk, so that a stall
+    // cannot swallow it. No less than that either: at a quarter of a second
+    // each, a device that draws two a second walked in at half the speed.
+    const longest = walkFor / 5;
     const tick = () => {
       if (skipArrival.current) arrivalRef.current = 1;
       const now = performance.now();
       walked += Math.min(longest, now - last);
       last = now;
-      const t = skipArrival.current ? 1 : Math.min(1, walked / duration);
+      const t = skipArrival.current ? 1 : Math.min(1, walked / walkFor);
       arrivalRef.current = easeInOut(t);
-      // Beats spread across the walk, the last one landing as the place opens.
-      if (arrivalLines.length > 0) {
-        const index = Math.min(arrivalLines.length - 1, Math.floor(t * arrivalLines.length * 1.02));
-        setArrivalLine((previous) => (previous === index ? previous : index));
-      }
       if (t < 1) {
         requestAnimationFrame(tick);
       } else {
-        setArrivalLine(-1);
         // World places the player at the fireside on the stage change, so
         // every route in lands identically.
         arriveAction(ritual);
@@ -720,7 +717,7 @@ export function App({ store }: AppProps): React.ReactElement {
       }
     };
     requestAnimationFrame(tick);
-  }, [ritual, store, arrival, arrivalLines, state.render.reducedMotion]);
+  }, [ritual, store, walkFor]);
 
   /** Set by a tap during the walk. Nobody is held in a title sequence. */
   const skipArrival = useRef(false);
@@ -754,6 +751,57 @@ export function App({ store }: AppProps): React.ReactElement {
     if (thrown) audioRef.current?.playFoley('stick');
     store.touch();
   }, [ritual, player, store]);
+
+  /**
+   * What is holding the line: a finger on the button, by its number, or a key.
+   *
+   * Winding in is the one thing here that is held rather than pressed, because
+   * the whole of playing a fish is knowing when to stop.
+   */
+  const winding = useRef<number | 'key' | null>(null);
+  useEffect(() => {
+    const letGo = (event: Event) => {
+      if (event.type === 'blur' || (event as PointerEvent).pointerId === winding.current) winding.current = null;
+    };
+    const events = ['pointerup', 'pointercancel', 'blur'];
+    for (const type of events) window.addEventListener(type, letGo, true);
+    return () => {
+      for (const type of events) window.removeEventListener(type, letGo, true);
+    };
+  }, []);
+  const handleWind = useCallback((by: number | 'key' | null) => {
+    winding.current = by;
+  }, []);
+
+  /** The whole of the rod, a press at a time: take it, cast, strike, put the fish back. */
+  const handleRod = useCallback(() => {
+    switch (ritual.fishing.phase) {
+      case 'stowed':
+        // It takes both hands. The stone goes back where it came from.
+        dropStone(ritual.skipping);
+        takeFishingRod(ritual);
+        store.setSubtitle('[you pick up the rod]');
+        break;
+      case 'nibble':
+        strikeLine(ritual);
+        break;
+      case 'landed':
+        releaseCatch(ritual);
+        break;
+      case 'playing':
+      case 'casting':
+        break;
+      default:
+        if (castLine(ritual, 0.55, player.facing)) audioRef.current?.playFoley('stick');
+        else store.setSubtitle('[the water is too far off from here]');
+    }
+    store.touch();
+  }, [ritual, player, store]);
+  const handleStowRod = useCallback(() => {
+    stowFishingRod(ritual);
+    store.setSubtitle('[you lean the rod back on the bank]');
+    store.touch();
+  }, [ritual, store]);
 
   /** Acts on one named thing, by id. The world offers; it never menus. */
   const useReach = useCallback((id: string) => {
@@ -838,8 +886,7 @@ export function App({ store }: AppProps): React.ReactElement {
 
     const met = visitLandmark(ritual, id);
     if (met) {
-      if (met.telling) store.setNotice(met.telling);
-      else store.setSubtitle(`[${met.label}]`);
+      if (!store.tell(id, met.telling ? inTurns(met.telling) : [])) store.setSubtitle(`[${met.label}]`);
       audioRef.current?.playFoley('stick');
       store.touch();
       return;
@@ -924,8 +971,8 @@ export function App({ store }: AppProps): React.ReactElement {
           operateMachine(ritual, { type: 'load' });
         } else if (ritual.stage === 'at-fire' || ritual.stage === 'after') {
           /*
-           * What this site's unit is like, said once, the first time you come
-           * to it.
+           * What this site's unit is like, a sentence each time you ask, until
+           * it has all been said.
            *
            * The catalogue writes a line about every campsite's SM-01 — the
            * concrete pad older than the machine, the damp in the door gasket
@@ -935,12 +982,7 @@ export function App({ store }: AppProps): React.ReactElement {
            * something nobody ever described to you.
            */
           const note = ritual.options.world.machine?.flavourNote;
-          if (note && !metTheMachine.current) {
-            metTheMachine.current = true;
-            store.setNotice(note);
-          } else {
-            store.setSubtitle('[the SM-01 is idle]');
-          }
+          if (!store.tell('machine', note ? inTurns(note) : [])) store.setSubtitle('[the SM-01 is idle]');
         }
         break;
       case 'log-seat':
@@ -976,16 +1018,7 @@ export function App({ store }: AppProps): React.ReactElement {
         }
         break;
       case 'rod':
-        if (ritual.fishing.phase === 'stowed') {
-          takeFishingRod(ritual);
-          store.setSubtitle('[you pick up the rod]');
-        } else if (ritual.fishing.phase === 'nibble') {
-          strikeLine(ritual);
-        } else if (ritual.fishing.phase === 'landed') {
-          releaseCatch(ritual);
-        } else {
-          castLine(ritual, throwRef.current.power, bearingFromFire(player) + Math.PI);
-        }
+        handleRod();
         break;
       case 'radio':
         // Picking it up switches it on. Nobody crouches over a dead radio.
@@ -997,7 +1030,7 @@ export function App({ store }: AppProps): React.ReactElement {
         break;
     }
     store.touch();
-  }, [player, walkable, ritual, state.environmentId, store, throwHeldStone]);
+  }, [player, walkable, ritual, state.environmentId, store, throwHeldStone, handleRod]);
 
   /** Acts on whatever is within reach: the reach button and the reach key. */
   const handleUse = useCallback(() => {
@@ -1324,25 +1357,22 @@ export function App({ store }: AppProps): React.ReactElement {
    * rather watch from a distance can leave it at the edge of the clearing.
    * That is a real choice about how close you want something wild to come.
    *
-   * A step ahead along the way they are looking, not underfoot. The first
-   * version put it at the player's own position, directly beneath a camera
-   * that pitches 49° and no further — so you gave something away and the world
-   * showed you nothing at all. A metre and a half out is both where a person
-   * sets something down before backing off it, and inside the frame.
+   * Where they are looking, and as near to it as there is room (`setDownSpot`).
+   * Their head goes down after it, because from there a level look has it just
+   * under the bottom of the picture.
    *
    * Declared up here rather than beside `handleTakeSandwich` where it belongs
    * because the keyboard effect below closes over it, and a dependency array
    * cannot name a `const` declared after it.
    */
   const handleLeaveSandwich = useCallback(() => {
-    const reach = 1.6;
-    const x = player.position.x + Math.cos(player.facing) * reach;
-    const z = player.position.z + Math.sin(player.facing) * reach;
+    const { x, z } = setDownSpot(player, walkable);
     if (!leaveSandwichAction(ritual, x, z)) return;
+    glanceRef.current = { x, z };
     store.setNotice('You set it down on the ground and step back from it.');
     audioRef.current?.playFoley('stick');
     store.touch();
-  }, [ritual, player, store]);
+  }, [ritual, player, store, walkable]);
 
   // --- Keyboard ----------------------------------------------------------
   useEffect(() => {
@@ -1433,7 +1463,8 @@ export function App({ store }: AppProps): React.ReactElement {
           const handsFull = ritual.skipping.held || (ritual.stage === 'assembling' && ritual.assembly.heldKind !== null);
           intentRef.current.lookRate = handsFull ? NO_LOOK : keyboard.look();
         }
-        if (event.key === 'e' || event.key === 'Enter' || event.key === ' ') handleUse();
+        // Once a press. Held down, it took the torch, lit it, and put it out.
+        if ((event.key === 'e' || event.key === 'Enter' || event.key === ' ') && !event.repeat) handleUse();
       }
       // Keyboard alternatives for the secondary activities (spec §12). Every
       // one of them reaches the same intent the gesture does; none of them
@@ -1476,13 +1507,13 @@ export function App({ store }: AppProps): React.ReactElement {
           if (event.key === ']') held.spin = clamp01(held.spin + 0.12);
           if (event.key === 't') throwHeldStone();
         }
-        if (event.key === 'r' && ritual.fishing.phase !== 'stowed') {
-          // One key for the whole rod: cast, strike, put it back. There is
-          // nothing else you can do with a fishing rod.
-          if (ritual.fishing.phase === 'nibble') strikeLine(ritual);
-          else if (ritual.fishing.phase === 'landed') releaseCatch(ritual);
-          else castLine(ritual, throwRef.current.power, player.facing);
-          store.touch();
+        if (ritual.fishing.phase !== 'stowed' && !event.repeat) {
+          // One key for the whole rod: cast, strike and go on holding to wind
+          // in, put the fish back. The reach key does the same as the button.
+          const { phase } = ritual.fishing;
+          if ((event.key === 'r' || event.key === 'e') && (phase === 'nibble' || phase === 'playing')) handleWind('key');
+          if (event.key === 'r') handleRod();
+          if (event.key === 'x') handleStowRod();
         }
       }
       // Keyboard alternative to the roasting drag (spec §12).
@@ -1627,6 +1658,7 @@ export function App({ store }: AppProps): React.ReactElement {
       }
     };
     const onKeyUp = (event: KeyboardEvent) => {
+      if (winding.current === 'key') winding.current = null;
       keyboard.up(event.key);
       intentRef.current.move = keyboard.intent();
       intentRef.current.lookRate = ritual.skipping.held ? NO_LOOK : keyboard.look();
@@ -1682,14 +1714,14 @@ export function App({ store }: AppProps): React.ReactElement {
   /** The last weather change already announced, so it is said once. */
   const lastWeatherAt = useRef(-1);
   const lastDiscoveryAt = useRef(-1);
+  const lastSkip = useRef<SkipEvent | null>(null);
+  const lastFish = useRef<FishingEvent | null>(null);
   const offeringsTold = useRef(0);
   /** Whether daybreak and the fire's decline have already been remarked on. */
   const toldDaybreak = useRef(false);
   const toldFireLow = useRef(false);
   /** The pit is remarked on once, on the way in, or not at all. */
   const saidHearth = useRef(false);
-  /** Whether this site's unit has introduced itself yet. */
-  const metTheMachine = useRef(false);
   /** Which of this campsite's activities have introduced themselves. */
   const activitiesMet = useRef<Set<string>>(new Set());
 
@@ -1768,7 +1800,7 @@ export function App({ store }: AppProps): React.ReactElement {
       if (doingNow && !activitiesMet.current.has(doingNow)) {
         activitiesMet.current.add(doingNow);
         const entry = getEnvironment(state.environmentId)?.activities.find((a) => a.id === doingNow);
-        const note = entry ? inWorld(entry.note) : '';
+        const note = entry ? opening(entry.note) : '';
         if (note) store.setNotice(note);
       }
 
@@ -1782,10 +1814,11 @@ export function App({ store }: AppProps): React.ReactElement {
        * is: a sound, which somebody who cannot hear it still has to be told
        * about (§12).
        */
-      if (r.place.remark) store.setNotice(r.place.remark.telling);
+      if (r.place.remark) store.setNotice(opening(r.place.remark.telling));
       if (r.place.heard) {
-        lastSubtitle.current = { text: `[${r.place.heard.note}]`, shown: 0 };
-        store.setSubtitle(`[${r.place.heard.note}]`);
+        const heard = `[${opening(r.place.heard.note)}]`;
+        lastSubtitle.current = { text: heard, shown: 0 };
+        store.setSubtitle(heard);
       }
 
       /*
@@ -1927,13 +1960,40 @@ export function App({ store }: AppProps): React.ReactElement {
         store.setSubtitle(null);
       }
 
+      /*
+       * What the water has to say for itself.
+       *
+       * The simulation has written down every touch of a skipped stone, "how
+       * loud the plip is", and everything that ever happened to a line, since
+       * both were built, and nothing read either: a stone crossed the lake in
+       * silence, and a fish was hooked, lost or landed without a word.
+       */
+      for (const event of since(r.skipEvents, lastSkip)) {
+        const big = event.kind === 'sunk' ? 0.55 : clamp01(event.speedMs / 40);
+        if (event.kind === 'sunk' || event.kind === 'skip') bridge?.playPlop(big, event.distanceM);
+      }
+      const { fishing } = r;
+      if (fishing.phase === 'playing') playLine(r, winding.current === null ? 0 : 1);
+      for (const event of since(r.fishingEvents, lastFish)) {
+        if (event.kind === 'missed' || event.kind === 'released') store.setSubtitle(`[${event.label}]`);
+        if (event.kind === 'lost') store.setNotice(`${event.label.charAt(0).toUpperCase()}${event.label.slice(1).replace(/\.$/, '')}.`);
+        if (event.kind === 'landed') store.setNotice(describeCatch(fishing.caught[fishing.caught.length - 1]!));
+        if (event.kind === 'landed' || event.kind === 'lost' || event.kind === 'released') bridge?.playPlop(0.8);
+        else if (event.kind === 'nibble') bridge?.playPlop(0.12, fishing.castDistanceM);
+        else if (event.kind === 'cast') bridge?.playPlop(0.22, fishing.castDistanceM);
+      }
+      // It lives at the water. Gone from there, it has been left there.
+      if (fishing.phase !== 'stowed' && walkable.basin && bankDistance(walkable.basin, player.position.x, player.position.z) > 6) {
+        handleStowRod();
+      }
+
       const says = changesByItself(r, player.seated, throwRef.current);
       if (says !== lastSaid.current) {
         lastSaid.current = says;
         store.touch();
       }
     },
-    [player, store],
+    [player, store, walkable, handleStowRod],
   );
 
   /**
@@ -2030,17 +2090,64 @@ export function App({ store }: AppProps): React.ReactElement {
     return 'pineNeedles';
   }, [ritual.weather]);
 
+  /** Whether they have found their feet, on this visit or an earlier one. */
+  const steps = useRef(0);
+  const [onFoot, setOnFoot] = useState(ritual.options.visitIndex > 1);
+
   const handleFootfall = useCallback(
     (weight: number) => {
       audioRef.current?.playFootstep(footstepMaterial(), weight);
+      // Theirs, and not the last of the walk in, which nobody is pressing anything for.
+      const { forward = 0, strafe = 0 } = intentRef.current.move ?? {};
+      if (forward === 0 && strafe === 0) return;
+      steps.current += 1;
+      if (steps.current === FOUND_THEIR_FEET) setOnFoot(true);
     },
     [footstepMaterial],
   );
+
+  // A bolt overhead is a second and a bit off, and one over the hills is six.
+  const handleStrike = useCallback((near: number) => audioRef.current?.thunder(1.2 + (1 - near) * 4.8), []);
+
+  /*
+   * What the interface sounds like, from one place: anything that is a button
+   * is pressed, anything that slides has notches, and a page is paper. What
+   * somebody does with their hands has a sound of its own, and says so.
+   */
+  useEffect(() => {
+    const control = (event: Event, which: string): boolean =>
+      event.target instanceof Element && event.target.closest(which) !== null && event.target.closest('[data-by-hand]') === null;
+    const press = (event: Event): void => {
+      if (control(event, 'button, input[type=checkbox]')) audioRef.current?.page('press');
+    };
+    const notch = (event: Event): void => {
+      if (control(event, 'input[type=range]')) audioRef.current?.page('notch');
+    };
+    window.addEventListener('click', press, true);
+    window.addEventListener('input', notch, true);
+    return () => {
+      window.removeEventListener('click', press, true);
+      window.removeEventListener('input', notch, true);
+    };
+  }, []);
+  const pageUp = state.overlay !== 'none' || state.survey !== null;
+  const wasUp = useRef(pageUp);
+  useEffect(() => {
+    if (pageUp !== wasUp.current) audioRef.current?.page(pageUp ? 'open' : 'shut');
+    wasUp.current = pageUp;
+  }, [pageUp]);
+  const hadMore = useRef(false);
+  useEffect(() => {
+    if (hadMore.current && state.notice !== null) audioRef.current?.page('next');
+    hadMore.current = state.noticeMore;
+  }, [state.notice, state.noticeMore]);
 
   const handleBite = useCallback(
     (position: number) => {
       takeBiteAction(ritual, position);
       audioRef.current?.playFoley('bite');
+      // Cold enough, and the chocolate goes with a crack of its own.
+      if (ritual.bite.fracturedThisBite) audioRef.current?.playFoley('chocolate-fracture');
       if (state.accessibility.haptics && typeof navigator.vibrate === 'function') navigator.vibrate(18);
       store.touch();
     },
@@ -2254,8 +2361,10 @@ export function App({ store }: AppProps): React.ReactElement {
           onLiftSandwich={handleTakeSandwich}
           onBite={handleBite}
           onFootfall={handleFootfall}
+          onStrike={handleStrike}
           quality={quality}
           inspectingRef={inspectingRef}
+          glanceRef={glanceRef}
           onFrame={onFrame}
           arrivalRef={arrivalRef}
           onSimStep={onSimStep}
@@ -2264,10 +2373,13 @@ export function App({ store }: AppProps): React.ReactElement {
           walkable={walkable}
           {...(wood ? { wood } : {})}
           keepOut={keepOut}
+          stones={stones}
+          fallen={fallen}
           onReachChange={setReach}
           grabbedFuelRef={grabbedFuel}
           onTheMachineRef={onTheMachine}
         />
+        <Swing settings={state.render} onFoot={ON_THEIR_FEET.has(ritual.stage)} />
 
         {/* The other people, when there are any. Nothing is constructed and
             nothing is drawn at a campsite of one. */}
@@ -2309,6 +2421,8 @@ export function App({ store }: AppProps): React.ReactElement {
         onBinoculars={handleBinoculars}
         onTorchFocus={handleTorchFocus}
         onSurvey={handleSurvey}
+        onWind={handleWind}
+        onStowRod={handleStowRod}
         /*
          * Nothing is offered while your hands are full of sandwich.
          *
@@ -2328,7 +2442,9 @@ export function App({ store }: AppProps): React.ReactElement {
         subtitle={state.subtitle}
         controls={state.controls}
         notice={state.notice}
+        noticeMore={state.noticeMore}
         withdraw={withdraw}
+        onFoot={onFoot}
         survey={state.survey}
         textScale={state.accessibility.textScale}
         highContrast={state.accessibility.highContrast}
@@ -2577,19 +2693,12 @@ export function App({ store }: AppProps): React.ReactElement {
             left: `calc(${bezelInset(viewport.width, showFrame) + 12}px + env(safe-area-inset-left, 0px))`,
             top: `calc(${bezelInset(viewport.width, showFrame) + 56 + Math.round(6 * state.accessibility.textScale)}px + env(safe-area-inset-top, 0px))`,
             zIndex: 26,
-            background: 'rgba(8,10,14,0.6)',
-            color: 'rgba(232,224,205,0.9)',
-            border: '1px solid rgba(232,224,205,0.22)',
-            padding: `${6 * state.accessibility.textScale}px ${11 * state.accessibility.textScale}px`,
-            fontSize: `${10 * state.accessibility.textScale}px`,
-            fontFamily: FONT_STACK.mono,
-            letterSpacing: '0.14em',
-            textTransform: 'uppercase',
-            borderRadius: 2,
+            ...plate(state.accessibility.textScale, state.accessibility.highContrast),
+            borderWidth: '0 0 0 3px',
           }}
         >
           {campfire.roster.visible.length > 0
-            ? `At the fire · ${campfire.roster.visible.length + 1}`
+            ? `${headcount(campfire.roster.visible.length + 1)} at the fire`
             : campfireStatusWord(campfire.status)}
         </button>
       )}
@@ -2626,71 +2735,14 @@ export function App({ store }: AppProps): React.ReactElement {
 
       {/* The opening image: a trail in the dark. */}
       {state.stage === 'arriving' && (
-        <div
-          style={{
-            position: 'fixed',
-            inset: 0,
-            display: 'flex',
-            alignItems: 'flex-end',
-            justifyContent: 'center',
-            paddingBottom: '12vh',
-            pointerEvents: 'none',
-            zIndex: 15,
-          }}
-        >
-          <div style={{ textAlign: 'center', maxWidth: 'min(74vw, 720px)' }}>
-            {/*
-              This campsite's own arrival, in its own words.
-
-              Before you tap, the path in. Once you are walking, the four beats
-              the manifest wrote for this place: what you hear before anything
-              is visible, what resolves out of the dark, what the ground does
-              underfoot, and the moment the site is finally there. Announced as
-              well as drawn, because nothing here is delivered through one
-              channel (§12) — and a walk in the dark is exactly the moment a
-              player who cannot see the screen has least else to go on.
-            */}
-            <div
-              aria-live="polite"
-              data-testid="arrival-beat"
-              style={{
-                fontFamily: FONT_STACK.serif,
-                fontSize: `${15 * state.accessibility.textScale}px`,
-                lineHeight: 1.55,
-                color: 'rgba(232,224,205,0.82)',
-                textShadow: '0 2px 18px rgba(0,0,0,0.95)',
-                marginBottom: 26,
-                minHeight: `${3.2 * 15 * state.accessibility.textScale}px`,
-                transition: state.render.reducedMotion ? 'none' : 'opacity 420ms ease',
-              }}
-            >
-              {arrivingRef.current ? (arrivalLine >= 0 ? arrivalLines[arrivalLine] : '') : approachLine}
-            </div>
-            <div
-              style={{
-                fontFamily: FONT_STACK.serif,
-                fontSize: `${34 * state.accessibility.textScale}px`,
-                letterSpacing: '0.22em',
-                color: 'rgba(232,224,205,0.9)',
-                textShadow: '0 2px 20px rgba(0,0,0,0.9)',
-              }}
-            >
-              SOME MORE
-            </div>
-            <div
-              style={{
-                fontFamily: FONT_STACK.mono,
-                fontSize: `${11 * state.accessibility.textScale}px`,
-                letterSpacing: '0.28em',
-                marginTop: 12,
-                color: 'rgba(232,224,205,0.55)',
-                animation: 'none',
-              }}
-            >
-              {arrivingRef.current ? 'TAP TO GO STRAIGHT IN' : 'TAP TO WALK IN'}
-            </div>
-          </div>
-        </div>
+        <Title
+          line={walking ? wayLine : approachLine}
+          walking={walking}
+          textScale={state.accessibility.textScale}
+          reducedMotion={state.render.reducedMotion}
+          width={viewport.width}
+          height={viewport.height}
+        />
       )}
     </div>
   );
@@ -2699,20 +2751,45 @@ export function App({ store }: AppProps): React.ReactElement {
 /** Shared, never mutated: the simulation only ever reads a look rate. */
 const NO_LOOK = { yaw: 0, pitch: 0 } as const;
 
+/** As anybody would say it, coming back from the woodpile. */
+function headcount(people: number): string {
+  return ['Nobody', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight'][people] ?? 'A crowd';
+}
+
+/**
+ * What has been written down since the last time anybody looked.
+ *
+ * By the last one seen rather than by a count of them, because the logs are
+ * trimmed from the front.
+ */
+function since<T>(events: readonly T[], seen: { current: T | null }): readonly T[] {
+  const last = events[events.length - 1] ?? null;
+  if (last === seen.current) return NOTHING_NEW;
+  const from = seen.current === null ? 0 : events.lastIndexOf(seen.current) + 1;
+  seen.current = last;
+  return events.slice(from);
+}
+const NOTHING_NEW: readonly never[] = [];
+
+/** Steps somebody takes before nobody has to tell them how. */
+const FOUND_THEIR_FEET = 5;
+
+/** When what is in front of them is the place, and not something in their hands. */
+const ON_THEIR_FEET: ReadonlySet<RitualStage> = new Set(['arriving', 'at-fire', 'after']);
+
 function SideButton({ label, onClick, textScale }: { label: string; onClick: () => void; textScale: number }): React.ReactElement {
   return (
     <button
       className="sm-focus"
       onClick={onClick}
       style={{
-        background: 'rgba(8,10,14,0.6)',
-        color: 'rgba(232,224,205,0.9)',
-        border: '1px solid rgba(232,224,205,0.22)',
+        ...type(textScale),
+        background: 'linear-gradient(180deg, rgba(46,54,66,0.82), rgba(14,18,24,0.86))',
+        color: 'rgba(232,224,205,0.92)',
+        border: '2px solid rgba(166,179,194,0.34)',
+        boxShadow: 'inset 2px 2px 0 rgba(200,215,235,0.20), inset -2px -2px 0 rgba(0,0,0,0.55)',
         padding: `${7 * textScale}px ${12 * textScale}px`,
-        fontSize: `${11 * textScale}px`,
-        letterSpacing: '0.1em',
-        textTransform: 'uppercase',
-        borderRadius: 2,
+        borderRadius: 0,
       }}
     >
       {label}
@@ -2864,7 +2941,7 @@ function groundPointAt(
   camera: THREE.Camera,
   ndcX: number,
   ndcY: number,
-  walkable: { seed: number; amplitude: number; radius: number },
+  walkable: WalkableWorld,
 ): { x: number; y: number; z: number } | null {
   const direction = new ThreeVector3(ndcX, ndcY, 0.5).unproject(camera).sub(camera.position).normalize();
   const hit = marchToGround(
@@ -2874,7 +2951,7 @@ function groundPointAt(
     direction.x,
     direction.y,
     direction.z,
-    (x, z) => terrainHeight(x, z, walkable.seed, walkable.amplitude),
+    (x, z) => footing(walkable, x, z),
   );
   if (!hit) return null;
   // Never accept a destination outside the campsite.

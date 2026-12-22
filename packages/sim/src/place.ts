@@ -15,6 +15,11 @@
  * note when the night actually turns cold, the frost note when it actually
  * freezes. Each one lands once. A campsite that recited its own description on
  * arrival would be a loading screen with trees.
+ *
+ * Which is what it still did, eight seconds in. The ground was described to
+ * somebody standing on it and the shape of the land to somebody who had just
+ * walked across it, both true at every moment and neither one news. Those two
+ * are for whoever asks what is around them (`surveyPlace`).
  */
 
 import { clamp01 } from './math.js';
@@ -106,8 +111,6 @@ export interface PlaceConditions {
   temperatureC: number;
   windSpeed: number;
   precipitation: number;
-  /** How far the player is from the fire, metres. */
-  distanceFromFire: number;
   /** Whether the fire is currently being knocked about by the weather. */
   fireHarried: boolean;
 }
@@ -115,9 +118,9 @@ export interface PlaceConditions {
 /**
  * The one remark this campsite has earned the right to make right now.
  *
- * Ordered by how much it matters that you hear it: the ground under your feet
- * when you arrive, then the weather when the weather does something, then the
- * quiet things. Only ever one per step, and never the same one twice.
+ * Ordered by how much it matters that you hear it: the weather when the
+ * weather does something, then the quiet things. Only ever one per step, and
+ * never the same one twice.
  */
 function nextRemark(
   notes: PlaceNotes,
@@ -127,16 +130,6 @@ function nextRemark(
   const unsaid = (id: string, telling: string | undefined): { id: string; telling: string } | null =>
     telling && telling.length > 0 && !said.has(id) ? { id, telling } : null;
 
-  // The ground, once you have stood on it for a moment.
-  if (now.elapsed > 8) {
-    const ground = unsaid('ground', notes.ground);
-    if (ground) return ground;
-  }
-  // The shape of the land, once you have walked through some of it.
-  if (now.distanceFromFire > 5.5) {
-    const elevation = unsaid('elevation', notes.elevation);
-    if (elevation) return elevation;
-  }
   // The wind, when the wind does something.
   if (now.windSpeed > 3.1) {
     const wind = unsaid('wind', notes.wind);

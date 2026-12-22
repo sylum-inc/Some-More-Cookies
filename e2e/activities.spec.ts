@@ -1,5 +1,10 @@
+import { getEnvironment } from '@somemore/content';
+import { residentsOf } from '@somemore/sim';
 import { expect, test } from '@playwright/test';
-import { act, advanceSeconds, capture } from './helpers.js';
+
+import { TRAIL_BEARING } from '../apps/web/src/scene/wood.js';
+import { act, advanceSeconds, capture, holdWeather, waitForWorld } from './helpers.js';
+import { openWorld, waitForCameraStill } from './stages.js';
 
 /**
  * The things there are to do at a campsite besides make a s'more (spec §5.2).
@@ -59,6 +64,10 @@ function readActivities(page: import('@playwright/test').Page) {
 
 /** Stands the player somewhere and points them at the water. */
 async function standAtTheWater(page: import('@playwright/test').Page): Promise<void> {
+  // The world hears that somebody has arrived a picture after they have, and
+  // puts them by the fire. Moved in between, they were at the fire with the rod
+  // put away, on a machine quick enough to do it.
+  await waitForCameraStill(page);
   await page.evaluate(() => {
     const handle = window.__someMore!;
     const player = handle.player!;
@@ -392,5 +401,152 @@ test.describe('sitting, stargazing and the rod', () => {
     // Thirty seconds in, the overwhelmingly likely state is still "soaking".
     expect(['soaking', 'nibble', 'playing']).toContain(world.fishing);
     await capture(page, 'act-14-fishing');
+  });
+
+  for (const by of ['the key', 'the button'] as const) {
+    test(`what takes the float is brought in by holding ${by}, and not by holding on`, async ({ page }) => {
+      /*
+       * Nothing ever called the part of the simulation that plays a fish. The
+       * strike worked, the line stayed out for the rest of the night, and
+       * every suite was green, since this one cast and went no further.
+       */
+      await openWorld(page, 'activities', 'loonwater_narrows');
+      await act(page, 'arrive');
+      await waitForWorld(page, "r.stage === 'at-fire'", 'at the fire', 40_000);
+      await standAtTheWater(page);
+      await act(page, 'takeRod');
+      await act(page, 'cast', 0.35);
+      await advanceSeconds(page, 3);
+
+      // The quietest thing in the lake, and it is interested. When is not what is being asked.
+      const water = getEnvironment('loonwater_narrows')!.scene.water!;
+      const [kind] = [...residentsOf(water)].filter((fish) => !fish.unseen).sort((a, b) => a.fight - b.fight);
+      await page.evaluate((interested) => {
+        const { fishing } = window.__someMore!.store.state.ritual as unknown as { fishing: Record<string, unknown> };
+        Object.assign(fishing, { phase: 'nibble', interested, nibbleSeconds: 600 });
+      }, kind);
+
+      const reach = page.getByTestId('reach');
+      await expect(reach).toHaveAttribute('aria-label', 'Strike');
+      const box = (await reach.boundingBox())!;
+      const press = async (): Promise<void> => {
+        if (by === 'the key') return page.keyboard.down('r');
+        await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+        await page.mouse.down();
+      };
+      const letGo = (): Promise<void> => (by === 'the key' ? page.keyboard.up('r') : page.mouse.up());
+      const line = (): Promise<{ phase: string; tension: number; effort: number }> =>
+        page.evaluate(() => {
+          const { fishing } = window.__someMore!.store.state.ritual as unknown as { fishing: { phase: string; effort: number; hooked: { tension: number } | null } };
+          return { phase: fishing.phase, tension: fishing.hooked?.tension ?? 0, effort: fishing.effort };
+        });
+
+      await press();
+      await letGo();
+      await waitForWorld(page, "r.fishing.phase === 'playing'", 'something on the line', 10_000);
+      await expect(reach).toHaveAttribute('aria-label', 'Hold to wind it in');
+
+      // Holding on pulls, and letting go stops pulling.
+      await press();
+      await waitForWorld(page, 'r.fishing.effort > 0.5', 'the reel going round', 15_000);
+      await letGo();
+      await waitForWorld(page, "r.fishing.effort < 0.2 || r.fishing.phase !== 'playing'", 'the line running', 15_000);
+
+      // And then the way anybody does it: wind until it is singing, and let it run.
+      let holding = false;
+      const until = Date.now() + 120_000;
+      let at = await line();
+      while (at.phase === 'playing' && Date.now() < until) {
+        const wanted: boolean = holding ? at.tension < 0.8 : at.tension < 0.45;
+        if (wanted !== holding) {
+          await (wanted ? press() : letGo());
+          holding = wanted;
+        }
+        await page.waitForTimeout(80);
+        at = await line();
+      }
+      if (holding) await letGo();
+      expect(at.phase).toBe('landed');
+      await expect(reach).toHaveAttribute('aria-label', 'Put it back');
+      // Nothing to say is no box, and not an empty one.
+      await expect(page.getByTestId('guidance')).toHaveText('');
+      expect((await page.getByTestId('guidance').boundingBox())?.width ?? 0).toBeLessThanOrEqual(1);
+      await page.waitForTimeout(900);
+      await capture(page, `act-15-landed-by-${by.replace('the ', '')}`);
+      await reach.click();
+      await waitForWorld(page, "r.fishing.phase === 'ready'", 'the fish back in the lake', 10_000);
+    });
+  }
+});
+
+test.describe('the woods answer', () => {
+  test('a heap of wood goes down as it is carried off', async ({ page }) => {
+    // It stayed as it was, to the last stick, however much of it you had in your arms.
+    await openWorld(page, 'activities', 'pine_hollow');
+    await act(page, 'arrive');
+    await waitForWorld(page, "r.stage === 'at-fire'", 'at the fire', 40_000);
+    await waitForCameraStill(page);
+    const patch = await page.evaluate(() => {
+      const { store, player } = window.__someMore!;
+      const { patches } = (store.state.ritual as unknown as { gathering: { patches: { id: string; grade: string; x: number; z: number }[] } }).gathering;
+      const chosen = patches.find((one) => one.grade === 'kindling') ?? patches[0]!;
+      const out = Math.hypot(chosen.x, chosen.z);
+      // On the fire's side of it, looking down at it.
+      player!.position.x = chosen.x * (1 - 1.1 / out);
+      player!.position.z = chosen.z * (1 - 1.1 / out);
+      player!.facing = Math.atan2(chosen.z, chosen.x);
+      player!.pitch = -0.7;
+      player!.moveTarget = null;
+      return chosen.id;
+    });
+    const lying = (): Promise<number> =>
+      page.evaluate((id) => (window.__someMore!.three!.scene.getObjectByName(id) as unknown as { count: number } | undefined)?.count ?? 0, patch);
+    const before = await lying();
+    expect(before).toBeGreaterThan(3);
+    const reach = page.getByTestId('reach');
+    await expect(reach).toBeVisible();
+    for (let i = 0; i < 3; i++) {
+      await reach.click();
+      await page.waitForTimeout(350);
+    }
+    await expect.poll(lying).toBeLessThan(before);
+  });
+
+  test('rain comes down on whoever is standing in it, and not only on the fire', async ({ page }) => {
+    // It fell in a box about the pit. At the trailhead it was a curtain behind you.
+    await openWorld(page, 'activities', 'pine_hollow');
+    await act(page, 'arrive');
+    await waitForWorld(page, "r.stage === 'at-fire'", 'at the fire', 40_000);
+    await waitForCameraStill(page);
+    await holdWeather(page, 'rain', { precipitation: 0.9, fog: 0.3, cloudCover: 1, windSpeed: 1 });
+    const out = await page.evaluate((bearing) => {
+      const player = window.__someMore!.player!;
+      const { landmarks } = window.__someMore!.store.state.ritual as unknown as { landmarks: { x: number; z: number }[] };
+      const far = Math.max(24, ...landmarks.map(({ x, z }) => Math.hypot(x, z)));
+      player.position.x = Math.cos(bearing) * far;
+      player.position.z = Math.sin(bearing) * far;
+      player.facing = bearing;
+      player.moveTarget = null;
+      return far;
+    }, TRAIL_BEARING);
+    await page.waitForTimeout(3000);
+    const falling = await page.evaluate((bearing) => {
+      const { scene, camera } = window.__someMore!.three!;
+      const rain = scene.getObjectByName('precipitation-rain') as unknown as { visible: boolean; geometry: { attributes: { position: { array: Float32Array } } } };
+      const { array } = rain.geometry.attributes.position;
+      let near = 0;
+      let ahead = 0;
+      for (let i = 0; i < array.length; i += 6) {
+        const [dx, dz] = [array[i]! - camera.position.x, array[i + 2]! - camera.position.z];
+        if (Math.hypot(dx, dz) > 13) continue;
+        near += 1;
+        if (dx * Math.cos(bearing) + dz * Math.sin(bearing) > 0) ahead += 1;
+      }
+      return { shown: rain.visible, near: near / (array.length / 6), ahead: ahead / Math.max(1, near) };
+    }, TRAIL_BEARING);
+    expect(out).toBeGreaterThan(20);
+    expect(falling.shown).toBe(true);
+    expect(falling.near, 'how much of the rain is anywhere near them').toBeGreaterThan(0.6);
+    expect(falling.ahead, 'how much of that is in front of them').toBeGreaterThan(0.35);
   });
 });

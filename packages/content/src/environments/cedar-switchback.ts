@@ -47,11 +47,11 @@ export const CEDAR_SWITCHBACK: EnvironmentManifest = {
       { kitId: 'kit_nurse_log', label: 'Nurse logs', density: 3, heightRange: { min: 0.8, max: 2 }, lowTierDrop: false, note: 'Fallen giants with a straight line of young hemlock growing out of the top of each. The clearest visual statement of what this forest is doing.' },
     ],
     landmarks: [
-      { id: 'the_two_cedars', label: 'The two cedars', kind: 'natural', handcrafted: true, note: 'The bench sits between them. One is hollow at the base — a burned-out cavity a person can stand inside, dry in any weather.' },
-      { id: 'plank_bridge', label: 'The plank bridge', kind: 'built', handcrafted: true, note: 'Two planks and a hand cable across the slot, four metres above the water, with a section of the cable replaced in newer wire.' },
-      { id: 'the_slot', label: 'The slot', kind: 'water', handcrafted: true, note: 'The creek in a narrow gorge of water-carved rock, with a pool at the bottom that holds a green light even at night.' },
-      { id: 'trail_sign', label: 'The routed trail sign', kind: 'signage', handcrafted: true, note: 'Cedar, routed lettering, arrows, and distances in miles to places you will not be going. One arrow has been prised off. The game never shows those places.' },
-      { id: 'the_cache_box', label: 'The trail cache', kind: 'built', handcrafted: false, note: 'An ammunition box wired to a stump with a logbook, a pencil stub, three lighters and a small ceramic bird in it.' },
+      { id: 'the_two_cedars', label: 'The two cedars', kind: 'natural', handcrafted: true, stands: { from: 'across', outM: 9, roomM: 5.6, behindM: 0.5 }, note: 'The bench sits between them. One is hollow at the base — a burned-out cavity a person can stand inside, dry in any weather.' },
+      { id: 'plank_bridge', label: 'The plank bridge', kind: 'built', handcrafted: true, stands: { from: 'shore', outM: 0.8, asideM: -3.4, roomM: 0.9 }, note: 'Two planks and a hand cable across the slot, four metres above the water, with a section of the cable replaced in newer wire.' },
+      { id: 'the_slot', label: 'The slot', kind: 'water', handcrafted: true, stands: { from: 'shore', outM: 0.7, asideM: 4.2, roomM: 1.6 }, note: 'The creek in a narrow gorge of water-carved rock, with a pool at the bottom that holds a green light even at night.' },
+      { id: 'trail_sign', label: 'The routed trail sign', kind: 'signage', handcrafted: true, stands: { from: 'trail', outM: 7.4, asideM: 1.6, roomM: 0.7 }, note: 'Cedar, routed lettering, arrows, and distances in miles to places you will not be going. One arrow has been prised off. The game never shows those places.' },
+      { id: 'the_cache_box', label: 'The trail cache', kind: 'built', handcrafted: false, stands: { from: 'anywhere', outM: 6.2, roomM: 0.9, behindM: 0.4 }, note: 'An ammunition box wired to a stump with a logbook, a pencil stub, three lighters and a small ceramic bird in it.' },
     ],
     elevation: 'steep',
     elevationNote:
@@ -263,7 +263,7 @@ export const CEDAR_SWITCHBACK: EnvironmentManifest = {
       title: 'The signal on the bridge',
       discovery: 'Stand on the plank bridge with the radio on, tuned to the very top of the AM band.',
       telling:
-        'A four-note music-box figure with this creek audible behind it. Walk twenty metres off the bridge and it is gone. Nobody ever finds a transmitter, and the game never brings it up again.',
+        'A four-note music-box figure with this creek audible behind it. Walk twenty metres off the bridge and it is gone. Nobody ever finds a transmitter.',
       channels: ['radio', 'distant-sounds'],
       oneTime: false,
       leavesEvidence: null,

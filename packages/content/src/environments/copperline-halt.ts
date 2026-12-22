@@ -46,12 +46,12 @@ export const COPPERLINE_HALT: EnvironmentManifest = {
       { kitId: 'kit_track_weed', label: 'Weeds in the ballast', density: 55, heightRange: { min: 0.1, max: 0.4 }, lowTierDrop: true, note: 'Growing through the sleeper gaps in a perfectly straight line for four hundred metres, which is the single most effective piece of storytelling in the environment.' },
     ],
     landmarks: [
-      { id: 'name_board', label: 'The name board', kind: 'signage', handcrafted: true, note: 'COPPERLINE HALT in white on dark green, on two posts, with one corner bent. Repainted at some point by somebody who matched the lettering carefully and got the spacing slightly wrong.' },
-      { id: 'the_platform', label: 'The platform', kind: 'built', handcrafted: true, note: 'Forty metres of concrete with a yellow edge line, three benches’ worth of bolt holes and no benches, and a drain that still drains.' },
-      { id: 'lamp_post', label: 'The lamp post', kind: 'built', handcrafted: true, note: 'Cast iron, fluted, with the lamp and the glass gone and the bracket still there. The SM-01 stands directly beneath it.' },
-      { id: 'signal_gantry', label: 'The signal gantry', kind: 'abandoned', handcrafted: true, note: 'A steel lattice over the track with both arms down and the spectacle glass intact — one red, one green, catching firelight from four hundred metres away.' },
-      { id: 'stock_tank', label: 'The stock tank', kind: 'built', handcrafted: false, note: 'A corrugated steel tank, half full of rainwater, with a float valve that has not worked in years and a skin of duckweed and one very determined frog.' },
-      { id: 'the_hut', label: 'The permanent way hut', kind: 'abandoned', handcrafted: true, note: 'A brick hut the size of a shed with a fireplace, a stove pipe, a bench, and a door that does not lock.' },
+      { id: 'name_board', label: 'The name board', kind: 'signage', handcrafted: true, stands: { from: 'trail', outM: -1.4, asideM: -4.4, roomM: 0.7 }, note: 'COPPERLINE HALT in white on dark green, on two posts, with one corner bent. Repainted at some point by somebody who matched the lettering carefully and got the spacing slightly wrong.' },
+      { id: 'the_platform', label: 'The platform', kind: 'built', handcrafted: true, stands: { from: 'trail', outM: 7, asideM: -4.2, roomM: 0.7 }, note: 'Forty metres of concrete with a yellow edge line, three benches’ worth of bolt holes and no benches, and a drain that still drains.' },
+      { id: 'lamp_post', label: 'The lamp post', kind: 'built', handcrafted: true, stands: { from: 'machine', outM: 0.5, asideM: 1.05, roomM: 0.3 }, note: 'Cast iron, fluted, with the lamp and the glass gone and the bracket still there. The SM-01 stands directly beneath it.' },
+      { id: 'signal_gantry', label: 'The signal gantry', kind: 'abandoned', handcrafted: true, stands: { from: 'trail', outM: 25.8, asideM: -4.9, roomM: 0.8 }, note: 'A steel lattice over the track with both arms down and the spectacle glass intact — one red, one green, catching firelight from four hundred metres away.' },
+      { id: 'stock_tank', label: 'The stock tank', kind: 'built', handcrafted: false, stands: { from: 'anywhere', outM: 8.6, roomM: 1.7, behindM: 1.2 }, note: 'A corrugated steel tank, half full of rainwater, with a float valve that has not worked in years and a skin of duckweed and one very determined frog.' },
+      { id: 'the_hut', label: 'The permanent way hut', kind: 'abandoned', handcrafted: true, stands: { from: 'anywhere', outM: 12.5, roomM: 2.6, behindM: 1.5 }, note: 'A brick hut the size of a shed with a fireplace, a stove pipe, a bench, and a door that does not lock.' },
     ],
     elevation: 'flat',
     elevationNote:
@@ -86,7 +86,7 @@ export const COPPERLINE_HALT: EnvironmentManifest = {
     temperatureNote:
       'Mild and dry, with the concrete and the rails giving back the day’s heat for hours. Sitting on the platform edge is warm long after the air is not.',
     windNote: 'Steady across the scrub, and the gantry turns it into a note. The aspens move constantly whether there is wind or not.',
-    exposureNote: 'Open, but the hut is a real windbreak and there is a fire ring both inside and outside it — the player chooses which fire to have.',
+    exposureNote: 'Open, but the hut is a real windbreak and there is a fire ring both inside and outside it, so you choose which fire to have.',
     nightRangeC: { min: 6, max: 20 },
   },
   fuel: {
@@ -136,7 +136,7 @@ export const COPPERLINE_HALT: EnvironmentManifest = {
       canPersist: true,
       investigatesObjects: true,
       traces: ['a nest in the hut wall full of foil, wire, a spoon and a rail spike', 'a small bright object swapped for a different small bright object'],
-      note: 'Trades. It takes something shiny and leaves something else shiny in its place, every time, without fail. Players work this out on their own and then start bringing things deliberately.',
+      note: 'Trades. It takes something shiny and leaves something else shiny in its place, every time, without fail. Sooner or later you work this out, and start bringing things on purpose.',
     },
     {
       id: 'nighthawk_halt',
@@ -217,7 +217,7 @@ export const COPPERLINE_HALT: EnvironmentManifest = {
     ],
     baseReception: 0.82,
     receptionNote:
-      'The best reception in the catalogue. A long-wire aerial already strung, kilometres of steel rail acting as a ground plane, no terrain, and no local noise floor whatsoever. Everything gets in.',
+      'The best reception anywhere. A long-wire aerial already strung, kilometres of steel rail acting as a ground plane, no terrain, and no local noise floor whatsoever. Everything gets in.',
     betweenStations: 'A busy, layered static full of half-signals, with the 50 Hz hum from the carrier bleeding faintly across two channels either side of it.',
   },
   secrets: [
@@ -265,7 +265,7 @@ export const COPPERLINE_HALT: EnvironmentManifest = {
       title: 'The night the lamp is lit',
       discovery: 'You come up the line and there is a light on the lamp post, which has had no lamp for decades.',
       telling:
-        'It is a hurricane lantern, hung on the bracket, burning steadily, with a fresh wick and a full reservoir. Nobody is there. It burns all night and it is genuinely the warmest the environment ever looks.',
+        'It is a hurricane lantern, hung on the bracket, burning steadily, with a fresh wick and a full reservoir. Nobody is there. It burns all night and it is genuinely the warmest the halt ever looks.',
       channels: ['campsite-changes', 'recurring-figures'],
       oneTime: true,
       leavesEvidence: 'The lantern stays on the bracket afterwards, unlit, and the glass is clean on every visit no matter how long you leave it.',

@@ -40,6 +40,7 @@ import {
 } from '../../render/bitmapFont.js';
 import type { Rect } from './surface.js';
 import { bottom } from './surface.js';
+import { PLACE_ROWS, type PlaceFor } from './places.js';
 import { edgeAt, fieldLines, lineAt, type FieldLine, type Typing } from './field.js';
 
 /* -------------------------------------------------------------------------- */
@@ -323,6 +324,24 @@ export interface ApertureBlock {
   readonly aspect?: number;
 }
 
+/**
+ * Room left for something that has not happened yet. It is drawn, and `said` is
+ * for somebody who cannot see that. See `places.ts`.
+ */
+export interface PlacesBlock {
+  readonly kind: 'places';
+  readonly id: string;
+  readonly of: PlaceFor;
+  readonly said: string;
+}
+
+/** What the keys do, with each of them drawn as one. */
+export interface KeysBlock {
+  readonly kind: 'keys';
+  readonly id: string;
+  readonly rows: readonly { readonly what: string; readonly keys: readonly string[] }[];
+}
+
 export interface ButtonControl {
   readonly kind: 'button';
   readonly id: string;
@@ -412,6 +431,8 @@ export type PanelBlock =
   | StampsBlock
   | PhotosBlock
   | ApertureBlock
+  | PlacesBlock
+  | KeysBlock
   | ControlsBlock;
 
 /* -------------------------------------------------------------------------- */
@@ -493,6 +514,12 @@ export interface LaidOutPhoto {
   readonly lines: readonly LaidOutLine[];
 }
 
+/** A key, and what is on it. */
+export interface LaidOutCap {
+  readonly rect: Rect;
+  readonly line: LaidOutLine;
+}
+
 export interface LaidOutBlock {
   readonly id: string;
   readonly kind: PanelBlock['kind'];
@@ -503,6 +530,7 @@ export interface LaidOutBlock {
   readonly controls: readonly LaidOutControl[];
   readonly marks: readonly LaidOutMark[];
   readonly photos: readonly LaidOutPhoto[];
+  readonly caps: readonly LaidOutCap[];
   /** Wholly above the cut and below the top of the viewport. */
   readonly visible: boolean;
 }
@@ -616,6 +644,7 @@ interface FlowBlock {
   readonly controls: Omit<LaidOutControl, 'visible'>[];
   readonly marks: LaidOutMark[];
   readonly photos: LaidOutPhoto[];
+  readonly caps: LaidOutCap[];
 }
 
 /** Text laid out in content-relative coordinates, one atom per line. */
@@ -1115,6 +1144,56 @@ function flowStamps(
 }
 
 /**
+ * A row to each thing, the keys for it at the right-hand end.
+ *
+ * On a page too narrow for both, the keys go under the words. A row is one atom
+ * either way: a key cut through the middle is not a key.
+ */
+function flowKeys(
+  block: KeysBlock,
+  width: number,
+  metrics: PanelMetrics,
+  top: number,
+  atoms: Atom[],
+): { lines: LaidOutLine[]; caps: LaidOutCap[]; height: number } {
+  const [lines, caps]: [LaidOutLine[], LaidOutCap[]] = [[], []];
+  const style = bodyStyle(metrics);
+  const ink = inkHeightFor(style, metrics);
+  const [pad, gap] = [3 * metrics.scale, 2 * metrics.scale];
+  const tall = ink + 4;
+  let y = top;
+  for (const row of block.rows) {
+    const faces = row.keys.map((key) => {
+      const wide = measureText(key, style).width;
+      return { key, wide, cap: Math.max(tall, wide + pad * 2) };
+    });
+    const across = faces.reduce((sum, face) => sum + face.cap + gap, -gap);
+    const beside = measureText(row.what, style).width + metrics.controlGap * 2 + across <= width;
+    const words = beside ? [row.what] : wrapText(row.what, width, style);
+    const first = y;
+    let wordY = y + (beside ? Math.round((tall - ink) / 2) : 0);
+    for (const text of words) {
+      lines.push({ text, rect: { x: 0, y: wordY, width: measureText(text, style).width, height: ink }, tone: 'ink', style });
+      wordY += lineHeightFor(style, metrics);
+    }
+    const capY = beside ? y : wordY;
+    let x = Math.max(0, width - across);
+    for (const { key, wide, cap } of faces) {
+      const rect: Rect = { x, y: capY, width: cap, height: tall };
+      caps.push({
+        rect,
+        line: { text: key, rect: { x: x + Math.floor((cap - wide) / 2), y: capY + 2, width: wide, height: ink }, tone: 'chrome', style },
+      });
+      x += cap + gap;
+    }
+    y = capY + tall;
+    atoms.push({ top: first, bottom: y });
+    y += gap;
+  }
+  return { lines, caps, height: Math.max(0, y - gap - top) };
+}
+
+/**
  * Lays a panel out.
  *
  * Pure, and pure on purpose: nothing here touches a canvas, a DOM node or a
@@ -1153,6 +1232,7 @@ export function layoutPanel(spec: PanelSpec): PanelLayout {
     let controls: Omit<LaidOutControl, 'visible'>[] = [];
     let marks: LaidOutMark[] = [];
     let photos: LaidOutPhoto[] = [];
+    let caps: LaidOutCap[] = [];
     let height = 0;
     // An aperture is narrower than the measure and centred in it; everything
     // else takes the whole column.
@@ -1218,6 +1298,18 @@ export function layoutPanel(spec: PanelSpec): PanelLayout {
         height = laid.height;
         break;
       }
+      case 'places': {
+        height = PLACE_ROWS[block.of] * metrics.scale;
+        atoms.push({ top, bottom: top + height });
+        break;
+      }
+      case 'keys': {
+        const laid = flowKeys(block, content.width, metrics, top, atoms);
+        lines = laid.lines;
+        caps = laid.caps;
+        height = laid.height;
+        break;
+      }
       case 'aperture': {
         /*
          * As wide as the measure allows and no taller than a third of a
@@ -1262,6 +1354,7 @@ export function layoutPanel(spec: PanelSpec): PanelLayout {
       controls,
       marks,
       photos,
+      caps,
     });
     y = top + height;
     previous = block.kind;
@@ -1373,6 +1466,10 @@ export function layoutPanel(spec: PanelSpec): PanelLayout {
         rect: offset(photo.rect, content.x),
         image: offset(photo.image, content.x),
         lines: photo.lines.map((line) => ({ ...line, rect: offset(line.rect, content.x) })),
+      })),
+      caps: item.caps.map((cap) => ({
+        rect: offset(cap.rect, content.x),
+        line: { ...cap.line, rect: offset(cap.line.rect, content.x) },
       })),
       visible,
     };

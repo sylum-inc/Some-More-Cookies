@@ -36,7 +36,7 @@ export const REACH_SPRITES: Record<string, SpriteName> = {
   radio: 'obj-radio',
   torch: 'obj-torch',
   stones: 'obj-stone',
-  'water-edge': 'obj-rod',
+  'water-edge': 'obj-stone',
   rod: 'obj-rod',
 };
 

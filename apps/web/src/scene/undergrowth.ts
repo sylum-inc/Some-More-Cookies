@@ -352,8 +352,8 @@ interface SpecialTools {
 /** How far from the middle of a vent each ring of moss is, and how whole it is. */
 export const MOSS_RINGS = [[1.3, 1], [2.3, 0.8], [3.5, 0.5]] as const;
 
-/** How far the old track passes from the fire, and which way it runs. */
-export const TRACK = { bearing: 0.62, offsetM: -7.4, gaugeM: 1.44, sleeperM: 0.75 } as const;
+/** How far the old track passes from the fire, and which way it runs: beside the way in, which is how you find a halt. */
+export const TRACK = { bearing: TRAIL_BEARING, offsetM: -7.4, gaugeM: 1.44, sleeperM: 0.75 } as const;
 
 const SPECIAL: Partial<Record<BrushKind, (tools: SpecialTools) => void>> = {
   /**

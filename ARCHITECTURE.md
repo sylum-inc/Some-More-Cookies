@@ -169,7 +169,7 @@ Browning follows a temperature-gated sigmoid rate; char begins above a higher th
 | --- | --- |
 | Low internal resolution | The canvas itself is 180, 240 or 360 lines by tier and the browser scales it up without smoothing. A window narrower than 4:3 gets as many pixels as a 4:3 one, so a phone held upright is not drawn at a quarter of a desk's (`internalRenderSize`) |
 | Vertex jitter | Vertex shader snaps clip-space position to a virtual raster grid before perspective divide |
-| Affine texture instability | UVs passed with `noperspective`-equivalent behaviour: multiply UV by `w` in the vertex shader, divide by an interpolated `w` in the fragment shader, blended by a per-material `affineness` factor |
+| Affine texture instability | UVs passed with `noperspective`-equivalent behaviour: multiply UV by `w` in the vertex shader, divide by an interpolated `w` in the fragment shader, blended by a per-material `affineness` factor. No corner counts as nearer than 1.5 m (`AFFINE_NEAR`): one behind the eye has a `w` below nothing, and the picture ran off its own cell into the next one on the sheet |
 | Pixelated textures | All procedural textures use `NearestFilter`, no mipmaps by default, small power-of-two sizes |
 | Dithering | Ordered 4×4 / 8×8 Bayer matrix applied in screen space during the post pass, with quantisation to a reduced colour depth (5:5:5 by default) |
 | Fog | Exponential vertex fog with a short, per-environment draw distance |
@@ -308,10 +308,36 @@ undo by accident:
 - `render/bitmapFont.ts` measures words by adding letter widths. Remeasuring the
   line at every word cost 230 ms on a full conversation in Japanese.
 
+- The way out is a tab on the corner of the page and not in it (`closeRect`).
+  Inside, it covered the end of whatever line had been scrolled up beside it.
+
+What a page has no use for words for is drawn: the keys as keys, and the places
+where stamps, photographs and tickets will go (`ui/pixel/places.ts`). Each has a
+sentence in the DOM for somebody who is having the page read to them.
+
 Every HUD channel draws on **one shared plate** (`ui/styles.ts`): warm-black,
-square-cornered, monospaced, with a stamped rule down its leading edge. Before
-that each channel styled its own slate rounded rectangle, so they disagreed
-about width, colour and radius, and two of them stacked at different offsets.
+square-cornered, with a stamped rule down its leading edge. Before that each
+channel styled its own slate rounded rectangle, so they disagreed about width,
+colour and radius, and two of them stacked at different offsets.
+
+**The letters are a typeface made when the page starts** (`render/pixelFace.ts`).
+The rows of dots in `GLYPHS` are written out in memory as a TrueType file and
+handed to the browser, so a notice is in the same hand as the booklet and is
+still real text: it wraps, it can be made larger, and it is read out. There is no
+font file. `type(textScale)` sizes it so that one dot is a whole number of the
+screen's own pixels, because at any other size every stem is smeared over two of
+them. If a browser will not have it, Courier is behind it.
+
+The name on the title is lettered from the same rows (`ui/pixel/logotype.ts`):
+forty-eight flickers of it are drawn once into one strip, and CSS steps along
+that. It has no `<canvas>`. The only one on the page while the world is up is the
+world's.
+
+**One thing is said at a time.** The title is one sentence, the walk in says one
+of the four written for it, and going up to something gives a sentence to a press
+with a mark when there is another (`state/arrival.ts`, `noticeMore` in the
+store). What the ground is like and how the land lies are told only to somebody
+who asks.
 
 ### 4.1c The camera has a neck
 
@@ -329,6 +355,22 @@ explodes on a stutter is worse than no camera lag.
 tests assert that at zero the module is bit-for-bit the old inert camera. The
 state still advances at zero, so turning the setting back on mid-session does
 not jump.
+
+**Turning drags whatever is bright** (`render/swing.ts`, `scene/Swing.tsx`). The
+finished frame is copied, and every pixel looks back along the way it came as
+the camera turned, over a tenth of a second at any frame rate. Only what is
+brighter than what is there already is kept, so the fire and the stars streak and
+the dark between them does not go grey.
+
+- **What is in the hand does not streak**, because it goes round with them.
+  Anything nearer than 95 cm is blacked out of the copy by its depth.
+- **The flare asks the picture how much of the sun shows.** It reads nine places
+  round the sun out of the same copy, so leaves, a trunk and a landmark all hide
+  it by the right amount and nothing has to be asked of the scene.
+- It is all drawn inside the frame's one `render()`. A second would put
+  `gl.info` back to nothing, and the budgets are read from that.
+- It is a kind of material of its own (§4.1s), so it is got ready two and a half
+  seconds in, away from the picture, when there is already something to look at.
 
 The vignette it reports reaches the screen as a **CSS custom property**, written
 from the frame loop. A value that changes sixty times a second must not
@@ -569,6 +611,13 @@ ground was correct and invisible. Three things follow, and all three are in
   by 4.5 to 1 in linear light. A gain tuned on one site has to be checked on the
   palest.
 
+Snow on what stands about is paint too, and not a white light from above, which
+only makes rust into bright rust. `LYING` in `ps1.ts` is how much there is, for
+everything at once, and `holdsSnow` is how much of it a material keeps; the shader
+lays it on what faces up, a texel at a time. A new thing that stands out in the
+weather says `holdsSnow: 1`. The litter has its own (`thinLitter`), because snow
+fills the hollows between leaves before it covers them.
+
 Two rules for the next person who touches this:
 
 - **Anything read from `weather` in `useFrame` must be computed in `useFrame`.**
@@ -580,6 +629,17 @@ Two rules for the next person who touches this:
 
 An instanced mesh placed by an effect needs `key={meshKey(...)}`. See
 `scene/meshKey.ts`; without it the litter ends up in the fire.
+
+The litter and the trodden ground lie on the terrain, and there are three rules
+to that, each of which was broken at every campsite at once:
+
+- **What lies on the ground is made of the ground's own triangles**, a centimetre
+  and a half up. A wheel of its own, however fine, goes under between corners.
+- **Where one gives way to another is worked out in the shader** (`thinLitter`),
+  a scrap at a time, and not at the edge of a polygon, which is a straight line.
+- **A scale is divided out once.** It was done in the geometry and again on the
+  texture, and each half of that was right. `e2e/ground.spec.ts` measures texels
+  to a metre with both of them in it.
 
 ### 4.1j What is past the trees
 
@@ -758,6 +818,16 @@ of them has changed.
 
 ### 4.1r Things that are made of specks
 
+- **What falls, falls round whoever is looking** (`scene/falling.ts`). Rain and
+  snow used to stop thirteen metres from the fire.
+- **A gale carries what is lying about** (`scene/Blown.tsx`): the leaves, needles
+  or ash of that campsite's own ground, in the material everything on the ground
+  wears, so they are dark in the dark and light up going past the fire. It was the
+  rain's streaks in tan, and the picture looked scratched. The flames and the
+  sparks take their lean from the same wind as the trees.
+- **A bite drops crumbs** (`scene/crumbs.ts`), as many as the simulation says that
+  bite shed, with chips of chocolate among them when it snapped. They fall and
+  lie where they land; under reduced motion they are simply lying there.
 - **Their size is in metres through the lens in use** (`pointSize`). three.js
   makes a point smaller with distance and takes no account of the field of view,
   so when the lens narrowed everything grew but the sparks.
@@ -790,8 +860,10 @@ there are as few kinds as there can be.
   second.
 
 That is 17 kinds where there were 27, and the first picture after 5.0 seconds
-where it was 6.7, on a machine with no graphics card. `e2e/invariants.spec.ts`
-holds the first picture to the one that stays, and to eighteen kinds.
+where it was 6.7, on a machine with no graphics card. The landmarks have since
+taken it to eighteen and about a third of a second more. `e2e/invariants.spec.ts`
+holds the first picture to the one that stays, and to those eighteen: the next
+new kind has to take the place of an old one.
 
 ### 4.1t The finished s'more
 
@@ -811,6 +883,68 @@ millimetre, which is as near as anybody gets to it.
   inside as its area times its thickness. For four months it was inside out:
   what was drawn was the far side of it, and a tap on it bit the side nobody was
   looking at.
+
+### 4.1u The coals
+
+`render/coals.ts` is a low heap of broken charcoal on one 64-texel sheet, one
+draw call and under 900 triangles. A face is six texels across, because from
+standing height a coal is about five pixels: at fourteen, what reached the screen
+was one texel in three of them, which looks like confetti.
+
+- **What glows is a table look-up.** Each texel has a heat it reaches when the bed
+  is at its best, and twelve times a second that is put through sixteen colours
+  by how hot the simulation says the bed is and how much ash is on it. Nothing is
+  drawn again but one small texture, and there is no shader of its own to build.
+- **The middle is alight all over, and the edge is black with a split in it.** A
+  bed that is black on top everywhere has too little that is bright, however
+  bright it is.
+- **A dusting of ash hides next to nothing, and banking it hides nearly all.** In
+  proportion, ten minutes' ordinary ash took a fifth of the light away.
+- **They light the ground from 20 cm up**, not from among themselves, where the
+  light burnt out the one beside it and only grazed the ground.
+
+`hud.spec.ts` holds them, like the flames, to being brighter than anything in the
+interface, in the clear at night, at midday, and in snow at dusk.
+
+### 4.1v Landmarks
+
+Sixty things are named in the catalogue and described in a sentence each. Four
+are trees and are grown with the wood, two are lights on the horizon and are
+painted there, and the other fifty-four are modelled, one builder to a sentence,
+in `render/landmarkModels.ts`. They share one 256-texel sheet
+(`landmarkSheet.ts`) and one material, so each is one draw call, and another if
+it holds water, steams or hangs a wire. `Made` (`landmarkMaker.ts`) is the kit
+they are put together from: a post, a plank, a boulder, a wall, a cloth.
+
+- **Where a thing stands is data.** An entry's `stands` says it the way its
+  sentence does: so far out along the trail, so far back from the water, behind
+  the machine. `placeLandmarks` in the simulation puts down the ones that are
+  exact first and finds room round them for the rest, clear of the way in and of
+  the way down to the water.
+- **One model says everything about itself.** What is drawn, what stops you
+  (`stop`), what you can stand on (`tread`), what nothing may be planted on
+  (`clear`), where it holds water, steams or swings all come out of the same
+  builder. The simulation is given the plan of it and never a second
+  description, so a wall cannot be drawn in one place and walked into in another.
+- **Its feet are on the ground that is drawn**, and yours are on the ground that
+  is simulated. Those differ by some centimetres between the corners of the
+  terrain, so everything goes a little way in.
+- **Nothing grows through it.** Earth is the exception. What is built inside
+  `m.earth(...)`, which is the peat bank and the dunes, is grown over at its own
+  height (`earthOver`).
+
+`landmarkModels.test.ts` asks of all of them, at every campsite, on three visits:
+is it on the ground, is it within its triangles, and can somebody who starts at
+the trailhead walk to it and step on to it by the rules they really walk by,
+which is a flood fill over `footing`.
+
+### 4.1w The rod and the torch
+
+Both are placed from the camera, like everything else that is held (4.1m), and
+both are made in `render/kit.ts`. `scene/Rod.tsx` bends the rod towards the float
+by how hard the line is pulling and turns the reel as they wind, and backwards
+when the fish takes line, so how it is going is seen before it is read.
+`scene/Torch.tsx` starts the beam at the torch's own glass.
 
 ### 4.2 The fidelity bump
 
@@ -834,7 +968,7 @@ The generators are behind a `MaterialSource` interface; a glTF/texture-atlas sou
 
 ## 5. Audio (`apps/web/src/audio`)
 
-Fully synthesised WebAudio (ADR-0002). Buses: `ambience`, `fire`, `machine`, `foley`, `ui`, `voice`, each independently attenuable for accessibility. Fire and ambience are continuous synths driven by simulation state; machine and foley are event-triggered voices. Reverb uses procedurally generated impulse responses per space type. Spatialisation goes through `PannerNode`s so multiplayer voice can attach to the same path.
+Fully synthesised WebAudio (ADR-0002). Buses: `ambience`, `fire`, `machine`, `foley`, `ui`, `voice`, each independently attenuable for accessibility, and each with something on the end of it. Fire and ambience are continuous synths driven by simulation state; machine and foley are event-triggered voices. What falls is a layer of its own on the ambience bus (`falling.ts`: rain in the trees and rain close by, snow on a sleeve, and thunder), and `pages.ts` is the paper and the keys of the interface. The flash and the thunder are one strike: `daylight.ts` decides when, and the engine is told how long after it to sound. Reverb uses procedurally generated impulse responses per space type. Spatialisation goes through `PannerNode`s so multiplayer voice can attach to the same path.
 
 ---
 

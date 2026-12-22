@@ -47,10 +47,10 @@ export const CICADA_BOTTOMS: EnvironmentManifest = {
       { kitId: 'kit_duckweed', label: 'Duckweed mat', density: 90, heightRange: { min: 0.01, max: 0.02 }, lowTierDrop: true, note: 'A skin of green on the still water that your boat wake — or a fish — opens and closes again.' },
     ],
     landmarks: [
-      { id: 'the_platform', label: 'The fishing platform', kind: 'built', handcrafted: true, note: 'Scavenged lumber on cypress posts, with two chairs, a hook for a lantern and a shelf of rusted coffee cans full of tackle.' },
-      { id: 'drum_fire', label: 'The drum', kind: 'camp', handcrafted: true, note: 'A half-drum firepit on angle-iron legs, rusted through in one spot so a bar of orange light escapes sideways across the deck.' },
-      { id: 'sunken_boat', label: 'The sunken jon boat', kind: 'abandoned', handcrafted: true, note: 'Twenty metres out, one gunwale above water, full of black water and one small tree growing out of it.' },
-      { id: 'gauge_board', label: 'The water gauge', kind: 'signage', handcrafted: true, note: 'A painted board nailed to a piling with numbers on it. The current level is always readable and always slightly different.' },
+      { id: 'the_platform', label: 'The fishing platform', kind: 'built', handcrafted: true, stands: { from: 'shore', outM: 0.8, asideM: 4.6, roomM: 1.9 }, note: 'Scavenged lumber on cypress posts, with two chairs, a hook for a lantern and a shelf of rusted coffee cans full of tackle.' },
+      { id: 'drum_fire', label: 'The drum', kind: 'camp', handcrafted: true, stands: { from: 'across', outM: 5.4, roomM: 0.9, behindM: 0.3 }, note: 'A half-drum firepit on angle-iron legs, rusted through in one spot so a bar of orange light escapes sideways across the deck.' },
+      { id: 'sunken_boat', label: 'The sunken jon boat', kind: 'abandoned', handcrafted: true, stands: { from: 'shore', outM: 0.9, asideM: -3.6, roomM: 0.6 }, note: 'Twenty metres out, one gunwale above water, full of black water and one small tree growing out of it.' },
+      { id: 'gauge_board', label: 'The water gauge', kind: 'signage', handcrafted: true, stands: { from: 'shore', outM: 0.9, asideM: 1.9, roomM: 0.4 }, note: 'A painted board nailed to a piling with numbers on it. The current level is always readable and always slightly different.' },
       { id: 'the_far_light', label: 'The light across the water', kind: 'sky', handcrafted: false, note: 'A single small yellow light, a long way off through the trunks. It is a porch. It has to be a porch.' },
     ],
     elevation: 'flat',
@@ -94,7 +94,7 @@ export const CICADA_BOTTOMS: EnvironmentManifest = {
   },
   weatherCharacter: {
     temperatureNote:
-      'Warm all night and never dropping. The fire is not for heat here — it is for light and for the ritual, and it is the only environment where that is true.',
+      'Warm all night and never dropping. The fire is not for heat here. It is for light, and for the doing of it.',
     windNote: 'Effectively none. Smoke goes straight up until it hits the canopy and then spreads out flat underneath it.',
     exposureNote: 'The most sheltered pit in the catalogue. Rain reaches the water long before it reaches the fire.',
     nightRangeC: { min: 21, max: 31 },
@@ -133,7 +133,7 @@ export const CICADA_BOTTOMS: EnvironmentManifest = {
       canPersist: false,
       investigatesObjects: false,
       traces: ['none — they are simply fewer later in the night'],
-      note: 'Hundreds, at knee height, in a synchronising pattern that almost locks and then falls apart. Turning the flashlight off is the mechanic.',
+      note: 'Hundreds, at knee height, in a synchronising pattern that almost locks and then falls apart. They come when the flashlight goes off.',
     },
     {
       id: 'barred_owl',
@@ -196,7 +196,7 @@ export const CICADA_BOTTOMS: EnvironmentManifest = {
     waterPresence: 0.3,
     reverb: 'indoorSmall',
     reverbNote:
-      'Genuinely small and close. The canopy and the water make a low flat room with early reflections off the deck, and a voice at normal volume sounds like it is indoors — which is why the environment feels sheltered rather than exposed despite being outdoors on a plank over a swamp.',
+      'Genuinely small and close. The canopy and the water make a low flat room, and a voice at normal volume sounds like it is indoors — which is why you feel sheltered here, out on a plank over a swamp.',
     distantEvents: [
       { id: 'insect_dropout', label: 'Everything stops at once', weight: 3, minGapSeconds: 340, note: 'Two seconds of total silence, then it all resumes. Nothing caused it. Nothing follows it.' },
       { id: 'far_dogs', label: 'Dogs, across the water', weight: 4, minGapSeconds: 260, note: 'Two of them, from the direction of the far light, briefly, and then somebody calls them in.' },

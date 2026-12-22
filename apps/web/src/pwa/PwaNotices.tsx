@@ -17,7 +17,7 @@
 
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { RitualStage } from '@somemore/sim';
-import { FONT_STACK, TOKENS } from '../ui/styles.js';
+import { SURFACE, TOKENS, type } from '../ui/styles.js';
 import { pwa } from './register.js';
 
 /**
@@ -151,20 +151,17 @@ function Card({
     <div
       data-testid="pwa-notice"
       style={{
-        background: highContrast ? '#000' : 'rgba(8, 10, 14, 0.86)',
-        border: `1px solid ${highContrast ? TOKENS.paper : 'rgba(232,224,205,0.24)'}`,
-        borderRadius: 2,
+        ...type(textScale),
+        background: highContrast ? '#000' : SURFACE.plate,
+        border: highContrast ? `2px solid ${TOKENS.paper}` : 'none',
+        borderLeft: SURFACE.rule,
         padding: `${10 * textScale}px ${12 * textScale}px`,
         color: TOKENS.paper,
-        boxShadow: '0 10px 30px rgba(0,0,0,0.55)',
+        boxShadow: SURFACE.bevelIn,
       }}
     >
       <div
         style={{
-          fontFamily: FONT_STACK.mono,
-          fontSize: `${10 * textScale}px`,
-          letterSpacing: '0.18em',
-          textTransform: 'uppercase',
           color: highContrast ? TOKENS.paper : TOKENS.amber,
         }}
       >
@@ -172,9 +169,6 @@ function Card({
       </div>
       <div
         style={{
-          fontFamily: FONT_STACK.sans,
-          fontSize: `${12 * textScale}px`,
-          lineHeight: 1.5,
           marginTop: `${5 * textScale}px`,
           color: highContrast ? TOKENS.paper : 'rgba(232,224,205,0.82)',
         }}
@@ -188,13 +182,9 @@ function Card({
           onClick={onConfirm}
           style={{
             background: 'transparent',
-            border: `1px solid ${highContrast ? TOKENS.paper : 'rgba(255,164,44,0.6)'}`,
+            border: `2px solid ${highContrast ? TOKENS.paper : 'rgba(255,164,44,0.6)'}`,
             color: highContrast ? TOKENS.paper : TOKENS.amber,
             padding: `${6 * textScale}px ${11 * textScale}px`,
-            fontSize: `${11 * textScale}px`,
-            letterSpacing: '0.09em',
-            textTransform: 'uppercase',
-            borderRadius: 2,
             // A tap target that is comfortable with a thumb, in the dark.
             minHeight: `${Math.max(36, 30 * textScale)}px`,
           }}
@@ -210,9 +200,6 @@ function Card({
             border: '1px solid transparent',
             color: highContrast ? TOKENS.paper : 'rgba(232,224,205,0.55)',
             padding: `${6 * textScale}px ${8 * textScale}px`,
-            fontSize: `${11 * textScale}px`,
-            letterSpacing: '0.09em',
-            textTransform: 'uppercase',
             minHeight: `${Math.max(36, 30 * textScale)}px`,
           }}
         >

@@ -15,7 +15,7 @@
  * end-on. Exactly one of them is still a clean slab, and that one is the
  * cracker, which really is a clean slab.
  *
- *   wood   logs, sticks, graham crackers, the roasting rod's handle
+ *   wood   logs, sticks, graham crackers, the fishing rod's cane
  *   steel  the SM-01, the radio, the camera, the torch, the binoculars
  *   cream  marshmallow, ice cream, the plate
  *   choc   exactly one thing
@@ -482,35 +482,32 @@ export const SPRITES = [
   },
 
   {
-    // The roasting rod: wooden handle, steel shaft, two prongs.
+    // The fishing rod: cork, a reel, a cane that bends, and a float.
+    //
+    // It was a roasting fork, two prongs and all, on a button that said "Cast".
+    // The bend and what hangs off the end of it are the whole silhouette.
     name: 'obj-rod',
     draw(pix) {
-      // Handle: fat, and clearly wood.
-      pix.line(4, 24, 11, 17, 'wood4');
-      pix.line(4, 25, 11, 18, 'wood3');
-      pix.line(5, 27, 12, 20, 'wood2');
-      pix.line(5, 26, 12, 19, 'wood2');
-      pix.line(6, 27, 12, 21, 'wood1');
-      pix.set(4, 23, 'wood3');
-      pix.set(5, 23, 'wood3');
+      // Cork.
+      pix.line(5, 26, 9, 19, 'cream3');
+      pix.line(6, 26, 10, 19, 'cream2');
+      pix.line(7, 27, 11, 20, 'cream1');
+      // The cane: three straight runs are a curve at this size.
+      const cane = [[9, 19], [14, 10], [19, 6], [25, 6]];
+      for (let i = 1; i < cane.length; i++) {
+        const [[x0, y0], [x1, y1]] = [cane[i - 1], cane[i]];
+        pix.line(x0 + 1, y0 + 1, x1, y1 + 1, 'wood2');
+        pix.line(x0, y0, x1, y1, 'wood4');
+      }
+      pix.disc(13, 20, 2.6, 2.6, 'steel2');
+      pix.disc(12.6, 19.6, 1.5, 1.5, 'steel4');
 
-      // Ferrule.
-      pix.line(11, 17, 14, 20, 'steel4');
-      pix.line(12, 17, 14, 19, 'steel3');
-      pix.line(13, 17, 14, 18, 'steel2');
-
-      // Shaft: thin and bright against the handle, but two runs wide so the
-      // outline has something to wrap rather than something to swallow.
-      pix.line(12, 17, 20, 9, 'steel4');
-      pix.line(13, 17, 21, 9, 'steel3');
-      pix.line(14, 18, 22, 10, 'steel2');
-
-      // Two prongs off the tip.
-      pix.line(20, 10, 27, 8, 'steel3');
-      pix.line(20, 10, 27, 7, 'steel4');
-      pix.line(20, 10, 22, 4, 'steel4');
-      pix.line(21, 10, 23, 5, 'steel3');
-      pix.set(20, 10, 'steel4');
+      pix.line(25, 7, 25, 17, 'cream3');
+      pix.disc(25, 20, 2.4, 2.8, 'cream4');
+      pix.rect(23, 17, 5, 3, 'ember2');
+      pix.rect(24, 17, 2, 2, 'ember3');
+      pix.rect(20, 24, 8, 1, 'sky4');
+      pix.rect(17, 26, 7, 1, 'sky3');
 
       pix.outline();
     },

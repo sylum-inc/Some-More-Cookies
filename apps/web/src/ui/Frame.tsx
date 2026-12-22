@@ -27,6 +27,7 @@
 
 import { useEffect } from 'react';
 import { SPRITE_FRAME, SPRITE_FRAME_SLICE } from './sprites/atlas.js';
+import { TYPEFACE } from './styles.js';
 
 /** How many screen pixels one atlas pixel becomes. Integers only — see `Sprite`. */
 export function bezelScale(width: number): number {
@@ -272,9 +273,9 @@ export function Frame({ width, enabled = true, reducedMotion = false }: FramePro
           className="sm-bezel-mark"
           style={{
             right: inset + step * 3,
-            bottom: (inset - step * 5) / 2,
-            fontSize: step * 3.5,
-            lineHeight: `${step * 5}px`,
+            bottom: Math.round((inset - 9) / 2),
+            fontSize: 10,
+            lineHeight: '9px',
           }}
         >
           <span className="sm-bezel-mark-name">{MOULD_MARK}</span>
@@ -349,14 +350,14 @@ export const BEZEL_CSS = `
  */
 .sm-bezel-mark {
   display: flex; align-items: baseline; gap: 0.9em;
-  font-family: "Helvetica Neue", Arial, sans-serif;
+  font-family: ${TYPEFACE};
   text-transform: uppercase;
   color: rgba(255,250,232,0.30);
   text-shadow: 0 1px 0 rgba(72,54,28,0.55);
   white-space: nowrap;
 }
-.sm-bezel-mark-name { font-weight: 700; letter-spacing: 0.24em; }
-.sm-bezel-mark-model { font-weight: 400; letter-spacing: 0.16em; opacity: 0.72; }
+.sm-bezel-mark-name { letter-spacing: 0.2em; }
+.sm-bezel-mark-model { letter-spacing: 0.1em; opacity: 0.72; }
 /*
  * The front surface of the screen. Under the bezel and under the readable
  * layer; see the note at the element.

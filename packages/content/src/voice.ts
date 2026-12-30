@@ -39,11 +39,12 @@
  *
  * `reference` catches both "the reference implementation" and "the reference
  * radio site". `experience` catches the one note that appraises itself as an
- * experience. Neither word occurs anywhere in the catalogue in an in-world
- * sense, and the pinned test above is what keeps that true.
+ * experience, and `intended` the ones that say what it is meant to feel like.
+ * None of these occurs anywhere in the catalogue in an in-world sense, and the
+ * pinned test above is what keeps that true.
  */
 const OUT_OF_WORLD =
-  /\b(the game|the catalogue|(?:the|entire|whole) product|product (?:shot|photography)|product-photography|environments?|players?|mechanic|tutorial|PS1|low-poly|the audio engine|reference|people will|people love|experience)\b/i;
+  /\b(the game|the catalogue|(?:the|entire|whole) product|product (?:shot|photography)|product-photography|environments?|players?|mechanic|tutorial|PS1|low-poly|the audio engine|reference|people will|people love|experience|intended|success curve)\b/i;
 
 /**
  * Splits on sentence ends, keeping the punctuation with its sentence.

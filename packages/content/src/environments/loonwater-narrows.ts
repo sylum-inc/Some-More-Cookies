@@ -209,7 +209,7 @@ export const LOONWATER_NARROWS: EnvironmentManifest = {
   },
   activities: [
     { id: 'fire-tending', label: 'Tend the fire', prominence: 'notable', note: 'Birch bark makes lighting trivial and keeping a bed hard. The opposite problem to most of the catalogue.' },
-    { id: 'loon-answering', label: 'Answer the loon', prominence: 'signature', note: 'Cup your hands and try the wail. It is a real input with a real success curve, and when a loon four hundred metres away answers you, everyone within earshot goes quiet.' },
+    { id: 'loon-answering', label: 'Answer the loon', prominence: 'signature', note: 'Cup your hands and try the wail. When a loon four hundred metres away answers you, everyone within earshot goes quiet.' },
     { id: 'fishing', label: 'Fish off the point', prominence: 'notable', note: 'Cast off the quartz seam into deep water at dusk. Smallmouth, mostly. Something enormous refuses everything, every time.' },
     { id: 'stone-skipping', label: 'Skip stones', prominence: 'notable', note: 'Glass-flat water and a shoreline of perfect flat granite chips. On a dead-still night the skips are audible from the far shore coming back.' },
     { id: 'stargazing', label: 'Stargaze', prominence: 'signature', note: 'Lie on warm rock over cold water. The best aurora odds in the catalogue, and the lake doubles it.' },
@@ -229,7 +229,7 @@ export const LOONWATER_NARROWS: EnvironmentManifest = {
     ],
     baseReception: 0.6,
     receptionNote: 'Excellent across the water and blocked hard by the ridge behind. Stand on the point for the dial; step back into the birch and it halves.',
-    betweenStations: 'Clean cold static with slow swells, and audible crackling when the aurora is active — the two systems are coupled here on purpose.',
+    betweenStations: 'Clean cold static with slow swells, and audible crackling when the aurora is active.',
   },
   secrets: [
     {

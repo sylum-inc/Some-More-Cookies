@@ -183,7 +183,7 @@ export const MIRROR_FLATS: EnvironmentManifest = {
     waterPresence: 0.12,
     reverb: 'snowfield',
     reverbNote:
-      'Water over flat salt: sound gets one clean specular reflection off the surface and then nothing at all. Voices sound slightly doubled and slightly too close, which is exactly the intended feeling.',
+      'Water over flat salt: sound gets one clean specular reflection off the surface and then nothing at all. Voices sound slightly doubled and slightly too close.',
     distantEvents: [
       { id: 'distant_truck', label: 'A truck on the far highway', weight: 4, minGapSeconds: 380, note: 'Ten kilometres off, audible for four minutes, gone. You can see its lights the whole time.' },
       { id: 'salt_tick', label: 'The crust ticking as it cools', weight: 5, minGapSeconds: 100, note: 'Very small, very sharp, from a hundred metres in every direction simultaneously.' },

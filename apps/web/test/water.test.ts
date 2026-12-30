@@ -12,10 +12,11 @@ import { describe, expect, it } from 'vitest';
 import { ENVIRONMENTS } from '@somemore/content';
 import { bankDistance, creekWander, terrainHeight, type WaterKind } from '@somemore/sim';
 import { SPECIES_SPEC } from '../src/render/floraSpecies.js';
-import { WATER_GLSL, murkOf, showsBeside, steepness } from '../src/render/water.js';
+import { WATER, WATER_GLSL, holdsStars, murkOf, showsBeside, steepness, stirBasin } from '../src/render/water.js';
 import { WOOD_MAP, paintWoodMap } from '../src/render/woodMap.js';
+import { basinOf } from '../src/scene/Landmarks.js';
 import { OPEN_WATER_M, layWater, planWater } from '../src/scene/Shore.js';
-import { SEEDS, camp, groundOf } from './camp.js';
+import { SEEDS, camp, groundOf, models } from './camp.js';
 
 /** Every campsite with water, three visits each. */
 const WET = ENVIRONMENTS.flatMap((e) => (e.scene.water ? SEEDS.map((seed) => [e.id, seed] as const) : []));
@@ -184,5 +185,33 @@ describe('the wood, for the water to look up', () => {
     const o = (square(0) * WOOD_MAP.size + square(0)) * 4;
     expect(map[o]).toBe(0);
     expect(map[o + 1]).toBe(255);
+  });
+});
+
+describe('a hole in the rock, where there is no lake', () => {
+  // "Kneel over it and there are stars underneath you."
+  it.each(SEEDS)('is where the pothole at the mesa is, and has the stars in it: %s', (seed) => {
+    const standing = models('lantern_mesa', seed);
+    const pothole = standing.find(({ id }) => id === 'pothole')!;
+    const basin = basinOf(standing)!;
+    expect(Math.hypot(basin.x - pothole.x, basin.z - pothole.z)).toBeLessThan(1.6);
+    expect(basin.radiusM).toBeGreaterThan(0.5);
+
+    const over = { x: basin.x + 1.1, z: basin.z };
+    stirBasin(basin, { windSpeed: 1.5, rain: 0, seconds: 0 });
+    expect(holdsStars(null, over)).toBe(1);
+    expect(holdsStars(null, { x: basin.x + 30, z: basin.z }), 'from right across the mesa').toBe(0);
+    // It is lower than the wind is, and it takes a good deal of it.
+    stirBasin(basin, { windSpeed: 5, rain: 0, seconds: 0 });
+    expect(holdsStars(null, over)).toBeGreaterThan(0.9);
+    stirBasin(basin, { windSpeed: 14, rain: 0, seconds: 0 });
+    expect(holdsStars(null, over)).toBeLessThan(0.1);
+  });
+
+  it('is nothing at a campsite that has neither', () => {
+    expect(basinOf(models('copperline_halt', 'hollow'))).toBeNull();
+    stirBasin(null, { windSpeed: 0, rain: 0, seconds: 0 });
+    expect(WATER.uBasin.value.z).toBe(0);
+    expect(holdsStars(null, { x: 0, z: 0 })).toBe(0);
   });
 });

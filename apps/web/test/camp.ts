@@ -34,6 +34,7 @@ export function camp(id: string, seed: string): Camp {
   const ritual = createRitual({
     campsiteSeed: seed,
     environmentId: id,
+    weatherProfile: environment.weather,
     world: worldContentFor(environment),
     // The size it really is. Left out, everything was put where it would go in
     // a clearing thirteen metres across, and that was the campsite tested.

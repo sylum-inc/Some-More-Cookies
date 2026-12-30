@@ -80,6 +80,8 @@ export const COPPERLINE_HALT: EnvironmentManifest = {
     exposure: 0.55,
     skyEventChance: 0.2,
     skyEvents: ['heat-lightning', 'meteor-shower', 'aurora'],
+    auroraHigh: 0.12,
+    lightningBehind: 'signal_gantry',
     transitionSeconds: 210,
   },
   weatherCharacter: {

@@ -388,6 +388,8 @@ export interface DistantSound {
   /** Minimum seconds between two firings, so it stays rare. */
   readonly minGapSeconds: number;
   readonly note: string;
+  /** Only while there is one of these in the sky. Thunder needs a storm. */
+  readonly during?: SkyEvent;
 }
 
 export interface AmbienceProfile {

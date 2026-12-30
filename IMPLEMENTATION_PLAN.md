@@ -1556,6 +1556,47 @@ And what turned up on the way:
 - **The nearest a wren ever got was four dots.** What is small is drawn larger than
   life, and nothing else is.
 
+## Session 24 — Lights that were only in the words
+
+A good deal of what the campsites' files are proudest of is light, and none of it
+was there. The simulation had been stepping an aurora for months and nothing drew it.
+
+**The fireflies are out at Cicada Bottoms.** A hundred and ten of them over the
+black water, each a little off one shared beat. Left alone they gather until nearly
+all of them go at once, hold it for some seconds, and slip. Shine the torch and they
+go out, and come back a few at a time. The black water has them in it too. The
+midges at Ashfall stand in columns over the vents, and the brine flies at Mirror
+Flats are a carpet along the waterline that opens round your feet.
+
+**Something comes to the lantern**, at the campsites that say so and in the numbers
+they say: seven moths in the bottoms, one fly at the shore that came in with the
+bait, and nothing at all at the two where there is nothing to come.
+
+**And the sky has its rare nights.** The aurora is along the north, and at
+Loonwater over the lake as well, so "the lake doubles it" from wherever you stand.
+Lightning flickers inside a cloud behind the windmill, eighty kilometres off, and
+twelve seconds later there is thunder. There is a bow opposite a low full moon, and
+a shower whose meteors all leave one point.
+
+What turned up on the way:
+
+- **There could be an aurora at noon.** Nothing asked when these came, because
+  nothing drew them. All four want the dark now, a moonbow wants the right moon, and
+  each comes up and goes instead of being there and not.
+- **The radio could not hear it.** Two campsites say the static is there before the
+  light is, and an empty dial was already as loud as it goes. It swells with the
+  curtain now, and leads it by twenty-two seconds.
+- **Meteors went round in hoops.** They kept to one bearing, which on a sky is a
+  curve. Forty seconds of pictures laid on top of each other showed it at once, and
+  no one picture ever would have.
+- **A full moon took nine tenths of a shower away.** It was taken off twice.
+- **"There are stars underneath you"**, says the pothole at Lantern Mesa, and there
+  was a grey disc. Stars were only ever put in lakes.
+- **A photograph of an aurora only had to be aimed at the sky.** It has to have the
+  aurora in it now.
+- **Fifty-three far-off sounds are a caption and nothing else** (S33). The thunder was
+  the fifty-fourth.
+
 ## What the tools measured
 
 Automated verification now produces numbers rather than a tick. The full
@@ -1680,11 +1721,12 @@ Recorded plainly, because a plan that only lists wins is not a plan.
 | S25 | ~~A few numbers still reach a player.~~ **Closed** (Session 21). The cycle, the turns of the stick and how far off a shared fire is are all told in words. | §5.3. | — |
 | S26 | **The sixteen reference pictures forgive too much.** A new floor at every campsite changed 6 to 25 % of each and passed. | It is the check that the picture has not changed. | The weather is not held while they are taken: the same roast was photographed in six kinds of it in twenty-five runs. Hold it and the hour in `e2e/stages.ts`, measure again (`npm run visual:measure`), then bring the limits in `tools/visual/rules.mjs` down to what is left. |
 | S27 | ~~Every animal is the same four boxes.~~ **Closed** (Session 23). Sixty of the sixty-five have a body of their own, each lives where its note says it does, and the water has them in it. Three are clouds of something and are in S28 now. Two are never seen, and are not. | It is what the landmarks were before Session 21, and it is what somebody sits still to see. | — |
-| S28 | **There are lights in the words that are not in the sky.** The aurora, a moonbow, heat lightning, the fireflies and the moths, and two that are specks and not lights, the midges and the brine flies. `weather.skyEvent` is stepped by the simulation and nothing draws it. | Cicada Bottoms is for fishing and for watching fireflies, and there are none to watch. Loonwater has the best odds of an aurora in the catalogue, "and the lake doubles it". | The dome and the water already show whatever is in the sky. The rest is points, and 4.1r in ARCHITECTURE is how those are done. |
-| S29 | **At four campsites the thing the place is for cannot be done.** The survey says "Answer the loon. That is the thing this campsite is for. Cup your hands and try the wail", and there is no way to. The others are calling into the slot at Cedar Switchback, the tide pools at Longlight Shore and the hot tub at Ashfall Barrens. Seven more of the best things the files describe are words only: the moth sheet, the register tin, shadow puppets, listening at the wall, the grass whistle, balancing on the rail and the fireflies. | It is a promise in the game's own voice. | One at a time, each as something you do with your hands and hear or see the answer to. |
+| S28 | ~~There are lights in the words that are not in the sky.~~ **Closed** (Session 24). The aurora, the moonbow, heat lightning and a shower are drawn, and in the water; so are the fireflies, the midges, the brine flies and what comes to the lantern. | Cicada Bottoms is for fishing and for watching fireflies, and there were none to watch. | — |
+| S29 | **At four campsites the thing the place is for cannot be done.** The survey says "Answer the loon. That is the thing this campsite is for. Cup your hands and try the wail", and there is no way to. The others are calling into the slot at Cedar Switchback, the tide pools at Longlight Shore and the hot tub at Ashfall Barrens. Six more of the best things the files describe are words only: the moth sheet, the register tin, shadow puppets, listening at the wall, the grass whistle and balancing on the rail. | It is a promise in the game's own voice. | One at a time, each as something you do with your hands and hear or see the answer to. |
 | S30 | **At night in the rain half of the floor is a grey sheet.** The wet shine of one light over ground made of big triangles, and its far edge is drawn in them. | It hides the floors, which are half of every picture, in weather most campsites have. | `npm run look -- now wet "pine_hollow;night;4,-2,0.6,-0.2;rain;0.6"`. |
 | S31 | **Nobody has looked at some of it.** With reduced motion: the roast, the table, the carry, the reveal and the rod. A shared fire: other people's sticks and table, and a s'more somebody else put down. The lighthouse's beam from close to. | What has not been looked at has had something wrong with it every time. | Look. |
 | S32 | **Small things.** Open water is knee deep and never deeper, so you can wade 32 m out into the lake at Loonwater and 38 m into the sea; and the mirror at Mirror Flats is that deep too, where its file says nowhere deeper than your ankle (`basinFor` in `packages/sim/src/water.ts`). A sliver of the lantern shows above the hint in the first view at the fire. What a place says about itself can be cut off by the answer to something you did. Two hours of the day are too alike in the contact sheet (3.49 steps apart, and 4 is the least it wants; last measured in Session 20). The hill behind Longlight is painted in streaks that run straight down. A tap on the ground behind something solid is walked at for ever. | Each is small, and they are in every visit. | `npx playwright test --project=gallery` for the hours, `npm run look` for the rest. |
+| S33 | **Fifty-three sounds are a caption and nothing else.** "[Rail tick]" comes up at Copperline and nothing ticks. Every campsite has four or five of them (`ambience.distantEvents`), and only the far thunder at Sweetgrass is ever heard. | Somebody who can hear is told that they have just heard something. | `r.place.heard` in `App.tsx` is where it comes up. The parts to make most of them from are in `apps/web/src/audio` already: the loon, the owl, wind, stone, water, wood. |
 | S7 | **Audio is unheard.** 172 tests cover its maths, its loudness and its scheduling; no human has listened to it. | The SM-01's mechanical narrative is carried by sound. | Someone with speakers. |
 
 ---

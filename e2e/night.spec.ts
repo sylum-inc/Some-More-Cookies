@@ -435,4 +435,70 @@ test.describe('a picture that is swung round', () => {
     expect([still.less, turning.less, under.less], 'it took light away').toEqual([0, 0, 0]);
     expect([asked.more, askedUnder.more], 'with less motion asked for').toEqual([0, 0]);
   });
+
+  /** How much greener than it is red or blue, on average, over a band of the picture: 0 is the top of it and 1 is the bottom. */
+  const greenness = (page: import('@playwright/test').Page, from: number, to: number): Promise<number> =>
+    page.evaluate(
+      ([from, to]) => {
+        const { gl, scene, camera } = window.__someMore!.three! as unknown as {
+          gl: { domElement: HTMLCanvasElement; render: (s: unknown, c: unknown) => void };
+          scene: unknown;
+          camera: unknown;
+        };
+        gl.render(scene, camera);
+        const { width, height } = gl.domElement;
+        const flat = document.createElement('canvas');
+        Object.assign(flat, { width, height });
+        const context = flat.getContext('2d')!;
+        context.drawImage(gl.domElement, 0, 0);
+        const top = Math.floor(height * from!);
+        const { data } = context.getImageData(0, top, width, Math.ceil(height * to!) - top);
+        let sum = 0;
+        for (let i = 0; i < data.length; i += 4) sum += Math.max(0, data[i + 1]! - Math.max(data[i]!, data[i + 2]!));
+        return sum / (data.length / 4);
+      },
+      [from, to],
+    );
+
+  test('an aurora is in the sky, and in the lake under it, and then it is not', async ({ page }) => {
+    await pinNight(page, MOONLESS);
+    await page.goto('/?camp=camp-night&env=loonwater_narrows');
+    await page.waitForFunction(() => Boolean(window.__someMore?.three));
+    await act(page, 'arrive');
+    await waitForWorld(page, "r.stage === 'at-fire'", 'at the fire');
+    await holdWeather(page, 'clear', CLEAR);
+    await page.evaluate(() => {
+      const { player, walkable } = window.__someMore! as unknown as {
+        player: { position: { x: number; z: number }; facing: number; pitch: number };
+        walkable: { basin: { bearing: number; distanceM: number } };
+      };
+      const { bearing, distanceM } = walkable.basin;
+      const back = distanceM - 1.2;
+      Object.assign(player.position, { x: Math.cos(bearing) * back, z: Math.sin(bearing) * back });
+      Object.assign(player, { facing: bearing, pitch: -0.05 });
+    });
+    const during = (skyEvent: 'aurora' | 'none') =>
+      page.evaluate((skyEvent) => {
+        const { weather } = window.__someMore!.store.state.ritual;
+        // Lately, so that it is there now, and for as long as this takes.
+        Object.assign(weather, { darkness: 1, skyEvent, skyEventAge: 100, skyEventSeconds: 1e6 });
+      }, skyEvent);
+
+    await during('none');
+    await page.waitForTimeout(700);
+    const before = { sky: await greenness(page, 0, 0.3), lake: await greenness(page, 0.52, 0.72) };
+    await during('aurora');
+    await page.waitForTimeout(700);
+    const under = { sky: await greenness(page, 0, 0.3), lake: await greenness(page, 0.52, 0.72) };
+    await during('none');
+    await page.waitForTimeout(700);
+    const after = { sky: await greenness(page, 0, 0.3), lake: await greenness(page, 0.52, 0.72) };
+    console.log(`  greener by: sky ${before.sky.toFixed(1)} -> ${under.sky.toFixed(1)} -> ${after.sky.toFixed(1)}, lake ${before.lake.toFixed(1)} -> ${under.lake.toFixed(1)} -> ${after.lake.toFixed(1)}`);
+
+    // It swells and sinks, and this may have been the least of it: 8 and 3 in the middle.
+    expect(under.sky, 'in the sky').toBeGreaterThan(before.sky + 2.5);
+    expect(under.lake, 'in the lake').toBeGreaterThan(before.lake + 0.8);
+    expect(after.sky).toBeLessThan(before.sky + 1);
+    expect(after.lake).toBeLessThan(before.lake + 1);
+  });
 });

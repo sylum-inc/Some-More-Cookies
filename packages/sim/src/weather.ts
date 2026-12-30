@@ -9,7 +9,7 @@
  */
 
 import { approach, clamp01, lerp, smoothstep } from './math.js';
-import { fbm1D, type Rng } from './rng.js';
+import { fbm1D, hashToUnit, type Rng } from './rng.js';
 
 /**
  * Exported as data as well as a type, for the same reason `ACTIVITY_WINDOWS`
@@ -49,6 +49,10 @@ export interface WeatherProfile {
   readonly skyEventChance: number;
   /** Sky events this campsite can produce. */
   readonly skyEvents: readonly SkyEvent[];
+  /** 0..1, how far up the sky an aurora comes here: a glow along the north, or right over you. */
+  readonly auroraHigh?: number;
+  /** The landmark a far storm is behind, seen from the fire. Over the water where none is named. */
+  readonly lightningBehind?: string;
   /** Mean seconds between weather transitions. */
   readonly transitionSeconds: number;
 }
@@ -82,7 +86,19 @@ export interface WeatherState {
   /** Humidity, 0..1 — affects how wet found firewood is. */
   humidity: number;
   skyEvent: SkyEvent;
+  /** How long it has left, and how long it has been going, in seconds. */
   skyEventSeconds: number;
+  skyEventAge: number;
+  /** 0..1, how much of it there is to see just now. */
+  skyShow: number;
+  /** 0..1, what a radio makes of it just now. */
+  skyNoise: number;
+  /**
+   * 0..1, how dark the sky is, and how good a moon there is for a bow. Written
+   * by the caller, as the chill is.
+   */
+  darkness: number;
+  bowMoon: number;
   /**
    * The kind the weather started turning toward on this step, or null.
    *
@@ -142,6 +158,11 @@ export function createWeather(profile: WeatherProfile, rng: Rng): WeatherState {
     humidity: character.humidity,
     skyEvent: 'none',
     skyEventSeconds: 0,
+    skyEventAge: 0,
+    skyShow: 0,
+    skyNoise: 0,
+    darkness: 1,
+    bowMoon: 1,
     changedTo: null,
     nightChill: 0,
     elapsed: 0,
@@ -198,18 +219,94 @@ export function stepWeather(weather: WeatherState, dt: number, rng: Rng): void {
     dt,
   );
 
-  // --- Rare sky events ---------------------------------------------------
+  stepSkyEvent(weather, dt, rng);
+}
+
+/** How long each of them goes on, and how long it takes to come up and to go again, in seconds. */
+const SHOWINGS: Readonly<Record<Exclude<SkyEvent, 'none'>, { lasts: readonly [number, number]; eases: number }>> = {
+  'meteor-shower': { lasts: [110, 260], eases: 25 },
+  'heat-lightning': { lasts: [140, 320], eases: 30 },
+  aurora: { lasts: [190, 380], eases: 40 },
+  moonbow: { lasts: [90, 190], eases: 30 },
+};
+
+/** "When the aurora shows, the radio hears it first." By this many seconds. */
+const HEARD_FIRST_S = 22;
+
+/** Whether the sky is any good for one of them. None of the four is a thing anybody sees by day. */
+function skyAllows({ darkness, bowMoon }: WeatherState, event: SkyEvent): boolean {
+  return darkness > 0.5 && (event !== 'moonbow' || bowMoon > 0.3);
+}
+
+function stepSkyEvent(weather: WeatherState, dt: number, rng: Rng): void {
   if (weather.skyEvent !== 'none') {
+    weather.skyEventAge += dt;
     weather.skyEventSeconds -= dt;
+    // Morning, or the moon going down. It goes the way it would have gone anyway.
+    if (!skyAllows(weather, weather.skyEvent)) {
+      weather.skyEventSeconds = Math.min(weather.skyEventSeconds, SHOWINGS[weather.skyEvent].eases);
+    }
     if (weather.skyEventSeconds <= 0) weather.skyEvent = 'none';
   } else if (weather.cloudCover < 0.35 && weather.profile.skyEvents.length > 0) {
     // Checked rarely and only under clear sky, so an event is a genuine gift.
     const chancePerSecond = (weather.profile.skyEventChance / 600) * dt;
     if (rng.chance(chancePerSecond)) {
-      weather.skyEvent = rng.pick(weather.profile.skyEvents) ?? 'none';
-      weather.skyEventSeconds = rng.range(45, 210);
+      const event = rng.pick(weather.profile.skyEvents.filter((could) => skyAllows(weather, could)));
+      if (event !== undefined && event !== 'none') {
+        weather.skyEvent = event;
+        weather.skyEventAge = 0;
+        weather.skyEventSeconds = rng.range(...SHOWINGS[event].lasts);
+      }
     }
   }
+
+  const { skyEvent: event, skyEventAge: age, skyEventSeconds: left } = weather;
+  weather.skyShow = 0;
+  weather.skyNoise = 0;
+  if (event === 'none') return;
+  const { eases } = SHOWINGS[event];
+  const going = smoothstep(0, eases, left);
+  if (event === 'aurora') {
+    // It swells and sinks for as long as it lasts, and the static with it.
+    const swell = lerp(0.42, 1, smoothstep(0.32, 0.66, fbm1D(0x71c3, weather.elapsed * 0.05, 3)));
+    weather.skyNoise = smoothstep(0, HEARD_FIRST_S * 0.7, age) * going * swell;
+    weather.skyShow = smoothstep(HEARD_FIRST_S, HEARD_FIRST_S + eases, age) * going * swell;
+    return;
+  }
+  weather.skyShow = smoothstep(0, eases, age) * going * (event === 'moonbow' ? weather.bowMoon : 1);
+  if (event === 'heat-lightning') weather.skyNoise = weather.skyShow * farLightning(weather.elapsed).bright;
+}
+
+/** What there is in the sky that anybody would notice. The start of one is not, and nor is the end. */
+export function skyEventSeen({ skyEvent, skyShow }: WeatherState): SkyEvent {
+  return skyShow > 0.2 ? skyEvent : 'none';
+}
+
+/** How often a far storm may flicker, in seconds, and how late in its turn it can. */
+const FLICKER_EVERY_S = 4.3;
+const FLICKER_LATE_S = 2.2;
+
+/**
+ * A storm eighty kilometres away. One flicker, or two or three together, from
+ * somewhere inside it, and then nothing for a few seconds.
+ *
+ * `bright` is 0..1, and `where` is -1..1 from one end of it to the other. Never
+ * more than three in a second, which is as many as anybody should be shown.
+ */
+export function farLightning(seconds: number): { bright: number; where: number } {
+  const turn = Math.floor(seconds / FLICKER_EVERY_S);
+  const lot = (k: number): number => hashToUnit(0x2f6b + k * 977, turn);
+  const where = lot(0) * 2 - 1;
+  // One turn in five goes by with nothing in it.
+  if (lot(1) < 0.2) return { bright: 0, where };
+  const many = 1 + Math.floor(lot(2) * 3);
+  let since = seconds - turn * FLICKER_EVERY_S - lot(3) * FLICKER_LATE_S;
+  let bright = 0;
+  for (let i = 0; i < many && since >= 0; i++) {
+    bright = Math.max(bright, (i === 0 ? 1 : 0.55 + 0.45 * lot(4 + i)) * Math.exp(-since / 0.1));
+    since -= 0.2 + 0.2 * lot(7 + i);
+  }
+  return { bright: bright * lerp(0.5, 1, lot(10)), where };
 }
 
 /**
@@ -325,9 +422,10 @@ export function describeWeather(weather: WeatherState): string {
     wind: 'Windy',
   };
   const base = labels[weather.kind];
-  if (weather.skyEvent === 'meteor-shower') return `${base}, meteors`;
-  if (weather.skyEvent === 'heat-lightning') return `${base}, heat lightning`;
-  if (weather.skyEvent === 'aurora') return `${base}, aurora`;
-  if (weather.skyEvent === 'moonbow') return `${base}, moonbow`;
+  const seen = skyEventSeen(weather);
+  if (seen === 'meteor-shower') return `${base}, meteors`;
+  if (seen === 'heat-lightning') return `${base}, heat lightning`;
+  if (seen === 'aurora') return `${base}, aurora`;
+  if (seen === 'moonbow') return `${base}, moonbow`;
   return base;
 }

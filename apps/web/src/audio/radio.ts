@@ -85,6 +85,8 @@ export interface RadioAudioState {
   clarity: number;
   /** The noise floor between stations. */
   hiss: number;
+  /** How far the sky has lifted that, on a night with an aurora or a far storm. */
+  lift: number;
   /** How much a neighbouring station is muscling in. */
   bleed: number;
   /** Mains and machinery hum riding on the signal. */
@@ -101,6 +103,7 @@ export interface RadioAudioState {
 export const DEFAULT_RADIO_STATE: Readonly<RadioAudioState> = Object.freeze({
   clarity: 0,
   hiss: 1,
+  lift: 0,
   bleed: 0,
   hum: 0,
   detune: 0,
@@ -223,6 +226,7 @@ export function mapRadioState(state: RadioAudioState, out: RadioVoiceParams): Ra
   const character = bandCharacter(state.band);
   const clarity = clamp01(state.clarity);
   const hiss = clamp01(state.hiss);
+  const lift = clamp01(state.lift);
   const bleed = clamp01(state.bleed);
   const hum = clamp01(state.hum);
   const halfWidth = Math.max(Math.abs(state.halfWidth), 1e-6);
@@ -230,8 +234,12 @@ export function mapRadioState(state: RadioAudioState, out: RadioVoiceParams): Ra
 
   // Hiss: level and bandwidth together. A station arriving narrows the noise as
   // well as quieting it, which is what "the static closes up" sounds like.
-  out.hissGain = RADIO_HISS_PEAK * character.hissLevel * Math.pow(hiss, 1.15);
-  out.hissCutoffHz = safeFrequency(mapExp(0.25 + 0.75 * hiss, character.hissCutoffHz * 0.28, character.hissCutoffHz));
+  // What the sky puts on top is brighter than the floor as well as louder, or a
+  // swell is only somebody turning the volume up.
+  out.hissGain = RADIO_HISS_PEAK * character.hissLevel * Math.pow(hiss, 1.15) * (1 + 0.7 * lift);
+  out.hissCutoffHz = safeFrequency(
+    mapExp(0.25 + 0.75 * hiss, character.hissCutoffHz * 0.28, character.hissCutoffHz) * (1 + 0.8 * lift),
+  );
   out.hissBassHz = safeFrequency(character.audioBassHz * lerp(1.7, 0.9, hiss));
 
   // Heterodyne.
@@ -1100,6 +1108,7 @@ export class RadioKit implements PumpableLayer {
     const state = this.stateValue;
     if (next.clarity !== undefined) state.clarity = clamp01(next.clarity);
     if (next.hiss !== undefined) state.hiss = clamp01(next.hiss);
+    if (next.lift !== undefined) state.lift = clamp01(next.lift);
     if (next.bleed !== undefined) state.bleed = clamp01(next.bleed);
     if (next.hum !== undefined) state.hum = clamp01(next.hum);
     if (next.detune !== undefined) state.detune = Number.isFinite(next.detune) ? next.detune : 0;

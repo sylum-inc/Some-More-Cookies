@@ -88,6 +88,7 @@ export const SWEETGRASS_COULEE: EnvironmentManifest = {
     exposure: 0.45,
     skyEventChance: 0.28,
     skyEvents: ['heat-lightning', 'meteor-shower'],
+    lightningBehind: 'windmill',
     transitionSeconds: 190,
   },
   weatherCharacter: {
@@ -203,7 +204,7 @@ export const SWEETGRASS_COULEE: EnvironmentManifest = {
     reverb: 'clearing',
     reverbNote: 'Almost none. The grass eats every reflection, so voices sound close and small and the silence between them is total.',
     distantEvents: [
-      { id: 'far_thunder', label: 'Thunder from a storm that never arrives', weight: 5, minGapSeconds: 150, note: 'Twelve seconds after the flash, and the flash is on a horizon you can barely see.' },
+      { id: 'far_thunder', label: 'Thunder from a storm that never arrives', weight: 5, minGapSeconds: 150, during: 'heat-lightning', note: 'Twelve seconds after the flash, and the flash is on a horizon you can barely see.' },
       { id: 'freight_train', label: 'A freight train', weight: 4, minGapSeconds: 480, note: 'Four minutes of it, from the far side of the prairie. Two horn notes at a crossing you will never find.' },
       { id: 'windmill_squeal', label: 'The windmill turns over', weight: 5, minGapSeconds: 70, note: 'A dry metal complaint, one revolution, then it stops again.' },
       { id: 'cattle_far', label: 'Cattle, somewhere', weight: 3, minGapSeconds: 300, note: 'One cow, a long way off, unhappy about something.' },

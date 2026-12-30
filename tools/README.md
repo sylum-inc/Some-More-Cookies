@@ -455,8 +455,10 @@ npm run look:models -- loonwater_narrows shore_fox --brief
 
 A place is `campsite;hour;x,z,facing,pitch;weather;rain;animal`, and only the
 first has to be there. The fire is at 0,0, x is east and z is south, and facing 0
-looks east. Hours are `noon`, `dusk`, `night` and `late`, or a date. The sheet
-lands in `artifacts/look/<name>.png`, with one picture for each place beside it.
+looks east. Hours are `noon`, `dusk`, `night` and `late`, or a date. In place of a
+weather, `aurora`, `heat-lightning`, `moonbow` or `meteor-shower` is a clear night
+with that in the sky, and a moonbow wants a date with a full moon that is low. The
+sheet lands in `artifacts/look/<name>.png`, with one picture for each place beside it.
 
 `loon@6` has the loon go to where it lives and stands you six metres from it, or as
 near that as there is a clear view from. `loon` on its own has it two metres in

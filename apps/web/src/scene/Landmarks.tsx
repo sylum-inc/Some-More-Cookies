@@ -13,7 +13,7 @@ import * as THREE from 'three';
 import { landmarkTextures } from '../render/landmarkSheet.js';
 import { createPs1Material, releasePs1Material, type RenderSettings } from '../render/ps1.js';
 import { STEAM, createSteamGeometry, createSteamMaterial } from '../render/steam.js';
-import { createWaterMaterial, type WaterUniforms } from '../render/water.js';
+import { createWaterMaterial, stirBasin, type Basin, type WaterUniforms } from '../render/water.js';
 import type { Pool } from '../render/landmarkMaker.js';
 import type { StandingLandmark } from './landmarks.js';
 
@@ -25,8 +25,10 @@ export interface LandmarksProps {
   readonly settings: RenderSettings;
   /** The campsite's water by night, which is the colour of the water in a trough here too. */
   readonly water: string;
-  /** Metres a second, and which way it is going. */
-  readonly wind: { readonly windSpeed: number; readonly windDirection: number };
+  /** If there is a lake, or a creek. If there is not, a hole in the rock with rain in it is the water here. */
+  readonly lake: boolean;
+  /** Metres a second, and which way it is going, and 0..1 of rain. */
+  readonly wind: { readonly windSpeed: number; readonly windDirection: number; readonly precipitation: number };
   /** 0..1: how wet everything is, kept up by the campsite. */
   readonly weathered: { readonly wet: number };
   readonly onVisit?: ((id: string) => void) | undefined;
@@ -38,6 +40,18 @@ function poolGeometry({ wide, deep }: Pool): THREE.BufferGeometry {
   geometry.setAttribute('aBed', new THREE.Float32BufferAttribute(new Float32Array(4).fill(0.42), 1));
   return geometry;
 }
+
+/** Where the first of them is in the world, which is the only one there ever is with no lake. */
+export function basinOf(standing: readonly Pick<StandingLandmark, 'x' | 'y' | 'z' | 'rotation' | 'made'>[]): Basin | null {
+  for (const { x, y, z, rotation, made } of standing) {
+    const pool = made.pools[0];
+    if (!pool) continue;
+    const at = new THREE.Vector3(...pool.at).applyAxisAngle(UP, Math.PI / 2 - rotation);
+    return { x: x + at.x, y: y + at.y, z: z + at.z, radiusM: Math.min(pool.wide, pool.deep) };
+  }
+  return null;
+}
+const UP = new THREE.Vector3(0, 1, 0);
 
 interface Drawn {
   readonly one: StandingLandmark;
@@ -66,7 +80,7 @@ function draw(one: StandingLandmark): Drawn {
   };
 }
 
-export function Landmarks({ standing, settings, water, wind, weathered, onVisit }: LandmarksProps): React.ReactElement {
+export function Landmarks({ standing, settings, water, lake, wind, weathered, onVisit }: LandmarksProps): React.ReactElement {
   const drawn = useMemo(() => standing.map(draw), [standing]);
   useEffect(
     () => () => {
@@ -93,6 +107,7 @@ export function Landmarks({ standing, settings, water, wind, weathered, onVisit 
     [material, poolMaterial, wireMaterial, steamMaterial],
   );
 
+  const basin = useMemo(() => (lake ? null : basinOf(standing)), [lake, standing]);
   const gateRef = useRef<THREE.Group>(null);
   useFrame(({ clock, scene }) => {
     const { wet: damp } = weathered;
@@ -104,6 +119,7 @@ export function Landmarks({ standing, settings, water, wind, weathered, onVisit 
     uFireOn.value.set(0, 1);
 
     const time = settings.reducedMotion ? 0 : clock.elapsedTime;
+    if (!lake) stirBasin(basin, { windSpeed: wind.windSpeed, rain: wind.precipitation, seconds: time });
     const air = scene.fog?.color;
     if (air) {
       // Neither has a light on it. Each is a little paler than the air behind it, whatever the hour.

@@ -264,6 +264,18 @@ describe('weather profiles', () => {
     }
   });
 
+  it('says where to look for whatever it can have in its sky', () => {
+    for (const { id, weather, scene } of ENVIRONMENTS) {
+      expect(weather.auroraHigh !== undefined, `${id}: how high its aurora comes`).toBe(weather.skyEvents.includes('aurora'));
+      const storms = weather.skyEvents.includes('heat-lightning');
+      if (storms) expect(weather.lightningBehind !== undefined || scene.water !== undefined, `${id}: what a far storm is behind`).toBe(true);
+      else expect(weather.lightningBehind, id).toBeUndefined();
+    }
+    const sweetgrass = ENVIRONMENTS.find(({ id }) => id === 'sweetgrass_coulee')!;
+    const nowhere = { ...sweetgrass, weather: { ...sweetgrass.weather, lightningBehind: 'the_water_tower' } };
+    expect(validateEnvironment(nowhere).map((issue) => issue.path)).toEqual([expect.stringContaining('weather.lightningBehind')]);
+  });
+
   it('keeps exposure, sky-event chance and transition times sane', () => {
     for (const environment of ENVIRONMENTS) {
       expect(environment.weather.exposure).toBeGreaterThanOrEqual(0);

@@ -90,6 +90,7 @@ export const MELTWATER_CIRQUE: EnvironmentManifest = {
     exposure: 0.75,
     skyEventChance: 0.22,
     skyEvents: ['meteor-shower', 'aurora'],
+    auroraHigh: 0.3,
     transitionSeconds: 140,
   },
   weatherCharacter: {

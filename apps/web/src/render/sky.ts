@@ -10,6 +10,7 @@
 import * as THREE from 'three';
 import { DOME_ALOFT, DOME_BAND, SUNWARD } from './daylight.js';
 import { MOON_GLSL } from './moon.js';
+import { LIGHTS, SKY_LIGHTS_GLSL } from './skyLights.js';
 
 /**
  * The direction of something in the sky, as a unit vector in the scene.
@@ -85,6 +86,7 @@ export const SKY = {
   uSkyTime: { value: 0 } as THREE.IUniform<number>,
   /** Full-frame lightning, 0..1. Zero whenever motion is reduced. */
   uFlash: { value: 0 } as THREE.IUniform<number>,
+  ...LIGHTS,
 };
 
 /**
@@ -214,6 +216,7 @@ vec3 skyDiscs(vec3 dir) {
   return uSunDisc * sun + skyMoon(dir);
 }
 
+${SKY_LIGHTS_GLSL}
 /*
  * Lightning, as the sky rather than as a filter: for two frames it is the
  * brightest thing there is and every tree in front of it is a cut-out. The
@@ -222,7 +225,8 @@ vec3 skyDiscs(vec3 dir) {
  */
 vec3 skyBehind(vec3 dir, vec3 discs) {
   vec4 deck = skyClouds(dir);
-  return mix(mix(skyGradient(dir) + discs, deck.rgb, deck.a), vec3(0.86, 0.90, 1.0), uFlash);
+  vec3 far = skyGradient(dir) + discs + skyCurtain(dir, uCurtain, 0.0) + skyCurtain(dir, uCurtainToo, 2.7) + skyFarStorm(dir);
+  return mix(mix(far, deck.rgb, deck.a) + skyBow(dir), vec3(0.86, 0.90, 1.0), uFlash);
 }
 
 vec3 skyColour(vec3 dir) {

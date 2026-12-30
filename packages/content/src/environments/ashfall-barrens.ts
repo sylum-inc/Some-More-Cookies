@@ -89,6 +89,7 @@ export const ASHFALL_BARRENS: EnvironmentManifest = {
     exposure: 0.7,
     skyEventChance: 0.26,
     skyEvents: ['aurora', 'meteor-shower'],
+    auroraHigh: 0.9,
     transitionSeconds: 150,
   },
   weatherCharacter: {

@@ -1476,7 +1476,7 @@ export function World({
 
       {/* The named constellations, at the real altitude and azimuth for the
           session's date, and whatever is streaking across them. */}
-      <NightSky ritual={ritual} still={settings.reducedMotion} />
+      <NightSky ritual={ritual} still={settings.reducedMotion} flicker={settings.flicker} />
 
       {/* What is in their hands besides the s'more: the torch in the left, the rod in the right. */}
       <Torch

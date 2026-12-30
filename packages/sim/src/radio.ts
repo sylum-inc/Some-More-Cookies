@@ -74,6 +74,9 @@ export interface RadioWeather {
   readonly windSpeed: number;
   readonly fog: number;
   readonly cloudCover: number;
+  /** What there is in the sky, and 0..1 what a radio makes of it just now. */
+  readonly skyEvent?: string;
+  readonly skyNoise?: number;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -389,6 +392,11 @@ export interface RadioReadout {
   clarity: number;
   /** 0..1 hiss. What you hear when the dial is between stations. */
   hiss: number;
+  /**
+   * 0..1, how far the sky has lifted the noise above that. An empty dial is
+   * hissing as hard as it can already, so an aurora has to go on top of it.
+   */
+  lift: number;
   /** 0..1 signal from *other* stations muscling in. */
   bleed: number;
   bleedFromId: string | null;
@@ -433,6 +441,7 @@ function emptyReadout(): RadioReadout {
     strength: 0,
     clarity: 0,
     hiss: 1,
+    lift: 0,
     bleed: 0,
     bleedFromId: null,
     hum: 0,
@@ -547,6 +556,17 @@ function stormCrash(weather: RadioWeather | undefined, elapsed: number, band: Ra
   return clamp01(storminess * burst * bandGain);
 }
 
+/**
+ * What the sky is doing to a band. An aurora swells and sinks with a crackle in
+ * it, and a far storm is only the crackle, each time it flickers. FM is mostly
+ * out of the way of both.
+ */
+function skyLift(weather: RadioWeather | undefined, elapsed: number, band: RadioBand): number {
+  const noise = clamp01(weather?.skyNoise ?? 0) * (band === 'fm' ? 0.4 : 1);
+  if (noise <= 0 || weather?.skyEvent !== 'aurora') return noise;
+  return noise * (0.7 + 0.3 * smoothstep(0.55, 0.72, fbm1D(0x39d1, elapsed * 9, 2)));
+}
+
 /** The signal a single station is putting into the receiver right now. */
 export interface StationSignal {
   readonly station: RadioStationSpec;
@@ -594,9 +614,11 @@ export function receptionAt(state: RadioState, conditions: RadioConditions = {})
   const plan = state.bands[state.band];
   const signals = stationSignals(state, conditions);
   const best = signals[0] ?? null;
+  const lift = skyLift(conditions.weather, state.elapsed, state.band);
   if (!best || best.strength <= 0.001) {
     const readout = emptyReadout();
     readout.hiss = clamp01(plan.noiseFloor);
+    readout.lift = lift;
     readout.hum = clamp01(conditions.machineNoise ?? 0);
     return readout;
   }
@@ -623,8 +645,8 @@ export function receptionAt(state: RadioState, conditions: RadioConditions = {})
   // The second term keeps a genuinely weak station *listenable* rather than
   // unreachable — a 0.2-reception carrier is atmosphere, not punishment (§8).
   const capture = best.strength / (best.strength + interference * 0.7 + 0.12);
-  const clarity = clamp01(capture * (0.35 + 0.65 * best.strength) * (1 - crash * 0.7));
-  const hiss = clamp01((1 - best.strength) * plan.noiseFloor * (1 - clarity * 0.55) + crash * 0.6);
+  const clarity = clamp01(capture * (0.35 + 0.65 * best.strength) * (1 - crash * 0.7) * (1 - lift * 0.45));
+  const hiss = clamp01((1 - best.strength) * plan.noiseFloor * (1 - clarity * 0.55) + crash * 0.6 + lift * 0.4);
 
   const runtime = state.stations.find((candidate) => candidate.spec.id === best.station.id) ?? null;
   const locked = clarity >= state.lockThreshold;
@@ -636,6 +658,7 @@ export function receptionAt(state: RadioState, conditions: RadioConditions = {})
     strength: best.strength,
     clarity,
     hiss,
+    lift,
     bleed,
     bleedFromId,
     hum,

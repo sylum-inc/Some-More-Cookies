@@ -10,7 +10,7 @@
  * Nothing important is ever locked behind waiting for a real sky event.
  */
 
-import { clamp01, TAU } from './math.js';
+import { clamp01, smoothstep, TAU } from './math.js';
 
 const DEG = Math.PI / 180;
 const J2000 = Date.UTC(2000, 0, 1, 12, 0, 0);
@@ -33,6 +33,15 @@ export interface MoonState {
   visible: boolean;
   /** Phase name for the Passport. */
   label: string;
+}
+
+/**
+ * 0..1, how good a moon it is for a rainbow by night: most of a full one, up,
+ * and lower than the bow is wide, or the whole of the bow is under the ground.
+ */
+export function moonForABow({ illumination, altitude }: MoonState): number {
+  const up = altitude / DEG;
+  return smoothstep(0.6, 0.85, illumination) * smoothstep(1.5, 5, up) * (1 - smoothstep(30, 38, up));
 }
 
 /** Mean synodic month in days. */
@@ -332,6 +341,8 @@ export const CONSTELLATIONS: readonly Constellation[] = [
 export interface SkyState {
   sun: SunState;
   moon: MoonState;
+  /** 0..1, how far the dusk has gone: 0 with the first star out and 1 with the last. */
+  dark: number;
   /** Star brightness, 0..1, after moonlight and cloud. */
   starVisibility: number;
   meteorShower: { shower: MeteorShower; strength: number } | null;
@@ -371,7 +382,7 @@ export function skyState(
     sun.daylight * 0.9 + (moon.visible ? moon.illumination * 0.22 : 0) + 0.05,
   );
 
-  return { sun, moon, starVisibility, meteorShower: shower, meteorRate, ambientLight };
+  return { sun, moon, dark, starVisibility, meteorShower: shower, meteorRate, ambientLight };
 }
 
 /**

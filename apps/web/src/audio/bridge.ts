@@ -348,8 +348,8 @@ export class AudioBridge {
   }
 
   /** After a flash, by as long as the sound of it takes to get here. */
-  thunder(seconds: number): void {
-    if (this.started) this.engine?.falling?.thunder(seconds);
+  thunder(seconds: number, far?: number): void {
+    if (this.started) this.engine?.falling?.thunder(seconds, far);
   }
 
   /** A page, a button, a slider or the next line of something. */
@@ -402,6 +402,7 @@ export class AudioBridge {
     kit.setReception({
       clarity: readout.clarity,
       hiss: readout.hiss,
+      lift: readout.lift,
       bleed: readout.bleed,
       // The SM-01's compressor is already folded into this by the simulation.
       hum: readout.hum,

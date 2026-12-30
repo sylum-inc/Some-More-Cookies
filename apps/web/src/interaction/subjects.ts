@@ -33,7 +33,8 @@
  */
 
 import * as THREE from 'three';
-import { showing, type RitualState } from '@somemore/sim';
+import { showing, skyEventSeen, type RitualState } from '@somemore/sim';
+import { whereItIs } from '../scene/skyShow.js';
 
 /* Reused across calls — the shutter can be pressed often, and allocating a
  * frustum per press is the kind of garbage a 60 Hz product does not need. */
@@ -73,7 +74,7 @@ const SKYWARD_PITCH = 0.35;
  *
  * Returns simulation ids: species ids for animals, landmark ids for
  * landmarks, `'water'` for the water's edge, and the sky event's own name
- * when the camera is aimed up during one. Order is stable and duplicates are
+ * when the camera is aimed at it during one. Order is stable and duplicates are
  * removed, because `presence.photographed` is a latched list and a second fox
  * of the same species is not a second subject.
  */
@@ -129,10 +130,19 @@ export function subjectsInFrame(camera: THREE.Camera, ritual: RitualState): stri
    * the ground. Read off the camera's own forward vector rather than the
    * player's pitch, because photo mode is the one place the two can differ.
    */
-  const skyEvent = ritual.weather.skyEvent;
-  if (skyEvent !== 'none') {
-    camera.getWorldDirection(forward);
+  const skyEvent = skyEventSeen(ritual.weather);
+  camera.getWorldDirection(forward);
+  if (skyEvent === 'meteor-shower') {
+    // Anywhere up there will do.
     if (forward.y > SKYWARD_PITCH) add(skyEvent);
+  } else if (skyEvent !== 'none') {
+    // The rest are somewhere, and it has to have been pointed at them.
+    const got = whereItIs(ritual).some(([x, y, z]) => {
+      if (forward.x * x + forward.y * y + forward.z * z <= 0) return false;
+      const seen = sphere.center.set(x, y, z).multiplyScalar(100).add(camera.position).applyMatrix4(viewProjection);
+      return Math.abs(seen.x) < 1 && Math.abs(seen.y) < 1;
+    });
+    if (got) add(skyEvent);
   }
 
   return subjects;

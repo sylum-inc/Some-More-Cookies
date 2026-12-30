@@ -67,13 +67,14 @@ Pure, deterministic, framework-free. Fixed-timestep, explicitly advanced by the 
 | `machine` | SM-01 state machine, serialization, wear, quirks, run telemetry |
 | `sandwich` | Deterministic derivation of the finished sandwich from roast + assembly + machine |
 | `eating` | Bite geometry state, crumbs, fracture |
-| `weather` | Evolving weather state, transitions, rare events |
+| `weather` | Evolving weather state, transitions, and what there is in the sky on a rare night: how much of it can be seen, and how much a radio hears |
 | `astronomy` | Sun/moon/star/meteor state from date + approximate latitude |
 | `significance` | Invisible memory-importance model driving persistence and landmarks |
 | `astronomy` | Real sun, moon, stars and showers for a date and a place. The sun is the clock the rest of the world reads |
 | `hearth` | The pit between visits: what banking keeps, what a gap and the weather take, and how a bed is woken |
 | `wildlife` | Which of a campsite's animals come, how near, for how long, and what sends them off |
 | `haunts` | Where each of those lives and how it gets about there: on its own branch, round a tree, along the edge of the water |
+| `swarm` | What comes in its hundreds: lights that nearly keep time, a column over a vent, a carpet along the water |
 | `familiarity` | What an animal remembers about you, in two layers — a shallow species floor that travels with the player, a deeper individual bond that stays with the campsite |
 | `ritual` | The session state machine binding every stage together, including the night's length and the s'more left on the ground |
 
@@ -1036,6 +1037,56 @@ kind of material before the first picture (§4.1s) and three animals are nothing
 outside, two eyes that are on it, and a triangle allowance. Then it has each one come
 to its own campsite and asks if it got there by a way it could have gone, if it
 is where its note says, and if the water has it in the right place.
+
+### 4.1y What comes in its hundreds
+
+Fireflies, midges and brine flies are in the catalogue with the animals, and they
+are not animals that come and go: they are there for an hour or two of the night,
+and what they do about you is a light going out. So they are a `Swarm`
+(`packages/sim/src/swarm.ts`), which is a beat, how far apart it has drifted, where
+its lots are, and how far it has been put off. Where any one fly is comes out of
+its number and the time, in the picture (`scene/clouds.ts`), so there is nothing to
+keep for each and two people at one fire see the same ones.
+
+- **"Something that is almost but not quite a rhythm"** is each light a little off
+  one shared beat. Left alone in the dark they gather until very nearly all of them
+  go at once, hold it for some seconds, and slip. A torch puts them out at once
+  and they come back a few at a time.
+- **One batch of points to a kind**, and one more for the soft light round a
+  firefly, because one dot in the dark is a spark. The black water has them in it.
+- **The flies at Mirror Flats are along the waterline that is drawn**, which is not
+  the one in the plan, and they are only laid near whoever is looking. They open
+  round the feet.
+- **What comes to a light** is `ambience.atALight` in the campsite's file: how many,
+  of what, and to which light. Their places are out of the time too
+  (`scene/moths.ts`). Two campsites say nothing would come, and nothing does.
+
+### 4.1z What there is in the sky
+
+An aurora, a storm eighty kilometres off, a moonbow and a shower of meteors. The
+first three are in the sky's own function (`render/skyLights.ts`, asked by
+`skyBehind`), so cloud goes over them, the hills stand against them, and they are in
+any water, without another line of code for it.
+
+- **The simulation keeps two numbers and not one.** `skyShow` is how much there is
+  to see and `skyNoise` is what a radio makes of it, and both come out of the one
+  event, so the static swells with the curtain and crackles when the horizon
+  flickers. For the aurora the radio is twenty-two seconds ahead, because two
+  campsites say it hears it first. An empty dial is already as loud as it goes, so
+  the radio has a `lift` that is put on top.
+- **A curtain is a sheet and not a picture of one.** The eye's line is followed up
+  through the height of it, and there is light where it goes through, and more the
+  more nearly it goes along. That is where the folds come from. It is only looked for
+  where the sheet can be, because fourteen strides over all of the sky left every
+  fold with a sawtooth down it.
+- **Where each of them is** is `scene/skyShow.ts`, and the campsites say:
+  `auroraHigh`, and `lightningBehind`, which is the windmill at the coulee. A camera
+  asks the same file whether it got it.
+- **None of the four comes by day**, and a moonbow wants a low moon that is nearly
+  full. It used to be possible to have an aurora at noon, and nobody knew, because
+  nothing drew it.
+- **Never more than three flashes in a second**, and none for somebody who has turned
+  flicker or motion down: the same cloud swells and fades instead.
 
 ### 4.2 The fidelity bump
 

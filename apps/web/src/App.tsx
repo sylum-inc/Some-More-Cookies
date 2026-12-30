@@ -1848,6 +1848,8 @@ export function App({ store }: AppProps): React.ReactElement {
       if (r.place.remark) store.setNotice(opening(r.place.remark.telling));
       if (r.place.heard) {
         const heard = `[${opening(r.place.heard.note)}]`;
+        // The flash was twelve seconds ago. There is always one.
+        if (r.place.heard.during === 'heat-lightning') audioRef.current?.thunder(0, 1);
         lastSubtitle.current = { text: heard, shown: 0 };
         store.setSubtitle(heard);
       }

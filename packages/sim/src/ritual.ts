@@ -97,7 +97,7 @@ import {
   type FuelSourceSpec,
   type GatherResult,
 } from './gathering.js';
-import { describeWeatherChange, type WeatherKind, createWeather, stepWeather, weatherFireEffect, type WeatherProfile, type WeatherState, DEFAULT_WEATHER_PROFILE } from './weather.js';
+import { describeWeatherChange, type WeatherKind, createWeather, skyEventSeen, stepWeather, weatherFireEffect, type WeatherProfile, type WeatherState, DEFAULT_WEATHER_PROFILE } from './weather.js';
 import {
   createWildlife,
   createWildlifeInput,
@@ -223,7 +223,7 @@ import {
   type FishingEvent,
   type FishingState,
 } from './fishing.js';
-import { sunState } from './astronomy.js';
+import { moonForABow, sunState } from './astronomy.js';
 import { createEvidence, createTrace, type Trace } from './significance.js';
 import { showing } from './swarm.js';
 import { rollVariations, type SeededVariationSpec, type VariationSet } from './variation.js';
@@ -1276,11 +1276,13 @@ export function stepRitual(ritual: RitualState, dt: number = SIM_DT): void {
    * four in the morning than it did at ten — the same fire, the same wood, a
    * night that has got about eight degrees harder to sit out in.
    */
-  const sun = ritual.stargazing.sky.sun;
+  const { sun, moon, dark } = ritual.stargazing.sky;
   ritual.weather.nightChill = airChill(
     sun.daylight,
     nightProgressFromSun(sun.altitude, sun.azimuth),
   );
+  ritual.weather.darkness = dark;
+  ritual.weather.bowMoon = moonForABow(moon);
 
   // Weather first: it feeds the fire.
   stepWeather(ritual.weather, dt, stream(ritual, 'weather-step'));
@@ -1478,6 +1480,7 @@ function stepThePlace(ritual: RitualState, dt: number): void {
   placeScratch.temperatureC = ritual.weather.temperatureC;
   placeScratch.windSpeed = ritual.weather.windSpeed;
   placeScratch.precipitation = ritual.weather.precipitation;
+  placeScratch.skyEvent = skyEventSeen(ritual.weather);
   // "Harried" means the weather is actually taking the fire apart, which is
   // when a campsite's own line about how exposed it is means anything.
   placeScratch.fireHarried =
@@ -1583,7 +1586,10 @@ function stepWorld(ritual: RitualState, dt: number): void {
   stepStargazing(
     ritual.stargazing,
     dt,
-    { cloudCover: ritual.weather.cloudCover },
+    {
+      cloudCover: ritual.weather.cloudCover,
+      meteorShowerBoost: ritual.weather.skyEvent === 'meteor-shower' ? ritual.weather.skyShow : 0,
+    },
     stream(ritual, 'stargazing'),
   );
 
@@ -1687,7 +1693,7 @@ function stepWorld(ritual: RitualState, dt: number): void {
   observation.places = presence.places;
   observation.stillnessSeconds = ritual.wildlife.stillnessSeconds;
   observation.weatherKind = ritual.weather.kind;
-  observation.skyEvent = ritual.weather.skyEvent;
+  observation.skyEvent = skyEventSeen(ritual.weather);
   observation.radio = ritual.radio.on
     ? {
         stationId: ritual.radio.reception.stationId,
@@ -1806,7 +1812,7 @@ function harvestWorldEvents(ritual: RitualState): void {
           // tally — the same question wildlife asks with `visits`.
           isFirst: summary.skips >= 3 && !ritual.skippedBefore,
           interactionCount: Math.max(1, ritual.skipping.throws),
-          duringWorldEvent: ritual.weather.skyEvent !== 'none',
+          duringWorldEvent: skyEventSeen(ritual.weather) !== 'none',
           photographed: ritual.presence.photographed.includes('water'),
           // Time spent at the water, not time the stone was airborne — the
           // evening is the thing, not the throw.
@@ -1831,7 +1837,8 @@ function harvestWorldEvents(ritual: RitualState): void {
     if (event.kind !== 'recognised' && event.kind !== 'meteor-seen') continue;
     ritual.traces.push(
       createTrace(
-        `sky:${event.kind}:${event.subjectId ?? Math.round(event.at * 60)}`,
+        // One memory of a whole shower, and one for each that came by itself.
+        `sky:${event.kind}:${event.subjectId ?? (ritual.weather.skyEvent === 'meteor-shower' ? 'shower' : Math.round(event.at * 60))}`,
         stargazingEvidence(event, { dwellSeconds: ritual.stargazing.lookingSeconds }),
         now,
         { subjectId: event.subjectId, label: event.label, telling: describeSkyMoment(event) },

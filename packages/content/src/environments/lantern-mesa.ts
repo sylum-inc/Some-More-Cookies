@@ -78,6 +78,7 @@ export const LANTERN_MESA: EnvironmentManifest = {
     exposure: 0.7,
     skyEventChance: 0.3,
     skyEvents: ['meteor-shower', 'heat-lightning'],
+    lightningBehind: 'the_butte',
     transitionSeconds: 320,
   },
   weatherCharacter: {

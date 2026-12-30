@@ -24,6 +24,7 @@
 
 import { clamp01 } from './math.js';
 import type { Rng } from './rng.js';
+import type { SkyEvent } from './weather.js';
 
 /** Something you might hear a long way off. Content data. */
 export interface DistantSoundSpec {
@@ -34,6 +35,8 @@ export interface DistantSoundSpec {
   /** Minimum seconds between two firings, so it stays rare. */
   readonly minGapSeconds: number;
   readonly note: string;
+  /** Only while there is one of these in the sky. Thunder needs a storm. */
+  readonly during?: SkyEvent;
 }
 
 /** The campsite's own words about itself, from its manifest. */
@@ -113,6 +116,8 @@ export interface PlaceConditions {
   precipitation: number;
   /** Whether the fire is currently being knocked about by the weather. */
   fireHarried: boolean;
+  /** What there is in the sky, for a sound that comes from it. */
+  skyEvent?: SkyEvent;
 }
 
 /**
@@ -185,6 +190,7 @@ export function stepPlace(
   if (place.untilDistant > 0) return;
 
   const eligible = distant.filter((sound) => {
+    if (sound.during !== undefined && sound.during !== now.skyEvent) return false;
     const last = place.lastHeard.get(sound.id);
     return last === undefined || place.elapsed - last >= sound.minGapSeconds;
   });

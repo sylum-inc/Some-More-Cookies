@@ -4,7 +4,7 @@ For whoever picks this up next. It says where the work stands, what it is trying
 to be, what to do next and what will trip you up. It is a note and not a
 document: **delete it in the last commit before #5 is merged.** What should
 outlast it is in [`IMPLEMENTATION_PLAN.md`](./IMPLEMENTATION_PLAN.md) (Sessions 22
-and 23 are this stretch of work, and "Known shortfalls" is the list),
+to 24 are this stretch of work, and "Known shortfalls" is the list),
 [`ARCHITECTURE.md`](./ARCHITECTURE.md) (4.1 is how the picture is made) and
 [`PRODUCT_SPEC.md`](./PRODUCT_SPEC.md).
 
@@ -21,8 +21,8 @@ and 23 are this stretch of work, and "Known shortfalls" is the list),
   itself once #4's branch is gone. The public site changes only when the Pages
   workflow is run by hand after that, and that is the owner's too.
 - Nothing is half done and nothing is uncommitted. On 30 December the types and the
-  4,106 unit tests passed in the container this was written in with the animals in,
-  and so did every browser suite that has any of them in it.
+  4,186 unit tests passed in the container this was written in with the animals, the
+  fireflies and the aurora in, and so did every browser suite with any of them in it.
 - **GitHub had run none of it by then.** From 17:34 UTC that day it gave this
   repository no machine, and its newest run sat at "queued". The last run on this
   branch that finished was at `96a099a`, with `hands` and `pwa-update` red, and both
@@ -89,20 +89,7 @@ These are the ideas that found nearly everything worth fixing.
 
 The S numbers are rows in "Known shortfalls".
 
-1. **Lights that are only in the words (S28).** Fireflies at Cicada Bottoms, which
-   is for watching them as much as for fishing, going off "in something that is
-   almost but not quite a rhythm" and leaving when a torch comes on. Then the
-   aurora at Loonwater, where "the lake doubles it": put it in `skyColour`
-   (`render/sky.ts`) and the water has it too, because it asks the same function.
-   Then moths at the lantern, heat lightning and the moonbow. `weather.skyEvent` is
-   stepped already and nothing draws it.
-
-   Where I would start: the flies share a beat that keeps nearly catching and then
-   slips, worked out from the time alone, in one batch of points, and the black
-   water has them too. The aurora is rays that lean and travel, green at the foot,
-   and the radio's static comes up before it does, which the files of Loonwater and
-   Ashfall both ask for.
-2. **What the campsites are for (S29).** Four promise something you cannot do.
+1. **What the campsites are for (S29).** Four promise something you cannot do.
    Begin with answering the loon and calling into the slot, because the loon's
    call and the canyon's echo are already in `apps/web/src/audio` and only the
    asking is missing.
@@ -113,8 +100,11 @@ The S numbers are rows in "Known shortfalls".
    says you failed. In the slot a press is a clap and a hold is a note, and it comes
    back twice, after 0.4 seconds and 1.6, in two tones. Each needs a key as well as
    a finger.
-3. **The grey sheet on wet ground at night (S30).**
+2. **The grey sheet on wet ground at night (S30).**
    `npm run look -- now wet "pine_hollow;night;4,-2,0.6,-0.2;rain;0.6"`
+3. **Sounds that are only a caption (S33).** Fifty-three of them, four or five to a
+   campsite. "[A flat crack across the water and then complete silence]", and there
+   is no crack.
 4. **Reference pictures that notice (S26).** Hold the weather and the hour in
    `e2e/stages.ts`, then tighten. Worth doing before much more art.
 5. **Look at what nobody has looked at (S31).**
@@ -133,7 +123,7 @@ Which branches you may push to is theirs to tell you.
 ```bash
 git checkout claude/landmarks-and-coals && npm install
 npm run typecheck && npx tsc -p e2e --noEmit     # a minute
-npx vitest run                                   # a minute and a half, 4,106 tests
+npx vitest run                                   # a minute and a half, 4,186 tests
 npm run look:build -- now                        # six seconds
 npm run look -- now sheet "pine_hollow;noon"     # any campsite, hour, weather and place
 npm run look:what -- now "pine_hollow;noon" 0.5,0.8   # what is drawn there

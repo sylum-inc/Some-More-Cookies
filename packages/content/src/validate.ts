@@ -428,7 +428,7 @@ function validateScene(issues: Issues, path: string, value: unknown): void {
   }
 }
 
-function validateWeather(issues: Issues, path: string, value: unknown): void {
+function validateWeather(issues: Issues, path: string, value: unknown, scene: unknown): void {
   if (!isRecord(value)) {
     issues.add(path, 'must be an object');
     return;
@@ -467,6 +467,21 @@ function validateWeather(issues: Issues, path: string, value: unknown): void {
       issues.add(ePath, '"none" is the absence of an event and must not be listed');
     }
   });
+
+  // Where in the sky to look for the two that are somewhere. Neither has to be
+  // said: a live event can bring an aurora to a campsite that never had one.
+  if (value['auroraHigh'] !== undefined) unit(issues, `${path}.auroraHigh`, value['auroraHigh']);
+  const behind = value['lightningBehind'];
+  const known = landmarkIds(scene);
+  if (behind !== undefined && !known.includes(behind as string)) {
+    issues.add(`${path}.lightningBehind`, `must be a landmark here (one of: ${known.join(', ')})`);
+  }
+}
+
+/** The ids of a scene's landmarks, for whatever else has to name one. */
+function landmarkIds(scene: unknown): string[] {
+  const landmarks = isRecord(scene) && Array.isArray(scene['landmarks']) ? scene['landmarks'] : [];
+  return landmarks.flatMap((landmark) => (isRecord(landmark) && typeof landmark['id'] === 'string' ? [landmark['id']] : []));
 }
 
 function validateFuel(issues: Issues, path: string, value: unknown): void {
@@ -522,8 +537,7 @@ function validateHaunt(issues: Issues, path: string, value: unknown, scene: unkn
   for (const [name, [least, most]] of Object.entries(HAUNT_NUMBERS)) if (value[name] !== undefined) num(issues, `${path}.${name}`, value[name], least, most);
   if (value['swarms'] !== undefined) oneOf(issues, `${path}.swarms`, value['swarms'], SWARMS);
   for (const name of ['flies', 'darts', 'passes', 'hides', 'always']) if (value[name] !== undefined && typeof value[name] !== 'boolean') issues.add(`${path}.${name}`, 'must be a boolean');
-  const landmarks = isRecord(scene) && Array.isArray(scene['landmarks']) ? scene['landmarks'] : [];
-  const places = [...HAUNTS_ANYWHERE, ...landmarks.flatMap((landmark) => (isRecord(landmark) && typeof landmark['id'] === 'string' ? [landmark['id']] : []))];
+  const places = [...HAUNTS_ANYWHERE, ...landmarkIds(scene)];
   for (const name of ['by', 'from']) if (value[name] !== undefined) oneOf(issues, `${path}.${name}`, value[name], places);
   // In the water, unless it is water that something here is holding.
   const wet = value['by'] === 'shore' || ((value['on'] === 'water' || value['on'] === 'shallows') && value['by'] === undefined);
@@ -615,6 +629,10 @@ function validateAmbience(issues: Issues, path: string, value: unknown): void {
     }
     num(issues, `${ePath}.minGapSeconds`, event['minGapSeconds'], 1, 3600);
     str(issues, `${ePath}.note`, event['note']);
+    const during = event['during'];
+    if (during !== undefined && !SKY_EVENTS.includes(during as SkyEvent)) {
+      issues.add(`${ePath}.during`, `must be a SkyEvent (one of: ${SKY_EVENTS.join(', ')})`);
+    }
   });
 }
 
@@ -873,7 +891,7 @@ export function validateEnvironment(value: unknown, pathPrefix?: string): readon
   validateCharacter(issues, `${path}.character`, value['character']);
   validateArrival(issues, `${path}.arrival`, value['arrival']);
   validateScene(issues, `${path}.scene`, value['scene']);
-  validateWeather(issues, `${path}.weather`, value['weather']);
+  validateWeather(issues, `${path}.weather`, value['weather'], value['scene']);
   prose(issues, `${path}.weatherCharacter`, value['weatherCharacter'], [
     'temperatureNote',
     'windNote',

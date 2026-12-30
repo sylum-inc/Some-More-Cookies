@@ -29,6 +29,8 @@ export const WATER = {
   uSurface: { value: 0 } as THREE.IUniform<number>,
   /** How steep the ripples are, how fast they go along the bank, seconds, and how hard it is raining. */
   uRipple: { value: new THREE.Vector4(0, 0, 0, 0) } as THREE.IUniform<THREE.Vector4>,
+  /** Where there is no lake, the one basin of it that there is: x, z, and how far across from the middle. */
+  uBasin: { value: new THREE.Vector3(0, 0, 0) } as THREE.IUniform<THREE.Vector3>,
 };
 
 /**
@@ -76,6 +78,7 @@ export const WATER_GLSL = /* glsl */ `
 uniform vec4 uShore;
 uniform float uSurface;
 uniform vec4 uRipple;
+uniform vec3 uBasin;
 
 vec3 waterNoise(vec2 p) {
   vec2 i = floor(p);
@@ -126,6 +129,7 @@ vec2 waterLean(vec2 at, float foot) {
 }
 
 bool overWater(vec2 at) {
+  if (uBasin.z > 0.0) return length(at - uBasin.xy) < uBasin.z;
   float past = waterFrame(at).y;
   return past > 0.0 && (uShore.w <= 0.0 || past < uShore.w);
 }
@@ -144,6 +148,15 @@ vec3 clearOfIt(vec3 at) {
 /* Water looked at along itself is all mirror, and from straight above it is nearly none. */
 float waterMirror(float straight) {
   return 0.04 + 0.96 * pow(1.0 - clamp(straight, 0.0, 1.0), 5.0);
+}
+
+/*
+ * How much of a star there is in it. More than there really would be: up here
+ * that is what eyes are for. And nearly all of it in a hole in the rock, which
+ * is only ever leant over, and which is there to have stars in.
+ */
+float starInIt(float straight) {
+  return mix(waterMirror(straight), 1.0, uBasin.z > 0.0 ? 0.85 : 0.3);
 }
 `;
 
@@ -356,8 +369,7 @@ export function drownPoints(material: THREE.PointsMaterial): THREE.PointsMateria
       inIt.y = uSurface;
       vec4 mvPosition = viewMatrix * vec4(clearOfIt(inIt), 1.0);
       gl_Position = projectionMatrix * mvPosition;
-      /* More of it than there really would be. Up here that is what eyes are for. */
-      vColor.rgb *= mix(waterMirror(star.y), 1.0, 0.3);
+      vColor.rgb *= starInIt(star.y);
       float reach = 1e6;
       if (star.y < 0.02 || slant > 160.0 || !overWater(inIt.xz) || landThere(star) || woodSeen(inIt, star, reach).a > 0.5)
         gl_Position = vec4(2.0, 2.0, 2.0, 1.0);`,
@@ -371,9 +383,10 @@ export function drownPoints(material: THREE.PointsMaterial): THREE.PointsMateria
  * And the Milky Way, which is a wash and not a point. Its corners go to where
  * on the surface you would see each of them, and a flat thing seen in a flat
  * mirror is still flat, so what is between them comes out right. What hides it
- * is asked at every pixel, because it is too big to be either there or not.
+ * is asked at every pixel, because it is too big to be either there or not. A
+ * meteor is the same, with two corners.
  */
-export function drownWash(material: THREE.MeshBasicMaterial): THREE.MeshBasicMaterial {
+export function drownWash<Of extends THREE.MeshBasicMaterial | THREE.LineBasicMaterial>(material: Of): Of {
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, SKY, LAND, WOODS, WATER);
     shader.vertexShader = swap(shader.vertexShader, 'void main() {', `${SKY_GLSL}\n${WATER_GLSL}\nvarying vec3 vOnIt;\nvoid main() {`);
@@ -400,7 +413,7 @@ export function drownWash(material: THREE.MeshBasicMaterial): THREE.MeshBasicMat
       star.y = -star.y;
       float reach = 1e6;
       if (!overWater(inIt.xz) || landThere(star) || woodSeen(inIt, star, reach).a > 0.5) discard;
-      diffuseColor.rgb *= mix(waterMirror(star.y), 1.0, 0.3);`,
+      diffuseColor.rgb *= starInIt(star.y);`,
     );
   };
   material.customProgramCacheKey = () => 'milky-way-in-water';
@@ -418,6 +431,36 @@ export function stirWater(water: WaterState, rain: number, still: boolean): void
     still ? 0 : steppedSeconds(water.elapsed),
     Math.min(1, rain * 1.3),
   );
+  WATER.uBasin.value.z = 0;
+}
+
+/** The middle of the top of it, in the world, and how far that goes. */
+export interface Basin {
+  readonly x: number;
+  readonly y: number;
+  readonly z: number;
+  readonly radiusM: number;
+}
+
+/**
+ * The same, at a campsite with no lake. What is lying in a hole in the rock has
+ * the sky in it as much as a lake does, and lies stiller, down out of the wind.
+ */
+export function stirBasin(basin: Basin | null, { windSpeed, rain, seconds }: { windSpeed: number; rain: number; seconds: number }): void {
+  WATER.uShore.value.set(1, 0, 1e3, 0);
+  WATER.uSurface.value = basin?.y ?? 0;
+  WATER.uBasin.value.set(basin?.x ?? 0, basin?.z ?? 0, basin?.radiusM ?? 0);
+  WATER.uRipple.value.set(0.0035 + 0.0045 * Math.max(0, windSpeed - 2), 0, steppedSeconds(seconds), Math.min(1, rain * 1.3));
+}
+
+/** How near a basin somebody has to be for there to be anything to see in it. */
+const LOOK_IN_M = 9;
+
+/** 0..1: how well the water here holds a star. What breaks them up is the wind. */
+export function holdsStars(water: Pick<WaterState, 'chop' | 'currentMs'> | null, from: { readonly x: number; readonly z: number }): number {
+  const { x, y, z } = WATER.uBasin.value;
+  if (!water && !(z > 0 && Math.hypot(from.x - x, from.z - y) < LOOK_IN_M)) return 0;
+  return 1 - THREE.MathUtils.smoothstep(water ? steepness(water) : WATER.uRipple.value.x, 0.02, 0.055);
 }
 
 /** How steep the ripples are: flat on a still night, and never past what a pond can do. */

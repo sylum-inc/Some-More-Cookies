@@ -2123,6 +2123,7 @@ export function Campsite({
         standing={standing}
         settings={settings}
         water={palette.water ?? '#16242c'}
+        lake={basin !== undefined && basin !== null}
         wind={weather}
         weathered={weathered.current}
         onVisit={onVisitLandmark}

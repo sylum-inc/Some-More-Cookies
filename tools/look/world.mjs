@@ -27,6 +27,9 @@ export const HOURS = {
   late: Date.parse('2026-12-22T04:52:30Z'),
 };
 
+/** What there can be in the sky. Given in place of the weather, it is a clear night with that in it. */
+const SKY_EVENTS = ['aurora', 'heat-lightning', 'moonbow', 'meteor-shower'];
+
 /** Where pictures and builds go. Not committed. */
 export const OUT = artifactPath('look');
 
@@ -76,6 +79,7 @@ export async function open(name) {
   const visit = async (env, options = {}) => {
     const { camp = 'camp-night', hour = 'night', quality = 'mid', width = 852, height = 480, scale = 1 } = options;
     const { kind = 'clear', rain = 0, cover = rain > 0 ? 0.7 : 0.05, fog = 0.04, wind = 0.6 } = options;
+    const event = SKY_EVENTS.includes(kind) ? kind : null;
     const at = HOURS[hour] ?? Date.parse(hour);
     if (!Number.isFinite(at)) throw new Error(`"${hour}" is not an hour. ${Object.keys(HOURS).join(', ')}, or a date.`);
 
@@ -98,6 +102,9 @@ export async function open(name) {
     await page.goto(`http://127.0.0.1:${server.address().port}/?camp=${camp}&env=${env}&quality=${quality}`);
     await page.waitForFunction(() => Boolean(window.__someMore?.three));
     await page.evaluate(() => window.__someMore.actions.arrive());
+    // Which is done on the next picture, and puts them by the fire. Anybody
+    // stood somewhere else before that was found by the fire after all.
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
     // An id nobody knows is another campsite, and says nothing about it.
     const shown = await page.evaluate(() => window.__someMore.store.state.environmentId);
     if (shown !== env) throw new Error(`There is no campsite called ${env}: this is ${shown}.`);
@@ -109,8 +116,14 @@ export async function open(name) {
         Object.assign(ritual.stargazing, { epochMs: at, elapsed: 0, secondsUntilSkyRefresh: 0 });
         store.touch();
       },
-      { at, weather: { kind, precipitation: rain, cloudCover: cover, fog, windSpeed: wind } },
+      { at, weather: { kind: event ? 'clear' : kind, precipitation: rain, cloudCover: cover, fog, windSpeed: wind } },
     );
+    if (event) {
+      await page.evaluate((skyEvent) => {
+        const { weather } = window.__someMore.store.state.ritual;
+        Object.assign(weather, { skyEvent, skyEventAge: 100, skyEventSeconds: 1e6 });
+      }, event);
+    }
 
     /** Puts them there. `facing` 0 is east and a quarter turn (1.57) is south; `pitch` is up. */
     const stand = async (x, z, facing, pitch = 0) => {
@@ -192,6 +205,21 @@ export async function open(name) {
     };
     /** The game's own picture: no scaling, no frame, no interface over it. A PNG. */
     const picture = async () => {
+      // A far storm is dark for most of the time. This is one of the others.
+      if (event === 'heat-lightning') {
+        await page.waitForFunction(
+          () => {
+            const { weather } = window.__someMore.store.state.ritual;
+            if (weather.skyNoise < 0.45) return false;
+            const { elapsed } = weather;
+            Object.defineProperty(weather, 'elapsed', { get: () => elapsed, set() {}, configurable: true, enumerable: true });
+            return true;
+          },
+          null,
+          { polling: 'raf', timeout: 40_000 },
+        );
+        await page.waitForTimeout(250);
+      }
       const url = await page.evaluate(() => {
         const { gl, scene, camera } = window.__someMore.three;
         gl.render(scene, camera);

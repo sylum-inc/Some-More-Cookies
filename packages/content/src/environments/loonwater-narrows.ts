@@ -90,6 +90,7 @@ export const LOONWATER_NARROWS: EnvironmentManifest = {
     exposure: 0.6,
     skyEventChance: 0.3,
     skyEvents: ['aurora', 'meteor-shower', 'moonbow'],
+    auroraHigh: 0.7,
     transitionSeconds: 200,
   },
   weatherCharacter: {

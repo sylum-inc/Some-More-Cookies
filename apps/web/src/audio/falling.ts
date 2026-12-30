@@ -166,12 +166,11 @@ export class FallingBed implements PumpableLayer {
     voice.busyUntil = end;
   }
 
-  /** Rolls in some seconds after the light, and longer and lower the further off it was. */
-  thunder(after = 2.4): void {
+  /** Rolls in some seconds after the light, and longer and lower the further off it was, 0..1. */
+  thunder(after = 2.4, far = clamp01(after / 5)): void {
     if (this.disposed) return;
     const { ctx, bank, rng, mixer } = this.deps;
     const at = ctx.currentTime + Math.max(0, after);
-    const far = clamp01(after / 5);
     const lasts = 2.6 + far * 2.4;
     const source = ctx.createBufferSource();
     // Not the brown, whose weight is all under what an ear or a telephone does.

@@ -36,8 +36,9 @@ import type { RenderSettings } from '../render/ps1.js';
 
 const FLAME_COUNT = 24;
 const SPARK_COUNT = 30;
-/** How big a spark is. */
+/** How big a spark is, and how many dots of the picture that may be from up close. */
 const SPARK_M = 0.015;
+const SPARK_DOTS = 2;
 /**
  * How many pieces of fuel can be drawn at once.
  *
@@ -618,7 +619,9 @@ export function Fire({
         sizeAttenuation: true,
         transparent: true,
         opacity: 0.9,
-        blending: THREE.AdditiveBlending,
+        // Over what is behind it and not added to it: in the dark that is the
+        // same thing, and against a day sky a spark that is added is white.
+        blending: THREE.NormalBlending,
         depthWrite: false,
         toneMapped: false,
         /*
@@ -874,8 +877,15 @@ export function Fire({
         );
       }
       positions.needsUpdate = true;
-      sparkMaterial.opacity = 0.75 * intensity * brightness;
-      sparkMaterial.size = pointSize(SPARK_M, state.camera);
+      // A low fire throws fewer of them and not fainter ones, and over the coals
+      // one is still a dot: they were tan squares there, five dots across, that
+      // could be seen through.
+      sparkGeometry.setDrawRange(0, Math.round(sparkCount * Math.min(1, intensity)));
+      sparkMaterial.opacity = Math.min(1, 0.9 * brightness);
+      sparkMaterial.size = Math.min(
+        pointSize(SPARK_M, state.camera),
+        (SPARK_DOTS * 2 * state.camera.position.length()) / state.gl.domElement.height,
+      );
       sparks.visible = intensity > 0.08;
     }
 

@@ -850,6 +850,10 @@ of them has changed.
 - **A bite drops crumbs** (`scene/crumbs.ts`), as many as the simulation says that
   bite shed, with chips of chocolate among them when it snapped. They fall and
   lie where they land; under reduced motion they are simply lying there.
+- **A spark covers what is behind it and is not added to it.** In the dark that is
+  the same thing. Against a day sky, orange added to blue is white. It is never
+  more than two dots of the picture, however long the lens, and a low fire throws
+  fewer and not fainter ones.
 - **Their size is in metres through the lens in use** (`pointSize`). three.js
   makes a point smaller with distance and takes no account of the field of view,
   so when the lens narrowed everything grew but the sparks.

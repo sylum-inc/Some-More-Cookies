@@ -1497,6 +1497,15 @@ And what turned up on the way:
   a half metres into the trees, and each was aimed at a s'more swinging about in
   the hand of somebody walking, so some of them missed. It looked like one test in
   twenty failing on GitHub.
+- **"The sky has gone grey behind the trees" was said on a beach**, on a moor and
+  on a field of lava. What `packages/sim` says is said at all twelve campsites, so
+  there is nothing in it now that only some of them have, and a test that reads it.
+- **By day the sparks were white dots in the sky**, being added to what was behind
+  them, which in the dark is the same as covering it. Over the coals, where the
+  lens is long, each was a tan square five dots across that could be seen through.
+- **`npm run visual:update` did not update them.** Playwright rewrites the pictures
+  that fail, and these forgive so much (S26) that a new floor at every campsite
+  passed. It rewrites all of them now, as it always said it did.
 
 ## What the tools measured
 

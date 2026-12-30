@@ -246,7 +246,9 @@ npm run visual:measure       # re-measure the run-to-run noise floor
 ```
 
 `visual:update` is the deliberate path, and the diff it produces is meant to be
-looked at. Updating baselines to make a red build green without opening the
+looked at. It has to say `--update-snapshots=all`: without the `=all` Playwright
+rewrites only the pictures that fail, and one that is out of date and still
+passes is the one that needs it. Updating baselines to make a red build green without opening the
 diff is the one way this suite becomes worthless.
 
 #### How the tolerances were chosen

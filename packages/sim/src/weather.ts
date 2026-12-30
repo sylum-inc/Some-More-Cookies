@@ -254,13 +254,13 @@ export function describeWeatherChange(
   const windier = CHARACTER[to].wind - CHARACTER[from].wind;
   const colder = CHARACTER[to].tempOffset - CHARACTER[from].tempOffset;
 
-  if (to === 'storm') return 'The wind comes round hard and the treetops start moving. This one means it.';
-  if (to === 'snow-squall') return 'The air goes white at the edges. Something is coming down the valley.';
-  if (to === 'fog') return 'The far trees have gone. It is closing in.';
+  if (to === 'storm') return 'The wind comes round hard. This one means it.';
+  if (to === 'snow-squall') return 'The air goes white at the edges. Something is coming.';
+  if (to === 'fog') return 'Everything far off has gone. It is closing in.';
   if (to === 'snow') return 'The first of it is coming down, slow and enormous.';
   if (wetter > 0.4) return 'The wind has turned around, and there is rain in it.';
   if (wetter > 0.1) return 'Something fine is starting to fall. You can hear it before you feel it.';
-  if (wetter < -0.25) return 'It is easing off. The dripping is just the trees now.';
+  if (wetter < -0.25) return 'It is easing off.';
   if (windier > 2) return 'The wind gets up. Sparks go sideways and the flames lean with it.';
   if (colder < -3) return 'The cold arrives all at once, the way it does out here.';
   const day = daylight > 0.5;

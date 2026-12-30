@@ -30,7 +30,7 @@
     "perf:render": "playwright test --project=perf",
     "perf:report": "node tools/perf/report.mjs",
     "visual": "playwright test --project=visual",
-    "visual:update": "playwright test --project=visual --update-snapshots",
+    "visual:update": "playwright test --project=visual --update-snapshots=all",
     "visual:measure": "node tools/visual/measure.mjs",
     "audio:analyse": "node tools/audio/analyse.mjs",
     "audio:soundscape": "node tools/audio/soundscape.mjs",

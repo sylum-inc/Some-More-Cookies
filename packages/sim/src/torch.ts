@@ -271,5 +271,5 @@ export function torchSteadiness(torch: TorchState): number {
 export function describeTorch(torch: TorchState): string {
   if (!torch.held) return '';
   if (!torch.on) return '[the torch is off]';
-  return torch.focus > 0.6 ? '[a narrow beam, out to the trees]' : '[a wide beam, close in]';
+  return torch.focus > 0.6 ? '[a narrow beam, a long way out]' : '[a wide beam, close in]';
 }

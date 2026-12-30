@@ -697,9 +697,12 @@ export function describeFailingFire(fire: { emberMass: number; ashCover: number 
  * it is the same observation whether you made a sandwich or spent the whole
  * night at the water — because the world does not know which of those was the
  * point, and neither does this.
+ *
+ * One line for twelve campsites, so there are no trees in it: four of them have
+ * none. The same goes for everything said here and in `weather.ts`.
  */
 export function describeDaybreak(): string {
-  return 'The sky has gone grey behind the trees, and the cold has that early edge to it. That is the night gone.';
+  return 'The sky has gone grey along one edge. That is the night gone.';
 }
 
 /** What reaching for the marshmallows by day gets you. Not a refusal: a time. */
@@ -732,7 +735,7 @@ export function describeWindow(window: ActivityWindow): string | null {
     case 'morning':
       return 'The sun is properly up, and the cold is coming out of everything.';
     case 'midday':
-      return 'The light is straight down and the wood has gone quiet. Not much moves at this hour.';
+      return 'The light is straight down and everything has gone quiet.';
     case 'afternoon':
       return 'The shadows have started to lean the other way.';
     case 'dusk':

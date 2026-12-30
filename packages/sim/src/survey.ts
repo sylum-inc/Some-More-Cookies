@@ -214,7 +214,7 @@ export function surveySurroundings(
   if (closest !== undefined) {
     lines.push(
       closest.distanceM > 9
-        ? 'Something is moving out past the treeline, well back.'
+        ? 'Something is moving, a long way out.'
         : `Something is at the edge of the light, ${paces(closest.distanceM)}.`,
     );
   }

@@ -167,6 +167,7 @@ export const PINE_HOLLOW: EnvironmentManifest = {
       investigatesObjects: true,
       traces: ['a graham crumb gone from the table', 'a single grey feather by the pit'],
       note: 'Arrives the moment food is out and leaves the moment it is not. Camp robber, and completely unbothered about it.',
+      haunt: { on: 'perch', by: 'tree', flies: true, pace: 6, roamsM: 7 },
     },
     {
       id: 'douglas_squirrel',
@@ -180,6 +181,7 @@ export const PINE_HOLLOW: EnvironmentManifest = {
       investigatesObjects: true,
       traces: ['a stripped cone on the picnic table', 'scattered cone scales', 'a moved marshmallow bag'],
       note: 'Loud out of all proportion. Scolds you from a branch for a full minute, then forgets why.',
+      haunt: { on: 'perch', by: 'tree', darts: true, pace: 1.6 },
     },
     {
       id: 'flying_squirrel',
@@ -193,6 +195,7 @@ export const PINE_HOLLOW: EnvironmentManifest = {
       investigatesObjects: false,
       traces: ['a scratch of claws on bark somewhere above', 'a soft thump on the bear box lid'],
       note: 'Only comes to people who have been genuinely still for a while. Crosses the gap between two trunks in one silent line and is gone.',
+      haunt: { on: 'trunk', by: 'tree', upM: 5, flies: true, pace: 1 },
     },
     {
       id: 'saw_whet_owl',
@@ -206,6 +209,7 @@ export const PINE_HOLLOW: EnvironmentManifest = {
       investigatesObjects: false,
       traces: ['a single pellet under the leaning snag'],
       note: 'A repeating tin-whistle note from the dark, always further away than it sounds. Seen perhaps once in many visits.',
+      haunt: { on: 'perch', by: 'leaning_snag', flies: true, offM: 12, pace: 6 },
     },
     {
       id: 'deer_mouse',
@@ -219,6 +223,7 @@ export const PINE_HOLLOW: EnvironmentManifest = {
       investigatesObjects: true,
       traces: ['tiny prints in the duff', 'a graham crumb moved fifteen centimetres for no reason'],
       note: 'Runs the same route along the log every time, as if it were a corridor.',
+      haunt: { on: 'ground', by: 'log', darts: true, pace: 0.9, roamsM: 1.3 },
     },
   ],
   ambience: {

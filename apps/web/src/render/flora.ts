@@ -97,7 +97,15 @@ export interface CardOptions {
   centred?: boolean;
 }
 
+/** Somewhere along a branch that would hold a bird, and where the branch leaves the tree. */
+export interface Limb {
+  readonly at: V3;
+  readonly fork: V3;
+}
+
 export class FloraSurfaces {
+  /** What there is to sit on in it. */
+  readonly limbs: Limb[] = [];
   readonly positions: number[] = [];
   readonly normals: number[] = [];
   readonly uvs: number[] = [];
@@ -200,6 +208,11 @@ export class FloraSurfaces {
       if (last) this.index.push(last[0], pair[0], last[1], last[1], pair[0], pair[1]);
       last = pair;
     }
+  }
+
+  /** Notes a branch, if it goes out and not up. A bird sits where it is still thick enough not to move. */
+  limb(from: V3, out: V3, length: number): void {
+    if (Math.abs(out[1]) < 0.45 && length > 0.5) this.limbs.push({ at: add(from, out, Math.min(1.1, length * 0.42)), fork: from });
   }
 
   /** Two quads crossed on a vertical, standing on or hung from a point. */
@@ -334,6 +347,7 @@ function bough(s: FloraSurfaces, rng: Rng, at: V3, bearing: number, length: numb
   const roll = style.roll * (rng.chance(0.5) ? 1 : -1) * rng.range(0.6, 1.25);
   const across = add([upright[0] * Math.cos(roll), upright[1] * Math.cos(roll), upright[2] * Math.cos(roll)], level, Math.sin(roll));
   const normal = unit([Math.cos(bearing) * 0.85, lerp(-0.35, 0.95, up), Math.sin(bearing) * 0.85]);
+  s.limb(at, out, length);
   s.card({
     cell: style.cell?.(rng) ?? anyBough(rng),
     at,
@@ -388,6 +402,7 @@ const SILVER: Tone = [0.52, 0.5, 0.47];
 
 /** A bare branch, or a dead one. */
 function twig(s: FloraSurfaces, at: V3, out: V3, length: number, tint: Tone): void {
+  s.limb(at, out, length);
   s.card({ cell: 'twigs', at, out, across: [0, 1, 0], length, normal: unit([out[0], 0.25, out[2]]), leaf: 0, inner: 0.8, outer: 1, tint });
 }
 
@@ -744,7 +759,9 @@ const BUILDERS: Record<SpeciesId, Builder> = {
       const bearing = (i / 7) * Math.PI * 2 + rng.range(-0.35, 0.35);
       const foot = add([0, -0.3, 0], heading(bearing), r * rng.range(1.7, 3));
       const tall = rng.range(0.55, 1.25);
-      s.tube([foot, add(add(foot, [0, 1, 0], tall), heading(rng.range(0, 6)), 0.06)], [0.17, 0.05], { sides: 5, tone: () => [0.62, 0.6, 0.56] }, rng);
+      const top = add(add(foot, [0, 1, 0], tall), heading(rng.range(0, 6)), 0.06);
+      s.tube([foot, top], [0.17, 0.05], { sides: 5, tone: () => [0.62, 0.6, 0.56] }, rng);
+      s.limbs.push({ at: top, fork: top });
     }
     // A flat-topped crown on long level limbs.
     const limbs = 13;
@@ -915,13 +932,26 @@ const BUILDERS: Record<SpeciesId, Builder> = {
   },
 };
 
+/** The limbs of whatever has been grown so far, by species and campsite. */
+const grown = new Map<string, readonly (readonly Limb[])[]>();
+
+/** What there is to sit on in each shape of a species, in the shape's own metres. */
+export function limbsOf(species: SpeciesId, seed: number): readonly (readonly Limb[])[] {
+  const key = `${species}/${seed}`;
+  if (!grown.has(key)) for (const geometry of createSpeciesGeometries(species, seed)) geometry.dispose();
+  return grown.get(key)!;
+}
+
 /** The shapes of one species at one campsite. */
 export function createSpeciesGeometries(species: SpeciesId, seed: number): THREE.BufferGeometry[] {
   const spec = SPECIES_SPEC[species];
+  const limbs: Limb[][] = [];
+  grown.set(`${species}/${seed}`, limbs);
   return Array.from({ length: spec.variants }, (_, variant) => {
     const surfaces = new FloraSurfaces();
     const rng = new Rng((seed ^ Math.imul(SPECIES.indexOf(species) + 1, 0x9e3779b1)) + variant * 977);
     BUILDERS[species](surfaces, rng, spec, variant);
+    limbs.push(surfaces.limbs);
     // Bark tints are baked, so two species on one tile painter still differ.
     for (let i = 0; i < surfaces.flora.length / 3; i++) {
       if ((surfaces.flora[i * 3] as number) > 0.5) continue;

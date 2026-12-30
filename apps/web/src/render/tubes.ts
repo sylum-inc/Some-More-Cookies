@@ -17,6 +17,8 @@ export interface Ring {
   /** Half its size across, and half its size from the underside to the back. */
   readonly wide: number;
   readonly deep: number;
+  /** Which part of something that bends it goes with. */
+  readonly joint?: number;
 }
 
 /** A rectangle of a sheet, in texels, from its top left. */
@@ -58,6 +60,8 @@ export interface Tube {
   /** Whether each end is shut. */
   readonly closed?: boolean;
   readonly closedAtStart?: boolean;
+  /** How far down the cell each ring comes, 0 to 1. By how far along it is, if this does not say. */
+  readonly down?: readonly number[] | undefined;
 }
 
 /** A box, by its middle and its size. Turned, then tipped away, then leaned. */
@@ -94,7 +98,7 @@ export interface Turned {
 export class Solid {
   private readonly positions: number[] = [];
   private readonly normals: number[] = [];
-  private readonly corners: Point[] = [];
+  protected readonly corners: Point[] = [];
   private readonly uvs: number[] = [];
   /** Everything that can stand between a surface and the light: middle, radius. */
   private readonly blockers: { at: Point; radius: number }[] = [];
@@ -133,12 +137,15 @@ export class Solid {
     }
   }
 
+  /** Told of every corner a ring of a tube has, for whoever minds which ring it was. */
+  protected placed(_corner: Point, _ring: Ring): void {}
+
   /** Where a texel is on the sheet. */
   uv(x: number, y: number): Point {
     return [x / this.sheet, 1 - y / this.sheet, 0];
   }
 
-  tube({ rings, back, sides, cell, closed = false, closedAtStart = false }: Tube): void {
+  tube({ rings, back, sides, cell, closed = false, closedAtStart = false, down }: Tube): void {
     const facet = (Math.PI * 2) / sides;
     // Facets are laid out from just past the underside on one side round to it
     // on the other, which puts the back in the middle of the cell.
@@ -148,16 +155,19 @@ export class Solid {
       const facing = typeof back === 'function' ? back(ring.at) : back;
       const out = unit(add(facing, along, -dot(facing, along)));
       const across = unit(cross(along, out));
+      this.placed(ring.at, ring);
       return Array.from({ length: sides + 1 }, (_, k) => {
         const angle = first + k * facet;
-        return add(add(ring.at, out, Math.cos(angle) * ring.deep), across, Math.sin(angle) * ring.wide);
+        const corner = add(add(ring.at, out, Math.cos(angle) * ring.deep), across, Math.sin(angle) * ring.wide);
+        this.placed(corner, ring);
+        return corner;
       });
     });
     const lengths = [0];
     for (let i = 1; i < rings.length; i++) lengths.push(lengths[i - 1]! + length(sub(rings[i]!.at, rings[i - 1]!.at)));
     const total = lengths[lengths.length - 1]! || 1;
     const uv = (k: number, i: number): Point =>
-      this.uv(cell.x + (k / sides) * cell.w, cell.y + (lengths[i]! / total) * cell.h);
+      this.uv(cell.x + (k / sides) * cell.w, cell.y + (down?.[i] ?? lengths[i]! / total) * cell.h);
     for (let i = 0; i + 1 < rings.length; i++) {
       const from = between(rings[i]!.at, rings[i + 1]!.at, 0.5);
       for (let k = 0; k < sides; k++) {

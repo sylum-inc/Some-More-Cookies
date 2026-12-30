@@ -121,6 +121,7 @@ export const CICADA_BOTTOMS: EnvironmentManifest = {
       investigatesObjects: false,
       traces: ['a scrap of moss pulled loose from the stump'],
       note: 'A startling wet yellow against all that green-brown, and then it is behind a trunk.',
+      haunt: { on: 'perch', by: 'tree', flies: true, offM: 8, pace: 6, roamsM: 8 },
     },
     {
       id: 'firefly',
@@ -134,6 +135,7 @@ export const CICADA_BOTTOMS: EnvironmentManifest = {
       investigatesObjects: false,
       traces: ['none — they are simply fewer later in the night'],
       note: 'Hundreds, at knee height, in a synchronising pattern that almost locks and then falls apart. They come when the flashlight goes off.',
+      haunt: { on: 'air', upM: 0.5, flies: true, pace: 0.2, many: 240 },
     },
     {
       id: 'barred_owl',
@@ -147,6 +149,7 @@ export const CICADA_BOTTOMS: EnvironmentManifest = {
       investigatesObjects: false,
       traces: ['a pellet on the deck boards', 'a wet mark on the rail where it sat'],
       note: 'Calls the eight-note phrase from close range and then, alarmingly and delightfully, answers itself from the other side. Lands on the platform rail if you have been quiet a long time.',
+      haunt: { on: 'perch', by: 'the_platform', flies: true, pace: 5.5 },
     },
     {
       id: 'raccoon',
@@ -160,6 +163,7 @@ export const CICADA_BOTTOMS: EnvironmentManifest = {
       investigatesObjects: true,
       traces: ['perfect little hand prints on the SM-01 door', 'a coffee can knocked off the shelf and its contents sorted', 'wet prints leading away down the boardwalk'],
       note: 'Comes up the far end of the boardwalk with total confidence, opens whatever is closed, and washes a graham cracker in the water until there is nothing left of it. Has a torn ear.',
+      haunt: { on: 'ground', from: 'the_platform', pace: 0.9, roamsM: 1.5 },
     },
     {
       id: 'bullfrog',
@@ -173,6 +177,7 @@ export const CICADA_BOTTOMS: EnvironmentManifest = {
       investigatesObjects: false,
       traces: ['a ring of ripples under the platform'],
       note: 'One directly beneath the deck at a volume that goes through the boards and into your feet. When you stand up it stops. When you sit down, eventually, it starts again.',
+      haunt: { on: 'water', by: 'the_platform', hides: true, pace: 0.3 },
     },
     {
       id: 'gar',
@@ -186,6 +191,7 @@ export const CICADA_BOTTOMS: EnvironmentManifest = {
       investigatesObjects: false,
       traces: ['a long straight parting in the duckweed that closes behind it'],
       note: 'Rolls at the surface to gulp air, showing a metre of armoured back, and is gone before the sound registers. Prehistoric and completely uninterested in you.',
+      haunt: { on: 'water', offM: 13, hides: true, passes: true, pace: 0.5 },
     },
   ],
   ambience: {

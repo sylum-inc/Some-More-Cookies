@@ -122,6 +122,7 @@ export const MIRROR_FLATS: EnvironmentManifest = {
       investigatesObjects: false,
       traces: ['a scrape at the mouth of a burrow out on the flat'],
       note: 'Stands on the ground at the edge of its hole in broad daylight, which no owl is supposed to do, and watches you the whole time.',
+      haunt: { on: 'ground', offM: 9, hides: true, pace: 0.4 },
     },
     {
       id: 'brine_fly',
@@ -135,6 +136,7 @@ export const MIRROR_FLATS: EnvironmentManifest = {
       investigatesObjects: false,
       traces: ['a dark band along the waterline that moves apart as you walk through it'],
       note: 'A carpet of them at the water edge at dusk that opens around your feet and closes behind you. Gone entirely by full dark.',
+      haunt: { on: 'ground', by: 'shore', offM: 9, flies: true, pace: 0.2, many: 400 },
     },
     {
       id: 'avocet',
@@ -148,6 +150,7 @@ export const MIRROR_FLATS: EnvironmentManifest = {
       investigatesObjects: false,
       traces: ['long-toed prints in the salt going out and not coming back'],
       note: 'Wading in the shallow sheet a long way out, upside down in their own reflections, sweeping their bills side to side. Silent unless startled, and then absurdly loud.',
+      haunt: { on: 'shallows', offM: 20, wadesM: 0.12, pace: 0.45, roamsM: 6, many: 4 },
     },
     {
       id: 'kit_fox',
@@ -161,6 +164,7 @@ export const MIRROR_FLATS: EnvironmentManifest = {
       investigatesObjects: true,
       traces: ['tiny prints on the causeway, going out, with a matching set on the reflection', 'a marshmallow taken from an open bag with impressive delicacy'],
       note: 'Ears far too big for it. Trots the causeway on its own errand and detours to the fire out of pure curiosity. Sits down at eight metres and waits to see what you do.',
+      haunt: { on: 'ground', from: 'the_causeway', offM: 8, pace: 1.5 },
     },
     {
       id: 'night_heron',
@@ -174,6 +178,7 @@ export const MIRROR_FLATS: EnvironmentManifest = {
       investigatesObjects: false,
       traces: ['a single large print at the boat ramp waterline'],
       note: 'Announces itself with one flat croak from somewhere overhead and is never seen at all, on most visits. Stands motionless on the boat ramp on a few.',
+      haunt: { on: 'shallows', by: 'boat_ramp', flies: true, wadesM: 0.08, pace: 5 },
     },
   ],
   ambience: {

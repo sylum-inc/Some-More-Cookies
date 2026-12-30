@@ -124,6 +124,7 @@ export const CEDAR_SWITCHBACK: EnvironmentManifest = {
       investigatesObjects: true,
       traces: ['a cedar seed cone worked open on the rail'],
       note: 'Works through the low branches in a loose gang, upside down as often as not, and is gone up the slope in a minute.',
+      haunt: { on: 'perch', by: 'tree', flies: true, pace: 5, roamsM: 9, many: 5 },
     },
     {
       id: 'varied_thrush',
@@ -137,6 +138,7 @@ export const CEDAR_SWITCHBACK: EnvironmentManifest = {
       investigatesObjects: false,
       traces: ['none'],
       note: 'A single long buzzing note on one pitch, then a long pause, then the same note a semitone away. Sounds like the forest itself is tuning up. The most unmistakable sound in the game.',
+      haunt: { on: 'perch', by: 'tree', offM: 10, flies: true, pace: 7 },
     },
     {
       id: 'pacific_wren',
@@ -150,6 +152,7 @@ export const CEDAR_SWITCHBACK: EnvironmentManifest = {
       investigatesObjects: true,
       traces: ['moss pulled loose at the base of a nurse log'],
       note: 'The size of a walnut, with a song about eight seconds long and roughly forty notes in it. Investigates your boots at close range and takes offence at everything.',
+      haunt: { on: 'ground', darts: true, pace: 0.9, roamsM: 2 },
     },
     {
       id: 'black_bear_sign',
@@ -163,6 +166,7 @@ export const CEDAR_SWITCHBACK: EnvironmentManifest = {
       investigatesObjects: false,
       traces: ['claw marks in the moss on a cedar', 'a rolled-over nurse log with the bark stripped', 'a print in the mud at the pool, filled with water'],
       note: 'Never appears. Never approaches. Never seen at any point, by design — the calibration rule means nothing here can read as a threat. You find its work in the morning and that is all.',
+      haunt: { on: 'unseen', pace: 1 },
     },
     {
       id: 'rough_skinned_newt',
@@ -176,6 +180,7 @@ export const CEDAR_SWITCHBACK: EnvironmentManifest = {
       investigatesObjects: false,
       traces: ['none'],
       note: 'Orange underneath, walking across the trail with total unconcern after rain at a pace that suggests they have all night. They do.',
+      haunt: { on: 'ground', by: 'trail', offM: 4, pace: 0.05, many: 3 },
     },
     {
       id: 'flying_squirrel_cedar',
@@ -189,6 +194,7 @@ export const CEDAR_SWITCHBACK: EnvironmentManifest = {
       investigatesObjects: true,
       traces: ['a soft landing thump on the cache box lid', 'claws on bark, above'],
       note: 'Comes down the trunk in short bursts, headfirst, and stops dead each time you look up. Takes a graham cracker corner off the log if you have been quiet for several minutes.',
+      haunt: { on: 'trunk', by: 'tree', upM: 2.2, flies: true, darts: true, pace: 1.2 },
     },
   ],
   ambience: {

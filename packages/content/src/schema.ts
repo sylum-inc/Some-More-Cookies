@@ -19,7 +19,7 @@
  *    something is not expressible, and the validator rejects any attempt.
  */
 
-import type { ActivityWindow, SkyEvent, WeatherKind, WeatherProfile } from '@somemore/sim';
+import type { ActivityWindow, SkyEvent, WeatherKind, WeatherProfile, WildlifeHaunt } from '@somemore/sim';
 
 /* -------------------------------------------------------------------------- */
 /* Small shared shapes                                                        */
@@ -341,6 +341,8 @@ export interface WildlifeEntry {
   /** Evidence left behind — tracks, scat, feathers, a moved cup. */
   readonly traces: readonly string[];
   readonly note: string;
+  /** Where the note says it is to be found and how it goes about, in numbers. */
+  readonly haunt: WildlifeHaunt;
 }
 
 /* -------------------------------------------------------------------------- */

@@ -110,6 +110,12 @@ interface RockOptions {
   turn?: number;
 }
 
+export interface Perch {
+  readonly at: Point;
+  readonly faces?: Point;
+  readonly wet: boolean;
+}
+
 export class Made extends Solid {
   /** What you walk into. */
   readonly stops: Round[] = [];
@@ -124,6 +130,8 @@ export class Made extends Solid {
   readonly earthTop: Point[] = [];
   /** Where nothing else of any size grows or lies, although nothing stops you walking there. */
   readonly clears: Round[] = [];
+  /** Where an animal would sit. */
+  readonly perches: Perch[] = [];
   /** A gate on its hinges. */
   swings: Moving | null = null;
   private frame: THREE.Matrix4 | null = null;
@@ -198,6 +206,14 @@ export class Made extends Solid {
 
   pool(at: Point, wide: number, deep = wide): void {
     this.pools.push({ at: this.out(at), wide, deep });
+  }
+
+  /**
+   * Somewhere an animal would sit, facing one way or the other along `faces` if
+   * it has no choice about it. `wet` is one that is in the water, at the top of it.
+   */
+  perch(at: Point, { faces, wet = false }: { faces?: Point; wet?: boolean } = {}): void {
+    this.perches.push({ at: this.out(at), wet, ...(faces ? { faces: sub(this.out(add(at, faces)), this.out(at)) } : {}) });
   }
 
   /** Something to stand on, along the middle of it from `from` to `to`. */

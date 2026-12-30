@@ -346,14 +346,8 @@ export interface WorldProps {
   inspectingRef?: React.MutableRefObject<string | null>;
   /** Something they have just put down. Taken, and looked at once. */
   glanceRef?: React.MutableRefObject<{ x: number; z: number } | null>;
-  /** Walkable world, derived from the environment manifest. */
-  walkable: WalkableWorld;
-  /** The trees standing in it. The walkable world already has their trunks. */
-  wood?: Wood;
-  /** What stands at the campsite already, for the undergrowth to keep off. */
-  keepOut: Campground['keepOut'];
-  stones: Campground['stones'];
-  fallen: Campground['fallen'];
+  /** What is standing at the campsite, and the walkable world derived from it. */
+  campground: Campground;
   /** Reports what the player can act on, so the interface can offer it. */
   onReachChange?: (interactable: Interactable | null) => void;
   /**
@@ -422,11 +416,7 @@ export function World({
   intentRef,
   inspectingRef,
   glanceRef,
-  walkable,
-  wood,
-  keepOut,
-  stones,
-  fallen,
+  campground,
   onReachChange,
   onFootfall,
   onStrike,
@@ -441,6 +431,7 @@ export function World({
   const ritual = state.ritual;
   const settings = state.render;
   const qualitySettings = QUALITY[quality];
+  const { world: walkable, wood, keepOut, stones, fallen } = campground;
 
   const targetRef = useRef(new THREE.Vector3(0, 0.32, 0));
   const eyeScratch = useMemo(() => vec3(), []);
@@ -1506,7 +1497,7 @@ export function World({
         />
       )}
 
-      <Wildlife ritual={ritual} settings={settings} walkable={walkable} />
+      <Wildlife ritual={ritual} settings={settings} campground={campground} />
 
       <Fire
         fire={ritual.fire}

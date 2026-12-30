@@ -14,10 +14,12 @@
 
 import {
   ACTIVITY_WINDOWS as SIM_ACTIVITY_WINDOWS,
+  HAUNTS_ANYWHERE,
   QUIRK_POOL,
   WOOD_TYPES,
   type SkyEvent,
   type WeatherKind,
+  type WildlifeHaunt,
 } from '@somemore/sim';
 
 import {
@@ -496,7 +498,36 @@ function validateFuel(issues: Issues, path: string, value: unknown): void {
   });
 }
 
-function validateWildlife(issues: Issues, path: string, value: unknown): void {
+const HAUNT_ON = keysOf<WildlifeHaunt['on']>({ ground: true, perch: true, trunk: true, shallows: true, water: true, air: true, unseen: true });
+
+/** Each of a haunt's numbers, and the least and most of it there could be. */
+const HAUNT_NUMBERS = {
+  offM: [0, 120],
+  upM: [0, 40],
+  wadesM: [0, 1],
+  roamsM: [0, 30],
+  many: [1, 600],
+} as const;
+
+/** Where an animal is to be found: somewhere there is, at this campsite. */
+function validateHaunt(issues: Issues, path: string, value: unknown, scene: unknown): void {
+  if (!isRecord(value)) {
+    issues.add(path, 'must be an object');
+    return;
+  }
+  oneOf(issues, `${path}.on`, value['on'], HAUNT_ON);
+  num(issues, `${path}.pace`, value['pace'], 0.01, 12);
+  for (const [name, [least, most]] of Object.entries(HAUNT_NUMBERS)) if (value[name] !== undefined) num(issues, `${path}.${name}`, value[name], least, most);
+  for (const name of ['flies', 'darts', 'passes', 'hides', 'always']) if (value[name] !== undefined && typeof value[name] !== 'boolean') issues.add(`${path}.${name}`, 'must be a boolean');
+  const landmarks = isRecord(scene) && Array.isArray(scene['landmarks']) ? scene['landmarks'] : [];
+  const places = [...HAUNTS_ANYWHERE, ...landmarks.flatMap((landmark) => (isRecord(landmark) && typeof landmark['id'] === 'string' ? [landmark['id']] : []))];
+  for (const name of ['by', 'from']) if (value[name] !== undefined) oneOf(issues, `${path}.${name}`, value[name], places);
+  // In the water, unless it is water that something here is holding.
+  const wet = value['by'] === 'shore' || ((value['on'] === 'water' || value['on'] === 'shallows') && value['by'] === undefined);
+  if (wet && isRecord(scene) && scene['water'] === undefined) issues.add(path, 'needs water, and there is none here');
+}
+
+function validateWildlife(issues: Issues, path: string, value: unknown, scene: unknown): void {
   const roster = arrayOf(issues, path, value, 1, 12);
   if (!roster) return;
   const seen = new Set<string>();
@@ -525,6 +556,8 @@ function validateWildlife(issues: Issues, path: string, value: unknown): void {
     const traces = arrayOf(issues, `${ePath}.traces`, entry['traces'], 1, 8);
     traces?.forEach((trace, t) => str(issues, `${ePath}.traces[${t}]`, trace));
     str(issues, `${ePath}.note`, entry['note']);
+    validateHaunt(issues, `${ePath}.haunt`, entry['haunt'], scene);
+    if (isRecord(entry['haunt']) && entry['haunt']['always'] === true && entry['canPersist'] !== true) issues.add(`${ePath}.haunt.always`, 'is always the same one, so it has to be one that can persist');
   });
 }
 
@@ -835,7 +868,7 @@ export function validateEnvironment(value: unknown, pathPrefix?: string): readon
     range(issues, `${path}.weatherCharacter.nightRangeC`, value['weatherCharacter']['nightRangeC'], -60, 55);
   }
   validateFuel(issues, `${path}.fuel`, value['fuel']);
-  validateWildlife(issues, `${path}.wildlife`, value['wildlife']);
+  validateWildlife(issues, `${path}.wildlife`, value['wildlife'], value['scene']);
   validateAmbience(issues, `${path}.ambience`, value['ambience']);
   validateActivities(issues, `${path}.activities`, value['activities']);
   validateRadio(issues, `${path}.radio`, value['radio']);

@@ -9,7 +9,7 @@
 import * as THREE from 'three';
 import { Rng } from '@somemore/sim';
 import { blitText } from './bitmapFont.js';
-import { fillCell, layOut, mix, paintRidges, paintSheet, sheetTexture, type Ink, type Put } from './sheet.js';
+import { blotches, fillCell, layOut, mix, paintRidges, paintSheet, sheetTexture, type Ink, type Put } from './sheet.js';
 import type { Cell } from './tubes.js';
 
 export const LANDMARK_SHEET = 256;
@@ -21,22 +21,10 @@ export const CELLS = layOut(LANDMARK_SHEET, {
   portage: [44, 34], sand: [32, 32], roof: [32, 32], polished: [48, 24], salt: [24, 24], greenPool: [24, 24], turf: [24, 24], char: [24, 24], duckweed: [24, 24], noWake: [32, 24],
   cacheLid: [40, 22], webbing: [16, 16], endGrain: [16, 16], endOld: [16, 16], card: [14, 18], glowHole: [16, 16], snow: [16, 16], soil: [16, 16], rope: [16, 8],
   plate: [16, 14], halt: [100, 16], trailA: [74, 13], trailB: [74, 13], trailC: [74, 13], lintel: [32, 11], edgeLine: [48, 8], yellowLine: [32, 8], rail: [8, 32], can: [16, 12], pages: [12, 12],
-  reflector: [8, 8], sulphur: [16, 16], redGlass: [6, 6], greenGlass: [6, 6], green: [4, 4], white: [4, 4], black: [4, 4], yellow: [4, 4], orange: [4, 4], steel: [4, 4], brass: [4, 4], frog: [4, 4],
+  reflector: [8, 8], sulphur: [16, 16], redGlass: [6, 6], greenGlass: [6, 6], green: [4, 4], white: [4, 4], black: [4, 4], yellow: [4, 4], orange: [4, 4], steel: [4, 4], brass: [4, 4],
 });
 
 const INK: Ink = [26, 24, 24];
-
-/** Soft blotches, 0 to 1, about `size` texels across. */
-function blotches(rng: Rng, size: number): (x: number, y: number) => number {
-  const grid = Array.from({ length: 24 * 24 }, () => rng.next());
-  const at = (i: number, j: number): number => grid[(((j % 24) + 24) % 24) * 24 + (((i % 24) + 24) % 24)]!;
-  return (x, y) => {
-    const [u, v] = [x / size, y / size];
-    const [i, j] = [Math.floor(u), Math.floor(v)];
-    const [s, t] = [(u - i) ** 2 * (3 - 2 * (u - i)), (v - j) ** 2 * (3 - 2 * (v - j))];
-    return (at(i, j) * (1 - s) + at(i + 1, j) * s) * (1 - t) + (at(i, j + 1) * (1 - s) + at(i + 1, j + 1) * s) * t;
-  };
-}
 
 /** Long grain with cracks in it, and a knot or two. */
 function wood(put: Put, cell: Cell, rng: Rng, pale: Ink, dark: Ink, { cracks = 3, knots = 1, joins = 0 } = {}): void {
@@ -344,7 +332,6 @@ export function paintLandmarks(): { readonly paint: Uint8Array; readonly glow: U
     flat(put, C.orange, [204, 98, 34]);
     flat(put, C.steel, [132, 136, 140]);
     flat(put, C.brass, [168, 132, 66]);
-    flat(put, C.frog, [104, 132, 48]);
   });
 
   /** What shines by itself, and what throws a torch back. */

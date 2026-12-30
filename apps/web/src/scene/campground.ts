@@ -22,7 +22,7 @@ import {
 } from '@somemore/sim';
 import { campsiteRadiusM } from '../state/worldContent.js';
 import { layTrunks, trunksInTheWay, type Trunk } from './fallen.js';
-import { landmarksCover, landmarksInTheWay, landmarksKeepClear, landmarksUnderfoot, standLandmarks } from './landmarks.js';
+import { landmarksCover, landmarksInTheWay, landmarksKeepClear, landmarksUnderfoot, standLandmarks, type StandingLandmark } from './landmarks.js';
 import { BAG_AT, LAYOUT, benchToWorld, campFurniture, hashSeed } from './layout.js';
 import { layStones, rockOf, stonesInTheWay, type Stone } from './stones.js';
 import { TRAIL_BEARING, plantWood, type Wood } from './wood.js';
@@ -34,6 +34,8 @@ export interface Campground {
   /** The trees that are down, and the rocks. */
   readonly fallen: readonly Trunk[];
   readonly stones: readonly Stone[];
+  /** The named things, and what they are in the way of. Only the plan of them: there is nothing here to draw. */
+  readonly standing: readonly StandingLandmark[];
   /** Everything standing or reachable here, and the room each needs. */
   readonly keepOut: readonly { readonly x: number; readonly z: number; readonly radius: number }[];
 }
@@ -224,6 +226,7 @@ export function buildCampground(
     wood,
     stones,
     fallen,
+    standing,
     keepOut,
     world: createWorld({
       seed,

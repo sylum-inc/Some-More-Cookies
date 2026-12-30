@@ -139,6 +139,7 @@ export const LONGLIGHT_SHORE: EnvironmentManifest = {
       investigatesObjects: false,
       traces: ['a broken shell on a flat stone, opened neatly'],
       note: 'Black and white and orange-billed, and audible long before it is visible. Objects to you at length.',
+      haunt: { on: 'shallows', offM: 9.3, wadesM: 0.04, pace: 0.7, roamsM: 6 },
     },
     {
       id: 'sanderling',
@@ -152,6 +153,7 @@ export const LONGLIGHT_SHORE: EnvironmentManifest = {
       investigatesObjects: false,
       traces: ['stitched lines of tiny prints along the wet sand'],
       note: 'A dozen of them running the wave edge as one animal, reversing all at once.',
+      haunt: { on: 'shallows', offM: 9.4, wadesM: 0.02, pace: 2.2, roamsM: 13, many: 12 },
     },
     {
       id: 'shore_fox',
@@ -165,6 +167,7 @@ export const LONGLIGHT_SHORE: EnvironmentManifest = {
       investigatesObjects: true,
       traces: ['neat prints along the log', 'a marshmallow bag dragged two metres and abandoned', 'scat on the highest point of the berm'],
       note: 'Works the wrack line every night on the same schedule. Sits down out of arm-reach and watches you cook. Has a notch in one ear.',
+      haunt: { on: 'ground', from: 'wrack_line', pace: 1.3 },
     },
     {
       id: 'harbour_seal',
@@ -178,6 +181,7 @@ export const LONGLIGHT_SHORE: EnvironmentManifest = {
       investigatesObjects: false,
       traces: ['a wet drag mark above the tide line at dawn'],
       note: 'A head in the water past the break, holding station. If the radio is on, it stays longer. Nobody can prove that.',
+      haunt: { on: 'water', offM: 21, hides: true, pace: 0.4, roamsM: 4 },
     },
     {
       id: 'ghost_crab',
@@ -191,6 +195,7 @@ export const LONGLIGHT_SHORE: EnvironmentManifest = {
       investigatesObjects: true,
       traces: ['a ring of excavated sand around a dropped crumb'],
       note: 'Move sideways out of the dark, freeze in the flashlight beam, and are simply gone when it moves off.',
+      haunt: { on: 'ground', by: 'shore', offM: 5, hides: true, darts: true, pace: 0.8, roamsM: 2.5, many: 4 },
     },
   ],
   ambience: {

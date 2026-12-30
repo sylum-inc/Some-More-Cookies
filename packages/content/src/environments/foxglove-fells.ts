@@ -122,6 +122,7 @@ export const FOXGLOVE_FELLS: EnvironmentManifest = {
       investigatesObjects: false,
       traces: ['a thin trodden line through the foxgloves'],
       note: 'Goes up almost vertically, sings on the way down, and lands somewhere you were not watching.',
+      haunt: { on: 'ground', upM: 9, flies: true, pace: 4.5, roamsM: 9 },
     },
     {
       id: 'curlew',
@@ -135,6 +136,7 @@ export const FOXGLOVE_FELLS: EnvironmentManifest = {
       investigatesObjects: false,
       traces: ['long curved bill probe marks in soft peat'],
       note: 'Never seen. The call comes out of the fog from a different direction each time and is the one sound most likely to make you stop what you are doing.',
+      haunt: { on: 'unseen', flies: true, pace: 8 },
     },
     {
       id: 'hill_sheep',
@@ -148,6 +150,7 @@ export const FOXGLOVE_FELLS: EnvironmentManifest = {
       investigatesObjects: true,
       traces: ['wool caught on the wall stones', 'droppings inside the fold', 'a bag of kindling knocked over and ignored'],
       note: 'Three of them, unshepherded, with a horn mark sprayed on the fleece. They come and stand in the lee of the wall in bad weather, look at you at length, and stay. It is impossible to feel alone with a sheep looking at you.',
+      haunt: { on: 'ground', by: 'the_fold', offM: 5, pace: 0.5, roamsM: 1.6, many: 3 },
     },
     {
       id: 'short_eared_owl',
@@ -161,6 +164,7 @@ export const FOXGLOVE_FELLS: EnvironmentManifest = {
       investigatesObjects: false,
       traces: ['a pellet on the cairn', 'a single primary feather in the heather'],
       note: 'Quarters the moor at waist height in complete silence, pale underneath, and passes through the firelight without a sound. Hunts in daylight and dusk, which is why you actually see this one.',
+      haunt: { on: 'air', upM: 1.2, flies: true, pace: 4, roamsM: 13 },
     },
     {
       id: 'moor_frog',
@@ -174,6 +178,7 @@ export const FOXGLOVE_FELLS: EnvironmentManifest = {
       investigatesObjects: false,
       traces: ['spawn in a boot print full of water'],
       note: 'A soft purring chorus from the wet flushes after rain that stops the instant you get within five metres.',
+      haunt: { on: 'ground', by: 'shore', offM: 7, hides: true, pace: 0.2, many: 5 },
     },
   ],
   ambience: {

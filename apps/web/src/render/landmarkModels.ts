@@ -11,7 +11,7 @@
 
 import { CELLS as C } from './landmarkSheet.js';
 import { Made, type Flat, type Spot } from './landmarkMaker.js';
-import { add, between, type Point } from './tubes.js';
+import { add, between, sub, type Point } from './tubes.js';
 
 type Build = (m: Made) => void;
 
@@ -330,6 +330,7 @@ const shelterWall: Build = (m) => {
   for (const side of [-0.36, 0.36]) m.rock(x + side, z + side * 0.2, [0.34, 0.42, 0.5], { sides: 6, sink: 0.1 });
   m.rock(x, z, [1.2, 0.13, 0.78], { flat: true, sides: 9, from: m.ground(x, z) + 0.38, sink: 0, turn: 0.2 });
   m.stop(x, z, 0.36);
+  m.perch([x, m.ground(x, z) + 0.51, z]);
   m.rock(-0.4, -1.2, [0.4, 0.16, 0.34], { flat: true });
   m.disc(m.on(0.1, -1.7, 0.03), 0.36, 0.36, C.char, 9);
 };
@@ -429,7 +430,11 @@ const fenceLine: Build = (m) => {
     m.post(x, z, { high, thick: 0.062, cell: C.cedar, sides: 5, lean, taper: 0.86 });
     if (Math.abs(along) < 40) m.stop(x, z, 0.08);
     const foot = m.on(x, z);
-    if (last) for (const up of [0.3, 0.58, 0.86, 1.13]) m.wire([last[0], last[1] + up, last[2]], [foot[0], foot[1] + up, foot[2]]);
+    if (last) {
+      for (const up of [0.3, 0.58, 0.86, 1.13]) m.wire([last[0], last[1] + up, last[2]], [foot[0], foot[1] + up, foot[2]]);
+      // On the top wire, and across it: nothing sits along a wire.
+      if (Math.abs(along) < 34) m.perch([(last[0] + foot[0]) / 2, (last[1] + foot[1]) / 2 + 1.13, (last[2] + foot[2]) / 2], { faces: [last[2] - foot[2], 0, foot[0] - last[0]] });
+    }
     last = foot;
   }
 };
@@ -502,6 +507,9 @@ const fishingPlatform: Build = (m) => {
   m.within([0.55, -3], 3.4, () => lawnChair(m), { up: top - m.ground(0.55, -3) });
   m.stop(-0.62, -2.9, 0.22);
   m.stop(0.55, -3, 0.22);
+  // The top of a post, and the water under the edge of the boards.
+  m.perch([-1.62, top + 1.95, far + 0.1]);
+  for (const x of [-1, 1]) m.perch([x * (w / 2 + 0.6), spot.water, far + 1.2], { wet: true, faces: [-x, 0, 0.4] });
   m.tread([0, top, near], [0, top, far], w);
 };
 
@@ -692,6 +700,8 @@ const boatRamp: Build = (m) => {
     }
   }
   m.tread([0, high, from], [0, low, to], w);
+  // Up to its ankles off the side of the end of it.
+  m.perch([-w / 2 - 0.35, water - 0.08, to + 0.9], { wet: true });
   m.within([w / 2 + 0.55, 0.3], -0.12, () => {
     m.post(0, 0, { high: 1.72, thick: 0.05, sides: 4, lean: [0.03, 0] });
     board(m, [0.03, 1.5, 0.062], [0.72, 0.54, 0.02], 'noWake', 'steel');
@@ -1075,6 +1085,8 @@ export const layTrack: Build = (m) => {
     for (const i of upTo(39)) {
       const [a, b] = [at(from + i * 3, side, 0.255), at(from + (i + 1) * 3, side, 0.255)];
       m.tube({ rings: [{ at: a, wide: 0.05, deep: 0.09 }, { at: b, wide: 0.05, deep: 0.09 }], back: [0, 1, 0], sides: 4, cell: C.rail });
+      // Lengthways, which is how something with no neck and short legs keeps out of sight on one.
+      if (Math.abs(from + i * 3) < 16) m.perch([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2 + 0.045, (a[2] + b[2]) / 2], { faces: sub(b, a) });
     }
   }
 };
@@ -1150,16 +1162,8 @@ const stockTank: Build = (m) =>
     m.pole([-0.95, -0.1, -0.78], [-0.95, h + 0.12, -0.78], 0.03, 0.03, C.galvanised, 5);
     m.pole([-0.95, h + 0.1, -0.78], [-0.2, h - 0.14, -0.2], 0.012, 0.012, C.brass, 4);
     m.rock(-0.14, -0.16, [0.24, 0.2, 0.24], { from: h - 0.3, sink: 0, cell: C.brass, top: C.brass, sides: 8 });
-    // "And one very determined frog."
-    m.within([0.46, r - 0.02], 0.5, () => {
-      const y = h + 0.02;
-      m.rock(0, 0, [0.075, 0.055, 0.1], { from: y, sink: 0, cell: C.frog, top: C.frog, sides: 7, turn: 0 });
-      m.rock(0, 0.045, [0.056, 0.04, 0.05], { from: y + 0.024, sink: 0, cell: C.frog, top: C.frog, sides: 6, turn: 0 });
-      for (const x of [-1, 1]) {
-        m.slab({ at: [x * 0.018, y + 0.07, 0.05], size: [0.014, 0.014, 0.014], top: C.black });
-        m.slab({ at: [x * 0.045, y + 0.016, -0.02], size: [0.02, 0.03, 0.06], yaw: x * 0.5, top: C.frog });
-      }
-    }, { up: m.ground(0, 0) - m.ground(0.46, r - 0.02) });
+    // "And one very determined frog", which is in it, and is one of the animals.
+    m.perch([0.4, h - 0.255, 0.62], { wet: true, faces: [0.3, 0, 1] });
     m.stop(0, 0, r);
   });
 

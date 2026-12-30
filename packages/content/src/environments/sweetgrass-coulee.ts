@@ -121,6 +121,7 @@ export const SWEETGRASS_COULEE: EnvironmentManifest = {
       investigatesObjects: false,
       traces: ['a flattened patch in the grass, still warm-looking'],
       note: 'Sits on the fence wire and pours out a whole tune, then does it again from further off.',
+      haunt: { on: 'perch', by: 'fence_line', flies: true, pace: 7, roamsM: 9 },
     },
     {
       id: 'beaver',
@@ -134,6 +135,7 @@ export const SWEETGRASS_COULEE: EnvironmentManifest = {
       investigatesObjects: false,
       traces: ['a fresh cut willow stem with pale chisel marks', 'a mud slide down the bank', 'a wake crossing the current at an angle'],
       note: 'Works the willow bar every night. Slaps its tail exactly once if you are careless and then the river is empty for twenty minutes.',
+      haunt: { on: 'water', offM: 13, hides: true, pace: 0.8, roamsM: 9 },
     },
     {
       id: 'nighthawk',
@@ -147,6 +149,7 @@ export const SWEETGRASS_COULEE: EnvironmentManifest = {
       investigatesObjects: false,
       traces: ['none'],
       note: 'Cuts through the firelight after the moths, high up, with a nasal peent. Occasionally dives and makes a booming sound with its wings that startles everybody, every time.',
+      haunt: { on: 'air', upM: 7, flies: true, pace: 7.5, roamsM: 10 },
     },
     {
       id: 'coyote',
@@ -160,6 +163,7 @@ export const SWEETGRASS_COULEE: EnvironmentManifest = {
       investigatesObjects: true,
       traces: ['prints along the gravel bar in a straight purposeful line', 'a marshmallow bag opened very neatly'],
       note: 'Stays out past the firelight and lets you know it is there by choosing to. Never approaches, never threatens; a pair of eyes at forty metres and a chorus at three in the morning.',
+      haunt: { on: 'ground', offM: 38, pace: 1.6 },
     },
     {
       id: 'pelican',
@@ -173,6 +177,7 @@ export const SWEETGRASS_COULEE: EnvironmentManifest = {
       investigatesObjects: false,
       traces: ['a single enormous feather on the gravel bar'],
       note: 'Nine of them go over at head height in a line at dawn, silent, and the size of them at that range is genuinely startling.',
+      haunt: { on: 'air', by: 'shore', offM: 12, upM: 2, flies: true, passes: true, pace: 9, many: 9 },
     },
     {
       id: 'catfish',
@@ -186,6 +191,7 @@ export const SWEETGRASS_COULEE: EnvironmentManifest = {
       investigatesObjects: false,
       traces: ['a slow ring on the surface, out past the bar, already fading by the time you look'],
       note: 'It rolls once a night. It is bigger than it should be. It is never caught, and the fishing here is deliberately not about catching it.',
+      haunt: { on: 'water', offM: 14, hides: true, passes: true, pace: 0.35 },
     },
   ],
   ambience: {

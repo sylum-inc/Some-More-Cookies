@@ -38,6 +38,7 @@ import {
   rememberPhotograph,
   type Familiarity,
 } from './familiarity.js';
+import { follow, potter, setOut, turnBack, visit, wouldGoTo, type Goer, type WildlifeCountry, type WildlifeHaunt } from './haunts.js';
 import { Rng, hashString, mixSeeds } from './rng.js';
 import { createEvidence, type SignificanceEvidence } from './significance.js';
 import { horizontalDistance, vec3, type Vec3 } from './types.js';
@@ -130,7 +131,12 @@ export interface WildlifeSpecies {
   readonly investigatesObjects: boolean;
   readonly traces: readonly string[];
   readonly note: string;
+  /** Where one is to be found, and how it goes about there. See `haunts.ts`. */
+  readonly haunt?: WildlifeHaunt;
 }
+
+/** What one does that nobody has said anything about. */
+const ANY_HAUNT: WildlifeHaunt = { on: 'ground', pace: 1.2, roamsM: 1 };
 
 /**
  * The weather an animal feels. `WeatherState` from `./weather.js` satisfies
@@ -240,7 +246,7 @@ export type AnimalPhase =
   | 'fleeing'
   | 'gone';
 
-export interface WildlifeAnimal {
+export interface WildlifeAnimal extends Goer {
   readonly individual: WildlifeIndividual;
   readonly species: WildlifeSpecies;
   phase: AnimalPhase;
@@ -248,7 +254,13 @@ export interface WildlifeAnimal {
   distanceM: number;
   /** Radians around the fire. */
   bearing: number;
-  position: Vec3;
+  /**
+   * Where its feet are, or the water it is in, or itself if it is in the air.
+   *
+   * Everybody who wants to know where an animal is asks this: the picture, the
+   * sound of it, the photograph and the survey.
+   */
+  readonly position: Vec3;
   /** Net drive: +1 drawn all the way in, -1 leaving as fast as it can. */
   drive: number;
   /** 0..1 how alarmed it currently is. */
@@ -447,6 +459,13 @@ export interface WildlifeState {
   readonly takenObjectIds: string[];
   events: WildlifeEvent[];
   transientOrdinal: number;
+  /**
+   * The campsite itself, once whoever built it has handed it over.
+   *
+   * Not in the configuration, because the wood is planted after the evening
+   * has begun, and not made here, because it is the client that has it.
+   */
+  country: WildlifeCountry | null;
 }
 
 /** Seconds of stillness at which calm is complete. */
@@ -486,6 +505,7 @@ export function createWildlife(config: WildlifeConfig): WildlifeState {
     takenObjectIds: [],
     events: [],
     transientOrdinal: 0,
+    country: null,
   };
 }
 
@@ -633,6 +653,13 @@ function setPosition(animal: WildlifeAnimal): void {
   animal.position.x = Math.sin(animal.bearing) * animal.distanceM;
   animal.position.y = 0;
   animal.position.z = Math.cos(animal.bearing) * animal.distanceM;
+  animal.facing = Math.atan2(-animal.position.z, -animal.position.x) + (animal.drive < 0 ? Math.PI : 0);
+}
+
+/** The same the other way about, for one that has been somewhere on its own account. */
+function measure(animal: WildlifeAnimal): void {
+  animal.distanceM = Math.hypot(animal.position.x, animal.position.z);
+  animal.bearing = Math.atan2(animal.position.x, animal.position.z);
 }
 
 function setPhase(state: WildlifeState, animal: WildlifeAnimal, phase: AnimalPhase): void {
@@ -670,8 +697,8 @@ function chooseIndividual(state: WildlifeState, species: WildlifeSpecies, rng: R
   return transient;
 }
 
-function spawn(state: WildlifeState, species: WildlifeSpecies, rng: Rng): void {
-  const individual = chooseIndividual(state, species, rng);
+function spawn(state: WildlifeState, species: WildlifeSpecies, rng: Rng, livesHere?: WildlifeIndividual): WildlifeAnimal {
+  const individual = livesHere ?? chooseIndividual(state, species, rng);
   individual.present = true;
   individual.visits += 1;
   const shy = clamp01(species.shyness - individual.boldness * 0.16);
@@ -685,6 +712,10 @@ function spawn(state: WildlifeState, species: WildlifeSpecies, rng: Rng): void {
     distanceM: state.config.departureRadiusM * rng.range(0.7, 1),
     bearing: rng.range(0, TAU),
     position: vec3(),
+    facing: 0,
+    steep: 0,
+    aloft: 0,
+    way: null,
     drive: 1,
     alarm: shy * 0.25,
     interest: curiosity,
@@ -695,9 +726,35 @@ function spawn(state: WildlifeState, species: WildlifeSpecies, rng: Rng): void {
     tookObject: false,
   };
   setPosition(animal);
+  if (state.country) comeFromSomewhere(state, state.country, animal, rng);
   state.animals.push(animal);
-  emit(state, 'appeared', animal);
+  // One that was here all along has not appeared until somebody comes across it.
+  if (!livesHere) emit(state, 'appeared', animal);
+  return animal;
 }
+
+/** Brings one in now, for whoever wants to look at one and not to wait for it. */
+export function bringIn(state: WildlifeState, speciesId: string, rng: Rng): WildlifeAnimal | null {
+  const species = state.roster.find(({ id }) => id === speciesId);
+  if (!species) return null;
+  return state.animals.find((animal) => animal.species === species) ?? spawn(state, species, rng, whoLivesHere(state, species));
+}
+
+function comeFromSomewhere(state: WildlifeState, country: WildlifeCountry, animal: WildlifeAnimal, rng: Rng): void {
+  const { individual, species } = animal;
+  const comfortM = comfortOf(effectiveShyness(animal, state.familiarity));
+  setOut(animal, { haunt: species.haunt ?? ANY_HAUNT, individual, comfortM, awayM: state.config.departureRadiusM }, country, rng);
+  measure(animal);
+}
+
+/** The one of these that lives here and nowhere else, whatever the hour and whoever else has come. */
+function whoLivesHere(state: WildlifeState, species: WildlifeSpecies): WildlifeIndividual | undefined {
+  if (!state.country || !species.haunt?.always) return undefined;
+  return state.individuals.find((individual) => individual.speciesId === species.id && individual.persistent);
+}
+
+/** How near the fire something this shy is easy, metres. */
+const comfortOf = (shy: number): number => lerp(1.1, 13, shy);
 
 function nearestObject(
   animal: WildlifeAnimal,
@@ -733,6 +790,117 @@ function departTrace(state: WildlifeState, animal: WildlifeAnimal, rng: Rng): vo
   if (!rng.chance(chance)) return;
   const trace = rng.pick(animal.species.traces) ?? null;
   if (trace) emit(state, 'left-trace', animal, { trace });
+}
+
+/** Gets to what it came over for, and perhaps goes off with it. True if it did. */
+function helpsItself(state: WildlifeState, animal: WildlifeAnimal, target: WildlifeObject, curiosity: number, rng: Rng): boolean {
+  emit(state, 'investigated', animal, { objectId: target.id });
+  const stealChance = clamp01((target.portable ? 0.35 : 0) + (target.food ? 0.3 : 0) + curiosity * 0.35);
+  if (!target.portable || !rng.chance(stealChance)) return false;
+  state.takenObjectIds.push(target.id);
+  animal.tookObject = true;
+  emit(state, 'took-object', animal, { objectId: target.id });
+  departTrace(state, animal, rng);
+  return true;
+}
+
+/** How near you have to be to have come across something that was here all along. */
+const COME_ACROSS_M = 3.5;
+/** How long it stays down for if you frighten it. */
+const AGAIN_S = 25;
+
+/** What an animal does with the campsite there: the same evening, on its own feet. */
+function goAbout(
+  state: WildlifeState,
+  country: WildlifeCountry,
+  animal: WildlifeAnimal,
+  { shy, curiosity, startleThreshold }: { shy: number; curiosity: number; startleThreshold: number },
+  objects: readonly WildlifeObject[],
+  player: Vec3,
+  dt: number,
+  rng: Rng,
+): void {
+  const haunt = animal.species.haunt ?? ANY_HAUNT;
+  const { departureRadiusM: awayM } = state.config;
+  // It was already on its way when the wood was planted.
+  if (!animal.way) comeFromSomewhere(state, country, animal, rng);
+  const leave = (): void => {
+    departTrace(state, animal, rng);
+    setPhase(state, animal, 'fleeing');
+    const bolts = animal.alarm > 0.4;
+    // As fast as it can, which for a newt is not much of a difference.
+    turnBack(animal, haunt, country, player, awayM, bolts ? clamp(haunt.pace * 3.2, haunt.pace, lerp(7, 9, shy)) : haunt.pace, rng);
+  };
+
+  switch (animal.phase) {
+    case 'approaching': {
+      animal.drive = 1;
+      // The way here is not part of the visit.
+      animal.patienceSeconds += dt;
+      const near = Math.max(comfortOf(shy) * 1.7, 9);
+      const there = follow(animal, haunt, country, dt, haunt.passes || haunt.flies || animal.distanceM < near ? 1 : 1.7);
+      if (haunt.always) {
+        if (!there || horizontalDistance(animal.position, player) > COME_ACROSS_M) break;
+        emit(state, 'appeared', animal);
+      }
+      if (there || (haunt.passes && animal.way?.stretches.length === 1 && !haunt.hides)) setPhase(state, animal, 'watching');
+      break;
+    }
+    case 'watching': {
+      animal.drive = 0.2;
+      if (haunt.passes) {
+        leave();
+        break;
+      }
+      potter(animal, haunt, country, player, dt, rng);
+      const target = animal.species.investigatesObjects ? nearestObject(animal, state, objects.filter(({ position }) => wouldGoTo(haunt, position))) : null;
+      if (target && animal.interest > 0.45 && animal.alarm < 0.25) {
+        animal.targetObjectId = target.id;
+        setPhase(state, animal, 'investigating');
+      } else if (animal.presentSeconds > animal.patienceSeconds && !haunt.always) {
+        // Leaves of its own accord. Calm departure, not flight.
+        leave();
+      }
+      break;
+    }
+    case 'investigating': {
+      animal.drive = 0.6;
+      const target = objects.find((object) => object.id === animal.targetObjectId);
+      if (!target || state.takenObjectIds.includes(target.id)) {
+        animal.targetObjectId = null;
+        setPhase(state, animal, 'watching');
+      } else if (visit(animal, haunt, country, target.position, Math.min(haunt.pace, lerp(0.5, 1.6, curiosity)), dt) && animal.phaseSeconds > 0.8) {
+        if (helpsItself(state, animal, target, curiosity, rng)) {
+          setPhase(state, animal, 'fleeing');
+          turnBack(animal, haunt, country, player, awayM, haunt.pace, rng);
+        } else {
+          animal.targetObjectId = null;
+          setPhase(state, animal, 'watching');
+        }
+      }
+      break;
+    }
+    case 'startled': {
+      // A beat of absolute stillness, then it commits. Not in mid-air.
+      animal.drive = 0;
+      if (animal.aloft > 0.4 || haunt.passes) follow(animal, haunt, country, dt);
+      if (animal.phaseSeconds <= lerp(0.25, 1.4, 1 - shy)) break;
+      if (animal.alarm < startleThreshold * 0.5) setPhase(state, animal, 'watching');
+      else leave();
+      break;
+    }
+    case 'fleeing': {
+      animal.drive = -1;
+      if (!follow(animal, haunt, country, dt)) break;
+      if (!haunt.always) setPhase(state, animal, 'gone');
+      else if (animal.phaseSeconds > AGAIN_S && animal.alarm < 0.1) {
+        comeFromSomewhere(state, country, animal, rng);
+        setPhase(state, animal, 'approaching');
+      }
+      break;
+    }
+    default:
+  }
 }
 
 /** Advances the ecosystem by one fixed timestep. */
@@ -787,10 +955,16 @@ export function stepWildlife(state: WildlifeState, input: WildlifeInput, dt: num
   }
 
   // --- Appearances -------------------------------------------------------
-  if (state.animals.length < state.config.maxConcurrent) {
+  const isHere = (species: WildlifeSpecies): boolean => state.animals.some((animal) => animal.species.id === species.id);
+  for (const species of state.roster) {
+    const own = whoLivesHere(state, species);
+    if (own && !own.present) spawn(state, species, rng, own);
+  }
+  const visiting = (): number => state.animals.filter((animal) => !whoLivesHere(state, animal.species)).length;
+  if (visiting() < state.config.maxConcurrent) {
     for (const species of state.roster) {
-      if (state.animals.length >= state.config.maxConcurrent) break;
-      if (state.animals.some((animal) => animal.species.id === species.id)) continue;
+      if (visiting() >= state.config.maxConcurrent) break;
+      if (isHere(species) || whoLivesHere(state, species)) continue;
       const rate = speciesAppearanceRate(state, species, input);
       if (rate > 0 && rng.chance(rate * dt)) spawn(state, species, rng);
     }
@@ -803,7 +977,7 @@ export function stepWildlife(state: WildlifeState, input: WildlifeInput, dt: num
 
     const shy = effectiveShyness(animal, state.familiarity);
     const curiosity = effectiveCuriosity(animal);
-    const comfort = lerp(1.1, 13, shy);
+    const comfort = comfortOf(shy);
     const repelled = repulsion(animal.species, cues);
     const attracted = attraction(animal.species, cues);
 
@@ -839,6 +1013,12 @@ export function stepWildlife(state: WildlifeState, input: WildlifeInput, dt: num
     const fleeing = animal.phase === 'fleeing' || animal.phase === 'gone';
     if (!fleeing && animal.alarm > startleThreshold && animal.phase !== 'startled') {
       setPhase(state, animal, 'startled');
+    }
+
+    if (state.country) {
+      goAbout(state, state.country, animal, { shy, curiosity, startleThreshold }, objects, input.playerPosition, dt, rng);
+      measure(animal);
+      continue;
     }
 
     switch (animal.phase) {
@@ -877,13 +1057,7 @@ export function stepWildlife(state: WildlifeState, input: WildlifeInput, dt: num
         advanceDistance(animal, objectDistance, lerp(0.5, 1.6, curiosity), dt);
         animal.drive = 0.6;
         if (Math.abs(animal.distanceM - objectDistance) < 0.4 && animal.phaseSeconds > 0.8) {
-          emit(state, 'investigated', animal, { objectId: target.id });
-          const stealChance = clamp01((target.portable ? 0.35 : 0) + (target.food ? 0.3 : 0) + curiosity * 0.35);
-          if (target.portable && rng.chance(stealChance)) {
-            state.takenObjectIds.push(target.id);
-            animal.tookObject = true;
-            emit(state, 'took-object', animal, { objectId: target.id });
-            departTrace(state, animal, rng);
+          if (helpsItself(state, animal, target, curiosity, rng)) {
             setPhase(state, animal, 'fleeing');
           } else {
             animal.targetObjectId = null;

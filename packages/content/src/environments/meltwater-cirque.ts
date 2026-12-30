@@ -121,6 +121,7 @@ export const MELTWATER_CIRQUE: EnvironmentManifest = {
       investigatesObjects: true,
       traces: ['prints in the old snow by the pack'],
       note: 'Comes to the camp the way house sparrows come to a table, at three thousand metres.',
+      haunt: { on: 'ground', by: 'shelter_wall', flies: true, pace: 7, roamsM: 2.5, many: 3 },
     },
     {
       id: 'pika',
@@ -134,6 +135,7 @@ export const MELTWATER_CIRQUE: EnvironmentManifest = {
       investigatesObjects: false,
       traces: ['a haypile of cut alpine plants drying on a flat rock', 'droppings on the same lookout stone every visit'],
       note: 'A round grey thing that appears on a rock, makes one absurd bleat, and is not there when you look back. Owns this talus and knows it.',
+      haunt: { on: 'perch', by: 'rock', offM: 6, darts: true, pace: 1.7 },
     },
     {
       id: 'rosy_finch',
@@ -147,6 +149,7 @@ export const MELTWATER_CIRQUE: EnvironmentManifest = {
       investigatesObjects: true,
       traces: ['prints in the snow patch margin', 'crumbs gone from the capstone'],
       note: 'Feed on the snowfield edges. A loose flock that comes over the lip in one piece and lands like thrown gravel.',
+      haunt: { on: 'ground', by: 'snow_patches', flies: true, pace: 9, roamsM: 3, many: 8 },
     },
     {
       id: 'ermine',
@@ -160,6 +163,7 @@ export const MELTWATER_CIRQUE: EnvironmentManifest = {
       investigatesObjects: true,
       traces: ['a line of paired prints crossing a snow patch and stopping at the wall', 'a glove moved from where you left it'],
       note: 'Pours between the rocks like something spilled. Comes right into the shelter wall if you have been still for minutes, stands up to look at you, and leaves.',
+      haunt: { on: 'ground', from: 'shelter_wall', darts: true, pace: 1.8, roamsM: 2.5 },
     },
     {
       id: 'nutcracker',
@@ -173,6 +177,7 @@ export const MELTWATER_CIRQUE: EnvironmentManifest = {
       investigatesObjects: true,
       traces: ['a graham cracker corner wedged into a crack in the granite, cached for later'],
       note: 'Grey, loud, entirely unafraid, and remembers thousands of hiding places. Will absolutely take something off the capstone while you watch.',
+      haunt: { on: 'perch', by: 'shelter_wall', flies: true, pace: 7 },
     },
   ],
   ambience: {

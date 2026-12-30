@@ -111,6 +111,7 @@ export const COPPERLINE_HALT: EnvironmentManifest = {
       investigatesObjects: false,
       traces: ['a cup of dried mud under the platform canopy'],
       note: 'Nests in the station roof and hunts the rails all day, turning at the last possible moment.',
+      haunt: { on: 'air', by: 'the-line', upM: 2.2, flies: true, pace: 8, roamsM: 11, many: 2 },
     },
     {
       id: 'barn_owl',
@@ -124,6 +125,7 @@ export const COPPERLINE_HALT: EnvironmentManifest = {
       investigatesObjects: false,
       traces: ['pellets under the gantry', 'white streaking down one lattice leg', 'a heart-shaped face reflecting your light for half a second'],
       note: 'Roosts in the gantry. Goes out along the formation at head height, silent, white underneath, and comes back the same way an hour later. Screams exactly once a night, which is startling and then very quickly funny.',
+      haunt: { on: 'air', by: 'the-line', upM: 1.9, flies: true, passes: true, pace: 4.5 },
     },
     {
       id: 'pack_rat',
@@ -137,6 +139,7 @@ export const COPPERLINE_HALT: EnvironmentManifest = {
       investigatesObjects: true,
       traces: ['a nest in the hut wall full of foil, wire, a spoon and a rail spike', 'a small bright object swapped for a different small bright object'],
       note: 'Trades. It takes something shiny and leaves something else shiny in its place, every time, without fail. Sooner or later you work this out, and start bringing things on purpose.',
+      haunt: { on: 'ground', from: 'the_hut', darts: true, pace: 1.2, roamsM: 2 },
     },
     {
       id: 'nighthawk_halt',
@@ -150,6 +153,7 @@ export const COPPERLINE_HALT: EnvironmentManifest = {
       investigatesObjects: false,
       traces: ['a bird sitting lengthways along the top of the name board, invisible until it moves'],
       note: 'Work the insects over the warm ballast. Sit lengthways on the rails, which is an unmistakable silhouette. One of the best small sights in the game.',
+      haunt: { on: 'perch', by: 'the-line', flies: true, pace: 7, roamsM: 14, many: 2 },
     },
     {
       id: 'stock_tank_frog',
@@ -163,6 +167,7 @@ export const COPPERLINE_HALT: EnvironmentManifest = {
       investigatesObjects: false,
       traces: ['a single ring in the duckweed'],
       note: 'One frog, in a steel tank, in the middle of dry scrub, kilometres from any other water. It has been there every visit for as long as anyone has been coming here and nobody knows how it got there.',
+      haunt: { on: 'water', by: 'stock_tank', always: true, hides: true, pace: 0.2 },
     },
     {
       id: 'pronghorn',
@@ -176,6 +181,7 @@ export const COPPERLINE_HALT: EnvironmentManifest = {
       investigatesObjects: false,
       traces: ['a line of prints crossing the ballast at ninety degrees and not deviating'],
       note: 'Four of them, a long way out, moving fast in the grey before dawn. They cross the line and do not look at it.',
+      haunt: { on: 'ground', offM: 30, passes: true, pace: 9, many: 4 },
     },
   ],
   ambience: {

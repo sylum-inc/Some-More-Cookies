@@ -127,37 +127,47 @@ export async function open(name) {
       );
       await page.waitForTimeout(1300);
     };
-    /** One of this campsite's animals, two metres in front of them and in no hurry. */
-    const animal = async (id) => {
-      const roster = await page.evaluate((id) => {
-        const { store, player } = window.__someMore;
-        const { wildlife } = store.state.ritual;
-        const species = wildlife.roster.find((it) => it.id === id);
-        if (!species) return wildlife.roster.map((it) => it.id);
-        const x = player.position.x + Math.cos(player.facing) * 2;
-        const z = player.position.z + Math.sin(player.facing) * 2;
-        const posed = { phase: 'watching', alarm: 0, interest: 0.7, drive: 0.4 };
-        const it = {
-          individual: { id: `look:${id}`, speciesId: id },
-          species,
-          position: { x, y: 0, z },
-          distanceM: Math.hypot(x, z),
-          bearing: Math.atan2(z, x),
-          ...{ spooked: false, photographed: false, tookObject: false, targetObjectId: null },
-          ...{ phaseSeconds: 0, presentSeconds: 5, patienceSeconds: 1e6 },
-        };
-        // The simulation would have it wander off, so it is put back every frame.
-        const stay = () => {
-          Object.assign(it, posed);
-          Object.assign(it.position, { x, z });
-          wildlife.animals.splice(0, Infinity, it);
-          requestAnimationFrame(stay);
-        };
-        stay();
-        return null;
-      }, id);
+    /**
+     * One of this campsite's animals. `id` has it two metres in front of them
+     * and in no hurry. `id@6` lets it go to wherever it lives, and stands them
+     * six metres from it, on the fire's side.
+     */
+    const animal = async (wanted) => {
+      const [id, off] = wanted.split('@');
+      const roster = await page.evaluate(
+        ({ id, off }) => {
+          const { store, player, actions } = window.__someMore;
+          const { wildlife } = store.state.ritual;
+          wildlife.animals.length = 0;
+          for (const individual of wildlife.individuals) individual.present = false;
+          const it = actions.bringIn(id);
+          if (!it) return wildlife.roster.map((species) => species.id);
+          it.patienceSeconds = 1e6;
+          const { position: p, way } = it;
+          if (off === null) {
+            // Taken from wherever it was going, and told that this is it.
+            const facing = player.facing;
+            Object.assign(p, { x: player.position.x + Math.cos(facing) * 2, z: player.position.z + Math.sin(facing) * 2 });
+            p.y = player.position.y + (it.species.haunt.upM && it.aloft ? 1.2 : 0);
+            Object.assign(way.post, p);
+            way.stretches.length = 0;
+            Object.assign(way, { fork: null, postFacing: null, wait: 0 });
+            it.species = { ...it.species, haunt: { ...it.species.haunt, roamsM: 0, passes: false } };
+            Object.assign(it, { phase: 'watching', facing: facing + 2.2, steep: 0 });
+            return null;
+          }
+          const round = Math.atan2(-p.z, -p.x);
+          const near = Math.hypot(p.x, p.z) < off ? round + Math.PI : round;
+          Object.assign(player.position, { x: p.x + Math.cos(near) * off, z: p.z + Math.sin(near) * off });
+          player.moveTarget = null;
+          player.facing = near + Math.PI;
+          player.pitch = Math.atan2(p.y + 0.2 - (player.position.y + 1.6), off);
+          return null;
+        },
+        { id, off: off === undefined ? null : Number(off) },
+      );
       if (roster) throw new Error(`No ${id} at ${env}. There is ${roster.join(', ')}.`);
-      await page.waitForTimeout(700);
+      await page.waitForTimeout(900);
     };
     /** The game's own picture: no scaling, no frame, no interface over it. A PNG. */
     const picture = async () => {

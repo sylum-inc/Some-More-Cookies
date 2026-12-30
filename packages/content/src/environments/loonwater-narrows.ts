@@ -123,6 +123,7 @@ export const LOONWATER_NARROWS: EnvironmentManifest = {
       investigatesObjects: false,
       traces: ['a fresh scar on the dead branch over the water'],
       note: 'Crosses the narrows at head height rattling like a wound-up toy, and is gone before you have turned.',
+      haunt: { on: 'air', by: 'shore', offM: 11, upM: 2, flies: true, passes: true, pace: 9 },
     },
     {
       id: 'loon',
@@ -136,6 +137,7 @@ export const LOONWATER_NARROWS: EnvironmentManifest = {
       investigatesObjects: false,
       traces: ['a feather on the waterline', 'a wake crossing the narrows at dawn'],
       note: 'A pair. One is missing a bit of the collar pattern and is recognisably the same bird across visits. The wail carries the length of the lake and if you answer it — badly, with your own voice — it will sometimes answer back. The best thing in this environment.',
+      haunt: { on: 'water', offM: 15, hides: true, pace: 0.6, roamsM: 9, many: 2 },
     },
     {
       id: 'beaver_narrows',
@@ -149,6 +151,7 @@ export const LOONWATER_NARROWS: EnvironmentManifest = {
       investigatesObjects: false,
       traces: ['a cut poplar on the shoreline with fresh pale chisel marks', 'a floating branch towed across the narrows'],
       note: 'Crosses from the island most nights, towing something. The tail slap is a genuine event: a rifle-crack across still water, followed by twenty minutes of nothing.',
+      haunt: { on: 'water', offM: 14, hides: true, pace: 0.7, roamsM: 11 },
     },
     {
       id: 'red_squirrel_north',
@@ -162,6 +165,7 @@ export const LOONWATER_NARROWS: EnvironmentManifest = {
       investigatesObjects: true,
       traces: ['a midden of spruce cone scales on the same rock every visit', 'a marshmallow bag holed at the bottom corner'],
       note: 'Owns the point and resents you. Delivers a two-minute chattering complaint from the same branch on every visit and has never once been dissuaded.',
+      haunt: { on: 'perch', by: 'tree', darts: true, pace: 1.6 },
     },
     {
       id: 'moose_sign',
@@ -175,6 +179,7 @@ export const LOONWATER_NARROWS: EnvironmentManifest = {
       investigatesObjects: false,
       traces: ['deep splayed prints in the mud of the far bay', 'a browsed alder with the tops taken off at head height'],
       note: 'Feeds in the shallows on the far shore at first light, four hundred metres off — an enormous dark shape lifting its head with water running off it. Never on this side, never close, and completely unbothered by you.',
+      haunt: { on: 'shallows', offM: 80, wadesM: 0.55, pace: 0.6, roamsM: 6 },
     },
     {
       id: 'whiskeyjack',
@@ -188,6 +193,7 @@ export const LOONWATER_NARROWS: EnvironmentManifest = {
       investigatesObjects: true,
       traces: ['a graham cracker corner glued into a spruce crotch with saliva, for later'],
       note: 'Soft, silent, entirely fearless, and will take food out of an open hand within about ninety seconds of deciding you are worth it. The friendliest animal in the catalogue and the one most likely to make someone say "oh" out loud.',
+      haunt: { on: 'perch', by: 'tree', flies: true, pace: 5, roamsM: 6 },
     },
   ],
   ambience: {

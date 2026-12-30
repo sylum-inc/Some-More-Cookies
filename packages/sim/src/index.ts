@@ -35,6 +35,19 @@ export * from './stargazing.js';
 export * from './fishing.js';
 export * from './tonight.js';
 export * from './variation.js';
+export {
+  HAUNTS_ANYWHERE,
+  animalFooting,
+  clearAt,
+  dryBy,
+  offShore,
+  type Goer,
+  type Place,
+  type Stretch,
+  type Way,
+  type WildlifeCountry,
+  type WildlifeHaunt,
+} from './haunts.js';
 export * from './wildlife.js';
 export * from './radio.js';
 export * from './discovery.js';

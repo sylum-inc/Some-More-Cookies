@@ -52,6 +52,18 @@ export function fillCell(put: Put, cell: Cell, ink: (x: number, y: number) => In
   for (let y = 0; y < cell.h; y++) for (let x = 0; x < cell.w; x++) put(cell.x + x, cell.y + y, ink(x, y), mottle());
 }
 
+/** Soft blotches, 0 to 1, about `size` texels across. */
+export function blotches(rng: Rng, size: number): (x: number, y: number) => number {
+  const grid = Array.from({ length: 24 * 24 }, () => rng.next());
+  const at = (i: number, j: number): number => grid[(((j % 24) + 24) % 24) * 24 + (((i % 24) + 24) % 24)]!;
+  return (x, y) => {
+    const [u, v] = [x / size, y / size];
+    const [i, j] = [Math.floor(u), Math.floor(v)];
+    const [s, t] = [(u - i) ** 2 * (3 - 2 * (u - i)), (v - j) ** 2 * (3 - 2 * (v - j))];
+    return (at(i, j) * (1 - s) + at(i + 1, j) * s) * (1 - t) + (at(i, j + 1) * (1 - s) + at(i + 1, j + 1) * s) * t;
+  };
+}
+
 /**
  * Finds every cell a place on a square sheet, tallest first, each as high up
  * as it will go.

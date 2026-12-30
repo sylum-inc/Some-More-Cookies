@@ -51,9 +51,9 @@ const forward = new THREE.Vector3();
  */
 const SUBJECT_RANGE_M = 26;
 
-/** Roughly an animal's body, sat on its ground position. */
+/** Roughly an animal, wherever it is standing, or sitting, or flying past. */
 const ANIMAL_RADIUS_M = 0.8;
-const ANIMAL_CENTRE_Y = 0.5;
+const ANIMAL_CENTRE_M = 0.35;
 
 /** Roughly a snag, a post or a boulder. Landmarks are large and few. */
 const LANDMARK_RADIUS_M = 1.6;
@@ -100,8 +100,8 @@ export function subjectsInFrame(camera: THREE.Camera, ritual: RitualState): stri
    * skipped even though its position lingers for a frame.
    */
   for (const animal of ritual.wildlife.animals) {
-    if (animal.phase === 'gone') continue;
-    if (inFrame(animal.position.x, ANIMAL_CENTRE_Y, animal.position.z, ANIMAL_RADIUS_M)) {
+    if (animal.phase === 'gone' || animal.species.haunt?.on === 'unseen') continue;
+    if (inFrame(animal.position.x, animal.position.y + ANIMAL_CENTRE_M, animal.position.z, ANIMAL_RADIUS_M)) {
       add(animal.species.id);
     }
   }

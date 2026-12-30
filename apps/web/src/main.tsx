@@ -14,8 +14,10 @@ import { currentCampsite, rootSeed } from './state/journey.js';
 import {
   arrive,
   beginRoasting,
+  Rng,
   SIM_DT,
   bite,
+  bringIn,
   castLine,
   finishRoasting,
   holdComponent,
@@ -297,6 +299,19 @@ if (typeof window !== 'undefined') {
        */
       skyTargets: () =>
         skyTargets(store.state.ritual.stargazing, store.state.ritual.weather.cloudCover),
+      /**
+       * Has one of this campsite's animals come now rather than when it feels
+       * like it, and gives it as long as it takes to get to where it was going.
+       */
+      bringIn: wrap((speciesId: unknown) => {
+        const { ritual } = store.state;
+        const animal = bringIn(ritual.wildlife, speciesId as string, new Rng(7));
+        if (!animal) return null;
+        // One that goes by is where it was going when it is halfway there.
+        const isThere = (): boolean => (animal.species.haunt?.passes ? (animal.way?.stretches.length ?? 0) < 2 : animal.way?.stretches.length === 0);
+        for (let i = 0; i < 120 / SIM_DT && !isThere(); i++) stepRitual(ritual, SIM_DT);
+        return animal;
+      }),
       beginRoasting: wrap(() => beginRoasting(store.state.ritual)),
       finishRoasting: wrap(() => finishRoasting(store.state.ritual)),
       holdComponent: wrap(() => holdComponent(store.state.ritual)),

@@ -109,6 +109,7 @@ export const LANTERN_MESA: EnvironmentManifest = {
       investigatesObjects: false,
       traces: ['nothing at all, which is the point'],
       note: 'A song that falls down the scale and slows as it goes, off the rock somewhere. The mesa answers it.',
+      haunt: { on: 'perch', by: 'rock', flies: true, offM: 8, pace: 6, roamsM: 6 },
     },
     {
       id: 'kangaroo_rat',
@@ -122,6 +123,7 @@ export const LANTERN_MESA: EnvironmentManifest = {
       investigatesObjects: true,
       traces: ['a fan of tail-drag and two-foot prints in the dust', 'a small excavation next to the bear-proof bag'],
       note: 'Moves in perfectly flat arcs, like something bouncing. Impossible to photograph and everyone tries.',
+      haunt: { on: 'ground', darts: true, pace: 1.8, roamsM: 4 },
     },
     {
       id: 'poorwill',
@@ -135,6 +137,7 @@ export const LANTERN_MESA: EnvironmentManifest = {
       investigatesObjects: false,
       traces: ['a warm hollow in the dust where it sat all evening'],
       note: 'Sits on the warm rock at the edge of the firelight and calls its own name, twice, then waits an unreasonable amount of time and does it again. Eyes reflect orange.',
+      haunt: { on: 'ground', flies: true, offM: 5, pace: 5 },
     },
     {
       id: 'ringtail',
@@ -148,6 +151,7 @@ export const LANTERN_MESA: EnvironmentManifest = {
       investigatesObjects: true,
       traces: ['a chocolate wrapper up on a rock ledge', 'small hand-shaped prints on the SM-01 lid'],
       note: 'Enormous eyes, banded tail, hands. Will absolutely go through your things while looking directly at you. The single most charming animal in the game.',
+      haunt: { on: 'ground', from: 'ring_of_rocks', pace: 1.3, roamsM: 1.6 },
     },
     {
       id: 'bark_scorpion_glow',
@@ -161,6 +165,7 @@ export const LANTERN_MESA: EnvironmentManifest = {
       investigatesObjects: false,
       traces: ['none — they leave nothing at all'],
       note: 'You would never know, until the flashlight is on its UV setting and six of them light up cyan across the rock. Harmless, uninterested, and startlingly beautiful. They do not approach the camp.',
+      haunt: { on: 'ground', by: 'rock', offM: 6, hides: true, pace: 0.05, many: 6 },
     },
   ],
   ambience: {

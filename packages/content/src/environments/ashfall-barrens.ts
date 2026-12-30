@@ -120,6 +120,7 @@ export const ASHFALL_BARRENS: EnvironmentManifest = {
       investigatesObjects: false,
       traces: ['three-toed prints in the ash, already softening'],
       note: 'Runs rather than flies, and is the colour of the ground it runs on. You find the prints first.',
+      haunt: { on: 'ground', darts: true, pace: 1.1, roamsM: 6 },
     },
     {
       id: 'arctic_hare',
@@ -133,6 +134,7 @@ export const ASHFALL_BARRENS: EnvironmentManifest = {
       investigatesObjects: false,
       traces: ['big splayed prints crossing the ash in a dead straight line', 'droppings on the warm ground by the second vent'],
       note: 'Sits on the warm ground near a vent for long periods, absolutely motionless, and is only visible because the steam moves around it.',
+      haunt: { on: 'ground', by: 'vent', pace: 1.8 },
     },
     {
       id: 'raven',
@@ -146,6 +148,7 @@ export const ASHFALL_BARRENS: EnvironmentManifest = {
       investigatesObjects: true,
       traces: ['a shiny object placed on the tub bench', 'the broom moved', 'a foil corner wedged in the bent pine'],
       note: 'One bird, the same bird, with a gap in its primaries. Watches every stage of the ritual from the top of the pine and makes a sound like a dripping tap when the machine finishes.',
+      haunt: { on: 'perch', by: 'bent_pine', flies: true, pace: 7 },
     },
     {
       id: 'ptarmigan',
@@ -159,6 +162,7 @@ export const ASHFALL_BARRENS: EnvironmentManifest = {
       investigatesObjects: false,
       traces: ['a roost hollow scraped in the ash'],
       note: 'Nearly invisible until it moves, and then it moves like a wind-up toy. Makes a sound like someone laughing quietly at the far end of a corridor.',
+      haunt: { on: 'ground', pace: 0.6, roamsM: 4 },
     },
     {
       id: 'thermal_midge',
@@ -172,6 +176,7 @@ export const ASHFALL_BARRENS: EnvironmentManifest = {
       investigatesObjects: false,
       traces: ['none'],
       note: 'A column of them dancing over each vent, all night, in the cold, because the ground is warm. Harmless, silent, and the only insects for kilometres.',
+      haunt: { on: 'air', by: 'vent', upM: 0.9, flies: true, pace: 0.2, many: 160 },
     },
   ],
   ambience: {

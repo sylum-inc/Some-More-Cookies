@@ -203,11 +203,12 @@ export function App({ store }: AppProps): React.ReactElement {
    * Patch positions are fixed for the life of a campsite, so this stays a
    * function of the seed even though it reads the simulation.
    */
-  const { world: walkable, wood, keepOut, stones, fallen } = useMemo(
+  const campground = useMemo(
     () => buildCampground(state.environmentId, state.campsiteSeed, ritual),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [state.environmentId, state.campsiteSeed, ritual.gathering.patches, ritual.landmarks, ritual.curios, ritual.water],
   );
+  const { world: walkable } = campground;
 
   const player = useMemo(() => {
     // Starts out on the trail, walking in.
@@ -2387,11 +2388,7 @@ export function App({ store }: AppProps): React.ReactElement {
           onSimStep={onSimStep}
           player={player}
           intentRef={intentRef}
-          walkable={walkable}
-          {...(wood ? { wood } : {})}
-          keepOut={keepOut}
-          stones={stones}
-          fallen={fallen}
+          campground={campground}
           onReachChange={setReach}
           grabbedFuelRef={grabbedFuel}
           onTheMachineRef={onTheMachine}

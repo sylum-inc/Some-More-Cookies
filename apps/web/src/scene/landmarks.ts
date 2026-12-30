@@ -64,7 +64,7 @@ export function into({ x, z, rotation }: Front, at: { readonly x: number; readon
   return [dx * sin - dz * cos, dx * cos + dz * sin];
 }
 
-function spotOf(front: Front, seed: number, site: LandmarkGround): Spot {
+function spotOf(front: Front & { readonly covered?: boolean }, seed: number, site: LandmarkGround): Spot {
   const { basin, ground } = site;
   const y = ground(front.x, front.z);
   const [tc, ts] = [Math.cos(TRAIL_BEARING), Math.sin(TRAIL_BEARING)];
@@ -96,6 +96,7 @@ function spotOf(front: Front, seed: number, site: LandmarkGround): Spot {
     floor: [16, 8, 0].map((shift, i) => linear((floor >> shift) & 255) / linear(SAND[i]!)) as unknown as Point,
     vents: ventsOf(site).map((vent) => into(front, vent)),
     rng: new Rng(mixSeeds(site.seed, seed)),
+    ...(front.covered ? { covered: true } : {}),
     ...(site.planOnly ? { planOnly: true } : {}),
   };
 }

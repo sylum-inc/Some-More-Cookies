@@ -196,7 +196,8 @@ export function surveySurroundings(
   );
   if (signature) {
     lines.push(`${capitalise(signature.label)}. That is the thing this campsite is for.`);
-    if (signature.note.length > 0) lines.push(signature.note);
+    const note = (ritual.tidepools?.low === false && signature.covered) || signature.note;
+    if (note.length > 0) lines.push(note);
   }
 
   // 4. Where you are standing, if the world has a name for it.

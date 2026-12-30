@@ -170,6 +170,8 @@ export interface WaterUniforms {
   uFlame: THREE.IUniform<THREE.Vector4>;
   /** How much of its light on the water there is to see, and how much the bed sends back. */
   uFireOn: THREE.IUniform<THREE.Vector2>;
+  /** How much more of the sky is in it than there would be. 0 is how it is. */
+  uGlaze: THREE.IUniform<number>;
 }
 
 /**
@@ -184,8 +186,13 @@ export function showsBeside(land: Pick<typeof LAND, 'uLandSun' | 'uLandSunWay' |
   return 1 / (1 + 14 * daylight);
 }
 
-/** The surface. Its geometry needs `aBed`: metres of water over the bed. */
-export function createWaterMaterial(settings: RenderSettings, kind: WaterKind, clarity: number, palette: string): THREE.MeshStandardMaterial {
+/**
+ * The surface. Its geometry needs `aBed`: metres of water over the bed.
+ *
+ * `ripple` is for water with the weather of its own: what has been left in a
+ * hole in the rock does not have the sea's waves on it.
+ */
+export function createWaterMaterial(settings: RenderSettings, kind: WaterKind, clarity: number, palette: string, ripple?: THREE.IUniform<THREE.Vector4>): THREE.MeshStandardMaterial {
   const material = createPs1Material({
     settings,
     color: bodyOf(kind, palette, new THREE.Color()),
@@ -203,13 +210,14 @@ export function createWaterMaterial(settings: RenderSettings, kind: WaterKind, c
     uDepths: { value: new THREE.Vector4(murkOf(kind, clarity), KINDS[kind].deepens, kind === 'sea' ? 1 : 0, 0) },
     uFlame: { value: new THREE.Vector4(0.1, 1, 0.3, 0) },
     uFireOn: { value: new THREE.Vector2(0, 1) },
+    uGlaze: { value: 0 },
   };
   material.userData['water'] = own;
 
   const base = material.onBeforeCompile;
   material.onBeforeCompile = (shader, renderer) => {
     base.call(material, shader, renderer);
-    Object.assign(shader.uniforms, SKY, LAND, WOODS, WATER, own);
+    Object.assign(shader.uniforms, SKY, LAND, WOODS, WATER, own, ripple ? { uRipple: ripple } : {});
     shader.vertexShader = swap(shader.vertexShader, 'void main() {', 'attribute float aBed;\nvarying vec3 vWaterAt;\nvarying float vBed;\nvoid main() {');
     shader.vertexShader = swap(
       shader.vertexShader,
@@ -226,6 +234,7 @@ export function createWaterMaterial(settings: RenderSettings, kind: WaterKind, c
       uniform vec4 uDepths;
       uniform vec4 uFlame;
       uniform vec2 uFireOn;
+      uniform float uGlaze;
       ${SKY_GLSL}
       ${LAND_GLSL}
       ${WATER_GLSL}
@@ -284,7 +293,7 @@ const SURFACE = /* glsl */ `{
   way = normalize(vec3(way.x, abs(way.y) + 0.0015, way.z));
   /* A rough surface is never seen quite edge on. */
   float straight = max(dot(-along, up), uRipple.x * 0.3);
-  float mirror = waterMirror(straight);
+  float mirror = max(waterMirror(straight), uGlaze * (1.0 - straight) * (1.0 - straight));
 
   vec2 q = waterFrame(vWaterAt.xz);
   float deep = max(0.0, vBed) + max(0.0, q.y - 2.5) * uDepths.y;

@@ -368,6 +368,75 @@ for (const person of PEOPLE) {
       await expect.poll(() => page.evaluate(() => window.__someMore!.three!.scene.getObjectByName('calling-hands')?.visible), { timeout: 15_000 }).toBe(false);
     });
 
+    test('a finger in a rock pool goes where it is put, and one of them holds on to it', async ({ page }) => {
+      await openWorld(page, 'hands', 'longlight_shore');
+      await act(page, 'arrive');
+      await waitForWorld(page, "r.stage === 'at-fire'", 'at the fire', 40_000);
+      await waitForCameraStill(page);
+      const hand = person.touch ? await finger(page) : mouse(page);
+      // On the rock, a pace short of the first of them.
+      const pool = await page.evaluate(() => {
+        const { player, store } = window.__someMore!;
+        const { pools, rotation } = store.state.ritual.tidepools!;
+        const { x, z, radiusM } = pools[0]!;
+        const [cos, sin, off] = [Math.cos(rotation), Math.sin(rotation), radiusM + 1.35];
+        Object.assign(player!.position, { x: x + cos * off, z: z + sin * off });
+        Object.assign(player!, { facing: rotation + Math.PI, pitch: -0.6, moveTarget: null });
+        return { x, z };
+      });
+      await arrived(page);
+      // The first press is over to it, as it is with anything else, and the next is down.
+      const standing = (await now(page)).standing;
+      await tap(page, hand, await onPage(page, 'the water in the first pool', [pool.x, 0.245, pool.z]));
+      await expect.poll(async () => { const at = (await now(page)).standing; return Math.hypot(at.x - standing.x, at.y - standing.y); }, { timeout: 15_000 }).toBeGreaterThan(0.3);
+      await arrived(page);
+      expect(await page.evaluate(() => window.__someMore!.store.state.ritual.tidepools!.over)).toBeNull();
+      await tap(page, hand, await onPage(page, 'the water in the first pool', [pool.x, 0.245, pool.z]));
+      await waitForWorld(page, 'r.tidepools.over === 0', 'down beside it', 20_000);
+      await arrived(page);
+      await expect(page.getByTestId('guidance')).toContainText('Touch the water');
+
+      // Whichever of the anemones has nothing of the interface over it.
+      const [on, off] = await page.evaluate(() => {
+        const { store, three } = window.__someMore!;
+        const { pools, rotation } = store.state.ritual.tidepools!;
+        const { x, z, anemones } = pools[0]!;
+        const { left, top, width, height } = three!.gl.domElement.getBoundingClientRect();
+        const [cos, sin] = [Math.cos(rotation), Math.sin(rotation)];
+        const seen = anemones.map((one) => {
+          const at = three!.camera.position.clone().set(x + one.x * sin + one.z * cos, one.up + 0.025, z - one.x * cos + one.z * sin).project(three!.camera);
+          return { x: left + ((at.x + 1) / 2) * width, y: top + ((1 - at.y) / 2) * height, sizeM: one.sizeM };
+        });
+        const clear = seen.filter((at) => document.elementFromPoint(at.x, at.y) === three!.gl.domElement).sort((a, b) => b.sizeM - a.sizeM);
+        return [clear[0]!, { x: left + width / 2, y: top + height * 0.45 }];
+      });
+      const looking = (): Promise<number[]> => page.evaluate(() => [window.__someMore!.player!.facing, window.__someMore!.player!.pitch]);
+      const from = await looking();
+      await hand.down(on);
+      await waitForWorld(page, "r.tidepoolEvents.some((e) => e.kind === 'shut' && e.by === 'finger')", 'one of them shutting on it', 20_000);
+      await expect(page.getByTestId('subtitle')).toContainText(/finger|other side/, { timeout: 10_000 });
+      expect(await page.evaluate(() => window.__someMore!.three!.scene.getObjectByName('pool-hand')?.visible)).toBe(true);
+      await page.waitForTimeout(500);
+      await capture(page, `hands-${person.with.replace(/^an? /, '')}-pool`);
+
+      // Moved, it is the finger that goes and not their head.
+      const finger0 = await page.evaluate(() => ({ ...window.__someMore!.store.state.ritual.tidepools!.finger! }));
+      for (let i = 1; i <= 6; i++) await hand.move({ x: on.x + ((off.x - on.x) * i) / 6, y: on.y + ((off.y - on.y) * i) / 6 });
+      await expect
+        .poll(() => page.evaluate((was) => { const now = window.__someMore!.store.state.ritual.tidepools!.finger; return now ? Math.hypot(now.x - was.x, now.z - was.z) : -1; }, finger0), { timeout: 15_000 })
+        .toBeGreaterThan(0.05);
+      expect(await looking()).toEqual(from);
+      await hand.up();
+      await waitForWorld(page, 'r.tidepools.finger === null && r.tidepools.over === 0', 'the finger out, and them still down there', 10_000);
+      await expect.poll(() => page.evaluate(() => window.__someMore!.three!.scene.getObjectByName('pool-hand')?.visible), { timeout: 15_000 }).toBe(false);
+
+      const reach = page.getByTestId('reach');
+      await expect(reach).toHaveAttribute('aria-label', 'Straighten up');
+      const box = (await reach.boundingBox())!;
+      await tap(page, hand, { x: box.x + box.width / 2, y: box.y + box.height / 2 });
+      await waitForWorld(page, 'r.tidepools.over === null', 'on their feet again', 15_000);
+    });
+
     test('a thing within reach is touched from where they stand, and one that is not is walked to', async ({ page }) => {
       await openWorld(page, 'hands', 'pine_hollow', 'low');
       const hand = person.touch ? await finger(page) : mouse(page);

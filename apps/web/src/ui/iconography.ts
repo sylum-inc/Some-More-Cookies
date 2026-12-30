@@ -41,6 +41,19 @@ export const REACH_SPRITES: Record<string, SpriteName> = {
 };
 
 /**
+ * And for the ones the campsite names, which nothing can list in advance.
+ *
+ * What is on offer there is a look, or getting down to one or up again, and a
+ * hand closing on something was the wrong picture of all of it.
+ */
+export function reachSprite(id: string, { looksAt = false, down = false }: { looksAt?: boolean; down?: boolean } = {}): SpriteName {
+  if (down) return 'verb-stand';
+  if (id.startsWith('pool:')) return 'obj-pool';
+  if (looksAt || id.startsWith('look:')) return 'verb-look';
+  return REACH_SPRITES[id] ?? 'verb-take';
+}
+
+/**
  * How the fire is doing, as one of four pictures.
  *
  * Four states, not a gauge. §5.3 forbids anything a player can read as a

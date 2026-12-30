@@ -108,6 +108,15 @@ describe('a place saying what it is like', () => {
     expect(warm.remarks).toContain('insects');
   });
 
+  it('says what the tide has left on a night when it has, after a look at the rest of it', () => {
+    const shore: PlaceNotes = { ...NOTES, tide: 'The tide is a long way out.' };
+    const told = (lowWater: boolean, elapsed: number): string[] => listen(shore, 5, conditions({ lowWater, elapsed })).remarks;
+    expect(told(false, 400)).toEqual([]);
+    expect(told(true, 20)).toEqual([]);
+    expect(told(true, 60)).toEqual(['tide']);
+    expect(listen(NOTES, 5, conditions({ lowWater: true, elapsed: 60 })).remarks, 'and nowhere else').toEqual([]);
+  });
+
   it('never says the same thing twice, and never two things at once', () => {
     const place = createPlace();
     const rng = new Rng(11);

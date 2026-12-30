@@ -176,6 +176,7 @@ import {
   aimTorch as aimTorchAction,
   createTorch,
   focusTorch as focusTorchAction,
+  illumination,
   stepTorch,
   stowTorch,
   switchTorch,
@@ -244,6 +245,7 @@ import {
 import { moonForABow, sunState } from './astronomy.js';
 import { createEvidence, createTrace, type Trace } from './significance.js';
 import { showing } from './swarm.js';
+import { createTidepools, drainTidepoolEvents, isLowWater, stepTidepools, type TidepoolEvent, type TidepoolState } from './tidepools.js';
 import { rollVariations, type SeededVariationSpec, type VariationSet } from './variation.js';
 import {
   tonightsStillness,
@@ -427,6 +429,8 @@ export interface RitualWorldContent {
   readonly occupied?: readonly Occupied[];
   /** Where you can call out from here, and what comes back. Most places, nowhere. */
   readonly calling?: CallingPlace;
+  /** Which of the landmarks is a shelf with rock pools in it, and what lives in the third is called. */
+  readonly tidepools?: { readonly at: string; readonly resident: string };
 }
 
 /** One entry from a campsite's activity list, in the words a player may hear. */
@@ -436,6 +440,8 @@ export interface ActivityHint {
   readonly prominence: 'available' | 'notable' | 'signature';
   /** Already filtered for author asides. Empty is a valid and common answer. */
   readonly note: string;
+  /** What is said instead, on a night when the sea is over where it is done. */
+  readonly covered?: string;
 }
 
 /** A campsite with nothing on the dial. Silence is a valid radio profile. */
@@ -460,6 +466,8 @@ export interface PresenceInput {
   speed: number;
   /** Where the player is, for flight bearings. */
   position: Vec3;
+  /** Where they are looking from, which is where a torch is held as well. */
+  eye: Vec3;
   /** 0..1 light being swept about — a flashlight looking for something. */
   lightSweep: number;
   /** 0..1 impulse this step: a camera flash, standing up too fast, a shout. */
@@ -491,6 +499,7 @@ function createPresence(): PresenceInput {
   return {
     speed: 0,
     position: vec3(0, 0, 0),
+    eye: vec3(0, 1.58, 0),
     lightSweep: 0,
     startle: 0,
     voices: 0,
@@ -825,6 +834,8 @@ export interface RitualState {
   fishing: FishingState;
   /** Your own voice, and whatever says something to it. */
   calling: CallingState;
+  /** What is in the rock pools, at the one campsite that has any. */
+  tidepools: TidepoolState | null;
   /** Lying back, binoculars, and the actual sky for the actual date. */
   stargazing: StargazingState;
   /** Sitting down, and settling. */
@@ -855,6 +866,7 @@ export interface RitualState {
   skipEvents: SkipEvent[];
   fishingEvents: FishingEvent[];
   callingEvents: CallingEvent[];
+  tidepoolEvents: TidepoolEvent[];
   skyEvents: StargazingEvent[];
   /**
    * The weather saying what it is about to do, in words, bounded.
@@ -1084,6 +1096,7 @@ export function createRitual(options: RitualOptions): RitualState {
   const basin = water && basinFor(water.spec, water.shore);
   const dry: { dry?: DryGround } = basin ? { dry: (x, z, room) => bankDistance(basin, x, z) > room } : {};
 
+  const lowWater = isLowWater(variations.role('water-level'));
   const landmarks = placeLandmarks({
     landmarks: world.landmarks ?? [],
     radius: walkableRadiusM,
@@ -1093,8 +1106,10 @@ export function createRitual(options: RitualOptions): RitualState {
     ...(basin ? { shore: basin } : {}),
     ...(world.occupied ? { occupied: world.occupied } : {}),
     ...dry,
+    highWater: !lowWater,
     rng: rng.split('landmarks'),
   });
+  const shelf = landmarks.find(({ id }) => id === world.tidepools?.at);
 
   /** Dry, and with nothing already standing there. */
   const free: DryGround = (x, z, room) =>
@@ -1170,6 +1185,7 @@ export function createRitual(options: RitualOptions): RitualState {
     torch: createTorch(world.torch?.ultraviolet),
     fishing: createFishing(),
     calling: createCalling(world.calling ?? null),
+    tidepools: shelf ? createTidepools(shelf, lowWater, { place: new Rng(mixSeeds(seed, hashString('tidepools'))), night: rng.split('tidepools') }) : null,
     stargazing: createStargazing({
       /*
        * Wound back to the start of the night, so the session's own arc runs
@@ -1208,6 +1224,7 @@ export function createRitual(options: RitualOptions): RitualState {
     skipEvents: [],
     fishingEvents: [],
     callingEvents: [],
+    tidepoolEvents: [],
     skyEvents: [],
     weatherEvents: [],
     observationScratch: createObservation(),
@@ -1521,6 +1538,7 @@ function stepThePlace(ritual: RitualState, dt: number): void {
   // when a campsite's own line about how exposed it is means anything.
   placeScratch.fireHarried =
     ritual.fire.rain > 0.25 || (ritual.fire.windSpeed > 3.4 && ritual.fire.flame > 0.15);
+  placeScratch.lowWater = ritual.tidepools?.low ?? false;
   stepPlace(ritual.place, ritual.options.world.place ?? {}, placeScratch, dt, stream(ritual, 'place'));
 }
 
@@ -1641,6 +1659,9 @@ function stepWorld(ritual: RitualState, dt: number): void {
   // --- calling out ---------------------------------------------------------
   stepTheCalling(ritual, dt);
 
+  // --- the rock pools ------------------------------------------------------
+  if (ritual.tidepools) stepThePools(ritual, ritual.tidepools, dt);
+
   // --- radio ---------------------------------------------------------------
   radioScratch.weather = ritual.weather;
   radioScratch.machineNoise = machineNoise(ritual.machine);
@@ -1757,6 +1778,26 @@ function stepWorld(ritual: RitualState, dt: number): void {
   // One-step inputs are consumed, not latched: a camera flash startles once.
   presence.startle = 0;
   if (presence.photographed.length > 0) presence.photographed = [];
+}
+
+/** By day a torch is not much to something that lives in the sun. */
+function stepThePools(ritual: RitualState, pools: TidepoolState, dt: number): void {
+  const { torch, presence, stargazing } = ritual;
+  const dark = 1 - stargazing.sky.sun.daylight;
+  stepTidepools(pools, (at) => illumination(torch, presence.eye, at) * dark, dt, stream(ritual, 'tidepools'));
+  for (const event of drainTidepoolEvents(pools)) {
+    ritual.tidepoolEvents.push(event);
+    if (event.kind !== 'crab' || event.did !== 'was met') continue;
+    const { resident } = ritual.options.world.tidepools!;
+    ritual.traces.push(
+      createTrace(
+        'met:hermit_crab',
+        createEvidence('wildlife-encounter', { rarity: 0.7, isFirst: true, dwellSeconds: ritual.wildlife.stillnessSeconds }),
+        ritual.options.now + ritual.elapsed * 1000,
+        { speciesId: 'hermit_crab', telling: resident },
+      ),
+    );
+  }
 }
 
 /** What is out there for a call to go out into, and what it does when it gets there. */
@@ -1959,6 +2000,7 @@ function harvestWorldEvents(ritual: RitualState): void {
   trimTail(ritual.skipEvents, 64);
   trimTail(ritual.fishingEvents, 64);
   trimTail(ritual.callingEvents, 64);
+  trimTail(ritual.tidepoolEvents, 64);
   trimTail(ritual.skyEvents, 64);
 }
 
@@ -2329,6 +2371,7 @@ export function setPresence(ritual: RitualState, update: Partial<PresenceInput>)
     presence.position.y = update.position.y;
     presence.position.z = update.position.z;
   }
+  if (update.eye) Object.assign(presence.eye, update.eye);
   if (update.lightSweep !== undefined) presence.lightSweep = clamp01(update.lightSweep);
   if (update.voices !== undefined) presence.voices = clamp01(update.voices);
   if (update.startle !== undefined) presence.startle = Math.max(presence.startle, clamp01(update.startle));

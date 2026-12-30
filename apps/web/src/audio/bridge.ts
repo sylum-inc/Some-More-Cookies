@@ -33,7 +33,7 @@ import type { AudioSettings } from '../state/store.js';
 import type { FootstepMaterial } from './foley.js';
 import type { PageSound } from './pages.js';
 
-export type FoleySound = 'blow-out' | 'graham-snap' | 'chocolate-fracture' | 'squish' | 'bite' | 'stick';
+export type FoleySound = 'blow-out' | 'graham-snap' | 'chocolate-fracture' | 'squish' | 'bite' | 'stick' | 'drips' | 'flick' | 'bottle-cap';
 
 /** Structural: `Vec3` from the simulation and a THREE.Vector3 both satisfy it. */
 export interface Vec3Like {
@@ -710,6 +710,15 @@ export class AudioBridge {
         break;
       case 'stick':
         foley.stickHandling();
+        break;
+      case 'drips':
+        foley.drips();
+        break;
+      case 'flick':
+        foley.flick();
+        break;
+      case 'bottle-cap':
+        foley.bottleCap();
         break;
       default:
         break;

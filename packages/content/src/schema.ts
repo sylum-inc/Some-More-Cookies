@@ -166,6 +166,8 @@ export interface LandmarkPlace {
   readonly outM: number;
   /** To the right of that, looking out; along the shore, away from the way in. */
   readonly asideM?: number;
+  /** Along the shore, `asideM` is to the north instead, whichever way that is. */
+  readonly northward?: boolean;
   /** How far it reaches from its middle, and how far behind its front its middle is. */
   readonly roomM?: number;
   readonly behindM?: number;
@@ -180,6 +182,8 @@ export interface LandmarkProp {
   /** Left out, the simulation finds it room by what kind of thing it is. */
   readonly stands?: LandmarkPlace;
   readonly note: string;
+  /** What is said of it instead, on a night when the tide is over it. */
+  readonly covered?: string;
 }
 
 export type WaterFlow = 'still' | 'slow' | 'lapping' | 'running' | 'rushing' | 'tidal' | 'seeping';
@@ -482,6 +486,11 @@ export interface ActivityEntry {
   readonly ultraviolet?: true;
   /** Where it is done, if not anywhere: a landmark here, or `water-edge`. */
   readonly at?: string;
+  /** Of tide pools: what is said on a night when the sea is over them, of who lives in the third. */
+  readonly covered?: string;
+  readonly resident?: string;
+  /** And from the fire, on a night when it is off them. */
+  readonly uncovered?: string;
   /** Of calling out: what answers. */
   readonly answered?: {
     /** One of the species here. */

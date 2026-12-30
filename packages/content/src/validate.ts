@@ -379,6 +379,7 @@ function validateScene(issues: Issues, path: string, value: unknown): void {
         oneOf(issues, `${lmPath}.stands.from`, stands['from'], LANDMARK_FROM);
         num(issues, `${lmPath}.stands.outM`, stands['outM'], -40, 70);
         if (stands['asideM'] !== undefined) num(issues, `${lmPath}.stands.asideM`, stands['asideM'], -40, 40);
+        if (stands['northward'] !== undefined && (typeof stands['northward'] !== 'boolean' || stands['from'] !== 'shore')) issues.add(`${lmPath}.stands.northward`, 'must be a boolean, along the shore');
         if (stands['roomM'] !== undefined) num(issues, `${lmPath}.stands.roomM`, stands['roomM'], 0.2, 12);
         if (stands['behindM'] !== undefined) num(issues, `${lmPath}.stands.behindM`, stands['behindM'], 0, 12);
         const others = landmarks.filter((other) => isRecord(other) && other['id'] !== landmark['id']).map((other) => (other as Record<string, unknown>)['id']);
@@ -387,6 +388,7 @@ function validateScene(issues: Issues, path: string, value: unknown): void {
       }
     }
     str(issues, `${lmPath}.note`, landmark['note']);
+    if (landmark['covered'] !== undefined) str(issues, `${lmPath}.covered`, landmark['covered']);
   });
 
   const water = value['water'];
@@ -695,6 +697,13 @@ function validateActivities(issues: Issues, path: string, value: unknown, { scen
     if (CALLING.includes(id) && (at === undefined || !isRecord(ambience) || ambience['echoes'] === undefined)) {
       issues.add(ePath, 'must say where it is done from, and the ambience must say what comes back');
     }
+    const pools = id === 'tide-pooling';
+    if (pools) {
+      str(issues, `${ePath}.covered`, entry['covered']);
+      str(issues, `${ePath}.resident`, entry['resident']);
+      str(issues, `${ePath}.uncovered`, entry['uncovered']);
+      if (at === undefined || at === 'water-edge') issues.add(`${ePath}.at`, 'must be the shelf they are in');
+    } else if (['covered', 'uncovered', 'resident'].some((word) => entry[word] !== undefined)) issues.add(ePath, 'only tide pools are covered, or lived in');
     const answered = entry['answered'];
     if (answered !== undefined) {
       if (!CALLING.includes(id) || !isRecord(answered)) issues.add(`${ePath}.answered`, 'must be an object, on an activity that is calling out');

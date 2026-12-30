@@ -47,6 +47,8 @@ export interface LandmarkPlace {
    * the side away from the way in.
    */
   readonly asideM?: number;
+  /** Along the shore, more than nothing is north, whichever way that is from the way in. */
+  readonly northward?: boolean;
   /** How far it reaches from its middle, and how far behind its front the middle is. */
   readonly roomM?: number;
   readonly behindM?: number;
@@ -58,6 +60,8 @@ export interface LandmarkSpec {
   readonly kind: LandmarkKind;
   readonly note: string;
   readonly stands?: LandmarkPlace;
+  /** What is said of it instead, on a night when the sea is over it. Only of what the sea is ever over. */
+  readonly covered?: string;
 }
 
 export interface PlacedLandmark {
@@ -76,6 +80,8 @@ export interface PlacedLandmark {
   readonly seed: number;
   /** Whether the player has walked up to this one tonight. */
   introduced: boolean;
+  /** Whether the sea is over it tonight. */
+  readonly covered: boolean;
 }
 
 /** Whether there is dry ground here with this much room round it, metres. */
@@ -132,6 +138,8 @@ export interface LandmarkOptions {
   occupied?: readonly Occupied[];
   /** Where there is no water. Absent where there is none to be in. */
   dry?: DryGround;
+  /** Whether the tide is in, for whatever it goes over. */
+  highWater?: boolean;
   rng: Rng;
 }
 
@@ -159,7 +167,8 @@ export function placeLandmarks(options: LandmarkOptions): PlacedLandmark[] {
       id: spec.id,
       label: spec.label,
       kind: spec.kind,
-      note: spec.note,
+      note: options.highWater && spec.covered !== undefined ? spec.covered : spec.note,
+      covered: options.highWater === true && spec.covered !== undefined,
       x,
       z,
       rotation,
@@ -220,7 +229,7 @@ export function placeLandmarks(options: LandmarkOptions): PlacedLandmark[] {
         : null;
       if (!from) continue;
       const [cos, sin] = [Math.cos(from.bearing), Math.sin(from.bearing)];
-      const side = stands.from === 'shore' ? shoreSide(shore!.bearing, trailBearing) : 1;
+      const side = stands.from !== 'shore' ? 1 : stands.northward ? northSide(shore!.bearing) : shoreSide(shore!.bearing, trailBearing);
       const spot = (out: number, aside: number): { x: number; z: number; facing: number; room: Occupied } => {
         // Back from where the edge of it is just there, and not from the straight.
         const back = stands.from === 'shore' && shore!.halfWidthM !== undefined ? out - creekWander(-aside * side) : out;
@@ -232,7 +241,11 @@ export function placeLandmarks(options: LandmarkOptions): PlacedLandmark[] {
         return { x, z, facing, room: footprint(x, z, facing, roomM, behind) };
       };
       const aside = stands.asideM ?? 0;
-      const tries = [0, 1.2, -1.2, 2.4, -2.4, 3.6].flatMap((more) => [spot(stands.outM, aside + more * Math.sign(aside || 1)), spot(stands.outM, -aside - more * Math.sign(aside || 1))]);
+      const tries = [0, 1.2, -1.2, 2.4, -2.4, 3.6].flatMap((more) => {
+        const there = spot(stands.outM, aside + more * Math.sign(aside || 1));
+        // The other way along would do for most things. It is not the north end.
+        return stands.northward ? [there] : [there, spot(stands.outM, -aside - more * Math.sign(aside || 1))];
+      });
       const found = stands.from === 'machine' ? tries[0] : (tries.find(({ x, z, room }) => isClear(x, z, room)) ?? tries[0]);
       put(spec, found!.x, found!.z, found!.facing, found!.room);
       continue;
@@ -289,6 +302,9 @@ export function placeLandmarks(options: LandmarkOptions): PlacedLandmark[] {
 export function shoreSide(shoreBearing: number, trailBearing: number): 1 | -1 {
   return Math.sin(shoreBearing - trailBearing) >= 0 ? -1 : 1;
 }
+
+/** Which way along the shore is north, put the same way. North is −Z. */
+const northSide = (shoreBearing: number): 1 | -1 => (Math.cos(shoreBearing) >= 0 ? 1 : -1);
 
 export function landmarkAt(landmarks: readonly PlacedLandmark[], id: string): PlacedLandmark | null {
   return landmarks.find((landmark) => landmark.id === id) ?? null;

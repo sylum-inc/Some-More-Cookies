@@ -24,6 +24,7 @@ import { campsiteRadiusM } from '../state/worldContent.js';
 import { layTrunks, trunksInTheWay, type Trunk } from './fallen.js';
 import { landmarksCover, landmarksInTheWay, landmarksKeepClear, landmarksUnderfoot, standLandmarks, type StandingLandmark } from './landmarks.js';
 import { BAG_AT, LAYOUT, benchToWorld, campFurniture, hashSeed } from './layout.js';
+import { poolId } from './pools.js';
 import { layStones, rockOf, stonesInTheWay, type Stone } from './stones.js';
 import { TRAIL_BEARING, plantWood, type Wood } from './wood.js';
 
@@ -43,7 +44,7 @@ export interface Campground {
 export function buildCampground(
   environmentId: string,
   campsiteSeed: string,
-  ritual: Pick<RitualState, 'gathering' | 'landmarks' | 'curios' | 'water'>,
+  ritual: Pick<RitualState, 'gathering' | 'landmarks' | 'curios' | 'water' | 'tidepools'>,
 ): Campground {
   const environment = getEnvironment(environmentId);
   const seed = hashSeed(campsiteSeed);
@@ -175,6 +176,8 @@ export function buildCampground(
       arc: 1.3,
       label: curio.label,
     })),
+    // And the rock pools, on a night when there are any: from the edge of one, and looking at it.
+    ...(ritual.tidepools?.pools ?? []).map(({ x, z, radiusM }, i) => ({ id: poolId(i), x, z, reach: radiusM + 0.8, arc: 1.2, label: 'a rock pool' })),
   ];
 
   /*

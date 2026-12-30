@@ -435,6 +435,33 @@ export const SPRITES = [
   },
 
   {
+    // A rock pool: a hole in a black rock with the sky in it, and two of the
+    // people who live there. Any more and it is a plate of something.
+    name: 'obj-pool',
+    draw(pix) {
+      pix.poly([[1, 19], [5, 10], [14, 6], [25, 8], [30, 16], [28, 25], [17, 28], [5, 26]], 'stone2');
+      pix.poly([[1, 19], [5, 10], [14, 6], [25, 8], [24, 10], [13, 9], [6, 13], [4, 19]], 'stone3');
+      pix.poly([[5, 26], [17, 28], [28, 25], [30, 16], [27, 20], [24, 24], [9, 25]], 'stone1');
+      pix.disc(15.5, 17, 11, 7, 'ink2');
+      pix.disc(15.5, 17.6, 10.4, 6.4, 'sky2');
+      pix.disc(15, 19, 8, 4, 'sky1');
+      pix.line(19, 12, 24, 14, 'sky4');
+      pix.line(21, 14, 24, 15, 'sky3');
+      // Green, with all of it out.
+      for (const [dx, dy] of [[-4, 0], [-3, -2], [0, -3], [3, -2], [4, 0], [3, 2], [0, 3], [-3, 2]]) {
+        pix.line(11, 17, 11 + dx, 17 + dy, 'green4');
+        pix.set(11 + dx, 17 + dy, 'cream3');
+      }
+      pix.disc(11, 17, 1.6, 1.3, 'green3');
+      pix.set(11, 17, 'ink');
+      // And a star.
+      for (const [dx, dy] of [[0, -3], [3, -1], [2, 3], [-2, 3], [-3, -1]]) pix.line(20, 19, 20 + dx, 19 + dy, 'ember3');
+      pix.disc(20, 19, 1, 1, 'ember4');
+      pix.outline();
+    },
+  },
+
+  {
     // Hand torch, stood up on its end with the head high and to the left.
     //
     // Lying on its side it was a grey box with three white hairs coming out of

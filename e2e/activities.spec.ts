@@ -510,6 +510,58 @@ test.describe('calling out', () => {
   });
 });
 
+test.describe('the rock pools', () => {
+  test('are got down to with a key, and felt about in with the arrows', async ({ page }) => {
+    // This campsite's tide is out. On the one the rest of these are at, the sea is over them.
+    await openWorld(page, 'hands', 'longlight_shore');
+    await act(page, 'arrive');
+    await waitForWorld(page, "r.stage === 'at-fire'", 'at the fire', 40_000);
+    await page.evaluate(() => {
+      const { player, store } = window.__someMore!;
+      const { pools, rotation } = store.state.ritual.tidepools!;
+      const { x, z, radiusM } = pools[2]!;
+      const [cos, sin, off] = [Math.cos(rotation), Math.sin(rotation), radiusM + 0.5];
+      Object.assign(player!.position, { x: x + cos * off, z: z + sin * off });
+      Object.assign(player!, { facing: rotation + Math.PI, pitch: -0.8, moveTarget: null });
+    });
+    const reach = page.getByTestId('reach');
+    await expect(reach).toHaveAttribute('aria-label', 'Get down to the pool', { timeout: 15_000 });
+    await expect(page.getByTestId('act-dip'), 'not from up here').toHaveCount(0);
+    await page.keyboard.press('e');
+    await waitForWorld(page, 'r.tidepools.over === 2', 'down beside it', 15_000);
+    await expect(reach).toHaveAttribute('aria-label', 'Straighten up');
+    await expect(page.getByTestId('guidance')).toContainText('Hold H to put a finger in');
+    await waitForWorld(page, "r.tidepoolEvents.some((e) => e.kind === 'crab' && e.did === 'was met')", 'a crab in a bottle cap', 15_000);
+    await waitForCameraStill(page);
+    await capture(page, 'act-16-rock-pool');
+
+    await page.keyboard.down('h');
+    await waitForWorld(page, 'r.tidepools.finger !== null', 'a finger in it', 15_000);
+    const at = (): Promise<{ x: number; z: number }> => page.evaluate(() => ({ ...window.__someMore!.store.state.ritual.tidepools!.finger! }));
+    const from = await at();
+    await page.keyboard.down('ArrowLeft');
+    await expect.poll(async () => { const now = await at(); return Math.hypot(now.x - from.x, now.z - from.z); }, { timeout: 15_000 }).toBeGreaterThan(0.06);
+    await page.keyboard.up('ArrowLeft');
+    await page.keyboard.up('h');
+    await waitForWorld(page, 'r.tidepools.finger === null', 'the finger out', 10_000);
+    // Told once, and it was not a clap.
+    await expect(page.getByTestId('guidance')).toHaveText('');
+    expect(await page.evaluate(() => window.__someMore!.store.state.ritual.callingEvents.length)).toBe(0);
+
+    // Held in by the button, it goes where they are looking.
+    const box = (await page.getByTestId('act-dip').boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await waitForWorld(page, 'r.tidepools.finger !== null', 'a finger in it, by the button', 15_000);
+    await page.mouse.up();
+    await waitForWorld(page, 'r.tidepools.finger === null', 'and out', 10_000);
+    // Walking off is getting up.
+    await page.keyboard.down('s');
+    await waitForWorld(page, 'r.tidepools.over === null', 'up, and away from it', 15_000);
+    await page.keyboard.up('s');
+  });
+});
+
 test.describe('the woods answer', () => {
   test('a heap of wood goes down as it is carried off', async ({ page }) => {
     // It stayed as it was, to the last stick, however much of it you had in your arms.

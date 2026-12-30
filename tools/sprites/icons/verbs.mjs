@@ -579,6 +579,34 @@ export const SPRITES = [
   },
 
   {
+    // A finger in the water: the hand from over the right shoulder, and the
+    // rings going away from where the end of it is.
+    name: 'verb-dip',
+    draw(pix) {
+      pix.disc(13, 23.5, 12, 6.5, 'sky2');
+      pix.disc(13, 24, 10.5, 5, 'sky1');
+      pix.ring(11.5, 23.5, 8.5, 4, 'sky3');
+      pix.ring(11.5, 23.5, 4.5, 2.2, MOTION);
+      // The sleeve, and the cuff of it.
+      pix.poly([[31, 0], [31, 9], [27, 13], [21, 7], [25, 1]], 'ember1');
+      pix.poly([[31, 0], [25, 1], [21, 7], [23, 9], [28, 4], [31, 3]], 'ember2');
+      pix.line(21, 7, 27, 13, 'cream1');
+      pix.line(20, 8, 26, 14, 'cream1');
+      // The hand, shut, and one finger of it not.
+      pix.poly([[20, 8], [26, 14], [24, 18], [20, 19], [16, 15], [16, 10]], 'cream2');
+      pix.poly([[19, 9], [16, 10], [16, 14], [20, 14], [23, 12]], 'cream3');
+      pix.line(19, 19, 21, 16, 'cream1');
+      pix.line(22, 19, 24, 16, 'cream1');
+      pix.poly([[16, 10], [18, 13], [15, 18], [12, 24], [10, 24], [12, 17]], 'cream3');
+      pix.line(16, 11, 13, 17, 'cream4');
+      pix.line(12, 18, 10, 23, 'cream4');
+      pix.line(17, 15, 13, 23, 'cream1');
+      pix.set(10, 24, 'cream4');
+      pix.outline();
+    },
+  },
+
+  {
     // The rod going back in the fork it was leaning in, with the line wound on.
     name: 'verb-rod-back',
     draw(pix) {

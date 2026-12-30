@@ -85,6 +85,12 @@ function callingAt({ activities, ambience }: EnvironmentManifest): RitualWorldCo
   return { activityId: id, at, echoes: ambience.echoes, ...pick('answered', answered) };
 }
 
+/** Which of the landmarks here has rock pools in it, and what is said of who lives in them. */
+function tidepoolsAt({ activities }: EnvironmentManifest): RitualWorldContent['tidepools'] {
+  const { at, resident } = activities.find(({ id }) => id === 'tide-pooling') ?? {};
+  return at && resident ? { at, resident: alwaysSaid(resident) } : undefined;
+}
+
 export function worldContentFor(environment: EnvironmentManifest): RitualWorldContent {
   return {
     // The manifest's own types satisfy the simulation's, so most of the
@@ -109,6 +115,7 @@ export function worldContentFor(environment: EnvironmentManifest): RitualWorldCo
     landmarks: environment.scene.landmarks.map((landmark) => ({
       ...landmark,
       note: alwaysSaid(landmark.note),
+      ...pick('covered', said(landmark.covered)),
     })),
     trailBearing: Math.atan2(LAYOUT.trailStart[2], LAYOUT.trailStart[0]),
     occupied: campFurniture(),
@@ -131,6 +138,7 @@ export function worldContentFor(environment: EnvironmentManifest): RitualWorldCo
       nightRangeC: environment.weatherCharacter.nightRangeC,
       ...pick('insects', said(environment.ambience.insectNote)),
       ...pick('reverb', said(environment.ambience.reverbNote)),
+      ...pick('tide', said(environment.activities.find(({ id }) => id === 'tide-pooling')?.uncovered)),
       distant: environment.ambience.distantEvents.map((event) => ({
         ...event,
         note: alwaysSaid(event.note),
@@ -145,6 +153,7 @@ export function worldContentFor(environment: EnvironmentManifest): RitualWorldCo
     // every visit to a campsite was the same visit.
     variations: environment.procedural.variations,
     ...pick('calling', callingAt(environment)),
+    ...pick('tidepools', tidepoolsAt(environment)),
     // What there is to do here, and which of it this campsite is *for*.
     // `prominence` marks that one, and until the survey read it a player who
     // could not see the screen had no way to learn it.
@@ -153,6 +162,7 @@ export function worldContentFor(environment: EnvironmentManifest): RitualWorldCo
       label: activity.label,
       prominence: activity.prominence,
       note: alwaysSaid(activity.note),
+      ...pick('covered', said(activity.covered)),
     })),
   };
 }

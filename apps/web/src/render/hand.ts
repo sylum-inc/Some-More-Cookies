@@ -83,8 +83,10 @@ interface Grip {
   readonly back: Point;
   /** What it is closed on, as spheres that stand in the light. */
   readonly holding: readonly { readonly at: Point; readonly radius: number }[];
-  /** Whether it is reaching for something, and more of the arm can be seen. */
-  readonly reaching?: boolean;
+  /** That it is reaching for something, and how much more of the arm can be seen for it, in metres from the wrist. */
+  readonly reaching?: number;
+  /** How far up the sleeve has been pushed, for work that would have it wet. */
+  readonly bare?: number;
 }
 
 /**
@@ -194,7 +196,7 @@ function setting(height: number): Grip {
       at: [right, height / 2, away] as Point,
       radius: 0.008,
     })),
-    reaching: true,
+    reaching: 0.46,
   };
 }
 
@@ -264,6 +266,44 @@ function cupped(): Grip {
     elbow: [0.175, -0.215, -0.085],
     back: unit([0.97, 0.12, -0.2]),
     holding: Array.from({ length: 5 }, (_, i) => ({ at: [0.004, -0.004, 0.012 + i * 0.022] as Point, radius: 0.021 })),
+  };
+}
+
+const POINTING: { readonly wrist: Point; readonly elbow: Point } = { wrist: [0.022, 0.0405, -0.176], elbow: [0.06, 0.07, -0.44] };
+/** Which way it is from the end of that finger to a shoulder. */
+export const ARM_FROM_THE_FINGER: Point = unit(add(POINTING.wrist, unit(sub(POINTING.elbow, POINTING.wrist)), 0.6));
+
+/**
+ * One finger out, and the arm along behind it.
+ *
+ * Laid out from the end of that finger, which is the part of it that has to be
+ * somewhere. The hand is a little above the line of it and the finger bent down
+ * from there, the way somebody touches a thing they are not sure of.
+ */
+function pointing(): Grip {
+  // The outside of a curl is away from the middle of it.
+  const curled = (thick: number, ...joints: [Point, Point, Point, Point]): Finger => {
+    const middle = add(between(joints[0], joints[3], 0.5), [0, 0.004, 0.004]);
+    return { thick, joints, back: (at) => sub(at, middle) };
+  };
+  return {
+    fingers: [
+      { back: unit([0, 0.8, 0.6]), thick: 0.0105, joints: [[0.004, 0.036, -0.081], [0.002, 0.0325, -0.04], [0.0005, 0.0195, -0.016], [0, 0, 0]] },
+      curled(0.0111, [0.0245, 0.037, -0.085], [0.0255, 0.021, -0.0465], [0.0235, -0.0015, -0.052], [0.0215, -0.0085, -0.0735]),
+      curled(0.0106, [0.0445, 0.0315, -0.0925], [0.0455, 0.0145, -0.0575], [0.0425, -0.0055, -0.0635], [0.0395, -0.0115, -0.0835]),
+      curled(0.0092, [0.0615, 0.0225, -0.1035], [0.0625, 0.0075, -0.0755], [0.0595, -0.0085, -0.0805], [0.0565, -0.0125, -0.0965]),
+    ],
+    thumb: {
+      back: unit([-0.8, 0.35, 0.2]),
+      thick: 0.0121,
+      joints: [[-0.007, 0.018, -0.152], [-0.0205, 0.0065, -0.111], [-0.0155, -0.0025, -0.079], [0.0005, -0.0075, -0.0585]],
+    },
+    wrist: POINTING.wrist,
+    elbow: POINTING.elbow,
+    back: unit([0.1, 0.98, -0.08]),
+    holding: [],
+    reaching: 1.1,
+    bare: 0.2,
   };
 }
 
@@ -354,6 +394,11 @@ export function createCallingGeometry(side: 'right' | 'left'): THREE.BufferGeome
   return handOf(cupped(), side);
 }
 
+/** The right one, with a finger out. */
+export function createPointingGeometry(): THREE.BufferGeometry {
+  return handOf(pointing());
+}
+
 /** The hand on the roasting stick. */
 export function createGripGeometry(): THREE.BufferGeometry {
   return handOf(along());
@@ -367,7 +412,7 @@ export function createGripGeometry(): THREE.BufferGeometry {
  * is the dark between them.
  */
 function handOf(
-  { fingers, thumb, wrist, elbow, back, holding, reaching = false }: Grip,
+  { fingers, thumb, wrist, elbow, back, holding, reaching, bare = 0 }: Grip,
   side: 'right' | 'left' = 'right',
 ): THREE.BufferGeometry {
   // To the right of whoever is holding it is not the scene's own x. To the left is.
@@ -399,6 +444,15 @@ function handOf(
     { at: down(0.06), wide: 0.031, deep: 0.026 },
   ];
   tubes.push({ rings: palm, back, sides: ARM_SIDES, cell: PALM });
+  // And as much of the arm as there is to see, which gets thicker to the elbow.
+  if (bare > 0) {
+    const forearm: Ring[] = [
+      { at: down(0.055), wide: 0.0308, deep: 0.0256 },
+      { at: down(bare * 0.62), wide: 0.0375, deep: 0.0325 },
+      { at: down(bare + 0.05), wide: 0.0425, deep: 0.038 },
+    ];
+    tubes.push({ rings: forearm, back, sides: ARM_SIDES, cell: PALM });
+  }
   // The heel of the thumb.
   const [root, base] = thumb.joints;
   const heel: Ring[] = [
@@ -424,31 +478,24 @@ function handOf(
   ];
   tubes.push({ rings: web, back: flat, sides: ARM_SIDES, cell: PALM, closed: true });
 
-  const cuff: Ring[] = [
-    { at: down(0.026), wide: 0.0395, deep: 0.0345 },
-    { at: down(0.0295), wide: 0.0418, deep: 0.0368 },
-    { at: down(0.052), wide: 0.0422, deep: 0.0372 },
-    { at: down(0.0545), wide: 0.04, deep: 0.035 },
-  ];
+  // Pushed up an arm that is thicker there than a wrist is, and it is in folds.
+  const [pushed, tight] = bare > 0 ? [bare, 0.011] : [0, 0];
+  const round = (metres: number, wide: number, deep: number): Ring => ({ at: down(metres + pushed), wide: wide + tight, deep: deep + tight });
+  const cuff = [round(0.026, 0.0395, 0.0345), round(0.0295, 0.0418, 0.0368), round(0.052, 0.0422, 0.0372), round(0.0545, 0.04, 0.035)];
   tubes.push({ rings: cuff, back, sides: ARM_SIDES, cell: CUFF });
-  const lining: Ring[] = [
-    { at: down(0.026), wide: 0.0395, deep: 0.0345 },
-    { at: down(0.047), wide: 0.029, deep: 0.024 },
-  ];
-  const sleeve: Ring[] = [
-    { at: down(0.0535), wide: 0.04, deep: 0.035 },
-    { at: down(0.064), wide: 0.05, deep: 0.0435 },
-    { at: down(0.09), wide: 0.0465, deep: 0.041 },
-    { at: down(0.11), wide: 0.0535, deep: 0.047 },
-    { at: down(0.16), wide: 0.0545, deep: 0.049 },
-    { at: down(0.25), wide: 0.06, deep: 0.055 },
+  const lining = [round(0.026, 0.0395, 0.0345), round(0.047, 0.029, 0.024)];
+  const sleeve = [
+    round(0.0535, 0.04, 0.035),
+    round(0.064, 0.05, 0.0435),
+    round(0.09, 0.0465, 0.041),
+    round(0.11, 0.0535, 0.047),
+    round(0.16, 0.0545, 0.049),
+    round(0.25, 0.06, 0.055),
   ];
   tubes.push({ rings: sleeve, back, sides: ARM_SIDES, cell: SLEEVE });
-  if (reaching) {
-    const upper: Ring[] = [
-      { at: down(0.25), wide: 0.06, deep: 0.055 },
-      { at: down(0.46), wide: 0.068, deep: 0.062 },
-    ];
+  if (reaching !== undefined) {
+    const upper = [round(0.25, 0.06, 0.055), round(0.46, 0.068, 0.062)];
+    if (reaching > 0.46) upper.push(round(reaching, 0.076, 0.07));
     tubes.push({ rings: upper, back, sides: ARM_SIDES, cell: SLEEVE });
   }
 

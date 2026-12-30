@@ -11,7 +11,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { RitualStage, RitualState } from '@somemore/sim';
 import { Sprite, type SpriteName } from './Sprite.js';
 import { hudKey } from './hudKey.js';
-import { REACH_SPRITES, fireSprite, roastSprite, timeSprite, weatherSprite } from './iconography.js';
+import { fireSprite, reachSprite, roastSprite, timeSprite, weatherSprite } from './iconography.js';
 import { PixelNote } from './PixelPanel.js';
 import {
   canCallOut,
@@ -60,6 +60,8 @@ export interface HudProps {
   onStowRod?: () => void;
   /** Your hands and your voice, the same way, and where on the glass it was taken hold of. */
   onCall?: (by: number | 'key' | null, y?: number) => void;
+  /** A finger in a rock pool, held there the same way. */
+  onDip?: (by: number | 'key' | null) => void;
   onUse: () => void;
   exploring: boolean;
   /** Whether they have walked anywhere yet, and so know how. */
@@ -194,6 +196,7 @@ export function reachLabel(id: string, ritual?: RitualState, seated = false, ins
       const curio = ritual.curios.find((c) => `look:${c.secretId}` === id);
       if (curio) return inspecting === curio.secretId ? 'Straighten up' : `Look closely at ${curio.label.toLowerCase()}`;
     }
+    if (id.startsWith('pool:')) return inspecting === id ? 'Straighten up' : 'Get down to the pool';
     if (id === 'trailhead') return 'Follow the trail out';
     // With a finished s'more in hand, it is what the machine is for.
     if (id === 'machine' && ritual.stage === 'machine') return 'Put it in';
@@ -224,6 +227,10 @@ export function reachLabel(id: string, ritual?: RitualState, seated = false, ins
   }
   return REACH_LABELS[id] ?? 'Use';
 }
+
+/** Whether what this offers is a look at something, and whether they are already down at it. */
+const lookedAt = ({ landmarks }: RitualState, id: string): boolean => landmarks.some((landmark) => landmark.id === id);
+const isDownAt = (id: string, inspecting: string | null = null): boolean => inspecting !== null && (id === inspecting || id === `look:${inspecting}`);
 
 /**
  * How the stone is sitting in your hand, in words.
@@ -391,6 +398,11 @@ function guidanceFor(
         return keys ? 'Hold R to wind it in. Let go when the line sings.' : 'Hold the rod to wind it in. Let go when the line sings.';
       }
       if (ritual.fishing.phase === 'landed') return '';
+      // Down beside a pool, until they have had a finger in it. And then nothing: they are looking.
+      if ((ritual.tidepools?.over ?? null) !== null) {
+        if (ritual.tidepoolEvents.some(({ kind }) => kind === 'dipped')) return '';
+        return keys ? 'Hold H to put a finger in. The arrows move it.' : 'Touch the water.';
+      }
       // Until they have done it once tonight. It is not a thing anybody forgets.
       if (!ritual.callingEvents.some(({ kind }) => kind === 'sung')) {
         if (ritual.calling.heldS !== null) return keys ? 'Hold it. The up arrow breaks it upward.' : 'Hold it, and slide up for the break.';
@@ -544,7 +556,8 @@ function heatAtTheStick(ritual: RitualState): HeatBand {
 export function changesByItself(ritual: RitualState, seated: boolean, grip: ThrowGrip): string {
   const heat = ritual.stage === 'roasting' ? `${heatAtTheStick(ritual)}/${ritual.marshmallow.burning}` : '';
   const calling = ritual.calling.heldS !== null ? 'calling' : canCallOut(ritual);
-  return `${heat}/${seated}/${ritual.stargazing.posture}/${ritual.fishing.phase}/${calling}/${activityLine(ritual, grip) ?? ''}`;
+  const pools = `${ritual.tidepools?.over ?? ''}${ritual.tidepools?.finger ? 'in' : ''}`;
+  return `${heat}/${seated}/${ritual.stargazing.posture}/${ritual.fishing.phase}/${calling}/${pools}/${activityLine(ritual, grip) ?? ''}`;
 }
 
 export function Hud(props: HudProps): React.ReactElement {
@@ -645,6 +658,9 @@ export function Hud(props: HudProps): React.ReactElement {
       acts.push({ label: 'Put the rod back', icon: 'verb-rod-back', onClick: props.onStowRod, testId: 'act-stow-rod' });
     }
     const calling = ritual.calling.heldS !== null;
+    if ((ritual.tidepools?.over ?? null) !== null) {
+      acts.push({ label: 'Put a finger in', icon: 'verb-dip', onHold: props.onDip, held: ritual.tidepools!.finger !== null, testId: 'act-dip' });
+    }
     if (calling || canCallOut(ritual)) acts.push({ label: 'Call out', icon: 'verb-call', onHold: props.onCall, held: calling, testId: 'act-call' });
     acts.push({
       label: props.survey === null ? 'What is around me?' : 'Enough',
@@ -748,7 +764,7 @@ export function Hud(props: HudProps): React.ReactElement {
         }}
       >
         {highContrast ? null : <ReachNotches />}
-        <Sprite name={REACH_SPRITES[reach.id] ?? 'verb-take'} scale={2} />
+        <Sprite name={reachSprite(reach.id, { looksAt: lookedAt(ritual, reach.id), down: isDownAt(reach.id, props.inspecting) })} scale={2} />
         {highContrast ? (
           <span>{reachLabel(reach.id, ritual, props.seated ?? false, props.inspecting ?? null)}</span>
         ) : null}

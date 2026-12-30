@@ -9,6 +9,7 @@
  * at it from. Four of them are trees, and those are grown with the wood.
  */
 
+import { ROCK_POOLS, SHELF } from '@somemore/sim';
 import { CELLS as C } from './landmarkSheet.js';
 import { Made, type Flat, type Spot } from './landmarkMaker.js';
 import { add, between, sub, type Point } from './tubes.js';
@@ -217,6 +218,174 @@ const wrackLine: Build = (m) => {
     const [a, long] = [rng.range(0, TAU), rng.range(0.3, 0.8)];
     m.pole(m.on(x - Math.cos(a) * long, z - Math.sin(a) * long * 0.5, 0.05), m.on(x + Math.cos(a) * long, z + Math.sin(a) * long * 0.5, 0.04), 0.032, 0.014, C.silver, 5);
   }
+};
+
+/** How far the hole for a pool is cut back from the pool, which has a collar of its own to cover the difference. */
+export const CUT_BACK = 1.16;
+const SEA_Y = -0.16;
+
+/**
+ * Black rock running out into the sea, with three holes in the top of it.
+ *
+ * What is in the holes is not here: it moves, and it is looked at from half a
+ * metre off (`render/tidepools.ts`). On a night when the sea is over them this
+ * is a dark shape under the water, and the few rocks that still stick up.
+ */
+const tidePools: Build = (m) => {
+  const { rng, water, covered } = m.spot;
+  // Its heights are the world's, and this is made from the ground at its front.
+  const high = (y: number): number => y - SEA_Y + water - (covered ? 0.5 : 0);
+  const [wide, mid] = [3.45, -3.6];
+  /** Further towards the land than out to sea, so that it comes up out of the sand. */
+  const deep = (seaward: number): number => (seaward > 0 ? 2.95 : 2.2);
+  const edge = (angle: number): number => 1 + 0.06 * Math.sin(angle * 3 + 0.8) + 0.055 * Math.sin(angle * 5 + 2.1) + 0.03 * Math.sin(angle * 11 + 0.3);
+  /** 0 in the middle, 1 at its edge. */
+  const out = (x: number, z: number): number => {
+    const [across, along] = [x / wide, (z - mid) / deep(z - mid)];
+    return Math.hypot(across, along) / edge(Math.atan2(across, along));
+  };
+  /** A place that far out, this way round from the front of it. */
+  const at = (angle: number, by: number): readonly [x: number, z: number] => [Math.sin(angle) * wide * by, mid + Math.cos(angle) * deep(Math.cos(angle)) * by];
+  /*
+   * Level about the pools, and from there down to the sand and the sea by
+   * ledges, none of them straight. As one smooth curve it was a whale.
+   */
+  const LEDGES = [[0.47, 0.075], [0.7, 0.075], [0.89, 0.09]] as const;
+  const top = (x: number, z: number): number => {
+    const level = Math.min(...ROCK_POOLS.map((pool) => Math.hypot(x - pool.x, z - pool.z) - pool.radiusM * CUT_BACK * 1.38));
+    const off = Math.min(1, Math.max(0, level / 0.3));
+    const far = out(x, z) + 0.085 * Math.sin(x * 2.1 + z * 0.9 + 0.4) + 0.055 * Math.sin(z * 3.1 - x * 1.7 + 2);
+    const down = LEDGES.reduce((sum, [from, step]) => sum + step * Math.min(1, Math.max(0, (far - from) / 0.05)), 0);
+    return high(SHELF.topM - off * (down - 0.024 * Math.sin(x * 2.3 + 1) * Math.sin(z * 2.9)));
+  };
+  const rock = C.wetRock;
+  // There and back again across its cell, so that no edge of it meets another edge.
+  const over = 3;
+  const back = (i: number): number => {
+    const k = (((i / over) % 2) + 2) % 2;
+    return k > 1 ? 2 - k : k;
+  };
+  const uv = (i: number, j: number): Point => m.uv(rock.x + 0.5 + back(i) * (rock.w - 1), rock.y + 0.5 + back(j) * (rock.h - 1));
+
+  const every = 0.34;
+  const [across, along] = [Math.ceil((wide * 1.1) / every), Math.ceil((deep(1) * 1.1) / every)];
+  /** A place on it, or on the edge of whatever that would have been off or in: the rock, or one of the holes. */
+  const place = (i: number, j: number): { at: Point; hole: number } => {
+    let [x, z] = [i * every, mid + j * every];
+    const k = out(x, z);
+    if (k > 0.93) [x, z] = [x / k, mid + (z - mid) / k];
+    const hole = covered ? -1 : ROCK_POOLS.findIndex((pool) => Math.hypot(x - pool.x, z - pool.z) < pool.radiusM * CUT_BACK + every / 2);
+    if (hole >= 0) {
+      const pool = ROCK_POOLS[hole]!;
+      const far = Math.hypot(x - pool.x, z - pool.z) || 1;
+      [x, z] = [pool.x + ((x - pool.x) / far) * pool.radiusM * CUT_BACK, pool.z + ((z - pool.z) / far) * pool.radiusM * CUT_BACK];
+    }
+    return { at: [x, top(x, z), z], hole };
+  };
+  // Wet and black, darker where it steps down, and green on the last step before the sea.
+  const BLACK: Point = [0.76, 0.79, 0.84];
+  const face = (a: Point, b: Point, c: Point, ...uvs: [Point, Point, Point]): void => {
+    const heights = [a[1], b[1], c[1]];
+    const [lowest, highest] = [Math.min(...heights), Math.max(...heights)];
+    const [mx, mz] = [(a[0] + b[0] + c[0]) / 3, (a[2] + b[2] + c[2]) / 3];
+    const tint: Point = highest - lowest > 0.042 ? [0.46, 0.49, 0.55] : highest < high(SHELF.topM - 0.12) && mz < mid + 0.8 + Math.sin(mx * 3) * 0.5 ? [0.66, 0.78, 0.55] : BLACK;
+    m.tinted(tint, () => m.triangle(a, b, c, ...uvs, [a[0], high(-9), a[2]]));
+  };
+  for (let j = -along; j < along; j++) {
+    for (let i = -across; i < across; i++) {
+      const [a, b, c, e] = [place(i, j), place(i + 1, j), place(i + 1, j + 1), place(i, j + 1)];
+      if (a.hole >= 0 && a.hole === b.hole && b.hole === c.hole && c.hole === e.hole) continue;
+      face(a.at, b.at, c.at, uv(i, j), uv(i + 1, j), uv(i + 1, j + 1));
+      face(a.at, c.at, e.at, uv(i, j), uv(i + 1, j + 1), uv(i, j + 1));
+    }
+  }
+  // Cracks, along the way the rock splits, with the last of the sea still in them.
+  m.tinted([0.3, 0.33, 0.38], () => {
+    for (const [x, z, long, half, lean] of [[-1.0, -2.75, 2.1, 0.035, 0.5], [0.92, -2.6, 2.6, 0.045, 0.42], [-2.5, -2.6, 1.2, 0.028, 0.62], [2.3, -2.55, 1.3, 0.03, 0.3], [0.1, -1.9, 0.9, 0.022, 1.25]] as const) {
+      const steps = 6;
+      const line = upTo(steps + 1).map((k): readonly [number, number, number] => {
+        const t = k / steps - 0.5;
+        const wander = 0.07 * Math.sin(k * 2.3 + x * 5);
+        return [x + Math.sin(lean) * long * t + Math.cos(lean) * wander, z + Math.cos(lean) * long * t - Math.sin(lean) * wander, half * (k === 0 || k === steps ? 0.15 : 0.7 + 0.45 * Math.abs(Math.sin(k * 1.9 + z)))];
+      });
+      for (let k = 0; k < steps; k++) {
+        const corner = (n: number, side: number): Point => {
+          const [cx, cz, w] = line[n]!;
+          const [px, pz] = [cx + Math.cos(lean) * w * side, cz - Math.sin(lean) * w * side];
+          return [px, top(px, pz) + 0.012, pz];
+        };
+        const [a, b, c, e] = [corner(k, -1), corner(k, 1), corner(k + 1, 1), corner(k + 1, -1)];
+        const under: Point = [a[0], high(-9), a[2]];
+        m.triangle(a, b, c, uv(k, 0), uv(k, 0.3), uv(k + 1, 0.3), under);
+        m.triangle(a, c, e, uv(k, 0), uv(k + 1, 0.3), uv(k + 1, 0), under);
+      }
+    }
+  });
+  // Its sides, down past the sand, from just under the edge of its top.
+  const sides = 28;
+  const ring = (k: number, by: number, y: number): Point => {
+    const angle = ((k % sides) / sides) * TAU;
+    const [x, z] = at(angle, edge(angle) * by * (1 + 0.035 * Math.sin((k % sides) * 4.7 + by * 9)));
+    return [x, y, z];
+  };
+  const rings = [[0.95, SHELF.topM - 0.235], [1.01, SHELF.topM - 0.27], [1.04, -0.1], [1.12, -0.8]] as const;
+  m.tinted(BLACK, () => {
+    for (const k of upTo(sides)) {
+      for (let r = 0; r + 1 < rings.length; r++) {
+        const [[k0, y0], [k1, y1]] = [rings[r]!, rings[r + 1]!];
+        const [a, b, c, e] = [ring(k, k0, high(y0)), ring(k + 1, k0, high(y0)), ring(k + 1, k1, high(y1)), ring(k, k1, high(y1))];
+        const from: Point = [0, high(-0.4), mid];
+        m.triangle(a, b, c, uv(k, r), uv(k + 1, r), uv(k + 1, r + 1), from);
+        m.triangle(a, c, e, uv(k, r), uv(k + 1, r + 1), uv(k, r + 1), from);
+      }
+    }
+  });
+  /*
+   * What has been left standing on the seaward side of it, which is what the
+   * sea has to get past: one great lump with the rest of itself lying round it,
+   * and one by itself. Six of a size in a row were somebody's teeth.
+   */
+  const stand = { cell: rock, top: rock, sink: 0, from: -0.5 - SEA_Y + water };
+  for (const [x, z, w, h, d, turn, lx] of [
+    [1.25, -6.25, 2.5, 1.72, 1.5, 2.7, -0.2], [-0.35, -6.35, 1.5, 0.98, 1.15, 1.9, 0.16], [2.95, -5.75, 1.25, 0.86, 1.0, 0.9, -0.1], [-1.35, -6.6, 0.8, 0.66, 0.7, 0.2, 0],
+    [-3.75, -5.05, 1.35, 1.02, 1.1, 0.4, 0.06],
+  ] as const) {
+    m.rock(x, z, [w, h, d], { ...stand, turn, sides: 9, lean: [lx, 0.05] });
+    m.stop(x, z, Math.min(w, d) * 0.46);
+  }
+  for (const i of upTo(5)) {
+    const [x, z] = at(0.5 + i * 0.62 + rng.range(-0.2, 0.2), rng.range(1.08, 1.32));
+    m.rock(x, z, [rng.range(0.22, 0.6), rng.range(0.14, 0.3), rng.range(0.2, 0.44)], { cell: rock, top: rock, sides: 6, sink: 0.36 });
+  }
+  // Weed, over the seaward edge and down it, in tresses.
+  m.tinted([0.62, 0.66, 0.6], () => {
+    for (const i of upTo(26)) {
+      const angle = Math.PI + (i - 12.5) * 0.135 + rng.range(-0.05, 0.05);
+      const half = rng.range(0.035, 0.065);
+      const from = rng.range(0.8, 0.88);
+      const drift = rng.range(-0.05, 0.05);
+      const line = [from, 0.92, 1.0, 1.055, 1.09].map((by, k): Point => {
+        const a = angle + drift * k;
+        const [x, z] = at(a, edge(a) * by);
+        return k < 2 ? [x, top(x, z) + 0.016, z] : [x, high([SHELF.topM - 0.17, 0, -0.2][k - 2]!), z];
+      });
+      const [ax, az] = [Math.cos(angle) * half, -Math.sin(angle) * half];
+      const { kelp } = C;
+      for (let k = 0; k + 1 < line.length; k++) {
+        const [p, q] = [line[k]!, line[k + 1]!];
+        const [w0, w1] = [[0.3, 1, 0.8, 1, 0.3][k]!, [0.3, 1, 0.8, 1, 0.3][k + 1]!];
+        const [a, b, c, e]: Point[] = [[p[0] - ax * w0, p[1], p[2] - az * w0], [p[0] + ax * w0, p[1], p[2] + az * w0], [q[0] + ax * w1, q[1], q[2] + az * w1], [q[0] - ax * w1, q[1], q[2] - az * w1]];
+        const [t, u] = [kelp.y + 0.5 + k * 11, kelp.y + 0.5 + (k + 1) * 11];
+        const inside: Point = [0, high(-0.6), mid];
+        m.triangle(a!, b!, c!, m.uv(kelp.x + 0.5, t), m.uv(kelp.x + kelp.w - 0.5, t), m.uv(kelp.x + kelp.w - 0.5, u), inside);
+        m.triangle(a!, c!, e!, m.uv(kelp.x + 0.5, t), m.uv(kelp.x + kelp.w - 0.5, u), m.uv(kelp.x + 0.5, u), inside);
+      }
+    }
+  });
+  // Nobody stands in one of them.
+  if (!covered) for (const pool of ROCK_POOLS) m.stop(pool.x, pool.z, pool.radiusM);
+  const middle = mid + (deep(1) - deep(-1)) / 2;
+  m.tread([-wide * 0.9, high(SHELF.topM), middle], [wide * 0.9, high(SHELF.topM), middle], (deep(1) + deep(-1)) * 0.9, 0.09);
 };
 
 /* --- Lantern Mesa ---------------------------------------------------------- */
@@ -1319,7 +1488,7 @@ const islandLookout: Build = (m) =>
 /** By the campsite and the thing. What is not here is grown with the wood. */
 export const LANDMARK_MODELS: Readonly<Record<string, Readonly<Record<string, Build>>>> = {
   pine_hollow: { site_post_11: sitePost, bear_box: bearBox, creek_stones: creekStones },
-  longlight_shore: { the_big_log: bigLog, plank_walk: plankWalk, wrack_line: wrackLine },
+  longlight_shore: { the_big_log: bigLog, plank_walk: plankWalk, wrack_line: wrackLine, tide_pools: tidePools },
   lantern_mesa: { the_butte: butteLookout, cairn_line: cairnLine, pothole, ring_of_rocks: ringOfRocks, dry_wash: dryWash },
   meltwater_cirque: { headwall: headwallLookout, the_tarn: tarnSlab, shelter_wall: shelterWall, snow_patches: snowPatches, boot_cache: bootCache },
   sweetgrass_coulee: { windmill: windmillTrough, fence_line: fenceLine, gravel_bar: gravelBar, buffalo_rub: buffaloRub },

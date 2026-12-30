@@ -68,6 +68,7 @@ import {
   SIM_DT,
   type FishingEvent,
   type CallingEvent,
+  type TidepoolEvent,
   type Interactable,
   type MachineAction,
   type MachineEvent,
@@ -105,6 +106,7 @@ import { World } from './scene/World.js';
 import { CARRIED_UP, LOWERED, atTheStump, onBench, setDown, stackTop, stepOnBench } from './scene/bench.js';
 import { LAYOUT, hashSeed } from './scene/layout.js';
 import { buildCampground } from './scene/campground.js';
+import { poolNamed, saidOfPool } from './scene/pools.js';
 import { KeyboardMovement, MovementController, marchToGround } from './interaction/movementControl.js';
 import { getEnvironment, inTurns, opening } from '@somemore/content';
 import { campsiteRadiusM, worldContentFor } from './state/worldContent.js';
@@ -767,7 +769,7 @@ export function App({ store }: AppProps): React.ReactElement {
   const winding = useRef<number | 'key' | null>(null);
   useEffect(() => {
     const letGo = (event: Event) => {
-      if (event.type === 'blur' || (event as PointerEvent).pointerId === winding.current) winding.current = null;
+      for (const held of [winding, dipping]) if (event.type === 'blur' || (event as PointerEvent).pointerId === held.current) held.current = null;
     };
     const events = ['pointerup', 'pointercancel', 'blur'];
     for (const type of events) window.addEventListener(type, letGo, true);
@@ -777,6 +779,16 @@ export function App({ store }: AppProps): React.ReactElement {
   }, []);
   const handleWind = useCallback((by: number | 'key' | null) => {
     winding.current = by;
+  }, []);
+
+  /**
+   * And what is holding a finger in a rock pool, from down beside one: a key, or
+   * the button. A finger on the glass does it itself, and goes where it points;
+   * these go where they are looking.
+   */
+  const dipping = useRef<number | 'key' | null>(null);
+  const handleDip = useCallback((by: number | 'key' | null) => {
+    dipping.current = by;
   }, []);
 
   /**
@@ -889,6 +901,16 @@ export function App({ store }: AppProps): React.ReactElement {
       inspectingRef.current = secretId;
       store.setSubtitle(`[you crouch over ${curio.label.toLowerCase()}]`);
       audioRef.current?.playFoley('stick');
+      store.touch();
+      return;
+    }
+
+    // Getting down to a rock pool, and up again. The same latch.
+    if (poolNamed(ritual, id) !== null) {
+      const up = inspectingRef.current === id;
+      inspectingRef.current = up ? null : id;
+      store.setSubtitle(up ? '[you straighten up]' : '[you get down beside it]');
+      audioRef.current?.playFootstep('gravel', 0.5);
       store.touch();
       return;
     }
@@ -1560,7 +1582,11 @@ export function App({ store }: AppProps): React.ReactElement {
           store.touch();
         }
         // Your hands, and your voice if it is held. Up breaks it, as sliding does.
-        if (event.key === 'h' && !event.repeat) handleCall('key');
+        // Down beside a rock pool there is nobody to call to, and it is one of them that goes in.
+        if (event.key === 'h' && !event.repeat) {
+          if ((ritual.tidepools?.over ?? null) !== null) handleDip('key');
+          else handleCall('key');
+        }
         if (event.key === 'ArrowUp' && calling.current) bendTheCall(ritual, 1);
         // Lying back. The camera stays the player's own eyes; what changes is
         // that the sky is steady enough to actually look at.
@@ -1739,6 +1765,7 @@ export function App({ store }: AppProps): React.ReactElement {
     const onKeyUp = (event: KeyboardEvent) => {
       if (winding.current === 'key') winding.current = null;
       if (event.key === 'h' && calling.current?.by === 'key') handleCall(null);
+      if (event.key === 'h' && dipping.current === 'key') handleDip(null);
       if (event.key === 'ArrowUp' && calling.current) bendTheCall(ritual, 0);
       keyboard.up(event.key);
       intentRef.current.move = keyboard.intent();
@@ -1776,6 +1803,7 @@ export function App({ store }: AppProps): React.ReactElement {
     movement,
     handleUse,
     handleCall,
+    handleDip,
     handleLeaveSandwich,
     player,
     throwHeldStone,
@@ -1799,6 +1827,8 @@ export function App({ store }: AppProps): React.ReactElement {
   const lastSkip = useRef<SkipEvent | null>(null);
   const lastFish = useRef<FishingEvent | null>(null);
   const lastCall = useRef<CallingEvent | null>(null);
+  const lastInPool = useRef<TidepoolEvent | null>(null);
+  const saidOfPools = useRef(new Map<string, number>());
   const offeringsTold = useRef(0);
   /** Whether daybreak and the fire's decline have already been remarked on. */
   const toldDaybreak = useRef(false);
@@ -1960,8 +1990,8 @@ export function App({ store }: AppProps): React.ReactElement {
           store.setNotice(discovery.telling);
           // The look is over: it has been seen. Straightening up here rather
           // than leaving the crouch latched means the next thing you walk to
-          // is offered normally.
-          inspectingRef.current = null;
+          // is offered normally. Unless it is a pool they are down at.
+          if (r.tidepools?.over == null) inspectingRef.current = null;
         } else {
           store.setSubtitle('[there is more here than you first thought]');
         }
@@ -2081,6 +2111,15 @@ export function App({ store }: AppProps): React.ReactElement {
               ? answered![event.near ? 'near' : 'far']
               : undefined;
         if (said) store.setSubtitle(`[${said}]`);
+      }
+      // And whoever is in the rock pools, about a light or the end of a finger.
+      for (const event of since(r.tidepoolEvents, lastInPool)) {
+        const said = saidOfPool(event, r, saidOfPools.current);
+        if (said) store.setSubtitle(`[${said}]`);
+        if (event.kind === 'dipped') bridge?.playPlop(0.14);
+        else if (event.kind === 'lifted') bridge?.playFoley('drips');
+        else if (event.kind === 'darted') bridge?.playFoley('flick');
+        else if (event.kind === 'crab' && event.did === 'went in') bridge?.playFoley('bottle-cap');
       }
       // It lives at the water. Gone from there, it has been left there.
       if (fishing.phase !== 'stowed' && walkable.basin && bankDistance(walkable.basin, player.position.x, player.position.z) > 6) {
@@ -2451,6 +2490,7 @@ export function App({ store }: AppProps): React.ReactElement {
           onStrike={handleStrike}
           quality={quality}
           inspectingRef={inspectingRef}
+          dippingRef={dipping}
           glanceRef={glanceRef}
           onFrame={onFrame}
           arrivalRef={arrivalRef}
@@ -2507,6 +2547,7 @@ export function App({ store }: AppProps): React.ReactElement {
         onSurvey={handleSurvey}
         onWind={handleWind}
         onCall={handleCall}
+        onDip={handleDip}
         onStowRod={handleStowRod}
         /*
          * Nothing is offered while your hands are full of sandwich.

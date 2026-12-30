@@ -26,6 +26,7 @@ import {
   footing,
   gatherFuel,
   LOCOMOTION,
+  lookInto,
   offered,
   patchAt,
   visitLandmark,
@@ -35,6 +36,7 @@ import {
   lookAtSky,
   pointTorch,
   setPresence,
+  SHELF,
   standFromSeat,
   stepPlayer,
   vec3,
@@ -46,6 +48,7 @@ import {
   type PresenceInput,
   type RitualStage,
   type RitualState,
+  type RockPool,
   type WalkableWorld,
   tonightsUndergrowth,
 } from '@somemore/sim';
@@ -111,6 +114,9 @@ import { Shore } from './Shore.js';
 import { RodInTheHand, useKitMaterial } from './Rod.js';
 import { Torch } from './Torch.js';
 import { CallingHands } from './Calling.js';
+import { PoolHand } from './PoolHand.js';
+import { TidePools } from './TidePools.js';
+import { LEFT_IT_M, besidePool, downAt, headOver, poolNamed } from './pools.js';
 import { NightSky } from './NightSky.js';
 import { reclineLift, skyAzimuth } from './skyAim.js';
 import type { Vec3 } from '@somemore/sim';
@@ -347,6 +353,8 @@ export interface WorldProps {
    * honest way to stop a look that has been abandoned.
    */
   inspectingRef?: React.MutableRefObject<string | null>;
+  /** What is holding a finger in a rock pool that is not a finger: a key, or a button. */
+  dippingRef?: React.RefObject<number | 'key' | null>;
   /** Something they have just put down. Taken, and looked at once. */
   glanceRef?: React.MutableRefObject<{ x: number; z: number } | null>;
   /** What is standing at the campsite, and the walkable world derived from it. */
@@ -418,6 +426,7 @@ export function World({
   player,
   intentRef,
   inspectingRef,
+  dippingRef,
   glanceRef,
   campground,
   onReachChange,
@@ -506,6 +515,11 @@ export function World({
   /** How far the head has gone down over the coals, 0 to 1, and over the stump. */
   const lean = useRef(0);
   const bend = useRef(0);
+  /** And over a rock pool, and which. */
+  const down = useRef(0);
+  const lastPool = useRef<RockPool | null>(null);
+  /** How far that has taken the head, for whatever is held beside it: metres, and `w` how much of the way. */
+  const leaningOut = useRef(new THREE.Vector4());
   /** Where a job has them walking to, round whatever is in between. */
   const bound = useRef<{ x: number; z: number } | null>(null);
   const setOff = (place: { x: number; z: number } | null): boolean => {
@@ -558,9 +572,16 @@ export function World({
   useEffect(() => () => handGeometry?.dispose(), [handGeometry]);
   /** What the player is turning to look at, or null once they have arrived. */
   const lookGoal = useRef<[number, number, number] | null>(null);
+  /** The rock pool they are down beside, if they are. */
+  const poolBeside = (): RockPool | null => {
+    const pool = poolNamed(ritual, inspectingRef?.current ?? null);
+    return pool === null ? null : ritual.tidepools!.pools[pool]!;
+  };
   /** Where the head is going to be for this, not where the neck is. */
   const eyeAt = (doing: RitualStage): Vec3 => {
     if (doing === 'roasting') return roastEye(bearingFromFire(player));
+    const pool = poolBeside();
+    if (pool) return headOver(player, pool);
     if (doing !== 'assembling') return eyePosition(player, eyeScratch);
     const [x, y, z] = benchEyeInWorld(size.width / size.height);
     eyeScratch.x = x;
@@ -857,6 +878,13 @@ export function World({
        */
       if (inspecting !== lastInspected.current) {
         lastInspected.current = inspecting;
+        const pool = poolBeside();
+        if (pool) {
+          // Down at the edge of it, on whichever side of it they came to.
+          setOff(besidePool(player, pool));
+          delete intentRef.current.target;
+          lookGoal.current = [pool.x, SHELF.waterM - 0.04, pool.z];
+        }
         const curio = inspecting === null ? undefined : ritual.curios.find((c) => c.secretId === inspecting);
         if (curio) {
           lookGoal.current = [
@@ -903,7 +931,7 @@ export function World({
        * in front of the freezer. Any look input still abandons it below, so
        * this steers your head onto the sandwich once and never holds it there.
        */
-      if (doing === 'eating' && lookGoal.current !== null) {
+      if (doing === 'eating' && lookGoal.current !== null && poolBeside() === null) {
         lookGoal.current = biteFraming(player, biteScratch);
       }
       const goal = lookGoal.current;
@@ -970,6 +998,7 @@ export function World({
       // standing still matter, and what makes sitting down matter more.
       presenceScratch.speed = player.speed;
       presenceScratch.position = player.position;
+      presenceScratch.eye = camera.position;
       presenceScratch.seated = player.seated;
       presenceScratch.seatId = player.seated ? 'log-seat' : null;
       presenceScratch.places = placesAt(player, walkable, placesScratch);
@@ -985,14 +1014,17 @@ export function World({
        */
       const looking = inspectingRef?.current ?? null;
       if (looking !== null) {
-        const curio = ritual.curios.find((c) => c.secretId === looking);
+        const pool = poolBeside();
+        const thing = pool ?? ritual.curios.find((c) => c.secretId === looking);
         const gone =
-          curio === undefined ||
+          thing === undefined ||
           player.seated ||
-          Math.hypot(curio.x - player.position.x, curio.z - player.position.z) > 1.9;
+          Math.hypot(thing.x - player.position.x, thing.z - player.position.z) > (pool ? pool.radiusM + LEFT_IT_M : 1.9);
         if (gone && inspectingRef) inspectingRef.current = null;
       }
-      presenceScratch.inspecting = inspectingRef?.current ?? null;
+      const pool = poolNamed(ritual, inspectingRef?.current ?? null);
+      if (ritual.tidepools) lookInto(ritual.tidepools, pool);
+      presenceScratch.inspecting = pool === null ? (inspectingRef?.current ?? null) : null;
       setPresence(ritual, presenceScratch);
       stepRitual(ritual, dt);
       onSimStep?.(ritual);
@@ -1200,7 +1232,7 @@ export function World({
           pitchRate,
           strafe,
           settled: player.seated || ritual.stargazing.posture === 'reclined',
-          braced: doing === 'reveal' ? 1 : bend.current,
+          braced: doing === 'reveal' ? 1 : Math.max(bend.current, down.current),
           scale: settings.reducedMotion ? 0 : 1,
         },
         delta,
@@ -1256,6 +1288,19 @@ export function World({
         eyeScratch.z += (z - eyeScratch.z) * bend.current;
       }
 
+      // And out over the edge of a rock pool.
+      const pool = doing === 'roasting' || doing === 'assembling' ? null : poolBeside();
+      if (pool) lastPool.current = pool;
+      down.current += ((pool ? downAt(player, pool) : 0) - down.current) * (1 - Math.exp(-LEAN_RATE * delta));
+      const out4 = leaningOut.current.set(0, 0, 0, 0);
+      if (down.current > 1e-3 && lastPool.current) {
+        const over = headOver(player, lastPool.current);
+        out4.set(over.x - eyeScratch.x, over.y - eyeScratch.y, over.z - eyeScratch.z, 1).multiplyScalar(down.current);
+        eyeScratch.x += out4.x;
+        eyeScratch.y += out4.y;
+        eyeScratch.z += out4.z;
+      }
+
       camera.position.set(
         eyeScratch.x + cameraRight.x * sway.right + cameraForward.x * sway.forward,
         eyeScratch.y + sway.up,
@@ -1289,7 +1334,7 @@ export function World({
        * camera stays where it belongs — on the player's eyes — so what is left
        * of that composed shot is the part that never needed to cost agency.
        */
-      const fovTarget = lensFor(doing, size.width / size.height, ritual.stargazing.binoculars);
+      const fovTarget = lensFor(doing, size.width / size.height, ritual.stargazing.binoculars, pool !== null);
       camera.lookAt(targetRef.current);
       // Roll last, because `lookAt` rebuilds the whole orientation from world
       // up and would throw away anything applied before it.
@@ -1347,10 +1392,12 @@ export function World({
   const inHand = useRef([]) as HandLit;
   /** Both hands are on something, or in front of the eyes, and what else they had is put by. */
   const callingRef = useRef(false);
+  const fingerRef = useRef(false);
   const handsBusy = (): boolean => anchored || ritual.stage === 'arriving' || ritual.stargazing.binoculars || callingRef.current;
   /** The s'more is held in the right one, and so is the rod. */
   const rightHandBusy = (): boolean =>
     handsBusy() ||
+    fingerRef.current ||
     ritual.stage === 'machine' ||
     ritual.stage === 'reveal' ||
     (showSandwichInHand && arm.current.lowered < 1);
@@ -1476,6 +1523,20 @@ export function World({
         onTouch={touchIfInReach}
       />
 
+      {ritual.tidepools && (
+        <TidePools
+          ritual={ritual}
+          settings={settings}
+          water={environment?.scene.nightPalette.water ?? '#16242c'}
+          seed={seedNumber}
+          onTouch={touchIfInReach}
+          // Nobody puts the hand with the s'more in it into the sea.
+          canTouch={() => !anchored && !(showSandwichInHand && arm.current.lowered < 1)}
+          {...(dippingRef ? { dippingRef } : {})}
+          {...(grabbedFuelRef ? { grabbedRef: grabbedFuelRef } : {})}
+        />
+      )}
+
       {/* The named constellations, at the real altitude and azimuth for the
           session's date, and whatever is streaking across them. */}
       <NightSky ritual={ritual} still={settings.reducedMotion} flicker={settings.flicker} />
@@ -1487,6 +1548,7 @@ export function World({
         settings={settings}
         restPosition={LAYOUT.torch}
         swing={heldSwing}
+        leanRef={leaningOut}
         handMaterial={handMaterial}
         busy={handsBusy}
         onTouch={touchIfInReach}
@@ -1494,6 +1556,7 @@ export function World({
       {ritual.calling.place && (
         <CallingHands ritual={ritual} player={player} settings={settings} swing={heldSwing} handMaterial={handMaterial} upRef={callingRef} />
       )}
+      {ritual.tidepools?.low && <PoolHand ritual={ritual} player={player} settings={settings} handMaterial={handMaterial} upRef={fingerRef} />}
       {ritual.fishing.phase !== 'stowed' && (
         <RodInTheHand
           ritual={ritual}

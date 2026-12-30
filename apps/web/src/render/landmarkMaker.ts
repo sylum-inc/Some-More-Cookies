@@ -36,6 +36,8 @@ export interface Spot {
   /** The other holes the steam comes out of. */
   readonly vents: readonly Flat[];
   readonly rng: Rng;
+  /** The sea is over it tonight. */
+  readonly covered?: boolean;
   /** Only where it stands and what is in the way of what, and nothing to look at. */
   readonly planOnly?: boolean;
 }

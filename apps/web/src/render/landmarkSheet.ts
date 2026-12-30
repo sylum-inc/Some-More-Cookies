@@ -17,7 +17,7 @@ export const LANDMARK_SHEET = 256;
 export const CELLS = layOut(LANDMARK_SHEET, {
   board: [16, 64], boardOld: [16, 64], silver: [32, 64], bark: [32, 64], birch: [32, 64], gauge: [14, 64], cedar: [16, 48], pole: [12, 48], sleeper: [16, 48], track: [48, 40],
   stripes: [8, 48], kelp: [16, 48], concrete: [48, 48], stone: [48, 48], drystone: [64, 48], brick: [48, 48], cobbles: [48, 48], bearDoor: [64, 44],
-  gravel: [32, 32], ballast: [32, 32], corrugated: [48, 32], rust: [32, 32], galvanised: [32, 32], olive: [32, 32], slabTop: [32, 32], peatFace: [64, 32], iron: [16, 32],
+  gravel: [32, 32], ballast: [32, 32], wetRock: [32, 32], corrugated: [48, 32], rust: [32, 32], galvanised: [32, 32], olive: [32, 32], slabTop: [32, 32], peatFace: [64, 32], iron: [16, 32],
   portage: [44, 34], sand: [32, 32], roof: [32, 32], polished: [48, 24], salt: [24, 24], greenPool: [24, 24], turf: [24, 24], char: [24, 24], duckweed: [24, 24], noWake: [32, 24],
   cacheLid: [40, 22], webbing: [16, 16], endGrain: [16, 16], endOld: [16, 16], card: [14, 18], glowHole: [16, 16], snow: [16, 16], soil: [16, 16], rope: [16, 8],
   plate: [16, 14], halt: [100, 16], trailA: [74, 13], trailB: [74, 13], trailC: [74, 13], lintel: [32, 11], edgeLine: [48, 8], yellowLine: [32, 8], rail: [8, 32], can: [16, 12], pages: [12, 12],
@@ -190,6 +190,22 @@ export function paintLandmarks(): { readonly paint: Uint8Array; readonly glow: U
 
     rock(put, C.stone, own('stone'), [158, 154, 148], [104, 102, 100], [150, 152, 122]);
     rock(put, C.slabTop, own('slab'), [168, 162, 152], [122, 118, 112], [176, 172, 136], 0.6);
+    // What the sea is over twice a day: black, cracked, and
+    // paler where the barnacles are.
+    const wet = own('wet-rock');
+    const [lumps, pits, crowd] = [blotches(wet, 9), blotches(wet, 3), blotches(wet, 7)];
+    fillCell(put, C.wetRock, (x, y) => {
+      const base = mix([70, 74, 80], [30, 33, 38], 0.6 * lumps(x, y) + 0.4 * pits(x, y));
+      return mix(base, [104, 101, 92], Math.max(0, crowd(x + 40, y + 9) - 0.6) * 1.7);
+    }, () => 0.8 + wet.next() * 0.34);
+    for (let i = 0; i < 4; i++) {
+      let [x, y] = [wet.next() * 32, wet.next() * 22];
+      for (let k = 0; k < 9 + wet.next() * 9; k++) {
+        put(C.wetRock.x + (((Math.round(x) % 32) + 32) % 32), C.wetRock.y + (Math.round(y) % 32), [20, 22, 26]);
+        x += wet.range(-1.2, 1.2);
+        y += wet.range(0.2, 1);
+      }
+    }
     // Rough stone, and in the middle of it what a great many shoulders have been
     // rubbed on. It gives out a texel at a time.
     rock(put, C.polished, own('polished'), [158, 154, 148], [104, 102, 100], [150, 152, 122]);

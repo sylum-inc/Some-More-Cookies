@@ -28,7 +28,7 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
-import type { PlayerState, TorchState } from '@somemore/sim';
+import { eyePosition, vec3, type PlayerState, type TorchState } from '@somemore/sim';
 import { createTorchGripGeometry } from '../render/hand.js';
 import { TORCH_LENS_M, TORCH_RADIUS, createLensGeometry, createTorchGeometry } from '../render/kit.js';
 import type { RenderSettings } from '../render/ps1.js';
@@ -51,6 +51,8 @@ export interface TorchProps {
    */
   restPosition: readonly [number, number, number];
   swing: React.RefObject<HeldSwing>;
+  /** How far the head has gone out over something, and the hand with this in it: metres, and `w` how much of the way. */
+  leanRef: React.RefObject<THREE.Vector4>;
   handMaterial: THREE.Material;
   /** Whether both hands are wanted for something else just now. */
   busy: () => boolean;
@@ -77,6 +79,8 @@ const ULTRAVIOLET = { light: 0x5a2cff, glass: 0x8a5cff };
 /** Where the arm carries it, and how far out along the view the hand is aiming. */
 const HELD = { reach: 0.4, below: 0.215, aside: -0.2 };
 const AIMS_AT_M = 7;
+const LEANING_AIMS_AT_M = 0.9;
+const eyeScratch = vec3();
 
 export function Torch({
   torch,
@@ -84,6 +88,7 @@ export function Torch({
   settings,
   restPosition,
   swing,
+  leanRef,
   handMaterial,
   busy,
   onTouch,
@@ -128,6 +133,7 @@ export function Torch({
           player={player}
           settings={settings}
           swing={swing}
+          leanRef={leanRef}
           body={body}
           material={material}
           handMaterial={handMaterial}
@@ -154,7 +160,7 @@ export function Torch({
   );
 }
 
-interface TorchInTheHandProps extends Pick<TorchProps, 'torch' | 'player' | 'settings' | 'swing' | 'handMaterial' | 'busy'> {
+interface TorchInTheHandProps extends Pick<TorchProps, 'torch' | 'player' | 'settings' | 'swing' | 'leanRef' | 'handMaterial' | 'busy'> {
   body: THREE.BufferGeometry;
   material: THREE.Material;
   lightRef: React.RefObject<THREE.SpotLight | null>;
@@ -167,6 +173,7 @@ function TorchInTheHand({
   player,
   settings,
   swing,
+  leanRef,
   body,
   material,
   handMaterial,
@@ -189,19 +196,25 @@ function TorchInTheHand({
     if (!held) return;
     const wide = Math.tan((camera.fov * Math.PI) / 360) * camera.aspect;
     const lag = swing.current;
-    const [x, y, z] = holdPointFor(
+    const lean = leanRef.current;
+    const point = holdPointFor(
       player,
       lag,
       { ...HELD, aside: Math.max(HELD.aside, -HELD.reach * wide * 0.72), below: HELD.below + raised.current * 0.22 },
       player.pitch,
     );
+    const [x, y, z] = [point[0] + lean.x, point[1] + lean.y, point[2] + lean.z];
     // At something out in front of the eye, from beside it.
-    const eye = { x: player.position.x, z: player.position.z };
+    const eye = { x: player.position.x + lean.x, z: player.position.z + lean.z };
     const yaw = torch.yaw + lag.yaw;
-    const aimX = eye.x + Math.cos(yaw) * AIMS_AT_M;
-    const aimZ = eye.z + Math.sin(yaw) * AIMS_AT_M;
+    const out = THREE.MathUtils.lerp(AIMS_AT_M, LEANING_AIMS_AT_M * Math.cos(torch.pitch), lean.w);
+    const aimX = eye.x + Math.cos(yaw) * out;
+    const aimZ = eye.z + Math.sin(yaw) * out;
     const bearing = Math.atan2(aimZ - z, aimX - x);
-    const pitch = torch.pitch + 0.03 + raised.current * 0.5;
+    // Level with the view, until what is looked at is nearer than an arm is long and that would light the near side of it.
+    const under = eyePosition(player, eyeScratch).y + lean.y + Math.sin(torch.pitch) * LEANING_AIMS_AT_M - y;
+    const steep = THREE.MathUtils.lerp(torch.pitch, Math.atan2(under, Math.hypot(aimX - x, aimZ - z)), lean.w);
+    const pitch = steep + 0.03 + raised.current * 0.5;
     held.position.set(x, y, z);
     held.rotation.set(-pitch, Math.PI / 2 - bearing, Math.max(-0.2, Math.min(0.2, lag.yaw * 0.7)), 'YXZ');
     held.visible = !busy();
@@ -215,9 +228,9 @@ function TorchInTheHand({
     }
     if (!torch.on || !light || !target) return;
     light.color.set(lamp.light);
-    const dirX = Math.cos(bearing) * Math.cos(torch.pitch);
-    const dirY = Math.sin(torch.pitch);
-    const dirZ = Math.sin(bearing) * Math.cos(torch.pitch);
+    const dirX = Math.cos(bearing) * Math.cos(steep);
+    const dirY = Math.sin(steep);
+    const dirZ = Math.sin(bearing) * Math.cos(steep);
     // Out of the glass, so that it does not light the hand it is in.
     light.position.set(x + dirX * TORCH_LENS_M, y + dirY * TORCH_LENS_M, z + dirZ * TORCH_LENS_M);
     target.position.copy(light.position);
@@ -256,7 +269,7 @@ function TorchInTheHand({
      * sky. Fire brightness is an accessibility control and the torch honours
      * it too, because the torch is the second brightest thing out here.
      */
-    light.intensity = (torch.ultraviolet ? 46 : 72 + torch.focus * 96) * settings.fireBrightness;
+    light.intensity = (torch.ultraviolet ? 46 : 72 + torch.focus * 96) * settings.fireBrightness * (1 - 0.75 * lean.w);
     /*
      * A soft-edged cone. Half a penumbra still left a readable ring on the
      * ground, and a beam with a traceable outline reads as a projected

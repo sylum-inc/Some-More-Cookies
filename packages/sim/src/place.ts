@@ -48,6 +48,8 @@ export interface PlaceNotes {
   readonly exposure?: string;
   readonly insects?: string;
   readonly reverb?: string;
+  /** What there is to see when the tide is out. */
+  readonly tide?: string;
   /** Typical overnight low and high, °C. */
   readonly nightRangeC?: { readonly min: number; readonly max: number };
   readonly distant?: readonly DistantSoundSpec[];
@@ -118,6 +120,8 @@ export interface PlaceConditions {
   fireHarried: boolean;
   /** What there is in the sky, for a sound that comes from it. */
   skyEvent?: SkyEvent;
+  /** The tide is out, and there is somewhere to walk that there usually is not. */
+  lowWater?: boolean;
 }
 
 /**
@@ -135,6 +139,11 @@ function nextRemark(
   const unsaid = (id: string, telling: string | undefined): { id: string; telling: string } | null =>
     telling && telling.length > 0 && !said.has(id) ? { id, telling } : null;
 
+  // What the sea has uncovered, once they have had a look at the rest of it.
+  if (now.lowWater && now.elapsed > 50) {
+    const tide = unsaid('tide', notes.tide);
+    if (tide) return tide;
+  }
   // The wind, when the wind does something.
   if (now.windSpeed > 3.1) {
     const wind = unsaid('wind', notes.wind);

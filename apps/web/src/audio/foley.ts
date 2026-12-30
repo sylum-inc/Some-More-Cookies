@@ -404,6 +404,39 @@ export class FoleyKit implements PumpableLayer {
     return end;
   }
 
+  /** What runs off the end of a finger that has just come out of the water: quickly, and then not. */
+  drips(when?: number): number {
+    const synth = this.carried;
+    const rng = this.deps.rng;
+    let t = synth.at(when) + 0.12;
+    let end = t;
+    for (let i = 0; i < 6; i += 1) {
+      const note = rng.range(1150, 2300);
+      synth.noiseBurst(t, note * 1.6, 1.2, 0.0008, 0.012, 0.018, 'bandpass', note);
+      end = synth.thump(t + 0.004, note, note * 1.75, 0.018, 0.034, rng.range(0.026, 0.05) / (1 + i * 0.22));
+      t += 0.07 * 1.62 ** i * rng.range(0.8, 1.25);
+    }
+    return end;
+  }
+
+  /** Something small going from one side of a pool to the other, all at once. */
+  flick(when?: number): number {
+    const synth = this.carried;
+    const t = synth.at(when);
+    synth.noiseBurst(t, 900, 1.1, 0.012, 0.07, 0.07, 'bandpass', 2600);
+    return synth.thump(t + 0.05, 420, 700, 0.03, 0.05, 0.05);
+  }
+
+  /** A bottle cap being pulled down onto rock, from under it: a scrape, and the edge of it meeting the stone. */
+  bottleCap(when?: number): number {
+    const t = this.synth.at(when);
+    const rng = this.deps.rng;
+    for (let i = 0; i < 4; i += 1) this.synth.grain(t + i * 0.018, 0.3, rng.range(3200, 5200), 3, 0.0006, 0.009, 0.03, 1.4, 0);
+    const down = t + 0.085;
+    this.synth.noiseBurst(down, 2600, 1.4, 0.0005, 0.008, 0.07, 'bandpass', 1700);
+    return this.synth.modalRing(down, [2150, 3870, 6240], 16, 0.026, 0.1, this.output, 0.6);
+  }
+
   /**
    * Graham cracker. Brittle laminated biscuit: one decisive snap along the
    * score line, then crumbs. The snap is a hard modal tick; the crumble is a

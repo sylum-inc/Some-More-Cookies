@@ -13,6 +13,7 @@ import * as THREE from 'three';
 import {
   advance,
   animalsPresent,
+  approachPoint,
   bearingFromFire,
   clamp01,
   createClock,
@@ -668,7 +669,30 @@ export function World({
    * so a tap from across the clearing is not a teleport.
    */
   const touchIfInReach = (id: string): void => {
-    if (lastReach.current === id) onUse?.(id);
+    const inReach = lastReach.current === id;
+    footwork(id, inReach);
+    if (inReach) onUse?.(id);
+  };
+
+  /**
+   * What their feet do about a thing they pressed.
+   *
+   * The finger lifts before it is a click, and by then the ground behind the
+   * thing has been taken for where they want to go: picking the torch up off
+   * the log walked them a metre and a half past it, and pressing the bear box
+   * from over by the fire had them walking at the back of it from the front.
+   * Within reach it is a hand, and nobody goes anywhere. From further off it is
+   * the way over to it, and to it is as far as they go.
+   */
+  const footwork = (id: string, inReach: boolean): void => {
+    const intent = intentRef.current;
+    const thing = walkable.interactables.find((it) => it.id === id);
+    if (inReach) {
+      intent.target = null;
+      intent.sit = player.seated;
+    } else if (thing) {
+      intent.target = approachPoint(thing, player, Math.max(0.7, thing.reach * 0.62));
+    }
   };
 
   /*
@@ -849,7 +873,9 @@ export function World({
           ];
         }
       }
-      const tapped = anchored ? undefined : intentRef.current.target;
+      // Nobody walks off with a stick in the fire, then or when it is done.
+      if (anchored) delete intentRef.current.target;
+      const tapped = intentRef.current.target;
       if (tapped && isAtTheJob(doing, tapped)) {
         // Going back to it is going back to where it is done from.
         setOff(approachFor(doing, bearingFromFire(player), aspect));
@@ -1363,7 +1389,9 @@ export function World({
           const landmark = ritual.landmarks.find((l) => l.id === id);
           if (!landmark) return;
           const reach = landmark.kind === 'natural' ? 2 : 1.5;
-          if (Math.hypot(player.position.x - landmark.x, player.position.z - landmark.z) > reach) return;
+          const inReach = Math.hypot(player.position.x - landmark.x, player.position.z - landmark.z) <= reach;
+          footwork(id, inReach);
+          if (!inReach) return;
           const met = visitLandmark(ritual, id);
           if (!met) return;
           store.tell(id, met.telling ? inTurns(met.telling) : []);
@@ -1381,7 +1409,9 @@ export function World({
            */
           const patch = patchAt(ritual.gathering, patchId);
           if (!patch) return;
-          if (Math.hypot(player.position.x - patch.x, player.position.z - patch.z) > GATHER_REACH) return;
+          const inReach = Math.hypot(player.position.x - patch.x, player.position.z - patch.z) <= GATHER_REACH;
+          footwork(patchId, inReach);
+          if (!inReach) return;
           const result = gatherFuel(ritual, patchId);
           if (result.full) store.setNotice('Your arms are full. Take it back to the fire first.');
           else if (result.empty) store.setNotice('Nothing left here worth carrying.');
@@ -1389,6 +1419,7 @@ export function World({
           store.touch();
         }}
         onTakeWood={(woodId) => {
+          footwork('woodpile', lastReach.current === 'woodpile');
           tendFire(ritual, { type: 'add-log', woodId });
           /*
            * The wood introduces itself, once, as you put it on.

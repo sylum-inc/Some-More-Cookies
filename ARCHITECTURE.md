@@ -913,6 +913,12 @@ millimetre, which is as near as anybody gets to it.
   and eats, and what is in the hand is in the way of the ground behind it. Which
   of those a press is, is settled by where it landed (`onTheSmore`) and not by
   what is under the finger when it lifts, because by then the s'more has moved.
+- **Nor is anything else that is pressed the ground behind it.** The finger lifts
+  before it is a click, so by the time a thing in the world hears of it that
+  ground has been taken for where they want to go. `footwork` in `World.tsx` takes
+  it back: within reach nobody goes anywhere, and from further off the walk is to
+  the thing. Whatever new can be pressed goes through it, or through
+  `touchIfInReach`, which does.
 
 ### 4.1u The coals
 

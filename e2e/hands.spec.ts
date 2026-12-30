@@ -308,5 +308,49 @@ for (const person of PEOPLE) {
       expect(Math.hypot(to.x - from.x, to.z - from.z), 'how far eating it took them, in metres').toBeLessThan(0.05);
       expect(errors).toEqual([]);
     });
+
+    test('a thing within reach is touched from where they stand, and one that is not is walked to', async ({ page }) => {
+      await openWorld(page, 'hands', 'pine_hollow', 'low');
+      const hand = person.touch ? await finger(page) : mouse(page);
+      await act(page, 'arrive');
+      await page.waitForFunction(() => window.__someMore!.store.state.ritual.stage === 'at-fire');
+      await arrived(page);
+
+      /** Stands them that far off it, looking at it, and presses it. How far that took them, and how far off it they are now. */
+      const pressedFrom = async (metres: number, id: string, name = id): Promise<{ walked: number; off: number }> => {
+        const thing = await page.evaluate(
+          ({ id, metres }) => {
+            const { player, walkable } = window.__someMore as unknown as {
+              player: { position: { x: number; z: number }; facing: number; pitch: number; moveTarget: null };
+              walkable: { interactables: { id: string; x: number; z: number }[] };
+            };
+            const { x, z } = walkable.interactables.find((thing) => thing.id === id)!;
+            const nearer = 1 - metres / Math.hypot(x, z);
+            player.position.x = x * nearer;
+            player.position.z = z * nearer;
+            player.facing = Math.atan2(z, x);
+            player.pitch = -Math.atan2(1.1, metres);
+            player.moveTarget = null;
+            return { x, z };
+          },
+          { id, metres },
+        );
+        await page.waitForTimeout(500);
+        await arrived(page);
+        const from = (await now(page)).standing;
+        await tap(page, hand, await onPage(page, id, name));
+        await page.waitForTimeout(500);
+        await arrived(page);
+        const to = (await now(page)).standing;
+        return { walked: Math.hypot(to.x - from.x, to.y - from.y), off: Math.hypot(to.x - thing.x, to.y - thing.z) };
+      };
+
+      expect((await pressedFrom(1, 'torch', 'torch-on-the-log')).walked, 'picking the torch up').toBeLessThan(0.05);
+      expect(await page.evaluate(() => window.__someMore!.store.state.ritual.torch.held), 'the torch is in their hand').toBe(true);
+      expect((await pressedFrom(1.2, 'bear_box')).walked, 'trying the bear box').toBeLessThan(0.05);
+      const { walked, off } = await pressedFrom(4, 'bear_box');
+      expect(walked, 'over to the bear box from by the fire').toBeGreaterThan(1.5);
+      expect(off, 'and as far as it').toBeLessThan(1.5);
+    });
   });
 }

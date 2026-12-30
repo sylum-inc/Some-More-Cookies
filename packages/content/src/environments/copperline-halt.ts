@@ -188,6 +188,7 @@ export const COPPERLINE_HALT: EnvironmentManifest = {
     wind: { character: 'steady', baseLevel: 0.42, gustiness: 0.5, material: 'steel lattice, aspen leaves and a loose sheet of corrugated iron' },
     insectDensity: 0.5,
     insectNote: 'A dry, sparse, evenly spaced cricket field over the warm ballast, with one very loud individual under the platform edge that is closer than everything else.',
+    atALight: { of: 'moth', many: 2 },
     waterPresence: 0.04,
     reverb: 'clearing',
     reverbNote:

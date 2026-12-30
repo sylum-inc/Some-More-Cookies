@@ -26,6 +26,7 @@ import type { Campground } from './campground.js';
 import { countryOf } from './country.js';
 import { WATER, waterMirror } from '../render/water.js';
 import { AFLOAT, Party, type Hides } from './party.js';
+import { Swarms } from './Swarms.js';
 import type { Planting } from './undergrowth.js';
 
 /** How many eyes there can be to see at once. */
@@ -41,6 +42,8 @@ export interface WildlifeProps {
   campground: Campground;
   /** What is growing there, which small ones have to be seen over. */
   plantings: readonly Planting[];
+  /** The most there may be of anything that comes in its hundreds. */
+  most: number;
 }
 
 /** The campsite as the animals know it. Worked out once, out of what is already standing. */
@@ -65,7 +68,7 @@ function takeDown({ party, mesh, inWater }: Shown): void {
   material.dispose();
 }
 
-export function Wildlife({ ritual, settings, campground, plantings }: WildlifeProps): React.ReactElement {
+export function Wildlife({ ritual, settings, campground, plantings, most }: WildlifeProps): React.ReactElement {
   const rootRef = useRef<THREE.Group>(null);
   const country = useCountry(campground, ritual.landmarks, plantings);
 
@@ -246,6 +249,7 @@ export function Wildlife({ ritual, settings, campground, plantings }: WildlifePr
   return (
     <group ref={rootRef} name="wildlife">
       <primitive object={eyes} frustumCulled={false} renderOrder={4} />
+      <Swarms ritual={ritual} settings={settings} country={country} most={most} />
     </group>
   );
 }

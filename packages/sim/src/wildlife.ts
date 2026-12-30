@@ -41,6 +41,7 @@ import {
 import { follow, potter, setOut, turnBack, visit, wouldGoTo, type Goer, type WildlifeCountry, type WildlifeHaunt } from './haunts.js';
 import { Rng, hashString, mixSeeds } from './rng.js';
 import { createEvidence, type SignificanceEvidence } from './significance.js';
+import { createSwarm, lotsOf, showing, stepSwarm, type Swarm } from './swarm.js';
 import { horizontalDistance, vec3, type Vec3 } from './types.js';
 
 /* -------------------------------------------------------------------------- */
@@ -438,6 +439,8 @@ export interface WildlifeState {
   /** Every individual this campsite can produce, resident and transient. */
   readonly individuals: WildlifeIndividual[];
   readonly animals: WildlifeAnimal[];
+  /** Whatever there is here that comes in its hundreds, and is nobody in particular. */
+  readonly swarms: Swarm[];
   /**
    * What this player is known to, tonight's learning included.
    *
@@ -497,6 +500,7 @@ export function createWildlife(config: WildlifeConfig): WildlifeState {
     roster: config.roster,
     individuals,
     animals: [],
+    swarms: config.roster.flatMap(({ id, haunt }) => (haunt?.swarms ? [createSwarm(id, haunt)] : [])),
     familiarity: config.familiarity ?? NO_FAMILIARITY,
     disturbance: 0,
     stillnessSeconds: 0,
@@ -749,7 +753,7 @@ function spawn(state: WildlifeState, species: WildlifeSpecies, rng: Rng, livesHe
 /** Brings one in now, for whoever wants to look at one and not to wait for it. */
 export function bringIn(state: WildlifeState, speciesId: string, rng: Rng): WildlifeAnimal | null {
   const species = state.roster.find(({ id }) => id === speciesId);
-  if (!species) return null;
+  if (!species || species.haunt?.swarms) return null;
   return state.animals.find((animal) => animal.species === species) ?? spawn(state, species, rng, whoLivesHere(state, species));
 }
 
@@ -917,6 +921,41 @@ function goAbout(
   }
 }
 
+/** As many as there were an hour ago, for a thing that thins out through the night and is never all gone. */
+const FEWER = 0.3;
+
+/** How much of a swarm this hour brings out: all of it in its own, and lights go on into the night after. */
+function hourOf({ window, haunt }: WildlifeSpecies, now: ActivityWindow): number {
+  if (window.includes(now)) return 1;
+  const late = ACTIVITY_WINDOWS.indexOf(now) - Math.max(...window.map((each) => ACTIVITY_WINDOWS.indexOf(each)));
+  return haunt?.swarms === 'lights' && late > 0 ? FEWER ** late : 0;
+}
+
+function goSwarming(state: WildlifeState, swarm: Swarm, window: ActivityWindow, dt: number): void {
+  const species = state.roster.find(({ id }) => id === swarm.speciesId)!;
+  if (state.country && swarm.about.length === 0) {
+    swarm.about = lotsOf(swarm.haunt, state.country, new Rng(mixSeeds(state.config.campsiteSeed, hashString(`swarm:${species.id}`))));
+  }
+  const still = state.calm * (1 - cueValue(state.cues, 'firelight') * 0.35);
+  stepSwarm(swarm, { hour: hourOf(species, window), minds: repulsion(species, state.cues), still }, dt);
+  if (swarm.met || showing(swarm) < 0.3) return;
+  swarm.met = true;
+  const { x, y, z } = swarm.about[0] ?? vec3();
+  state.events.push({
+    kind: 'appeared',
+    at: state.elapsed,
+    speciesId: species.id,
+    speciesLabel: species.label,
+    individualId: species.id,
+    persistent: false,
+    visits: 1,
+    rarity: clamp01(species.shyness),
+    position: vec3(x, y, z),
+    trace: null,
+    objectId: null,
+  });
+}
+
 /** Advances the ecosystem by one fixed timestep. */
 export function stepWildlife(state: WildlifeState, input: WildlifeInput, dt: number, rng: Rng): void {
   state.elapsed += dt;
@@ -978,11 +1017,14 @@ export function stepWildlife(state: WildlifeState, input: WildlifeInput, dt: num
   if (visiting() < state.config.maxConcurrent) {
     for (const species of state.roster) {
       if (visiting() >= state.config.maxConcurrent) break;
-      if (isHere(species) || whoLivesHere(state, species)) continue;
+      if (species.haunt?.swarms || isHere(species) || whoLivesHere(state, species)) continue;
       const rate = speciesAppearanceRate(state, species, input);
       if (rate > 0 && rng.chance(rate * dt)) spawn(state, species, rng);
     }
   }
+
+  // --- What there are hundreds of ----------------------------------------
+  for (const swarm of state.swarms) goSwarming(state, swarm, input.window, dt);
 
   // --- Behaviour ---------------------------------------------------------
   for (const animal of state.animals) {

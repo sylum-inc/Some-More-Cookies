@@ -201,6 +201,7 @@ export const CEDAR_SWITCHBACK: EnvironmentManifest = {
     wind: { character: 'channelled', baseLevel: 0.18, gustiness: 0.35, material: 'canopy sixty metres up, heard and never felt' },
     insectDensity: 0.25,
     insectNote: 'Few, and mostly a single cranefly bouncing off things. Too wet and too cool for a chorus; the water does the work the insects do elsewhere.',
+    atALight: { of: 'cranefly', many: 1 },
     waterPresence: 0.85,
     reverb: 'canyon',
     reverbNote:

@@ -135,7 +135,7 @@ export const CICADA_BOTTOMS: EnvironmentManifest = {
       investigatesObjects: false,
       traces: ['none — they are simply fewer later in the night'],
       note: 'Hundreds, at knee height, in a synchronising pattern that almost locks and then falls apart. They come when the flashlight goes off.',
-      haunt: { on: 'air', upM: 0.5, flies: true, pace: 0.2, many: 240 },
+      haunt: { on: 'air', upM: 0.5, flies: true, pace: 0.2, many: 240, swarms: 'lights' },
     },
     {
       id: 'barred_owl',
@@ -199,6 +199,7 @@ export const CICADA_BOTTOMS: EnvironmentManifest = {
     insectDensity: 1,
     insectNote:
       'The maximum. Three distinct layers — a cicada band that pulses about every eleven seconds, a continuous cricket floor, and individual frogs that are clearly individuals. It stops all at once, sometimes, for two seconds. That silence is the eeriest sound in the game.',
+    atALight: { of: 'moth', many: 7 },
     waterPresence: 0.3,
     reverb: 'indoorSmall',
     reverbNote:

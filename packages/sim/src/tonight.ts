@@ -126,11 +126,16 @@ export function varyRoster(
   const company = set.role('company');
   if (company === null || roster.length === 0) return roster;
   const shyer = lerp(0.125, -0.125, company);
-  return roster.map((species) => ({
-    ...species,
-    shyness: clamp01(species.shyness + shyer * headroom(species.shyness)),
-    curiosity: clamp01(species.curiosity - shyer * 0.6 * headroom(species.curiosity)),
-  }));
+  return roster.map((species) => {
+    // What there are hundreds of is counted, and not only shyer or bolder.
+    const count = set.at(`${species.id}_count`)?.value;
+    return {
+      ...species,
+      shyness: clamp01(species.shyness + shyer * headroom(species.shyness)),
+      curiosity: clamp01(species.curiosity - shyer * 0.6 * headroom(species.curiosity)),
+      ...(species.haunt && count !== undefined ? { haunt: { ...species.haunt, many: Math.round(count) } } : {}),
+    };
+  });
 }
 
 /** 1 in the middle of a 0..1 dial, 0 at either end, and smooth between. */

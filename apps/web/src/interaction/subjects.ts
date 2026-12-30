@@ -33,7 +33,7 @@
  */
 
 import * as THREE from 'three';
-import type { RitualState } from '@somemore/sim';
+import { showing, type RitualState } from '@somemore/sim';
 
 /* Reused across calls — the shutter can be pressed often, and allocating a
  * frustum per press is the kind of garbage a 60 Hz product does not need. */
@@ -104,6 +104,11 @@ export function subjectsInFrame(camera: THREE.Camera, ritual: RitualState): stri
     if (inFrame(animal.position.x, animal.position.y + ANIMAL_CENTRE_M, animal.position.z, ANIMAL_RADIUS_M)) {
       add(animal.species.id);
     }
+  }
+
+  // One lot of them will do. Nobody photographs a firefly.
+  for (const swarm of ritual.wildlife.swarms) {
+    if (showing(swarm) > 0.15 && swarm.about.some(({ x, y, z }) => inFrame(x, y, z, ANIMAL_RADIUS_M))) add(swarm.speciesId);
   }
 
   for (const landmark of ritual.landmarks) {

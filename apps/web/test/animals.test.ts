@@ -39,6 +39,8 @@ const KINDS = ENVIRONMENTS.flatMap(({ id, wildlife }) => wildlife.map((species) 
 /** Clouds of something, which are lights or specks and not bodies, and the two there is only ever a sign of. */
 const NOT_BODIES = ['firefly', 'thermal_midge', 'brine_fly', 'curlew', 'black_bear_sign'];
 const BODIES = KINDS.filter(([id]) => !NOT_BODIES.includes(id));
+/** Whatever comes as itself, and not as a cloud. Those are in `clouds.test.ts`. */
+const GOERS = KINDS.filter(([, { haunt }]) => !haunt!.swarms);
 
 const STANDING: Doing = { time: 3, own: 0.4, speed: 0, beat: 0, aloft: 0, rest: 1, look: [0, 0], alarm: 0, interest: 0.5, slope: 0, lean: 0 };
 
@@ -185,7 +187,7 @@ describe('where each of them is to be found', () => {
     }
   });
 
-  it.each(KINDS)('%s goes where its note says and gets there on its own feet', (id, species, at) => {
+  it.each(GOERS)('%s goes where its note says and gets there on its own feet', (id, species, at) => {
     const { country, state } = place(at, SEEDS[1]!);
     const { world, places } = country;
     const haunt = species.haunt!;
@@ -223,7 +225,7 @@ describe('where each of them is to be found', () => {
   it.each(EVERY_CAMP)('%s (%s) has nobody settle where they are lost in what grows there', (id, seed) => {
     const { country, state } = place(id, seed);
     for (const { id: species, haunt } of state.roster) {
-      if (haunt!.on !== 'ground' || haunt!.passes) continue;
+      if (haunt!.on !== 'ground' || haunt!.passes || haunt!.swarms) continue;
       const tries = 25;
       let lost = 0;
       for (let k = 0; k < tries; k++) {

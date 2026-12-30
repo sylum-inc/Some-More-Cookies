@@ -500,6 +500,8 @@ function validateFuel(issues: Issues, path: string, value: unknown): void {
 
 const HAUNT_ON = keysOf<WildlifeHaunt['on']>({ ground: true, perch: true, trunk: true, shallows: true, water: true, air: true, unseen: true });
 
+const SWARMS = keysOf<NonNullable<WildlifeHaunt['swarms']>>({ lights: true, column: true, carpet: true });
+
 /** Each of a haunt's numbers, and the least and most of it there could be. */
 const HAUNT_NUMBERS = {
   offM: [0, 120],
@@ -518,6 +520,7 @@ function validateHaunt(issues: Issues, path: string, value: unknown, scene: unkn
   oneOf(issues, `${path}.on`, value['on'], HAUNT_ON);
   num(issues, `${path}.pace`, value['pace'], 0.01, 12);
   for (const [name, [least, most]] of Object.entries(HAUNT_NUMBERS)) if (value[name] !== undefined) num(issues, `${path}.${name}`, value[name], least, most);
+  if (value['swarms'] !== undefined) oneOf(issues, `${path}.swarms`, value['swarms'], SWARMS);
   for (const name of ['flies', 'darts', 'passes', 'hides', 'always']) if (value[name] !== undefined && typeof value[name] !== 'boolean') issues.add(`${path}.${name}`, 'must be a boolean');
   const landmarks = isRecord(scene) && Array.isArray(scene['landmarks']) ? scene['landmarks'] : [];
   const places = [...HAUNTS_ANYWHERE, ...landmarks.flatMap((landmark) => (isRecord(landmark) && typeof landmark['id'] === 'string' ? [landmark['id']] : []))];
@@ -577,6 +580,15 @@ function validateAmbience(issues: Issues, path: string, value: unknown): void {
   }
   unit(issues, `${path}.insectDensity`, value['insectDensity']);
   str(issues, `${path}.insectNote`, value['insectNote']);
+  const drawn = value['atALight'];
+  if (drawn !== undefined) {
+    if (!isRecord(drawn)) issues.add(`${path}.atALight`, 'must be an object');
+    else {
+      oneOf(issues, `${path}.atALight.of`, drawn['of'], ['moth', 'cranefly', 'fly']);
+      num(issues, `${path}.atALight.many`, drawn['many'], 1, 12);
+      if (drawn['by'] !== undefined) oneOf(issues, `${path}.atALight.by`, drawn['by'], ['fire']);
+    }
+  }
   unit(issues, `${path}.waterPresence`, value['waterPresence']);
   oneOf(issues, `${path}.reverb`, value['reverb'], REVERB_SPACES);
   str(issues, `${path}.reverbNote`, value['reverbNote']);

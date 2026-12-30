@@ -200,6 +200,7 @@ export const LOONWATER_NARROWS: EnvironmentManifest = {
     wind: { character: 'breathing', baseLevel: 0.3, gustiness: 0.45, material: 'birch leaves and spruce, with the lake surface changing texture underneath it' },
     insectDensity: 0.55,
     insectNote: 'A summer-night chorus, plus mosquitoes in the still air behind the point and none at all out on the exposed rock — which is a real and usable reason to sit where the wind is.',
+    atALight: { of: 'moth', many: 4 },
     waterPresence: 0.6,
     reverb: 'openForest',
     reverbNote:

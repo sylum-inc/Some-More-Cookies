@@ -307,6 +307,12 @@ if (typeof window !== 'undefined') {
        */
       bringIn: wrap((speciesId: unknown) => {
         const { ritual } = store.state;
+        const swarm = ritual.wildlife.swarms.find((each) => each.speciesId === speciesId);
+        if (swarm) {
+          stepRitual(ritual, SIM_DT);
+          Object.assign(swarm, { out: 1, hushed: 0 });
+          return { position: swarm.about[0] };
+        }
         const animal = bringIn(ritual.wildlife, speciesId as string, new Rng(7));
         if (!animal) return null;
         // One that goes by is where it was going when it is halfway there.

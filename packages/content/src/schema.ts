@@ -395,6 +395,8 @@ export interface AmbienceProfile {
   /** 0..1 — drives the insect layer's voice count. */
   readonly insectDensity: number;
   readonly insectNote: string;
+  /** What comes to a light left on, how many of it, and which light. Left out where nothing here would. */
+  readonly atALight?: { readonly of: 'moth' | 'cranefly' | 'fly'; readonly many: number; readonly by?: 'fire' };
   /** 0..1 — how much of the bed is moving water. */
   readonly waterPresence: number;
   readonly reverb: ReverbSpace;

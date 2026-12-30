@@ -136,7 +136,7 @@ export const MIRROR_FLATS: EnvironmentManifest = {
       investigatesObjects: false,
       traces: ['a dark band along the waterline that moves apart as you walk through it'],
       note: 'A carpet of them at the water edge at dusk that opens around your feet and closes behind you. Gone entirely by full dark.',
-      haunt: { on: 'ground', by: 'shore', offM: 9, flies: true, pace: 0.2, many: 400 },
+      haunt: { on: 'ground', by: 'shore', offM: 9, flies: true, pace: 0.2, many: 600, swarms: 'carpet' },
     },
     {
       id: 'avocet',

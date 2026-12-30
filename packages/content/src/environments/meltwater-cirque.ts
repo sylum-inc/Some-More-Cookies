@@ -184,6 +184,7 @@ export const MELTWATER_CIRQUE: EnvironmentManifest = {
     wind: { character: 'katabatic', baseLevel: 0.34, gustiness: 0.75, material: 'bare rock and the low heather, with nothing to rustle' },
     insectDensity: 0.06,
     insectNote: 'Effectively none. A single moth working the firelight, badly, and mosquitoes only in the first hour after dusk.',
+    atALight: { of: 'moth', many: 1, by: 'fire' },
     waterPresence: 0.4,
     reverb: 'canyon',
     reverbNote: 'The headwall returns everything, once, with about a second and a half of delay and a slightly darker tone. Stone skipping across the tarn comes back as a descending chirp.',

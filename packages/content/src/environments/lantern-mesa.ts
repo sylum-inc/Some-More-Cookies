@@ -172,6 +172,7 @@ export const LANTERN_MESA: EnvironmentManifest = {
     wind: { character: 'steady', baseLevel: 0.28, gustiness: 0.45, material: 'blackbrush and the lip of the dry wash' },
     insectDensity: 0.22,
     insectNote: 'Sparse and enormous-sounding. One cricket at forty metres, then a second answering from two hundred. Long true silences between.',
+    atALight: { of: 'moth', many: 1 },
     waterPresence: 0.02,
     reverb: 'canyon',
     reverbNote: 'A hard slap off the rock at close range and a long thin return off the far wall of the wash roughly two seconds later. Sit and clap once; everyone does.',

@@ -225,6 +225,7 @@ import {
 } from './fishing.js';
 import { sunState } from './astronomy.js';
 import { createEvidence, createTrace, type Trace } from './significance.js';
+import { showing } from './swarm.js';
 import { rollVariations, type SeededVariationSpec, type VariationSet } from './variation.js';
 import {
   tonightsStillness,
@@ -1696,10 +1697,10 @@ function stepWorld(ritual: RitualState, dt: number): void {
       }
     : null;
   observation.photographed = presence.photographed;
-  observation.wildlife = ritual.wildlife.animals.map((animal) => ({
-    speciesId: animal.species.id,
-    persistent: animal.individual.persistent,
-  }));
+  observation.wildlife = [
+    ...ritual.wildlife.animals.map((animal) => ({ speciesId: animal.species.id, persistent: animal.individual.persistent })),
+    ...ritual.wildlife.swarms.flatMap((swarm) => (showing(swarm) > 0.1 ? [{ speciesId: swarm.speciesId, persistent: false }] : [])),
+  ];
   observation.inspecting = presence.inspecting;
   observation.window = ritual.window;
   observation.fireIntensity = clamp01(ritual.fire.flame);

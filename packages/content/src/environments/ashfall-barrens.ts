@@ -176,7 +176,7 @@ export const ASHFALL_BARRENS: EnvironmentManifest = {
       investigatesObjects: false,
       traces: ['none'],
       note: 'A column of them dancing over each vent, all night, in the cold, because the ground is warm. Harmless, silent, and the only insects for kilometres.',
-      haunt: { on: 'air', by: 'vent', upM: 0.9, flies: true, pace: 0.2, many: 160 },
+      haunt: { on: 'air', by: 'vent', upM: 0.9, flies: true, pace: 0.2, many: 160, swarms: 'column' },
     },
   ],
   ambience: {

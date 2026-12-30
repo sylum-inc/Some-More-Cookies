@@ -230,6 +230,7 @@ export const PINE_HOLLOW: EnvironmentManifest = {
     wind: { character: 'breathing', baseLevel: 0.22, gustiness: 0.3, material: 'pine needles, thirty feet up' },
     insectDensity: 0.45,
     insectNote: 'A modest crick-and-pause chorus that stops dead if you stand up too fast, then restarts one voice at a time.',
+    atALight: { of: 'moth', many: 3 },
     waterPresence: 0.55,
     reverb: 'openForest',
     reverbNote: 'Short, dry, absorbed. Trunks give a faint slap-back; the duff eats everything else.',

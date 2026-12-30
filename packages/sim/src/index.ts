@@ -49,6 +49,7 @@ export {
   type WildlifeCountry,
   type WildlifeHaunt,
 } from './haunts.js';
+export { glow, showing, type Swarm } from './swarm.js';
 export * from './wildlife.js';
 export * from './radio.js';
 export * from './discovery.js';

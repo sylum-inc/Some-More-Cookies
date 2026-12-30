@@ -202,6 +202,7 @@ export const LONGLIGHT_SHORE: EnvironmentManifest = {
     wind: { character: 'onshore', baseLevel: 0.62, gustiness: 0.55, material: 'dune grass and the hollow underside of the log' },
     insectDensity: 0.08,
     insectNote: 'Almost none — too cold, too salt. A single sand fly ticking against the lantern glass is all the insects there are.',
+    atALight: { of: 'fly', many: 1 },
     waterPresence: 0.95,
     reverb: 'clearing',
     reverbNote: 'Open and forward, with no returns from seaward at all. Sound thrown at the water never comes back, which is unnerving in a pleasant way.',

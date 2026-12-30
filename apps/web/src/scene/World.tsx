@@ -105,6 +105,7 @@ import { atMouth, createArm, stepArm, wristDrift } from './arm.js';
 import { heldFrom, placeStick, roastEye, stickLie } from './roast.js';
 import { overWood } from '../render/firewood.js';
 import { Radio } from './Radio.js';
+import { Moths } from './Moths.js';
 import { Wildlife } from './Wildlife.js';
 import { Shore } from './Shore.js';
 import { RodInTheHand, useKitMaterial } from './Rod.js';
@@ -1500,8 +1501,11 @@ export function World({
         />
       )}
 
-      <Wildlife ritual={ritual} settings={settings} campground={campground} plantings={plantings} />
+      <Wildlife ritual={ritual} settings={settings} campground={campground} plantings={plantings} most={quality === 'low' ? 90 : 600} />
 
+      <group position={[0, 0.45, 0]}>
+        <Moths environmentId={environment?.id} by="fire" lit={() => ritual.fire.flame * (1 - ritual.stargazing.sky.sun.daylight)} weather={ritual.weather} settings={settings} />
+      </group>
       <Fire
         fire={ritual.fire}
         wind={ritual.weather}

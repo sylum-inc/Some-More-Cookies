@@ -43,6 +43,11 @@ export interface WildlifeHaunt {
   readonly roamsM?: number;
   /** How many of them go about together. */
   readonly many?: number;
+  /**
+   * There are far too many to be anybody: lights all through the wood, a column
+   * over each of whatever it is by, or a carpet on the ground. See `swarm.ts`.
+   */
+  readonly swarms?: 'lights' | 'column' | 'carpet';
   readonly flies?: boolean;
   /** Goes in rushes, and stops dead between them. */
   readonly darts?: boolean;

@@ -37,6 +37,7 @@ import {
   stepBenchHand,
 } from './bench.js';
 import { AT_THE_STUMP, LitInTheHand } from './HandLights.js';
+import { Moths } from './Moths.js';
 import { BAG_AT, BENCH_YAW, LANTERN_AT, LAYOUT } from './layout.js';
 import { STICK_REACH } from './roast.js';
 
@@ -219,6 +220,9 @@ export function Bench({ ritual, settings, ours, onBag }: BenchProps): React.Reac
     <group position={LAYOUT.assemblyTable} rotation={[0, BENCH_YAW, 0]} name="bench">
       <mesh name="stump" geometry={bench} material={material} castShadow receiveShadow />
       <mesh geometry={globe} material={globeMaterial} position={[LANTERN_AT[0], LANTERN_AT[1], LANTERN_AT[2]]} />
+      <group position={[LANTERN_AT[0], FLAME_UP, LANTERN_AT[2]]}>
+        <Moths environmentId={ritual.options.environmentId} by="lantern" lit={() => lit.current} weather={ritual.weather} settings={settings} />
+      </group>
       {/* Beside the glass and not inside it, where the tank under it was all
           it could light. Mounted for good: how many lights there are is in
           every material, and adding one has them all compiled again. */}

@@ -452,6 +452,8 @@ export interface ActivityEntry {
   readonly label: string;
   readonly prominence: ActivityProminence;
   readonly note: string;
+  /** Of a flashlight: it has an ultraviolet setting, past the narrow one. */
+  readonly ultraviolet?: true;
 }
 
 /* -------------------------------------------------------------------------- */

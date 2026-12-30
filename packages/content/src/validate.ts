@@ -625,6 +625,9 @@ function validateActivities(issues: Issues, path: string, value: unknown): void 
     str(issues, `${ePath}.label`, entry['label']);
     oneOf(issues, `${ePath}.prominence`, entry['prominence'], ACTIVITY_PROMINENCE);
     str(issues, `${ePath}.note`, entry['note']);
+    if (entry['ultraviolet'] !== undefined && (entry['ultraviolet'] !== true || id !== 'flashlight')) {
+      issues.add(`${ePath}.ultraviolet`, 'must be true, on a flashlight, or left out');
+    }
   });
   if (!list.some((entry) => isRecord(entry) && entry['prominence'] === 'signature')) {
     issues.add(path, 'must include at least one signature activity — every environment needs something only it has');

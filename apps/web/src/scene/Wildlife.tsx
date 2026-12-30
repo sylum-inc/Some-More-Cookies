@@ -18,7 +18,7 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
-import { clamp01, type PlacedLandmark, type RitualState, type WildlifeCountry } from '@somemore/sim';
+import { clamp01, illumination, type PlacedLandmark, type RitualState, type WildlifeCountry } from '@somemore/sim';
 import { ANIMALS } from '../render/animalModels.js';
 import { AnimalSheet } from '../render/animalSheet.js';
 import { createPs1Material, pointSize, releasePs1Material, type RenderSettings } from '../render/ps1.js';
@@ -55,18 +55,28 @@ export function Wildlife({ ritual, settings, campground }: WildlifeProps): React
     };
   }, [ritual, country]);
 
-  const { sheet, material } = useMemo(() => {
-    const kinds = ritual.wildlife.roster.filter(({ id }) => ANIMALS[id]).length;
-    const sheet = new AnimalSheet(kinds);
-    return { sheet, material: createPs1Material({ settings, map: sheet.texture, roughness: 1, vertexColors: true }) };
+  const { sheet, material, glowing } = useMemo(() => {
+    const models = ritual.wildlife.roster.flatMap(({ id }) => ANIMALS[id] ?? []);
+    const sheet = new AnimalSheet(models.length);
+    const surface = { settings, map: sheet.texture, roughness: 1, vertexColors: true };
+    const glow = models.find(({ fluoresces }) => fluoresces)?.fluoresces;
+    return {
+      sheet,
+      material: createPs1Material(surface),
+      // The same again, giving off a light of its own.
+      glowing: glow ? createPs1Material({ ...surface, emissive: new THREE.Color(`rgb(${glow.join()})`), emissiveMap: sheet.texture }) : null,
+    };
   }, [ritual, settings]);
   useEffect(
     () => () => {
-      releasePs1Material(material);
-      material.dispose();
+      for (const each of [material, glowing]) {
+        if (!each) continue;
+        releasePs1Material(each);
+        each.dispose();
+      }
       sheet.texture.dispose();
     },
-    [sheet, material],
+    [sheet, material, glowing],
   );
 
   const eyes = useMemo(() => {
@@ -149,7 +159,13 @@ export function Wildlife({ ritual, settings, campground }: WildlifeProps): React
     for (const { party, mesh } of parties.values()) {
       party.follow(dt, camera.position);
       mesh.visible = party.shows;
-      const { shine } = party.model;
+      const { shine, fluoresces } = party.model;
+      if (fluoresces && glowing) {
+        const { torch } = ritual;
+        // One at a time, as the light comes to each of them.
+        const lit = torch.ultraviolet && party.lightUp(({ at }) => illumination(torch, camera.position, at) > 0.12);
+        mesh.material = lit ? [material, glowing] : material;
+      }
       if (!shine || !mesh.visible || dark < 0.05) continue;
       const { animal } = party;
       const minds = (animal.phase === 'watching' || animal.phase === 'investigating' ? 1 : 0.45) * (0.35 + animal.interest * 0.65) * (1 - animal.alarm * 0.5);

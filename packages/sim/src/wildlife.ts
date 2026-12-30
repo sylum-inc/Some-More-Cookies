@@ -275,6 +275,8 @@ export interface WildlifeAnimal extends Goer {
   spooked: boolean;
   /** Whether a picture of it has already been credited tonight. */
   photographed: boolean;
+  /** Whether somebody has come across it yet, if it was here before they were. */
+  metTonight: boolean;
   /** 0..1 how interested in the camp it currently is. */
   interest: number;
   /** Seconds in the current phase. */
@@ -709,6 +711,7 @@ function spawn(state: WildlifeState, species: WildlifeSpecies, rng: Rng, livesHe
     phase: 'approaching',
     spooked: false,
     photographed: false,
+    metTonight: false,
     distanceM: state.config.departureRadiusM * rng.range(0.7, 1),
     bearing: rng.range(0, TAU),
     position: vec3(),
@@ -841,7 +844,8 @@ function goAbout(
       const there = follow(animal, haunt, country, dt, haunt.passes || haunt.flies || animal.distanceM < near ? 1 : 1.7);
       if (haunt.always) {
         if (!there || horizontalDistance(animal.position, player) > COME_ACROSS_M) break;
-        emit(state, 'appeared', animal);
+        if (!animal.metTonight) emit(state, 'appeared', animal);
+        animal.metTonight = true;
       }
       if (there || (haunt.passes && animal.way?.stretches.length === 1 && !haunt.hides)) setPhase(state, animal, 'watching');
       break;

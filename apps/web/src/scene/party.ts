@@ -27,6 +27,8 @@ import { Body, Pose, glance, type AnimalModel, type Hide } from '../render/anima
 import type { AnimalSheet } from '../render/animalSheet.js';
 import type { Point } from '../render/tubes.js';
 
+/** How far any of it ever gets from where it is standing, against how long it is: a wing, mostly. */
+export const REACHES = 1.6;
 /** How long a pose is kept, seconds. */
 const HELD_S = 1 / 13;
 /** How far round it can turn its head, and how far up, radians. */
@@ -245,8 +247,8 @@ export class Party {
     for (const member of members) this.move(member, dt, viewer);
 
     let reach = 0;
-    for (const { at } of members) reach = Math.max(reach, Math.hypot(at.x - p.x, at.y - p.y, at.z - p.z));
-    this.geometry.boundingSphere!.set(new THREE.Vector3(p.x, p.y, p.z), reach + this.model.longM * 1.6);
+    for (const { at, size } of members) reach = Math.max(reach, Math.hypot(at.x - p.x, at.y - p.y, at.z - p.z) + size * this.model.longM * REACHES);
+    this.geometry.boundingSphere!.set(new THREE.Vector3(p.x, p.y, p.z), reach);
     this.geometry.getAttribute('position').needsUpdate = true;
   }
 
@@ -352,6 +354,18 @@ export class Party {
       corners[to + 1] = at.y + d * x + e * y + f * z;
       corners[to + 2] = at.z + g * x + h * y + i * z;
     }
+  }
+
+  /** Has these of them drawn in the second of two materials and the rest in the first. True if there are any. */
+  lightUp(lit: (member: { readonly at: Vec3 }) => boolean): boolean {
+    this.geometry.clearGroups();
+    let any = false;
+    for (const member of this.members) {
+      const is = lit(member);
+      any ||= is;
+      this.geometry.addGroup(member.first, member.hide.goesWith.length, is ? 1 : 0);
+    }
+    return any;
   }
 
   /** Each eye there is, where it is now and which way it is looking. */

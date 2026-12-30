@@ -45,6 +45,7 @@ import {
   layFuel,
   type FuelGrade,
   toggleTorch,
+  twistTorchHead,
   vec3,
 } from '@somemore/sim';
 import { App } from './App.js';
@@ -215,6 +216,7 @@ if (typeof window !== 'undefined') {
         toggleTorch(store.state.ritual, on as boolean | undefined),
       ),
       focusTorch: wrap((focus = 0.5) => setTorchFocus(store.state.ritual, focus as number)),
+      twistTorch: wrap(() => twistTorchHead(store.state.ritual)),
       takeStone: wrap((id?: unknown) => takeStone(store.state.ritual, id as string | undefined)),
       skipStone: wrap((power = 0.9, elevation = 0.08, tilt = 0.32, spin = 0.85, bearing = 0) => {
         const ritual = store.state.ritual;

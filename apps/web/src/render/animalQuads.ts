@@ -7,6 +7,7 @@
  * `animalModels.ts`.
  */
 
+import { lerp } from '@somemore/sim';
 import { footfall, glance, type AnimalModel, type Body, type Cells, type Doing, type Hoop, type Pose, type Size } from './animalMaker.js';
 import { fur, paintEye, type Coat } from './animalSheet.js';
 import type { Ink } from './sheet.js';
@@ -121,6 +122,7 @@ export function quad(q: Quad): AnimalModel {
   const apart = q.leg.apart ?? q.chest[0] * 0.62;
   const spot = parts(q);
   const hips: Point = at(-front + 0.16, rump - q.haunch[1] * 1.1);
+  const tailAt: Point = at(-front + 0.02, rump - q.haunch[1] * 0.55);
   /** How long its legs are, which is how far it goes at a stride. */
   const legLong = q.folded ? 0.62 * T : 0.6 * T;
   /** How low it can get its hips, and how far back it is leaning by the time its front feet are still on the ground. */
@@ -283,7 +285,7 @@ export function quad(q: Quad): AnimalModel {
     const { long, thick, up, curl = 0, flat = 1 } = q.tail;
     if (long <= 0) return;
     const pieces = thick.length - 1;
-    let from: Point = at(-front + 0.02, rump - q.haunch[1] * 0.55);
+    let from = tailAt;
     let parent = 'root';
     const hoops: Hoop[] = [];
     for (let i = 0; i <= pieces; i++) {
@@ -298,6 +300,21 @@ export function quad(q: Quad): AnimalModel {
       from = [from[0] - Math.cos(angle) * step, from[1] + Math.sin(angle) * step, 0];
     }
     body.skin(hoops, cells['tail']!, { sides: 5 });
+  };
+
+  /** The steepest its tail can come off it, from this high up, and go along the ground and not into it. */
+  const tailLies = (high: number): number => {
+    const { long, thick, curl = 0 } = q.tail;
+    const pieces = thick.length - 1;
+    for (let angle = -1.3; angle < 0.6; angle += 0.08) {
+      let [y, lowest] = [high, Infinity];
+      for (let i = 0; i < pieces; i++) {
+        y += (Math.sin(angle + (curl * (i + 0.5)) / pieces) * long) / pieces;
+        lowest = Math.min(lowest, y - thick[i + 1]!);
+      }
+      if (lowest > 0) return angle;
+    }
+    return 0.6;
   };
 
   const beats = (speed: number): number => {
@@ -357,6 +374,21 @@ export function quad(q: Quad): AnimalModel {
     p.bend(J['chest']!, 0, yaw * 0.1, flex);
     p.size[J['chest']!] = 1 + breath;
     p.settle(J['root']!);
+    const haunches = !q.folded && (q.rests === 'sits' || q.rests === 'sits up') ? seat : 0;
+    if (haunches > 0.02) {
+      // Haunches forward, and the foot flat along the ground beside its front ones.
+      for (const leg of p.hide.legs.filter((_, i) => i % 2 === 1)) {
+        const down = Math.atan2(leg.footAt[1] - leg.kneeAt[1], leg.footAt[0] - leg.kneeAt[0]);
+        p.bend(leg.hip, 0, 0, (1.42 - tip) * haunches);
+        p.bend(leg.knee, 0, 0, (-down - 1.42) * haunches);
+        p.settle(leg.hip);
+        p.settle(leg.knee);
+      }
+      // And the rest of it wherever that leaves it.
+      const { knee, footAt } = p.hide.legs[1]!;
+      p.shift(J['root']!, 0, drop + up - (p.at(knee, footAt)[1] - q.leg.ankle * T) * haunches, 0);
+      p.settle(J['root']!);
+    }
     p.settle(J['chest']!);
 
     const level = -(tip + flex + slope);
@@ -393,13 +425,7 @@ export function quad(q: Quad): AnimalModel {
         p.bend(leg.knee, 0, 0, 1.5 * held + Math.sin(time * 9 + own * 5) * 0.12 * held * interest);
         return;
       }
-      if (hind && !q.folded && seat > 0.02 && (q.rests === 'sits' || q.rests === 'sits up')) {
-        // Haunches forward, and the foot flat along the ground beside its front ones.
-        const down = Math.atan2(leg.footAt[1] - leg.kneeAt[1], leg.footAt[0] - leg.kneeAt[0]);
-        p.bend(leg.hip, 0, 0, (1.42 - tip) * seat);
-        p.bend(leg.knee, 0, 0, (-down - 1.42) * seat);
-        return;
-      }
+      if (hind && haunches > 0.02) return;
       // Its front feet stay under its shoulders, wherever they have got to.
       const under = hind ? 0 : (p.at(J['chest']!, leg.hipAt)[0] - leg.hipAt[0]) * (1 - going);
       p.reach(leg, leg.footAt[0] + fx + under, leg.footAt[1] + fy + Math.max(0, up - lift * legLong * 0.2));
@@ -410,6 +436,7 @@ export function quad(q: Quad): AnimalModel {
 
     // The tail follows, and says what it thinks.
     const wag = Math.sin(time * 1.3 + own * 9) * 0.16 + glance(time, own, 1.4, 11) * 0.12;
+    const lies = haunches > 0.02 ? tailLies(p.at(J['root']!, tailAt)[1] / T) : 0;
     for (let i = 1; i <= 3; i++) {
       const joint = J[`tail${i}`];
       if (joint === undefined) continue;
@@ -418,7 +445,7 @@ export function quad(q: Quad): AnimalModel {
       const held = q.tail.up > 0.8;
       const trail = held
         ? (i === 1 ? -tip * 0.75 * (1 - going) + 0.85 * going : (i === 3 ? 0.8 : 0.1) * (1 - going) + 0.24 * going)
-        : i === 1 ? -(tip + flex) * 0.8 + going * 0.1 - alarm * 0.2 : glance(time, own, 0.9, 12 + i) * 0.06;
+        : i === 1 ? lerp(-(tip + flex) * 0.8 + going * 0.1 - alarm * 0.2, q.tail.up - tip - lies, haunches) : glance(time, own, 0.9, 12 + i) * 0.06;
       p.bend(joint, 0, wag * (i === 1 ? 0.8 : 0.6) * (1 - alarm * 0.7) * (swim ? 2 : 1), trail);
     }
     q.wears?.move?.(p, { time, own, speed, beat, rest, look: [yaw, pitch], alarm, interest, aloft, slope, lean });

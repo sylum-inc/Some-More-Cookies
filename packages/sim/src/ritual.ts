@@ -178,6 +178,7 @@ import {
   stowTorch,
   switchTorch,
   takeTorch,
+  twistTorch,
   torchCue,
   type TorchState,
 } from './torch.js';
@@ -346,6 +347,8 @@ export interface RitualWorldContent {
   readonly water?: WaterFeatureSpec;
   /** `EnvironmentManifest.scene.skyOpenness` — how much sky this place has. */
   readonly skyOpenness?: number;
+  /** The torch on this campsite's log, where it is not like the others. */
+  readonly torch?: { readonly ultraviolet: boolean };
   /**
    * `EnvironmentManifest.fuel.sources` — where the wood at this campsite is.
    *
@@ -1140,7 +1143,7 @@ export function createRitual(options: RitualOptions): RitualState {
     // first, and none of them treats its absence as a failure.
     water,
     skipping: createSkipping(seed),
-    torch: createTorch(),
+    torch: createTorch(world.torch?.ultraviolet),
     fishing: createFishing(),
     stargazing: createStargazing({
       /*
@@ -2343,6 +2346,11 @@ export function pointTorch(ritual: RitualState, yaw: number, pitch: number): voi
 /** Twists the head from flood to spot. */
 export function setTorchFocus(ritual: RitualState, focus: number): void {
   focusTorchAction(ritual.torch, focus);
+}
+
+/** On to whatever the head of it does next. */
+export function twistTorchHead(ritual: RitualState): void {
+  twistTorch(ritual.torch);
 }
 
 // --- Stone skipping --------------------------------------------------------

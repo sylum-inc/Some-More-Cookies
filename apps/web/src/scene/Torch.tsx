@@ -70,6 +70,10 @@ const BEHIND_THE_BEAM: HandRig = [
   { at: [0, 0, 0], colour: 0xffffff, strength: 0, reach: 1, decay: 2 },
 ];
 
+/** The bulb, and the one behind the last setting on some of them. */
+const LAMP = { light: 0xffd9a2, glass: 0xffe6b4 };
+const ULTRAVIOLET = { light: 0x5a2cff, glass: 0x8a5cff };
+
 /** Where the arm carries it, and how far out along the view the hand is aiming. */
 const HELD = { reach: 0.4, below: 0.215, aside: -0.2 };
 const AIMS_AT_M = 7;
@@ -110,7 +114,7 @@ export function Torch({
          * `0xffeccc` was near-white enough that landing on green foliage it
          * came back olive, which is what a reviewer saw and called sickly.
          */
-        color={0xffd9a2}
+        color={LAMP.light}
         // Steeper, so the pool has a middle and an edge rather than being a
         // flat fill out to its own boundary.
         decay={1.75}
@@ -204,8 +208,13 @@ function TorchInTheHand({
 
     const light = lightRef.current;
     const target = targetRef.current;
-    if (glassRef.current) glassRef.current.visible = torch.on;
+    const lamp = torch.ultraviolet ? ULTRAVIOLET : LAMP;
+    if (glassRef.current) {
+      glassRef.current.visible = torch.on;
+      (glassRef.current.material as THREE.MeshBasicMaterial).color.set(lamp.glass);
+    }
     if (!torch.on || !light || !target) return;
+    light.color.set(lamp.light);
     const dirX = Math.cos(bearing) * Math.cos(torch.pitch);
     const dirY = Math.sin(torch.pitch);
     const dirZ = Math.sin(bearing) * Math.cos(torch.pitch);
@@ -247,7 +256,7 @@ function TorchInTheHand({
      * sky. Fire brightness is an accessibility control and the torch honours
      * it too, because the torch is the second brightest thing out here.
      */
-    light.intensity = (72 + torch.focus * 96) * settings.fireBrightness;
+    light.intensity = (torch.ultraviolet ? 46 : 72 + torch.focus * 96) * settings.fireBrightness;
     /*
      * A soft-edged cone. Half a penumbra still left a readable ring on the
      * ground, and a beam with a traceable outline reads as a projected
@@ -263,9 +272,9 @@ function TorchInTheHand({
       <mesh name="hand" geometry={hand} material={handMaterial} castShadow={false} />
       <mesh name="torch-body" geometry={body} material={material} castShadow={false} />
       <mesh ref={glassRef} name="torch-glass" geometry={glass}>
-        <meshBasicMaterial color={0xffe6b4} toneMapped={false} fog={false} />
+        <meshBasicMaterial color={LAMP.glass} toneMapped={false} fog={false} />
       </mesh>
-      <LitInTheHand rig={BEHIND_THE_BEAM} level={(lamp) => (busy() || (lamp === 0 && !torch.on) ? 0 : 1)} />
+      <LitInTheHand rig={BEHIND_THE_BEAM} level={(lamp) => (busy() || (lamp === 0 && (!torch.on || torch.ultraviolet)) ? 0 : 1)} />
     </group>
   );
 }

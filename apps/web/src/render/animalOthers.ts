@@ -248,6 +248,8 @@ const scorpion: AnimalModel = (() => {
     wants: { shell: [16, 24], leg: [8, 12], eye: [4, 4] },
     longM: L * 2.4,
     shine: null,
+    // "Six of them light up cyan across the rock."
+    fluoresces: [30, 255, 226],
     paint: dress({ shell: (round, _along, _side, _x, y) => (y % 4 < 2 ? bark : mix(bark, [96, 74, 50], round > 0.5 ? 0.2 : 0.7)), leg: plain([194, 166, 118]) }),
     build(body, cells) {
       const shell = cells['shell']!;

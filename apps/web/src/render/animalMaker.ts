@@ -266,6 +266,8 @@ export interface AnimalModel {
   readonly longM: number;
   /** What colour the light comes back out of its eyes, or nothing if it does not. */
   readonly shine: Ink | null;
+  /** What colour all of it goes under an ultraviolet light, if it does. */
+  readonly fluoresces?: Ink;
   paint(put: Dab, cells: Cells, rng: Rng): void;
   /** One of them. `which` counts them, where there are several and they are not all alike. */
   build(body: Body, cells: Cells, which: number): void;

@@ -34,7 +34,6 @@ import {
   rainIsComing,
   raiseBinoculars,
   releaseCatch,
-  setTorchFocus,
   sitOnSeat,
   skipStone,
   standFromSeat,
@@ -48,6 +47,7 @@ import {
   setDownSpot,
   terrainHeight,
   toggleTorch,
+  twistTorchHead,
   bite as takeBiteAction,
   nightEpoch,
   toggleRadio,
@@ -1065,7 +1065,7 @@ export function App({ store }: AppProps): React.ReactElement {
   }, [ritual, store]);
   const handleTorchFocus = useCallback(() => {
     if (!ritual.torch.held) return;
-    setTorchFocus(ritual, ritual.torch.focus > 0.5 ? 0.15 : 0.9);
+    twistTorchHead(ritual);
     store.setSubtitle(describeTorch(ritual.torch));
     store.touch();
   }, [ritual, store]);
@@ -1508,9 +1508,9 @@ export function App({ store }: AppProps): React.ReactElement {
           store.touch();
         }
         if (event.key === 'g' && ritual.torch.held) {
-          // Twisting the head, in two steps. Flood for close in, spot for the
-          // treeline — and the spot is what scares things off from further away.
-          setTorchFocus(ritual, ritual.torch.focus > 0.5 ? 0.15 : 0.9);
+          // Twisting the head. Flood for close in, spot for the treeline — and
+          // the spot is what scares things off from further away.
+          twistTorchHead(ritual);
           store.setSubtitle(describeTorch(ritual.torch));
           store.touch();
         }

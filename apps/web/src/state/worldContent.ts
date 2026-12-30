@@ -91,6 +91,7 @@ export function worldContentFor(environment: EnvironmentManifest): RitualWorldCo
     // those — which every activity that needs water checks.
     ...(environment.scene.water ? { water: environment.scene.water } : {}),
     skyOpenness: environment.scene.skyOpenness,
+    torch: { ultraviolet: environment.activities.some((activity) => activity.ultraviolet === true) },
     // Where the firewood at this campsite is, in the catalogue's own words.
     fuel: environment.fuel.sources.map((source) => ({
       ...source,

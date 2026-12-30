@@ -130,13 +130,13 @@ export async function open(name) {
     /**
      * One of this campsite's animals. `id` has it two metres in front of them
      * and in no hurry. `id@6` lets it go to wherever it lives, and stands them
-     * six metres from it, on the fire's side.
+     * six metres from it, as near the fire's side as they can see it from.
      */
     const animal = async (wanted) => {
       const [id, off] = wanted.split('@');
       const roster = await page.evaluate(
         ({ id, off }) => {
-          const { store, player, actions } = window.__someMore;
+          const { store, player, actions, walkable } = window.__someMore;
           const { wildlife } = store.state.ritual;
           wildlife.animals.length = 0;
           for (const individual of wildlife.individuals) individual.present = false;
@@ -156,9 +156,20 @@ export async function open(name) {
             Object.assign(it, { phase: 'watching', facing: facing + 2.2, steep: 0 });
             return null;
           }
-          const round = Math.atan2(-p.z, -p.x);
-          const near = Math.hypot(p.x, p.z) < off ? round + Math.PI : round;
-          Object.assign(player.position, { x: p.x + Math.cos(near) * off, z: p.z + Math.sin(near) * off });
+          const round = Math.atan2(-p.z, -p.x) + (Math.hypot(p.x, p.z) < off ? Math.PI : 0);
+          const from = (near) => ({ x: p.x + Math.cos(near) * off, z: p.z + Math.sin(near) * off });
+          // Nothing between, except whatever it is on.
+          const sees = (near) => {
+            const eye = from(near);
+            return walkable.obstacles.every(({ x, z, radius }) => {
+              if (Math.hypot(x - p.x, z - p.z) < radius + 0.35) return Math.hypot(x - eye.x, z - eye.z) > radius + 0.3;
+              const along = Math.min(1, Math.max(0, ((x - eye.x) * (p.x - eye.x) + (z - eye.z) * (p.z - eye.z)) / off ** 2));
+              return Math.hypot(eye.x + (p.x - eye.x) * along - x, eye.z + (p.z - eye.z) * along - z) > radius + 0.1;
+            });
+          };
+          const tries = Array.from({ length: 16 }, (_, i) => round + Math.ceil(i / 2) * (i % 2 ? 0.4 : -0.4));
+          const near = tries.find(sees) ?? round;
+          Object.assign(player.position, from(near));
           player.moveTarget = null;
           player.facing = near + Math.PI;
           player.pitch = Math.atan2(p.y + 0.2 - (player.position.y + 1.6), off);

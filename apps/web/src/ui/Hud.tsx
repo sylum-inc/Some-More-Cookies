@@ -21,6 +21,7 @@ import {
   type HeatBand,
   isBanked,
   isEmberBed,
+  nextTwist,
   patchAt,
   sampleHeat,
   woodType,
@@ -603,7 +604,7 @@ export function Hud(props: HudProps): React.ReactElement {
     }
     if (ritual.torch.held && ritual.torch.on) {
       acts.push({
-        label: ritual.torch.focus > 0.5 ? 'Widen the beam' : 'Narrow the beam',
+        label: { wide: 'Widen the beam', narrow: 'Narrow the beam', ultraviolet: 'Twist it further' }[nextTwist(ritual.torch)],
         icon: 'obj-torch',
         onClick: props.onTorchFocus,
         testId: 'act-torch-focus',

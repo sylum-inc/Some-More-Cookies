@@ -30,6 +30,8 @@ interface Hand {
   down(at: Spot): Promise<void>;
   move(to: Spot): Promise<void>;
   up(): Promise<void>;
+  /** Both at once. Waited for one after the other they can be a third of a second apart, which is holding it. */
+  quickly(at: Spot): Promise<void>;
 }
 
 function mouse(page: Page): Hand {
@@ -40,6 +42,10 @@ function mouse(page: Page): Hand {
     },
     move: ({ x, y }) => page.mouse.move(x, y),
     up: () => page.mouse.up(),
+    quickly: async ({ x, y }) => {
+      await page.mouse.move(x, y);
+      await Promise.all([page.mouse.down(), page.mouse.up()]);
+    },
   };
 }
 
@@ -52,6 +58,7 @@ async function finger(page: Page): Promise<Hand> {
     down: (at) => touch('touchStart', [at]),
     move: (to) => touch('touchMove', [to]),
     up: () => touch('touchEnd', []),
+    quickly: (at) => Promise.all([touch('touchStart', [at]), touch('touchEnd', [])]).then(() => undefined),
   };
 }
 
@@ -332,8 +339,7 @@ for (const person of PEOPLE) {
       const heard = (kind: string, more = ''): string => `r.callingEvents.some((e) => e.kind === '${kind}'${more})`;
 
       // Pressed and let go of, it is a clap, and never a note.
-      await hand.down(await at());
-      await hand.up();
+      await hand.quickly(await at());
       await waitForWorld(page, heard('clap'), 'a pair of hands', 15_000);
       await expect(page.getByTestId('subtitle')).toContainText('off the island', { timeout: 40_000 });
       expect(await page.evaluate(() => (window.__someMore!.store.state.ritual as unknown as { callingEvents: { kind: string }[] }).callingEvents.map(({ kind }) => kind))).not.toContain('note');

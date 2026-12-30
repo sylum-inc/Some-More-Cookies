@@ -13,12 +13,14 @@ import * as THREE from 'three';
 import { ENVIRONMENTS } from '@somemore/content';
 import {
   Rng,
+  WATER_Y,
   animalFooting,
   bringIn,
   createWildlife,
   createWildlifeInput,
   drainWildlifeEvents,
   dryBy,
+  speciesAppearanceRate,
   stepWildlife,
   vec3,
   type WildlifeAnimal,
@@ -31,7 +33,7 @@ import { Body, Pose, type AnimalModel, type Doing } from '../src/render/animalMa
 import { AnimalSheet } from '../src/render/animalSheet.js';
 import { countryOf } from '../src/scene/country.js';
 import { Party, largerThanLife } from '../src/scene/party.js';
-import { EVERY_CAMP, SEEDS, camp } from './camp.js';
+import { EVERY_CAMP, SEEDS, camp, undergrowth } from './camp.js';
 
 const KINDS = ENVIRONMENTS.flatMap(({ id, wildlife }) => wildlife.map((species) => [species.id, species as WildlifeSpecies, id] as const));
 /** Clouds of something, which are lights or specks and not bodies, and the two there is only ever a sign of. */
@@ -145,7 +147,7 @@ const NOBODY = createWildlifeInput({ playerSpeed: 0, noise: 0, startle: 0, playe
 
 function place(id: string, seed: string): { country: WildlifeCountry; state: WildlifeState } {
   const { ritual, landmarks, ...rest } = camp(id, seed);
-  const country = countryOf(rest, landmarks);
+  const country = countryOf(rest, landmarks, undergrowth(id, seed));
   const state = createWildlife({ campsiteSeed: 11, roster: ritual.wildlife.roster });
   state.country = country;
   return { country, state };
@@ -154,16 +156,15 @@ function place(id: string, seed: string): { country: WildlifeCountry; state: Wil
 const STEP = 1 / 30;
 
 /** Has it come, and hands back everywhere it was on the way. */
-function comes(state: WildlifeState, id: string, seconds = 120, rng = new Rng(5)): { animal: WildlifeAnimal; been: { x: number; y: number; z: number; fast: number }[] } {
+function comes(state: WildlifeState, id: string, { seconds = 120, by = NOBODY } = {}, rng = new Rng(5)): { animal: WildlifeAnimal; been: { x: number; y: number; z: number; fast: number }[] } {
   // Nobody else, so that this is about this one.
   const animal = bringIn(state, id, rng)!;
   const been = [{ ...animal.position, fast: 0 }];
-  const quiet = { ...NOBODY, cues: {} };
   for (let t = 0; t < seconds; t += STEP) {
     state.animals.splice(0, Infinity, animal);
     animal.patienceSeconds = Infinity;
     const { x, y, z } = animal.position;
-    stepWildlife(state, quiet, STEP, rng);
+    stepWildlife(state, { ...by, cues: { ...by.cues } }, STEP, rng);
     const p = animal.position;
     been.push({ ...p, fast: Math.hypot(p.x - x, p.y - y, p.z - z) / STEP });
     if (animal.phase === 'gone') break;
@@ -217,6 +218,42 @@ describe('where each of them is to be found', () => {
     }
     if (haunt.on === 'air' && haunt.pace >= 0.3) expect(p.y).toBeGreaterThan(0.6);
     if (onLand && haunt.offM) expect(Math.hypot(p.x, p.z)).toBeGreaterThan(haunt.offM - 2.5);
+  });
+
+  it.each(EVERY_CAMP)('%s (%s) has nobody settle where they are lost in what grows there', (id, seed) => {
+    const { country, state } = place(id, seed);
+    for (const { id: species, haunt } of state.roster) {
+      if (haunt!.on !== 'ground' || haunt!.passes) continue;
+      const tries = 25;
+      let lost = 0;
+      for (let k = 0; k < tries; k++) {
+        state.animals.length = 0;
+        const { x, z } = bringIn(state, species, new Rng(100 + k))!.way!.post;
+        const far = Math.hypot(x, z) || 1;
+        // Where it is, or a step in front of it for somebody looking from the fire.
+        if (Math.max(country.cover!(x, z), country.cover!(x - (x / far) * 0.3, z - (z / far) * 0.3)) > 0.2) lost++;
+      }
+      // The frogs are in the thick of it, and there is not much of the bank that is not.
+      expect(lost / tries, species).toBeLessThanOrEqual(species === 'moor_frog' || species === 'hill_sheep' ? 0.4 : 0.1);
+    }
+  });
+
+  it('does not have a fire frighten what never comes near one', () => {
+    const farOff = KINDS.filter(([, { haunt }]) => (haunt!.offM ?? 0) >= 30);
+    expect(farOff.map(([id]) => id).sort()).toEqual(['coyote', 'moose_sign', 'pronghorn']);
+    // A good fire, and somebody going to and fro beside it and talking.
+    const by = { ...NOBODY, playerSpeed: 0.8, cues: { firelight: 1, voices: 0.6, footsteps: 0.6, quiet: 0.6 } };
+    for (const [id, species, at] of farOff) {
+      const { state } = place(at, SEEDS[1]!);
+      stepWildlife(state, { ...by, cues: { ...by.cues } }, STEP, new Rng(1));
+      state.calm = 1;
+      expect(speciesAppearanceRate(state, species, { ...by, window: species.window[0]! }), id).toBeGreaterThan(0);
+      const { animal, been } = comes(state, id, { by });
+      expect(animal.spooked, id).toBe(false);
+      expect(animal.phase, id).toBe('watching');
+      // And it did not get there by way of the fire.
+      expect(Math.min(...been.map(({ x, z }) => Math.hypot(x, z))), id).toBeGreaterThan(species.haunt!.offM! - 3);
+    }
   });
 
   it('always has the frog in the stock tank, and says so once', () => {
@@ -281,5 +318,101 @@ describe('however many there are of it', () => {
         expect(dryBy(country.world, one.at.x, one.at.z)).toBeGreaterThan(-0.05);
       }
     });
+  });
+});
+
+/* -------------------------------------------------------------------------- */
+
+/** One party of them, where it lives, some seconds after it got there. */
+function settled(id: string, at: string): Party {
+  const { country, state } = place(at, SEEDS[1]!);
+  const { animal } = comes(state, id);
+  const party = new Party(animal, id, ANIMALS[id]!, new AnimalSheet(1), new Map(), country);
+  for (let t = 0; t < 1; t += STEP) party.follow(STEP, { x: 0, y: 1.6, z: 0 });
+  return party;
+}
+
+const AFLOAT_HERE = BODIES.filter(([, { haunt }]) => (haunt!.on === 'water' || haunt!.on === 'shallows') && !haunt!.by && !haunt!.passes);
+
+describe('and the water they are in', () => {
+  it('is not empty', () => {
+    expect(AFLOAT_HERE.length).toBeGreaterThan(4);
+  });
+
+  it.each(AFLOAT_HERE)('has %s in it, upside down, where it would be seen', (id, _species, at) => {
+    const party = settled(id, at);
+    const p = party.animal.position;
+    const [from, to] = [new THREE.Vector3(), new THREE.Vector3()];
+    for (const [round, off] of [[0, 3], [1.9, 7], [4, 14]] as const) {
+      const eye = new THREE.Vector3(p.x + Math.cos(round) * off, 1.55, p.z + Math.sin(round) * off);
+      // What it is that is seen by way of the water, seen without it.
+      const below = new THREE.Vector3(eye.x, 2 * WATER_Y - eye.y, eye.z);
+      const above = party.geometry.getAttribute('position');
+      const seen = party.mirror(eye, 0, 0)!.getAttribute('position');
+      const face = (corners: typeof seen, i: number, by: THREE.Vector3): number => {
+        const [a, b, c] = [0, 1, 2].map((k) => new THREE.Vector3().fromBufferAttribute(corners, i + k)) as [THREE.Vector3, THREE.Vector3, THREE.Vector3];
+        const across = b.sub(a).cross(c.sub(a));
+        return across.normalize().dot(by.clone().sub(a).normalize());
+      };
+      let [turned, looked] = [0, 0];
+      for (let i = 0; i < above.count; i += 3) {
+        const dry = [0, 1, 2].every((k) => above.getY(i + k) > WATER_Y);
+        for (const [k, j] of [[0, 0], [1, 2], [2, 1]] as const) {
+          to.fromBufferAttribute(seen, i + j);
+          from.fromBufferAttribute(above, i + k);
+          from.y = 2 * WATER_Y - from.y;
+          // Lying on the water, and as near it as makes no difference.
+          expect(to.y).toBeGreaterThan(WATER_Y - 1e-3);
+          expect(to.y).toBeLessThan(WATER_Y + 0.01 * from.distanceTo(eye) + 0.02);
+          if (!dry) continue;
+          expect(from.sub(eye).normalize().angleTo(to.sub(eye).normalize())).toBeLessThan(1e-3);
+        }
+        const [there, here] = [face(above, i, below), face(seen, i, eye)];
+        if (!dry || Math.abs(there) < 0.05) continue;
+        looked++;
+        if (Math.sign(there) !== Math.sign(here)) turned++;
+      }
+      // The outside of it is still the outside, or it is drawn from the back.
+      expect(looked).toBeGreaterThan(20);
+      expect(turned).toBe(0);
+    }
+  });
+
+  it.each(AFLOAT_HERE)('goes in rings round %s if it is on it and moving', (id, species, at) => {
+    const party = settled(id, at);
+    const rings: { x: number; z: number; strength: number }[] = [];
+    for (const member of party.members) member.speed = 0.4;
+    party.stir(rings);
+    expect(rings.length).toBeLessThanOrEqual(species.haunt!.many ?? 1);
+    if (species.haunt!.on === 'water') expect(rings.length).toBeGreaterThan(0);
+    for (const { x, z, strength } of rings) {
+      expect(dryBy(camp(at, SEEDS[1]!).world, x, z)).toBeLessThanOrEqual(0);
+      expect(strength).toBeGreaterThan(0);
+      expect(strength).toBeLessThanOrEqual(0.7);
+    }
+  });
+
+  it('has nothing in it that is not by it', () => {
+    for (const [id, at] of [['hill_sheep', 'foxglove_fells'], ['pronghorn', 'copperline_halt'], ['kangaroo_rat', 'lantern_mesa']] as const) {
+      const party = settled(id, at);
+      const rings: { x: number; z: number; strength: number }[] = [];
+      party.stir(rings);
+      expect(rings, id).toHaveLength(0);
+      if (id !== 'hill_sheep') expect(party.mirror({ x: 0, y: 1.6, z: 0 }, 0, 0), id).toBeNull();
+    }
+  });
+});
+
+describe('scorpions', () => {
+  it('light up one at a time, and only the ones the light is on', () => {
+    const party = settled('bark_scorpion_glow', 'lantern_mesa');
+    const { geometry, members } = party;
+    expect(members).toHaveLength(6);
+    const [one] = members as [(typeof members)[0]];
+    expect(party.lightUp((at) => at === one.at)).toEqual([one.at]);
+    expect(geometry.groups.map(({ materialIndex }) => materialIndex)).toEqual([1, 0, 0, 0, 0, 0]);
+    // All of all six of them, once.
+    expect(geometry.groups.reduce((sum, { count }) => sum + count, 0)).toBe(geometry.getAttribute('position').count);
+    expect(party.lightUp(() => false)).toEqual([]);
   });
 });

@@ -4,7 +4,7 @@
  * They are one body with different numbers in it. What makes a fox of it is how
  * long its muzzle is against its ears, how high it stands off the ground, what
  * its tail does and how it is marked, and each of those is a line in
- * `animalModels.ts`.
+ * `animalBeasts.ts`.
  */
 
 import { lerp } from '@somemore/sim';

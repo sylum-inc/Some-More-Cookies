@@ -78,6 +78,8 @@ export interface Place {
 export interface WildlifeCountry {
   readonly world: WalkableWorld;
   readonly places: readonly Place[];
+  /** How high what grows at a place is, metres. */
+  readonly cover?: (x: number, z: number) => number;
 }
 
 /** One stretch of the way to somewhere. */
@@ -129,8 +131,10 @@ export interface Arrival {
   readonly awayM: number;
 }
 
+/** Anything lower than this can be seen over, however small it is that is standing in it. */
+const LOW_M = 0.12;
 /** How high the water is, which is the same at every campsite that has any. */
-const WATER_Y = -0.16;
+export const WATER_Y = -0.16;
 /** How far down something goes that goes down. */
 const UNDER_M = 0.42;
 /** What it leaves between itself and whatever is standing there. */
@@ -210,6 +214,26 @@ function placesFor({ haunt, comfortM }: Arrival, { places }: WildlifeCountry, of
     .sort((a, b) => amiss(a) - amiss(b));
 }
 
+/** How much of something small on the ground here is lost in what grows there, or between it and the fire, metres. */
+function lostAt({ cover }: WildlifeCountry, spot: Spot): number {
+  if (!cover) return 0;
+  const [cos, sin] = [Math.cos(towards(spot, FIRE)), Math.sin(towards(spot, FIRE))];
+  return Math.max(...[0, 0.3, 0.65].map((near) => cover(spot.x + cos * near, spot.z + sin * near) - LOW_M - near * 0.2), 0);
+}
+
+/** The first of these it could be seen in, or else whichever hides the least of it. */
+function inTheOpen(country: WildlifeCountry, tries: number, offer: (i: number) => Spot | null): Spot | null {
+  let best: Spot | null = null;
+  let least = Infinity;
+  for (let i = 0; i < tries && least > 0; i++) {
+    const spot = offer(i);
+    if (!spot) continue;
+    const lost = lostAt(country, spot);
+    if (lost < least) [best, least] = [spot, lost];
+  }
+  return best;
+}
+
 type Post = Pick<Way, 'post' | 'postFacing' | 'fork'>;
 
 /** On the bark of a tree, this far up it, and facing this way out from it. */
@@ -232,31 +256,33 @@ function postFor(arrival: Arrival, country: WildlifeCountry, rng: Rng): Post {
     if (place?.trunk !== undefined) return onBark(place, haunt.upM ?? 1.6, towards(place, FIRE) + rng.range(-0.9, 0.9));
     if (place && haunt.on !== 'ground') return { post: vec3(place.x, place.y + (haunt.on === 'air' ? (haunt.upM ?? 0) : 0), place.z), postFacing: place.along ?? null, fork: place.fork ?? null };
     // Beside it, and as near as there is room to be.
-    for (let i = 0; place && i < 20; i++) {
-      const round = out(towards(place, FIRE) + rng.range(-1, 1) * (0.5 + i * 0.13), 0.45 + i * 0.06);
-      const spot = { x: place.x + round.x, z: place.z + round.z };
-      if (clearAt(world, spot.x, spot.z, 0.12)) return free(animalFooting(world, haunt, spot));
-    }
+    const beside = inTheOpen(country, place ? 24 : 0, (i) => {
+      const round = out(towards(place!, FIRE) + rng.range(-1, 1) * (0.5 + i * 0.13), 0.45 + i * 0.06);
+      const spot = { x: place!.x + round.x, z: place!.z + round.z };
+      return clearAt(world, spot.x, spot.z, 0.12) ? spot : null;
+    });
+    if (beside) return free(animalFooting(world, haunt, beside));
   }
 
   if ((haunt.on === 'water' || haunt.on === 'shallows' || haunt.by === 'shore') && world.basin) {
     const past = off - world.basin.distanceM;
-    const spot = offShore(world, haunt.on === 'water' || haunt.on === 'air' ? Math.max(0.8, past) : haunt.on === 'ground' ? Math.min(-0.7, past) : past, rng.range(-1, 1) * Math.min(9, 3 + Math.abs(past) * 0.5));
+    const along = (): number => rng.range(-1, 1) * Math.min(9, 3 + Math.abs(past) * 0.5);
+    if (haunt.on === 'ground') return free(animalFooting(world, haunt, inTheOpen(country, 16, () => offShore(world, Math.min(-0.7, past), along()))!));
+    const spot = offShore(world, haunt.on === 'shallows' ? past : Math.max(0.8, past), along());
     if (haunt.on === 'air') spot.y += haunt.upM ?? 2;
-    return free(haunt.on === 'ground' || haunt.on === 'shallows' ? animalFooting(world, haunt, spot) : spot);
+    return free(haunt.on === 'shallows' ? animalFooting(world, haunt, spot) : spot);
   }
 
   // Out in the open, on the way in from somewhere if it has somewhere to be from.
   const from = haunt.from === undefined ? undefined : placesFor({ ...arrival, haunt: { ...haunt, on: 'ground', offM: 0 } }, country, haunt.from)[0];
   const bearing = from ? Math.atan2(from.z, from.x) : rng.range(0, TAU);
-  for (let i = 0; i < 40; i++) {
-    const spot = out(bearing + rng.range(-1, 1) * (from ? 0.15 + i * 0.05 : Math.PI), off + rng.next() * (0.3 + i * 0.05));
-    if (!clearAt(world, spot.x, spot.z)) continue;
-    const post = animalFooting(world, haunt, spot);
-    if (haunt.on === 'air') post.y += haunt.upM ?? 3;
-    return free(post);
-  }
-  return free(animalFooting(world, haunt, out(bearing, off)));
+  const spot = inTheOpen(country, 40, (i) => {
+    const near = out(bearing + rng.range(-1, 1) * (from ? 0.15 + i * 0.05 : Math.PI), off + rng.next() * (0.3 + i * 0.05));
+    return clearAt(world, near.x, near.z) ? near : null;
+  });
+  const post = animalFooting(world, haunt, spot ?? out(bearing, off));
+  if (haunt.on === 'air') post.y += haunt.upM ?? 3;
+  return free(post);
 }
 
 /** Somewhere out past the trees, about this way, that can be walked to without swimming. */
@@ -267,11 +293,13 @@ function awayOnFoot(from: Vec3, bearing: number, awayM: number, haunt: WildlifeH
     return animalFooting(world, haunt, offShore(world, -dryBy(world, from.x, from.z), alongShore(world, from) + side * awayM));
   }
   const lean = rng.range(-0.5, 0.5);
+  // Further out than it is now, or a coyote that keeps its distance would come and go by way of the fire.
+  const off = Math.max(awayM, apart(from, FIRE) + 9);
   for (let i = 0; i < 24; i++) {
-    const p = out(bearing + lean + (i % 2 === 0 ? 1 : -1) * i * 0.13, awayM);
+    const p = out(bearing + lean + (i % 2 === 0 ? 1 : -1) * i * 0.13, off);
     if (clearAt(world, p.x, p.z, 0.1)) return animalFooting(world, haunt, p);
   }
-  return out(bearing + Math.PI, awayM);
+  return out(bearing + Math.PI, off);
 }
 
 /* -------------------------------------------------------------------------- */
@@ -537,18 +565,18 @@ export function potter(animal: Goer, haunt: WildlifeHaunt, country: WildlifeCoun
     const next = near[rng.int(0, Math.max(0, near.length - 1))];
     if (next) redirect(animal, wayTo(animal, haunt, country, vec3(next.x, next.y, next.z), haunt.pace));
   } else {
-    for (let i = 0; i < 8; i++) {
+    const spot = inTheOpen(country, 12, () => {
       const step = out(rng.range(0, TAU), roams * Math.sqrt(rng.next()));
-      const spot = { x: post.x + step.x, z: post.z + step.z };
-      if (fromFire(spot) < Math.max(haunt.offM ?? 0, fromFire(post) - 0.8) || !clearAt(world, spot.x, spot.z)) continue;
-      const to = animalFooting(world, haunt, spot);
-      if (haunt.flies && haunt.upM !== undefined) {
-        // Straight up, and down again somewhere else.
-        const top = vec3(lerp(p.x, to.x, 0.12), p.y + haunt.upM, lerp(p.z, to.z, 0.12));
-        redirect(animal, [{ by: 'wings', to: top, speed: haunt.pace }, { by: 'wings', to, speed: haunt.pace * 0.45 }]);
-      } else redirect(animal, [{ by: 'feet', to, speed: haunt.flies ? 0.4 : haunt.pace }]);
-      return;
-    }
+      const near = { x: post.x + step.x, z: post.z + step.z };
+      return fromFire(near) < Math.max(haunt.offM ?? 0, fromFire(post) - 0.8) || !clearAt(world, near.x, near.z) ? null : near;
+    });
+    if (!spot) return;
+    const to = animalFooting(world, haunt, spot);
+    if (haunt.flies && haunt.upM !== undefined) {
+      // Straight up, and down again somewhere else.
+      const top = vec3(lerp(p.x, to.x, 0.12), p.y + haunt.upM, lerp(p.z, to.z, 0.12));
+      redirect(animal, [{ by: 'wings', to: top, speed: haunt.pace }, { by: 'wings', to, speed: haunt.pace * 0.45 }]);
+    } else redirect(animal, [{ by: 'feet', to, speed: haunt.flies ? 0.4 : haunt.pace }]);
   }
 }
 

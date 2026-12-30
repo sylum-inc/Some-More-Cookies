@@ -32,6 +32,7 @@ tools/
 │   └── soundscape.mjs     Scene → render → WAV + spectrogram + envelope + JSON
 ├── look/
 │   ├── build.mjs          Keeps the game as it is now under a name
+│   ├── models.ts          The animals on one sheet, without starting the game
 │   ├── stand.mjs          Any campsite, hour, weather and place to stand, on one sheet
 │   ├── whatis.mjs         What is drawn at a place in the picture
 │   └── world.mjs          One browser held to an hour and a sky, for anything else
@@ -447,14 +448,21 @@ HRTF's colouring does not. And it still cannot listen.
 npm run look:build -- before            # keep the game as it is now
 npm run look:build -- after             # ...and again, after a change
 npm run look -- before,after floors "pine_hollow;noon" "ashfall_barrens;night;4,-2,0.6,-0.2;rain;0.6"
-npm run look -- after loon "loonwater_narrows;noon;3.2,3.2,0.78,-0.5;;;loon"
+npm run look -- after loon "loonwater_narrows;noon;;;;loon@6" "loonwater_narrows;noon;3.2,3.2,0.78,-0.5;;;loon"
 npm run look:what -- after "loonwater_narrows;noon;4,-2,0.6,-0.3" 0.8,0.7
+npm run look:models -- loonwater_narrows shore_fox --brief
 ```
 
 A place is `campsite;hour;x,z,facing,pitch;weather;rain;animal`, and only the
 first has to be there. The fire is at 0,0, x is east and z is south, and facing 0
 looks east. Hours are `noon`, `dusk`, `night` and `late`, or a date. The sheet
 lands in `artifacts/look/<name>.png`, with one picture for each place beside it.
+
+`loon@6` has the loon go to where it lives and stands you six metres from it, or as
+near that as there is a clear view from. `loon` on its own has it two metres in
+front of you wherever you are, which is for its shape and not for its manners.
+`look:models` draws the shapes alone, settled and in a hurry, in the time it takes
+to ask: kinds, campsites or `all`.
 
 `look:what` hides each thing in the scene in turn and draws the picture again.
 Whatever that changes at that place was drawn there. It settles in fifteen

@@ -179,6 +179,16 @@ export async function open(name) {
       );
       if (roster) throw new Error(`No ${id} at ${env}. There is ${roster.join(', ')}.`);
       await page.waitForTimeout(900);
+      if (off === undefined) return;
+      // Wherever it has got to by now, which for some of them is a good way.
+      await page.evaluate((id) => {
+        const { store, player } = window.__someMore;
+        const p = store.state.ritual.wildlife.animals.find(({ species }) => species.id === id)?.position;
+        if (!p) return;
+        const [dx, dy, dz] = [p.x - player.position.x, p.y + 0.15 - (player.position.y + 1.6), p.z - player.position.z];
+        Object.assign(player, { facing: Math.atan2(dz, dx), pitch: Math.atan2(dy, Math.hypot(dx, dz)) });
+      }, id);
+      await page.waitForTimeout(120);
     };
     /** The game's own picture: no scaling, no frame, no interface over it. A PNG. */
     const picture = async () => {

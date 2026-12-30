@@ -72,6 +72,8 @@ Pure, deterministic, framework-free. Fixed-timestep, explicitly advanced by the 
 | `significance` | Invisible memory-importance model driving persistence and landmarks |
 | `astronomy` | Real sun, moon, stars and showers for a date and a place. The sun is the clock the rest of the world reads |
 | `hearth` | The pit between visits: what banking keeps, what a gap and the weather take, and how a bed is woken |
+| `wildlife` | Which of a campsite's animals come, how near, for how long, and what sends them off |
+| `haunts` | Where each of those lives and how it gets about there: on its own branch, round a tree, along the edge of the water |
 | `familiarity` | What an animal remembers about you, in two layers — a shallow species floor that travels with the player, a deeper individual bond that stays with the campsite |
 | `ritual` | The session state machine binding every stage together, including the night's length and the s'more left on the ground |
 
@@ -701,6 +703,8 @@ bed shows through from above, by how clear the file says the water is.
 - **Stars and the Milky Way are moved, not mirrored.** `drownPoints` and
   `drownWash` put each one where on the surface you would see it, and only on
   water that is lying still enough.
+- **An animal in it is drawn twice** (§4.1x). The water works out what is in it
+  from what it knows, and nobody has told it about a loon.
 - **A creek is cut.** `bankDistance` in the simulation is the only account of
   where water is, and the terrain, the mesh, the shader and the planting all
   use it. The channel used to be cut to a fifth of its depth, so the four
@@ -981,6 +985,57 @@ both are made in `render/kit.ts`. `scene/Rod.tsx` bends the rod towards the floa
 by how hard the line is pulling and turns the reel as they wind, and backwards
 when the fish takes line, so how it is going is seen before it is read.
 `scene/Torch.tsx` starts the beam at the torch's own glass.
+
+The head twists wide, then narrow. At the one campsite whose file says its
+flashlight has an ultraviolet setting and that nobody tells you so
+(`ActivityEntry.ultraviolet`), it goes round one further, and the button says
+only that it will.
+
+### 4.1x Animals
+
+Sixty-five kinds are named in the catalogue, with a note each about what they look
+like and what they do. Sixty have a body. Three are clouds of something, and two
+are never seen, because their notes say so.
+
+**The simulation says where, and the picture says how.** `wildlife.ts` decides who
+comes and what sends them off. `haunts.ts` is the rest of the note in numbers, an
+entry's `haunt`: on the ground or a branch or a trunk or the water, by which
+landmark, how far from the fire, how fast, and how many. The browser hands the
+simulation what is really there to sit on (`scene/country.ts`), out of the same
+trees and stones and landmarks that are drawn, because a bird a hand's breadth
+off the end of its branch is worse than no bird, and a map of how high everything
+else that grows there is, because a wren in the ferns is no bird either. An animal
+is then always on its way along a few stretches, each with its own way of going. Without a country, which
+is how the service and most of the unit tests run it, it comes in on a line.
+
+**A body is one skin over a few joints** (`render/animalMaker.ts`). There are three
+builders: four legs (`animalQuads`), feathers (`animalBirds`) and neither
+(`animalOthers`). What makes a fox of the first is numbers and a coat. The bending is
+done in JavaScript, thirteen times a second, because a skinned mesh is one more
+kind of material before the first picture (§4.1s) and three animals are nothing.
+
+- **One kind is one draw call, however many have come** (`scene/party.ts`), and
+  another in the water. The first of a flock goes where the simulation says. The
+  rest do what it did a moment ago, a step to one side, or on another branch.
+- **One small sheet to a campsite.** A block is painted when the first of its kind
+  comes, and most nights most of them do not.
+- **What is small is drawn larger than life** (`largerThanLife`), up to one and
+  three quarters. At 240 lines a wren across the clearing is four dots, and four
+  dots of wren is a stone. Nothing as long as a squirrel is helped at all.
+- **An eye is a light and is not added to what is behind it.** A green eye on a red
+  fox came out yellow. Two eyes are kept two dots apart for as long as either
+  can be seen, because one dot in the dark is a spark.
+- **In the water, the same corners are turned over** about the top of it and
+  brought up along the line of sight until they lie on it (`Party.mirror`), which
+  is the same place on the screen and needs no second look at the scene. Whatever is
+  swimming goes in rings, through the same twelve the skipping stones use.
+- **What goes on at the fire weakens with distance** (`carries`). It did not, so a
+  good fire frightened a moose on the far side of a lake.
+
+`animals.test.ts` asks the same of all of them: feet on the ground, outside on the
+outside, two eyes that are on it, and a triangle allowance. Then it has each one come
+to its own campsite and asks if it got there by a way it could have gone, if it
+is where its note says, and if the water has it in the right place.
 
 ### 4.2 The fidelity bump
 

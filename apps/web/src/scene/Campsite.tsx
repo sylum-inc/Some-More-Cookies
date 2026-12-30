@@ -51,7 +51,7 @@ import { TRUNK, type Trunk } from './fallen.js';
 import { Blown } from './Blown.js';
 import { BOX_M, COLUMN_M, rainFalls, snowFalls } from './falling.js';
 import { rockOf, stoneColour, type Stone } from './stones.js';
-import { plantUndergrowth, type BrushKit } from './undergrowth.js';
+import { plantUndergrowth, type BrushKit, type Planting } from './undergrowth.js';
 
 import { AIR, CLEARING, LYING, createPs1Material, setAir, setSheen, type RenderSettings } from '../render/ps1.js';
 import { LAND, LAND_EXPOSURE, lightLand } from '../render/skyline.js';
@@ -112,6 +112,8 @@ export interface CampsiteProps {
   onLookCloser?: (secretId: string) => void;
   /** Walking up to one. */
   onVisitLandmark?: (id: string) => void;
+  /** Everything low that grows here, once it has been planted, for whoever has to be seen over it. */
+  onGrown?: (plantings: readonly Planting[]) => void;
   /** Which fuels this campsite offers, in order of what the pile shows. */
   fuelIds?: readonly string[];
   weather: WeatherState;
@@ -304,6 +306,7 @@ export function Campsite({
   curios,
   onLookCloser,
   onVisitLandmark,
+  onGrown,
   fuelIds = ['oak'],
   basin,
 }: CampsiteProps): React.ReactElement {
@@ -842,6 +845,7 @@ export function Campsite({
       }),
     [seed, walkableRadius, understorey, standing, groundAt, basin, wood, keepOut, landmarks],
   );
+  useEffect(() => onGrown?.(plantings), [onGrown, plantings]);
   const brushScene = useBrush(plantings, {
     seed,
     settings,

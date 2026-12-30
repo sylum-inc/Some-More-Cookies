@@ -147,6 +147,9 @@ float waterMirror(float straight) {
 }
 `;
 
+/** The same, for whoever draws something in it that it does not know about. */
+export const waterMirror = (straight: number): number => 0.04 + 0.96 * (1 - Math.min(1, Math.max(0, straight))) ** 5;
+
 export interface WaterUniforms {
   /** How quickly the bottom goes out of sight, how the bed falls away, how much surf, how much white water. */
   uDepths: THREE.IUniform<THREE.Vector4>;

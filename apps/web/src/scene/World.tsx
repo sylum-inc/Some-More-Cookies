@@ -70,6 +70,7 @@ import {
   machineToWorld,
 } from './layout.js';
 import type { Campground } from './campground.js';
+import type { Planting } from './undergrowth.js';
 import { isPlantedAsWood, type Wood } from './wood.js';
 // Re-exported because half the app imports them from here and the split is a
 // tidying, not a change of address.
@@ -432,6 +433,7 @@ export function World({
   const settings = state.render;
   const qualitySettings = QUALITY[quality];
   const { world: walkable, wood, keepOut, stones, fallen } = campground;
+  const [plantings, setPlantings] = useState<readonly Planting[]>([]);
 
   const targetRef = useRef(new THREE.Vector3(0, 0.32, 0));
   const eyeScratch = useMemo(() => vec3(), []);
@@ -1372,6 +1374,7 @@ export function World({
         walkableRadius={walkable.radius}
         fuelPatches={ritual.gathering.patches}
         landmarks={ritual.landmarks}
+        onGrown={setPlantings}
         curios={ritual.curios}
         onLookCloser={(secretId) => touchIfInReach(`look:${secretId}`)}
         onVisitLandmark={(id) => {
@@ -1497,7 +1500,7 @@ export function World({
         />
       )}
 
-      <Wildlife ritual={ritual} settings={settings} campground={campground} />
+      <Wildlife ritual={ritual} settings={settings} campground={campground} plantings={plantings} />
 
       <Fire
         fire={ritual.fire}

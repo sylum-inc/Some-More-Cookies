@@ -40,6 +40,7 @@ import { LAND } from '../render/skyline.js';
 import { createRingsGeometry, createRingsMaterial } from '../render/rings.js';
 import { getTexture } from '../render/textures.js';
 import { WATER, createWaterMaterial, showsBeside, stirWater, type WaterUniforms } from '../render/water.js';
+import { AFLOAT } from './party.js';
 import { RodOnTheBank, useKitMaterial } from './Rod.js';
 import { rockOf, stoneColour } from './stones.js';
 
@@ -381,19 +382,11 @@ export function Shore({
     if (ripples) {
       let used = 0;
       const sky = (scene.fog as THREE.FogExp2 | null)?.color ?? NO_SKY;
-      for (const ripple of water.ripples) {
-        if (used >= RIPPLE_POOL) break;
-        const presence = ripplePresence(ripple);
-        if (presence <= 0.01) continue;
-        // A ring spreads and fades. Both follow the age, so one number does.
-        const radius = 0.25 + ripple.age * 1.35;
+      const ring = (x: number, z: number, radius: number, presence: number): void => {
+        if (used >= RIPPLE_POOL || presence <= 0.01) return;
         // Riding the surface, not sunk into it: at any real chop the wavelets
         // are taller than a fixed offset and cut the rings into arcs.
-        dummy.position.set(
-          ripple.x,
-          shore.surfaceY + waveAt(water, ripple.x, ripple.z) + 0.035,
-          ripple.z,
-        );
+        dummy.position.set(x, shore.surfaceY + waveAt(water, x, z) + 0.035, z);
         dummy.rotation.set(-Math.PI / 2, 0, 0);
         dummy.scale.setScalar(radius);
         dummy.updateMatrix();
@@ -403,7 +396,16 @@ export function Shore({
         rippleColour.copy(sky).multiplyScalar(1.5).addScalar(0.035);
         ripples.setColorAt(used, rippleColour.multiplyScalar(presence * Math.min(1, 1.6 / radius)));
         used++;
-      }
+      };
+      // A ring spreads and fades. Both follow the age, so one number does.
+      for (const ripple of water.ripples) ring(ripple.x, ripple.z, 0.25 + ripple.age * 1.35, ripplePresence(ripple));
+      // And whatever is out there, which goes on making them.
+      AFLOAT.forEach(({ x, z, strength }, i) => {
+        for (const behind of [0, 0.5]) {
+          const age = (WATER.uRipple.value.z * 0.42 + i * 0.37 + behind) % 1;
+          ring(x, z, 0.16 + age * 0.95, strength * Math.min(1, age * 6) * (1 - age));
+        }
+      });
       // Anything unused is scaled to nothing rather than left where it was.
       for (let i = used; i < RIPPLE_POOL; i++) {
         dummy.position.set(0, -50, 0);

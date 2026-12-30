@@ -9,13 +9,14 @@
 
 import * as THREE from 'three';
 import { terrainHeight, type Place, type PlacedLandmark, type WildlifeCountry } from '@somemore/sim';
+import { BRUSH_SPEC } from '../render/brush.js';
 import { limbsOf } from '../render/flora.js';
 import { trunkOf } from '../render/floraSpecies.js';
 import type { Campground } from './campground.js';
 import { outOf } from './landmarks.js';
 import { LAYOUT } from './layout.js';
 import { STONE_RADIUS_M } from './stones.js';
-import { ventsOf } from './undergrowth.js';
+import { ventsOf, type Planting } from './undergrowth.js';
 import { TRAIL_BEARING, type WoodTree } from './wood.js';
 
 /** How low and how high a branch can be and somebody still see what is sitting on it, metres. */
@@ -47,7 +48,33 @@ function inTree(tree: WoodTree, seed: number, of: string): Place[] {
   );
 }
 
-export function countryOf({ world, wood, stones, standing }: Campground, landmarks: readonly PlacedLandmark[]): WildlifeCountry {
+/** How far out from its middle a plant hides anything, against how high it is. */
+const SPREADS = 0.45;
+const CELL_M = 0.25;
+
+/** How high what grows here is, anywhere: a map of it, a hand's breadth to the square. */
+function coverOf(plantings: readonly Planting[], reach: number): (x: number, z: number) => number {
+  const across = Math.ceil((reach * 2) / CELL_M);
+  const high = new Float32Array(across * across);
+  const cell = (m: number): number => Math.floor((m + reach) / CELL_M);
+  for (const { kind, plants } of plantings) {
+    for (const { x, z, scale } of plants) {
+      const tall = BRUSH_SPEC[kind].nominalM * scale;
+      const wide = tall * SPREADS;
+      for (let row = Math.max(0, cell(z - wide)); row <= Math.min(across - 1, cell(z + wide)); row++) {
+        for (let column = Math.max(0, cell(x - wide)); column <= Math.min(across - 1, cell(x + wide)); column++) {
+          high[row * across + column] = Math.max(high[row * across + column]!, tall);
+        }
+      }
+    }
+  }
+  return (x, z) => {
+    const [column, row] = [cell(x), cell(z)];
+    return column < 0 || row < 0 || column >= across || row >= across ? 0 : high[row * across + column]!;
+  };
+}
+
+export function countryOf({ world, wood, stones, standing }: Campground, landmarks: readonly PlacedLandmark[], plantings: readonly Planting[] = []): WildlifeCountry {
   const { seed, radius, basin } = world;
   const ground = (x: number, z: number): number => terrainHeight(x, z, seed, world.amplitude, basin);
   const places: Place[] = [];
@@ -80,5 +107,5 @@ export function countryOf({ world, wood, stones, standing }: Campground, landmar
     const [x, z] = [Math.cos(TRAIL_BEARING) * out, Math.sin(TRAIL_BEARING) * out];
     places.push({ of: 'trail', x, y: ground(x, z), z });
   }
-  return { world, places };
+  return { world, places, cover: coverOf(plantings, radius + 6) };
 }

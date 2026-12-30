@@ -37,6 +37,7 @@ export * from './tonight.js';
 export * from './variation.js';
 export {
   HAUNTS_ANYWHERE,
+  WATER_Y,
   animalFooting,
   clearAt,
   dryBy,

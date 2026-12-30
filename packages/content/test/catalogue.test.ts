@@ -146,6 +146,55 @@ describe('validation', () => {
     expect(issues.some((issue) => issue.path.endsWith('weights.drizzle'))).toBe(true);
   });
 
+  /** A campsite with something changed about the first of its animals. */
+  const withHaunt = (id: string, haunt: Record<string, unknown>, rest: Record<string, unknown> = {}): string[] => {
+    const base = requireEnvironment(id);
+    const [first, ...others] = base.wildlife;
+    const broken = { ...base, wildlife: [{ ...first, ...rest, haunt: { on: 'ground', pace: 1, ...haunt } }, ...others] };
+    return validateEnvironment(broken).map(({ path }) => path);
+  };
+
+  it('knows where an animal can live, and takes nothing else for it', () => {
+    expect(withHaunt('pine_hollow', {})).toEqual([]);
+    expect(withHaunt('pine_hollow', { by: 'bear_box' })).toEqual([]);
+    for (const [haunt, where] of [
+      [{ on: 'roof' }, 'on'],
+      [{ pace: 0 }, 'pace'],
+      [{ pace: 40 }, 'pace'],
+      // That is at Copperline Halt.
+      [{ by: 'stock_tank' }, 'by'],
+      [{ from: 'somewhere' }, 'from'],
+      [{ flies: 'yes' }, 'flies'],
+      [{ many: 4000 }, 'many'],
+    ] as const) {
+      expect(withHaunt('pine_hollow', haunt), JSON.stringify(haunt)).toEqual([`pine_hollow.wildlife[0].haunt.${where}`]);
+    }
+  });
+
+  it('will not have anything live in water at a campsite that has none', () => {
+    for (const haunt of [{ on: 'water' }, { on: 'shallows' }, { by: 'shore' }]) {
+      expect(withHaunt('lantern_mesa', haunt), JSON.stringify(haunt)).toEqual(['lantern_mesa.wildlife[0].haunt']);
+      expect(withHaunt('loonwater_narrows', haunt), JSON.stringify(haunt)).toEqual([]);
+    }
+    // Unless something there is holding some.
+    expect(withHaunt('copperline_halt', { on: 'water', by: 'stock_tank' })).toEqual([]);
+  });
+
+  it('has nothing always there that is not always the same one', () => {
+    expect(withHaunt('pine_hollow', { always: true }, { canPersist: true })).toEqual([]);
+    expect(withHaunt('pine_hollow', { always: true }, { canPersist: false })).toEqual(['pine_hollow.wildlife[0].haunt.always']);
+  });
+
+  it('puts the ultraviolet on a flashlight and on nothing else', () => {
+    const base = requireEnvironment('lantern_mesa');
+    const with_ = (id: string, ultraviolet: unknown): string[] =>
+      validateEnvironment({ ...base, activities: base.activities.map((entry) => (entry.id === id ? { ...entry, ultraviolet } : entry)) }).map(({ path }) => path.replace(/\[\d+\]/, ''));
+    expect(with_('flashlight', true)).toEqual([]);
+    expect(with_('flashlight', false)).toEqual(['lantern_mesa.activities.ultraviolet']);
+    const other = base.activities.find(({ id }) => id !== 'flashlight')!.id;
+    expect(with_(other, true)).toEqual(['lantern_mesa.activities.ultraviolet']);
+  });
+
   it('rejects a catalogue with duplicate ids', () => {
     const first = ENVIRONMENTS[0];
     if (!first) throw new Error('empty catalogue');

@@ -542,6 +542,15 @@ function repulsion(species: WildlifeSpecies, cues: WildlifeCueField): number {
   return worst;
 }
 
+/**
+ * How much of what goes on at the fire gets to something this far from it.
+ *
+ * All of it across a clearing, a third across a field, and none of it across a
+ * lake. Without this a fire frightened the moose on the far shore, and kept a
+ * coyote away that was never coming nearer than forty metres.
+ */
+const carries = (metres: number): number => 1 - smoothstep(8, 44, metres);
+
 function effectiveShyness(
   animal: { species: WildlifeSpecies; individual: WildlifeIndividual },
   familiarity: Familiarity = NO_FAMILIARITY,
@@ -618,7 +627,8 @@ export function speciesAppearanceRate(
   const inWindow = species.window.includes(input.window);
   // Out of window is rare, not impossible — animals keep their own hours.
   const windowFactor = inWindow ? 1 : 0.1;
-  const appeal = clamp01(0.3 + attraction(species, state.cues) * 0.8 - repulsion(species, state.cues) * 1.1);
+  const minds = repulsion(species, state.cues) * carries(species.haunt?.offM ?? 0);
+  const appeal = clamp01(0.3 + attraction(species, state.cues) * 0.8 - minds * 1.1);
   const gate = stillnessGate(species.shyness, state.calm);
   const quiet = clamp01(1 - state.disturbance * 0.85);
   return (
@@ -986,9 +996,11 @@ export function stepWildlife(state: WildlifeState, input: WildlifeInput, dt: num
     const attracted = attraction(animal.species, cues);
 
     // Threat is disturbance weighted by how nervous this animal is, plus
-    // anything it specifically dislikes, plus the raw startle impulse.
+    // anything it specifically dislikes, plus the raw startle impulse, and as
+    // much of that as there is left of it where the animal is.
+    const near = Math.min(horizontalDistance(animal.position, input.playerPosition), Math.hypot(animal.position.x, animal.position.z));
     const threat = clamp01(
-      state.disturbance * (0.35 + shy * 0.95) + state.startlePulse * (0.5 + shy) + repelled * 0.85,
+      (state.disturbance * (0.35 + shy * 0.95) + state.startlePulse * (0.5 + shy) + repelled * 0.85) * (state.country ? carries(near) : 1),
     );
     animal.alarm = approach(animal.alarm, threat, threat > animal.alarm ? 7 : 0.3, dt);
     animal.interest = approach(animal.interest, clamp01(curiosity * 0.55 + attracted * 0.7 - animal.alarm), 0.5, dt);

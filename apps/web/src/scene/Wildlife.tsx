@@ -24,7 +24,9 @@ import { AnimalSheet } from '../render/animalSheet.js';
 import { createPs1Material, pointSize, releasePs1Material, type RenderSettings } from '../render/ps1.js';
 import type { Campground } from './campground.js';
 import { countryOf } from './country.js';
-import { Party, type Hides } from './party.js';
+import { WATER, waterMirror } from '../render/water.js';
+import { AFLOAT, Party, type Hides } from './party.js';
+import type { Planting } from './undergrowth.js';
 
 /** How many eyes there can be to see at once. */
 const EYES = 64;
@@ -37,16 +39,35 @@ export interface WildlifeProps {
   ritual: RitualState;
   settings: RenderSettings;
   campground: Campground;
+  /** What is growing there, which small ones have to be seen over. */
+  plantings: readonly Planting[];
 }
 
 /** The campsite as the animals know it. Worked out once, out of what is already standing. */
-function useCountry(campground: Campground, landmarks: readonly PlacedLandmark[]): WildlifeCountry {
-  return useMemo(() => countryOf(campground, landmarks), [campground, landmarks]);
+function useCountry(campground: Campground, landmarks: readonly PlacedLandmark[], plantings: readonly Planting[]): WildlifeCountry {
+  return useMemo(() => countryOf(campground, landmarks, plantings), [campground, landmarks, plantings]);
 }
 
-export function Wildlife({ ritual, settings, campground }: WildlifeProps): React.ReactElement {
+/** One kind of animal in the scene, and the same upside down if there is water by it. */
+interface Shown {
+  readonly party: Party;
+  readonly mesh: THREE.Mesh;
+  inWater: THREE.Mesh | null;
+}
+
+function takeDown({ party, mesh, inWater }: Shown): void {
+  mesh.removeFromParent();
+  party.dispose();
+  if (!inWater) return;
+  inWater.removeFromParent();
+  const material = inWater.material as THREE.MeshStandardMaterial;
+  releasePs1Material(material);
+  material.dispose();
+}
+
+export function Wildlife({ ritual, settings, campground, plantings }: WildlifeProps): React.ReactElement {
   const rootRef = useRef<THREE.Group>(null);
-  const country = useCountry(campground, ritual.landmarks);
+  const country = useCountry(campground, ritual.landmarks, plantings);
 
   useEffect(() => {
     ritual.wildlife.country = country;
@@ -64,7 +85,7 @@ export function Wildlife({ ritual, settings, campground }: WildlifeProps): React
       sheet,
       material: createPs1Material(surface),
       // The same again, giving off a light of its own.
-      glowing: glow ? createPs1Material({ ...surface, emissive: new THREE.Color(`rgb(${glow.join()})`), emissiveMap: sheet.texture }) : null,
+      glowing: glow ? createPs1Material({ ...surface, color: 0x101418, emissive: new THREE.Color(`rgb(${glow.join()})`), emissiveIntensity: 1.7, emissiveMap: sheet.texture }) : null,
     };
   }, [ritual, settings]);
   useEffect(
@@ -81,15 +102,15 @@ export function Wildlife({ ritual, settings, campground }: WildlifeProps): React
 
   const eyes = useMemo(() => {
     const geometry = new THREE.BufferGeometry();
-    for (const name of ['position', 'color']) geometry.setAttribute(name, new THREE.BufferAttribute(new Float32Array(EYES * 3), 3).setUsage(THREE.DynamicDrawUsage));
+    for (const [name, size] of [['position', 3], ['color', 4]] as const) geometry.setAttribute(name, new THREE.BufferAttribute(new Float32Array(EYES * size), size).setUsage(THREE.DynamicDrawUsage));
     return new THREE.Points(
       geometry,
       new THREE.PointsMaterial({
         size: GLARE_M,
         vertexColors: true,
+        // How bright one is is how much of it there is. Added to what is behind
+        // it, a green eye on a red fox was yellow.
         transparent: true,
-        // It is a light, as far as anybody looking at it can tell.
-        blending: THREE.AdditiveBlending,
         depthWrite: false,
         toneMapped: false,
         // Seen at the treeline, where fog would make a square of the air's own
@@ -106,15 +127,13 @@ export function Wildlife({ ritual, settings, campground }: WildlifeProps): React
     [eyes],
   );
 
-  const parties = useMemo(() => new Map<string, { party: Party; mesh: THREE.Mesh }>(), []);
+  const parties = useMemo(() => new Map<string, Shown>(), []);
   const hides = useMemo<Hides>(() => new Map(), [sheet]);
   useEffect(
     () => () => {
-      for (const { party, mesh } of parties.values()) {
-        mesh.removeFromParent();
-        party.geometry.dispose();
-      }
+      for (const shown of parties.values()) takeDown(shown);
       parties.clear();
+      AFLOAT.length = 0;
     },
     [parties, sheet, material, country],
   );
@@ -127,10 +146,9 @@ export function Wildlife({ ritual, settings, campground }: WildlifeProps): React
     const dt = Math.min(delta, 0.1);
     const { animals } = ritual.wildlife;
 
-    for (const [id, { party, mesh }] of parties) {
-      if (animals.includes(party.animal) && party.animal.phase !== 'gone') continue;
-      mesh.removeFromParent();
-      party.geometry.dispose();
+    for (const [id, shown] of parties) {
+      if (animals.includes(shown.party.animal) && shown.party.animal.phase !== 'gone') continue;
+      takeDown(shown);
       parties.delete(id);
     }
     for (const animal of animals) {
@@ -140,11 +158,13 @@ export function Wildlife({ ritual, settings, campground }: WildlifeProps): React
       const party = new Party(animal, id, model, sheet, hides, country);
       const mesh = new THREE.Mesh(party.geometry, material);
       mesh.name = id;
-      mesh.castShadow = true;
+      // What is up a tree throws its shadow on the tree.
+      mesh.castShadow = party.haunt.on === 'ground' || party.haunt.on === 'shallows' || (party.haunt.on === 'perch' && party.haunt.by !== 'tree');
       mesh.receiveShadow = true;
       root.add(mesh);
-      parties.set(animal.individual.id, { party, mesh });
+      parties.set(animal.individual.id, { party, mesh, inWater: null });
     }
+    AFLOAT.length = 0;
 
     const dark = 1 - ritual.stargazing.sky.sun.daylight;
     const lens = camera as THREE.PerspectiveCamera;
@@ -155,16 +175,42 @@ export function Wildlife({ ritual, settings, campground }: WildlifeProps): React
     const position = eyes.geometry.getAttribute('position') as THREE.BufferAttribute;
     const color = eyes.geometry.getAttribute('color') as THREE.BufferAttribute;
     let count = 0;
+    const glare = (gx: number, gy: number, gz: number, ink: readonly number[], bright: number): void => {
+      if (count >= EYES) return;
+      position.setXYZ(count, gx, gy, gz);
+      color.setXYZW(count, ...(ink.map((v) => (v / 255) ** 2.2) as [number, number, number]), bright);
+      count++;
+    };
 
-    for (const { party, mesh } of parties.values()) {
+    for (const shown of parties.values()) {
+      const { party, mesh } = shown;
       party.follow(dt, camera.position);
       mesh.visible = party.shows;
+      if (mesh.visible) party.stir(AFLOAT);
+      const { x, y, z } = party.animal.position;
+      const inFront = (x - camera.position.x) * aim.x + (y - camera.position.y) * aim.y + (z - camera.position.z) * aim.z > -party.model.longM;
+      const { x: steep, z: seconds } = WATER.uRipple.value;
+      const upsideDown = mesh.visible && inFront ? party.mirror(camera.position, seconds, steep * 2.4) : null;
+      if (upsideDown && !shown.inWater) {
+        // Half see-through, which is all the see-through there was.
+        const inWater = createPs1Material({ settings, map: sheet.texture, roughness: 1, vertexColors: true, transparent: true });
+        shown.inWater = new THREE.Mesh(upsideDown, inWater);
+        // After the water it is in, and wherever the first of them is not the middle of it.
+        Object.assign(shown.inWater, { name: `${mesh.name}-in-the-water`, renderOrder: 2, frustumCulled: false });
+        root.add(shown.inWater);
+      }
+      if (shown.inWater) {
+        shown.inWater.visible = upsideDown !== null;
+        const straight = Math.max(0, camera.position.y - WATER.uSurface.value) / Math.max(0.1, Math.hypot(x - camera.position.x, camera.position.y, z - camera.position.z));
+        (shown.inWater.material as THREE.Material).opacity = waterMirror(Math.max(straight, steep * 0.3)) * (1 - Math.min(0.6, steep * 2));
+      }
       const { shine, fluoresces } = party.model;
       if (fluoresces && glowing) {
         const { torch } = ritual;
         // One at a time, as the light comes to each of them.
-        const lit = torch.ultraviolet && party.lightUp(({ at }) => illumination(torch, camera.position, at) > 0.12);
-        mesh.material = lit ? [material, glowing] : material;
+        const lit = torch.ultraviolet ? party.lightUp((at) => illumination(torch, camera.position, at) > 0.12) : [];
+        mesh.material = lit.length > 0 ? [material, glowing] : material;
+        for (const at of lit) glare(at.x, at.y + 0.03, at.z, fluoresces, 0.5);
       }
       if (!shine || !mesh.visible || dark < 0.05) continue;
       const { animal } = party;
@@ -179,17 +225,14 @@ export function Wildlife({ ritual, settings, campground }: WildlifeProps): React
         const bright = clamp01((towards - 0.1) / 0.5) * clamp01(minds) * dark * dark * Math.min(1, 26 / far);
         if (index === 0) pair.length = 0;
         pair.push({ x: at[0], y: at[1], z: at[2], bright });
-        if (index === 0 || count + 2 > EYES) return;
+        if (index === 0) return;
         const [a, b] = pair as [(typeof pair)[0], (typeof pair)[0]];
         // Two eyes are two eyes from as far off as they can be seen at all.
         const between = (b.x - a.x) * right.x + (b.y - a.y) * right.y + (b.z - a.z) * right.z;
         const least = (TWO_EYES_PX * far) / pxAtAMetre;
         const part = a.bright > 0.02 && b.bright > 0.02 && Math.abs(between) < least ? ((least - Math.abs(between)) / 2) * (between < 0 ? -1 : 1) : 0;
         for (const [eye, side] of [[a, -1], [b, 1]] as const) {
-          if (eye.bright < 0.02) continue;
-          position.setXYZ(count, eye.x + right.x * part * side, eye.y + right.y * part * side, eye.z + right.z * part * side);
-          color.setXYZ(count, ...(shine.map((v) => (v / 255) ** 2.2 * eye.bright) as [number, number, number]));
-          count++;
+          if (eye.bright >= 0.02) glare(eye.x + right.x * part * side, eye.y + right.y * part * side, eye.z + right.z * part * side, shine, eye.bright);
         }
       });
     }

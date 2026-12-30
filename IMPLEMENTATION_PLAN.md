@@ -1513,6 +1513,49 @@ And what turned up on the way:
   that fail, and these forgive so much (S26) that a new floor at every campsite
   passed. It rewrites all of them now, as it always said it did.
 
+## Session 23 — Who else is there
+
+Sixty-five kinds of animal are described in the campsites' files, a sentence or
+two each, and every one of them was the same black box with two ears and a tail. A
+loon was, and a crab, and a seal. They came in on a straight line from forty metres
+off, through the trees, and stood on the ground as if there were no lake in it.
+
+**Each has a body now**, made from its own note: the notch in the shore fox's ear,
+the ringtail's bands, the avocet's bill. A dozen sanderlings run as one animal,
+nine pelicans go by in a line, and a scorpion is a scorpion.
+
+**And each lives somewhere.** The swallows hunt up and down the rails, the lark
+sits on the fence wire, and the flying squirrel comes down its own trunk head
+first. The loon is on the water, which has it in it upside down and goes in rings
+round it. Nothing walks through a tree or into the sea.
+
+Five are still not to be seen. Three are clouds of something and belong with the
+other lights and specks (S28). The curlew and the bear are "never seen" in their own
+files, and now they are not.
+
+And what turned up on the way:
+
+- **A good fire frightened a moose on the other side of a lake**, whose file calls it
+  "completely unbothered by you". What goes on at the fire got to every animal in
+  full, however far off it was. The coyote, which stays at forty metres, and the
+  pronghorn, a long way out, never came at all while a fire was burning, and there
+  is always a fire burning.
+- **What keeps its distance came by way of the middle.** The coyote set out from
+  twenty-four metres and walked outwards.
+- **The small ones sat where nobody could see them.** They knew about trunks and
+  stones and not about anything that grows, so a pipit was lost in the heather two
+  times in three, and a wren in the ferns nearly as often. They are told how high it
+  all is now, and settle in the open.
+- **"It has a UV mode. Nobody tells you this."** It had not. The flashlight at
+  Lantern Mesa twists one further than the others now, the light goes purple and
+  nearly out, and six scorpions that "you would never know" were there light up one
+  at a time as it comes to them.
+- **Everything that sat down sat in the ground**, or over it. The foxes were in as far
+  as the elbow. It took a test that asks where the lowest corner is, because in long
+  grass nobody would ever have noticed.
+- **The nearest a wren ever got was four dots.** What is small is drawn larger than
+  life, and nothing else is.
+
 ## What the tools measured
 
 Automated verification now produces numbers rather than a tick. The full
@@ -1636,8 +1679,8 @@ Recorded plainly, because a plan that only lists wins is not a plan.
 | S24 | ~~Rain, snow and leaves fall within thirteen metres of the fire~~ and nowhere else. **Closed** (Session 21). They fall round whoever is looking. | Walk out to the lake in the rain and it stopped. | — |
 | S25 | ~~A few numbers still reach a player.~~ **Closed** (Session 21). The cycle, the turns of the stick and how far off a shared fire is are all told in words. | §5.3. | — |
 | S26 | **The sixteen reference pictures forgive too much.** A new floor at every campsite changed 6 to 25 % of each and passed. | It is the check that the picture has not changed. | The weather is not held while they are taken: the same roast was photographed in six kinds of it in twenty-five runs. Hold it and the hour in `e2e/stages.ts`, measure again (`npm run visual:measure`), then bring the limits in `tools/visual/rules.mjs` down to what is left. |
-| S27 | **Every animal is the same four boxes.** A body, a head, a pair of ears and a tail, sized by a hash of its name (`scene/Wildlife.tsx`): sixty-five kinds, a loon and a crab and a seal among them, and a firefly. They are black at noon, and at the water they stand on ground that has no water in it, because the height they are given leaves the basin out. Some are drawn that their own files say are never seen: over sixty simulated visits the curlew came within six metres on every one. | It is what the landmarks were before Session 21, and it is what somebody sits still to see. | A model each, from its own `note`, the way the landmarks were done, and a way of moving: some walk, some hop, some fly, and a loon is on the water. |
-| S28 | **There are lights in the words that are not in the sky.** The aurora, a moonbow, heat lightning, the fireflies and the moths. `weather.skyEvent` is stepped by the simulation and nothing draws it. | Cicada Bottoms is for fishing and for watching fireflies, and there are none to watch. Loonwater has the best odds of an aurora in the catalogue, "and the lake doubles it". | The dome and the water already show whatever is in the sky. The rest is points, and 4.1r in ARCHITECTURE is how those are done. |
+| S27 | ~~Every animal is the same four boxes.~~ **Closed** (Session 23). Sixty of the sixty-five have a body of their own, each lives where its note says it does, and the water has them in it. Three are clouds of something and are in S28 now. Two are never seen, and are not. | It is what the landmarks were before Session 21, and it is what somebody sits still to see. | — |
+| S28 | **There are lights in the words that are not in the sky.** The aurora, a moonbow, heat lightning, the fireflies and the moths, and two that are specks and not lights, the midges and the brine flies. `weather.skyEvent` is stepped by the simulation and nothing draws it. | Cicada Bottoms is for fishing and for watching fireflies, and there are none to watch. Loonwater has the best odds of an aurora in the catalogue, "and the lake doubles it". | The dome and the water already show whatever is in the sky. The rest is points, and 4.1r in ARCHITECTURE is how those are done. |
 | S29 | **At four campsites the thing the place is for cannot be done.** The survey says "Answer the loon. That is the thing this campsite is for. Cup your hands and try the wail", and there is no way to. The others are calling into the slot at Cedar Switchback, the tide pools at Longlight Shore and the hot tub at Ashfall Barrens. Seven more of the best things the files describe are words only: the moth sheet, the register tin, shadow puppets, listening at the wall, the grass whistle, balancing on the rail and the fireflies. | It is a promise in the game's own voice. | One at a time, each as something you do with your hands and hear or see the answer to. |
 | S30 | **At night in the rain half of the floor is a grey sheet.** The wet shine of one light over ground made of big triangles, and its far edge is drawn in them. | It hides the floors, which are half of every picture, in weather most campsites have. | `npm run look -- now wet "pine_hollow;night;4,-2,0.6,-0.2;rain;0.6"`. |
 | S31 | **Nobody has looked at some of it.** With reduced motion: the roast, the table, the carry, the reveal and the rod. A shared fire: other people's sticks and table, and a s'more somebody else put down. The lighthouse's beam from close to. | What has not been looked at has had something wrong with it every time. | Look. |

@@ -13,10 +13,12 @@
 import * as THREE from 'three';
 import {
   Rng,
+  WATER_Y,
   angleDelta,
   animalFooting,
   approach,
   clamp,
+  dryBy,
   hashString,
   type Vec3,
   type WildlifeAnimal,
@@ -33,6 +35,10 @@ export const REACHES = 1.6;
 const HELD_S = 1 / 13;
 /** How far round it can turn its head, and how far up, radians. */
 const NECK = [1.35, 0.7] as const;
+/** How near the water something has to be to be seen in it, metres back from the edge. */
+const BY_THE_WATER_M = 1.2;
+/** Which corner of a triangle each one is, seen in a mirror. */
+const TURNED = [0, 1, -1] as const;
 /** What a moment has in it: when, where, which way, how steeply, and whether it is in the air. */
 const MOMENT = 7;
 const MOMENTS = 512;
@@ -77,6 +83,9 @@ export interface Viewer {
   readonly z: number;
 }
 
+/** Everything that is in the water just now, and how much it is stirring it. Whoever draws the water draws the rings. */
+export const AFLOAT: { x: number; z: number; strength: number }[] = [];
+
 /** Kinds that are the same animal every time are made once and kept. */
 export type Hides = Map<string, Hide>;
 
@@ -103,6 +112,7 @@ export class Party {
   private clock = 0;
   private readonly goal: Vec3 = { x: Infinity, y: 0, z: 0 };
   private readonly corners: Float32Array;
+  private reflection: THREE.BufferGeometry | null = null;
 
   constructor(
     readonly animal: WildlifeAnimal,
@@ -356,16 +366,77 @@ export class Party {
     }
   }
 
-  /** Has these of them drawn in the second of two materials and the rest in the first. True if there are any. */
-  lightUp(lit: (member: { readonly at: Vec3 }) => boolean): boolean {
-    this.geometry.clearGroups();
-    let any = false;
-    for (const member of this.members) {
-      const is = lit(member);
-      any ||= is;
-      this.geometry.addGroup(member.first, member.hide.goesWith.length, is ? 1 : 0);
+  /**
+   * The same animals again, upside down in the water.
+   *
+   * What the water has in it is worked out from the sky, the hills and the
+   * wood, which it knows, and nobody has told it about a loon. So this is the
+   * loon, turned over about the top of the water and then brought up along the
+   * line it is seen on until it is lying on it, which is the same place on the
+   * screen. How much of it there is to see is up to whoever draws it.
+   */
+  mirror(eye: Viewer, seconds: number, ripple: number): THREE.BufferGeometry | null {
+    const { world } = this.country;
+    if (!world.basin || !this.members.some(({ at }) => dryBy(world, at.x, at.z) < BY_THE_WATER_M)) return null;
+    const mirror = (this.reflection ??= this.turnedOver());
+    const [from, to] = [this.corners, mirror.getAttribute('position') as THREE.BufferAttribute];
+    const out = to.array as Float32Array;
+    const above = Math.max(0.3, eye.y - WATER_Y);
+    for (const { at, first, held } of this.members) {
+      const wet = dryBy(world, at.x, at.z) < BY_THE_WATER_M;
+      const middle = Math.hypot(at.x - eye.x, eye.y - 2 * WATER_Y + at.y, at.z - eye.z) || 1;
+      const [across, along] = [-(at.z - eye.z) / middle, (at.x - eye.x) / middle];
+      for (let k = 0; k < held.length / 3; k++) {
+        // The other way round, because a mirror is.
+        const [i, o] = [(first + k) * 3, (first + k + TURNED[k % 3]!) * 3];
+        const y = Math.min(WATER_Y, 2 * WATER_Y - from[i + 1]!);
+        const under = WATER_Y - y;
+        const wobble = Math.sin(under * 17 + seconds * 3.1) * ripple * under;
+        const [dx, dy, dz] = [from[i]! + across * wobble - eye.x, y - eye.y, from[i + 2]! + along * wobble - eye.z];
+        const far = Math.hypot(dx, dy, dz);
+        // Clear of the water, whose corners are on whole pixels, and in the order it was in.
+        const onIt = (above / (eye.y - y)) * (1 - Math.min(0.3, (0.007 * far) / above)) * (1 + (0.004 * (far - middle)) / this.model.longM);
+        out[o] = eye.x + dx * onIt;
+        out[o + 1] = wet ? eye.y + dy * onIt : -50;
+        out[o + 2] = eye.z + dz * onIt;
+      }
     }
-    return any;
+    to.needsUpdate = true;
+    return mirror;
+  }
+
+  /** Adds whichever of these are in the water, and by how much each is stirring it. */
+  stir(afloat: typeof AFLOAT): void {
+    const { on } = this.haunt;
+    if (on !== 'water' && on !== 'shallows') return;
+    for (const { at, speed, aloft } of this.members) {
+      if (aloft > 0.3 || at.y < WATER_Y - 0.6 || dryBy(this.country.world, at.x, at.z) > 0) continue;
+      const strength = on === 'water' ? 0.1 + speed * 0.5 : speed * 0.6;
+      if (strength > 0.05) afloat.push({ x: at.x, z: at.z, strength: Math.min(0.7, strength) });
+    }
+  }
+
+  private turnedOver(): THREE.BufferGeometry {
+    const over = new THREE.BufferGeometry();
+    for (const [name, attribute] of Object.entries(this.geometry.attributes) as [string, THREE.BufferAttribute][]) {
+      const size = attribute.itemSize;
+      const array = new Float32Array(attribute.array.length);
+      for (let k = 0; k < attribute.count; k++) array.set((attribute.array as Float32Array).subarray(k * size, (k + 1) * size), (k + TURNED[k % 3]!) * size);
+      over.setAttribute(name, new THREE.BufferAttribute(array, size));
+    }
+    return over;
+  }
+
+  dispose(): void {
+    this.geometry.dispose();
+    this.reflection?.dispose();
+  }
+
+  /** Has whichever of them are lit drawn in the second of two materials and the rest in the first, and says where they are. */
+  lightUp(lit: (at: Vec3) => boolean): Vec3[] {
+    this.geometry.clearGroups();
+    for (const { at, first, hide } of this.members) this.geometry.addGroup(first, hide.goesWith.length, lit(at) ? 1 : 0);
+    return this.members.filter(({ at }) => lit(at)).map(({ at }) => at);
   }
 
   /** Each eye there is, where it is now and which way it is looking. */

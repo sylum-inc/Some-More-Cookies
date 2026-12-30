@@ -3,8 +3,8 @@
 For whoever picks this up next. It says where the work stands, what it is trying
 to be, what to do next and what will trip you up. It is a note and not a
 document: **delete it in the last commit before #5 is merged.** What should
-outlast it is in [`IMPLEMENTATION_PLAN.md`](./IMPLEMENTATION_PLAN.md) (Session 22
-is this stretch of work, and "Known shortfalls" is the list),
+outlast it is in [`IMPLEMENTATION_PLAN.md`](./IMPLEMENTATION_PLAN.md) (Sessions 22
+and 23 are this stretch of work, and "Known shortfalls" is the list),
 [`ARCHITECTURE.md`](./ARCHITECTURE.md) (4.1 is how the picture is made) and
 [`PRODUCT_SPEC.md`](./PRODUCT_SPEC.md).
 
@@ -20,9 +20,9 @@ is this stretch of work, and "Known shortfalls" is the list),
 - Merging is the owner's to do: #4, then #5, which GitHub points at `main` by
   itself once #4's branch is gone. The public site changes only when the Pages
   workflow is run by hand after that, and that is the owner's too.
-- Nothing is half done and nothing is uncommitted. On 30 December the types, the
-  3,579 unit tests and all twenty browser suites passed in the container this was
-  written in, at `12b49cb`, which is the last commit that changed more than words.
+- Nothing is half done and nothing is uncommitted. On 30 December the types and the
+  4,106 unit tests passed in the container this was written in with the animals in,
+  and so did every browser suite that has any of them in it.
 - **GitHub had run none of it by then.** From 17:34 UTC that day it gave this
   repository no machine, and its newest run sat at "queued". The last run on this
   branch that finished was at `96a099a`, with `hands` and `pwa-update` red, and both
@@ -48,8 +48,8 @@ little eerie, and never horror. Four things steer everything:
 - **No marks out of ten.** One list of what is wrong with it, worst first, and
   work goes on the top of the list.
 
-That came out of five things the owner asked for. Four are done, so keep them that
-way and do not start them again:
+That came out of five things the owner asked for. All five are done, so keep them
+that way and do not start them again:
 
 | Asked for | |
 | --- | --- |
@@ -57,7 +57,7 @@ way and do not start them again:
 | A rich HUD that fits the moment and can be pressed | **Done.** Drawn icons that change with what you are doing. |
 | Sprite sheets, and a much richer world | **Done**, for the woods, the ground, the landmarks and the HUD. |
 | Far more to see when the camera moves | **Done** (Session 22). |
-| Modelled like a big game on a handheld of the early 2000s | **All but the animals**, which are the last of the stand-ins (S27). |
+| Modelled like a big game on a handheld of the early 2000s | **Done.** The animals were the last of the stand-ins (Session 23). |
 
 Settled, and not to be opened again: the colour of the ground stays as it is.
 Trees are the species the file names, at the heights it gives. The fire throws a
@@ -89,50 +89,7 @@ These are the ideas that found nearly everything worth fixing.
 
 The S numbers are rows in "Known shortfalls".
 
-1. **The animals (S27).** The biggest thing left, by a distance. Sixty-five kinds
-   are one black box with a tail, and a loon, a crab, a seal and a firefly are all
-   it. See for yourself:
-
-   ```bash
-   npm run look -- now animals "loonwater_narrows;noon;3.2,3.2,0.78,-0.5;;;loon" \
-     "longlight_shore;noon;3.2,3.2,0.78,-0.5;;;harbour_seal" "mirror_flats;dusk;3.2,3.2,0.78,-0.5;;;kit_fox"
-   ```
-
-   The landmarks were in the same state and are the pattern to follow
-   (`render/landmarkModels.ts`, ARCHITECTURE 4.1v): one builder to a sentence, one
-   sheet, one material, and a test that asks something of all of them at once.
-   Each animal's `note` says how it looks and what it does. Shape and way of
-   moving come first (walks, hops, flies, swims, sits on a rail), and then where it
-   may be: a loon belongs on the water, and today it is stood on the ground as if
-   the lake were not there. Eyes that catch the firelight before the body does are
-   the best thing in `Wildlife.tsx`, so keep them. One mesh for each and its eyes
-   would cost less than the five that are drawn now.
-
-   Read through, the sixty-five come to thirteen bodies, and the rest is size,
-   colour and one thing each is known by (the ringtail's bands, the kit fox's ears,
-   the notch in the shore fox's):
-
-   | Body | Kinds | |
-   | --- | --- | --- |
-   | A bird that perches | 17 | Jays, finches, wrens, a thrush, the raven, the swallow. The lark and the ptarmigan run. |
-   | An owl | 5 | Upright, with a face. Two hunt low and without a sound. |
-   | A nightjar | 3 | Long wings. Sits lengthways on a rail, or on warm rock. |
-   | A bird on long legs | 5 | Oystercatcher, sanderlings, avocets, heron, curlew. |
-   | A big bird at the water | 2 | The loon, and nine pelicans in a line. |
-   | Small, on four legs | 11 | Squirrels, mice and rats, pika, hare, ermine, ringtail. |
-   | The size of a dog | 6 | Two foxes, the coyote, the raccoon, two beavers. |
-   | On hooves | 2 | Three sheep, four pronghorn. |
-   | Low and wet | 4 | Three frogs and a newt. |
-   | More than four legs | 2 | The crab, and six scorpions that only show under UV. |
-   | A back or a head in the water | 3 | Seal, catfish, gar. |
-   | A cloud | 3 | Fireflies, midges, brine flies. Points, and never one alone. |
-   | A sign of one | 2 | The bear and the moose. |
-
-   Many of them come as several (a dozen sanderlings "as one animal") and the pool
-   is four of anything. And three should hardly be seen at all. The curlew is
-   "never seen" and comes within six metres, the bear "never appears" and does,
-   and the moose is four hundred metres off in its file and twenty-one in the game.
-2. **Lights that are only in the words (S28).** Fireflies at Cicada Bottoms, which
+1. **Lights that are only in the words (S28).** Fireflies at Cicada Bottoms, which
    is for watching them as much as for fishing, going off "in something that is
    almost but not quite a rhythm" and leaving when a torch comes on. Then the
    aurora at Loonwater, where "the lake doubles it": put it in `skyColour`
@@ -145,7 +102,7 @@ The S numbers are rows in "Known shortfalls".
    water has them too. The aurora is rays that lean and travel, green at the foot,
    and the radio's static comes up before it does, which the files of Loonwater and
    Ashfall both ask for.
-3. **What the campsites are for (S29).** Four promise something you cannot do.
+2. **What the campsites are for (S29).** Four promise something you cannot do.
    Begin with answering the loon and calling into the slot, because the loon's
    call and the canyon's echo are already in `apps/web/src/audio` and only the
    asking is missing.
@@ -156,12 +113,12 @@ The S numbers are rows in "Known shortfalls".
    says you failed. In the slot a press is a clap and a hold is a note, and it comes
    back twice, after 0.4 seconds and 1.6, in two tones. Each needs a key as well as
    a finger.
-4. **The grey sheet on wet ground at night (S30).**
+3. **The grey sheet on wet ground at night (S30).**
    `npm run look -- now wet "pine_hollow;night;4,-2,0.6,-0.2;rain;0.6"`
-5. **Reference pictures that notice (S26).** Hold the weather and the hour in
+4. **Reference pictures that notice (S26).** Hold the weather and the hour in
    `e2e/stages.ts`, then tighten. Worth doing before much more art.
-6. **Look at what nobody has looked at (S31).**
-7. **The small things (S32).**
+5. **Look at what nobody has looked at (S31).**
+6. **The small things (S32).**
 
 A real phone comes before any of it, if the owner can hold one: whether 240 lines
 read at arm's length, whether roasting works under a thumb, how long the first
@@ -176,7 +133,7 @@ Which branches you may push to is theirs to tell you.
 ```bash
 git checkout claude/landmarks-and-coals && npm install
 npm run typecheck && npx tsc -p e2e --noEmit     # a minute
-npx vitest run                                   # a minute and a half, 3,579 tests
+npx vitest run                                   # a minute and a half, 4,106 tests
 npm run look:build -- now                        # six seconds
 npm run look -- now sheet "pine_hollow;noon"     # any campsite, hour, weather and place
 npm run look:what -- now "pine_hollow;noon" 0.5,0.8   # what is drawn there
@@ -193,8 +150,9 @@ run the suites it touches, write a line in the plan, commit, push.
 - **Room to spare.** On the middle setting 90 draw calls of 120 and 48,905
   triangles of 75,000, both at arrival. On `high` 174 of 200 at Loonwater and
   84,721 of 88,000 at Cedar Switchback, which is almost none: something has to
-  come out of Cedar before much more goes in. `invariants` allows it 18 kinds of
-  material and it has 18.
+  come out of Cedar before much more goes in. Three kinds of animal at once are up
+  to eleven more draws and 18,000 more triangles, most at Longlight and Foxglove,
+  which have the room. `invariants` allows it 18 kinds of material and it has 18.
 - **Every piece of work ends in the documents**: what was wrong in the plan, how it
   is done now in ARCHITECTURE, the row in "Known shortfalls".
 - **The repository is public.** Nothing about anybody goes in it.
@@ -219,8 +177,8 @@ run the suites it touches, write a line in the plan, commit, push.
 - **Snow only falls at Ashfall, Meltwater and Loonwater.** Asking for it elsewhere
   proves nothing.
 - **Angles.** A bearing b points to (cos b, sin b) in x and z. `rotation.y = t`
-  takes +x to (cos t, −sin t). The animals keep theirs the other way about
-  (`wildlife.ts` puts them at sin, cos).
+  takes +x to (cos t, −sin t). An animal's `facing` is a bearing like any other,
+  and its `bearing` in `wildlife.ts` is the other way about (sin, cos).
 - **A landmark's geometry is in its own coordinates.** Use `matrixWorld`.
 - **The scene hears a press before the page does.** That is how a thing says the
   press is its own (`onTheMachine`, `onTheSmore`). A click comes after the finger

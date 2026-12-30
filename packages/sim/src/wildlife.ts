@@ -38,7 +38,7 @@ import {
   rememberPhotograph,
   type Familiarity,
 } from './familiarity.js';
-import { follow, potter, setOut, turnBack, visit, wouldGoTo, type Goer, type WildlifeCountry, type WildlifeHaunt } from './haunts.js';
+import { comeNearer, follow, potter, setOut, turnBack, visit, wouldGoTo, type Goer, type WildlifeCountry, type WildlifeHaunt } from './haunts.js';
 import { Rng, hashString, mixSeeds } from './rng.js';
 import { createEvidence, type SignificanceEvidence } from './significance.js';
 import { createSwarm, lotsOf, showing, stepSwarm, type Swarm } from './swarm.js';
@@ -755,6 +755,26 @@ export function bringIn(state: WildlifeState, speciesId: string, rng: Rng): Wild
   const species = state.roster.find(({ id }) => id === speciesId);
   if (!species || species.haunt?.swarms) return null;
   return state.animals.find((animal) => animal.species === species) ?? spawn(state, species, rng, whoLivesHere(state, species));
+}
+
+/** How near something comes that has been called to until it did, and how long it looks. */
+const CALLED_IN_M = 2.8;
+const LOOKS_FOR_S = 21;
+
+/** One that has made up its mind to come and see who that is. There may not have been one in sight. */
+export function callIn(state: WildlifeState, speciesId: string, player: Vec3, rng: Rng): WildlifeAnimal | null {
+  const { country } = state;
+  const animal = country && bringIn(state, speciesId, rng);
+  if (!country || !animal || animal.phase === 'startled' || animal.phase === 'fleeing' || animal.phase === 'gone') return null;
+  comeNearer(animal, animal.species.haunt ?? ANY_HAUNT, country, player, CALLED_IN_M);
+  const swims = (animal.way?.stretches[0]?.by === 'swimming' ? horizontalDistance(animal.position, animal.way.post) : 0) / Math.max(0.1, animal.species.haunt?.pace ?? 1);
+  animal.patienceSeconds = animal.presentSeconds + swims + LOOKS_FOR_S;
+  return animal;
+}
+
+/** Whether there is one of these sitting there looking at whoever called it. */
+export function calledIn(state: WildlifeState): string | null {
+  return state.animals.find(({ phase, way }) => phase === 'watching' && way?.called && way.stretches.length === 0)?.species.id ?? null;
 }
 
 function comeFromSomewhere(state: WildlifeState, country: WildlifeCountry, animal: WildlifeAnimal, rng: Rng): void {

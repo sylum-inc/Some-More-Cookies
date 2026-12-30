@@ -7,13 +7,14 @@
  * and the two corner affordances (Passport, settings).
  */
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { RitualStage, RitualState } from '@somemore/sim';
 import { Sprite, type SpriteName } from './Sprite.js';
 import { hudKey } from './hudKey.js';
 import { REACH_SPRITES, fireSprite, roastSprite, timeSprite, weatherSprite } from './iconography.js';
 import { PixelNote } from './PixelPanel.js';
 import {
+  canCallOut,
   describeArmful,
   describeStrain,
   describeSeat,
@@ -57,6 +58,8 @@ export interface HudProps {
   /** Winding in, held: the finger that is doing it, or a key, or null for letting go. */
   onWind?: (by: number | 'key' | null) => void;
   onStowRod?: () => void;
+  /** Your hands and your voice, the same way, and where on the glass it was taken hold of. */
+  onCall?: (by: number | 'key' | null, y?: number) => void;
   onUse: () => void;
   exploring: boolean;
   /** Whether they have walked anywhere yet, and so know how. */
@@ -333,6 +336,8 @@ function needsFineFuel(ritual: RitualState): boolean {
 const HOW_TO_WALK = ['Look around. WASD walks, the arrow keys look.', 'Look around. Tap to walk, drag to look.'] as const;
 /** How long any other hint that has not changed stays where it is. */
 const HINT_MS = 12_000;
+/** How long the buttons stay where they were once there is nothing more to hold. */
+const STAYS_PUT_MS = 6000;
 
 
 function guidanceFor(
@@ -386,6 +391,11 @@ function guidanceFor(
         return keys ? 'Hold R to wind it in. Let go when the line sings.' : 'Hold the rod to wind it in. Let go when the line sings.';
       }
       if (ritual.fishing.phase === 'landed') return '';
+      // Until they have done it once tonight. It is not a thing anybody forgets.
+      if (!ritual.callingEvents.some(({ kind }) => kind === 'sung')) {
+        if (ritual.calling.heldS !== null) return keys ? 'Hold it. The up arrow breaks it upward.' : 'Hold it, and slide up for the break.';
+        if (canCallOut(ritual)) return keys ? 'H claps your hands. Hold it, and it is your voice.' : 'Tap to clap your hands. Hold, and it is your voice.';
+      }
       if (ritual.stargazing.posture === 'reclined') {
         return keys ? 'Look up. V raises the binoculars; C sits you up.' : 'Look up, and hold something in view.';
       }
@@ -533,13 +543,32 @@ function heatAtTheStick(ritual: RitualState): HeatBand {
  */
 export function changesByItself(ritual: RitualState, seated: boolean, grip: ThrowGrip): string {
   const heat = ritual.stage === 'roasting' ? `${heatAtTheStick(ritual)}/${ritual.marshmallow.burning}` : '';
-  return `${heat}/${seated}/${ritual.stargazing.posture}/${ritual.fishing.phase}/${activityLine(ritual, grip) ?? ''}`;
+  const calling = ritual.calling.heldS !== null ? 'calling' : canCallOut(ritual);
+  return `${heat}/${seated}/${ritual.stargazing.posture}/${ritual.fishing.phase}/${calling}/${activityLine(ritual, grip) ?? ''}`;
 }
 
 export function Hud(props: HudProps): React.ReactElement {
   const { ritual, stage, textScale, highContrast } = props;
   /** Whether the press that is on the reach button began as winding in. */
   const wound = useRef(false);
+  /*
+   * A button that is held, and wanted again as soon as something comes back,
+   * stays under the thumb. On a tall screen the words are below the buttons,
+   * and the line that says what came back moved the lot by the height of it,
+   * and moved it back when it went. So for as long as there is somewhere to
+   * call out to, the room there is for words grows and does not shrink.
+   */
+  const words = useRef<HTMLDivElement>(null);
+  const [propped, setPropped] = useState<number>();
+  const calls = ritual.calling.heldS !== null || canCallOut(ritual);
+  useLayoutEffect(() => {
+    if (calls) setPropped(words.current?.offsetHeight);
+  });
+  useEffect(() => {
+    if (calls) return undefined;
+    const timer = setTimeout(() => setPropped(undefined), STAYS_PUT_MS);
+    return () => clearTimeout(timer);
+  }, [calls]);
   // Whole pixels. A HUD drawn over a nearest-neighbour buffer cannot afford
   // half-pixel padding any more than it can afford half-pixel type; see `px`
   // in styles.ts for what the fractions were doing to the letterforms.
@@ -587,7 +616,9 @@ export function Hud(props: HudProps): React.ReactElement {
   const acts: {
     label: string;
     icon: SpriteName;
-    onClick: (() => void) | undefined;
+    onClick?: (() => void) | undefined;
+    onHold?: HudProps['onCall'];
+    held?: boolean;
     testId: string;
   }[] = [];
   if (props.exploring) {
@@ -613,6 +644,8 @@ export function Hud(props: HudProps): React.ReactElement {
     if (ritual.fishing.phase === 'ready' || ritual.fishing.phase === 'soaking') {
       acts.push({ label: 'Put the rod back', icon: 'verb-rod-back', onClick: props.onStowRod, testId: 'act-stow-rod' });
     }
+    const calling = ritual.calling.heldS !== null;
+    if (calling || canCallOut(ritual)) acts.push({ label: 'Call out', icon: 'verb-call', onHold: props.onCall, held: calling, testId: 'act-call' });
     acts.push({
       label: props.survey === null ? 'What is around me?' : 'Enough',
       icon: 'verb-look',
@@ -638,6 +671,7 @@ export function Hud(props: HudProps): React.ReactElement {
             label={act.label}
             icon={act.icon}
             onClick={act.onClick ?? (() => {})}
+            {...(act.onHold ? { onHold: act.onHold, held: act.held ?? false } : {})}
             textScale={textScale}
             highContrast={highContrast}
           />
@@ -1010,7 +1044,9 @@ export function Hud(props: HudProps): React.ReactElement {
       */}
       <div
         className="sm-hud-words"
+        ref={words}
         style={{
+          minHeight: propped,
           padding: scale(12),
           display: 'flex',
           flexDirection: 'column',
@@ -1383,10 +1419,18 @@ function CornerButton({
   accent,
   size = 'normal',
   testId,
+  onHold,
+  held = false,
 }: {
   label: string;
   icon?: SpriteName;
   onClick: () => void;
+  /**
+   * For one that is held down and not pressed. The end of a finger is told to
+   * whoever asked, because by then it may be nowhere near the button.
+   */
+  onHold?: NonNullable<HudProps['onCall']>;
+  held?: boolean;
   textScale: number;
   highContrast: boolean;
   accent?: boolean;
@@ -1396,10 +1440,33 @@ function CornerButton({
   const scale = size === 'large' ? 2 : 1;
   const pad = (size === 'large' ? 8 : 6) * textScale;
   const showWord = highContrast || icon === undefined;
+  /** Whether what is about to be called a click is the end of a key being held. */
+  const byKey = useRef(false);
+  const holding = onHold && {
+    'data-by-hand': true,
+    onPointerDown: (event: React.PointerEvent) => onHold(event.pointerId, event.clientY),
+    onKeyDown: (event: React.KeyboardEvent) => {
+      if (event.repeat || (event.key !== 'Enter' && event.key !== ' ')) return;
+      byKey.current = true;
+      onHold('key');
+    },
+    onKeyUp: () => {
+      if (!byKey.current) return;
+      onHold(null);
+      setTimeout(() => (byKey.current = false), 0);
+    },
+    // From something that can only say "press it", which is a clap.
+    onClick: (event: React.MouseEvent) => {
+      if (event.detail > 0 || byKey.current) return;
+      onHold('key');
+      onHold(null);
+    },
+  };
   return (
     <button
       className="sm-focus"
       onClick={onClick}
+      {...holding}
       aria-label={label}
       {...(testId ? { 'data-testid': testId } : {})}
       style={{
@@ -1418,9 +1485,12 @@ function CornerButton({
         border: highContrast
           ? '2px solid #fff'
           : `2px solid ${accent ? 'rgba(255,210,74,0.55)' : 'rgba(166,179,194,0.34)'}`,
+        // And pushed in, it is the other way round.
         boxShadow: highContrast
           ? 'none'
-          : 'inset 2px 2px 0 rgba(200,215,235,0.20), inset -2px -2px 0 rgba(0,0,0,0.55), 0 2px 4px rgba(0,0,0,0.5)',
+          : held
+            ? 'inset 2px 2px 0 rgba(0,0,0,0.6), inset -2px -2px 0 rgba(200,215,235,0.16)'
+            : 'inset 2px 2px 0 rgba(200,215,235,0.20), inset -2px -2px 0 rgba(0,0,0,0.55), 0 2px 4px rgba(0,0,0,0.5)',
         padding: `${Math.round(pad)}px ${Math.round(pad + (showWord ? 6 : 2) * textScale)}px`,
         ...type(textScale),
         textTransform: 'uppercase',

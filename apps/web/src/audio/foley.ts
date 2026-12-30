@@ -190,6 +190,8 @@ export class FoleyKit implements PumpableLayer {
   private readonly options: FoleyOptions;
   private readonly output: GainNode;
   private readonly synth: Synth;
+  /** For what is loud enough, out over the water, to come back. */
+  private readonly carried: Synth;
 
   private readonly sizzleStateValue: SizzleState = { ...DEFAULT_SIZZLE_STATE };
   private readonly sizzleParamsValue = createSizzleParams();
@@ -215,6 +217,10 @@ export class FoleyKit implements PumpableLayer {
     this.output.gain.value = 1;
     this.output.connect(deps.destination);
     this.synth = new Synth(deps, this.output);
+    const both = ctx.createGain();
+    both.connect(this.output);
+    if (deps.carries) both.connect(deps.carries);
+    this.carried = new Synth(deps, both);
 
     this.sizzleFilter = ctx.createBiquadFilter();
     this.sizzleFilter.type = 'bandpass';
@@ -384,15 +390,16 @@ export class FoleyKit implements PumpableLayer {
    * *up*, and lower the bigger the hole; then what was thrown up coming down.
    */
   plop(size = 0.4, loud = 1, when?: number): number {
-    const t = this.synth.at(when);
+    const synth = this.carried;
+    const t = synth.at(when);
     const rng = this.deps.rng;
     const s = clamp01(size);
     const note = (760 - 560 * s) * rng.range(0.9, 1.12);
-    this.synth.noiseBurst(t, 3400 - 2300 * s, 0.8, 0.002, 0.03 + 0.12 * s, (0.04 + 0.15 * s) * loud, 'bandpass', 2000 - 1400 * s);
-    let end = this.synth.thump(t + 0.01, note, note * 1.9, 0.03 + 0.05 * s, 0.05 + 0.09 * s, (0.09 + 0.13 * s) * loud);
+    synth.noiseBurst(t, 3400 - 2300 * s, 0.8, 0.002, 0.03 + 0.12 * s, (0.04 + 0.15 * s) * loud, 'bandpass', 2000 - 1400 * s);
+    let end = synth.thump(t + 0.01, note, note * 1.9, 0.03 + 0.05 * s, 0.05 + 0.09 * s, (0.09 + 0.13 * s) * loud);
     for (let i = 0; i < Math.round(1 + 5 * s); i += 1) {
       const drop = rng.range(900, 1900);
-      end = this.synth.thump(t + 0.09 + rng.range(0, 0.1 + 0.25 * s), drop, drop * 1.7, 0.02, 0.03, rng.range(0.01, 0.045) * loud);
+      end = synth.thump(t + 0.09 + rng.range(0, 0.1 + 0.25 * s), drop, drop * 1.7, 0.02, 0.03, rng.range(0.01, 0.045) * loud);
     }
     return end;
   }

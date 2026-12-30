@@ -479,6 +479,37 @@ test.describe('sitting, stargazing and the rod', () => {
   }
 });
 
+test.describe('calling out', () => {
+  test('is a key as well: pressed it is a clap, and held it is a voice that the arrows push up', async ({ page }) => {
+    await openWorld(page, 'activities', 'loonwater_narrows');
+    await act(page, 'arrive');
+    await waitForWorld(page, "r.stage === 'at-fire'", 'at the fire', 40_000);
+    await standAtTheWater(page);
+    await expect(page.getByTestId('act-call')).toBeVisible({ timeout: 15_000 });
+    const looking = (): Promise<number[]> => page.evaluate(() => [window.__someMore!.player!.facing, window.__someMore!.player!.pitch]);
+    const from = await looking();
+
+    await page.keyboard.press('h');
+    await waitForWorld(page, "r.callingEvents.some((e) => e.kind === 'returned' && e.clap)", 'a clap, back', 40_000);
+    await page.keyboard.down('h');
+    await waitForWorld(page, 'r.calling.heldS > 0.6', 'a note going out', 20_000);
+    await page.keyboard.down('ArrowUp');
+    await waitForWorld(page, 'r.calling.bend > 0.9', 'the break in it', 20_000);
+    await page.keyboard.up('ArrowUp');
+    await waitForWorld(page, 'r.calling.bend < 0.4 || r.calling.heldS === null', 'it coming down again', 20_000);
+    await page.keyboard.up('h');
+    await waitForWorld(page, "r.callingEvents.some((e) => e.kind === 'sung' && e.likeness > 0.4)", 'something like a loon', 15_000);
+    // It is the note that went up, and not their head.
+    const now = await looking();
+    expect(Math.abs(now[1]! - from[1]!)).toBeLessThan(0.02);
+    expect(Math.abs(now[0]! - from[0]!)).toBeLessThan(0.02);
+    // And then they do look again.
+    await page.keyboard.down('ArrowUp');
+    await expect.poll(async () => (await looking())[1]!, { timeout: 15_000 }).toBeGreaterThan(from[1]! + 0.05);
+    await page.keyboard.up('ArrowUp');
+  });
+});
+
 test.describe('the woods answer', () => {
   test('a heap of wood goes down as it is carried off', async ({ page }) => {
     // It stayed as it was, to the last stick, however much of it you had in your arms.

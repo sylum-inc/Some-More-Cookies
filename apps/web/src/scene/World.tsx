@@ -110,6 +110,7 @@ import { Wildlife } from './Wildlife.js';
 import { Shore } from './Shore.js';
 import { RodInTheHand, useKitMaterial } from './Rod.js';
 import { Torch } from './Torch.js';
+import { CallingHands } from './Calling.js';
 import { NightSky } from './NightSky.js';
 import { reclineLift, skyAzimuth } from './skyAim.js';
 import type { Vec3 } from '@somemore/sim';
@@ -1345,7 +1346,8 @@ export function World({
 
   const inHand = useRef([]) as HandLit;
   /** Both hands are on something, or in front of the eyes, and what else they had is put by. */
-  const handsBusy = (): boolean => anchored || ritual.stage === 'arriving' || ritual.stargazing.binoculars;
+  const callingRef = useRef(false);
+  const handsBusy = (): boolean => anchored || ritual.stage === 'arriving' || ritual.stargazing.binoculars || callingRef.current;
   /** The s'more is held in the right one, and so is the rod. */
   const rightHandBusy = (): boolean =>
     handsBusy() ||
@@ -1489,6 +1491,9 @@ export function World({
         busy={handsBusy}
         onTouch={touchIfInReach}
       />
+      {ritual.calling.place && (
+        <CallingHands ritual={ritual} player={player} settings={settings} swing={heldSwing} handMaterial={handMaterial} upRef={callingRef} />
+      )}
       {ritual.fishing.phase !== 'stowed' && (
         <RodInTheHand
           ritual={ritual}

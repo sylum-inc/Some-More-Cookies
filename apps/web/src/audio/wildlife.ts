@@ -450,9 +450,10 @@ export class WildlifeKit implements PumpableLayer {
    * Hot path. Rewrites the tracked animal list in place.
    *
    * Nothing is allocated once the list has been this long before, which matters
-   * because this runs at simulation rate.
+   * because this runs at simulation rate. `hush` is how far, 0..1, they have
+   * all stopped to listen to something else.
    */
-  setAnimals(animals: readonly WildlifeAnimalAudio[]): void {
+  setAnimals(animals: readonly WildlifeAnimalAudio[], hush = 0): void {
     if (this.disposed) return;
     this.animalCount = 0;
     let movement = 0;
@@ -462,7 +463,7 @@ export class WildlifeKit implements PumpableLayer {
       if (!animal) continue;
       const rate = movementRate(animal.phase, animal.shyness, animal.distanceM);
       // An animal that is taken with the camp has more to say about it.
-      const voice = callRate(animal.phase, animal.curiosity, animal.distanceM) * lerp(0.7, 1.35, clamp01(animal.interest));
+      const voice = callRate(animal.phase, animal.curiosity, animal.distanceM) * lerp(0.7, 1.35, clamp01(animal.interest)) * (1 - clamp01(hush));
       let tracked = this.animals[this.animalCount];
       if (!tracked) {
         tracked = {

@@ -75,6 +75,7 @@ Pure, deterministic, framework-free. Fixed-timestep, explicitly advanced by the 
 | `wildlife` | Which of a campsite's animals come, how near, for how long, and what sends them off |
 | `haunts` | Where each of those lives and how it gets about there: on its own branch, round a tree, along the edge of the water |
 | `swarm` | What comes in its hundreds: lights that nearly keep time, a column over a vent, a carpet along the water |
+| `calling` | A pair of hands and a voice: what of it a place sends back and when, how like a wail it was, and whether anybody answers |
 | `familiarity` | What an animal remembers about you, in two layers — a shallow species floor that travels with the player, a deeper individual bond that stays with the campsite |
 | `ritual` | The session state machine binding every stage together, including the night's length and the s'more left on the ground |
 
@@ -1087,6 +1088,34 @@ any water, without another line of code for it.
   nothing drew it.
 - **Never more than three flashes in a second**, and none for somebody who has turned
   flicker or motion down: the same cloud swells and fades instead.
+
+### 4.1aa Calling out
+
+Three campsites name somewhere to call from. The place, what comes back to it and
+after how long, and who might answer are `calling` in the campsite's own file, and
+`packages/sim/src/calling.ts` is a pair of hands and a voice that knows about
+nothing else.
+
+- **One button, and what it does is how long it is held.** Let go of at once it is a
+  clap. Held, it is a voice for as long as there is breath, and sliding up is the
+  break in it: by how far the thumb has gone and not by where it is, because a
+  button in the corner has nothing above it to aim at. On the keys it is `h`, and
+  the up arrow. The hands are cupped round it while it lasts (`scene/Calling.tsx`).
+- **Nothing says how well that went.** How like a wail it was (low, broken upward,
+  and down again) is only how likely one of them is to answer. If none does, what
+  comes back is your own voice off the island, and that is said as it is.
+- **An echo is what was really made, later.** It is a delay line on the sound itself
+  with the top taken off it, and not a sound of its own, so a stone going in and the
+  SM-01 finishing come back out of the slot too. Anything loud asks for it by also
+  playing into `carries`.
+- **When one of them answers, everything else stops**, and starts again slowly.
+- **A loon can be called in**, after several good ones on a still night by a low
+  fire. It comes up a few metres off the rock and lies side on to look, because end
+  on a bird on the water is a dot with an eye in it, and then it goes down.
+- **The button is still there when it comes back.** On a tall screen the words are
+  under the buttons, and the line that says what came back moved them 68 pixels up
+  and 44 down again just as somebody pressed. While there is somewhere to call out
+  to, the room for words grows and does not shrink.
 
 ### 4.2 The fidelity bump
 

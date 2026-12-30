@@ -13,8 +13,10 @@ import {
   describeReception,
   describeSighting,
   fireSignals,
+  isCalling,
   isEmberBed,
   wildlifeSignals,
+  type CallingEvent,
   type WildlifeAnimal,
   type MachineEvent,
   type RadioEvent,
@@ -124,6 +126,12 @@ export class AudioBridge {
   /** Reused between frames so the per-frame sort allocates nothing. */
   private readonly presentScratch: WildlifeAnimal[] = [];
   private watchedNow = false;
+
+  // --- calling out ---------------------------------------------------------
+  private readonly callingEvents = new EventLogReader<CallingEvent>();
+  private readonly callingScratch: CallingEvent[] = [];
+  /** Whose echoes are up. */
+  private echoesOf: RitualState | null = null;
 
   /**
    * Move the listener.
@@ -255,6 +263,8 @@ export class AudioBridge {
       windSpeed: Math.min(1, ritual.weather.windSpeed / 6),
       temperatureC: ritual.weather.temperatureC,
       wetness: Math.min(1, ritual.weather.precipitation + ritual.weather.humidity * 0.3),
+      // They stop for a voice, and for anything that is answering one.
+      playerLoudness: Math.max(ritual.calling.sang, ritual.calling.hush),
     });
 
     const snowing = ritual.weather.kind === 'snow' || ritual.weather.kind === 'snow-squall';
@@ -337,6 +347,8 @@ export class AudioBridge {
     const radioCue = this.updateRadio(ritual);
     if (radioCue) cue = radioCue;
 
+    this.updateCalling(ritual);
+
     // --- Wildlife ---------------------------------------------------------
     const wildlifeCue = this.updateWildlife(ritual);
     // A sighting outranks a station identifying itself: it is the rarer event
@@ -345,6 +357,31 @@ export class AudioBridge {
 
     void isEmberBed;
     return cue;
+  }
+
+  /** Your own voice, what it comes back as, and whatever says something to it. */
+  private updateCalling(ritual: RitualState): void {
+    const engine = this.engine;
+    const kit = engine?.calling;
+    const { place, bend } = ritual.calling;
+    if (!engine || !kit || !place) return;
+    if (this.echoesOf !== ritual) {
+      this.echoesOf = ritual;
+      engine.echoes?.set(
+        place.echoes.map(({ off, ...echo }) => {
+          const { x = 0, z = -1 } = ritual.landmarks.find(({ id }) => id === off) ?? {};
+          return { ...echo, from: [x * 8, 0, z * 8] };
+        }),
+      );
+    }
+    kit.voice(isCalling(ritual) ? bend : null);
+    const { x, y, z } = ritual.presence.position;
+    for (const event of this.callingEvents.take(ritual.callingEvents, this.callingScratch)) {
+      if (event.kind === 'clap') kit.clap();
+      if (event.kind !== 'answered' && event.kind !== 'asked') continue;
+      const { from } = event;
+      kit.loon(from, Math.hypot(from.x - x, from.y - y, from.z - z), event.kind === 'answered' && event.near);
+    }
   }
 
   /** After a flash, by as long as the sound of it takes to get here. */
@@ -498,7 +535,8 @@ export class AudioBridge {
         interest: animal.interest,
       });
     }
-    kit.setAnimals(this.animalScratch);
+    // Nobody else has anything to say while one of them is answering.
+    kit.setAnimals(this.animalScratch, ritual.calling.hush);
 
     const signals = wildlifeSignals(ritual.wildlife);
     if (signals.watched !== this.watchedNow || signals.watched) {

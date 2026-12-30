@@ -99,6 +99,8 @@ import {
 } from './gathering.js';
 import { describeWeatherChange, type WeatherKind, createWeather, skyEventSeen, stepWeather, weatherFireEffect, type WeatherProfile, type WeatherState, DEFAULT_WEATHER_PROFILE } from './weather.js';
 import {
+  callIn,
+  calledIn,
   createWildlife,
   createWildlifeInput,
   drainWildlifeEvents,
@@ -223,6 +225,22 @@ import {
   type FishingEvent,
   type FishingState,
 } from './fishing.js';
+import {
+  askedFor,
+  beginCall,
+  bendCall,
+  createCalling,
+  drainCallingEvents,
+  endCall,
+  sounding,
+  stepCalling,
+  ASKED_S,
+  FAR_CALL_M,
+  type CallingConditions,
+  type CallingEvent,
+  type CallingPlace,
+  type CallingState,
+} from './calling.js';
 import { moonForABow, sunState } from './astronomy.js';
 import { createEvidence, createTrace, type Trace } from './significance.js';
 import { showing } from './swarm.js';
@@ -407,6 +425,8 @@ export interface RitualWorldContent {
   readonly activities?: readonly ActivityHint[];
   /** Where the client's own props already stand, so nothing is placed inside one. */
   readonly occupied?: readonly Occupied[];
+  /** Where you can call out from here, and what comes back. Most places, nowhere. */
+  readonly calling?: CallingPlace;
 }
 
 /** One entry from a campsite's activity list, in the words a player may hear. */
@@ -803,6 +823,8 @@ export interface RitualState {
   torch: TorchState;
   /** The rod, the float, and a great deal of nothing happening. */
   fishing: FishingState;
+  /** Your own voice, and whatever says something to it. */
+  calling: CallingState;
   /** Lying back, binoculars, and the actual sky for the actual date. */
   stargazing: StargazingState;
   /** Sitting down, and settling. */
@@ -832,6 +854,7 @@ export interface RitualState {
   radioEvents: RadioEvent[];
   skipEvents: SkipEvent[];
   fishingEvents: FishingEvent[];
+  callingEvents: CallingEvent[];
   skyEvents: StargazingEvent[];
   /**
    * The weather saying what it is about to do, in words, bounded.
@@ -1146,6 +1169,7 @@ export function createRitual(options: RitualOptions): RitualState {
     skipping: createSkipping(seed),
     torch: createTorch(world.torch?.ultraviolet),
     fishing: createFishing(),
+    calling: createCalling(world.calling ?? null),
     stargazing: createStargazing({
       /*
        * Wound back to the start of the night, so the session's own arc runs
@@ -1183,6 +1207,7 @@ export function createRitual(options: RitualOptions): RitualState {
     radioEvents: [],
     skipEvents: [],
     fishingEvents: [],
+    callingEvents: [],
     skyEvents: [],
     weatherEvents: [],
     observationScratch: createObservation(),
@@ -1368,6 +1393,16 @@ const fishingScratch: { -readonly [K in keyof FishingConditions]: FishingConditi
   precipitation: 0,
   disturbance: 0,
 };
+const callingScratch: CallingConditions = {
+  awake: false,
+  near: null,
+  far: vec3(0, 0, 0),
+  windSpeed: 0,
+  precipitation: 0,
+  noise: 0,
+  flame: 0,
+  mightCome: false,
+};
 
 /** How loud the SM-01 is right now, 0..1. */
 export function machineNoise(machine: MachineState): number {
@@ -1421,6 +1456,7 @@ export function worldCues(ritual: RitualState, out: WildlifeCueField = {}): Wild
   out['machine-hum'] = clamp01(machine.fan * 0.8 + machine.compressor * 0.4);
   out['compressor-noise'] = clamp01(machine.compressor);
   out['vapour-plume'] = clamp01(machine.vapour);
+  out.singing = ritual.calling.sang;
   out.rain = clamp01(weather.precipitation);
   out.wind = clamp01(weather.windSpeed / 9);
   out['cold-air'] = clamp01((8 - weather.temperatureC) / 18);
@@ -1602,6 +1638,9 @@ function stepWorld(ritual: RitualState, dt: number): void {
     stepFishing(ritual.fishing, dt, ritual.water, fishingScratch, stream(ritual, 'fishing'));
   }
 
+  // --- calling out ---------------------------------------------------------
+  stepTheCalling(ritual, dt);
+
   // --- radio ---------------------------------------------------------------
   radioScratch.weather = ritual.weather;
   radioScratch.machineNoise = machineNoise(ritual.machine);
@@ -1708,6 +1747,7 @@ function stepWorld(ritual: RitualState, dt: number): void {
     ...ritual.wildlife.swarms.flatMap((swarm) => (showing(swarm) > 0.1 ? [{ speciesId: swarm.speciesId, persistent: false }] : [])),
   ];
   observation.inspecting = presence.inspecting;
+  observation.calledIn = calledIn(ritual.wildlife);
   observation.window = ritual.window;
   observation.fireIntensity = clamp01(ritual.fire.flame);
   stepDiscovery(ritual.discovery, observation, dt, stream(ritual, 'discovery'));
@@ -1717,6 +1757,52 @@ function stepWorld(ritual: RitualState, dt: number): void {
   // One-step inputs are consumed, not latched: a camera flash startles once.
   presence.startle = 0;
   if (presence.photographed.length > 0) presence.photographed = [];
+}
+
+/** What is out there for a call to go out into, and what it does when it gets there. */
+function stepTheCalling(ritual: RitualState, dt: number): void {
+  const { calling, water, weather } = ritual;
+  const answered = calling.place?.answered;
+  if (answered) {
+    const species = ritual.options.world.wildlife?.find(({ id }) => id === answered.by);
+    const one = ritual.wildlife.animals.find((animal) => animal.species.id === answered.by && animal.phase !== 'fleeing' && animal.phase !== 'gone');
+    const down = (water?.shore.bearing ?? 0) + 0.5;
+    callingScratch.awake = species?.window.includes(ritual.window) === true;
+    callingScratch.near = one?.position ?? null;
+    callingScratch.far = vec3(Math.cos(down) * FAR_CALL_M, 0, Math.sin(down) * FAR_CALL_M);
+    callingScratch.windSpeed = weather.windSpeed;
+    callingScratch.precipitation = weather.precipitation;
+    callingScratch.noise = Math.max(machineNoise(ritual.machine), ritual.presence.voices, ritual.radio.on ? ritual.radio.volume : 0);
+    callingScratch.flame = ritual.fire.flame;
+    callingScratch.mightCome = ritual.discovery.secrets.some(({ secret, discovered }) => secret.calledIn === answered.by && !discovered);
+    if (ritual.place.heard?.id === answered.asks) askedFor(calling, callingScratch.far);
+  }
+  stepCalling(calling, callingScratch, dt, stream(ritual, 'calling'));
+  if (answered && calling.drawn >= 1) {
+    calling.drawn = 0;
+    callIn(ritual.wildlife, answered.by, ritual.presence.position, stream(ritual, 'called-in'));
+  }
+  for (const event of drainCallingEvents(calling)) {
+    ritual.callingEvents.push(event);
+    // Louder than a stone, and at nobody.
+    if (event.kind === 'clap') ritual.presence.startle = Math.max(ritual.presence.startle, 0.25);
+    // The first of a night is worth keeping. After that it is a conversation.
+    if (event.kind !== 'answered' || !answered || calling.answers > 1) continue;
+    const said = event.near ? answered.near : answered.far;
+    ritual.traces.push(
+      createTrace(
+        `answered:${answered.by}`,
+        createEvidence('wildlife-encounter', {
+          rarity: event.near ? 0.85 : 0.6,
+          isFirst: true,
+          duringWorldEvent: skyEventSeen(weather) !== 'none',
+          dwellSeconds: ritual.wildlife.stillnessSeconds,
+        }),
+        ritual.options.now + ritual.elapsed * 1000,
+        { speciesId: answered.by, telling: `${said[0]!.toUpperCase()}${said.slice(1)}.` },
+      ),
+    );
+  }
 }
 
 /**
@@ -1872,6 +1958,7 @@ function harvestWorldEvents(ritual: RitualState): void {
   trimTail(ritual.radioEvents, 64);
   trimTail(ritual.skipEvents, 64);
   trimTail(ritual.fishingEvents, 64);
+  trimTail(ritual.callingEvents, 64);
   trimTail(ritual.skyEvents, 64);
 }
 
@@ -2430,6 +2517,42 @@ export function playLine(ritual: RitualState, pull: number, dt: number = SIM_DT)
 export function releaseCatch(ritual: RitualState): void {
   releaseFish(ritual.fishing);
 }
+
+// --- Calling out -----------------------------------------------------------
+
+/** How near is near enough to call into something. */
+const CALLS_FROM_M = 5.5;
+
+/** Whether there is anything to call out to from here, with both hands free to do it. */
+export function canCallOut(ritual: RitualState): boolean {
+  const { place, askedS } = ritual.calling;
+  if (!place || (ritual.stage !== 'at-fire' && ritual.stage !== 'after')) return false;
+  if (ritual.skipping.held || ritual.fishing.phase !== 'stowed' || ritual.gathering.armful.length > 0) return false;
+  // Something has asked you, and you can say so from anywhere.
+  if (askedS < ASKED_S) return true;
+  if (ritual.presence.places.includes(place.at)) return true;
+  const landmark = landmarkAt(ritual.landmarks, place.at);
+  if (!landmark) return false;
+  const { x, z } = ritual.presence.position;
+  return Math.hypot(landmark.room.x - x, landmark.room.z - z) < landmark.room.radius + CALLS_FROM_M;
+}
+
+/** Hands up to the mouth. A short one of these is a clap, and a long one is a note. */
+export function callOut(ritual: RitualState): boolean {
+  return canCallOut(ritual) && beginCall(ritual.calling);
+}
+
+/** 0..1 how high the note is being pushed. */
+export function bendTheCall(ritual: RitualState, to: number): void {
+  bendCall(ritual.calling, to);
+}
+
+export function stopCalling(ritual: RitualState): void {
+  endCall(ritual.calling);
+}
+
+/** Whether there is a note coming out of them at this moment. */
+export const isCalling = (ritual: RitualState): boolean => sounding(ritual.calling);
 
 // --- Stargazing ------------------------------------------------------------
 

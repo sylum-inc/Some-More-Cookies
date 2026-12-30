@@ -33,6 +33,7 @@ export * from './torch.js';
 export * from './sitting.js';
 export * from './stargazing.js';
 export * from './fishing.js';
+export * from './calling.js';
 export * from './tonight.js';
 export * from './variation.js';
 export {

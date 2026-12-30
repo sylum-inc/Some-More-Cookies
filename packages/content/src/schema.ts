@@ -392,6 +392,26 @@ export interface DistantSound {
   readonly during?: SkyEvent;
 }
 
+/** One way a sound comes back here, after it has been somewhere. */
+export interface Echo {
+  /** Seconds after it went. */
+  readonly afterS: number;
+  /** 0..1 — how much of it is left. */
+  readonly level: number;
+  /** 0..1 — how much of its top it has lost. */
+  readonly darker: number;
+  /** 0..1 — how far it is from what went out. Left out where it is the same. */
+  readonly changed?: number;
+  /** The landmark it comes back off. */
+  readonly off?: string;
+  /**
+   * What somebody would say had come back, of a voice and of a pair of hands.
+   * Left out where it runs into the one after it and there is one thing to say.
+   */
+  readonly voice?: string;
+  readonly clap?: string;
+}
+
 export interface AmbienceProfile {
   readonly wind: WindAmbience;
   /** 0..1 — drives the insect layer's voice count. */
@@ -403,6 +423,8 @@ export interface AmbienceProfile {
   readonly waterPresence: number;
   readonly reverb: ReverbSpace;
   readonly reverbNote: string;
+  /** What comes back whole, soonest first. Left out where nothing does. */
+  readonly echoes?: readonly Echo[];
   readonly distantEvents: readonly DistantSound[];
   /** Approx dBFS of the quiet floor. Silence is used deliberately (§2.3). */
   readonly nightFloorDb: number;
@@ -458,6 +480,18 @@ export interface ActivityEntry {
   readonly note: string;
   /** Of a flashlight: it has an ultraviolet setting, past the narrow one. */
   readonly ultraviolet?: true;
+  /** Where it is done, if not anywhere: a landmark here, or `water-edge`. */
+  readonly at?: string;
+  /** Of calling out: what answers. */
+  readonly answered?: {
+    /** One of the species here. */
+    readonly by: string;
+    /** The distant sound that asks to be answered. */
+    readonly asks: string;
+    /** What somebody would say they had heard, from one out of sight and from one that is not. */
+    readonly far: string;
+    readonly near: string;
+  };
 }
 
 /* -------------------------------------------------------------------------- */
@@ -526,6 +560,8 @@ export interface SecretEntry {
   /** What it says, without saying it. */
   readonly telling: string;
   readonly channels: readonly MysteryChannel[];
+  /** An animal that has to be called to until it comes. Nothing else finds this. */
+  readonly calledIn?: string;
   /** Fires at most once per campsite per player. */
   readonly oneTime: boolean;
   /** Required when `oneTime`: what remains afterward for everyone else. */

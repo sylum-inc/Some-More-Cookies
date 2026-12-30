@@ -161,6 +161,9 @@ test.beforeAll(async () => {
     String(WEB_PORT),
     '--host',
     '127.0.0.1',
+    // Whichever build the rest of the run is on. `beside.mjs` puts its own elsewhere.
+    '--outDir',
+    resolve(process.cwd(), process.env['SOMEMORE_BUILT_SITE'] ?? 'apps/web/dist'),
   ], {
     cwd: resolve(process.cwd(), 'apps/web'),
     env: { ...process.env },

@@ -17,7 +17,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { CARRIED_UP, stackTop } from '../apps/web/src/scene/bench.js';
 import { benchToWorld } from '../apps/web/src/scene/layout.js';
-import { act, advanceUntil } from './helpers.js';
+import { act, advanceUntil, capture, waitForWorld } from './helpers.js';
 import { openWorld, waitForCameraStill } from './stages.js';
 
 interface Spot {
@@ -307,6 +307,59 @@ for (const person of PEOPLE) {
       const to = await feet();
       expect(Math.hypot(to.x - from.x, to.z - from.z), 'how far eating it took them, in metres').toBeLessThan(0.05);
       expect(errors).toEqual([]);
+    });
+
+    test('a call goes out for as long as it is held, breaks as it is slid, and comes back', async ({ page }) => {
+      await openWorld(page, 'hands', 'loonwater_narrows');
+      await act(page, 'arrive');
+      await waitForWorld(page, "r.stage === 'at-fire'", 'at the fire', 40_000);
+      await waitForCameraStill(page);
+      const button = page.getByTestId('act-call');
+      await expect(button, 'there is nothing to call out to from the fire').toHaveCount(0);
+      await page.evaluate(() => {
+        const { player, walkable } = window.__someMore!;
+        const { bearing, distanceM } = walkable!.basin!;
+        Object.assign(player!.position, { x: Math.cos(bearing) * (distanceM - 0.9), z: Math.sin(bearing) * (distanceM - 0.9) });
+        Object.assign(player!, { facing: bearing, pitch: -0.05, moveTarget: null });
+      });
+      await expect(button).toBeVisible({ timeout: 15_000 });
+      await expect(page.getByTestId('notice')).toContainText('Cup your hands');
+      const hand = person.touch ? await finger(page) : mouse(page);
+      const at = async (): Promise<Spot> => {
+        const box = (await button.boundingBox())!;
+        return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+      };
+      const heard = (kind: string, more = ''): string => `r.callingEvents.some((e) => e.kind === '${kind}'${more})`;
+
+      // Pressed and let go of, it is a clap, and never a note.
+      await hand.down(await at());
+      await hand.up();
+      await waitForWorld(page, heard('clap'), 'a pair of hands', 15_000);
+      await expect(page.getByTestId('subtitle')).toContainText('off the island', { timeout: 40_000 });
+      expect(await page.evaluate(() => (window.__someMore!.store.state.ritual as unknown as { callingEvents: { kind: string }[] }).callingEvents.map(({ kind }) => kind))).not.toContain('note');
+      // The words that said so go again, and take nothing with them: a thumb is about to come down there.
+      const there = await at();
+      await expect(page.getByTestId('subtitle')).toHaveCount(0, { timeout: 20_000 });
+      expect(await at(), 'where the button is, once the words have gone').toEqual(there);
+
+      // Held, it is a voice, and there are two hands to be seen that it is coming out of.
+      const from = await at();
+      await hand.down(from);
+      await waitForWorld(page, 'r.calling.heldS > 0.7', 'a note going out', 20_000);
+      expect(await page.evaluate(() => window.__someMore!.three!.scene.getObjectByName('calling-hands')?.visible)).toBe(true);
+      // Up, off the button altogether, and still held. And the button has not gone from under it.
+      for (let up = 15; up <= 90; up += 15) await hand.move({ x: from.x, y: from.y - up });
+      await waitForWorld(page, 'r.calling.bend > 0.9', 'the break in it', 20_000);
+      const now = await at();
+      expect(Math.hypot(now.x - from.x, now.y - from.y)).toBeLessThan(2);
+      await capture(page, `hands-${person.with.replace(/^an? /, '')}-calling`);
+      await hand.move({ x: from.x, y: from.y - 5 });
+      await waitForWorld(page, 'r.calling.bend < 0.4 || r.calling.heldS === null', 'it coming down again', 20_000);
+      await hand.up();
+      await waitForWorld(page, heard('sung', ' && e.likeness > 0.4'), 'something like a loon', 15_000);
+      await waitForWorld(page, 'r.calling.heldS === null', 'nothing more coming out', 10_000);
+      await waitForWorld(page, heard('returned', ' && !e.clap'), 'their own voice, back', 40_000);
+      await expect.poll(() => page.evaluate(() => window.__someMore!.three!.scene.getObjectByName('calling-hands')?.visible), { timeout: 15_000 }).toBe(false);
     });
 
     test('a thing within reach is touched from where they stand, and one that is not is walked to', async ({ page }) => {

@@ -97,6 +97,7 @@ export type SpriteName =
   | 'verb-add-log'
   | 'verb-bank'
   | 'verb-blow'
+  | 'verb-call'
   | 'verb-leave-out'
   | 'verb-look'
   | 'verb-photo'
@@ -192,14 +193,15 @@ export const SPRITES: Record<SpriteName, { readonly x: number; readonly y: numbe
   'verb-add-log': { x: 0, y: 320 },
   'verb-bank': { x: 32, y: 320 },
   'verb-blow': { x: 64, y: 320 },
-  'verb-leave-out': { x: 96, y: 320 },
-  'verb-look': { x: 128, y: 320 },
-  'verb-photo': { x: 160, y: 320 },
-  'verb-poke': { x: 192, y: 320 },
-  'verb-rake': { x: 224, y: 320 },
-  'verb-rod-back': { x: 0, y: 352 },
-  'verb-sit': { x: 32, y: 352 },
-  'verb-stand': { x: 64, y: 352 },
-  'verb-strike': { x: 96, y: 352 },
-  'verb-take': { x: 128, y: 352 },
+  'verb-call': { x: 96, y: 320 },
+  'verb-leave-out': { x: 128, y: 320 },
+  'verb-look': { x: 160, y: 320 },
+  'verb-photo': { x: 192, y: 320 },
+  'verb-poke': { x: 224, y: 320 },
+  'verb-rake': { x: 0, y: 352 },
+  'verb-rod-back': { x: 32, y: 352 },
+  'verb-sit': { x: 64, y: 352 },
+  'verb-stand': { x: 96, y: 352 },
+  'verb-strike': { x: 128, y: 352 },
+  'verb-take': { x: 160, y: 352 },
 };

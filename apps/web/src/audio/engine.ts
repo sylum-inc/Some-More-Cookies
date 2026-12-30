@@ -28,6 +28,7 @@ import { createAudioContext, isAudioContextSupported, safeDisconnect } from './c
 import type { FireAudioState, FireBedOptions } from './fire.js';
 import { FireBed } from './fire.js';
 import type { FoleyOptions, SizzleState } from './foley.js';
+import { CallingKit, Echoes } from './calling.js';
 import { FallingBed, type FallingState } from './falling.js';
 import { FoleyKit } from './foley.js';
 import { ImpulseCache, type SpaceType } from './impulse.js';
@@ -98,6 +99,8 @@ export class AudioEngine {
   private radioLayer: RadioKit | null = null;
   private wildlifeLayer: WildlifeKit | null = null;
   private fallingLayer: FallingBed | null = null;
+  private callingLayer: CallingKit | null = null;
+  private echoesValue: Echoes | null = null;
   private pagesLayer: PagesKit | null = null;
   private fireEmitterValue: SpatialEmitter | null = null;
   private machineEmitterValue: SpatialEmitter | null = null;
@@ -169,6 +172,15 @@ export class AudioEngine {
   }
 
   /** Rain, snow and thunder. On the `ambience` bus with the wind they come on. */
+  get calling(): CallingKit | null {
+    return this.callingLayer;
+  }
+
+  /** What this place sends back whole. */
+  get echoes(): Echoes | null {
+    return this.echoesValue;
+  }
+
   get falling(): FallingBed | null {
     return this.fallingLayer;
   }
@@ -260,6 +272,8 @@ export class AudioEngine {
     this.radioLayer?.dispose();
     this.wildlifeLayer?.dispose();
     this.fallingLayer?.dispose();
+    this.callingLayer?.dispose();
+    this.echoesValue?.dispose();
     for (const emitter of this.emitters) emitter.dispose();
     this.emitters.clear();
     this.reverbBus?.dispose();
@@ -275,6 +289,8 @@ export class AudioEngine {
     this.radioLayer = null;
     this.wildlifeLayer = null;
     this.fallingLayer = null;
+    this.callingLayer = null;
+    this.echoesValue = null;
     this.pagesLayer = null;
     this.fireEmitterValue = null;
     this.machineEmitterValue = null;
@@ -347,19 +363,21 @@ export class AudioEngine {
       machineDestination = this.machineEmitterValue.input;
     }
 
+    const ambienceBus = this.busGains.ambience;
+    if (ambienceBus) this.echoesValue = new Echoes(ctx, ambienceBus, this.options.spatialQuality ?? 'auto');
     const deps = (destination: AudioNode): LayerDeps => ({
       ctx,
       destination,
       bank: this.bank as NoiseBank,
       rng: this.rngValue,
       mixer: this.mixer,
+      ...(this.echoesValue ? { carries: this.echoesValue.input } : {}),
     });
 
     if (fireDestination) {
       this.fireLayer = new FireBed(deps(fireDestination), this.options.fire);
       this.pumpables.push(this.fireLayer);
     }
-    const ambienceBus = this.busGains.ambience;
     if (ambienceBus) {
       this.ambienceLayer = new NightAmbience(deps(ambienceBus), this.ambienceProfileValue, this.options.ambience);
       this.pumpables.push(this.ambienceLayer);
@@ -372,6 +390,7 @@ export class AudioEngine {
     if (foleyBus) {
       this.foleyLayer = new FoleyKit(deps(foleyBus), this.options.foley);
       this.pumpables.push(this.foleyLayer);
+      if (ambienceBus) this.callingLayer = new CallingKit(deps(foleyBus), ambienceBus, { panningModel: this.options.spatialQuality ?? 'auto' });
     }
 
     if (ambienceBus) {

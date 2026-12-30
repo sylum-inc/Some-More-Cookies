@@ -206,6 +206,10 @@ export const CEDAR_SWITCHBACK: EnvironmentManifest = {
     reverb: 'canyon',
     reverbNote:
       'The best space in the product. The slot returns a hard first reflection at about 0.4 seconds and the far canyon wall gives a second at 1.6, so a shout comes back twice, distinctly. The two cedars add a close wooden warmth on top.',
+    echoes: [
+      { afterS: 0.4, level: 0.62, darker: 0.08, off: 'the_slot' },
+      { afterS: 1.6, level: 0.36, darker: 0.62, voice: 'it comes back twice, hard off the slot and then low off the far wall', clap: 'two claps back, a hard one off the slot and a dull one off the far wall' },
+    ],
     distantEvents: [
       { id: 'canopy_drop', label: 'A canopy drop lands', weight: 6, minGapSeconds: 40, note: 'One very large drop hitting a fern from sixty metres up. It is not raining. It is never entirely not raining.' },
       { id: 'limb_fall', label: 'A limb comes down somewhere', weight: 3, minGapSeconds: 350, note: 'A long tearing crack and then a series of impacts. Always far. Always fine.' },
@@ -217,7 +221,7 @@ export const CEDAR_SWITCHBACK: EnvironmentManifest = {
   },
   activities: [
     { id: 'fire-tending', label: 'Tend the fire', prominence: 'notable', note: 'Damp fuel and no wind. Airflow is the whole problem here — a smothered stack will smoke for twenty minutes and teach you more than any tutorial.' },
-    { id: 'echo-calling', label: 'Call into the slot', prominence: 'signature', note: 'Two returns at different delays and different tones. Clap, shout, sing a note, hold it. This is the reason the audio engine has a canyon impulse response.' },
+    { id: 'echo-calling', label: 'Call into the slot', prominence: 'signature', at: 'the_slot', note: 'Clap, shout, sing a note, hold it. Two returns, at different delays and in different tones. This is the reason the audio engine has a canyon impulse response.' },
     { id: 'stone-skipping', label: 'Skip stones in the pool', prominence: 'available', note: 'One quiet pool at the bottom of the fall. Every skip comes back off the rock as a separate tap.' },
     { id: 'fishing', label: 'Fish the pool', prominence: 'available', note: 'Small cutthroat holding in the seam. Sight fishing by lantern light, which barely works and is lovely.' },
     { id: 'photography', label: 'Photograph', prominence: 'notable', note: 'Fern fronds and fog bands lit from below. The forest gives you a natural vignette in every direction.' },

@@ -177,6 +177,10 @@ export const LANTERN_MESA: EnvironmentManifest = {
     waterPresence: 0.02,
     reverb: 'canyon',
     reverbNote: 'A hard slap off the rock at close range and a long thin return off the far wall of the wash roughly two seconds later. Sit and clap once; everyone does.',
+    echoes: [
+      { afterS: 0.16, level: 0.4, darker: 0.05 },
+      { afterS: 2, level: 0.3, darker: 0.35, changed: 0.5, off: 'dry_wash', voice: 'your own voice, up out of the wash, slightly changed', clap: 'one thin clap, up out of the wash' },
+    ],
     distantEvents: [
       { id: 'rockfall', label: 'A rock lets go somewhere in the wash', weight: 3, minGapSeconds: 400, note: 'One knock, then a small cascade, then silence resuming.' },
       { id: 'coyote_chorus', label: 'Coyotes, several ridges over', weight: 4, minGapSeconds: 300, note: 'Starts as one, becomes six, stops mid-note. Never closer than very far.' },
@@ -193,7 +197,7 @@ export const LANTERN_MESA: EnvironmentManifest = {
     { id: 'photography', label: 'Photograph', prominence: 'notable', note: 'Hard shadows and a black sky. The sandwich lit only by the machine, on red rock, is the cleanest product shot in the catalogue.' },
     { id: 'radio', label: 'Radio', prominence: 'available', note: 'Almost nothing on FM and the entire continent on AM after midnight.' },
     { id: 'flashlight', label: 'Flashlight', prominence: 'notable', note: 'It has a UV mode. Nobody tells you this.', ultraviolet: true },
-    { id: 'echo-calling', label: 'Call into the wash', prominence: 'available', note: 'Two seconds out, two seconds back, slightly changed.' },
+    { id: 'echo-calling', label: 'Call into the wash', prominence: 'available', at: 'dry_wash', note: 'Two seconds out, two seconds back, slightly changed.' },
     { id: 'cairn-reading', label: 'Read the cairns', prominence: 'available', note: 'Seven of them. The sixth one is not where the others suggest it should be.' },
     { id: 'shadow-puppets', label: 'Shadow puppets', prominence: 'signature', note: 'The fire throws hard-edged shadows forty feet across bare rock. A hand becomes a two-storey animal. This is what a low-poly hard shadow was made for.' },
   ],

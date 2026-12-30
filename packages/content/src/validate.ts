@@ -578,7 +578,31 @@ function validateWildlife(issues: Issues, path: string, value: unknown, scene: u
   });
 }
 
-function validateAmbience(issues: Issues, path: string, value: unknown): void {
+/** What comes back. Something has to be said of it, and it is said of the last. */
+function validateEchoes(issues: Issues, path: string, value: unknown, landmarks: readonly string[]): void {
+  const list = arrayOf(issues, path, value, 1, 3);
+  let after = 0;
+  list?.forEach((echo, i) => {
+    const ePath = `${path}[${i}]`;
+    if (!isRecord(echo)) {
+      issues.add(ePath, 'must be an object');
+      return;
+    }
+    num(issues, `${ePath}.afterS`, echo['afterS'], 0.05, 4);
+    if (typeof echo['afterS'] === 'number') {
+      if (echo['afterS'] <= after) issues.add(`${ePath}.afterS`, 'must be later than the one before it');
+      after = echo['afterS'];
+    }
+    unit(issues, `${ePath}.level`, echo['level']);
+    unit(issues, `${ePath}.darker`, echo['darker']);
+    if (echo['changed'] !== undefined) unit(issues, `${ePath}.changed`, echo['changed']);
+    if (echo['off'] !== undefined && !landmarks.includes(echo['off'] as string)) issues.add(`${ePath}.off`, 'must be a landmark here');
+    const last = i === list.length - 1;
+    for (const said of ['voice', 'clap']) if (last || echo[said] !== undefined) str(issues, `${ePath}.${said}`, echo[said]);
+  });
+}
+
+function validateAmbience(issues: Issues, path: string, value: unknown, scene: unknown): void {
   if (!isRecord(value)) {
     issues.add(path, 'must be an object');
     return;
@@ -606,6 +630,7 @@ function validateAmbience(issues: Issues, path: string, value: unknown): void {
   unit(issues, `${path}.waterPresence`, value['waterPresence']);
   oneOf(issues, `${path}.reverb`, value['reverb'], REVERB_SPACES);
   str(issues, `${path}.reverbNote`, value['reverbNote']);
+  if (value['echoes'] !== undefined) validateEchoes(issues, `${path}.echoes`, value['echoes'], landmarkIds(scene));
   num(issues, `${path}.nightFloorDb`, value['nightFloorDb'], -90, -10);
 
   const events = arrayOf(issues, `${path}.distantEvents`, value['distantEvents'], 1, 10);
@@ -636,7 +661,11 @@ function validateAmbience(issues: Issues, path: string, value: unknown): void {
   });
 }
 
-function validateActivities(issues: Issues, path: string, value: unknown): void {
+/** The ones that are done with your own voice, and are nothing without something to send it back. */
+const CALLING: readonly unknown[] = ['echo-calling', 'loon-answering'];
+
+function validateActivities(issues: Issues, path: string, value: unknown, { scene, ambience, wildlife }: Record<string, unknown>): void {
+  const has = (list: unknown, id: unknown): boolean => Array.isArray(list) && list.some((entry) => isRecord(entry) && entry['id'] === id);
   const list = arrayOf(issues, path, value, 3, 16);
   if (!list) return;
   const seen = new Set<string>();
@@ -657,6 +686,24 @@ function validateActivities(issues: Issues, path: string, value: unknown): void 
     str(issues, `${ePath}.note`, entry['note']);
     if (entry['ultraviolet'] !== undefined && (entry['ultraviolet'] !== true || id !== 'flashlight')) {
       issues.add(`${ePath}.ultraviolet`, 'must be true, on a flashlight, or left out');
+    }
+    const at = entry['at'];
+    const water = isRecord(scene) && scene['water'] !== undefined;
+    if (at !== undefined && !(at === 'water-edge' ? water : landmarkIds(scene).includes(at as string))) {
+      issues.add(`${ePath}.at`, 'must be a landmark here, or water-edge where there is water');
+    }
+    if (CALLING.includes(id) && (at === undefined || !isRecord(ambience) || ambience['echoes'] === undefined)) {
+      issues.add(ePath, 'must say where it is done from, and the ambience must say what comes back');
+    }
+    const answered = entry['answered'];
+    if (answered !== undefined) {
+      if (!CALLING.includes(id) || !isRecord(answered)) issues.add(`${ePath}.answered`, 'must be an object, on an activity that is calling out');
+      else {
+        if (!has(wildlife, answered['by'])) issues.add(`${ePath}.answered.by`, 'must be a species here');
+        if (!has(isRecord(ambience) && ambience['distantEvents'], answered['asks'])) issues.add(`${ePath}.answered.asks`, 'must be a distant sound here');
+        str(issues, `${ePath}.answered.far`, answered['far']);
+        str(issues, `${ePath}.answered.near`, answered['near']);
+      }
     }
   });
   if (!list.some((entry) => isRecord(entry) && entry['prominence'] === 'signature')) {
@@ -696,7 +743,7 @@ function validateRadio(issues: Issues, path: string, value: unknown): void {
   });
 }
 
-function validateSecrets(issues: Issues, path: string, value: unknown): void {
+function validateSecrets(issues: Issues, path: string, value: unknown, activities: unknown): void {
   // Spec §8: two to four optional discoveries per environment.
   const list = arrayOf(issues, path, value, 2, 4);
   if (!list) return;
@@ -718,6 +765,11 @@ function validateSecrets(issues: Issues, path: string, value: unknown): void {
     str(issues, `${ePath}.telling`, entry['telling']);
     stringsFrom(issues, `${ePath}.channels`, entry['channels'], MYSTERY_CHANNELS, 1);
     unit(issues, `${ePath}.rarity`, entry['rarity']);
+    const called = entry['calledIn'];
+    const answers = (activity: unknown): boolean => isRecord(activity) && isRecord(activity['answered']) && activity['answered']['by'] === called;
+    if (called !== undefined && !(Array.isArray(activities) && activities.some(answers))) {
+      issues.add(`${ePath}.calledIn`, 'must be the species that answers one of the activities here');
+    }
 
     // The two rules that are not negotiable (spec §8).
     if (entry['optional'] !== true) {
@@ -902,10 +954,10 @@ export function validateEnvironment(value: unknown, pathPrefix?: string): readon
   }
   validateFuel(issues, `${path}.fuel`, value['fuel']);
   validateWildlife(issues, `${path}.wildlife`, value['wildlife'], value['scene']);
-  validateAmbience(issues, `${path}.ambience`, value['ambience']);
-  validateActivities(issues, `${path}.activities`, value['activities']);
+  validateAmbience(issues, `${path}.ambience`, value['ambience'], value['scene']);
+  validateActivities(issues, `${path}.activities`, value['activities'], value);
   validateRadio(issues, `${path}.radio`, value['radio']);
-  validateSecrets(issues, `${path}.secrets`, value['secrets']);
+  validateSecrets(issues, `${path}.secrets`, value['secrets'], value['activities']);
   validateMachine(issues, `${path}.machine`, value['machine']);
   validateProcedural(issues, `${path}.procedural`, value['procedural']);
   validateDiscovery(issues, `${path}.discovery`, value['discovery']);

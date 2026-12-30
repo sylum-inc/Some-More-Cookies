@@ -77,6 +77,14 @@ function alwaysSaid(note: string): string {
   return inWorld(note);
 }
 
+/** Where you can call out from here, and what says something to it. */
+function callingAt({ activities, ambience }: EnvironmentManifest): RitualWorldContent['calling'] {
+  const calling = activities.find(({ id }) => id === 'echo-calling' || id === 'loon-answering');
+  if (!calling?.at || !ambience.echoes) return undefined;
+  const { id, at, answered } = calling;
+  return { activityId: id, at, echoes: ambience.echoes, ...pick('answered', answered) };
+}
+
 export function worldContentFor(environment: EnvironmentManifest): RitualWorldContent {
   return {
     // The manifest's own types satisfy the simulation's, so most of the
@@ -136,6 +144,7 @@ export function worldContentFor(environment: EnvironmentManifest): RitualWorldCo
     // range and a note saying what it should drive, and until they were rolled
     // every visit to a campsite was the same visit.
     variations: environment.procedural.variations,
+    ...pick('calling', callingAt(environment)),
     // What there is to do here, and which of it this campsite is *for*.
     // `prominence` marks that one, and until the survey read it a player who
     // could not see the screen had no way to learn it.
@@ -149,6 +158,6 @@ export function worldContentFor(environment: EnvironmentManifest): RitualWorldCo
 }
 
 /** Spreads a key only when there is something to put in it. */
-function pick<K extends string>(key: K, value: string | undefined): Record<K, string> | object {
-  return value === undefined ? {} : ({ [key]: value } as Record<K, string>);
+function pick<K extends string, V>(key: K, value: V | undefined): { [k in K]?: V } {
+  return value === undefined ? {} : ({ [key]: value } as { [k in K]?: V });
 }

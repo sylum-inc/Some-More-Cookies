@@ -536,6 +536,49 @@ export const SPRITES = [
   },
 
   {
+    // Calling out: a face from the side with a hand up at the mouth of it, and
+    // the call going away. The arcs are drawn as motion is, in steel.
+    name: 'verb-call',
+    draw(pix) {
+      pix.poly([[4, 27], [4, 25], [7, 22], [12, 22], [14, 25], [14, 27]], 'sky2');
+      pix.poly([[4, 26], [4, 25], [7, 22], [11, 22], [12, 24]], 'sky3');
+      // Hair, and then the face in front of it.
+      pix.disc(9.4, 11.4, 5.4, 6.4, 'wood1');
+      pix.disc(9, 10.8, 4.6, 5.4, 'wood2');
+      pix.line(5, 8, 8, 5, 'wood3');
+      pix.rect(8, 18, 4, 5, 'cream1');
+      pix.poly([[9, 9], [14, 8], [15, 12], [16, 14], [14, 15], [14, 20], [10, 20], [8, 15]], 'cream2');
+      pix.poly([[9, 10], [13, 9], [14, 13], [12, 14], [9, 14]], 'cream3');
+      pix.set(13, 11, 'ink');
+      pix.set(13, 12, 'ink');
+      // Wide open.
+      pix.rect(12, 16, 4, 3, 'ink');
+      pix.rect(12, 18, 2, 1, 'ember1');
+      // The hand, at the far side of it: three fingers, and a thumb this side.
+      pix.line(13, 27, 17, 22, 'sky3');
+      pix.line(14, 27, 18, 22, 'sky4');
+      pix.line(15, 27, 19, 22, 'sky2');
+      pix.poly([[16, 18], [20, 18], [21, 22], [17, 23]], 'cream3');
+      for (const [x, top] of [[17, 11], [20, 10]]) {
+        pix.poly([[x, top], [x + 1, top], [x + 1, 18], [x, 18]], 'cream3');
+        pix.set(x, top, 'cream4');
+        pix.set(x, top + 1, 'cream4');
+      }
+      pix.line(17, 22, 20, 22, 'cream1');
+      pix.line(16, 18, 16, 20, 'cream4');
+      // And away.
+      for (const [r, wide] of [[7, 30], [11, 34]]) {
+        for (let a = -wide; a <= wide; a += 4) {
+          const [x, y] = [16 + Math.cos((a * Math.PI) / 180) * r, 15 + Math.sin((a * Math.PI) / 180) * r];
+          pix.set(Math.round(x), Math.round(y - 1), MOTION);
+          pix.set(Math.round(x) + 1, Math.round(y - 1), MOTION);
+        }
+      }
+      pix.outline();
+    },
+  },
+
+  {
     // The rod going back in the fork it was leaning in, with the line wound on.
     name: 'verb-rod-back',
     draw(pix) {

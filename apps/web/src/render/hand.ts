@@ -236,6 +236,37 @@ function around(radius: number): Grip {
   };
 }
 
+/**
+ * At one side of the mouth, to call through.
+ *
+ * Laid out from the mouth. The palm faces across and the fingers go away from
+ * the face and round in front of it, so what the eye above it sees is the edge
+ * of a hand: the whole of the index, the thumb along the inside of it, and the
+ * others underneath. There is one of these on either side, and the two of them
+ * with a gap between is something to shout through. Pushed together, they clap.
+ */
+function cupped(): Grip {
+  const middle: Point = [-0.012, -0.012, 0.05];
+  const curved = (thick: number, ...joints: [Point, Point, Point, Point]): Finger => ({ thick, joints, back: (at) => sub(at, middle) });
+  return {
+    fingers: [
+      curved(0.0107, [0.054, 0.024, 0.036], [0.0515, 0.034, 0.075], [0.0395, 0.037, 0.0955], [0.0225, 0.0365, 0.1075]),
+      curved(0.0111, [0.0605, 0.0045, 0.041], [0.0575, 0.0135, 0.0845], [0.0445, 0.0165, 0.1065], [0.026, 0.0165, 0.1195]),
+      curved(0.0106, [0.059, -0.0155, 0.037], [0.0555, -0.0095, 0.0775], [0.043, -0.0075, 0.0985], [0.025, -0.0065, 0.111]),
+      curved(0.0092, [0.0515, -0.0335, 0.0265], [0.0485, -0.032, 0.058], [0.039, -0.031, 0.075], [0.025, -0.0295, 0.0865]),
+    ],
+    thumb: {
+      back: unit([-0.35, 0.86, -0.2]),
+      thick: 0.0121,
+      joints: [[0.046, -0.002, -0.036], [0.0375, 0.018, -0.008], [0.0325, 0.0285, 0.021], [0.027, 0.033, 0.0465]],
+    },
+    wrist: [0.0615, -0.0195, -0.046],
+    elbow: [0.175, -0.215, -0.085],
+    back: unit([0.97, 0.12, -0.2]),
+    holding: Array.from({ length: 5 }, (_, i) => ({ at: [0.004, -0.004, 0.012 + i * 0.022] as Point, radius: 0.021 })),
+  };
+}
+
 /** One of the s'more's eight sides, in radians. */
 const SIDE = (Math.PI * 2) / BITE_POSITIONS;
 /**
@@ -316,6 +347,11 @@ export function createSettingGeometry(height: number): THREE.BufferGeometry {
 /** The left hand, on a torch. */
 export function createTorchGripGeometry(radius: number): THREE.BufferGeometry {
   return handOf(around(radius), 'left');
+}
+
+/** Either hand, at the mouth. Both are laid out from the same place. */
+export function createCallingGeometry(side: 'right' | 'left'): THREE.BufferGeometry {
+  return handOf(cupped(), side);
 }
 
 /** The hand on the roasting stick. */

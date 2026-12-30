@@ -68,6 +68,8 @@ export interface SecretDefinition {
   /** What it says, without saying it. */
   readonly telling: string;
   readonly channels: readonly MysteryChannel[];
+  /** An animal that has to be called to until it comes, and it is found by nothing else. */
+  readonly calledIn?: string;
   /** Fires at most once per campsite per player. */
   readonly oneTime: boolean;
   /** Required when `oneTime`: what remains afterward for everyone else. */
@@ -146,6 +148,8 @@ export type DiscoveryCondition =
   | { readonly kind: 'inspecting'; readonly targetId: string }
   /** An animal is present, optionally a particular one. */
   | { readonly kind: 'wildlife'; readonly speciesId?: string; readonly persistentOnly?: boolean }
+  /** One of these came because it was called to, and is looking at whoever called. */
+  | { readonly kind: 'called-in'; readonly speciesId: string }
   /** This is at least the nth visit to the campsite. */
   | { readonly kind: 'visits'; readonly count: number }
   /** The right part of the night. */
@@ -168,6 +172,7 @@ export interface SecretConditions {
  * visit. An integrator overrides any of it with {@link SecretConditions}.
  */
 export function defaultConditions(secret: SecretDefinition): readonly DiscoveryCondition[] {
+  if (secret.calledIn !== undefined) return [{ kind: 'called-in', speciesId: secret.calledIn }];
   const conditions: DiscoveryCondition[] = [];
   for (const channel of secret.channels) {
     switch (channel) {
@@ -219,6 +224,8 @@ export interface DiscoveryObservation {
   wildlife: readonly { speciesId: string; persistent: boolean }[];
   /** What the player is looking at closely, if anything. */
   inspecting: string | null;
+  /** What has come in because it was called to, and is still there. */
+  calledIn: string | null;
   window: ActivityWindow;
   /** 0..1. */
   fireIntensity: number;
@@ -234,6 +241,7 @@ export function createObservation(overrides: Partial<DiscoveryObservation> = {})
     photographed: [],
     wildlife: [],
     inspecting: null,
+    calledIn: null,
     window: 'early-night',
     fireIntensity: 0.5,
     ...overrides,
@@ -359,7 +367,7 @@ export function createDiscovery(config: DiscoveryConfig): DiscoveryState {
      * So a deliberate look is shorter, and once it is held it surfaces —
      * rarity decides how long you have to look, not whether looking works.
      */
-    const deliberate = conditions.some((condition) => condition.kind === 'inspecting');
+    const deliberate = conditions.some((condition) => condition.kind === 'inspecting' || condition.kind === 'called-in');
     return {
       secret,
       conditions,
@@ -367,7 +375,8 @@ export function createDiscovery(config: DiscoveryConfig): DiscoveryState {
       deliberate,
       // A common secret asks for a few seconds of the right conditions; a rare
       // one asks for a real stretch of them.
-      requiredSeconds: deliberate ? lerp(12, 5, clamp01(secret.rarity)) : lerp(26, 5, clamp01(secret.rarity)),
+      // And something that has come all this way does not stay to be waited out.
+      requiredSeconds: secret.calledIn !== undefined ? 3 : deliberate ? lerp(12, 5, clamp01(secret.rarity)) : lerp(26, 5, clamp01(secret.rarity)),
       noticing: false,
       // A one-time secret that has already happened never happens again.
       discovered: alreadyFound && secret.oneTime,
@@ -426,6 +435,8 @@ function conditionMet(
         return true;
       });
     }
+    case 'called-in':
+      return observation.calledIn === condition.speciesId;
     case 'visits':
       return state.visitIndex >= condition.count;
     case 'time-of-night':

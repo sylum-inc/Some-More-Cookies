@@ -237,6 +237,11 @@ export class FakeDynamicsCompressorNode extends FakeAudioNode {
 
 export class FakeDelayNode extends FakeAudioNode {
   readonly delayTime = new FakeAudioParam(0, 'delayTime');
+
+  /** A real one holds this much and no more, whatever it is then asked for. */
+  constructor(context: FakeAudioContext, readonly maxDelaySeconds: number) {
+    super(context, 'delay');
+  }
 }
 
 export class FakeAudioListener {
@@ -328,8 +333,8 @@ export class FakeAudioContext {
     return this.track(new FakeDynamicsCompressorNode(this, 'compressor'));
   }
 
-  createDelay(): FakeDelayNode {
-    return this.track(new FakeDelayNode(this, 'delay'));
+  createDelay(maxDelaySeconds = 1): FakeDelayNode {
+    return this.track(new FakeDelayNode(this, maxDelaySeconds));
   }
 
   createBuffer(channels: number, length: number, sampleRate: number): FakeAudioBuffer {

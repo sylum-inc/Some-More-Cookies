@@ -112,6 +112,8 @@ export interface Way {
   clock: number;
   /** How many times it has made up its mind to go somewhere else. */
   turn: number;
+  /** Somebody called it, and it has come to look at them. */
+  called?: boolean;
 }
 
 /** What is moved about here, which is any animal there is. */
@@ -516,12 +518,15 @@ export function visit(animal: Goer, haunt: WildlifeHaunt, country: WildlifeCount
   return follow(animal, haunt, country, dt);
 }
 
+/** How far round from facing them something is that has come to be looked at as much as to look. */
+const SIDE_ON = 1.15;
+
 /** What it does with itself once it has come. */
 export function potter(animal: Goer, haunt: WildlifeHaunt, country: WildlifeCountry, player: Spot, dt: number, rng: Rng): void {
   const { way, position: p } = animal;
   if (!way) return;
   const { world, places } = country;
-  const roams = haunt.roamsM ?? 0;
+  const roams = way.called ? 0 : (haunt.roamsM ?? 0);
   if (way.stretches.length > 0) {
     if (follow(animal, haunt, country, dt)) way.wait = haunt.on === 'air' ? 0 : rng.range(1.5, 6) * (haunt.on === 'shallows' && haunt.pace > 1.5 ? 0.25 : 1);
     return;
@@ -531,7 +536,7 @@ export function potter(animal: Goer, haunt: WildlifeHaunt, country: WildlifeCoun
 
   if (haunt.on === 'unseen') return;
   // Back to where it was, if something took it away from there.
-  if (roams === 0 && Math.hypot(apart(p, way.post), p.y - way.post.y) > 0.12) {
+  if (roams === 0 && !way.called && Math.hypot(apart(p, way.post), p.y - way.post.y) > 0.12) {
     redirect(animal, wayTo(animal, haunt, country, way.post, haunt.pace));
     return;
   }
@@ -543,9 +548,12 @@ export function potter(animal: Goer, haunt: WildlifeHaunt, country: WildlifeCoun
       const other = way.postFacing + Math.PI;
       const nearer = haunt.on === 'trunk' || Math.abs(angleDelta(animal.facing, way.postFacing)) < Math.PI / 2 ? way.postFacing : other;
       turnTo(animal, nearer, 5 * dt);
-    } else if (roams === 0 && way.wait < -1.5) {
-      // What it is watching is you.
-      turnTo(animal, towards(p, player), 1.4 * dt);
+    } else if (roams === 0 && (way.called || way.wait < -1.5)) {
+      // What it is watching is you. Something afloat lies side on to do it, and
+      // turns its head: end on, a bird on the water is a dot with an eye in it.
+      const at = towards(p, player);
+      const side = angleDelta(animal.facing, at) > 0 ? -SIDE_ON : SIDE_ON;
+      turnTo(animal, way.called ? at + side : at, (way.called ? 0.8 : 1.4) * dt);
     }
     return;
   }
@@ -583,6 +591,24 @@ export function potter(animal: Goer, haunt: WildlifeHaunt, country: WildlifeCoun
       redirect(animal, [{ by: 'wings', to: top, speed: haunt.pace }, { by: 'wings', to, speed: haunt.pace * 0.45 }]);
     } else redirect(animal, [{ by: 'feet', to, speed: haunt.flies ? 0.4 : haunt.pace }]);
   }
+}
+
+/**
+ * Brings one that is on the water in to this far off the bank, opposite whoever
+ * called it. If it is only now coming up, that is where it comes up.
+ */
+export function comeNearer(animal: Goer, haunt: WildlifeHaunt, { world }: WildlifeCountry, player: Spot, offM: number): void {
+  const { way, position: p } = animal;
+  if (!way || !world.basin || haunt.on !== 'water') return;
+  const to = offShore(world, offM, clamp(alongShore(world, player), -12, 12));
+  way.called = true;
+  if (p.y < WATER_Y - 0.1) {
+    Object.assign(p, to, { y: WATER_Y - UNDER_M });
+    animal.facing = towards(to, player) + SIDE_ON;
+  }
+  const under = p.y < WATER_Y - 0.1;
+  Object.assign(way.post, to);
+  redirect(animal, [under ? { by: 'sinking', to, speed: 0.5 } : { by: 'swimming', to, speed: haunt.pace * 1.5 }]);
 }
 
 /** Turns it for home, or for wherever it goes instead. */

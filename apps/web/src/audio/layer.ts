@@ -18,6 +18,8 @@ export interface LayerDeps {
   readonly rng: Rng;
   /** Consulted for reduced-intensity shaping on every transient. */
   readonly mixer: MixerState;
+  /** Where a sound goes as well that is loud enough, here, to be heard coming back. */
+  readonly carries?: AudioNode;
 }
 
 /** Layers that evolve on the audio clock implement this. */

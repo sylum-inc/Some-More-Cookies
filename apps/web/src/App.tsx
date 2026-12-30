@@ -39,6 +39,10 @@ import {
   standFromSeat,
   stowFishingRod,
   strikeLine,
+  bendTheCall,
+  callOut,
+  canCallOut,
+  stopCalling,
   takeFishingRod,
   takeStone,
   takeTorchFromLog,
@@ -63,6 +67,7 @@ import {
   stopLooking,
   SIM_DT,
   type FishingEvent,
+  type CallingEvent,
   type Interactable,
   type MachineAction,
   type MachineEvent,
@@ -773,6 +778,44 @@ export function App({ store }: AppProps): React.ReactElement {
   const handleWind = useCallback((by: number | 'key' | null) => {
     winding.current = by;
   }, []);
+
+  /**
+   * What is holding the note, the same way, and where on the glass it began.
+   *
+   * Up from there is higher. It is the one thing here that is slid as it is
+   * held, and it goes by how far the thumb has gone and not by where it is: a
+   * button in the corner has nothing above it to aim at.
+   */
+  const calling = useRef<{ readonly by: number | 'key'; readonly fromY: number } | null>(null);
+  const handleCall = useCallback(
+    (by: number | 'key' | null, fromY = 0) => {
+      if (by === null) {
+        if (calling.current) stopCalling(ritual);
+        calling.current = null;
+      } else if (calling.current === null && callOut(ritual)) {
+        calling.current = { by, fromY };
+        // What said there was somebody to call to has been taken at its word.
+        store.setNotice(null);
+      }
+      store.touch();
+    },
+    [ritual, store],
+  );
+  useEffect(() => {
+    const slide = (event: PointerEvent) => {
+      if (calling.current?.by === event.pointerId) bendTheCall(ritual, (calling.current.fromY - event.clientY) / SLID_ALL_THE_WAY_PX);
+    };
+    const letGo = (event: Event) => {
+      if (event.type === 'blur' || (event as PointerEvent).pointerId === calling.current?.by) handleCall(null);
+    };
+    const events = ['pointerup', 'pointercancel', 'blur'];
+    window.addEventListener('pointermove', slide, true);
+    for (const type of events) window.addEventListener(type, letGo, true);
+    return () => {
+      window.removeEventListener('pointermove', slide, true);
+      for (const type of events) window.removeEventListener(type, letGo, true);
+    };
+  }, [ritual, handleCall]);
 
   /** The whole of the rod, a press at a time: take it, cast, strike, put the fish back. */
   const handleRod = useCallback(() => {
@@ -1490,8 +1533,10 @@ export function App({ store }: AppProps): React.ReactElement {
           intentRef.current.move = keyboard.intent();
           // A stone in the hand borrows the arrows to wind itself up, exactly
           // as a stone in the hand borrows the drag, and a piece of the s'more
-          // borrows them to be moved. Looking resumes the moment it leaves.
-          const handsFull = ritual.skipping.held || (ritual.stage === 'assembling' && ritual.assembly.heldKind !== null);
+          // borrows them to be moved. Looking resumes the moment it leaves. And
+          // while there is a note in the air, up is where the note goes.
+          const handsFull =
+            ritual.skipping.held || calling.current !== null || (ritual.stage === 'assembling' && ritual.assembly.heldKind !== null);
           intentRef.current.lookRate = handsFull ? NO_LOOK : keyboard.look();
         }
         // Once a press. Held down, it took the torch, lit it, and put it out.
@@ -1514,6 +1559,9 @@ export function App({ store }: AppProps): React.ReactElement {
           store.setSubtitle(describeTorch(ritual.torch));
           store.touch();
         }
+        // Your hands, and your voice if it is held. Up breaks it, as sliding does.
+        if (event.key === 'h' && !event.repeat) handleCall('key');
+        if (event.key === 'ArrowUp' && calling.current) bendTheCall(ritual, 1);
         // Lying back. The camera stays the player's own eyes; what changes is
         // that the sky is steady enough to actually look at.
         if (event.key === 'c') handleLieBack();
@@ -1690,9 +1738,11 @@ export function App({ store }: AppProps): React.ReactElement {
     };
     const onKeyUp = (event: KeyboardEvent) => {
       if (winding.current === 'key') winding.current = null;
+      if (event.key === 'h' && calling.current?.by === 'key') handleCall(null);
+      if (event.key === 'ArrowUp' && calling.current) bendTheCall(ritual, 0);
       keyboard.up(event.key);
       intentRef.current.move = keyboard.intent();
-      intentRef.current.lookRate = ritual.skipping.held ? NO_LOOK : keyboard.look();
+      intentRef.current.lookRate = ritual.skipping.held || calling.current !== null ? NO_LOOK : keyboard.look();
     };
     // Losing focus mid-stride must not leave the player walking forever — or,
     // worse, turning forever, which a rate very much would.
@@ -1725,6 +1775,7 @@ export function App({ store }: AppProps): React.ReactElement {
     keyboard,
     movement,
     handleUse,
+    handleCall,
     handleLeaveSandwich,
     player,
     throwHeldStone,
@@ -1747,6 +1798,7 @@ export function App({ store }: AppProps): React.ReactElement {
   const lastDiscoveryAt = useRef(-1);
   const lastSkip = useRef<SkipEvent | null>(null);
   const lastFish = useRef<FishingEvent | null>(null);
+  const lastCall = useRef<CallingEvent | null>(null);
   const offeringsTold = useRef(0);
   /** Whether daybreak and the fire's decline have already been remarked on. */
   const toldDaybreak = useRef(false);
@@ -1825,9 +1877,12 @@ export function App({ store }: AppProps): React.ReactElement {
                 ? 'flashlight'
                 : r.skipping.held || r.skipping.phase === 'flying'
                   ? 'stone-skipping'
-                  : r.gathering.gathered > 0
-                    ? 'foraging'
-                    : null;
+                  : canCallOut(r)
+                    ? // The one that is said as it is offered. It is an invitation.
+                      r.calling.place!.activityId
+                    : r.gathering.gathered > 0
+                      ? 'foraging'
+                      : null;
       if (doingNow && !activitiesMet.current.has(doingNow)) {
         activitiesMet.current.add(doingNow);
         const entry = getEnvironment(state.environmentId)?.activities.find((a) => a.id === doingNow);
@@ -2014,6 +2069,18 @@ export function App({ store }: AppProps): React.ReactElement {
         if (event.kind === 'landed' || event.kind === 'lost' || event.kind === 'released') bridge?.playPlop(0.8);
         else if (event.kind === 'nibble') bridge?.playPlop(0.12, fishing.castDistanceM);
         else if (event.kind === 'cast') bridge?.playPlop(0.22, fishing.castDistanceM);
+      }
+      // Your own voice, back, and whoever has something to say to it. Not a word
+      // about how it went: what comes back is all there is to go by.
+      for (const event of since(r.callingEvents, lastCall)) {
+        const { echoes, answered } = r.calling.place!;
+        const said =
+          event.kind === 'returned'
+            ? echoes[event.which]![event.clap ? 'clap' : 'voice']
+            : event.kind === 'answered'
+              ? answered![event.near ? 'near' : 'far']
+              : undefined;
+        if (said) store.setSubtitle(`[${said}]`);
       }
       // It lives at the water. Gone from there, it has been left there.
       if (fishing.phase !== 'stowed' && walkable.basin && bankDistance(walkable.basin, player.position.x, player.position.z) > 6) {
@@ -2439,6 +2506,7 @@ export function App({ store }: AppProps): React.ReactElement {
         onTorchFocus={handleTorchFocus}
         onSurvey={handleSurvey}
         onWind={handleWind}
+        onCall={handleCall}
         onStowRod={handleStowRod}
         /*
          * Nothing is offered while your hands are full of sandwich.
@@ -2767,6 +2835,9 @@ export function App({ store }: AppProps): React.ReactElement {
 
 /** Shared, never mutated: the simulation only ever reads a look rate. */
 const NO_LOOK = { yaw: 0, pitch: 0 } as const;
+
+/** As far up as a thumb slides without the hand it is on moving. */
+const SLID_ALL_THE_WAY_PX = 80;
 
 /** As anybody would say it, coming back from the woodpile. */
 function headcount(people: number): string {

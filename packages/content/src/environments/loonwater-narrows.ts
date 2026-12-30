@@ -206,6 +206,9 @@ export const LOONWATER_NARROWS: EnvironmentManifest = {
     reverb: 'openForest',
     reverbNote:
       'The distinctive one. Flat still water sends sound straight across and the far shore returns it two and a half seconds later, once, quietly and slightly darker. A single clap from the point comes back from the island as a soft slap you feel you should not have caused.',
+    echoes: [
+      { afterS: 2.5, level: 0.34, darker: 0.45, off: 'far_island', voice: 'your own voice, off the island, once', clap: 'a soft slap, off the island' },
+    ],
     distantEvents: [
       { id: 'loon_far', label: 'A loon, down the lake', weight: 7, minGapSeconds: 100, note: 'The wail, from a long way off, answered by the pair off the point.' },
       { id: 'beaver_slap', label: 'Tail slap', weight: 4, minGapSeconds: 240, note: 'A flat crack across the water and then complete silence for a long time.' },
@@ -217,7 +220,14 @@ export const LOONWATER_NARROWS: EnvironmentManifest = {
   },
   activities: [
     { id: 'fire-tending', label: 'Tend the fire', prominence: 'notable', note: 'Birch bark makes lighting trivial and keeping a bed hard. The opposite problem to most of the catalogue.' },
-    { id: 'loon-answering', label: 'Answer the loon', prominence: 'signature', note: 'Cup your hands and try the wail. When a loon four hundred metres away answers you, everyone within earshot goes quiet.' },
+    {
+      id: 'loon-answering',
+      label: 'Answer the loon',
+      prominence: 'signature',
+      at: 'water-edge',
+      answered: { by: 'loon', asks: 'loon_far', far: 'a loon answers you, a long way down the lake', near: 'one of the pair answers you, from right there on the water' },
+      note: 'Cup your hands and try the wail. When a loon four hundred metres away answers you, everyone within earshot goes quiet.',
+    },
     { id: 'fishing', label: 'Fish off the point', prominence: 'notable', note: 'Cast off the quartz seam into deep water at dusk. Smallmouth, mostly. Something enormous refuses everything, every time.' },
     { id: 'stone-skipping', label: 'Skip stones', prominence: 'notable', note: 'Glass-flat water and a shoreline of perfect flat granite chips. On a dead-still night the skips are audible from the far shore coming back.' },
     { id: 'stargazing', label: 'Stargaze', prominence: 'signature', note: 'Lie on warm rock over cold water. The best aurora odds in the catalogue, and the lake doubles it.' },
@@ -284,8 +294,9 @@ export const LOONWATER_NARROWS: EnvironmentManifest = {
       title: 'The night it comes close',
       discovery: 'Answer the loon well, repeatedly, on a still night, with the fire low and nobody talking.',
       telling:
-        'It comes in. Right in — twenty metres off the rock, black and white and enormous, riding low, and it looks at you for a while. Then it dives, without a sound, and does not come up anywhere you can see.',
+        'It comes in. Right in — a few metres off the rock, black and white and enormous, riding low, and it looks at you for a while. Then it dives, without a sound, and does not come up anywhere you can see.',
       channels: ['wildlife-behaviour'],
+      calledIn: 'loon',
       oneTime: true,
       leavesEvidence: 'A single black-and-white feather is on the rock at the waterline afterwards, and stays there, weighted by a small stone somebody did not put there.',
       rarity: 0.12,

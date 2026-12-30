@@ -698,6 +698,8 @@ export class MachineKit implements PumpableLayer {
     out.gain.value = 1;
     filter.connect(out);
     out.connect(this.output);
+    // The regulars on the narrows wait for it to come back off the island.
+    if (this.deps.carries) out.connect(this.deps.carries);
 
     // 523.25 Hz then 392.00 Hz — C5 down to G4.
     const steps: readonly [number, number][] = [

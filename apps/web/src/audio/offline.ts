@@ -678,12 +678,13 @@ export function renderOffline(
 
     if (node instanceof FakeDelayNode) {
       const state = stateOf(node);
-      const maxFrames = Math.max(2, Math.round(sampleRate * 2));
+      const maxFrames = Math.max(2, Math.round(sampleRate * node.maxDelaySeconds) + 1);
+      const modulated = modulation(node.delayTime, blockStart, count);
       if (!state.delay) state.delay = [new Float32Array(maxFrames), new Float32Array(maxFrames)];
       const lines = state.delay;
       for (let i = 0; i < count; i += 1) {
         const t = blockStart + i * dt;
-        const delayFrames = clamp(automation(node.delayTime, t) * sampleRate, 0, maxFrames - 1);
+        const delayFrames = clamp((automation(node.delayTime, t) + (modulated ? (modulated[i] ?? 0) : 0)) * sampleRate, 0, maxFrames - 1);
         const readPos = state.delayWrite - delayFrames;
         const wrapped = ((readPos % maxFrames) + maxFrames) % maxFrames;
         const index = Math.floor(wrapped);

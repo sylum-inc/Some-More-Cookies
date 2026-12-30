@@ -20,7 +20,17 @@ is this stretch of work, and "Known shortfalls" is the list),
 - Merging is the owner's to do: #4, then #5, which GitHub points at `main` by
   itself once #4's branch is gone. The public site changes only when the Pages
   workflow is run by hand after that, and that is the owner's too.
-- Nothing is half done and nothing is uncommitted.
+- Nothing is half done and nothing is uncommitted. On 30 December the types, the
+  3,579 unit tests and all twenty browser suites passed in the container this was
+  written in, at `12b49cb`, which is the last commit that changed more than words.
+- **GitHub had run none of it by then.** From 17:34 UTC that day it gave this
+  repository no machine, and its newest run sat at "queued". The last run on this
+  branch that finished was at `96a099a`, with `hands` and `pwa-update` red, and both
+  were put right after it. So look at the newest run before anything else, and at
+  #5's checks before calling it ready. One that says "pending" is behind an older
+  run whose last job never got a machine, and
+  `gh api -X POST repos/sylum-inc/Some-More-Cookies/actions/runs/<id>/force-cancel`
+  on the older one lets it through.
 - Nothing here has ever been on a real phone.
 
 ## What it is trying to be
@@ -85,17 +95,55 @@ The S numbers are rows in "Known shortfalls".
    the lake were not there. Eyes that catch the firelight before the body does are
    the best thing in `Wildlife.tsx`, so keep them. One mesh for each and its eyes
    would cost less than the five that are drawn now.
+
+   Read through, the sixty-five come to thirteen bodies, and the rest is size,
+   colour and one thing each is known by (the ringtail's bands, the kit fox's ears,
+   the notch in the shore fox's):
+
+   | Body | Kinds | |
+   | --- | --- | --- |
+   | A bird that perches | 17 | Jays, finches, wrens, a thrush, the raven, the swallow. The lark and the ptarmigan run. |
+   | An owl | 5 | Upright, with a face. Two hunt low and without a sound. |
+   | A nightjar | 3 | Long wings. Sits lengthways on a rail, or on warm rock. |
+   | A bird on long legs | 5 | Oystercatcher, sanderlings, avocets, heron, curlew. |
+   | A big bird at the water | 2 | The loon, and nine pelicans in a line. |
+   | Small, on four legs | 11 | Squirrels, mice and rats, pika, hare, ermine, ringtail. |
+   | The size of a dog | 6 | Two foxes, the coyote, the raccoon, two beavers. |
+   | On hooves | 2 | Three sheep, four pronghorn. |
+   | Low and wet | 4 | Three frogs and a newt. |
+   | More than four legs | 2 | The crab, and six scorpions that only show under UV. |
+   | A back or a head in the water | 3 | Seal, catfish, gar. |
+   | A cloud | 3 | Fireflies, midges, brine flies. Points, and never one alone. |
+   | A sign of one | 2 | The bear and the moose. |
+
+   Many of them come as several (a dozen sanderlings "as one animal") and the pool
+   is four of anything. And three should hardly be seen at all. The curlew is
+   "never seen" and comes within six metres, the bear "never appears" and does,
+   and the moose is four hundred metres off in its file and twenty-one in the game.
 2. **Lights that are only in the words (S28).** Fireflies at Cicada Bottoms, which
    is for watching them as much as for fishing, going off "in something that is
-   almost but not quite a rhythm" and leaving when a torch comes on. Then the aurora at Loonwater, where
-   "the lake doubles it": put it in `skyColour` (`render/sky.ts`) and the water has
-   it too, because it asks the same function. Then moths at the lantern, heat
-   lightning and the moonbow. `weather.skyEvent` is stepped already and nothing
-   draws it.
+   almost but not quite a rhythm" and leaving when a torch comes on. Then the
+   aurora at Loonwater, where "the lake doubles it": put it in `skyColour`
+   (`render/sky.ts`) and the water has it too, because it asks the same function.
+   Then moths at the lantern, heat lightning and the moonbow. `weather.skyEvent` is
+   stepped already and nothing draws it.
+
+   Where I would start: the flies share a beat that keeps nearly catching and then
+   slips, worked out from the time alone, in one batch of points, and the black
+   water has them too. The aurora is rays that lean and travel, green at the foot,
+   and the radio's static comes up before it does, which the files of Loonwater and
+   Ashfall both ask for.
 3. **What the campsites are for (S29).** Four promise something you cannot do.
    Begin with answering the loon and calling into the slot, because the loon's
    call and the canyon's echo are already in `apps/web/src/audio` and only the
    asking is missing.
+
+   Where I would start: hold to call, and slide up for the break in the wail. If it
+   is near enough the pair answers from wherever they are and everything else goes
+   quiet, and if it is not you get your own voice back off the island and nothing
+   says you failed. In the slot a press is a clap and a hold is a note, and it comes
+   back twice, after 0.4 seconds and 1.6, in two tones. Each needs a key as well as
+   a finger.
 4. **The grey sheet on wet ground at night (S30).**
    `npm run look -- now wet "pine_hollow;night;4,-2,0.6,-0.2;rain;0.6"`
 5. **Reference pictures that notice (S26).** Hold the weather and the hour in
@@ -180,7 +228,8 @@ run the suites it touches, write a line in the plan, commit, push.
   small stones are dark because its rock is.
 - The vivid green rings at Ashfall are thermal moss round the vents. The file asks
   for them, and for that green.
-- The world does not open more slowly than it did. With no graphics card it is
-  about six seconds in one tab and twice that in two, in every build compared.
+- With no graphics card and nothing else running the world opens in 3.1 seconds,
+  against 2.8 on #4's branch. That quarter of a second is known. If it is six, or
+  twelve, something else has the processor.
 - Walking on after a tap on the ground is right. It is only a tap on a *thing* that
   should not do it.

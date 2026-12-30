@@ -30,7 +30,14 @@ tools/
 │   ├── scenes.ts          Whole scenes, driven through the real bridge and simulation
 │   ├── plot.mjs           Spectrograms, envelope plots and WAVs
 │   └── soundscape.mjs     Scene → render → WAV + spectrogram + envelope + JSON
-└── ci/local.mjs           The local equivalent of .github/workflows/ci.yml
+├── look/
+│   ├── build.mjs          Keeps the game as it is now under a name
+│   ├── stand.mjs          Any campsite, hour, weather and place to stand, on one sheet
+│   ├── whatis.mjs         What is drawn at a place in the picture
+│   └── world.mjs          One browser held to an hour and a sky, for anything else
+└── ci/
+    ├── local.mjs          The local equivalent of .github/workflows/ci.yml
+    └── beside.mjs         Browser suites side by side, against one finished build
 ```
 
 Two Playwright suites live in `e2e/` because they need the running product:
@@ -61,11 +68,10 @@ Two separate investigations in this repository lost real time to the same
 cause, and it is worth stating as a rule rather than rediscovering a third
 time.
 
-**Playwright runs share a single `vite preview` on port 4173.** The config says
-`reuseExistingServer: true`, which is right for a developer iterating and
-wrong the moment two suites overlap. Running `npm run build` while a suite is
-up rewrites `apps/web/dist` — new content hashes, new filenames — underneath
-that server, so a page mid-test asks for an asset that no longer exists.
+**Playwright builds into `apps/web/dist` and serves it from there.** Two suites
+overlapping, or `npm run build` while one is up, rewrites that directory — new
+content hashes, new filenames — underneath the server, so a page mid-test asks
+for an asset that no longer exists.
 Playwright also wipes `test-results/` when it starts, so the diff images from
 the *other* run vanish while somebody is reading them.
 
@@ -77,9 +83,18 @@ projects and every one of them was an artefact.
 
 So:
 
-- **Run one Playwright suite at a time.** In CI this is free — the workflow
-  runs each project as its own job on its own machine. Locally it is a
-  discipline.
+- **Run one Playwright suite at a time, or run them with `npm run e2e:beside`.**
+  In CI this is free — the workflow runs each project as its own job on its own
+  machine. Locally that script gives each suite a port and a results directory,
+  and serves all of them one build that nothing writes to:
+
+  ```bash
+  npm run look:build -- now
+  npm run e2e:beside -- now 2 hands place fire
+  ```
+
+  Two at once on four cores. `perf` and `visual` want the machine to themselves.
+  It tests that build and not the source, so build again after a change.
 - **Never run `npm run build` while a suite is up.** Build first, then test.
 - **A suite that fails in a scatter across unrelated projects is contaminated
   until proven otherwise.** Re-run the failing project alone before believing
@@ -426,6 +441,32 @@ simulator, so the reverb return is switched off and every level here is the
 **dry** mix. HRTF is equal-power panning, so direction survives and a real
 HRTF's colouring does not. And it still cannot listen.
 
+### `npm run look` — go and see
+
+```bash
+npm run look:build -- before            # keep the game as it is now
+npm run look:build -- after             # ...and again, after a change
+npm run look -- before,after floors "pine_hollow;noon" "ashfall_barrens;night;4,-2,0.6,-0.2;rain;0.6"
+npm run look -- after loon "loonwater_narrows;noon;3.2,3.2,0.78,-0.5;;;loon"
+npm run look:what -- after "loonwater_narrows;noon;4,-2,0.6,-0.3" 0.8,0.7
+```
+
+A place is `campsite;hour;x,z,facing,pitch;weather;rain;animal`, and only the
+first has to be there. The fire is at 0,0, x is east and z is south, and facing 0
+looks east. Hours are `noon`, `dusk`, `night` and `late`, or a date. The sheet
+lands in `artifacts/look/<name>.png`, with one picture for each place beside it.
+
+`look:what` hides each thing in the scene in turn and draws the picture again.
+Whatever that changes at that place was drawn there. It settles in fifteen
+seconds what an afternoon of reading the renderer does not.
+
+Neither is a test and neither passes. They are for the question no test here can
+answer, which is what it looks like, and most of what was ever found wrong with
+the picture was found by looking at it. Anything they cannot do is a dozen lines
+on top of `world.mjs`.
+
+---
+
 ### `npm run test:tools`
 
 The tests for the measuring instruments: `tools/audio/analysis.test.js` (30) and
@@ -448,6 +489,7 @@ the product's suite and should stay that.
 | `artifacts/audio/soundscape.json` · `soundscape.md` | `npm run audio:soundscape` |
 | `artifacts/audio/*.wav` · `*.png` · `<scene>.json` | `npm run audio:soundscape` — renders and plots, gitignored |
 | `artifacts/ci/local-run.json` | `npm run ci:local` |
+| `artifacts/look/` | `npm run look` and `npm run e2e:beside`: builds, pictures and logs, gitignored |
 | `e2e/__screenshots__/*.png` | `npm run visual:update` — **committed**, they are the baselines |
 | `artifacts/screenshots/*.png` | the acceptance suite (already gitignored) |
 

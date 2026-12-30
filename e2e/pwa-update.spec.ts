@@ -24,7 +24,7 @@ import { tmpdir } from 'node:os';
 import { extname, join, normalize, resolve } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 
-const DIST = resolve(process.cwd(), 'apps/web/dist');
+const DIST = resolve(process.cwd(), process.env['SOMEMORE_BUILT_SITE'] ?? 'apps/web/dist');
 
 const MIME: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',

@@ -44,6 +44,18 @@ import { defineConfig, devices } from '@playwright/test';
 const PREVIEW_PORT = Number(process.env['SOMEMORE_PREVIEW_PORT'] ?? 4173);
 const PREVIEW_URL = `http://127.0.0.1:${PREVIEW_PORT}`;
 
+/*
+ * A finished build to serve as it is, for suites run side by side.
+ *
+ * This is what makes the two ports above safe as well as possible: each run is
+ * given a directory that nothing builds into (`npm run e2e:beside`). It is a
+ * way of asking for a particular build by name, and never what happens by
+ * itself, because what is tested is that build and not the source. With it
+ * unset, which is how CI runs, the site is built first: see `webServer`.
+ */
+const BUILT_SITE = process.env['SOMEMORE_BUILT_SITE'];
+const PREVIEW = `npm run preview --workspace @somemore/web -- --port ${PREVIEW_PORT}`;
+
 
 /**
  * Finds a pre-provisioned Chromium.
@@ -105,6 +117,8 @@ export default defineConfig({
    * has to look at when a diff is proposed. See `tools/README.md`.
    */
   snapshotPathTemplate: '{testDir}/__screenshots__/{arg}{ext}',
+  // Emptied by every run as it starts, so two side by side need two.
+  ...(BUILT_SITE ? { outputDir: `./artifacts/look/results-${PREVIEW_PORT}` } : {}),
   use: {
     baseURL: PREVIEW_URL,
     viewport: { width: 1024, height: 768 },
@@ -297,7 +311,9 @@ export default defineConfig({
    * long it takes somebody to notice.
    */
   webServer: {
-    command: `npm run build --workspace @somemore/web && npm run preview --workspace @somemore/web -- --port ${PREVIEW_PORT}`,
+    command: BUILT_SITE
+      ? `${PREVIEW} --strictPort --outDir ${JSON.stringify(BUILT_SITE)}`
+      : `npm run build --workspace @somemore/web && ${PREVIEW}`,
     // A harness build: the client honours `token` and `ws` in a fire link only
     // when this is set, so a bearer token pasted into a chat is not a
     // credential on the public site. The two-browser spec depends on it.

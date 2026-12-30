@@ -1481,9 +1481,10 @@ And what turned up on the way:
 - **The hint about how to walk was never shown to anybody.** Visits are counted
   from one, and it took the first for a second. Once it was shown, it was gone
   before it could be read: the last steps of the walk in counted as theirs.
-- **Thirty-five more sentences written to the team could reach a player**, among
-  them "the cosiest the game ever gets", on a beach. The check that looks for them
-  had not been reading the secrets or the radio.
+- **Thirty-nine more sentences written to the team could reach a player**, among
+  them "the cosiest the game ever gets", on a beach, and at Loonwater "a real
+  input with a real success curve". The check that looks for them had not been
+  reading the secrets or the radio, and did not know every way of saying it.
 - **The button that closes a page had room in it for a dot and not for a cross**,
   and the ring round it took the end off whatever number was beside it.
 - **Most of the thunder was too low to hear.** A sound can be loud by every
@@ -1497,6 +1498,11 @@ And what turned up on the way:
   a half metres into the trees, and each was aimed at a s'more swinging about in
   the hand of somebody walking, so some of them missed. It looked like one test in
   twenty failing on GitHub.
+- **And so did everything else they touched.** Picking the torch up off the log
+  walked them a metre and a half past it, and the bear box pressed from over by
+  the fire was walked at from the front for a place behind it, for ever. Within
+  reach it is a hand now and nobody goes anywhere, and from further off it is the
+  way over to it.
 - **"The sky has gone grey behind the trees" was said on a beach**, on a moor and
   on a field of lava. What `packages/sim` says is said at all twelve campsites, so
   there is nothing in it now that only some of them have, and a test that reads it.
@@ -1518,7 +1524,7 @@ method, and what each tool can and cannot prove, is in
 | Simulation step ≤ 1.5 ms | worst stage (roasting) **0.0156 ms mean, 0.093 ms p99** | ~96× inside |
 | Retained heap growth | **0.264 B/step over 115,200 steps** (32 simulated minutes) | flat, no leak |
 | ≤ 120 draw calls | **90 peak**, at arrival | 75 % |
-| ≤ 75,000 triangles | 47,321, at arrival | 63 % |
+| ≤ 75,000 triangles | 48,905, at arrival | 65 % |
 | ≤ 24 MB textures | 5.59 MB | 23 % |
 | ≤ 200 draw calls and 88,000 triangles on the `high` setting | 174 at Loonwater Narrows, 84,721 at Cedar Switchback | 87 % and 96 % |
 | ≤ 6 dynamic lights in the world, ≤ 10 in the anchored close-ups | 5, and 10 in reveal/eating | accepted, and the budget rewritten to say so |
@@ -1629,6 +1635,13 @@ Recorded plainly, because a plan that only lists wins is not a plan.
 | S23 | ~~The woods do not answer you.~~ **Closed** (Session 21). A heap goes down as it is carried off, and boulders, fallen trunks and landmarks are in the way. | The campsite stopped being a place the moment you noticed. | — |
 | S24 | ~~Rain, snow and leaves fall within thirteen metres of the fire~~ and nowhere else. **Closed** (Session 21). They fall round whoever is looking. | Walk out to the lake in the rain and it stopped. | — |
 | S25 | ~~A few numbers still reach a player.~~ **Closed** (Session 21). The cycle, the turns of the stick and how far off a shared fire is are all told in words. | §5.3. | — |
+| S26 | **The sixteen reference pictures forgive too much.** A new floor at every campsite changed 6 to 25 % of each and passed. | It is the check that the picture has not changed. | The weather is not held while they are taken: the same roast was photographed in six kinds of it in twenty-five runs. Hold it and the hour in `e2e/stages.ts`, measure again (`npm run visual:measure`), then bring the limits in `tools/visual/rules.mjs` down to what is left. |
+| S27 | **Every animal is the same four boxes.** A body, a head, a pair of ears and a tail, sized by a hash of its name (`scene/Wildlife.tsx`): sixty-five kinds, a loon and a crab and a seal among them, and a firefly. They are black at noon, and at the water they stand on ground that has no water in it, because the height they are given leaves the basin out. | It is what the landmarks were before Session 21, and it is what somebody sits still to see. | A model each, from its own `note`, the way the landmarks were done, and a way of moving: some walk, some hop, some fly, and a loon is on the water. |
+| S28 | **There are lights in the words that are not in the sky.** The aurora, a moonbow, heat lightning, the fireflies and the moths. `weather.skyEvent` is stepped by the simulation and nothing draws it. | Cicada Bottoms is for fishing and for watching fireflies, and there are none to watch. Loonwater has the best odds of an aurora in the catalogue, "and the lake doubles it". | The dome and the water already show whatever is in the sky. The rest is points, and 4.1r in ARCHITECTURE is how those are done. |
+| S29 | **At four campsites the thing the place is for cannot be done.** The survey says "Answer the loon. That is the thing this campsite is for. Cup your hands and try the wail", and there is no way to. The others are calling into the slot at Cedar Switchback, the tide pools at Longlight Shore and the hot tub at Ashfall Barrens. Seven more of the best things the files describe are words only: the moth sheet, the register tin, shadow puppets, listening at the wall, the grass whistle, balancing on the rail and the fireflies. | It is a promise in the game's own voice. | One at a time, each as something you do with your hands and hear or see the answer to. |
+| S30 | **At night in the rain half of the floor is a grey sheet.** The wet shine of one light over ground made of big triangles, and its far edge is drawn in them. | It hides the floors, which are half of every picture, in weather most campsites have. | `npm run look -- now wet "pine_hollow;night;4,-2,0.6,-0.2;rain;0.6"`. |
+| S31 | **Nobody has looked at some of it.** With reduced motion: the roast, the table, the carry, the reveal and the rod. A shared fire: other people's sticks and table, and a s'more somebody else put down. The lighthouse's beam from close to. | What has not been looked at has had something wrong with it every time. | Look. |
+| S32 | **Small things.** Open water is knee deep and never deeper, so you can wade 32 m out into the lake at Loonwater and 38 m into the sea; and the mirror at Mirror Flats is that deep too, where its file says nowhere deeper than your ankle (`basinFor` in `packages/sim/src/water.ts`). A sliver of the lantern shows above the hint in the first view at the fire. What a place says about itself can be cut off by the answer to something you did. Two hours of the day are too alike in the contact sheet (3.49 steps apart, and 4 is the least it wants; last measured in Session 20). The hill behind Longlight is painted in streaks that run straight down. A tap on the ground behind something solid is walked at for ever. | Each is small, and they are in every visit. | `npx playwright test --project=gallery` for the hours, `npm run look` for the rest. |
 | S7 | **Audio is unheard.** 172 tests cover its maths, its loudness and its scheduling; no human has listened to it. | The SM-01's mechanical narrative is carried by sound. | Someone with speakers. |
 
 ---

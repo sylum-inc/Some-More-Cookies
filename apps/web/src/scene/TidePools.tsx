@@ -15,7 +15,7 @@ import { Rng, SHELF, mixSeeds, putFingerIn, type RitualState } from '@somemore/s
 import { createPs1Material, releasePs1Material, type RenderSettings } from '../render/ps1.js';
 import { PoolSheet, PoolView, makePools, poolSurface } from '../render/tidepools.js';
 import { createWaterMaterial, type WaterUniforms } from '../render/water.js';
-import { poolId, seenInPool } from './pools.js';
+import { nearestIn, poolId, seenInPool } from './pools.js';
 
 /** Nearer than this and there is something to see in them besides the sky. */
 const LIFE_SHOWS_M = 7;
@@ -81,10 +81,12 @@ export function TidePools({ ritual, settings, water, seed, onTouch, canTouch, di
   const byKey = useRef(false);
   const ahead = useMemo(() => new THREE.Vector3(), []);
   /** To whatever is seen along this line, if that is in the pool they are down beside. */
-  const reachIn = (from: THREE.Vector3, along: THREE.Vector3): boolean => {
-    const over = tidepools?.over ?? null;
-    const at = over === null || !canTouch() ? null : seenInPool(pools[over]!, from, along);
-    return at !== null && putFingerIn(tidepools!, at);
+  const reachIn = (from: THREE.Vector3, along: THREE.Vector3, aimed = true): boolean => {
+    const pool = pools[tidepools?.over ?? -1];
+    if (!pool || !canTouch()) return false;
+    const at = seenInPool(pool, from, along);
+    if (aimed && !at) return false;
+    return putFingerIn(tidepools!, aimed ? at : nearestIn(pool, at));
   };
   const takeOut = (): void => {
     if (finger.current === null) return;
@@ -135,7 +137,7 @@ export function TidePools({ ritual, settings, water, seed, onTouch, canTouch, di
     if (tidepools && finger.current === null) {
       if ((dippingRef?.current ?? null) !== null) {
         byKey.current = true;
-        reachIn(camera.position, camera.getWorldDirection(ahead));
+        reachIn(camera.position, camera.getWorldDirection(ahead), false);
       } else if (byKey.current) {
         byKey.current = false;
         putFingerIn(tidepools, null);

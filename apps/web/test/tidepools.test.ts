@@ -36,7 +36,7 @@ import { CUT_BACK } from '../src/render/landmarkModels.js';
 import { ARM_FROM_THE_FINGER, createPointingGeometry } from '../src/render/hand.js';
 import { PoolView, makePools, poolSurface, restsAt } from '../src/render/tidepools.js';
 import { lensFor } from '../src/scene/framing.js';
-import { besidePool, downAt, headOver, poolId, poolNamed, saidOfPool, seenInPool } from '../src/scene/pools.js';
+import { besidePool, downAt, headOver, nearestIn, poolId, poolNamed, saidOfPool, seenInPool } from '../src/scene/pools.js';
 import { campsiteRadiusM, worldContentFor } from '../src/state/worldContent.js';
 import { SEEDS, camp, groundOf, models } from './camp.js';
 
@@ -204,6 +204,14 @@ describe('a finger where they are looking', () => {
     // On the rock beyond it, where it is no longer the pool's business.
     const beyond = seenInPool(pool, head, towards(pool.x - 0.9, SHELF.topM, pool.z))!;
     expect(Math.hypot(beyond.x - pool.x, beyond.z - pool.z)).toBeGreaterThan(pool.radiusM);
+  });
+
+  it('goes in by a key wherever they are looking, because a key is not aimed', () => {
+    expect(nearestIn(pool, null)).toEqual({ x: pool.x, z: pool.z });
+    expect(nearestIn(pool, { x: pool.x + 0.1, z: pool.z })).toEqual({ x: pool.x + 0.1, z: pool.z });
+    const edge = nearestIn(pool, { x: pool.x - 4, z: pool.z + 3 });
+    expect(Math.hypot(edge.x - pool.x, edge.z - pool.z)).toBeCloseTo(pool.radiusM * 0.93, 6);
+    expect(edge.x - pool.x).toBeLessThan(0);
   });
 
   it.each(everyPool)('comes to rest on whoever is there: %s, pool %i', (seed, i) => {

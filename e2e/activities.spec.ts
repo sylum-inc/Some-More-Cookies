@@ -548,7 +548,8 @@ test.describe('the rock pools', () => {
     await expect(page.getByTestId('guidance')).toHaveText('');
     expect(await page.evaluate(() => window.__someMore!.store.state.ritual.callingEvents.length)).toBe(0);
 
-    // Held in by the button, it goes where they are looking.
+    // Held in by the button it goes where they are looking, and to the edge of it if that is past the edge.
+    await page.evaluate(() => { window.__someMore!.player!.facing += 0.9; });
     const box = (await page.getByTestId('act-dip').boundingBox())!;
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
     await page.mouse.down();

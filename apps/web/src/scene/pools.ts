@@ -71,6 +71,17 @@ export function seenInPool(pool: RockPool, from: Vec3, along: Vec3): Vec3 | null
   return at;
 }
 
+/**
+ * The nearest place in it to there, or the middle of it for somebody who is
+ * looking at nothing. For a key or a button, which nobody has aimed.
+ */
+export function nearestIn({ x, z, radiusM }: RockPool, to: { readonly x: number; readonly z: number } | null): { x: number; z: number } {
+  if (!to) return { x, z };
+  const [dx, dz] = [to.x - x, to.z - z];
+  const k = Math.min(1, (radiusM * 0.93) / Math.max(1e-6, Math.hypot(dx, dz)));
+  return { x: x + dx * k, z: z + dz * k };
+}
+
 /** The first time, any other time, and how many seconds before there is one. */
 interface Said {
   readonly first: string;

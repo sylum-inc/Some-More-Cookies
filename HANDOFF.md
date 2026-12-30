@@ -39,13 +39,25 @@ A handheld game from the early 2000s made by the best people who made them: PS1
 corners and dots, and richer than anything that machine ever ran. Cozy and a
 little eerie, and never horror. Four things steer everything:
 
-- **Show it, and do not say it.** There is always still too much text.
+- **Show it, and do not say it.** A line or two at a time, and the rest only for
+  somebody who asks.
 - **What is on the screen belongs to this moment**, is drawn in the game's own
   dots, and can be pressed.
 - **Moving the camera is an event.** What is bright drags, the sun flares through
   the trees, the head has weight.
 - **No marks out of ten.** One list of what is wrong with it, worst first, and
   work goes on the top of the list.
+
+That came out of five things the owner asked for. Four are done, so keep them that
+way and do not start them again:
+
+| Asked for | |
+| --- | --- |
+| Less text | **Done** (Session 22). |
+| A rich HUD that fits the moment and can be pressed | **Done.** Drawn icons that change with what you are doing. |
+| Sprite sheets, and a much richer world | **Done**, for the woods, the ground, the landmarks and the HUD. |
+| Far more to see when the camera moves | **Done** (Session 22). |
+| Modelled like a big game on a handheld of the early 2000s | **All but the animals**, which are the last of the stand-ins (S27). |
 
 Settled, and not to be opened again: the colour of the ground stays as it is.
 Trees are the species the file names, at the heights it gives. The fire throws a

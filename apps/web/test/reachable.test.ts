@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { createRitual, LOCOMOTION } from '@somemore/sim';
+import { createObservation, createRitual, createRng, hasDiscovered, LOCOMOTION, SIM_DT, stepDiscovery } from '@somemore/sim';
 import { ENVIRONMENTS } from '@somemore/content';
 import { campsiteRadiusM, worldContentFor, RADIUS_CAP_M } from '../src/state/worldContent.js';
 
@@ -71,6 +71,14 @@ describe('what the simulation places', () => {
           expect(distance, `${patch.id} is ${distance.toFixed(1)} m out, past a ${radius} m fence`).toBeLessThanOrEqual(
             standableRadius(radius),
           );
+        }
+      });
+
+      it('tells whoever looks closely at a small thing what is to be seen, the first time they come', () => {
+        const rng = createRng(1);
+        for (const { secretId } of ritual.curios) {
+          for (let t = 0; t < 13; t += SIM_DT) stepDiscovery(ritual.discovery, createObservation({ inspecting: secretId }), SIM_DT, rng);
+          expect(hasDiscovered(ritual.discovery, secretId), secretId).toBe(true);
         }
       });
     });

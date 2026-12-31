@@ -141,7 +141,21 @@ describe('conditions', () => {
   it('derives sensible defaults from the content channels', () => {
     expect(defaultConditions(CARRIER)).toEqual([{ kind: 'tuned', clarity: 0.4 }]);
     expect(defaultConditions(LANTERN).map((condition) => condition.kind)).toEqual(['quiet', 'quiet']);
-    expect(defaultConditions(TIN).every((condition) => condition.kind === 'inspecting')).toBe(true);
+    expect(defaultConditions(TIN)).toEqual([{ kind: 'inspecting', targetId: TIN.id }]);
+  });
+
+  it('asks for nothing but a look at a thing there is to look at', () => {
+    // Initials under a table, on the first night, by somebody who has only just crouched down.
+    for (const also of ['campsite-changes', 'recurring-figures', 'wildlife-behaviour', 'radio', 'distant-sounds'] as const) {
+      const initials: SecretDefinition = { ...TIN, id: `initials-and-${also}`, channels: [also, 'notes'], oneTime: false, leavesEvidence: null };
+      expect(defaultConditions(initials), also).toEqual([{ kind: 'inspecting', targetId: initials.id }]);
+      const state = createDiscovery({ campsiteSeed: 1, secrets: [initials], visitIndex: 1 });
+      const events = run(state, createObservation({ inspecting: initials.id, stillnessSeconds: 0 }), 13);
+      expect(events.map(({ kind }) => kind), also).toEqual(['noticing', 'discovered']);
+    }
+    // And it is still there on no other account: not for being quiet, or coming back.
+    const table: SecretDefinition = { ...TIN, channels: ['notes', 'recurring-figures', 'campsite-changes'] };
+    expect(run(createDiscovery({ campsiteSeed: 1, secrets: [table], visitIndex: 3 }), createObservation({ stillnessSeconds: 900 }), 120)).toEqual([]);
   });
 
   it('evaluates every condition kind against the world', () => {

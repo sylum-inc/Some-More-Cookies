@@ -170,6 +170,12 @@ export interface SecretConditions {
  * conditions still behaves sensibly: a radio secret needs the radio on, a
  * distant-sounds secret needs quiet, a campsite-changes secret needs a return
  * visit. An integrator overrides any of it with {@link SecretConditions}.
+ *
+ * A thing there is to look at is found by looking at it, whatever else it is
+ * about. Initials cut in a table can be read on the first night as well as on
+ * the second, and nobody crouched over them should have to wait for an animal
+ * to go by. Nine of them asked for both at once, and said nothing to anybody
+ * who only looked.
  */
 export function defaultConditions(secret: SecretDefinition): readonly DiscoveryCondition[] {
   if (secret.calledIn !== undefined) return [{ kind: 'called-in', speciesId: secret.calledIn }];
@@ -201,7 +207,8 @@ export function defaultConditions(secret: SecretDefinition): readonly DiscoveryC
         break;
     }
   }
-  return conditions;
+  const look = conditions.find(({ kind }) => kind === 'inspecting');
+  return look ? [look] : conditions;
 }
 
 /* -------------------------------------------------------------------------- */

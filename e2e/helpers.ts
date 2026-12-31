@@ -278,10 +278,14 @@ export async function hudBoxes(page: Page): Promise<HudBox[]> {
   return page.evaluate((ids) => {
     const found: HudBox[] = [];
     for (const id of ids) {
-      const box = document.querySelector(`[data-testid="${id}"]`)?.getBoundingClientRect();
+      const channel = document.querySelector(`[data-testid="${id}"]`);
+      const box = channel?.getBoundingClientRect();
       if (!box || box.width <= 0 || box.height <= 0) continue;
       const onScreen = box.right > 0 && box.bottom > 0 && box.left < window.innerWidth && box.top < window.innerHeight;
-      if (onScreen) found.push({ id, box: { x: box.x, y: box.y, width: box.width, height: box.height } });
+      if (!onScreen) continue;
+      // Only as much of a line as shows. The top of a long one goes when there is no room for it.
+      const top = Math.max(box.top, channel!.closest('.sm-hud-words')?.getBoundingClientRect().top ?? box.top);
+      if (box.bottom - top > 0) found.push({ id, box: { x: box.x, y: top, width: box.width, height: box.bottom - top } });
     }
     return found;
   }, HUD_CHANNELS);

@@ -18,16 +18,19 @@ import {
   intoFrame,
   isCalling,
   isEmberBed,
+  leavesTurned,
   outOfFrame,
   SHEET,
   TUB,
   wildlifeSignals,
+  WRITTEN_S,
   type CallingEvent,
   type WildlifeAnimal,
   type MachineEvent,
   type MothSheetEvent,
   type MothSheetState,
   type RadioEvent,
+  type RegisterEvent,
   type RitualState,
   type ShadowPlayEvent,
   type SoakEvent,
@@ -169,6 +172,8 @@ export class AudioBridge {
   private readonly sheetScratch: MothSheetEvent[] = [];
   private readonly shadowEvents = new EventLogReader<ShadowPlayEvent>();
   private readonly shadowScratch: ShadowPlayEvent[] = [];
+  private readonly registerEvents = new EventLogReader<RegisterEvent>();
+  private readonly registerScratch: RegisterEvent[] = [];
   private sheetOf: RitualState | null = null;
   private torchStood = false;
 
@@ -390,6 +395,7 @@ export class AudioBridge {
     this.updateSoak(ritual);
     this.updateMothSheet(ritual);
     this.updateShadowPlay(ritual);
+    this.updateRegister(ritual);
 
     // --- Wildlife ---------------------------------------------------------
     const wildlifeCue = this.updateWildlife(ritual);
@@ -436,6 +442,21 @@ export class AudioBridge {
       if (kind === 'answered') kit.coyotes(there(THE_RIDGES));
       if (kind === 'hid') kit.feet(there(THE_BRUSH));
     }
+  }
+
+  /** The tin at Meltwater, and whatever they do with what is in it. */
+  private updateRegister(ritual: RitualState): void {
+    const kit = this.engine?.register;
+    const { register } = ritual;
+    if (!kit || !register) return;
+    for (const event of this.registerEvents.take(ritual.registerEvents, this.registerScratch)) {
+      if (event.kind === 'turned') {
+        const over = leavesTurned(register, event);
+        if (over > 0) kit.leaf(over);
+      } else if (event.kind === 'signed') kit.writing(WRITTEN_S);
+      else kit.lid(event.kind === 'opened');
+    }
+    kit.pencil(register.drawing);
   }
 
   /** The pipe, what is in the box, and whatever anybody does to it. */
@@ -878,6 +899,7 @@ export class AudioBridge {
     this.soakOf = null;
     this.sheetEvents.reset();
     this.shadowEvents.reset();
+    this.registerEvents.reset();
     this.sheetOf = null;
   }
 }

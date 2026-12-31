@@ -7,7 +7,7 @@
 
 export const SPRITE_CELL = 32;
 export const SPRITE_SHEET = 'sprites/atlas.png';
-export const SPRITE_SHEET_SIZE = { width: 256, height: 416 } as const;
+export const SPRITE_SHEET_SIZE = { width: 256, height: 448 } as const;
 
 /** The same bezel again as a contiguous 3x3, for CSS `border-image`. */
 export const SPRITE_FRAME = 'sprites/frame.png';
@@ -105,12 +105,16 @@ export type SpriteName =
   | 'verb-leave-out'
   | 'verb-light-behind'
   | 'verb-look'
+  | 'verb-page-back'
+  | 'verb-page-on'
   | 'verb-photo'
   | 'verb-plug'
   | 'verb-poke'
+  | 'verb-put-away'
   | 'verb-rake'
   | 'verb-rod-back'
   | 'verb-shadow'
+  | 'verb-sign'
   | 'verb-sit'
   | 'verb-stand'
   | 'verb-strike'
@@ -210,16 +214,20 @@ export const SPRITES: Record<SpriteName, { readonly x: number; readonly y: numbe
   'verb-leave-out': { x: 0, y: 352 },
   'verb-light-behind': { x: 32, y: 352 },
   'verb-look': { x: 64, y: 352 },
-  'verb-photo': { x: 96, y: 352 },
-  'verb-plug': { x: 128, y: 352 },
-  'verb-poke': { x: 160, y: 352 },
-  'verb-rake': { x: 192, y: 352 },
-  'verb-rod-back': { x: 224, y: 352 },
-  'verb-shadow': { x: 0, y: 384 },
-  'verb-sit': { x: 32, y: 384 },
-  'verb-stand': { x: 64, y: 384 },
-  'verb-strike': { x: 96, y: 384 },
-  'verb-take': { x: 128, y: 384 },
-  'verb-touch': { x: 160, y: 384 },
-  'verb-unplug': { x: 192, y: 384 },
+  'verb-page-back': { x: 96, y: 352 },
+  'verb-page-on': { x: 128, y: 352 },
+  'verb-photo': { x: 160, y: 352 },
+  'verb-plug': { x: 192, y: 352 },
+  'verb-poke': { x: 224, y: 352 },
+  'verb-put-away': { x: 0, y: 384 },
+  'verb-rake': { x: 32, y: 384 },
+  'verb-rod-back': { x: 64, y: 384 },
+  'verb-shadow': { x: 96, y: 384 },
+  'verb-sign': { x: 128, y: 384 },
+  'verb-sit': { x: 160, y: 384 },
+  'verb-stand': { x: 192, y: 384 },
+  'verb-strike': { x: 224, y: 384 },
+  'verb-take': { x: 0, y: 416 },
+  'verb-touch': { x: 32, y: 416 },
+  'verb-unplug': { x: 64, y: 416 },
 };

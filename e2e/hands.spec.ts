@@ -17,9 +17,10 @@
 import { expect, test, type Page } from '@playwright/test';
 import { CARRIED_UP, stackTop } from '../apps/web/src/scene/bench.js';
 import { LAYOUT, benchToWorld } from '../apps/web/src/scene/layout.js';
-import { SHEET, outOfFrame } from '@somemore/sim';
+import { ROOM, SHEET, outOfFrame } from '@somemore/sim';
 import { LONG_NIGHT, act, advanceSeconds, advanceUntil, capture, holdWeather, pinNight, waitForWorld } from './helpers.js';
 import { openWorld, waitForCameraStill } from './stages.js';
+import { besideTheTin, lightOnThePaper, onThePaper } from './tin.js';
 
 interface Spot {
   readonly x: number;
@@ -696,6 +697,104 @@ for (const person of PEOPLE) {
       await tap(page, hand, await middleOf('reach'));
       await waitForWorld(page, 'r.shadowPlay.being === null', 'their hands down', 10_000);
       await expect(page.getByTestId('act-shadow')).toHaveAttribute('aria-label', 'Put a hand up to the fire', { timeout: 15_000 });
+    });
+
+    test('the pages of the register are turned by pressing them, and what is drawn on the last one is where it was drawn', async ({ page }) => {
+      await pinNight(page, LONG_NIGHT);
+      await openWorld(page, 'camp-night', 'meltwater_cirque');
+      await act(page, 'arrive');
+      await waitForWorld(page, "r.stage === 'at-fire'", 'at the fire', 40_000);
+      await holdWeather(page, 'clear', { precipitation: 0, fog: 0.04, cloudCover: 0.05, windSpeed: 0.6 });
+      const hand = person.touch ? await finger(page) : mouse(page);
+      const middleOf = async (testId: string): Promise<Spot> => {
+        const box = (await page.getByTestId(testId).boundingBox({ timeout: 15_000 }))!;
+        return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+      };
+      const register = () =>
+        page.evaluate(() => {
+          const { page: at, entries, pencil, marked } = window.__someMore!.store.state.ritual.register!;
+          return { page: at, last: entries.length - (marked > 0 ? 1 : 0), entries: entries.length, down: pencil?.down ?? false, marked };
+        });
+      const looking = (): Promise<number[]> => page.evaluate(() => [window.__someMore!.player!.facing, window.__someMore!.player!.pitch]);
+      const reach = page.getByTestId('reach');
+
+      await besideTheTin(page);
+      await expect(reach).toHaveAttribute('aria-label', 'Look at the cache under the capstone', { timeout: 15_000 });
+      await tap(page, hand, await middleOf('reach'));
+      await expect(reach).toHaveAttribute('aria-label', 'Take out the book', { timeout: 10_000 });
+      await tap(page, hand, await middleOf('reach'));
+      await waitForWorld(page, 'r.register.page !== null', 'the book out', 10_000);
+      await arrived(page);
+      await expect.poll(() => page.evaluate(() => window.__someMore!.three!.scene.getObjectByName('open-register')?.visible), { timeout: 15_000 }).toBe(true);
+      // Somebody with a small picture has one page of it at a time.
+      const across = await page.evaluate(() => window.__someMore!.store.state.ritual.register!.across);
+      expect(across).toBe(person.touch ? 1 : 2);
+      const { last } = await register();
+
+      // Backwards by the page itself: pressed, on the left of the two of them, or drawn across like a page is.
+      const [low, high] = await onThePaper(page, [[12, ROOM.tall - 14], [ROOM.wide - 12, ROOM.tall - 14]]);
+      const other: Spot = { x: low!.x - (high!.x - low!.x), y: low!.y };
+      if (across === 2) await tap(page, hand, other);
+      else {
+        await drag(page, hand, low!, high!);
+        await hand.up();
+      }
+      await expect.poll(async () => (await register()).page, { message: 'the page before', timeout: 10_000 }).toBeLessThan(last);
+      // And by the button, until there is one of the drawings.
+      for (let i = 0; i < 4; i++) {
+        await tap(page, hand, await middleOf('act-page-back'));
+        await page.waitForTimeout(200);
+      }
+      const back = (await register()).page!;
+      expect(back).toBeLessThan(last - 3);
+      await capture(page, `hands-${person.with.replace(/^an? /, '')}-register-back`);
+      for (let i = 0; i < 12 && (await register()).page !== last; i++) {
+        await tap(page, hand, await middleOf('act-page-on'));
+        await page.waitForTimeout(200);
+      }
+      expect((await register()).page, 'as far as the clean one').toBe(last);
+      await page.waitForTimeout(700);
+
+      // A line across it, where the pencil went and nowhere else, with their head kept still.
+      const from = await looking();
+      const line = [[24, 40], [80, 66]] as const;
+      const [begin, end] = await onThePaper(page, line);
+      const before = await lightOnThePaper(page, [[52, 53], [52, 80]]);
+      await drag(page, hand, begin!, end!);
+      expect((await register()).down, 'a pencil on the paper').toBe(true);
+      await capture(page, `hands-${person.with.replace(/^an? /, '')}-register-drawing`);
+      await hand.up();
+      await waitForWorld(page, '!r.register.pencil.down', 'and up off it', 10_000);
+      expect(await looking()).toEqual(from);
+      const { entries, page: at } = await register();
+      expect({ entries, at }).toEqual({ entries: last + 1, at: last });
+      const marks = await page.evaluate(
+        ([wide, [[x0, y0], [x1, y1]]]) => {
+          const mine = window.__someMore!.store.state.ritual.register!.entries.at(-1)!;
+          if (mine.from !== 'you') throw new Error('that is not theirs');
+          const off: number[] = [];
+          for (let i = 0; i < mine.marks.length * 8; i++) {
+            if (((mine.marks[i >> 3]! >> (i & 7)) & 1) === 0) continue;
+            const [x, y] = [i % wide, Math.floor(i / wide)];
+            // How far from the line that was drawn.
+            off.push(Math.abs((x - x0) * (y1 - y0) - (y - y0) * (x1 - x0)) / Math.hypot(x1 - x0, y1 - y0));
+          }
+          return { many: off.length, furthest: Math.max(...off) };
+        },
+        [ROOM.wide, line] as const,
+      );
+      expect(marks.many).toBeGreaterThan(40);
+      expect(marks.furthest, 'dots').toBeLessThan(2.5);
+      await expect
+        .poll(async () => {
+          const [on] = await lightOnThePaper(page, [[52, 53]]);
+          return before[0]! - on!;
+        }, { message: 'to be seen on the paper', timeout: 15_000 })
+        .toBeGreaterThan(before[0]! * 0.25);
+
+      await tap(page, hand, await middleOf('reach'));
+      await waitForWorld(page, 'r.register.page === null', 'the book in the tin', 10_000);
+      await expect(reach).toHaveAttribute('aria-label', 'Take out the book', { timeout: 15_000 });
     });
 
     test('a thing within reach is touched from where they stand, and one that is not is walked to', async ({ page }) => {

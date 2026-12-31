@@ -2,9 +2,11 @@ import { getEnvironment } from '@somemore/content';
 import { outOfFrame, residentsOf } from '@somemore/sim';
 import { expect, test, type Page } from '@playwright/test';
 
+import { BEGINS } from '../apps/web/src/scene/register.js';
 import { TRAIL_BEARING } from '../apps/web/src/scene/wood.js';
 import { LONG_NIGHT, act, advanceSeconds, capture, holdWeather, pinNight, waitForWorld } from './helpers.js';
 import { openWorld, waitForCameraStill } from './stages.js';
+import { besideTheTin, lightOnThePaper } from './tin.js';
 
 /**
  * The things there are to do at a campsite besides make a s'more (spec §5.2).
@@ -878,6 +880,101 @@ test.describe('shadow puppets', () => {
     await page.keyboard.press('h');
     await page.waitForTimeout(500);
     expect(await page.evaluate(() => window.__someMore!.store.state.ritual.shadowPlay!.being)).toBeNull();
+  });
+});
+
+test.describe('the register tin', () => {
+  test('is read back to 1957 by keys, signed, and as they left it the next time', async ({ page }) => {
+    await pinNight(page, LONG_NIGHT);
+    await openWorld(page, 'camp-night', 'meltwater_cirque');
+    await act(page, 'arrive');
+    await waitForWorld(page, "r.stage === 'at-fire'", 'at the fire', 40_000);
+    await holdWeather(page, 'clear', { precipitation: 0, fog: 0.04, cloudCover: 0.05, windSpeed: 0.6 });
+    const guidance = page.getByTestId('guidance');
+    const subtitle = page.getByTestId('subtitle');
+    const notice = page.getByTestId('notice');
+    const reach = page.getByTestId('reach');
+    const book = page.getByTestId('open-book');
+    const register = () =>
+      page.evaluate(() => {
+        const { register } = window.__someMore!.store.state.ritual;
+        return { page: register!.page, of: register!.entries.length, marks: register!.entries.flatMap((one) => (one.from === 'you' ? [[...one.marks].join()] : [])) };
+      });
+    const isOut = (): Promise<boolean | undefined> => page.evaluate(() => window.__someMore!.three!.scene.getObjectByName('open-register')?.visible);
+
+    // What it is, and then it is something to do.
+    await besideTheTin(page);
+    await expect(reach).toHaveAttribute('aria-label', 'Look at the cache under the capstone', { timeout: 15_000 });
+    await page.keyboard.press('e');
+    await expect(notice).toContainText('A tin under the flat rock', { timeout: 10_000 });
+    await expect(reach).toHaveAttribute('aria-label', 'Take out the book', { timeout: 10_000 });
+    await page.keyboard.press('e');
+    await waitForWorld(page, 'r.register.page !== null', 'the book out', 10_000);
+    await expect(subtitle).toContainText('the lid comes off with a squeak', { timeout: 10_000 });
+    await expect.poll(() => page.evaluate(() => window.__someMore!.player!.moveTarget), { message: 'sitting down with it', timeout: 30_000 }).toBeNull();
+    await expect.poll(isOut, { message: 'in the picture', timeout: 15_000 }).toBe(true);
+    await waitForCameraStill(page);
+    await expect(reach).toHaveAttribute('aria-label', 'Put it back in the tin');
+    await expect(guidance).toContainText('A and D turn the pages');
+    const [paper] = await lightOnThePaper(page, [[54, 90]]);
+    expect(paper, 'there is firelight on it, and it is paper').toBeGreaterThan(90);
+    await capture(page, 'act-23-register');
+
+    // Back through all of it. Those keys walk, everywhere else.
+    const sat = await page.evaluate(() => ({ ...window.__someMore!.player!.position }));
+    await page.keyboard.press('a');
+    await expect(book).toContainText('Something went, high up', { timeout: 10_000 });
+    for (let i = 0; i < 12; i++) {
+      await page.keyboard.press('a');
+      // Long enough to see what is on it.
+      await page.waitForTimeout(350);
+    }
+    await expect(book).toContainText('1957. Five of us and one rope', { timeout: 10_000 });
+    const { x, z } = await page.evaluate(() => window.__someMore!.player!.position);
+    expect(Math.hypot(x - sat.x, z - sat.z), 'and they have not gone anywhere').toBeLessThan(0.05);
+    // Somebody has been drawing the same thing in it for fifty-seven years.
+    await waitForWorld(page, "r.discoveryEvents.some((one) => one.kind === 'discovered' && one.secretId === 'mc_register_tin')", 'who that is', 15_000);
+    await expect(notice).toContainText('Names and dates and one-line weather notes.', { timeout: 10_000 });
+    expect(await notice.textContent(), 'a line at a time').not.toContain('initials');
+    await expect(notice).toContainText('the drawing gets slightly better each time', { timeout: 15_000 });
+
+    // And the last of it is a clean one.
+    await page.keyboard.press('h');
+    await expect(book).toContainText('A clean page', { timeout: 10_000 });
+    await expect(guidance).toContainText('Hold H down, and the arrows draw');
+    const [facing, { of }] = [await page.evaluate(() => window.__someMore!.player!.facing), await register()];
+    await page.keyboard.down('h');
+    await page.keyboard.down('ArrowRight');
+    await waitForWorld(page, 'r.register.pencil && r.register.pencil.x > 50', 'a line across it', 15_000);
+    await page.keyboard.up('ArrowRight');
+    await page.keyboard.up('h');
+    await expect(subtitle).toContainText('you put down the day, and the sky', { timeout: 10_000 });
+    expect(await page.evaluate(() => window.__someMore!.player!.facing), 'and their head is where it was').toBeCloseTo(facing, 3);
+    expect((await register()).of).toBe(of + 1);
+    await expect(guidance, 'and that is all anybody has to be told').toHaveText('');
+    await expect(book).toContainText('In your own hand');
+    await expect
+      .poll(async () => {
+        const [on, over] = await lightOnThePaper(page, [[30, BEGINS[1]], [30, BEGINS[1] - 7]]);
+        return over! - on!;
+      }, { message: 'a pencil line', timeout: 15_000 })
+      .toBeGreaterThan(40);
+    await capture(page, 'act-24-register-signed');
+
+    // Back where it was, and nobody else is to know.
+    await page.keyboard.press('e');
+    await waitForWorld(page, 'r.register.page === null', 'the book in the tin', 10_000);
+    await expect(subtitle).toContainText('you put it back', { timeout: 10_000 });
+    await expect.poll(isOut, { timeout: 15_000 }).toBe(false);
+    await page.keyboard.down('w');
+    await expect.poll(() => page.evaluate(({ x, z }) => Math.hypot(window.__someMore!.player!.position.x - x, window.__someMore!.player!.position.z - z), sat), { timeout: 15_000 }).toBeGreaterThan(0.5);
+    await page.keyboard.up('w');
+
+    const { marks } = await register();
+    expect(marks).toHaveLength(1);
+    await page.reload();
+    await page.waitForFunction(() => Boolean(window.__someMore?.three));
+    expect((await register()).marks, 'and it is in there still').toEqual(marks);
   });
 });
 

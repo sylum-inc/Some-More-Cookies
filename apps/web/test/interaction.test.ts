@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ENVIRONMENTS, inTurns } from '@somemore/content';
 import { createRitual, beginRoasting } from '@somemore/sim';
 import {
   applyRoastPose,
@@ -372,6 +373,38 @@ describe('the notice channel', () => {
     s.setNotice('Something.');
     s.setNotice(null);
     expect(s.state.notice).toBeNull();
+  });
+
+  it('tells a long one a line at a time, each by itself, and then puts the last of it away', () => {
+    const s = store();
+    s.recount(['One of them.', 'And another.', 'And that is all.']);
+    const seen: (string | null)[] = [];
+    for (let t = 0; t < 14_000; t += 100) {
+      if (seen.at(-1) !== s.state.notice) seen.push(s.state.notice);
+      expect(s.state.noticeMore, 'nobody has to ask for the rest of it').toBe(false);
+      vi.advanceTimersByTime(100);
+    }
+    expect(seen).toEqual(['One of them.', 'And another.', 'And that is all.', null]);
+    s.recount([]);
+    expect(s.state.notice).toBeNull();
+  });
+
+  it('says whatever else there is to say instead of the rest of one', () => {
+    for (const line of ['Rain, from the west.', null]) {
+      const s = store();
+      s.recount(['One of them.', 'And another.']);
+      vi.advanceTimersByTime(1_000);
+      s.setNotice(line);
+      expect(s.state.notice).toBe(line);
+      vi.advanceTimersByTime(12_000);
+      expect(s.state.notice, 'and it does not come back to it').toBeNull();
+    }
+  });
+
+  it('leaves nothing out of a find by telling it that way', () => {
+    for (const { id, secrets } of ENVIRONMENTS) {
+      for (const { id: secret, telling } of secrets) expect(inTurns(telling).join(' '), `${id}: ${secret}`).toBe(telling);
+    }
   });
 });
 

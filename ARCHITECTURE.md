@@ -342,6 +342,15 @@ their hands or under their nose comes first, and what the fire wants after that.
 fire is coals for most of an evening, and while it came first nobody was told that
 the float had gone under, or how to throw a stone, once it had burned down.
 
+**It is what is said that gives way, and not what there is to press.** The words are in a
+box no taller than there is room for, and when everything is talking at once the oldest
+line goes off the top of it. On an upright picture they are under the buttons, so room is
+kept for more of them (`--sm-room`) and nothing moves under a thumb. With high contrast on,
+every button has its name beside the picture on it, the corner goes on to a second row
+sooner than off the edge, and a name too long for where it is has a shorter one written
+there (`word`), which is always a part of the one that is read out. `access` presses all of
+them on a picture 360 across with the text at 1.6.
+
 **One thing is said at a time.** The title is one sentence, the walk in says one
 of the four written for it, and going up to something gives a sentence to a press
 with a mark when there is another (`state/arrival.ts`, `noticeMore` in the
@@ -1247,6 +1256,49 @@ two-storey animal." `shadowplay.ts` in the simulation is what somebody's hands a
   second has something small drumming its feet and the crickets quiet. Both go through the
   same `hush` as the loon does.
 
+### 4.1ae A book in a tin
+
+"A pencil and a book under the capstone. Names, dates, weather, one drawing of the
+headwall, and a line of handwriting you are fairly sure you recognise." `register.ts` in
+the simulation is what is in it and what a pencil has done to it, `render/register.ts`
+paints its pages, and `scene/register.ts` and `scene/Register.tsx` sit somebody down with it
+and hold it up in front of them.
+
+- **A dot of the paper is a dot of the picture.** A letter five dots wide that lands
+  between two of them is not a letter. So a page is 124 by 140 of them whatever it is seen
+  on, square on, in the one setting with no jitter in it (`hero`), and the shape of the
+  picture only decides where it goes and whether there is room for two (`placeBook`). What
+  makes it a book and not a panel is the rest: a cover behind it, the edges of the other
+  pages, a leaf that comes up and over, and the thumb that is keeping it open.
+- **Five people's writing is five ways of putting down the same letters** (`Handwriting`).
+  One of the five is whoever is playing. It makes its e like a three turned round and puts
+  a bar through its seven, and it is on a page from 1979. Nothing says whose it is: it is
+  the hand that puts the day at the top of their own page.
+- **The drawing is of the mountain that is there.** `viewOf` cuts it out of the strip of
+  horizon painted for that campsite, and `draw` gets as much of it on to the paper as
+  somebody that good would: three points that are too steep, then the right edge, then the
+  snow, which is paper with a line round it, and then the cracks. The same initials are
+  under it in 1964, 1973, 1986, 2003 and 2021. Once two of them have been seen the
+  campsite says what it has to say about that.
+- **The clean page is always the last, and on the right**, which is where the hand with the
+  pencil in it is. Everything before it goes back from there. The day and the sky go down
+  by themselves at the first touch.
+- **What is drawn stays on that device.** It is a bit to a dot, packed into some 450 letters,
+  and the service is never sent it. What comes back is looked at before it is believed
+  (`isKept`): one page that cannot be read is a page short, and not a campsite that does
+  not open.
+- **Somebody has been since**, if it has been nine hours: as many as that night's roll says,
+  on days in between, each of them once. Whoever has drawn in it is answered, once, by
+  whoever has been drawing in it since 1964.
+- **It is a find, and it is not a thing on a board out in the rocks.** Everything else there
+  is to look at is put down somewhere by `placeCurios`. A book that is under a stone already
+  is left out of that and found by reading it (`recognised`).
+- **The lamps go with what is held** (`whoHasThem` in `scene/HandLights.tsx`). There are
+  three for everything anybody picks up, and they stayed with the torch.
+- **Anybody who cannot make out the writing has it in print.** With the names on the buttons,
+  or text a quarter larger than usual, it is one page at a time, and what is on it is beside
+  it in the letters everything else is said in.
+
 ### 4.2 The fidelity bump
 
 Implemented as a **material tier** rather than a separate renderer, so the world stays cohesive:
@@ -1387,7 +1439,7 @@ A manifest field that is neither is prose in a file nobody opens. This project a
 - **`character.treeCover`** decides the treeline (`treesForCover`, `apps/web/src/scene/layout.ts`). The renderer used to sum the density of every vegetation kit over 2.5 m, a rule that contradicted the axis wherever the two disagreed: the cedar switchback is authored `canopy` with sky openness 0.08 and was drawn with half the trees of a `moderate` lake shore, and a mesa graded `none` had two. Kits still decide where inside a cover band a campsite sits, so two dense woods are not the same wood.
 - **`character.eeriness`** decides how often, and how unpredictably, a campsite is heard from a long way off (`packages/sim/src/place.ts`). It cannot do more than that: the schema's own calibration rule says the axis "never reaches *threatening*" and "nothing stalks, chases or endangers the player at any value", so a strange place is one that carries sound further and is less sure what it was — never one where something is out there.
 - **`activities[].prominence`** decides what the survey says this campsite is *for* (`packages/sim/src/survey.ts`). Every environment marks exactly one activity `signature`; a player who can see the screen finds it by walking into it, and the survey exists for the player who cannot.
-- **`secrets[].channels`** decides how a secret is found — and for `notes`, `strange-objects`, `serial-numbers` and `diagnostics`, `defaultConditions` infers `{ kind: 'inspecting', targetId: secret.id }`. Twenty-eight of the catalogue's forty-seven carry one of those channels, and until `packages/sim/src/curios.ts` existed **no code anywhere in the product wrote `presence.inspecting`**: the condition was unsatisfiable, so the secrets were authored, validated, shipped and unreachable. The gap was spatial rather than logical. A condition that says *you are inspecting this secret* only means something if the secret is a thing standing somewhere, and a secret has an id, a title and two pieces of prose but no position. `placeCurios` gives it one — from the campsite's own seed, at a fraction of the walkable radius, out of the fire and clear of the landmarks, deterministic across devices and visits — and nothing is authored for it: the label is the secret's `title`, which was already written to be read by a player, and the shape is read from the nouns in that title (`SHAPE_WORDS`) with the channel as a fallback. `stepDiscovery` then treats a deliberate secret differently from a witnessed one: five to twelve seconds of a held look and no rarity roll, against twenty-six seconds and a roll for something you have to be there for. Crouching over a thing is not luck.
+- **`secrets[].channels`** decides how a secret is found — and for `notes`, `strange-objects`, `serial-numbers` and `diagnostics`, `defaultConditions` infers `{ kind: 'inspecting', targetId: secret.id }`, and that is all it takes, whatever else it is about. Twenty-eight of the catalogue's forty-seven carry one of those channels, and until `packages/sim/src/curios.ts` existed **no code anywhere in the product wrote `presence.inspecting`**: the condition was unsatisfiable, so the secrets were authored, validated, shipped and unreachable. The gap was spatial rather than logical. A condition that says *you are inspecting this secret* only means something if the secret is a thing standing somewhere, and a secret has an id, a title and two pieces of prose but no position. `placeCurios` gives it one — from the campsite's own seed, at a fraction of the walkable radius, out of the fire and clear of the landmarks, deterministic across devices and visits — and nothing is authored for it: the label is the secret's `title`, which was already written to be read by a player, and the shape is read from the nouns in that title (`SHAPE_WORDS`) with the channel as a fallback. `stepDiscovery` then treats a deliberate secret differently from a witnessed one: five to twelve seconds of a held look and no rarity roll, against twenty-six seconds and a roll for something you have to be there for. Crouching over a thing is not luck.
 
 - **`procedural.variations`** — sixty authored per-visit differences, five per campsite, each with a range, a unit and a note written as an instruction to whoever implemented it ("Drives fog density, star visibility and how the point light reads"). Nothing had ever rolled one, so every visit to a campsite was the identical visit. `packages/sim/src/variation.ts` rolls each on its own named stream — from the campsite's seed **and which visit this is**, because `campsiteSeed` is stored on the device and reused, so rolling from it alone would have produced the same night every night and changed nothing at all; what stays fixed between visits is `invariants`, which is not rolled — and maps the ids onto eleven *roles*; `packages/sim/src/tonight.ts` applies a role by handing a system an adjusted copy of the content it was going to be built from anyway, so no system knows §5.4 exists. Forty-seven of the sixty turn a dial; the other thirteen are recorded in the same table as driving nothing, because the thing they describe — the shape of a restacked cairn, the candle stubs on the shelf — is not modelled. There is deliberately no readout: a variation reaches a player as the thing it changed, never as a line saying what was rolled.
 

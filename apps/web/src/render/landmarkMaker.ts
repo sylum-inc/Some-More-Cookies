@@ -136,6 +136,8 @@ export class Made extends Solid {
   readonly perches: Perch[] = [];
   /** A gate on its hinges. */
   swings: Moving | null = null;
+  /** How many corners of it there are without what can be taken away, which is built last. All of them, if nothing can. */
+  left = Infinity;
   private frame: THREE.Matrix4 | null = null;
   private isEarth = false;
 
@@ -150,6 +152,12 @@ export class Made extends Solid {
     this.frame = before ? before.clone().multiply(own) : own;
     build();
     this.frame = before;
+  }
+
+  /** The last of it, and what is not there while somebody has it in their hands. */
+  lent(build: () => void): void {
+    this.left = this.corners.length;
+    build();
   }
 
   /** Out of the frame something is being built in. */

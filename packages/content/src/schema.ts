@@ -479,6 +479,30 @@ export type ActivityId =
  */
 export type ActivityProminence = 'available' | 'notable' | 'signature';
 
+/** What somebody wrote in a book that is left out for people to write in. */
+export interface SignedPage {
+  /** The day, as they put it, or only the year. */
+  readonly when: string;
+  readonly says: string;
+  /** Left out for somebody who did not say. */
+  readonly by?: string;
+  /** Whose writing it is in. `yours` is the writing of whoever is playing. */
+  readonly hand: 'pencil' | 'pen' | 'ink' | 'capitals' | 'yours';
+  /** They drew what there is in front of them as well: 0..1 how well. */
+  readonly drew?: number;
+}
+
+export interface SignedBook {
+  /** The secret that this is, which is found by reading it and not by coming across it somewhere else. */
+  readonly tells: string;
+  /** Everybody who had been, the oldest first. */
+  readonly pages: readonly SignedPage[];
+  /** Whoever may have been between one visit and the next. When that was is not up to them. */
+  readonly since: readonly (Omit<SignedPage, 'when'> & { readonly id: string })[];
+  /** What is written there, once, for somebody who has drawn in it. */
+  readonly answer: Omit<SignedPage, 'when'>;
+}
+
 export interface ActivityEntry {
   readonly id: ActivityId;
   readonly label: string;
@@ -493,8 +517,10 @@ export interface ActivityEntry {
   readonly resident?: string;
   /** And from the fire, on a night when it is off them. */
   readonly uncovered?: string;
-  /** Of a soak, a moth sheet or a shadow: what somebody says afterwards about having had one. */
+  /** Of a soak, a moth sheet, a shadow or a book: what somebody says afterwards about having had one. */
   readonly kept?: string;
+  /** A book there is to sign there, and everything that is in it. */
+  readonly book?: SignedBook;
   /** Of calling out: what answers. */
   readonly answered?: {
     /** One of the species here. */

@@ -285,35 +285,68 @@ export const GLOBAL_CSS = `
              is as tall as the taller of them rather than as tall as both, and
              the pad sits under the words on the left where a thumb is.
 
-    The whole grid is then capped short of the top so the corner the status
-    chips live in is reserved rather than merely usually free.
+    The whole grid is then capped short of what is in the top corners, by being
+    in what they leave, so theirs is reserved rather than merely usually free.
   */
+  .sm-hud-rest {
+    flex: 1 1 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    pointer-events: none;
+  }
   .sm-hud-bottom {
     display: grid;
     align-content: end;
     grid-template-columns: 1fr;
+    grid-template-rows: auto auto auto minmax(0, 1fr);
     grid-template-areas: "acts" "stick" "bite" "words";
-    /* 64px: the chips are a 12px pad and a row of 16px sprites, and the art
-       direction asks for the top-left 150x50 to be theirs. Overflow is hidden
-       rather than allowed to ride up, so in the pathological case — every
-       channel talking at once at 1.8x text — the oldest line goes off the top
-       instead of landing on the corner. Every one of those channels is a live
-       region as well, so nothing said is lost, only unshown. */
-    max-height: calc(100% - 64px);
+    /* No further up than the corners come down, and it is what is said that
+       gives way: with every channel talking at once at 1.8x text the oldest
+       line goes, and not whatever is over it. That was the buttons, on a small
+       phone, for as long as there was anything to read. Every one of those
+       channels is a live region as well, so nothing said is lost, only
+       unshown. */
+    max-height: 100%;
     overflow: hidden;
   }
-  /* No taller than what is said, or than the room kept for it (\`Hud.tsx\`):
-     stretched to the row, it would measure the buttons beside it. */
-  .sm-hud-words { grid-area: words; align-self: end; min-height: var(--sm-room, 0); }
+  /* No taller than what is said: stretched to the row, it would measure the
+     buttons beside it. The room kept for more of it (\`Hud.tsx\`) is behind it. */
+  .sm-hud-words { grid-area: words; align-self: end; min-height: 0; max-height: 100%; overflow: hidden; }
+  .sm-hud-bottom::after { content: ''; grid-area: words; height: var(--sm-room, 0); }
   .sm-hud-stick { grid-area: stick; }
   .sm-hud-bite { grid-area: bite; }
   .sm-hud-acts { grid-area: acts; }
   @media (min-aspect-ratio: 1/1) {
     .sm-hud-bottom {
       grid-template-columns: minmax(0, 1fr) auto;
+      grid-template-rows: none;
       grid-template-areas: "bite bite" "words acts" "stick acts";
     }
-    .sm-hud-words { min-height: 0; }
+    .sm-hud-bottom::after { content: none; }
+    /* No further in from the side than a book that is open in front of them,
+       and no more buttons than there is to the other side of it. */
+    .sm-reading { --sm-words: max(24vw, var(--sm-clear, 0px)); }
+    .sm-named .sm-hud-acts { max-width: calc(120px + 11ch); }
+  }
+  /* And upright that is at the foot of the picture, so what is said goes up into the sky, and what a thumb can do to the bottom. */
+  @media (max-aspect-ratio: 1/1) {
+    .sm-reading {
+      height: 100%;
+      grid-template-rows: minmax(0, 1fr) auto auto auto;
+      grid-template-areas: "words" "bite" "stick" "acts";
+    }
+    .sm-reading::after { content: none; }
+    .sm-reading .sm-hud-words { align-self: start; }
+    /* Or at the top of it, where there is no room for it any lower: then beside what a thumb can do, as it is in a wide one. */
+    .sm-reading.sm-overhead {
+      height: auto;
+      grid-template-columns: minmax(0, 1fr) auto;
+      grid-template-rows: none;
+      grid-template-areas: "bite bite" "words acts" "stick acts";
+    }
+    .sm-overhead .sm-hud-words { align-self: end; }
   }
   /*
     The HUD sits under the picture's light. See \`ui/hudKey.ts\`.

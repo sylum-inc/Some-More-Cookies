@@ -120,6 +120,8 @@ export interface CampsiteProps {
   weather: WeatherState;
   /** How bright the fire is, 0..1, and how high it goes, for what goes past it and is lit. */
   flames?: () => { readonly bright: number; readonly highM: number };
+  /** Which of the named things somebody has something out of, if they have. */
+  lending?: () => string | null;
   settings: RenderSettings;
   /** Which campsite this is, for what can be seen from it. */
   environmentId?: string;
@@ -291,6 +293,7 @@ export function Campsite({
   onStrike,
   weather,
   flames,
+  lending,
   settings,
   environmentId,
   drawDistance,
@@ -2150,6 +2153,7 @@ export function Campsite({
         wind={weather}
         weathered={weathered.current}
         {...(flames ? { fire: flames } : {})}
+        {...(lending ? { lending } : {})}
         onVisit={onVisitLandmark}
       />
       {/* The raycaster does not care whether a thing is visible, so a tree can still be tapped. */}

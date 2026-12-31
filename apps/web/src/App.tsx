@@ -50,6 +50,16 @@ import {
   stopWorking,
   whyNoShadows,
   workHands,
+  canDrawOn,
+  isReading,
+  pagesOf,
+  pushPencil,
+  PUT_BACK,
+  putBackRegister,
+  takeOutRegister,
+  turnPage,
+  writeInRegister,
+  type RegisterEvent,
   type ShadowPlayEvent,
   skipStone,
   standFromSeat,
@@ -127,6 +137,7 @@ import { poolNamed, saidOfPool } from './scene/pools.js';
 import { canReachTub, saidOfSoak, seatInTub, tubId, whyNotGetIn } from './scene/soak.js';
 import { canReachSheet, isAtSheet, nextAtSheet, saidOfSheet, sheetId } from './scene/mothsheet.js';
 import { draggedBy, saidOfShadows } from './scene/shadowplay.js';
+import { BEGINS, placeBook, registerId, saidOfRegister } from './scene/register.js';
 import { KeyboardMovement, MovementController, marchToGround } from './interaction/movementControl.js';
 import { getEnvironment, inTurns, opening } from '@somemore/content';
 import { campsiteRadiusM, worldContentFor } from './state/worldContent.js';
@@ -857,6 +868,7 @@ export function App({ store }: AppProps): React.ReactElement {
    * else and a long one works it, and a finger that is off at once was never
    * holding anything: it is only moving them.
    */
+  const lastTurned = useRef(0);
   const working = useRef<number | 'key' | null>(null);
   const sliding = useRef<{ readonly by: number; x: number; y: number; far: number } | null>(null);
   const handleHands = useCallback(
@@ -889,6 +901,14 @@ export function App({ store }: AppProps): React.ReactElement {
       for (const type of events) window.removeEventListener(type, letGo);
     };
   }, [handleHands]);
+
+  /** Back through the book, or on, a page or a pair of them at a time. */
+  const handleTurn = useCallback(
+    (by: 1 | -1) => {
+      if (ritual.register && turnPage(ritual.register, by)) store.touch();
+    },
+    [ritual, store],
+  );
 
   /** The whole of the rod, a press at a time: take it, cast, strike, put the fish back. */
   const handleRod = useCallback(() => {
@@ -1027,6 +1047,19 @@ export function App({ store }: AppProps): React.ReactElement {
 
     if (id === GET_UP.id) {
       putHandsDown(ritual);
+      store.touch();
+      return;
+    }
+
+    // The book out of the tin, once they have been told what it is, and back in it.
+    if (id === PUT_BACK.id) {
+      putBackRegister(ritual);
+      store.touch();
+      return;
+    }
+    if (id === registerId(ritual) && ritual.landmarks.some((one) => one.id === id && one.introduced)) {
+      // What was said about the tin has been taken at its word.
+      if (takeOutRegister(ritual)) store.setNotice(null);
       store.touch();
       return;
     }
@@ -1626,13 +1659,37 @@ export function App({ store }: AppProps): React.ReactElement {
 
   // --- Keyboard ----------------------------------------------------------
   useEffect(() => {
-    /** The arrows turn their head, or, with their hands up to the fire, take those along. */
+    /** The arrows turn their head, or, with their hands up to the fire or a pencil in one of them, take that along. */
     const lookOrPush = (): { yaw: number; pitch: number } => {
       const look = keyboard.look();
-      const { shadowPlay } = ritual;
-      if (!shadowPlay?.being) return look;
-      pushHands(shadowPlay, Math.sign(look.yaw), Math.sign(look.pitch));
+      const { shadowPlay, register } = ritual;
+      if (shadowPlay?.being) pushHands(shadowPlay, Math.sign(look.yaw), Math.sign(look.pitch));
+      else if (register?.pencil) pushPencil(register, Math.sign(look.yaw), Math.sign(look.pitch));
+      else return look;
       return NO_LOOK;
+    };
+    /** With the book open: across it with the two keys that go sideways, and one that is the pencil. True if that is what it was. */
+    const keyToTheBook = ({ key, repeat }: KeyboardEvent): boolean => {
+      const { register } = ritual;
+      if (!register || !isReading(ritual)) return false;
+      const by = key === 'a' || key === 'A' ? -1 : key === 'd' || key === 'D' ? 1 : 0;
+      if (by !== 0) {
+        // Held, it goes on through it, and no faster than the leaves of it do.
+        if (repeat && performance.now() - lastTurned.current < RIFFLES_MS) return true;
+        lastTurned.current = performance.now();
+        handleTurn(by);
+        return true;
+      }
+      if (key !== 'h') return false;
+      if (repeat) return true;
+      // Up off the page to begin with, so that they can see where it is.
+      if (register.pencil) handleDip('key');
+      else {
+        turnPage(register, pagesOf(register));
+        if (canDrawOn(register)) writeInRegister(ritual, ...BEGINS, false);
+        store.touch();
+      }
+      return true;
     };
     const onKey = (event: KeyboardEvent) => {
       const button = event.target instanceof Element ? event.target.closest('button') : null;
@@ -1710,6 +1767,7 @@ export function App({ store }: AppProps): React.ReactElement {
        * one keypress turn the player once per fixed step — which is the bug
        * the pointer path had.
        */
+      if (keyToTheBook(event)) return;
       if (!isAnchored(ritual.stage) && ritual.stage !== 'arriving') {
         const before = keyboard.active;
         keyboard.down(event.key);
@@ -1940,6 +1998,7 @@ export function App({ store }: AppProps): React.ReactElement {
       intentRef.current.move = { forward: 0, strafe: 0 };
       intentRef.current.lookRate = NO_LOOK;
       if (ritual.shadowPlay) pushHands(ritual.shadowPlay, 0, 0);
+      if (ritual.register) pushPencil(ritual.register, 0, 0);
       movement.cancel();
     };
     window.addEventListener('keydown', onKey);
@@ -1968,6 +2027,7 @@ export function App({ store }: AppProps): React.ReactElement {
     handleCall,
     handleDip,
     handleHands,
+    handleTurn,
     handlePlug,
     handleTorch,
     handleLeaveSandwich,
@@ -1999,6 +2059,7 @@ export function App({ store }: AppProps): React.ReactElement {
   const lastAtSheet = useRef<MothSheetEvent | null>(null);
   const saidOfSheets = useRef(new Map<string, number>());
   const lastShadow = useRef<ShadowPlayEvent | null>(null);
+  const lastWritten = useRef<RegisterEvent | null>(null);
   const offeringsTold = useRef(0);
   /** Whether daybreak and the fire's decline have already been remarked on. */
   const toldDaybreak = useRef(false);
@@ -2157,7 +2218,7 @@ export function App({ store }: AppProps): React.ReactElement {
       if (discovery && discovery.at !== lastDiscoveryAt.current) {
         lastDiscoveryAt.current = discovery.at;
         if (discovery.kind === 'discovered') {
-          store.setNotice(discovery.telling);
+          store.recount(inTurns(discovery.telling));
           // The look is over: it has been seen. Straightening up here rather
           // than leaving the crouch latched means the next thing you walk to
           // is offered normally. Unless it is a pool they are down at, or the sheet.
@@ -2304,6 +2365,10 @@ export function App({ store }: AppProps): React.ReactElement {
       // And what their own hands have turned into, on the rock.
       for (const event of since(r.shadowPlayEvents, lastShadow)) {
         const said = saidOfShadows(event);
+        if (said) store.setSubtitle(`[${said}]`);
+      }
+      for (const event of since(r.registerEvents, lastWritten)) {
+        const said = saidOfRegister(event);
         if (said) store.setSubtitle(`[${said}]`);
       }
       // It lives at the water. Gone from there, it has been left there.
@@ -2621,6 +2686,8 @@ export function App({ store }: AppProps): React.ReactElement {
     return Math.max(0.12, Math.min(1, height / Math.max(1, viewport.height)));
   }, [quality, state.render, viewport.width, viewport.height]);
 
+  const book = placeBook(viewport.width * dpr, viewport.height * dpr, 1 / dpr, state.accessibility.textScale, state.accessibility.highContrast);
+
   const picture = useMemo(() => rendererSettings(QUALITY[quality]), [quality]);
 
   return (
@@ -2729,6 +2796,8 @@ export function App({ store }: AppProps): React.ReactElement {
         onCall={handleCall}
         onDip={handleDip}
         onHands={handleHands}
+        onTurn={handleTurn}
+        book={{ overhead: book.overhead, clearPx: Math.round(book.clear / dpr) }}
         tub={ritual.soak && canReachTub(ritual.soak, player) ? ritual.soak : null}
         onPlug={handlePlug}
         sheet={ritual.mothSheet && canReachSheet(ritual.mothSheet, player) ? ritual.mothSheet : null}
@@ -2765,8 +2834,9 @@ export function App({ store }: AppProps): React.ReactElement {
                 hand, and you can absolutely walk around eating one. This is
                 the condition the pointer handler uses to decide whether
                 movement input means anything, so the pad is on screen if and
-                only if it would do something. */
+                only if it would do something. And not over a book. */
         coarsePointer &&
+        !isReading(ritual) &&
         !isAnchored(state.stage) &&
         state.stage !== 'arriving' &&
         state.overlay === 'none'
@@ -3062,6 +3132,8 @@ export function App({ store }: AppProps): React.ReactElement {
 /** Shared, never mutated: the simulation only ever reads a look rate. */
 const NO_LOOK = { yaw: 0, pitch: 0 } as const;
 
+/** Between one leaf and the next, for a key that is held. */
+const RIFFLES_MS = 210;
 /** As far up as a thumb slides without the hand it is on moving. */
 const SLID_ALL_THE_WAY_PX = 80;
 /** A finger that has gone less far than this has not gone anywhere: nobody's is quite still. */

@@ -142,7 +142,7 @@ curiosity)`, `individualVoice(spec, individualId)`, `MAX_CALL_SECONDS`,
 `callsScheduled`, `dispose`. Also on the **`ambience`** bus; it owns a pool of
 `SpatialEmitter`s because every animal is somewhere different.
 
-### `falling.ts`, `calling.ts`, `soak.ts`, `mothsheet.ts`, `shadowplay.ts`
+### `falling.ts`, `calling.ts`, `soak.ts`, `mothsheet.ts`, `shadowplay.ts`, `register.ts`
 One kit each, on the **`ambience`** bus, and each file starts with a list of what is
 in it. `falling.ts` is rain, snow and thunder. `calling.ts` is a clap, a voice, the
 loon, and what the narrows, the slot and the wash send back, which anything loud asks
@@ -150,8 +150,10 @@ for by also playing into `carries`. `soak.ts` is the hot tub at Ashfall: the pip
 note of the box as it fills, and the hole. `mothsheet.ts` is the sheet at Pine Hollow
 and whoever is on it. `shadowplay.ts` is what answers a shadow at Lantern Mesa: coyotes
 several ridges over, who start as one, become six and stop in the middle of a note, and
-something small drumming its feet. The levels in those last three were set against the
-fire's, which is 0.15 rms from the log.
+something small drumming its feet. `register.ts` is the tin at Meltwater Cirque, the book in
+it and a pencil that is as loud as it is quick, and is on **`foley`**, because all of that is
+in their hands. The levels in those last four were set against the fire's, which is 0.15 rms
+from the log.
 
 ### `foley.ts` — `FoleyKit`
 `SizzleState`, `SizzleParams`, `sizzleParams(state, out)` (pure),

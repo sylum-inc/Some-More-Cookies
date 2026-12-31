@@ -13,8 +13,11 @@
  */
 
 import { beforeEach, describe, expect, it } from 'vitest';
-import { setPresence, stepRitual, SIM_DT, type WildlifeSpecies } from '@somemore/sim';
+import { getEnvironment } from '@somemore/content';
+import { arrive, pagesOf, setPresence, stepRitual, SIM_DT, takeOutRegister, turnPage, vec3, writeInRegister, type WildlifeSpecies } from '@somemore/sim';
+import { buildSnapshot } from '../src/net/memory.js';
 import { Store, type PassportState } from '../src/state/store.js';
+import { worldContentFor } from '../src/state/worldContent.js';
 import { visitLine } from '../src/ui/Passport.js';
 
 /** The smallest localStorage that behaves like one. */
@@ -160,6 +163,90 @@ describe('campsite memory', () => {
     const store = new Store({ environmentId: 'pine_hollow', campsiteSeed: 'legacy-1', world: WORLD });
     expect(store.state.passport.sandwichCount).toBe(3);
     expect(store.campsiteMemory().visits).toBe(1);
+  });
+});
+
+describe('the book in the tin at Meltwater Cirque', () => {
+  const visit = (seed = 'book-1'): Store => {
+    const environment = getEnvironment('meltwater_cirque')!;
+    return new Store({ environmentId: environment.id, campsiteSeed: seed, world: worldContentFor(environment), weatherProfile: environment.weather });
+  };
+  /** Something drawn in it, there and then. */
+  const drawIn = ({ state: { ritual } }: Store): void => {
+    arrive(ritual);
+    ritual.stage = 'at-fire';
+    const tin = ritual.landmarks.find(({ id }) => id === ritual.options.world.register!.at)!;
+    setPresence(ritual, { position: vec3(tin.x, 0.9, tin.z) });
+    expect(takeOutRegister(ritual)).toBe(true);
+    turnPage(ritual.register!, pagesOf(ritual.register!));
+    writeInRegister(ritual, 10, 60, true);
+    writeInRegister(ritual, 50, 20, true);
+    writeInRegister(ritual, 90, 60, true);
+  };
+  const theirsIn = (store: Store) => store.state.ritual.register!.entries.flatMap((entry) => (entry.from === 'you' ? [entry] : []));
+  /** Some hours go by, as far as this device is concerned. */
+  const later = (hours: number, seed = 'book-1'): void => {
+    const passport = JSON.parse(localStorage.getItem('some-more/passport/v1')!) as PassportState;
+    passport.campsites[seed]!.lastVisitAt -= hours * 3_600_000;
+    localStorage.setItem('some-more/passport/v1', JSON.stringify(passport));
+  };
+
+  it('has what they drew in it the next time, dot for dot, and somebody has seen it', () => {
+    const first = visit();
+    drawIn(first);
+    const [drawn] = theirsIn(first);
+    first.rememberCampsite();
+    // Straight back: it is the last thing in there, and nobody has been.
+    const again = visit();
+    expect(theirsIn(again)).toHaveLength(1);
+    expect(theirsIn(again)[0]!.marks).toEqual(drawn!.marks);
+    expect(theirsIn(again)[0]!.sky).toBe(drawn!.sky);
+    expect(again.state.ritual.register!.entries.at(-1)!.from).toBe('you');
+    again.rememberCampsite();
+
+    later(24 * 30);
+    const another = visit();
+    expect(theirsIn(another)[0]!.marks).toEqual(drawn!.marks);
+    const since = another.state.ritual.register!.entries.slice(another.state.ritual.register!.entries.findIndex(({ from }) => from === 'you') + 1);
+    expect(since.some(({ from }) => from === 'answer'), 'whoever draws in it is answered').toBe(true);
+    another.rememberCampsite();
+    // And once is all that is.
+    later(24 * 30);
+    expect(visit().state.ritual.register!.entries.filter(({ from }) => from === 'answer')).toHaveLength(1);
+  });
+
+  it('is not something the service is told', () => {
+    const store = visit();
+    drawIn(store);
+    const memory = store.rememberCampsite();
+    expect(memory.register?.some(({ from }) => from === 'you')).toBe(true);
+    const sent = JSON.stringify(buildSnapshot({ memory, deviceId: 'this-one', entry: { own: 0, lastKnownTotal: 0 } }).snapshot);
+    for (const own of memory.register!.flatMap((kept) => (kept.from === 'you' ? [kept.marks, kept.sky] : []))) expect(sent).not.toContain(own);
+  });
+
+  it('opens on whatever can still be read of it', () => {
+    const store = visit();
+    drawIn(store);
+    store.rememberCampsite();
+    for (const broken of ['a page', { 0: 'you' }, 7, [null, 'you', 4, { from: 'you' }, { from: 'you', at: 'then', sky: 'Clear.', marks: '' }, { from: 'since', at: 5 }, { from: 'nobody', id: 'slept', at: 'x' }]]) {
+      const passport = JSON.parse(localStorage.getItem('some-more/passport/v1')!) as PassportState;
+      passport.campsites['book-1']!.register = broken as never;
+      localStorage.setItem('some-more/passport/v1', JSON.stringify(passport));
+      const next = visit();
+      expect(theirsIn(next)).toEqual([]);
+      drawIn(next);
+      expect(theirsIn(next)).toHaveLength(1);
+    }
+    // And one that is only half there has the other half.
+    const passport = JSON.parse(localStorage.getItem('some-more/passport/v1')!) as PassportState;
+    passport.campsites['book-1']!.register = [{ from: 'you', at: Date.now(), sky: 'Clear.', marks: '.5.AB!!' }];
+    localStorage.setItem('some-more/passport/v1', JSON.stringify(passport));
+    expect(theirsIn(visit())[0]!.marks.some((byte) => byte !== 0)).toBe(true);
+  });
+
+  it('is nowhere else', () => {
+    const store = new Store({ environmentId: 'pine_hollow', campsiteSeed: 'no-book', world: WORLD });
+    expect(store.rememberCampsite()).not.toHaveProperty('register');
   });
 });
 

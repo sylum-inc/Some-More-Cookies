@@ -14,10 +14,14 @@ import { hudKey } from './hudKey.js';
 import { fireSprite, reachSprite, roastSprite, timeSprite, weatherSprite } from './iconography.js';
 import { hintAtSheet, nextAtSheet, sheetId, type Next } from '../scene/mothsheet.js';
 import { hintAtShadows } from '../scene/shadowplay.js';
+import { hintAtRegister, inPrint, readAloud, registerId } from '../scene/register.js';
 import { PixelNote } from './PixelPanel.js';
 import {
   canCallOut,
+  canDrawOn,
   whyNoShadows,
+  isReading,
+  pagesOpen,
   describeArmful,
   describeStrain,
   describeSeat,
@@ -68,6 +72,10 @@ export interface HudProps {
   onDip?: (by: number | 'key' | null) => void;
   /** Both of them, up to a fire with bare rock behind them: the first press of it, and then whatever they are made into. */
   onHands?: (by: number | 'key' | null) => void;
+  /** Back through the book they have open, or on. */
+  onTurn?: (by: 1 | -1) => void;
+  /** Where a book that is open is: at the top of the picture, so that what is said has to go under it, or with this much to the left of it for that. */
+  book?: { readonly overhead: boolean; readonly clearPx: number };
   /** That box, for somebody near enough to do something to it, or in it. */
   tub?: SoakState | null;
   onPlug?: () => void;
@@ -150,6 +158,7 @@ const REACH_LABELS: Record<string, string> = {
   'water-edge': 'The water',
   rod: 'Take the rod',
   shadows: 'Get up',
+  register: 'Put it back in the tin',
 };
 
 /**
@@ -196,6 +205,7 @@ export function reachLabel(id: string, ritual?: RitualState, seated = false, ins
     const landmark = ritual.landmarks.find((l) => l.id === id);
     if (landmark?.introduced && isTub(ritual, id)) return seated ? 'Get out' : 'Get in';
     if (landmark?.introduced && id === sheetId(ritual)) return AT_THE_SHEET[nextAtSheet(ritual, inspecting === id)].label;
+    if (landmark?.introduced && id === registerId(ritual)) return 'Take out the book';
     if (landmark) return landmark.introduced ? landmark.label : `Look at ${landmark.label.toLowerCase()}`;
     /*
      * The way out says where it goes, not that it is an exit: "Follow the
@@ -440,6 +450,8 @@ export function guidanceFor(
       if (!hasSung && ritual.calling.heldS !== null) return keys ? 'Hold it. The up arrow breaks it upward.' : 'Hold it, and slide up for the break.';
       const shadows = hintAtShadows(ritual, keys, onFoot);
       if (shadows !== null && ritual.shadowPlay?.being) return shadows;
+      const book = hintAtRegister(ritual, keys);
+      if (book !== null) return book;
       if (ritual.stargazing.posture === 'reclined') {
         return keys ? 'Look up. V raises the binoculars; C sits you up.' : 'Look up, and hold something in view.';
       }
@@ -500,7 +512,7 @@ export function guidanceFor(
     case 'eating':
       return 'Bite from whichever side you like.';
     case 'after':
-      return (ritual.shadowPlay?.being && hintAtShadows(ritual, keys, onFoot)) ?? 'Sit a while, or make another.';
+      return (ritual.shadowPlay?.being && hintAtShadows(ritual, keys, onFoot)) ?? hintAtRegister(ritual, keys) ?? 'Sit a while, or make another.';
     default:
       return '';
   }
@@ -613,7 +625,9 @@ export function changesByItself(ritual: RitualState, seated: boolean, grip: Thro
   const box = soak ? `${soak.plugged}${soak.within}${soak.hand ? 'in' : ''}` : '';
   const sheet = mothSheet ? `${mothSheet.up}${mothSheet.close}${mothSheet.finger ? 'on' : ''}${hintAtSheet(ritual)}` : '';
   const shadows = shadowPlay ? `${shadowPlay.being ?? whyNoShadows(ritual)}${shadowPlay.heldS !== null}${shadowPlay.made.length}` : '';
-  return `${heat}/${seated}/${ritual.stargazing.posture}/${ritual.fishing.phase}/${calling}/${pools}/${box}/${sheet}/${shadows}/${activityLine(ritual, grip) ?? ''}`;
+  const { register } = ritual;
+  const book = register ? `${pagesOpen(register).join()}${register.pencil !== null}${register.marked > 0}` : '';
+  return `${heat}/${seated}/${ritual.stargazing.posture}/${ritual.fishing.phase}/${calling}/${pools}/${box}/${sheet}/${shadows}/${book}/${activityLine(ritual, grip) ?? ''}`;
 }
 
 export function Hud(props: HudProps): React.ReactElement {
@@ -666,13 +680,19 @@ export function Hud(props: HudProps): React.ReactElement {
    */
   const acts: {
     label: string;
+    /** The part of that to write on it, where there is anything written on them and all of it would be two lines. */
+    word?: string;
     icon: SpriteName;
     onClick?: (() => void) | undefined;
     onHold?: HudProps['onCall'];
     held?: boolean;
     testId: string;
   }[] = [];
-  if (props.exploring) {
+  if (props.exploring && isReading(ritual)) {
+    // Both of them at either end of it as well: one that goes when it is pressed leaves something else under the finger.
+    acts.push({ label: 'The page before', word: 'before', icon: 'verb-page-back', onClick: () => props.onTurn?.(-1), testId: 'act-page-back' });
+    acts.push({ label: 'The page after', word: 'after', icon: 'verb-page-on', onClick: () => props.onTurn?.(1), testId: 'act-page-on' });
+  } else if (props.exploring) {
     const reclined = ritual.stargazing.posture === 'reclined';
     if (props.seated && !reclined) acts.push({ label: 'Lie back', icon: 'verb-sit', onClick: props.onLieBack, testId: 'act-lie-back' });
     if (reclined) {
@@ -739,6 +759,7 @@ export function Hud(props: HudProps): React.ReactElement {
             key={act.testId}
             testId={act.testId}
             label={act.label}
+            {...(act.word ? { word: act.word } : {})}
             icon={act.icon}
             onClick={act.onClick ?? (() => {})}
             {...(act.onHold ? { onHold: act.onHold, held: act.held ?? false } : {})}
@@ -824,6 +845,7 @@ export function Hud(props: HudProps): React.ReactElement {
             down: isDownAt(reach.id, props.inspecting) || (props.seated === true && isTub(ritual, reach.id)),
             soaks: isTub(ritual, reach.id) && isIntroduced(ritual, reach.id),
             ...(reach.id === sheetId(ritual) && isIntroduced(ritual, reach.id) ? { next: AT_THE_SHEET[nextAtSheet(ritual, props.inspecting === reach.id)].icon } : {}),
+            ...(reach.id === registerId(ritual) && isIntroduced(ritual, reach.id) ? { next: 'verb-sign' as const } : {}),
           })}
           scale={2}
         />
@@ -933,8 +955,11 @@ export function Hud(props: HudProps): React.ReactElement {
   const said = [props.notice, props.subtitle, toldAlready ? '' : guidance, activityLine(ritual, props.grip) !== null, ritual.fishing.phase].join('/');
   const room = propped.on === page ? propped.px : 0;
   useLayoutEffect(() => {
-    const px = words.current?.offsetHeight ?? 0;
-    setPropped((was) => (was.on === page && was.px === px ? was : { on: page, px }));
+    const now = words.current?.offsetHeight ?? 0;
+    setPropped((was) => {
+      const px = was.on === page ? Math.max(was.px, now) : now;
+      return was.on === page && was.px === px ? was : { on: page, px };
+    });
   }, [page, said, room]);
   useEffect(() => {
     if (calls) return undefined;
@@ -993,6 +1018,11 @@ export function Hud(props: HudProps): React.ReactElement {
          * have shown it.
          */
         inset: props.frameInset ?? 0,
+        // The corners, and then all that is left. What is at the bottom has to
+        // stop short of what is at the top, however tall either of them is.
+        display: 'flex',
+        flexDirection: 'column',
+        padding: 'env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px)',
         pointerEvents: 'none',
         zIndex: 20,
         ...type(textScale),
@@ -1019,23 +1049,14 @@ export function Hud(props: HudProps): React.ReactElement {
       */}
 
       {/* Top: the two corner affordances, and the survey under them. */}
-      <div
-        style={{
-          position: 'absolute',
-          top: 'env(safe-area-inset-top, 0px)',
-          left: 'env(safe-area-inset-left, 0px)',
-          right: 'env(safe-area-inset-right, 0px)',
-          display: 'flex',
-          flexDirection: 'column',
-          alignItems: 'stretch',
-          pointerEvents: 'none',
-        }}
-      >
+      <div style={{ flex: 'none', pointerEvents: 'none' }}>
         <div
           data-testid="corner-controls"
           className="sm-hud-chrome"
           style={{
             display: 'flex',
+            // And under the chips, on a phone so narrow that one of them with its name on does not fit beside those.
+            flexWrap: 'wrap',
             gap: 8,
             padding: 12,
             // The status cluster sits opposite the two corner affordances, so
@@ -1043,11 +1064,16 @@ export function Hud(props: HudProps): React.ReactElement {
             // then "what you can open".
             justifyContent: 'space-between',
             alignItems: 'flex-start',
-            pointerEvents: 'auto',
           }}
         >
           {statusCluster ?? <span />}
-          <div style={{ display: 'flex', gap: 8 }}>
+          {/*
+            These two, and not the whole width of the sky that they are at one
+            end of. One under the other where they have their names on and there
+            is no room for both: "Settings" was most of the way off the edge of
+            a phone, for exactly whoever needed what is in there.
+          */}
+          <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 8, flex: '1 1 0', minWidth: 'min-content', pointerEvents: 'none' }}>
           <CornerButton label="Passport" icon="obj-passport" onClick={props.onOpenPassport} textScale={textScale} highContrast={highContrast} />
           <CornerButton label="Settings" icon="obj-sliders" onClick={props.onOpenSettings} textScale={textScale} highContrast={highContrast} />
           </div>
@@ -1130,14 +1156,12 @@ export function Hud(props: HudProps): React.ReactElement {
         thing, and where they go depends on the shape of the window rather than
         on which of them happens to be rendering today.
       */}
+      <div className="sm-hud-rest">
       <div
-        className="sm-hud-bottom sm-hud-chrome"
+        className={`sm-hud-bottom sm-hud-chrome${isReading(ritual) ? ` sm-reading${props.book?.overhead ? ' sm-overhead' : ''}${highContrast ? ' sm-named' : ''}` : ''}`}
         style={{
-          position: 'absolute',
-          left: 'env(safe-area-inset-left, 0px)',
-          right: 'env(safe-area-inset-right, 0px)',
-          bottom: 'env(safe-area-inset-bottom, 0px)',
-          pointerEvents: 'none',
+          ['--sm-room' as string]: `${String(room)}px`,
+          ['--sm-clear' as string]: `${String(Math.max(0, (props.book?.clearPx ?? 0) - (props.frameInset ?? 0)))}px`,
         }}
       >
       {/*
@@ -1152,7 +1176,6 @@ export function Hud(props: HudProps): React.ReactElement {
         className="sm-hud-words"
         ref={words}
         style={{
-          ['--sm-room' as string]: `${String(room)}px`,
           padding: scale(12),
           display: 'flex',
           flexDirection: 'column',
@@ -1162,7 +1185,7 @@ export function Hud(props: HudProps): React.ReactElement {
           // Shrinks to whatever the two ends leave it, and never past zero:
           // without `minWidth`, a flex item refuses to go below its longest
           // word and pushes the thumb column off the screen instead.
-          maxWidth: 'min(34ch, 100%)',
+          maxWidth: 'min(34ch, var(--sm-words, 100%))',
           minWidth: 0,
           pointerEvents: 'none',
         }}
@@ -1177,6 +1200,18 @@ export function Hud(props: HudProps): React.ReactElement {
             style={surveyOpen ? SR_ONLY : plate(textScale, true)}
           >
             {props.subtitle}
+          </div>
+        )}
+        {/* What is written on it, for anybody who cannot read five people's handwriting at five dots to a letter. With nothing but their own page in front of them, it is what they put there, and would only be in the way of it. */}
+        {isReading(ritual) && (
+          <div
+            role="status"
+            aria-live="polite"
+            aria-atomic="true"
+            data-testid="open-book"
+            style={!surveyOpen && inPrint(textScale, highContrast) && !(ritual.register!.across === 1 && canDrawOn(ritual.register!)) ? plate(textScale, highContrast) : SR_ONLY}
+          >
+            {readAloud(ritual)}
           </div>
         )}
         {props.exploring && activityLine(ritual, props.grip) && (
@@ -1372,7 +1407,7 @@ export function Hud(props: HudProps): React.ReactElement {
         }}
       >
         {actsRow}
-        {(stage === 'reveal' || stage === 'eating' || stage === 'after' || stage === 'at-fire') && (
+        {(stage === 'reveal' || stage === 'eating' || stage === 'after' || stage === 'at-fire') && !(highContrast && isReading(ritual)) && (
           <div
             data-testid="photo-control"
             style={{
@@ -1407,6 +1442,7 @@ export function Hud(props: HudProps): React.ReactElement {
             menu (spec: contextual direct manipulation), so this appears only
             when the player has actually walked up to something. */}
         {reachButton}
+      </div>
       </div>
       </div>
 
@@ -1508,7 +1544,7 @@ function machineInWords(machine: RitualState['machine']): string {
  * It is still called that. The label goes on `aria-label`, so the screen
  * reader path and the keyboard path are exactly as they were: nothing here
  * removes information, it changes which sense carries it. And under high
- * contrast the word comes back on screen underneath the icon, because an
+ * contrast the word comes back on screen beside the icon, because an
  * icon-only control is worse for low vision and §12 is not satisfied by a
  * screen reader alone.
  *
@@ -1518,6 +1554,7 @@ function machineInWords(machine: RitualState['machine']): string {
  */
 function CornerButton({
   label,
+  word = label,
   icon,
   onClick,
   textScale,
@@ -1529,6 +1566,7 @@ function CornerButton({
   held = false,
 }: {
   label: string;
+  word?: string;
   icon?: SpriteName;
   onClick: () => void;
   /**
@@ -1577,9 +1615,12 @@ function CornerButton({
       {...(testId ? { 'data-testid': testId } : {})}
       style={{
         display: 'flex',
-        flexDirection: 'column',
         alignItems: 'center',
-        gap: 2,
+        gap: Math.round(6 * textScale),
+        // As wide as there is room for, and what it is called goes on to another line.
+        maxWidth: '100%',
+        // It is what there is to press, and never the row that it is in.
+        pointerEvents: 'auto',
         background: accent
           ? 'linear-gradient(180deg, rgba(255,210,74,0.22), rgba(120,74,10,0.34))'
           : highContrast
@@ -1604,7 +1645,7 @@ function CornerButton({
       }}
     >
       {icon ? <Sprite name={icon} scale={scale} /> : null}
-      {showWord ? <span>{label}</span> : null}
+      {showWord ? <span>{word}</span> : null}
     </button>
   );
 }

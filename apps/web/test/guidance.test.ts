@@ -8,7 +8,21 @@
 
 import { beforeEach, describe, expect, it } from 'vitest';
 import { getEnvironment } from '@somemore/content';
-import { arrive, createRitual, describeFailingFire, hangSheet, isBanked, isEmberBed, leanIn, type RitualState } from '@somemore/sim';
+import {
+  arrive,
+  createRitual,
+  describeFailingFire,
+  hangSheet,
+  isBanked,
+  isEmberBed,
+  leanIn,
+  setPresence,
+  stepRitual,
+  takeOutRegister,
+  turnPage,
+  vec3,
+  type RitualState,
+} from '@somemore/sim';
 import { campsiteRadiusM, worldContentFor } from '../src/state/worldContent.js';
 import { guidanceFor } from '../src/ui/Hud.js';
 
@@ -89,6 +103,18 @@ describe.each(FIRES)('when the fire is %s', (_, fire, says) => {
     expect(line()).toMatch(says);
     ritual.shadowPlay!.being = 'hand';
     expect(line(), 'but one that is up is what this is about').toMatch(/Tap it/);
+    // Nor to a book that is open in front of them, and then it says nothing of anything while they read it.
+    burn('meltwater_cirque');
+    expect(line()).toMatch(says);
+    const tin = ritual.landmarks.find(({ id }) => id === ritual.options.world.register!.at)!;
+    setPresence(ritual, { position: vec3(tin.x, 0.9, tin.z) });
+    expect(takeOutRegister(ritual)).toBe(true);
+    expect(line()).toMatch(/Swipe to turn the pages/);
+    expect(line('keyboard')).toMatch(/A and D turn the pages/);
+    turnPage(ritual.register!, -1);
+    stepRitual(ritual);
+    expect(line()).toBe('');
+    expect(line('keyboard')).toBe('');
   });
 });
 

@@ -95,6 +95,8 @@ export type VariationRole =
   | 'sky-activity'
   /** How much else turns up tonight — animals, and the next site over. */
   | 'company'
+  /** How many people have been here since they were last here themselves. Read as the number it says, and not as a share. */
+  | 'visitors'
   /** How far off tonight's weather is. */
   | 'storm-distance';
 
@@ -145,7 +147,7 @@ export const VARIATION_ROLES: Readonly<Record<string, RoleMapping | null>> = {
   tarn_stillness: { role: 'water-stillness', because: 'governs the reflection' },
   cloud_in_the_bowl: { role: 'air-haze', because: 'draw distance collapses and the site becomes a room' },
   krummholz_fuel: { role: 'fuel-stock', because: 'available deadwood' },
-  register_entries: null, // Who signed the register since. There is no register text.
+  register_entries: { role: 'visitors', because: 'who has signed the register since' },
 
   /* sweetgrass_coulee */
   river_level: { role: 'water-level', because: 'how much river there is' },

@@ -71,7 +71,7 @@ export const CARRIED_OVER: HandRig = [
   OUT,
 ];
 
-interface Lit {
+export interface Lit {
   readonly anchor: THREE.Object3D;
   readonly rig: HandRig;
   /** How far up each of them is just now, if that is not all the way. */
@@ -86,6 +86,21 @@ export type HandLit = React.RefObject<Lit[]>;
  * whichever is emptied gives the lamps back to the other.
  */
 export const HandLitContext = createContext<HandLit>({ current: [] });
+
+/**
+ * Whose the lamps are: the last thing picked up that has any use for them.
+ *
+ * A torch is put by for a hand that is wanted for something else, and it is
+ * still the last thing that was picked up. It kept them, all of them out, and
+ * whatever the hand was wanted for was done in the dark.
+ */
+export function whoHasThem(lit: readonly Lit[]): Lit | undefined {
+  for (let i = lit.length - 1; i >= 0; i--) {
+    const one = lit[i]!;
+    if (one.rig.some(({ strength }, lamp) => strength > 0 && one.level(lamp) > 0)) return one;
+  }
+  return lit.at(-1);
+}
 
 const ALL_THE_WAY = (): number => 1;
 
@@ -144,7 +159,7 @@ export function HandLights(): React.ReactElement {
   const lamps = useRef<(THREE.PointLight | null)[]>([]);
 
   useFrame((_, delta) => {
-    const on = lit.current.at(-1);
+    const on = whoHasThem(lit.current);
     group.follows = on?.anchor ?? null;
     const ease = 1 - Math.exp(-14 * Math.min(0.1, delta));
     lamps.current.forEach((lamp, i) => {

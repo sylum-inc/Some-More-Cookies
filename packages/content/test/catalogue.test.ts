@@ -207,6 +207,7 @@ describe('validation', () => {
     ['ashfall_barrens', 'hot-spring-soak'],
     ['pine_hollow', 'moth-sheet'],
     ['lantern_mesa', 'shadow-puppets'],
+    ['meltwater_cirque', 'cairn-reading'],
   ])('%s: has %s at something, and something to be said of having done it', (camp, id) => {
     const { activities, scene } = requireEnvironment(camp);
     const { at, kept } = activities.find((entry) => entry.id === id) as { at?: string; kept?: string };
@@ -217,6 +218,36 @@ describe('validation', () => {
     expect(withActivity(camp, id, { at: undefined })).toEqual([`${camp}.activities.at`]);
     // And of nothing else.
     expect(withActivity(camp, 'fire-tending', { kept: 'you kept it in' })).toEqual([`${camp}.activities.kept`]);
+  });
+
+  it('has a book to sign at Meltwater, which is the secret it says it is, and everybody in it has said something', () => {
+    const { activities, secrets } = requireEnvironment('meltwater_cirque');
+    const { book } = activities.find(({ id }) => id === 'cairn-reading')!;
+    expect(secrets.map(({ id }) => id)).toContain(book!.tells);
+    // The oldest first, as far as anybody can tell from what they put.
+    const years = book!.pages.map(({ when }) => Number(/(\d{4})$/.exec(when)?.[1] ?? `19${/(\d\d)$/.exec(when)![1]}`));
+    expect(years).toEqual([...years].sort((a, b) => a - b));
+    // Somebody comes back every few years, and gets better at it.
+    const theirs = book!.pages.filter(({ drew }) => drew !== undefined).map(({ drew, by }) => [by, drew]);
+    expect(new Set(theirs.map(([by]) => by))).toEqual(new Set([book!.answer.by]));
+    const drew = theirs.map(([, how]) => how as number);
+    expect(drew).toEqual([...drew].sort((a, b) => a - b));
+    expect(book!.answer.drew).toBeGreaterThan(drew.at(-1)!);
+    // There is one line in it that nobody has put a name to.
+    expect(book!.pages.filter(({ by }) => by === undefined)).toEqual([expect.objectContaining({ hand: 'yours' })]);
+    expect(book!.pages.filter(({ hand }) => hand === 'yours')).toHaveLength(1);
+
+    const withBook = (over: Record<string, unknown>): string[] =>
+      withActivity('meltwater_cirque', 'cairn-reading', { book: { ...book, ...over } }).map((path) => path.replace(/.*\.book\.?/, '').replace(/\[\d+\]/, ''));
+    expect(withBook({})).toEqual([]);
+    expect(withBook({ tells: 'somebody_elses' })).toEqual(['tells']);
+    expect(withBook({ pages: [] })).toEqual(['pages']);
+    const [first, ...rest] = book!.pages;
+    expect(withBook({ pages: [{ ...first, says: '' }, ...rest] })).toEqual(['pages.says']);
+    expect(withBook({ pages: [{ ...first, hand: 'crayon' }, ...rest] })).toEqual(['pages.hand']);
+    expect(withBook({ pages: [{ ...first, when: undefined }, ...rest] })).toEqual(['pages.when']);
+    expect(withBook({ since: [...book!.since, book!.since[0]] })).toEqual(['since.id']);
+    expect(withBook({ answer: { ...book!.answer, when: '2026' } })).toEqual(['answer.when']);
   });
 
   it('has rock pools in something, with whoever lives there, and a word for the tide being over them', () => {

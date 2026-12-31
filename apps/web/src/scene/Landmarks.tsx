@@ -34,6 +34,8 @@ export interface LandmarksProps {
   readonly weathered: { readonly wet: number };
   /** 0..1: how much of the fire there is, for the steam to have the light of. */
   readonly fire?: () => { readonly bright: number; readonly highM: number };
+  /** Which of them has had something taken out of it, if one has. */
+  readonly lending?: () => string | null;
   readonly onVisit?: ((id: string) => void) | undefined;
 }
 
@@ -90,7 +92,7 @@ function draw(one: StandingLandmark): Drawn {
   };
 }
 
-export function Landmarks({ standing, settings, water, lake, wind, weathered, fire, onVisit }: LandmarksProps): React.ReactElement {
+export function Landmarks({ standing, settings, water, lake, wind, weathered, fire, lending, onVisit }: LandmarksProps): React.ReactElement {
   const drawn = useMemo(() => standing.map(draw), [standing]);
   const steam = useMemo(() => steamOf(standing), [standing]);
   useEffect(() => () => steam?.dispose(), [steam]);
@@ -129,6 +131,9 @@ export function Landmarks({ standing, settings, water, lake, wind, weathered, fi
     const { uFireOn, uFlame } = poolMaterial.userData['water'] as WaterUniforms;
     uFlame.value.w = 0;
     uFireOn.value.set(0, 1);
+
+    const empty = lending?.() ?? null;
+    for (const { one, geometry } of drawn) if (one.made.left < Infinity) geometry.setDrawRange(0, one.id === empty ? one.made.left : Infinity);
 
     const time = settings.reducedMotion ? 0 : clock.elapsedTime;
     if (!lake) stirBasin(basin, { windSpeed: wind.windSpeed, rain: wind.precipitation, seconds: time });

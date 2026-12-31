@@ -954,7 +954,11 @@ describe('the stylesheet the HUD still depends on', () => {
     expect(tall).toMatch(/display:\s*grid/);
     // Tall: the words are the last area, which is the bottom edge.
     expect(/grid-template-areas:\s*([^;]+);/.exec(tall)![1]!.trim().endsWith('"words"')).toBe(true);
-    expect(tall).toMatch(/max-height:\s*calc\(100% - \d+px\)/);
+    // And never further up than the corners come down, however tall those are.
+    expect(tall).toMatch(/max-height:\s*100%/);
+    expect(tall).toMatch(/overflow:\s*hidden/);
+    expect(rule('.sm-hud-rest')).toMatch(/flex:\s*1 1 0/);
+    expect(rule('.sm-hud-rest')).toMatch(/min-height:\s*0/);
     for (const area of ['words', 'stick', 'bite', 'acts']) {
       expect(rule(`.sm-hud-${area}`)).toMatch(new RegExp(`grid-area:\\s*${area}`));
     }

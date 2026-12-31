@@ -109,6 +109,12 @@ function shadowPlayAt({ activities }: EnvironmentManifest): RitualWorldContent['
   return at && kept ? { at, kept: alwaysSaid(kept) } : undefined;
 }
 
+/** A book there is to sign, where it is kept, and what is said of having written in it. */
+function registerAt({ activities }: EnvironmentManifest): RitualWorldContent['register'] {
+  const { at, kept, book } = activities.find((activity) => activity.book !== undefined) ?? {};
+  return at && kept && book ? { at, kept: alwaysSaid(kept), ...book } : undefined;
+}
+
 export function worldContentFor(environment: EnvironmentManifest): RitualWorldContent {
   return {
     // The manifest's own types satisfy the simulation's, so most of the
@@ -175,6 +181,7 @@ export function worldContentFor(environment: EnvironmentManifest): RitualWorldCo
     ...pick('soak', soakAt(environment)),
     ...pick('mothSheet', mothSheetAt(environment)),
     ...pick('shadowPlay', shadowPlayAt(environment)),
+    ...pick('register', registerAt(environment)),
     // What there is to do here, and which of it this campsite is *for*.
     // `prominence` marks that one, and until the survey read it a player who
     // could not see the screen had no way to learn it.

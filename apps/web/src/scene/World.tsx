@@ -36,6 +36,8 @@ import {
   lookAtSky,
   pointTorch,
   putHandsDown,
+  putBackRegister,
+  isReading,
   setPresence,
   SHEET,
   SHELF,
@@ -127,6 +129,8 @@ import { Torch } from './Torch.js';
 import { CallingHands } from './Calling.js';
 import { ShadowPlay } from './ShadowPlay.js';
 import { hasLeftShadows, headBefore, lookBefore, seatFor, settledAt } from './shadowplay.js';
+import { Register } from './Register.js';
+import { hasLeftSeat, headAtSeat, overTheBook, registerId, satDown, seatToRead, type ReadingSeat } from './register.js';
 import { PoolHand } from './PoolHand.js';
 import { Soak } from './Soak.js';
 import { besideTub, canReachTub, headOverTub, sitsIn, tubId, upToTub } from './soak.js';
@@ -604,6 +608,9 @@ export function World({
   const sheetBefore = (): MothSheetState | null => (isAtSheet(ritual, inspectingRef?.current ?? null) ? ritual.mothSheet : null);
   /** Their hands, if they are holding them up to the fire. */
   const handsUp = (): ShadowPlayState | null => (ritual.shadowPlay?.being ? ritual.shadowPlay : null);
+  /** Where they sit with the book out of the tin, at the one campsite that has one, and whether they have it out. */
+  const readingSeat = useMemo(() => (ritual.register && walkable.basin ? seatToRead(ritual, walkable.basin.bearing) : null), [ritual, walkable]);
+  const reading = (): ReadingSeat | null => (isReading(ritual) ? readingSeat : null);
   /** Back to where the whole of it can be seen from, and looking at it. */
   const standBackFrom = (sheet: MothSheetState): void => {
     const [to, look] = [backFromSheet(sheet, player), onSheet(sheet, SHEET.middle, groundAt(sheet.x, sheet.z))];
@@ -619,6 +626,8 @@ export function World({
     if (sheet) return { head: () => headAtSheet(sheet, player, groundAt(sheet.x, sheet.z)), much: upAtSheet(sheet, player) };
     const hands = handsUp();
     if (hands) return { head: () => headBefore(hands, player.position.y), much: settledAt(hands, player) };
+    const seat = reading();
+    if (seat) return { head: () => headAtSeat(seat, groundAt(seat.head.x, seat.head.z)), much: satDown(seat, player) };
     const { soak } = ritual;
     // A hand in it from beside it, and not from in it.
     return soak?.hand && !player.climb ? { head: () => headOverTub(player, soak), much: 1 } : null;
@@ -641,6 +650,7 @@ export function World({
   const lastAtTub = useRef<{ readonly hand: boolean; readonly plugged: boolean } | null>(null);
   const lastAtSheet = useRef<{ readonly up: boolean; readonly stood: boolean } | null>(null);
   const lastHandsUp = useRef(false);
+  const lastReading = useRef(false);
   /** The curio being looked at last frame, so the head is aimed once and not every frame. */
   const lastInspected = useRef<string | null>(null);
   /*
@@ -769,7 +779,7 @@ export function World({
    */
   const footwork = (id: string, inReach: boolean): void => {
     // The whole of the glass is their hands then, and whatever is behind the shadow is not what was pressed.
-    if (handsUp()) return;
+    if (handsUp() || reading()) return;
     const intent = intentRef.current;
     const thing = walkable.interactables.find((it) => it.id === id);
     if (inReach) {
@@ -1030,6 +1040,18 @@ export function World({
         player.moveTarget = lookGoal.current = null;
       }
       lastHandsUp.current = hands !== null;
+      const seat = reading();
+      if (seat && !lastReading.current) {
+        // Round to the seat, and on to it, with what everybody who signed it was looking at over the top of the book.
+        setOff(seat);
+        delete intentRef.current.target;
+        lookGoal.current = overTheBook(seat, groundAt(seat.head.x, seat.head.z), aspect);
+      } else if (seat) {
+        const { move, target } = intentRef.current;
+        if (target || move?.forward || move?.strafe || hasLeftSeat(seat, player)) putBackRegister(ritual);
+      }
+      if (!seat && lastReading.current && lookGoal.current && player.moveTarget) player.moveTarget = lookGoal.current = null;
+      lastReading.current = seat !== null;
       // Nobody walks off with a stick in the fire, then or when it is done.
       if (anchored) delete intentRef.current.target;
       const tapped = intentRef.current.target;
@@ -1529,10 +1551,11 @@ export function World({
   /** Both hands are on something, or in front of the eyes, and what else they had is put by. */
   const callingRef = useRef(false);
   const shadowRef = useRef(false);
+  const bookRef = useRef(false);
   /** 0..1 how far their eyes are used to having their back to the fire. */
   const outwardRef = useRef(0);
   const fingerRef = useRef(false);
-  const handsBusy = (): boolean => anchored || ritual.stage === 'arriving' || ritual.stargazing.binoculars || callingRef.current || shadowRef.current;
+  const handsBusy = (): boolean => anchored || ritual.stage === 'arriving' || ritual.stargazing.binoculars || callingRef.current || shadowRef.current || bookRef.current;
   /** The s'more is held in the right one, and so is the rod. */
   const rightHandBusy = (): boolean =>
     handsBusy() ||
@@ -1554,6 +1577,7 @@ export function World({
         {...(onStrike ? { onStrike } : {})}
         weather={ritual.weather}
         flames={() => ({ bright: Math.min(1, ritual.fire.flame) * settings.fireBrightness, highM: ritual.fire.flameHeight })}
+        lending={() => (isReading(ritual) ? registerId(ritual) : null)}
         // The hour the simulation is actually at. Six hours of real sky run
         // across a session and, until this line, none of it reached the screen.
         sky={ritual.stargazing.sky}
@@ -1575,6 +1599,11 @@ export function World({
           // What can be got into is that as well as something to be told about.
           if (id === tubId(ritual)) {
             if (!sitsIn(ritual, player)) touchIfInReach(id);
+            return;
+          }
+          // And so is what there is something in.
+          if (id === registerId(ritual)) {
+            touchIfInReach(id);
             return;
           }
           const reach = landmark.kind === 'natural' ? 2 : 1.5;
@@ -1744,6 +1773,22 @@ export function World({
           grid={drawnGrid}
           outwardRef={outwardRef}
           upRef={shadowRef}
+        />
+      )}
+      {ritual.register && readingSeat && walkable.basin && (
+        <Register
+          ritual={ritual}
+          register={ritual.register}
+          player={player}
+          settings={settings}
+          seat={readingSeat}
+          towards={walkable.basin.bearing}
+          textScale={state.accessibility.textScale}
+          named={state.accessibility.highContrast}
+          handMaterial={handMaterial}
+          {...(dippingRef ? { dippingRef } : {})}
+          {...(grabbedFuelRef ? { grabbedRef: grabbedFuelRef } : {})}
+          upRef={bookRef}
         />
       )}
       {ritual.tidepools?.low && <PoolHand ritual={ritual} player={player} settings={settings} handMaterial={handMaterial} upRef={fingerRef} />}

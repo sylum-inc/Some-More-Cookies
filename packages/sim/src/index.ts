@@ -39,6 +39,7 @@ export * from './tidepools.js';
 export * from './soak.js';
 export * from './mothsheet.js';
 export * from './shadowplay.js';
+export * from './register.js';
 export * from './tonight.js';
 export * from './variation.js';
 export {

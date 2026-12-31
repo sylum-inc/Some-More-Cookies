@@ -673,7 +673,41 @@ const CALLING: readonly unknown[] = ['echo-calling', 'loon-answering'];
 /** And the ones that are something to have done, at the one thing there is to do them with. */
 const KEEPS: readonly unknown[] = ['hot-spring-soak', 'moth-sheet', 'shadow-puppets'];
 
-function validateActivities(issues: Issues, path: string, value: unknown, { scene, ambience, wildlife }: Record<string, unknown>): void {
+const HANDWRITING = ['pencil', 'pen', 'ink', 'capitals', 'yours'] as const;
+
+/** One page of a book people sign. `dated` is that they wrote the day down themselves. */
+function validatePage(issues: Issues, path: string, page: unknown, dated: boolean): void {
+  if (!isRecord(page)) {
+    issues.add(path, 'must be an object');
+    return;
+  }
+  if (dated) str(issues, `${path}.when`, page['when'], 24);
+  else if (page['when'] !== undefined) issues.add(`${path}.when`, 'is whenever they came, which is not known here');
+  oneOf(issues, `${path}.hand`, page['hand'], HANDWRITING);
+  if (page['by'] !== undefined) str(issues, `${path}.by`, page['by'], 24);
+  if (page['drew'] !== undefined) unit(issues, `${path}.drew`, page['drew']);
+  // Whoever has drawn something need not have said anything.
+  if (page['says'] !== '' || page['drew'] === undefined) str(issues, `${path}.says`, page['says'], 110);
+}
+
+function validateBook(issues: Issues, path: string, book: unknown, isSecret: (id: unknown) => boolean): void {
+  if (!isRecord(book)) {
+    issues.add(path, 'must be an object');
+    return;
+  }
+  if (!isSecret(book['tells'])) issues.add(`${path}.tells`, 'must be a secret here');
+  arrayOf(issues, `${path}.pages`, book['pages'], 6, 40)?.forEach((page, i) => validatePage(issues, `${path}.pages[${i}]`, page, true));
+  const seen = new Set<unknown>();
+  arrayOf(issues, `${path}.since`, book['since'], 4, 40)?.forEach((page, i) => {
+    validatePage(issues, `${path}.since[${i}]`, page, false);
+    const id = isRecord(page) ? page['id'] : undefined;
+    if (typeof id !== 'string' || !KEY_PATTERN.test(id) || seen.has(id)) issues.add(`${path}.since[${i}].id`, 'must match ^[a-z0-9_]+$, and be nobody else');
+    seen.add(id);
+  });
+  validatePage(issues, `${path}.answer`, book['answer'], false);
+}
+
+function validateActivities(issues: Issues, path: string, value: unknown, { scene, ambience, wildlife, secrets }: Record<string, unknown>): void {
   const has = (list: unknown, id: unknown): boolean => Array.isArray(list) && list.some((entry) => isRecord(entry) && entry['id'] === id);
   const list = arrayOf(issues, path, value, 3, 16);
   if (!list) return;
@@ -711,10 +745,12 @@ function validateActivities(issues: Issues, path: string, value: unknown, { scen
       str(issues, `${ePath}.uncovered`, entry['uncovered']);
       if (at === undefined || at === 'water-edge') issues.add(`${ePath}.at`, 'must be the shelf they are in');
     } else if (['covered', 'uncovered', 'resident'].some((word) => entry[word] !== undefined)) issues.add(ePath, 'only tide pools are covered, or lived in');
-    if (KEEPS.includes(id)) {
+    const book = entry['book'];
+    if (book !== undefined) validateBook(issues, `${ePath}.book`, book, (secret) => has(secrets, secret));
+    if (KEEPS.includes(id) || book !== undefined) {
       str(issues, `${ePath}.kept`, entry['kept']);
-      if (at === undefined || at === 'water-edge') issues.add(`${ePath}.at`, 'must be what there is to sit in, to hang it on, or to throw it towards');
-    } else if (entry['kept'] !== undefined) issues.add(`${ePath}.kept`, 'is of a soak, a moth sheet or a shadow');
+      if (at === undefined || at === 'water-edge') issues.add(`${ePath}.at`, 'must be what there is to sit in, to hang it on, to throw it towards, or to find it under');
+    } else if (entry['kept'] !== undefined) issues.add(`${ePath}.kept`, 'is of a soak, a moth sheet, a shadow or a book');
     const answered = entry['answered'];
     if (answered !== undefined) {
       if (!CALLING.includes(id) || !isRecord(answered)) issues.add(`${ePath}.answered`, 'must be an object, on an activity that is calling out');

@@ -682,30 +682,12 @@ test.describe('the trail out', () => {
  * and whether crouching over it ends with the catalogue's own sentence in
  * front of the player.
  */
-/**
- * A curio whose secret asks for nothing but the look.
- *
- * Some of them also want a second visit, or a particular weather, and picking
- * the first in the list would make the test a coin toss on content it is not
- * about. This picks one the browser can actually finish tonight, and fails
- * loudly if the campsite has none.
- */
+/** The first there is. Any of them can be found on a first visit: they ask for nothing but the look. */
 async function firstVisitCurio(
   page: import('@playwright/test').Page,
 ): Promise<{ secretId: string; label: string; x: number; z: number }> {
-  const curio = await page.evaluate(() => {
-    const ritual = window.__someMore!.store.state.ritual as unknown as {
-      curios: { secretId: string; label: string; x: number; z: number }[];
-      discovery: { secrets: { secret: { id: string }; conditions: { kind: string }[] }[] };
-    };
-    const onlyLooking = new Set(
-      ritual.discovery.secrets
-        .filter((runtime) => runtime.conditions.every((condition) => condition.kind === 'inspecting'))
-        .map((runtime) => runtime.secret.id),
-    );
-    return ritual.curios.find((c) => onlyLooking.has(c.secretId)) ?? null;
-  });
-  expect(curio, 'no curio here can be found on a first visit').not.toBeNull();
+  const curio = await page.evaluate(() => window.__someMore!.store.state.ritual.curios[0] ?? null);
+  expect(curio, 'there is nothing here to look at').not.toBeNull();
   return curio!;
 }
 
@@ -805,7 +787,8 @@ test.describe('the things you find by looking', () => {
       return ritual.discoveryEvents.find((event) => event.kind === 'discovered')?.telling ?? '';
     });
     expect(telling.length, 'the secret was found and never told').toBeGreaterThan(20);
-    await expect(page.getByText(telling.slice(0, 40), { exact: false })).toBeVisible({ timeout: 5_000 });
+    // The first line of it, which is all of it that is said at once.
+    await expect(page.getByText(telling.slice(0, 40).split('. ')[0]!, { exact: false })).toBeVisible({ timeout: 5_000 });
 
     /*
      * Found, so you are back on your feet: the look does not stay latched on a

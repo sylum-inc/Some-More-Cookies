@@ -728,6 +728,54 @@ test.describe('the heads-up display does not cover itself', () => {
     console.log(`  on screen: ${onScreen.map((c) => `${c.id}@${Math.round(c.box.y)}`).join(', ')}`);
     expect(hudCollisions(onScreen)).toEqual([]);
   });
+
+  /*
+   * On a small phone, with the text up. "Settings" was most of the way off the
+   * edge of it for whoever had the names on the buttons, and whatever was in
+   * reach went up under the corners for as long as anything was being said.
+   */
+  for (const [highContrast, how] of [
+    [false, 'larger text'],
+    [true, 'larger text and high contrast'],
+  ] as const) {
+    test(`every button can be pressed on a small phone with ${how}, whatever is being said`, async ({ page }) => {
+      await page.setViewportSize({ width: 360, height: 640 });
+      await page.goto('/?camp=camp-hud&env=pine_hollow');
+      await page.waitForFunction(() => Boolean(window.__someMore?.three));
+      await act(page, 'arrive');
+      await waitForWorld(page, "r.stage === 'at-fire'", 'at the fire', 40_000);
+      await page.evaluate((highContrast) => {
+        const { store, player } = window.__someMore!;
+        store.updateAccessibility({ textScale: 1.6, highContrast });
+        Object.assign(player!.position, { x: -1.9, z: 1.7 });
+        Object.assign(player!, { facing: Math.atan2(-1.7, 1.9), moveTarget: null });
+      }, highContrast);
+      await expect(page.getByTestId('reach')).toHaveCount(1, { timeout: 15_000 });
+      await page.evaluate(() => {
+        const { store } = window.__someMore!;
+        store.setNotice('A shallow bowl. The ground rises gently on three sides, which is why the smoke pools and why it is so quiet.');
+        store.setSubtitle('[an owl, a long way off]');
+      });
+      await expect(page.getByTestId('notice')).toHaveCount(1);
+      await expect(page.getByTestId('subtitle')).toHaveCount(1);
+
+      const found = await page.evaluate(() => {
+        const buttons = [...document.querySelectorAll('[data-testid="corner-controls"] button, .sm-hud-acts button')].filter((one) => one.getBoundingClientRect().width > 2);
+        const wrong = buttons.flatMap((button) => {
+          const { left, top, right, bottom } = button.getBoundingClientRect();
+          const name = button.getAttribute('aria-label') ?? 'a button';
+          if (left < 0 || top < 0 || right > innerWidth || bottom > innerHeight) return [`"${name}" is off the picture`];
+          // All of it, and not only the middle.
+          const covered = [[0.5, 0.5], [0.06, 0.1], [0.94, 0.1], [0.06, 0.9], [0.94, 0.9]].some(([x, y]) => !button.contains(document.elementFromPoint(left + (right - left) * x!, top + (bottom - top) * y!)));
+          return covered ? [`"${name}" is under something`] : [];
+        });
+        return { wrong, many: buttons.length };
+      });
+      expect(found.wrong).toEqual([]);
+      expect(found.many, 'the corners, the camera, and what is in reach').toBeGreaterThanOrEqual(4);
+      expect(hudCollisions(await hudBoxes(page))).toEqual([]);
+    });
+  }
 });
 
 /*

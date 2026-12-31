@@ -521,7 +521,7 @@ const tarnSlab: Build = (m) => {
 };
 
 /** Where the seat of it is, from the front of the wall. */
-const CAPSTONE: Flat = [1.86, -0.32];
+export const CAPSTONE: Flat = [1.86, -0.32];
 
 const shelterWall: Build = (m) => {
   const arc = upTo(10).map((i): Flat => {
@@ -544,8 +544,12 @@ const bootCache: Build = (m) =>
   m.within([CAPSTONE[0] - 1.9, CAPSTONE[1] + 0.1], 0.2, () => {
     m.slab({ at: [0, 0.07, 0], size: [0.25, 0.12, 0.17], top: C.can, side: C.can });
     m.slab({ at: [0.03, 0.02, 0.24], size: [0.25, 0.02, 0.17], yaw: 0.5, top: C.can });
-    m.slab({ at: [-0.02, 0.145, 0.01], size: [0.17, 0.03, 0.12], yaw: 0.1, top: C.pages });
-    m.pole([-0.06, 0.168, 0.05], [0.08, 0.168, 0.0], 0.007, 0.004, C.yellow, 4);
+    // The inside of it, which is only to be seen with nothing in there.
+    m.slab({ at: [0, 0.131, 0], size: [0.22, 0.002, 0.14], top: C.black });
+    m.lent(() => {
+      m.slab({ at: [-0.02, 0.145, 0.01], size: [0.17, 0.03, 0.12], yaw: 0.1, top: C.pages });
+      m.pole([-0.06, 0.168, 0.05], [0.08, 0.168, 0.0], 0.007, 0.004, C.yellow, 4);
+    });
   });
 
 const snowPatches: Build = (m) => {

@@ -23,8 +23,10 @@ import {
   type Trace,
   type WeatherProfile,
   bankHearth,
+  bankRegister,
   mergeFamiliarity,
   type Hearth,
+  type RegisterMemory,
 } from '@somemore/sim';
 import { DEFAULT_RENDER_SETTINGS, type QualityTier, type RenderSettings } from '../render/ps1.js';
 
@@ -142,6 +144,11 @@ export interface CampsiteMemory {
    * rather than backfilled with a guess.
    */
   hearth?: Hearth;
+  /**
+   * What has been put in the book in the tin, by them and by whoever has been
+   * since. Only where there is one, and only on this device: it is a drawing.
+   */
+  register?: RegisterMemory;
   /**
    * How well the animals that live here know this player.
    *
@@ -504,15 +511,16 @@ export class Store {
         /*
          * The fire you left, and how long ago you left it.
          *
-         * `hoursAway` is the one wall-clock reading the fire model gets, and it
-         * is taken here rather than inside the simulation for ADR-0001: the sim
-         * is handed a number. `remembered.lastVisitAt` is 0 on a first night,
-         * which would be fifty-odd years of absence, so a hearth without one
-         * is treated as no hearth at all.
+         * `hoursAway` is the one wall-clock reading the simulation gets, and it
+         * is taken here rather than inside it for ADR-0001: it is handed a
+         * number. `remembered.lastVisitAt` is 0 on a first night, which would
+         * be fifty-odd years of absence, so a hearth without one is treated as
+         * no hearth at all. The book in the tin goes by the same number.
          */
-        ...(remembered.hearth && remembered.lastVisitAt > 0
+        ...(remembered.lastVisitAt > 0
           ? {
-              hearth: remembered.hearth,
+              ...(remembered.hearth ? { hearth: remembered.hearth } : {}),
+              ...(Array.isArray(remembered.register) ? { register: remembered.register } : {}),
               hoursAway: Math.max(0, (now - remembered.lastVisitAt) / 3_600_000),
             }
           : {}),
@@ -665,7 +673,7 @@ export class Store {
    * describing its own topography, and a fixed timer is either too short for
    * the long ones or too long for the short ones.
    */
-  setNotice(line: string | null, more = false): void {
+  setNotice(line: string | null, more = false, then: readonly string[] = []): void {
     if (this.noticeTimer !== null) {
       clearTimeout(this.noticeTimer);
       this.noticeTimer = null;
@@ -677,8 +685,22 @@ export class Store {
     const dwell = Math.min(11_000, Math.max(4_000, line.length * 85));
     this.noticeTimer = setTimeout(() => {
       this.noticeTimer = null;
-      if (this.state.notice === line) this.set({ notice: null, noticeMore: false });
+      if (this.state.notice !== line) return;
+      if (then.length > 0) this.recount(then);
+      else this.set({ notice: null, noticeMore: false });
     }, dwell);
+  }
+
+  /**
+   * Something there is no asking for the rest of, a line at a time.
+   *
+   * What a place has kept is told once, when it is found, and some of it is
+   * four sentences: a third of a phone, over the thing it is about. Each comes
+   * by itself after the one before has been read. Whatever else is said while
+   * they are coming is said instead of what is left.
+   */
+  recount([line, ...then]: readonly string[]): void {
+    if (line !== undefined) this.setNotice(line, false, then);
   }
 
   /**
@@ -823,6 +845,7 @@ export class Store {
        * flame is too.
        */
       hearth: bankHearth(ritual.fire, ritual.hearth),
+      ...(ritual.register ? { register: bankRegister(ritual.register) } : {}),
       /*
        * And what the animals here learned tonight, merged rather than
        * replaced — this runs on a timer, so an evening must not be worth more

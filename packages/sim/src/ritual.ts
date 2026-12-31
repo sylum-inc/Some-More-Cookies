@@ -97,7 +97,7 @@ import {
   type FuelSourceSpec,
   type GatherResult,
 } from './gathering.js';
-import { describeWeatherChange, type WeatherKind, createWeather, skyEventSeen, stepWeather, weatherFireEffect, type WeatherProfile, type WeatherState, DEFAULT_WEATHER_PROFILE } from './weather.js';
+import { describeWeather, describeWeatherChange, type WeatherKind, createWeather, skyEventSeen, stepWeather, weatherFireEffect, type WeatherProfile, type WeatherState, DEFAULT_WEATHER_PROFILE } from './weather.js';
 import {
   callIn,
   calledIn,
@@ -259,6 +259,18 @@ import {
   type ShadowPlayEvent,
   type ShadowPlayState,
 } from './shadowplay.js';
+import {
+  createRegister,
+  drainRegisterEvents,
+  holdPencil,
+  openRegister,
+  shutRegister,
+  stepRegister,
+  type RegisterBook,
+  type RegisterEvent,
+  type RegisterMemory,
+  type RegisterState,
+} from './register.js';
 import { rollVariations, type SeededVariationSpec, type VariationSet } from './variation.js';
 import {
   tonightsStillness,
@@ -307,8 +319,10 @@ export interface RitualOptions {
    * arriving somewhere nobody has camped.
    */
   hearth?: Hearth;
-  /** Hours since this player last left this campsite. */
+  /** Hours since this player last left this campsite. Left out if they never have. */
   hoursAway?: number;
+  /** What they have written in the book here, if there is one, and who else had been by then. */
+  register?: RegisterMemory;
   /** Visits already banked for known individuals, keyed by individual id. */
   priorVisits?: Readonly<Record<string, number>>;
   /**
@@ -450,6 +464,8 @@ export interface RitualWorldContent {
   readonly mothSheet?: { readonly at: string; readonly kept: string };
   /** Which of them the fire throws a shadow towards, over ground with nothing on it, and what is said afterwards of what answered. */
   readonly shadowPlay?: { readonly at: string; readonly kept: string };
+  /** Which of them is a tin with a book in it, everybody who is in the book, which secret reading it is, and what is said afterwards of having written in it too. */
+  readonly register?: RegisterBook & { readonly at: string; readonly tells: string; readonly kept: string };
 }
 
 /** One entry from a campsite's activity list, in the words a player may hear. */
@@ -861,6 +877,8 @@ export interface RitualState {
   mothSheet: MothSheetState | null;
   /** A pair of hands in front of the fire, at the one with forty feet of bare rock behind it. */
   shadowPlay: ShadowPlayState | null;
+  /** The book people sign, at the one that has that. */
+  register: RegisterState | null;
   /** Lying back, binoculars, and the actual sky for the actual date. */
   stargazing: StargazingState;
   /** Sitting down, and settling. */
@@ -895,6 +913,7 @@ export interface RitualState {
   soakEvents: SoakEvent[];
   mothSheetEvents: MothSheetEvent[];
   shadowPlayEvents: ShadowPlayEvent[];
+  registerEvents: RegisterEvent[];
   skyEvents: StargazingEvent[];
   /**
    * The weather saying what it is about to do, in words, bounded.
@@ -958,6 +977,7 @@ export interface RitualState {
       // the raw pair here as well would be two answers to one question.
       | 'hearth'
       | 'hoursAway'
+      | 'register'
       // Restored input too: what it becomes lives on `wildlife.familiarity`,
       // which grows over the evening, and two copies would disagree by dawn.
       | 'familiarity'
@@ -1141,6 +1161,7 @@ export function createRitual(options: RitualOptions): RitualState {
   const box = landmarks.find(({ id }) => id === world.soak?.at);
   const line = landmarks.find(({ id }) => id === world.mothSheet?.at);
   const beyond = landmarks.find(({ id }) => id === world.shadowPlay?.at);
+  const tin = landmarks.find(({ id }) => id === world.register?.at);
 
   /** Dry, and with nothing already standing there. */
   const free: DryGround = (x, z, room) =>
@@ -1152,10 +1173,11 @@ export function createRitual(options: RitualOptions): RitualState {
    * After the landmarks, and handed them, because most of these secrets
    * describe something that sits on or under a thing the manifest already
    * names — so a curio has to know where those ended up in order to stand
-   * beside one rather than inside it.
+   * beside one rather than inside it. A book there is to read is where it is
+   * already, and is not another one on a board out in the rocks.
    */
   const curios = placeCurios({
-    secrets: world.secrets ?? [],
+    secrets: (world.secrets ?? []).filter(({ id }) => id !== world.register?.tells),
     radius: walkableRadiusM,
     trailBearing: world.trailBearing ?? 0.69,
     landmarks,
@@ -1220,6 +1242,14 @@ export function createRitual(options: RitualOptions): RitualState {
     soak: box ? createSoak(box, variations.rolled.find(({ role }) => role === 'water-heat')?.value) : null,
     mothSheet: line ? createMothSheet(line, rng.split('moth-sheet')) : null,
     shadowPlay: beyond ? createShadowPlay(Math.atan2(beyond.z, beyond.x)) : null,
+    register: tin
+      ? createRegister(
+          world.register!,
+          options.register ?? [],
+          { now: options.now ?? 0, hoursAway: options.hoursAway ?? null, many: variations.rolled.find(({ role }) => role === 'visitors')?.value ?? 0 },
+          rng.split('register'),
+        )
+      : null,
     stargazing: createStargazing({
       /*
        * Wound back to the start of the night, so the session's own arc runs
@@ -1262,6 +1292,7 @@ export function createRitual(options: RitualOptions): RitualState {
     soakEvents: [],
     mothSheetEvents: [],
     shadowPlayEvents: [],
+    registerEvents: [],
     skyEvents: [],
     weatherEvents: [],
     observationScratch: createObservation(),
@@ -1711,6 +1742,9 @@ function stepWorld(ritual: RitualState, dt: number): void {
   // --- the hands in front of the fire --------------------------------------
   if (ritual.shadowPlay) stepTheShadows(ritual, ritual.shadowPlay, dt);
 
+  // --- the book in the tin -------------------------------------------------
+  if (ritual.register) stepTheRegister(ritual, ritual.register, dt);
+
   // --- radio ---------------------------------------------------------------
   radioScratch.weather = ritual.weather;
   radioScratch.machineNoise = machineNoise(ritual.machine);
@@ -1816,7 +1850,7 @@ function stepWorld(ritual: RitualState, dt: number): void {
     ...ritual.wildlife.animals.map((animal) => ({ speciesId: animal.species.id, persistent: animal.individual.persistent })),
     ...ritual.wildlife.swarms.flatMap((swarm) => (showing(swarm) > 0.1 ? [{ speciesId: swarm.speciesId, persistent: false }] : [])),
   ];
-  observation.inspecting = presence.inspecting;
+  observation.inspecting = presence.inspecting ?? recognised(ritual);
   observation.calledIn = calledIn(ritual.wildlife);
   observation.window = ritual.window;
   observation.fireIntensity = clamp01(ritual.fire.flame);
@@ -1933,6 +1967,40 @@ function stepTheShadows(ritual: RitualState, play: ShadowPlayState, dt: number):
         ritual.options.now + ritual.elapsed * 1000,
         { telling: kept },
       ),
+    );
+  }
+}
+
+/** Further from the tin than this, and they have got up and gone. */
+const LEFT_THE_TIN_M = 2.2;
+/** So many drawings by the same hand, and it is plain that it is. */
+const SAME_HAND = 2;
+
+/** What goes at the top of a page by itself: when it is, and what it is doing. With something up there to see, nobody would think to put that it was cold as well, and there is not the room. */
+const heading = ({ options, elapsed, weather }: RitualState): { now: number; sky: string } => ({
+  now: options.now + elapsed * 1000,
+  sky: `${describeWeather(weather)}.${weather.temperatureC < 6 && skyEventSeen(weather) === 'none' ? ' Cold.' : ''}`,
+});
+
+const farFromTheTin = ({ options, landmarks, presence }: RitualState): number => {
+  const tin = landmarkAt(landmarks, options.world.register?.at ?? '');
+  return tin ? Math.hypot(tin.x - presence.position.x, tin.z - presence.position.z) : Infinity;
+};
+
+/** The book itself, once they have it open and have seen who it is that keeps coming back. */
+const recognised = ({ register, options }: RitualState): string | null =>
+  register && register.page !== null && register.drawings.size >= SAME_HAND ? options.world.register!.tells : null;
+
+function stepTheRegister(ritual: RitualState, register: RegisterState, dt: number): void {
+  if (register.page !== null && (!areFree(ritual) || farFromTheTin(ritual) > LEFT_THE_TIN_M)) shutRegister(register);
+  const tonight = heading(ritual);
+  stepRegister(register, dt, tonight);
+  for (const event of drainRegisterEvents(register)) {
+    ritual.registerEvents.push(event);
+    if (event.kind !== 'signed' || !event.ever) continue;
+    const { at, kept } = ritual.options.world.register!;
+    ritual.traces.push(
+      createTrace(`wrote-in:${at}`, createEvidence('note', { rarity: 0.7, isFirst: true, dwellSeconds: 30 }), tonight.now, { telling: kept }),
     );
   }
 }
@@ -2141,6 +2209,7 @@ function harvestWorldEvents(ritual: RitualState): void {
   trimTail(ritual.soakEvents, 64);
   trimTail(ritual.mothSheetEvents, 64);
   trimTail(ritual.shadowPlayEvents, 64);
+  trimTail(ritual.registerEvents, 64);
   trimTail(ritual.skyEvents, 64);
 }
 
@@ -2259,6 +2328,8 @@ export function offered(
 ): Interactable | null {
   // With both hands up to the fire, there is getting up from there.
   if (ritual.shadowPlay?.being) return GET_UP;
+  // With a book open in them, there is putting it back.
+  if (isReading(ritual)) return PUT_BACK;
   // In something with sides to it, there is getting out.
   if (player.climb) return world.interactables.find(({ id }) => id === player.climb!.seat) ?? null;
   if (ritual.gathering.armful.length > 0) {
@@ -2308,6 +2379,8 @@ export function offered(
 
 /** What there is to do about having sat down with their back to the fire. */
 export const GET_UP: Interactable = { id: 'shadows', x: 0, z: 0, reach: 0, arc: 0, label: 'Get up' };
+/** And about having the book out. */
+export const PUT_BACK: Interactable = { id: 'register', x: 0, z: 0, reach: 0, arc: 0, label: 'Put the book back' };
 
 /** How far off somebody can be and still be about to put a s'more in it. */
 const LOADS_FROM_M = 2.9;
@@ -2737,6 +2810,26 @@ export function putHandsDown(ritual: RitualState): void {
   if (ritual.shadowPlay) lowerHands(ritual.shadowPlay);
 }
 
+// --- The book in the tin ---------------------------------------------------
+
+/** Whether they have it open. */
+export const isReading = ({ register }: RitualState): boolean => typeof register?.page === 'number';
+
+/** Out of the tin with it, for somebody who is beside that and has both hands free. */
+export function takeOutRegister(ritual: RitualState): boolean {
+  const { register } = ritual;
+  return register !== null && areFree(ritual) && farFromTheTin(ritual) <= LEFT_THE_TIN_M && openRegister(register);
+}
+
+export function putBackRegister(ritual: RitualState): void {
+  if (ritual.register) shutRegister(ritual.register);
+}
+
+/** The pencil over that dot of the room there is on the page, or down on it. The first touch writes the day and the sky at the top. */
+export function writeInRegister(ritual: RitualState, x: number, y: number, down: boolean): boolean {
+  return ritual.register !== null && holdPencil(ritual.register, x, y, down, heading(ritual));
+}
+
 // --- Calling out -----------------------------------------------------------
 
 /** How near is near enough to call into something. */
@@ -2746,7 +2839,7 @@ const CALLS_FROM_M = 5.5;
 export function canCallOut(ritual: RitualState): boolean {
   const { place, askedS } = ritual.calling;
   if (!place || (ritual.stage !== 'at-fire' && ritual.stage !== 'after')) return false;
-  if (ritual.skipping.held || ritual.fishing.phase !== 'stowed' || ritual.gathering.armful.length > 0 || ritual.shadowPlay?.being) return false;
+  if (ritual.skipping.held || ritual.fishing.phase !== 'stowed' || ritual.gathering.armful.length > 0 || ritual.shadowPlay?.being || isReading(ritual)) return false;
   // Something has asked you, and you can say so from anywhere.
   if (askedS < ASKED_S) return true;
   if (ritual.presence.places.includes(place.at)) return true;

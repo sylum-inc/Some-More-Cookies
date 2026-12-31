@@ -782,4 +782,85 @@ export const SPRITES = [
       pix.outline();
     },
   },
+
+  {
+    // The book people sign, and the pencil that is kept with it.
+    name: 'verb-sign',
+    draw(pix) {
+      openBook(pix, 27);
+      for (const [y, to] of [[12, 13], [15, 11], [18, 13]]) pix.line(6, y, to, y + 1, 'cream1');
+      pix.line(18, 14, 23, 13, 'cream1');
+      // The pencil, with the point of it on the clean page.
+      pix.line(19, 20, 28, 5, 'ember4');
+      pix.line(20, 20, 29, 5, 'ember3');
+      pix.line(21, 20, 29, 7, 'ember2');
+      pix.set(28, 4, 'ember1');
+      pix.set(29, 4, 'ember1');
+      pix.set(19, 20, 'cream3');
+      pix.set(19, 21, 'steel1');
+      pix.set(18, 22, 'steel1');
+      pix.outline();
+    },
+  },
+
+  {
+    // A leaf of it on the way over to the right, which is back.
+    name: 'verb-page-back',
+    draw(pix) {
+      openBook(pix, 28);
+      leafUp(pix, 1);
+      arrow(pix, 10, 5, -1, 0, 11);
+      pix.outline();
+    },
+  },
+
+  {
+    // And to the left, which is on.
+    name: 'verb-page-on',
+    draw(pix) {
+      openBook(pix, 28);
+      leafUp(pix, -1);
+      arrow(pix, 21, 5, 1, 0, 11);
+      pix.outline();
+    },
+  },
+
+  {
+    // Shut, and on its way down into the tin.
+    name: 'verb-put-away',
+    draw(pix) {
+      pix.poly([[9, 4], [23, 4], [23, 16], [9, 16]], 'green2');
+      pix.poly([[9, 4], [12, 4], [12, 16], [9, 16]], 'green1');
+      pix.line(13, 5, 22, 5, 'green3');
+      pix.rect(15, 8, 6, 3, 'cream3');
+      pix.line(23, 5, 23, 16, 'cream2');
+      arrow(pix, 5, 14, 0, 1, 9);
+      arrow(pix, 27, 14, 0, 1, 9);
+      // The front of the tin, and what can be seen of the back of it.
+      pix.line(6, 17, 25, 17, 'steel2');
+      pix.poly([[4, 19], [28, 19], [27, 28], [5, 28]], 'steel3');
+      pix.line(4, 19, 28, 19, 'cream4');
+      pix.line(6, 27, 26, 27, 'steel2');
+      pix.poly([[22, 20], [27, 20], [26, 27], [21, 27]], 'steel2');
+      pix.outline();
+    },
+  },
 ];
+
+/** A book lying open: two pages that come up from the middle, and a green cover under both. */
+function openBook(pix, foot) {
+  pix.poly([[3, foot - 17], [16, foot - 14], [29, foot - 17], [29, foot], [16, foot + 1], [3, foot]], 'green2');
+  pix.poly([[4, foot - 18], [11, foot - 18], [15, foot - 16], [15, foot - 1], [11, foot - 3], [4, foot - 3]], 'cream4');
+  pix.poly([[28, foot - 18], [21, foot - 18], [17, foot - 16], [17, foot - 1], [21, foot - 3], [28, foot - 3]], 'cream3');
+  pix.line(16, foot - 15, 16, foot - 1, 'cream1');
+  pix.line(4, foot - 2, 11, foot - 2, 'cream2');
+  pix.line(28, foot - 2, 21, foot - 2, 'cream2');
+}
+
+/** One page of that, up on its edge and leaning the way it is going. */
+function leafUp(pix, way) {
+  const at = (x) => 16 + (x - 16) * way;
+  pix.poly([[16, 26], [at(19), 12], [at(24), 9], [at(22), 23]], 'cream2');
+  pix.line(16, 26, at(19), 12, 'cream4');
+  pix.line(at(19), 12, at(24), 9, 'cream4');
+}

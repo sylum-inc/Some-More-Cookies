@@ -4,7 +4,7 @@ For whoever picks this up next. It says where the work stands, what it is trying
 to be, what to do next and what will trip you up. It is a note and not a
 document: **delete it in the last commit before #5 is merged.** What should
 outlast it is in [`IMPLEMENTATION_PLAN.md`](./IMPLEMENTATION_PLAN.md) (Sessions 22
-to 25 are this stretch of work, and "Known shortfalls" is the list),
+to 26 are this stretch of work, and "Known shortfalls" is the list),
 [`ARCHITECTURE.md`](./ARCHITECTURE.md) (4.1 is how the picture is made) and
 [`PRODUCT_SPEC.md`](./PRODUCT_SPEC.md).
 
@@ -20,9 +20,9 @@ to 25 are this stretch of work, and "Known shortfalls" is the list),
 - Merging is the owner's to do: #4, then #5, which GitHub points at `main` by
   itself once #4's branch is gone. The public site changes only when the Pages
   workflow is run by hand after that, and that is the owner's too.
-- Nothing is half done and nothing is uncommitted. On 31 December the types and the
-  5,167 unit tests passed in the container this was written in, and so did the browser
-  suites that touch what had changed.
+- Nothing is half done and nothing is uncommitted. On 31 December the types, the
+  5,176 unit tests and all twenty-one browser suites passed in the container this was
+  written in.
 - **GitHub has run none of it.** From 17:34 UTC on 30 December it has started no job
   for this repository, so every check since is red without having looked at anything.
   Only the owner can change that. The last run on this branch that finished was at
@@ -114,7 +114,7 @@ Which branches you may push to is theirs to tell you.
 ```bash
 git checkout claude/landmarks-and-coals && npm install
 npm run typecheck && npx tsc -p e2e --noEmit     # a minute
-npx vitest run                                   # a minute and a half, 5,167 tests
+npx vitest run                                   # a minute and a half, 5,176 tests
 npm run look:build -- now                        # six seconds
 npm run look -- now sheet "pine_hollow;noon"     # any campsite, hour, weather and place
 npm run look:what -- now "pine_hollow;noon" 0.5,0.8   # what is drawn there
@@ -129,9 +129,9 @@ run the suites it touches, write a line in the plan, commit, push.
   It is 23 checks and takes 25 to 40 minutes once it starts. Finish the piece and
   then push.
 - **Room to spare.** On the middle setting 89 draw calls of 120 and 50,483
-  triangles of 75,000, both at arrival. On `high` 170 of 200 at Loonwater and
-  85,388 of 88,000 at Cedar Switchback, which is almost none: something has to
-  come out of Cedar before much more goes in. Three kinds of animal at once are up
+  triangles of 75,000, both at arrival. On `high` 164 of 200 at Loonwater and
+  83,172 of 88,000 at Cedar Switchback, which is not much: something has to
+  come out of Cedar before a lot more goes in. Three kinds of animal at once are up
   to eleven more draws and 18,000 more triangles, most at Longlight and Foxglove,
   which have the room. `invariants` allows it 18 kinds of material and it has 18.
 - **Every piece of work ends in the documents**: what was wrong in the plan, how it

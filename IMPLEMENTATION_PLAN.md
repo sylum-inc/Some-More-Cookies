@@ -1803,7 +1803,7 @@ method, and what each tool can and cannot prove, is in
 | ≤ 120 draw calls | **89 peak**, at arrival | 74 % |
 | ≤ 75,000 triangles | 50,483, at arrival | 67 % |
 | ≤ 24 MB textures | 6.48 MB, at the reveal | 27 % |
-| ≤ 200 draw calls and 88,000 triangles on the `high` setting | 170 at Loonwater Narrows, 85,388 at Cedar Switchback | 85 % and 97 % |
+| ≤ 200 draw calls and 88,000 triangles on the `high` setting | 164 at Loonwater Narrows, 83,172 at Cedar Switchback | 82 % and 95 % |
 | ≤ 6 dynamic lights in the world, ≤ 10 in the anchored close-ups | 5, and 10 in reveal/eating | accepted, and the budget rewritten to say so |
 | Audio: no clipping | **0 clipped samples across 25 sounds**, largest DC offset 0.0064 | pass |
 

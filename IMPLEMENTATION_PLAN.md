@@ -1782,6 +1782,12 @@ busy with something else; there is one now that keeps the page busy on purpose.
 between two pictures was gone by the time anything moved: `S` to give up on a long walk
 did nothing, and neither did `W` to get up. It counts for one step at the least now.
 
+**And a press is on what was under it.** A browser says first that a finger came up and
+then that it was a click, and there can be a picture in between. The first has them
+walking, and the click was aimed from wherever they had got to by then, so pressing
+something as thin as the torch now and then pressed the log. This was the rest of what
+that browser test had found. A click is where the press was, from where it was made.
+
 ## What the tools measured
 
 Automated verification now produces numbers rather than a tick. The full

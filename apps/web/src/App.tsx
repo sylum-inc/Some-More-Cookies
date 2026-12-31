@@ -163,6 +163,7 @@ import { foldAt, goesOn, pulledBy, pullsOn, saidOfWall, stoneAt, wallId, type Pu
 import { saidOfWhistle } from './scene/whistle.js';
 import { CHAIR, LINE, WAY_OUT, onTheBallast } from './scene/line.js';
 import { howFar, isAway, isFarOut, saidOfRail } from './scene/rail.js';
+import { aimedWhenPressed } from './interaction/aimed.js';
 import { KeyboardMovement, MovementController, marchToGround } from './interaction/movementControl.js';
 import { since } from './state/log.js';
 import { getEnvironment, inTurns, opening } from '@somemore/content';
@@ -2937,8 +2938,9 @@ export function App({ store }: AppProps): React.ReactElement {
         dpr={dpr}
         gl={picture.gl}
         camera={{ position: LAYOUT.trailStart, fov: 62, near: 0.05, far: 200 }}
-        onCreated={({ gl, scene, camera }) => {
+        onCreated={({ gl, scene, camera, setEvents }) => {
           rendererRef.current = { gl, scene, camera };
+          setEvents({ compute: aimedWhenPressed() });
           gl.setClearColor(0x070a0f, 1);
           /*
            * The world, named (spec §12, audit A5).

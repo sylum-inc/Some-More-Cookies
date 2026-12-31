@@ -14,7 +14,7 @@
  * the page, on something that is on the screen with nothing over it.
  */
 
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type CDPSession, type Page } from '@playwright/test';
 import { CARRIED_UP, stackTop } from '../apps/web/src/scene/bench.js';
 import { LAYOUT, benchToWorld } from '../apps/web/src/scene/layout.js';
 import { ROOM, SHEET, outOfFrame } from '@somemore/sim';
@@ -34,11 +34,17 @@ interface Hand {
   down(at: Spot): Promise<void>;
   move(to: Spot): Promise<void>;
   up(): Promise<void>;
-  /** Down and up again after so many milliseconds. Neither is waited for before the other is sent: the page answers once to a picture, and that can be long enough to be holding it. */
+  /**
+   * Down and up again, and so many milliseconds between them by their own
+   * account of it: on a machine with something else to do the second is sent a
+   * good deal later than that, and would be the end of holding it. Neither is
+   * waited for before the other is sent, because the page answers once to a picture.
+   */
   quickly(at: Spot, ms?: number): Promise<void>;
 }
 
 function mouse(page: Page): Hand {
+  let session: CDPSession | null = null;
   return {
     down: async ({ x, y }) => {
       await page.mouse.move(x, y);
@@ -48,9 +54,13 @@ function mouse(page: Page): Hand {
     up: () => page.mouse.up(),
     quickly: async ({ x, y }, ms = 0) => {
       await page.mouse.move(x, y);
-      const down = page.mouse.down();
+      const own = (session ??= await page.context().newCDPSession(page));
+      const button = (type: 'mousePressed' | 'mouseReleased', timestamp: number) =>
+        own.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: type === 'mousePressed' ? 1 : 0, clickCount: 1, timestamp });
+      const at = Date.now() / 1000;
+      const down = button('mousePressed', at);
       if (ms > 0) await page.waitForTimeout(ms);
-      await Promise.all([down, page.mouse.up()]);
+      await Promise.all([down, button('mouseReleased', at + ms / 1000)]);
     },
   };
 }
@@ -58,16 +68,17 @@ function mouse(page: Page): Hand {
 /** Real touches, through the browser. Playwright's own can only tap. */
 async function finger(page: Page): Promise<Hand> {
   const session = await page.context().newCDPSession(page);
-  const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', touchPoints: Spot[]) =>
-    session.send('Input.dispatchTouchEvent', { type, touchPoints }).then(() => undefined);
+  const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', touchPoints: Spot[], timestamp?: number) =>
+    session.send('Input.dispatchTouchEvent', { type, touchPoints, ...(timestamp === undefined ? {} : { timestamp }) }).then(() => undefined);
   return {
     down: (at) => touch('touchStart', [at]),
     move: (to) => touch('touchMove', [to]),
     up: () => touch('touchEnd', []),
     quickly: async (at, ms = 0) => {
-      const down = touch('touchStart', [at]);
+      const from = Date.now() / 1000;
+      const down = touch('touchStart', [at], from);
       if (ms > 0) await page.waitForTimeout(ms);
-      await Promise.all([down, touch('touchEnd', [])]);
+      await Promise.all([down, touch('touchEnd', [], from + ms / 1000)]);
     },
   };
 }
@@ -1064,6 +1075,41 @@ for (const person of PEOPLE) {
       await arrived(page);
       await tap(page, hand, await onPage(page, 'the ground', [x, 0, y]));
       await expect.poll(async () => { const to = (await now(page)).standing; return Math.hypot(to.x - from.x, to.y - from.y); }, { message: 'walked, metres', timeout: 15_000 }).toBeGreaterThan(1);
+    });
+
+    /*
+     * A browser says that a finger came up, and only then that it was a click,
+     * and there can be a picture between the two. The first has them walking.
+     * The click was aimed from wherever they had got to by then, and what they
+     * had pressed, if it was as thin as the torch is, was not there any more.
+     */
+    test('what is pressed is what was under it, however many pictures go by before it counts as a press', async ({ page }) => {
+      await openWorld(page, 'camp-night', 'pine_hollow');
+      await act(page, 'arrive');
+      await waitForWorld(page, "r.stage === 'at-fire'", 'at the fire', 40_000);
+      await page.evaluate(([x, , z]) => {
+        const { player } = window.__someMore!;
+        const nearer = 1 - 1 / Math.hypot(x, z);
+        Object.assign(player!.position, { x: x * nearer, z: z * nearer });
+        Object.assign(player!, { facing: Math.atan2(z, x), pitch: -0.8, moveTarget: null });
+      }, LAYOUT.torch);
+      await arrived(page);
+      const spot = await onPage(page, 'the torch', 'torch-on-the-log');
+      const went = await page.evaluate(async ({ x, y, touch }) => {
+        const three = window.__someMore!.three!;
+        const canvas = three.gl.domElement;
+        const how = { clientX: x, clientY: y, bubbles: true, cancelable: true, pointerId: 7, isPrimary: true, pointerType: touch ? 'touch' : 'mouse' };
+        const from = three.camera.position.clone();
+        canvas.dispatchEvent(new PointerEvent('pointerdown', { ...how, buttons: 1 }));
+        canvas.dispatchEvent(new PointerEvent('pointerup', { ...how, buttons: 0 }));
+        // Until the view of it is another one.
+        for (let i = 0; i < 90 && three.camera.position.distanceTo(from) < 0.05; i++) await new Promise((resolve) => requestAnimationFrame(resolve));
+        const gone = three.camera.position.distanceTo(from);
+        canvas.dispatchEvent(new PointerEvent('click', { ...how, buttons: 0 }));
+        return gone;
+      }, { ...spot, touch: person.touch });
+      expect(went, 'metres their head had gone by then').toBeGreaterThan(0.04);
+      await waitForWorld(page, 'r.torch.held && r.torch.on', 'the torch in their hand', 10_000);
     });
 
     test('a thing within reach is touched from where they stand, and one that is not is walked to', async ({ page }) => {

@@ -409,6 +409,8 @@ export const LAND = {
   uLandSnow: { value: 0 } as THREE.IUniform<number>,
   /** What reaches level ground out there as a share of what reaches it here. See `lightLand`. */
   uLandShare: { value: new THREE.Color(1, 1, 1) } as THREE.IUniform<THREE.Color>,
+  /** And what does reach it here, from all of the lamps but the fire. */
+  uLandHere: colour(),
 };
 
 /**
@@ -454,6 +456,7 @@ export function lightLand(lamps: Lamps, moonlight: number, snow: number, wet: nu
       LAND.uLandSun.value[part] * Math.max(0, LAND.uLandSunWay.value.y) + LAND.uLandFill.value[part] + LAND.uLandAbove.value[part];
     const high = Math.max(0, LAND.uLandMoonWay.value.y);
     const here = common / LAND_EXPOSURE + (moon.visible ? moon.color[part] * moon.intensity * high : 0);
+    LAND.uLandHere.value[part] = here;
     share[part] = wet * (here > 1e-5 ? (common + LAND.uLandMoon.value[part] * high) / here : LAND_EXPOSURE);
   }
 }

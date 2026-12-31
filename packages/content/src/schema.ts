@@ -486,14 +486,14 @@ export interface ActivityEntry {
   readonly note: string;
   /** Of a flashlight: it has an ultraviolet setting, past the narrow one. */
   readonly ultraviolet?: true;
-  /** Where it is done, if not anywhere: a landmark here, or `water-edge`. */
+  /** Where it is done, if not anywhere: a landmark here, or `water-edge`. Of shadow puppets, what the fire throws them towards. */
   readonly at?: string;
   /** Of tide pools: what is said on a night when the sea is over them, of who lives in the third. */
   readonly covered?: string;
   readonly resident?: string;
   /** And from the fire, on a night when it is off them. */
   readonly uncovered?: string;
-  /** Of a soak, or a moth sheet: what somebody says afterwards about having had one. */
+  /** Of a soak, a moth sheet or a shadow: what somebody says afterwards about having had one. */
   readonly kept?: string;
   /** Of calling out: what answers. */
   readonly answered?: {

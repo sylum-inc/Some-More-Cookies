@@ -31,6 +31,7 @@ import { getTexture } from '../render/textures.js';
 import { createPs1Material, pointSize, releasePs1Material } from '../render/ps1.js';
 import { createCoalsGeometry, createCoalsTextures, dust, turnOver } from '../render/coals.js';
 import { crackTexture, createFuelGeometry, layWood, woodTexture } from '../render/firewood.js';
+import { FIRELIGHT, LOOKING_IN, reachOf } from '../render/firelight.js';
 import { WOODS } from '../render/woodMap.js';
 import type { RenderSettings } from '../render/ps1.js';
 
@@ -363,6 +364,8 @@ export interface FireProps {
    * a phone that already dropped to 180 lines cannot afford.
    */
   shadows?: boolean;
+  /** 0..1 how far they have got used to having their back to it. See `render/firelight.ts`. */
+  outwardRef?: React.RefObject<number>;
   /**
    * Arranging: dragging one piece of fuel across the pit.
    *
@@ -408,6 +411,7 @@ export function Fire({
   settings,
   maxParticles,
   shadows = false,
+  outwardRef,
   onWorkBed,
   onMoveLog,
   glow,
@@ -911,8 +915,11 @@ export function Fire({
       // whether or not the thing itself is on screen.
       const jitter =
         1 + Math.sin(t * 11) * 0.06 * flicker * motion + Math.sin(t * 23.3) * 0.035 * flicker * motion;
-      light.intensity = base * jitter;
-      light.position.y = 0.28 + fire.flameHeight * 0.35;
+      const reach = reachOf(outwardRef?.current ?? 0);
+      light.intensity = base * jitter * reach.much;
+      light.decay = reach.falls;
+      light.distance = reach.endsM;
+      light.position.y = 0.28 + fire.flameHeight * 0.35 + reach.upM;
       /*
        * The campsite's own firelight at full flame, reddening as it dies.
        *
@@ -927,7 +934,11 @@ export function Fire({
         glowColor.b * (0.62 + intensity * 0.38),
       );
       // The trees it lights are lit in the water too.
-      WOODS.uWoodsFire.value.copy(light.color).multiplyScalar(light.intensity);
+      WOODS.uWoodsFire.value.copy(light.color).multiplyScalar(base * jitter);
+      FIRELIGHT.uFireLamp.value.copy(light.color).multiplyScalar(light.intensity);
+      FIRELIGHT.uFireAt.value.copy(light.position);
+      FIRELIGHT.uFireFalls.value = light.decay;
+      FIRELIGHT.uFireEnds.value = light.distance;
     }
     const emberLight = emberLightRef.current;
     if (emberLight) {
@@ -1250,8 +1261,8 @@ export function Fire({
       <pointLight
         ref={lightRef}
         position={[0, 0.35, 0]}
-        distance={70}
-        decay={1.35}
+        distance={LOOKING_IN.endsM}
+        decay={LOOKING_IN.falls}
         castShadow={shadows}
         shadow-mapSize-width={512}
         shadow-mapSize-height={512}

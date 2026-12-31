@@ -74,7 +74,7 @@ const FINGER_SIDES = 6;
 const ARM_SIDES = 8;
 
 /** The four joints of a finger from its knuckle to its tip, and how thick it is. */
-interface Finger {
+export interface Finger {
   readonly joints: readonly [Point, Point, Point, Point];
   readonly thick: number;
   /** Which way its nail faces. */
@@ -82,7 +82,7 @@ interface Finger {
 }
 
 /** Everything a hand needs to be told to hold something. */
-interface Grip {
+export interface Grip {
   readonly fingers: readonly [index: Finger, middle: Finger, ring: Finger, little: Finger];
   readonly thumb: Finger;
   readonly wrist: Point;
@@ -461,7 +461,7 @@ export function createGripGeometry(): THREE.BufferGeometry {
  * that is held is most of the drawing at this size: what separates four fingers
  * is the dark between them.
  */
-function handOf(
+export function handOf(
   { fingers, thumb, wrist, elbow, back, holding, reaching, bare = 0 }: Grip,
   side: 'right' | 'left' = 'right',
 ): THREE.BufferGeometry {

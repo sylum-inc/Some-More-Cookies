@@ -35,6 +35,7 @@ import {
   lookDirection,
   lookAtSky,
   pointTorch,
+  putHandsDown,
   setPresence,
   SHEET,
   SHELF,
@@ -57,6 +58,7 @@ import {
   type RitualStage,
   type RitualState,
   type MothSheetState,
+  type ShadowPlayState,
   type RockPool,
   type WalkableWorld,
   tonightsUndergrowth,
@@ -97,7 +99,7 @@ import { LAST_LOOK_S } from './carry.js';
 import { Crumbs } from './Crumbs.js';
 import { LeftOut } from './LeftOut.js';
 import { createCrumbs, shed } from './crumbs.js';
-import { POOL_FOV, SHEET_FOV, STAGE_STANCE, approachFor, focusFor, isAnchored, isAtTheJob, lensFor, nearEnough } from './framing.js';
+import { POOL_FOV, SHADOW_FOV, SHEET_FOV, STAGE_STANCE, approachFor, focusFor, isAnchored, isAtTheJob, lensFor, nearEnough } from './framing.js';
 import { HELD_OUT, HELD_TO_EAT, asideFor, holdPointFor } from './hold.js';
 import { HandLights, HandLitContext, type HandLit } from './HandLights.js';
 import { RoastingStick, Sandwich } from './RitualObjects.js';
@@ -123,6 +125,8 @@ import { Shore } from './Shore.js';
 import { RodInTheHand, useKitMaterial } from './Rod.js';
 import { Torch } from './Torch.js';
 import { CallingHands } from './Calling.js';
+import { ShadowPlay } from './ShadowPlay.js';
+import { hasLeftShadows, headBefore, lookBefore, seatFor, settledAt } from './shadowplay.js';
 import { PoolHand } from './PoolHand.js';
 import { Soak } from './Soak.js';
 import { besideTub, canReachTub, headOverTub, sitsIn, tubId, upToTub } from './soak.js';
@@ -598,6 +602,8 @@ export function World({
   };
   /** The sheet, if it is that they have their nose to. */
   const sheetBefore = (): MothSheetState | null => (isAtSheet(ritual, inspectingRef?.current ?? null) ? ritual.mothSheet : null);
+  /** Their hands, if they are holding them up to the fire. */
+  const handsUp = (): ShadowPlayState | null => (ritual.shadowPlay?.being ? ritual.shadowPlay : null);
   /** Back to where the whole of it can be seen from, and looking at it. */
   const standBackFrom = (sheet: MothSheetState): void => {
     const [to, look] = [backFromSheet(sheet, player), onSheet(sheet, SHEET.middle, groundAt(sheet.x, sheet.z))];
@@ -611,6 +617,8 @@ export function World({
     if (pool) return { head: () => headOver(player, pool), much: downAt(player, pool) };
     const sheet = sheetBefore();
     if (sheet) return { head: () => headAtSheet(sheet, player, groundAt(sheet.x, sheet.z)), much: upAtSheet(sheet, player) };
+    const hands = handsUp();
+    if (hands) return { head: () => headBefore(hands, player.position.y), much: settledAt(hands, player) };
     const { soak } = ritual;
     // A hand in it from beside it, and not from in it.
     return soak?.hand && !player.climb ? { head: () => headOverTub(player, soak), much: 1 } : null;
@@ -632,6 +640,7 @@ export function World({
   /** How the box was last frame, for the same. */
   const lastAtTub = useRef<{ readonly hand: boolean; readonly plugged: boolean } | null>(null);
   const lastAtSheet = useRef<{ readonly up: boolean; readonly stood: boolean } | null>(null);
+  const lastHandsUp = useRef(false);
   /** The curio being looked at last frame, so the head is aimed once and not every frame. */
   const lastInspected = useRef<string | null>(null);
   /*
@@ -656,15 +665,17 @@ export function World({
     (x: number, z: number): number => terrainHeight(x, z, walkable.seed, walkable.amplitude, walkable.basin),
     [walkable],
   );
+  /** And as it is drawn, which is flat between one corner of it and the next. */
+  const drawnGrid = useMemo(() => terrainGridFor(walkable.seed, Math.max(drawDistance, walkable.radius), walkable.basin), [walkable, drawDistance]);
   /** How high a thing lies here: on the ground as it is drawn, or on what is on it. */
-  const liesAt = useMemo(() => {
-    const grid = terrainGridFor(walkable.seed, Math.max(drawDistance, walkable.radius), walkable.basin);
-    return (x: number, z: number): number => {
+  const liesAt = useCallback(
+    (x: number, z: number): number => {
       const ground = terrainHeight(x, z, walkable.seed, walkable.amplitude, walkable.basin);
       const top = footing(walkable, x, z, player.position.y);
-      return top > ground ? top : drawnTerrainHeight(x, z, grid);
-    };
-  }, [walkable, drawDistance, player]);
+      return top > ground ? top : drawnTerrainHeight(x, z, drawnGrid);
+    },
+    [walkable, drawnGrid, player],
+  );
   /*
    * How thick the low scatter is tonight, from the ritual's own roll.
    *
@@ -757,6 +768,8 @@ export function World({
    * the way over to it, and to it is as far as they go.
    */
   const footwork = (id: string, inReach: boolean): void => {
+    // The whole of the glass is their hands then, and whatever is behind the shadow is not what was pressed.
+    if (handsUp()) return;
     const intent = intentRef.current;
     const thing = walkable.interactables.find((it) => it.id === id);
     if (inReach) {
@@ -925,10 +938,9 @@ export function World({
       // A sheet on a line is where a head is already.
       const kneels = inspecting !== null && sheetBefore() === null;
       const overACurio = kneels || atACurio(player, ritual);
-      intentRef.current.kneel = stance === 'kneel' || kneels;
-      intentRef.current.crouch = stance === 'crouch' || atTheFire || overACurio;
-      restingIntent.kneel = stance === 'kneel' || kneels;
-      restingIntent.crouch = stance === 'crouch' || atTheFire || overACurio;
+      const crouches = stance === 'crouch' || atTheFire || overACurio || handsUp() !== null;
+      intentRef.current.kneel = restingIntent.kneel = stance === 'kneel' || kneels;
+      intentRef.current.crouch = restingIntent.crouch = crouches;
       // Stepping up to the open door is done looking in through it. Turning to
       // face the step put what was in there at the edge of the picture.
       intentRef.current.watching = restingIntent.watching = doing === 'reveal';
@@ -998,6 +1010,26 @@ export function World({
           if (Math.cos(turn) < LOOKING_AT_IT) lookGoal.current = [x, terrainHeight(soak.x, soak.z, walkable.seed, walkable.amplitude, walkable.basin) + TUB.fullM, z];
         }
       }
+      const hands = handsUp();
+      if (hands && !lastHandsUp.current) {
+        // Round to the side of the fire that it is all thrown from, and down, with their back to it.
+        setOff(seatFor(hands));
+        delete intentRef.current.target;
+        if (player.seated) {
+          intentRef.current.sit = player.seated = false;
+          standFromSeat(ritual);
+        }
+        lookGoal.current = lookBefore(hands, LOCOMOTION.eyeHeight * 0.55 + player.position.y, aspect);
+      } else if (hands) {
+        // Anywhere they go now is up and away from there.
+        const { move, target } = intentRef.current;
+        if (target || move?.forward || move?.strafe || hasLeftShadows(hands, player)) putHandsDown(ritual);
+      }
+      if (!hands && lastHandsUp.current && lookGoal.current && player.moveTarget) {
+        // Down before they had got there.
+        player.moveTarget = lookGoal.current = null;
+      }
+      lastHandsUp.current = hands !== null;
       // Nobody walks off with a stick in the fire, then or when it is done.
       if (anchored) delete intentRef.current.target;
       const tapped = intentRef.current.target;
@@ -1437,7 +1469,7 @@ export function World({
        * camera stays where it belongs — on the player's eyes — so what is left
        * of that composed shot is the part that never needed to cost agency.
        */
-      const closeTo = poolBeside() ? POOL_FOV : ritual.mothSheet?.close ? SHEET_FOV : undefined;
+      const closeTo = poolBeside() ? POOL_FOV : ritual.mothSheet?.close ? SHEET_FOV : handsUp() ? SHADOW_FOV : undefined;
       const fovTarget = lensFor(doing, size.width / size.height, ritual.stargazing.binoculars, closeTo);
       camera.lookAt(targetRef.current);
       // Roll last, because `lookAt` rebuilds the whole orientation from world
@@ -1496,8 +1528,11 @@ export function World({
   const inHand = useRef([]) as HandLit;
   /** Both hands are on something, or in front of the eyes, and what else they had is put by. */
   const callingRef = useRef(false);
+  const shadowRef = useRef(false);
+  /** 0..1 how far their eyes are used to having their back to the fire. */
+  const outwardRef = useRef(0);
   const fingerRef = useRef(false);
-  const handsBusy = (): boolean => anchored || ritual.stage === 'arriving' || ritual.stargazing.binoculars || callingRef.current;
+  const handsBusy = (): boolean => anchored || ritual.stage === 'arriving' || ritual.stargazing.binoculars || callingRef.current || shadowRef.current;
   /** The s'more is held in the right one, and so is the rod. */
   const rightHandBusy = (): boolean =>
     handsBusy() ||
@@ -1699,6 +1734,18 @@ export function World({
       {ritual.calling.place && (
         <CallingHands ritual={ritual} player={player} settings={settings} swing={heldSwing} handMaterial={handMaterial} upRef={callingRef} />
       )}
+      {ritual.shadowPlay && (
+        <ShadowPlay
+          play={ritual.shadowPlay}
+          player={player}
+          settings={settings}
+          swing={heldSwing}
+          leanRef={leaningOut}
+          grid={drawnGrid}
+          outwardRef={outwardRef}
+          upRef={shadowRef}
+        />
+      )}
       {ritual.tidepools?.low && <PoolHand ritual={ritual} player={player} settings={settings} handMaterial={handMaterial} upRef={fingerRef} />}
       {ritual.fishing.phase !== 'stowed' && (
         <RodInTheHand
@@ -1753,6 +1800,7 @@ export function World({
          * which is one pass rather than a cube's six.
          */
         shadows={quality === 'high'}
+        outwardRef={outwardRef}
         onWorkBed={({ x, z, inward }) => {
           if (!atThePit(player)) return;
           /*

@@ -38,6 +38,7 @@ import { MachineKit } from './machine.js';
 import type { RadioKitOptions } from './radio.js';
 import { PagesKit } from './pages.js';
 import { MothSheetKit } from './mothsheet.js';
+import { ShadowPlayKit } from './shadowplay.js';
 import { SoakKit } from './soak.js';
 import { RadioKit } from './radio.js';
 import type { ReverbOptions } from './reverb.js';
@@ -103,6 +104,7 @@ export class AudioEngine {
   private fallingLayer: FallingBed | null = null;
   private soakLayer: SoakKit | null = null;
   private mothSheetLayer: MothSheetKit | null = null;
+  private shadowPlayLayer: ShadowPlayKit | null = null;
   private callingLayer: CallingKit | null = null;
   private echoesValue: Echoes | null = null;
   private pagesLayer: PagesKit | null = null;
@@ -200,6 +202,11 @@ export class AudioEngine {
     return this.mothSheetLayer;
   }
 
+  /** What answers a shadow at Lantern Mesa. All of it is out there, on the `ambience` bus. */
+  get shadowPlay(): ShadowPlayKit | null {
+    return this.shadowPlayLayer;
+  }
+
   /** Paper and keys, and the only thing on the `ui` bus. */
   get pages(): PagesKit | null {
     return this.pagesLayer;
@@ -289,6 +296,7 @@ export class AudioEngine {
     this.fallingLayer?.dispose();
     this.soakLayer?.dispose();
     this.mothSheetLayer?.dispose();
+    this.shadowPlayLayer?.dispose();
     this.callingLayer?.dispose();
     this.echoesValue?.dispose();
     for (const emitter of this.emitters) emitter.dispose();
@@ -308,6 +316,7 @@ export class AudioEngine {
     this.fallingLayer = null;
     this.soakLayer = null;
     this.mothSheetLayer = null;
+    this.shadowPlayLayer = null;
     this.callingLayer = null;
     this.echoesValue = null;
     this.pagesLayer = null;
@@ -435,6 +444,8 @@ export class AudioEngine {
         ...this.options.wildlife,
       });
       this.pumpables.push(this.wildlifeLayer);
+
+      this.shadowPlayLayer = new ShadowPlayKit(deps(ambienceBus), this.options.spatialQuality ?? 'auto');
 
       this.fallingLayer = new FallingBed(deps(ambienceBus));
       this.pumpables.push(this.fallingLayer);

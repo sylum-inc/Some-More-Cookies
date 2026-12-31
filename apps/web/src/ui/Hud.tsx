@@ -13,9 +13,11 @@ import { Sprite, type SpriteName } from './Sprite.js';
 import { hudKey } from './hudKey.js';
 import { fireSprite, reachSprite, roastSprite, timeSprite, weatherSprite } from './iconography.js';
 import { hintAtSheet, nextAtSheet, sheetId, type Next } from '../scene/mothsheet.js';
+import { hintAtShadows } from '../scene/shadowplay.js';
 import { PixelNote } from './PixelPanel.js';
 import {
   canCallOut,
+  whyNoShadows,
   describeArmful,
   describeStrain,
   describeSeat,
@@ -64,6 +66,8 @@ export interface HudProps {
   onCall?: (by: number | 'key' | null, y?: number) => void;
   /** A finger in a rock pool, or a hand in a box of hot water, held there the same way. */
   onDip?: (by: number | 'key' | null) => void;
+  /** Both of them, up to a fire with bare rock behind them: the first press of it, and then whatever they are made into. */
+  onHands?: (by: number | 'key' | null) => void;
   /** That box, for somebody near enough to do something to it, or in it. */
   tub?: SoakState | null;
   onPlug?: () => void;
@@ -145,6 +149,7 @@ const REACH_LABELS: Record<string, string> = {
   stones: 'Pick up a stone',
   'water-edge': 'The water',
   rod: 'Take the rod',
+  shadows: 'Get up',
 };
 
 /**
@@ -373,6 +378,7 @@ export function guidanceFor(
   stickHolder: string | null = null,
   tub: SoakState | null = null,
   sheet: MothSheetState | null = null,
+  onFoot = false,
 ): string {
   const keys = controls === 'keyboard';
   switch (stage) {
@@ -432,6 +438,8 @@ export function guidanceFor(
       // Until they have done it once tonight. It is not a thing anybody forgets.
       const hasSung = ritual.callingEvents.some(({ kind }) => kind === 'sung');
       if (!hasSung && ritual.calling.heldS !== null) return keys ? 'Hold it. The up arrow breaks it upward.' : 'Hold it, and slide up for the break.';
+      const shadows = hintAtShadows(ritual, keys, onFoot);
+      if (shadows !== null && ritual.shadowPlay?.being) return shadows;
       if (ritual.stargazing.posture === 'reclined') {
         return keys ? 'Look up. V raises the binoculars; C sits you up.' : 'Look up, and hold something in view.';
       }
@@ -454,6 +462,7 @@ export function guidanceFor(
         return 'Those coals are alive but low. They want something finer than a log to catch on.';
       }
       if (!hasSung && canCallOut(ritual)) return keys ? 'H claps your hands. Hold it, and it is your voice.' : 'Tap to clap your hands. Hold, and it is your voice.';
+      if (shadows !== null) return shadows;
       if (ritual.torch.held) {
         return keys ? 'Look around to sweep the beam. G twists the head, F puts it out.' : 'Look around to sweep the beam.';
       }
@@ -491,7 +500,7 @@ export function guidanceFor(
     case 'eating':
       return 'Bite from whichever side you like.';
     case 'after':
-      return 'Sit a while, or make another.';
+      return (ritual.shadowPlay?.being && hintAtShadows(ritual, keys, onFoot)) ?? 'Sit a while, or make another.';
     default:
       return '';
   }
@@ -600,10 +609,11 @@ export function changesByItself(ritual: RitualState, seated: boolean, grip: Thro
   const heat = ritual.stage === 'roasting' ? `${heatAtTheStick(ritual)}/${ritual.marshmallow.burning}` : '';
   const calling = ritual.calling.heldS !== null ? 'calling' : canCallOut(ritual);
   const pools = `${ritual.tidepools?.over ?? ''}${ritual.tidepools?.finger ? 'in' : ''}`;
-  const { soak, mothSheet } = ritual;
+  const { soak, mothSheet, shadowPlay } = ritual;
   const box = soak ? `${soak.plugged}${soak.within}${soak.hand ? 'in' : ''}` : '';
   const sheet = mothSheet ? `${mothSheet.up}${mothSheet.close}${mothSheet.finger ? 'on' : ''}${hintAtSheet(ritual)}` : '';
-  return `${heat}/${seated}/${ritual.stargazing.posture}/${ritual.fishing.phase}/${calling}/${pools}/${box}/${sheet}/${activityLine(ritual, grip) ?? ''}`;
+  const shadows = shadowPlay ? `${shadowPlay.being ?? whyNoShadows(ritual)}${shadowPlay.heldS !== null}${shadowPlay.made.length}` : '';
+  return `${heat}/${seated}/${ritual.stargazing.posture}/${ritual.fishing.phase}/${calling}/${pools}/${box}/${sheet}/${shadows}/${activityLine(ritual, grip) ?? ''}`;
 }
 
 export function Hud(props: HudProps): React.ReactElement {
@@ -698,6 +708,13 @@ export function Hud(props: HudProps): React.ReactElement {
       acts.push({ label: 'Put a finger to it', icon: 'verb-touch', onHold: props.onDip, held: props.sheet.finger !== null, testId: 'act-dip' });
     }
     if (props.sheet && ritual.torch.stood) acts.push({ label: 'Take the torch back', icon: 'obj-torch', onClick: props.onTorch, testId: 'act-torch-back' });
+    const { shadowPlay } = ritual;
+    if (shadowPlay?.being) {
+      acts.push({ label: 'Another one. Hold it, and it moves', icon: 'verb-shadow', onHold: props.onHands, held: shadowPlay.heldS !== null, testId: 'act-shadow' });
+    } else if (whyNoShadows(ritual) === null) {
+      // Not until the finger is off it: "Get up" comes up under there, and a tap is a press on whatever is under it when it ends.
+      acts.push({ label: 'Put a hand up to the fire', icon: 'verb-shadow', onClick: () => props.onHands?.('key'), testId: 'act-shadow' });
+    }
     if (calling || canCallOut(ritual)) acts.push({ label: 'Call out', icon: 'verb-call', onHold: props.onCall, held: calling, testId: 'act-call' });
     acts.push({
       label: props.survey === null ? 'What is around me?' : 'Enough',
@@ -881,7 +898,7 @@ export function Hud(props: HudProps): React.ReactElement {
    */
   const survey = props.survey !== null && props.survey.length > 0 ? props.survey : null;
   const surveyOpen = survey !== null;
-  const guidance = guidanceFor(ritual, stage, props.controls, props.withdraw, props.stickHolder ?? null, props.tub ?? null, props.sheet ?? null);
+  const guidance = guidanceFor(ritual, stage, props.controls, props.withdraw, props.stickHolder ?? null, props.tub ?? null, props.sheet ?? null, props.onFoot);
   /*
    * How to walk used to stay up for the whole evening, under everything else.
    *

@@ -103,6 +103,12 @@ function mothSheetAt({ activities }: EnvironmentManifest): RitualWorldContent['m
   return at && kept ? { at, kept: alwaysSaid(kept) } : undefined;
 }
 
+/** Which of them has nothing but bare ground between it and the fire, and what is said about that. */
+function shadowPlayAt({ activities }: EnvironmentManifest): RitualWorldContent['shadowPlay'] {
+  const { at, kept } = activities.find(({ id }) => id === 'shadow-puppets') ?? {};
+  return at && kept ? { at, kept: alwaysSaid(kept) } : undefined;
+}
+
 export function worldContentFor(environment: EnvironmentManifest): RitualWorldContent {
   return {
     // The manifest's own types satisfy the simulation's, so most of the
@@ -168,6 +174,7 @@ export function worldContentFor(environment: EnvironmentManifest): RitualWorldCo
     ...pick('tidepools', tidepoolsAt(environment)),
     ...pick('soak', soakAt(environment)),
     ...pick('mothSheet', mothSheetAt(environment)),
+    ...pick('shadowPlay', shadowPlayAt(environment)),
     // What there is to do here, and which of it this campsite is *for*.
     // `prominence` marks that one, and until the survey read it a player who
     // could not see the screen had no way to learn it.

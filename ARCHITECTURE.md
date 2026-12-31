@@ -1207,6 +1207,46 @@ what all of that looks like.
   round everything are remembered by the list they came from. Until it is hung, what
   there is to walk up to is the end of the line it is folded over.
 
+### 4.1ad A hand in front of the fire
+
+"The fire throws hard-edged shadows forty feet across bare rock. A hand becomes a
+two-storey animal." `shadowplay.ts` in the simulation is what somebody's hands are being,
+`render/puppets.ts` is what each of those looks like to the fire, and
+`scene/ShadowPlay.tsx` puts both in the picture.
+
+- **There is one light, and it is the fire.** To somebody looking at a fire the clearing
+  ends five metres out, and that is how it is lit everywhere else (`LOOKING_IN`). With
+  their back to it they get used to the dark, and in half a second the same lamp goes
+  forty feet, over everything that stands out there (`reachOf` in `render/firelight.ts`).
+- **The shadow only takes away.** It is the ground on that side of the fire once more,
+  multiplied by what the night alone would show over what the night and the fire do. Each
+  colour goes by itself, so what is left is blue, and nothing is ever lighter for it. The
+  first try painted the light on as well and looked like a stage lamp: light added in the
+  screen's own numbers comes out twice as red as the fire's.
+- **What the light sees is worked out here and not by a shadow map.** Both hands are drawn
+  corner by corner into 352 by 176 dots that are black or are not, and each point of the
+  ground looks back along its own light. The fire goes on throwing a shadow of anything
+  else only on the `high` setting.
+- **An arm is not long enough.** What a hand throws from where it can be seen is smaller
+  than the hand. So it is thrown as if it were half a metre from the flames (`throwOf`),
+  and each of them has a size and a place of its own on an upright picture. The top of
+  every one falls at 16.6 metres, where the rock ends. Lifted, it shrinks towards there and
+  does not run off it.
+- **Every shape is the same hand with its joints somewhere else.** They have the same
+  corners in the same order, so any of them turns into any other by each corner going to
+  where that is.
+- **One button.** Let go of in under a quarter of a second it is the next animal, and
+  held it is a mouth, two ears or a pair of wings. A finger on the rock does the same, and
+  one that slides moves it and is never a press.
+- **The first press is a click and not a hold**, because "Get up" comes up under the finger
+  that made it. Anything that puts a new button where the old one was has to be.
+- **The rock is kept bare** (`bareRockBefore`). A sagebrush in the middle of a shadow was
+  the only thing anybody would have looked at.
+- **What answers is out there.** A coyote that is made to sing and then let stop is
+  answered from several ridges over a moment later. A bird that size in the air for a
+  second has something small drumming its feet and the crickets quiet. Both go through the
+  same `hush` as the loon does.
+
 ### 4.2 The fidelity bump
 
 Implemented as a **material tier** rather than a separate renderer, so the world stays cohesive:

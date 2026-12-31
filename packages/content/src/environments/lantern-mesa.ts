@@ -199,7 +199,14 @@ export const LANTERN_MESA: EnvironmentManifest = {
     { id: 'flashlight', label: 'Flashlight', prominence: 'notable', note: 'It has a UV mode. Nobody tells you this.', ultraviolet: true },
     { id: 'echo-calling', label: 'Call into the wash', prominence: 'available', at: 'dry_wash', note: 'Two seconds out, two seconds back, slightly changed.' },
     { id: 'cairn-reading', label: 'Read the cairns', prominence: 'available', note: 'Seven of them. The sixth one is not where the others suggest it should be.' },
-    { id: 'shadow-puppets', label: 'Shadow puppets', prominence: 'signature', note: 'The fire throws hard-edged shadows forty feet across bare rock. A hand becomes a two-storey animal. This is what a low-poly hard shadow was made for.' },
+    {
+      id: 'shadow-puppets',
+      label: 'Shadow puppets',
+      prominence: 'signature',
+      at: 'the_butte',
+      note: 'The fire throws hard-edged shadows forty feet across bare rock. A hand becomes a two-storey animal. This is what a low-poly hard shadow was made for.',
+      kept: 'You sat with your back to the fire at Lantern Mesa and had your own hand sing like a coyote. Several ridges over, the real ones took it up.',
+    },
   ],
   radio: {
     stations: [

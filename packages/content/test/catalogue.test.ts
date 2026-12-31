@@ -206,6 +206,7 @@ describe('validation', () => {
   it.each([
     ['ashfall_barrens', 'hot-spring-soak'],
     ['pine_hollow', 'moth-sheet'],
+    ['lantern_mesa', 'shadow-puppets'],
   ])('%s: has %s at something, and something to be said of having done it', (camp, id) => {
     const { activities, scene } = requireEnvironment(camp);
     const { at, kept } = activities.find((entry) => entry.id === id) as { at?: string; kept?: string };

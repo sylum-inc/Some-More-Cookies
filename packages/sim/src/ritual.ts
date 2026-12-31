@@ -249,6 +249,16 @@ import { showing } from './swarm.js';
 import { createTidepools, drainTidepoolEvents, isLowWater, stepTidepools, type TidepoolEvent, type TidepoolState } from './tidepools.js';
 import { createSoak, drainSoakEvents, stepSoak, type SoakEvent, type SoakState } from './soak.js';
 import { createMothSheet, drainMothSheetEvents, stepMothSheet, type MothSheetEvent, type MothSheetState } from './mothsheet.js';
+import {
+  createShadowPlay,
+  drainShadowPlayEvents,
+  lowerHands,
+  raiseHands,
+  stepShadowPlay,
+  type ShadowPlayConditions,
+  type ShadowPlayEvent,
+  type ShadowPlayState,
+} from './shadowplay.js';
 import { rollVariations, type SeededVariationSpec, type VariationSet } from './variation.js';
 import {
   tonightsStillness,
@@ -438,6 +448,8 @@ export interface RitualWorldContent {
   readonly soak?: { readonly at: string; readonly kept: string };
   /** Which of them is a line to hang a sheet on, and what is said afterwards of what came to it. */
   readonly mothSheet?: { readonly at: string; readonly kept: string };
+  /** Which of them the fire throws a shadow towards, over ground with nothing on it, and what is said afterwards of what answered. */
+  readonly shadowPlay?: { readonly at: string; readonly kept: string };
 }
 
 /** One entry from a campsite's activity list, in the words a player may hear. */
@@ -847,6 +859,8 @@ export interface RitualState {
   soak: SoakState | null;
   /** The sheet on the clothesline, at the one that has that. */
   mothSheet: MothSheetState | null;
+  /** A pair of hands in front of the fire, at the one with forty feet of bare rock behind it. */
+  shadowPlay: ShadowPlayState | null;
   /** Lying back, binoculars, and the actual sky for the actual date. */
   stargazing: StargazingState;
   /** Sitting down, and settling. */
@@ -880,6 +894,7 @@ export interface RitualState {
   tidepoolEvents: TidepoolEvent[];
   soakEvents: SoakEvent[];
   mothSheetEvents: MothSheetEvent[];
+  shadowPlayEvents: ShadowPlayEvent[];
   skyEvents: StargazingEvent[];
   /**
    * The weather saying what it is about to do, in words, bounded.
@@ -1125,6 +1140,7 @@ export function createRitual(options: RitualOptions): RitualState {
   const shelf = landmarks.find(({ id }) => id === world.tidepools?.at);
   const box = landmarks.find(({ id }) => id === world.soak?.at);
   const line = landmarks.find(({ id }) => id === world.mothSheet?.at);
+  const beyond = landmarks.find(({ id }) => id === world.shadowPlay?.at);
 
   /** Dry, and with nothing already standing there. */
   const free: DryGround = (x, z, room) =>
@@ -1203,6 +1219,7 @@ export function createRitual(options: RitualOptions): RitualState {
     tidepools: shelf ? createTidepools(shelf, lowWater, { place: new Rng(mixSeeds(seed, hashString('tidepools'))), night: rng.split('tidepools') }) : null,
     soak: box ? createSoak(box, variations.rolled.find(({ role }) => role === 'water-heat')?.value) : null,
     mothSheet: line ? createMothSheet(line, rng.split('moth-sheet')) : null,
+    shadowPlay: beyond ? createShadowPlay(Math.atan2(beyond.z, beyond.x)) : null,
     stargazing: createStargazing({
       /*
        * Wound back to the start of the night, so the session's own arc runs
@@ -1244,6 +1261,7 @@ export function createRitual(options: RitualOptions): RitualState {
     tidepoolEvents: [],
     soakEvents: [],
     mothSheetEvents: [],
+    shadowPlayEvents: [],
     skyEvents: [],
     weatherEvents: [],
     observationScratch: createObservation(),
@@ -1431,6 +1449,7 @@ const fishingScratch: { -readonly [K in keyof FishingConditions]: FishingConditi
 };
 const soakScratch = { airC: 0, within: false };
 const sheetScratch = { lit: false, dark: 0, still: true };
+const shadowScratch: ShadowPlayConditions = { lit: false, near: false, fair: true };
 const callingScratch: CallingConditions = {
   awake: false,
   near: null,
@@ -1689,6 +1708,9 @@ function stepWorld(ritual: RitualState, dt: number): void {
   // --- the sheet on the line -----------------------------------------------
   if (ritual.mothSheet) stepTheSheet(ritual, ritual.mothSheet, dt);
 
+  // --- the hands in front of the fire --------------------------------------
+  if (ritual.shadowPlay) stepTheShadows(ritual, ritual.shadowPlay, dt);
+
   // --- radio ---------------------------------------------------------------
   radioScratch.weather = ritual.weather;
   radioScratch.machineNoise = machineNoise(ritual.machine);
@@ -1865,6 +1887,49 @@ function stepTheSheet(ritual: RitualState, sheet: MothSheetState, dt: number): v
       createTrace(
         `came-to:${at}`,
         createEvidence('wildlife-encounter', { rarity: 0.7, isFirst: true, dwellSeconds: sheet.litS }),
+        ritual.options.now + ritual.elapsed * 1000,
+        { telling: kept },
+      ),
+    );
+  }
+}
+
+/** Anything less than this much flame, or this much dark, and there is no shadow to be made. It takes more to begin than to go on. */
+const TO_SEE_BY = { flame: [0.14, 0.24], dark: [0.4, 0.55] } as const;
+/** And from this near the fire. */
+const FIRESIDE_M = 3.6;
+
+const lightForShadows = ({ fire, stargazing }: RitualState, which: 0 | 1): { flame: boolean; dark: boolean } => ({
+  flame: fire.flame >= TO_SEE_BY.flame[which],
+  dark: 1 - stargazing.sky.sun.daylight >= TO_SEE_BY.dark[which],
+});
+
+/** Whether both of their hands are, and they are looking where they are going to be. */
+const areFree = ({ stage, skipping, fishing, gathering, calling, stargazing }: RitualState): boolean =>
+  (stage === 'at-fire' || stage === 'after') &&
+  !skipping.held &&
+  fishing.phase === 'stowed' &&
+  gathering.armful.length === 0 &&
+  calling.heldS === null &&
+  stargazing.posture !== 'reclined' &&
+  !stargazing.binoculars;
+
+function stepTheShadows(ritual: RitualState, play: ShadowPlayState, dt: number): void {
+  const { presence, torch, weather } = ritual;
+  const { flame, dark } = lightForShadows(ritual, 0);
+  shadowScratch.lit = flame && dark;
+  // Whatever else they do with them, or with a light, is the end of it.
+  shadowScratch.near = areFree(ritual) && !torch.on && Math.hypot(presence.position.x, presence.position.z) < FIRESIDE_M + 0.6;
+  shadowScratch.fair = weather.precipitation < 0.3;
+  stepShadowPlay(play, shadowScratch, dt, stream(ritual, 'shadow-play'));
+  for (const event of drainShadowPlayEvents(play)) {
+    ritual.shadowPlayEvents.push(event);
+    if (event.kind !== 'answered' || !event.first) continue;
+    const { at, kept } = ritual.options.world.shadowPlay!;
+    ritual.traces.push(
+      createTrace(
+        `thrown-at:${at}`,
+        createEvidence('environmental', { rarity: 0.7, isFirst: true, dwellSeconds: 30 }),
         ritual.options.now + ritual.elapsed * 1000,
         { telling: kept },
       ),
@@ -2075,6 +2140,7 @@ function harvestWorldEvents(ritual: RitualState): void {
   trimTail(ritual.tidepoolEvents, 64);
   trimTail(ritual.soakEvents, 64);
   trimTail(ritual.mothSheetEvents, 64);
+  trimTail(ritual.shadowPlayEvents, 64);
   trimTail(ritual.skyEvents, 64);
 }
 
@@ -2191,6 +2257,8 @@ export function offered(
   player: PlayerState,
   world: WalkableWorld,
 ): Interactable | null {
+  // With both hands up to the fire, there is getting up from there.
+  if (ritual.shadowPlay?.being) return GET_UP;
   // In something with sides to it, there is getting out.
   if (player.climb) return world.interactables.find(({ id }) => id === player.climb!.seat) ?? null;
   if (ritual.gathering.armful.length > 0) {
@@ -2237,6 +2305,9 @@ export function offered(
   }
   return best;
 }
+
+/** What there is to do about having sat down with their back to the fire. */
+export const GET_UP: Interactable = { id: 'shadows', x: 0, z: 0, reach: 0, arc: 0, label: 'Get up' };
 
 /** How far off somebody can be and still be about to put a s'more in it. */
 const LOADS_FROM_M = 2.9;
@@ -2644,6 +2715,28 @@ export function releaseCatch(ritual: RitualState): void {
   releaseFish(ritual.fishing);
 }
 
+// --- The hands in front of the fire ----------------------------------------
+
+/** What it is short of here, for somebody who is by the fire with nothing in their hands. Null if that is nothing. */
+export function whyNoShadows(ritual: RitualState): 'nowhere' | 'busy' | 'daylight' | 'flame' | null {
+  const { shadowPlay, presence } = ritual;
+  if (!shadowPlay || Math.hypot(presence.position.x, presence.position.z) > FIRESIDE_M) return 'nowhere';
+  if (!areFree(ritual)) return 'busy';
+  const { flame, dark } = lightForShadows(ritual, 1);
+  return dark ? (flame ? null : 'flame') : 'daylight';
+}
+
+/** Sits down with the fire behind them and puts a hand up to it. A torch would be all there was to see. */
+export function putHandsUp(ritual: RitualState): boolean {
+  if (whyNoShadows(ritual) !== null || !raiseHands(ritual.shadowPlay!)) return false;
+  toggleTorch(ritual, false);
+  return true;
+}
+
+export function putHandsDown(ritual: RitualState): void {
+  if (ritual.shadowPlay) lowerHands(ritual.shadowPlay);
+}
+
 // --- Calling out -----------------------------------------------------------
 
 /** How near is near enough to call into something. */
@@ -2653,7 +2746,7 @@ const CALLS_FROM_M = 5.5;
 export function canCallOut(ritual: RitualState): boolean {
   const { place, askedS } = ritual.calling;
   if (!place || (ritual.stage !== 'at-fire' && ritual.stage !== 'after')) return false;
-  if (ritual.skipping.held || ritual.fishing.phase !== 'stowed' || ritual.gathering.armful.length > 0) return false;
+  if (ritual.skipping.held || ritual.fishing.phase !== 'stowed' || ritual.gathering.armful.length > 0 || ritual.shadowPlay?.being) return false;
   // Something has asked you, and you can say so from anywhere.
   if (askedS < ASKED_S) return true;
   if (ritual.presence.places.includes(place.at)) return true;

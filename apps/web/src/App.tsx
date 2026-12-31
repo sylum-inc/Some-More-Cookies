@@ -42,6 +42,15 @@ import {
   hangSheet,
   standTorchBehindSheet,
   type MothSheetEvent,
+  moveHands,
+  PRESS_S,
+  pushHands,
+  putHandsDown,
+  putHandsUp,
+  stopWorking,
+  whyNoShadows,
+  workHands,
+  type ShadowPlayEvent,
   skipStone,
   standFromSeat,
   stowFishingRod,
@@ -76,6 +85,7 @@ import {
   type FishingEvent,
   type CallingEvent,
   type TidepoolEvent,
+  GET_UP,
   type Interactable,
   type MachineAction,
   type MachineEvent,
@@ -116,6 +126,7 @@ import { buildCampground } from './scene/campground.js';
 import { poolNamed, saidOfPool } from './scene/pools.js';
 import { canReachTub, saidOfSoak, seatInTub, tubId, whyNotGetIn } from './scene/soak.js';
 import { canReachSheet, isAtSheet, nextAtSheet, saidOfSheet, sheetId } from './scene/mothsheet.js';
+import { draggedBy, saidOfShadows } from './scene/shadowplay.js';
 import { KeyboardMovement, MovementController, marchToGround } from './interaction/movementControl.js';
 import { getEnvironment, inTurns, opening } from '@somemore/content';
 import { campsiteRadiusM, worldContentFor } from './state/worldContent.js';
@@ -838,6 +849,47 @@ export function App({ store }: AppProps): React.ReactElement {
     };
   }, [ritual, handleCall]);
 
+  /**
+   * What has hold of the jaw, or the wings: a key, or a finger, on the button or
+   * on the glass. And the finger on the glass, which takes them along with it.
+   *
+   * The first press puts a hand up. After that a short one makes it something
+   * else and a long one works it, and a finger that is off at once was never
+   * holding anything: it is only moving them.
+   */
+  const working = useRef<number | 'key' | null>(null);
+  const sliding = useRef<{ readonly by: number; x: number; y: number; far: number } | null>(null);
+  const handleHands = useCallback(
+    (by: number | 'key' | null, meant = true) => {
+      const { shadowPlay } = ritual;
+      if (!shadowPlay) return;
+      if (by === null) {
+        if (working.current !== null) stopWorking(shadowPlay, meant);
+        working.current = null;
+      } else if (shadowPlay.being === null) {
+        // What was said about the evening has been taken at its word.
+        if (putHandsUp(ritual)) store.setNotice(null);
+      } else if (working.current === null) {
+        working.current = by;
+        workHands(shadowPlay);
+      }
+      store.touch();
+    },
+    [ritual, store],
+  );
+  useEffect(() => {
+    const letGo = (event: Event) => {
+      const { pointerId } = event as PointerEvent;
+      if (event.type === 'blur' || pointerId === working.current) handleHands(null, event.type === 'pointerup');
+      if (event.type === 'blur' || pointerId === sliding.current?.by) sliding.current = null;
+    };
+    const events = ['pointerup', 'pointercancel', 'blur'];
+    for (const type of events) window.addEventListener(type, letGo);
+    return () => {
+      for (const type of events) window.removeEventListener(type, letGo);
+    };
+  }, [handleHands]);
+
   /** The whole of the rod, a press at a time: take it, cast, strike, put the fish back. */
   const handleRod = useCallback(() => {
     switch (ritual.fishing.phase) {
@@ -970,6 +1022,12 @@ export function App({ store }: AppProps): React.ReactElement {
       const campsiteId = campsiteIdRef.current;
       if (campsiteId !== null) void syncRef.current?.syncCampsiteMemory(campsiteId, memory);
       window.setTimeout(() => location.assign(location.pathname), 900);
+      return;
+    }
+
+    if (id === GET_UP.id) {
+      putHandsDown(ritual);
+      store.touch();
       return;
     }
 
@@ -1344,6 +1402,14 @@ export function App({ store }: AppProps): React.ReactElement {
       if (hand.current !== null && hand.current !== event.pointerId && !event.isPrimary) return;
       hand.current = event.pointerId;
 
+      // With their hands up to the fire, that is where those are.
+      if (ritual.shadowPlay?.being) {
+        sliding.current = { by: event.pointerId, x: event.clientX, y: event.clientY, far: 0 };
+        handleHands(event.pointerId);
+        (event.target as Element).setPointerCapture?.(event.pointerId);
+        return;
+      }
+
       // On the stump, with a s'more to build: the press is a hand on a piece.
       // Anywhere else it is still looking round, or walking off.
       if (ritual.stage === 'assembling') {
@@ -1400,7 +1466,7 @@ export function App({ store }: AppProps): React.ReactElement {
         (event.target as Element).setPointerCapture?.(event.pointerId);
       }
     },
-    [state.overlay, ritual, roastControl, blowDetector, beginArrival, unlockAudio, store, reach, bench, player, findOnStump, carryPiece],
+    [state.overlay, ritual, roastControl, blowDetector, beginArrival, unlockAudio, store, reach, bench, player, findOnStump, carryPiece, handleHands],
   );
 
   const onPointerMove = useCallback(
@@ -1433,6 +1499,18 @@ export function App({ store }: AppProps): React.ReactElement {
         }
       }
       if (hand.current !== null && hand.current !== event.pointerId) return;
+      const slide = sliding.current;
+      if (slide && ritual.shadowPlay) {
+        const [dx, dy] = [event.clientX - slide.x, event.clientY - slide.y];
+        const was = slide.far;
+        Object.assign(slide, { x: event.clientX, y: event.clientY, far: was + Math.hypot(dx, dy) });
+        if (slide.far < SLIPS_PX) return;
+        if (was < SLIPS_PX && working.current === slide.by && (ritual.shadowPlay.heldS ?? 0) < PRESS_S) handleHands(null, false);
+        const { innerWidth, innerHeight } = window;
+        const by = (px: number): number => draggedBy(px, innerHeight, innerWidth / innerHeight);
+        moveHands(ritual.shadowPlay, by(dx), -by(dy));
+        return;
+      }
       if (!isAnchored(ritual.stage) && ritual.stage !== 'arriving') {
         const look = movement.move(event.clientX, event.clientY);
         if (look) intentRef.current.look = look;
@@ -1461,7 +1539,7 @@ export function App({ store }: AppProps): React.ReactElement {
         }
       }
     },
-    [ritual, roastControl, blowDetector, store, handleFinishRoasting, reportWithdraw, bench, player, carryPiece],
+    [ritual, roastControl, blowDetector, store, handleFinishRoasting, reportWithdraw, bench, player, carryPiece, handleHands],
   );
 
   const handleBite = useCallback(
@@ -1548,6 +1626,14 @@ export function App({ store }: AppProps): React.ReactElement {
 
   // --- Keyboard ----------------------------------------------------------
   useEffect(() => {
+    /** The arrows turn their head, or, with their hands up to the fire, take those along. */
+    const lookOrPush = (): { yaw: number; pitch: number } => {
+      const look = keyboard.look();
+      const { shadowPlay } = ritual;
+      if (!shadowPlay?.being) return look;
+      pushHands(shadowPlay, Math.sign(look.yaw), Math.sign(look.pitch));
+      return NO_LOOK;
+    };
     const onKey = (event: KeyboardEvent) => {
       const button = event.target instanceof Element ? event.target.closest('button') : null;
       if (event.key === 'Escape') {
@@ -1635,7 +1721,7 @@ export function App({ store }: AppProps): React.ReactElement {
           // while there is a note in the air, up is where the note goes.
           const handsFull =
             ritual.skipping.held || calling.current !== null || (ritual.stage === 'assembling' && ritual.assembly.heldKind !== null);
-          intentRef.current.lookRate = handsFull ? NO_LOOK : keyboard.look();
+          intentRef.current.lookRate = handsFull ? NO_LOOK : lookOrPush();
         }
         // Once a press. Held down, it took the torch, lit it, and put it out.
         if ((event.key === 'e' || event.key === 'Enter' || event.key === ' ') && !event.repeat) handleUse();
@@ -1656,6 +1742,8 @@ export function App({ store }: AppProps): React.ReactElement {
         // Down beside a rock pool there is nobody to call to, and it is one of them that goes in. Or by a box of hot water, or up at the sheet.
         if (event.key === 'h' && !event.repeat) {
           if ((ritual.tidepools?.over ?? null) !== null || (ritual.soak && canReachTub(ritual.soak, player)) || ritual.mothSheet?.close) handleDip('key');
+          // And by a fire with a wall of rock behind it, up to that.
+          else if (ritual.shadowPlay?.being || (whyNoShadows(ritual) === null && !canCallOut(ritual))) handleHands('key');
           else handleCall('key');
         }
         // The lever is this one too, but not from here.
@@ -1839,10 +1927,11 @@ export function App({ store }: AppProps): React.ReactElement {
       if (winding.current === 'key') winding.current = null;
       if (event.key === 'h' && calling.current?.by === 'key') handleCall(null);
       if (event.key === 'h' && dipping.current === 'key') handleDip(null);
+      if (event.key === 'h' && working.current === 'key') handleHands(null);
       if (event.key === 'ArrowUp' && calling.current) bendTheCall(ritual, 0);
       keyboard.up(event.key);
       intentRef.current.move = keyboard.intent();
-      intentRef.current.lookRate = ritual.skipping.held || calling.current !== null ? NO_LOOK : keyboard.look();
+      intentRef.current.lookRate = ritual.skipping.held || calling.current !== null ? NO_LOOK : lookOrPush();
     };
     // Losing focus mid-stride must not leave the player walking forever — or,
     // worse, turning forever, which a rate very much would.
@@ -1850,6 +1939,7 @@ export function App({ store }: AppProps): React.ReactElement {
       keyboard.clear();
       intentRef.current.move = { forward: 0, strafe: 0 };
       intentRef.current.lookRate = NO_LOOK;
+      if (ritual.shadowPlay) pushHands(ritual.shadowPlay, 0, 0);
       movement.cancel();
     };
     window.addEventListener('keydown', onKey);
@@ -1877,6 +1967,7 @@ export function App({ store }: AppProps): React.ReactElement {
     handleUse,
     handleCall,
     handleDip,
+    handleHands,
     handlePlug,
     handleTorch,
     handleLeaveSandwich,
@@ -1907,6 +1998,7 @@ export function App({ store }: AppProps): React.ReactElement {
   const lastInTub = useRef<SoakEvent | null>(null);
   const lastAtSheet = useRef<MothSheetEvent | null>(null);
   const saidOfSheets = useRef(new Map<string, number>());
+  const lastShadow = useRef<ShadowPlayEvent | null>(null);
   const offeringsTold = useRef(0);
   /** Whether daybreak and the fire's decline have already been remarked on. */
   const toldDaybreak = useRef(false);
@@ -2207,6 +2299,11 @@ export function App({ store }: AppProps): React.ReactElement {
       // And whoever has turned up on the sheet, and what they make of a finger.
       for (const event of since(r.mothSheetEvents, lastAtSheet)) {
         const said = saidOfSheet(event, r, saidOfSheets.current);
+        if (said) store.setSubtitle(`[${said}]`);
+      }
+      // And what their own hands have turned into, on the rock.
+      for (const event of since(r.shadowPlayEvents, lastShadow)) {
+        const said = saidOfShadows(event);
         if (said) store.setSubtitle(`[${said}]`);
       }
       // It lives at the water. Gone from there, it has been left there.
@@ -2631,6 +2728,7 @@ export function App({ store }: AppProps): React.ReactElement {
         onWind={handleWind}
         onCall={handleCall}
         onDip={handleDip}
+        onHands={handleHands}
         tub={ritual.soak && canReachTub(ritual.soak, player) ? ritual.soak : null}
         onPlug={handlePlug}
         sheet={ritual.mothSheet && canReachSheet(ritual.mothSheet, player) ? ritual.mothSheet : null}
@@ -2966,6 +3064,8 @@ const NO_LOOK = { yaw: 0, pitch: 0 } as const;
 
 /** As far up as a thumb slides without the hand it is on moving. */
 const SLID_ALL_THE_WAY_PX = 80;
+/** A finger that has gone less far than this has not gone anywhere: nobody's is quite still. */
+const SLIPS_PX = 8;
 
 /** As anybody would say it, coming back from the woodpile. */
 function headcount(people: number): string {

@@ -756,4 +756,30 @@ export const SPRITES = [
       pix.outline();
     },
   },
+
+  {
+    // A hand up to a light, and what that is on the rock: ears, and a long nose.
+    name: 'verb-shadow',
+    draw(pix) {
+      pix.disc(14.5, 13.5, 13.5, 12.5, 'ember1');
+      pix.disc(14.5, 13.5, 12, 11, 'ember2');
+      pix.disc(14, 12.5, 10, 9, 'ember3');
+      pix.dither(5, 4, 19, 3, 'ember2');
+      pix.disc(13, 11, 5, 4, 'ember4');
+      pix.dither(7, 6, 13, 11, 'ember3');
+      pix.poly([[11, 4], [13, 3], [15, 9], [16, 9], [18, 3], [20, 4], [20, 12], [22, 18], [22, 25], [13, 25], [13, 17], [6, 16], [3, 14], [3, 12], [10, 9]], 'ink');
+      pix.set(12, 11, 'ember3');
+      pix.set(13, 11, 'ember3');
+      pix.line(4, 14, 9, 14, 'ember2');
+      // The sleeve, and the hand that it is.
+      pix.poly([[24, 27], [31, 25], [31, 31], [23, 31]], 'ember1');
+      pix.poly([[24, 27], [28, 26], [27, 31], [23, 31]], 'ember2');
+      pix.line(23, 26, 30, 24, 'cream1');
+      pix.poly([[22, 16], [24, 16], [25, 20], [27, 20], [28, 15], [30, 16], [29, 25], [23, 26], [22, 23], [17, 23], [17, 21], [21, 20]], 'cream2');
+      pix.line(22, 16, 23, 20, 'cream4');
+      pix.line(28, 16, 27, 20, 'cream3');
+      pix.poly([[18, 21], [23, 20], [26, 21], [25, 24], [23, 23], [18, 22]], 'cream3');
+      pix.outline();
+    },
+  },
 ];

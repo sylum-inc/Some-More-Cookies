@@ -1639,6 +1639,16 @@ beetle in a striped coat hits the sheet like a thrown acorn. Put your nose to it
 hold a finger to one of them, and each makes something else of that. Take the light away
 and they go, and the beetle stays where it is.
 
+**You can throw shadows.** Lantern Mesa's file calls it the reason to come: forty feet of
+bare rock, and a hand that is a two-storey animal on it. After dark, with some flame on the
+fire, put a hand up. You sit down with your back to it, your eyes get used to that, the
+light goes right out over the rock, and there is your own hand lying across it. Press, and
+it is a coyote, and then a hare, and then with both hands an eagle. Hold, and its mouth
+opens, its ears go back, its wings beat. Lift it and it goes away towards the butte. Let
+the coyote sing and then stop, and one takes it up several ridges over, and then there are
+six, and then in the middle of a note there are none. Fly the eagle, and something small
+drums its feet in the brush and the cricket stops.
+
 What turned up on the way:
 
 - **Once the fire had burned down nobody was told how to do anything.** It has three
@@ -1665,6 +1675,12 @@ What turned up on the way:
   comes in to three metres, and the words say so.
 - **Every animal's voice is a sum done on its name.** The black bear trills and the
   loon chittered. The loon has its own voice when it answers; the rest are in S33.
+- **The arrow keys looked the wrong way.** Right turned you left, while a drag and the
+  keys that step sideways went the right way. The tests had it written in them backwards
+  as well. They go by where it leaves you now: turning right brings up what stepping right
+  goes towards.
+- **A tap on a phone could put a hand up and straight down again**, because the button
+  that came up under the finger got the end of the same tap.
 
 ## What the tools measured
 
@@ -1792,7 +1808,7 @@ Recorded plainly, because a plan that only lists wins is not a plan.
 | S26 | **The sixteen reference pictures forgive too much.** A new floor at every campsite changed 6 to 25 % of each and passed. | It is the check that the picture has not changed. | The weather is not held while they are taken: the same roast was photographed in six kinds of it in twenty-five runs. Hold it and the hour in `e2e/stages.ts`, measure again (`npm run visual:measure`), then bring the limits in `tools/visual/rules.mjs` down to what is left. |
 | S27 | ~~Every animal is the same four boxes.~~ **Closed** (Session 23). Sixty of the sixty-five have a body of their own, each lives where its note says it does, and the water has them in it. Three are clouds of something and are in S28 now. Two are never seen, and are not. | It is what the landmarks were before Session 21, and it is what somebody sits still to see. | — |
 | S28 | ~~There are lights in the words that are not in the sky.~~ **Closed** (Session 24). The aurora, the moonbow, heat lightning and a shower are drawn, and in the water; so are the fireflies, the midges, the brine flies and what comes to the lantern. | Cicada Bottoms is for fishing and for watching fireflies, and there were none to watch. | — |
-| S29 | **Five of the best things the files describe are words only**: the shadow puppets at Lantern Mesa, which that campsite calls the reason to come, and the register tin, listening at the wall, the grass whistle and balancing on the rail. (The four campsites that could not do what they are for all can, and so can the moth sheet be hung at Pine Hollow, Session 25.) | It is a promise in the game's own voice. | One at a time, each as something you do with your hands and hear or see the answer to. |
+| S29 | **Four of the best things the files describe are words only**: the register tin at Meltwater Cirque, listening at the wall at Foxglove Fells, the grass whistle at Sweetgrass Coulee and balancing on the rail at Copperline Halt. (The four campsites that could not do what they are for all can, and so can the moth sheet be hung at Pine Hollow and shadows be thrown at Lantern Mesa, Session 25.) | It is a promise in the game's own voice. | One at a time, each as something you do with your hands and hear or see the answer to. |
 | S30 | **At night in the rain half of the floor is a grey sheet.** The wet shine of one light over ground made of big triangles, and its far edge is drawn in them. | It hides the floors, which are half of every picture, in weather most campsites have. | `npm run look -- now wet "pine_hollow;night;4,-2,0.6,-0.2;rain;0.6"`. |
 | S31 | **Nobody has looked at some of it.** With reduced motion: the roast, the table, the carry, the reveal and the rod. A shared fire: other people's sticks and table, and a s'more somebody else put down. The lighthouse's beam from close to. | What has not been looked at has had something wrong with it every time. | Look. |
 | S32 | **Small things.** Open water is knee deep and never deeper, so you can wade 32 m out into the lake at Loonwater and 38 m into the sea; and the mirror at Mirror Flats is that deep too, where its file says nowhere deeper than your ankle (`basinFor` in `packages/sim/src/water.ts`). A sliver of the lantern shows above the hint in the first view at the fire. What a place says about itself can be cut off by the answer to something you did. Two hours of the day are too alike in the contact sheet (3.49 steps apart, and 4 is the least it wants; last measured in Session 20). The hill behind Longlight is painted in streaks that run straight down. The oystercatcher never stands on the rock shelf. The part of an arm that is under water is the colour of the part that is not. Nothing draws what a one-time secret leaves behind it (`leavesEvidence`), such as the new vent beside the tub. | Each is small, and they are in every visit. | `npx playwright test --project=gallery` for the hours, `npm run look` for the rest. |

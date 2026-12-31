@@ -56,6 +56,8 @@ const STAGE_FOV: Readonly<Partial<Record<RitualStage, readonly [wide: number, up
  */
 export const POOL_FOV = [42, 66] as const;
 export const SHEET_FOV = [38, 58] as const;
+/** Along the ground that a shadow is on, from the fire end of it: all of it, from the wrist to the ears. */
+export const SHADOW_FOV = [50, 60] as const;
 /** Roughly 7x glasses. Eyes only: the camera does not move. */
 const BINOCULAR_FOV = 22;
 

@@ -38,6 +38,7 @@ export const REACH_SPRITES: Record<string, SpriteName> = {
   stones: 'obj-stone',
   'water-edge': 'obj-stone',
   rod: 'obj-rod',
+  shadows: 'verb-stand',
 };
 
 /**

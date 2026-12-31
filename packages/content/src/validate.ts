@@ -671,7 +671,7 @@ function validateAmbience(issues: Issues, path: string, value: unknown, scene: u
 /** The ones that are done with your own voice, and are nothing without something to send it back. */
 const CALLING: readonly unknown[] = ['echo-calling', 'loon-answering'];
 /** And the ones that are something to have done, at the one thing there is to do them with. */
-const KEEPS: readonly unknown[] = ['hot-spring-soak', 'moth-sheet'];
+const KEEPS: readonly unknown[] = ['hot-spring-soak', 'moth-sheet', 'shadow-puppets'];
 
 function validateActivities(issues: Issues, path: string, value: unknown, { scene, ambience, wildlife }: Record<string, unknown>): void {
   const has = (list: unknown, id: unknown): boolean => Array.isArray(list) && list.some((entry) => isRecord(entry) && entry['id'] === id);
@@ -713,8 +713,8 @@ function validateActivities(issues: Issues, path: string, value: unknown, { scen
     } else if (['covered', 'uncovered', 'resident'].some((word) => entry[word] !== undefined)) issues.add(ePath, 'only tide pools are covered, or lived in');
     if (KEEPS.includes(id)) {
       str(issues, `${ePath}.kept`, entry['kept']);
-      if (at === undefined || at === 'water-edge') issues.add(`${ePath}.at`, 'must be what there is to sit in, or to hang it on');
-    } else if (entry['kept'] !== undefined) issues.add(`${ePath}.kept`, 'is of a soak or a moth sheet');
+      if (at === undefined || at === 'water-edge') issues.add(`${ePath}.at`, 'must be what there is to sit in, to hang it on, or to throw it towards');
+    } else if (entry['kept'] !== undefined) issues.add(`${ePath}.kept`, 'is of a soak, a moth sheet or a shadow');
     const answered = entry['answered'];
     if (answered !== undefined) {
       if (!CALLING.includes(id) || !isRecord(answered)) issues.add(`${ePath}.answered`, 'must be an object, on an activity that is calling out');

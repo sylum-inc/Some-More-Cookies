@@ -32,6 +32,7 @@ import { BAG_AT, LAYOUT, benchToWorld, campFurniture, hashSeed } from './layout.
 import { FOLDED_AT, sheetId } from './mothsheet.js';
 import { poolId } from './pools.js';
 import { BESIDE_IT_M, frontOfTub, tubId } from './soak.js';
+import { bareRockBefore } from './shadowplay.js';
 import { layStones, rockOf, stonesInTheWay, type Stone } from './stones.js';
 import { TRAIL_BEARING, plantWood, type Wood } from './wood.js';
 
@@ -51,7 +52,7 @@ export interface Campground {
 export function buildCampground(
   environmentId: string,
   campsiteSeed: string,
-  ritual: Pick<RitualState, 'gathering' | 'landmarks' | 'curios' | 'water' | 'tidepools' | 'soak' | 'mothSheet' | 'options'>,
+  ritual: Pick<RitualState, 'gathering' | 'landmarks' | 'curios' | 'water' | 'tidepools' | 'soak' | 'mothSheet' | 'shadowPlay' | 'options'>,
 ): Campground {
   const environment = getEnvironment(environmentId);
   const seed = hashSeed(campsiteSeed);
@@ -229,7 +230,7 @@ export function buildCampground(
     : null;
 
   // What grows low can grow on the line and in the wash, and does.
-  const keepOut = [...reachables, ...landmarksCover(standing), ...campFurniture()];
+  const keepOut = [...reachables, ...landmarksCover(standing), ...campFurniture(), ...(ritual.shadowPlay ? bareRockBefore(ritual.shadowPlay) : [])];
   const taken = [...clear, ...keepOut];
   /** Whether something this wide could lie there: not in the water, not on the way in, not in the machine. */
   const free = (x: number, z: number, room: number): boolean => {

@@ -84,6 +84,11 @@ describe.each(FIRES)('when the fire is %s', (_, fire, says) => {
     // Back from it, with nothing it is waiting for, there is the fire again.
     leanIn(sheet, false);
     expect(line()).toMatch(says);
+    // And there is no holding a hand up to it until it has been seen to.
+    burn('lantern_mesa');
+    expect(line()).toMatch(says);
+    ritual.shadowPlay!.being = 'hand';
+    expect(line(), 'but one that is up is what this is about').toMatch(/Tap it/);
   });
 });
 

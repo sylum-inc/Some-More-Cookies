@@ -29,6 +29,7 @@ import {
   type MothSheetState,
   type RadioEvent,
   type RitualState,
+  type ShadowPlayEvent,
   type SoakEvent,
   type Visitor,
   type WildlifeEvent,
@@ -44,6 +45,13 @@ import type { FootstepMaterial } from './foley.js';
 import type { PageSound } from './pages.js';
 
 export type FoleySound = 'blow-out' | 'graham-snap' | 'chocolate-fracture' | 'squish' | 'bite' | 'stick' | 'drips' | 'flick' | 'bottle-cap';
+
+/** Where the shadows at Lantern Mesa are answered from: how far round from the way they are thrown, and how far off. */
+const THE_RIDGES = [-0.7, 900] as const;
+const THE_BRUSH = [0.62, 6.5] as const;
+
+/** 0..1 how much of the place is holding its tongue. */
+const hushIn = ({ calling, shadowPlay }: RitualState): number => Math.max(calling.hush, shadowPlay?.hush ?? 0);
 
 /** Structural: `Vec3` from the simulation and a THREE.Vector3 both satisfy it. */
 export interface Vec3Like {
@@ -159,6 +167,8 @@ export class AudioBridge {
   // --- the sheet at Pine Hollow --------------------------------------------
   private readonly sheetEvents = new EventLogReader<MothSheetEvent>();
   private readonly sheetScratch: MothSheetEvent[] = [];
+  private readonly shadowEvents = new EventLogReader<ShadowPlayEvent>();
+  private readonly shadowScratch: ShadowPlayEvent[] = [];
   private sheetOf: RitualState | null = null;
   private torchStood = false;
 
@@ -292,8 +302,8 @@ export class AudioBridge {
       windSpeed: Math.min(1, ritual.weather.windSpeed / 6),
       temperatureC: ritual.weather.temperatureC,
       wetness: Math.min(1, ritual.weather.precipitation + ritual.weather.humidity * 0.3),
-      // They stop for a voice, and for anything that is answering one.
-      playerLoudness: Math.max(ritual.calling.sang, ritual.calling.hush),
+      // They stop for a voice, and for anything that is answering one, and for a bird as big as a house.
+      playerLoudness: Math.max(ritual.calling.sang, hushIn(ritual)),
     });
 
     const snowing = ritual.weather.kind === 'snow' || ritual.weather.kind === 'snow-squall';
@@ -379,6 +389,7 @@ export class AudioBridge {
     this.updateCalling(ritual);
     this.updateSoak(ritual);
     this.updateMothSheet(ritual);
+    this.updateShadowPlay(ritual);
 
     // --- Wildlife ---------------------------------------------------------
     const wildlifeCue = this.updateWildlife(ritual);
@@ -412,6 +423,18 @@ export class AudioBridge {
       if (event.kind !== 'answered' && event.kind !== 'asked') continue;
       const { from } = event;
       kit.loon(from, Math.hypot(from.x - x, from.y - y, from.z - z), event.kind === 'answered' && event.near);
+    }
+  }
+
+  /** What the shadows at Lantern Mesa are answered with. */
+  private updateShadowPlay(ritual: RitualState): void {
+    const kit = this.engine?.shadowPlay;
+    const { shadowPlay } = ritual;
+    if (!kit || !shadowPlay) return;
+    const there = ([round, metres]: readonly [number, number]) => [Math.cos(shadowPlay.toward + round) * metres, 0.1, Math.sin(shadowPlay.toward + round) * metres] as const;
+    for (const { kind } of this.shadowEvents.take(ritual.shadowPlayEvents, this.shadowScratch)) {
+      if (kind === 'answered') kit.coyotes(there(THE_RIDGES));
+      if (kind === 'hid') kit.feet(there(THE_BRUSH));
     }
   }
 
@@ -649,7 +672,7 @@ export class AudioBridge {
       });
     }
     // Nobody else has anything to say while one of them is answering.
-    kit.setAnimals(this.animalScratch, ritual.calling.hush);
+    kit.setAnimals(this.animalScratch, hushIn(ritual));
 
     const signals = wildlifeSignals(ritual.wildlife);
     if (signals.watched !== this.watchedNow || signals.watched) {
@@ -854,6 +877,7 @@ export class AudioBridge {
     this.soakEvents.reset();
     this.soakOf = null;
     this.sheetEvents.reset();
+    this.shadowEvents.reset();
     this.sheetOf = null;
   }
 }

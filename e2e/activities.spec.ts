@@ -1,6 +1,6 @@
 import { getEnvironment } from '@somemore/content';
 import { outOfFrame, residentsOf } from '@somemore/sim';
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 
 import { TRAIL_BEARING } from '../apps/web/src/scene/wood.js';
 import { LONG_NIGHT, act, advanceSeconds, capture, holdWeather, pinNight, waitForWorld } from './helpers.js';
@@ -740,6 +740,144 @@ test.describe('the moth sheet', () => {
     await advanceSeconds(page, 240);
     expect(await here()).toEqual(['beetle']);
     await expect(reach, 'and it can all be done again').toHaveAttribute('aria-label', 'Stand the torch behind it', { timeout: 15_000 });
+  });
+});
+
+test.describe('shadow puppets', () => {
+  /** How light the picture is over two places on the rock: so far out from the fire, and so far to the right for each metre of that. */
+  const lightOn = (page: Page, ...places: (readonly [out: number, right: number])[]): Promise<number[]> =>
+    page.evaluate((places) => {
+      const { store, three } = window.__someMore!;
+      const { gl, scene, camera } = three!;
+      const { toward } = store.state.ritual.shadowPlay!;
+      const { position: rock } = (scene.getObjectByName('thrown-shadow') as unknown as { geometry: { attributes: { position: { count: number; getX(i: number): number; getY(i: number): number; getZ(i: number): number } } } }).geometry.attributes;
+      /** How high the rock is there: as high as the nearest corner of it. */
+      const upAt = (x: number, z: number): number => {
+        let [nearest, up] = [Infinity, 0];
+        for (let i = 0; i < rock.count; i++) {
+          const off = Math.hypot(rock.getX(i) - x, rock.getZ(i) - z);
+          if (off < nearest) [nearest, up] = [off, rock.getY(i)];
+        }
+        return up;
+      };
+      gl.render(scene, camera);
+      const context = gl.getContext();
+      const [wide, tall] = [context.drawingBufferWidth, context.drawingBufferHeight];
+      return places.map(([out, right]) => {
+        const [x, z] = [Math.cos(toward) * out - Math.sin(toward) * out * right, Math.sin(toward) * out + Math.cos(toward) * out * right];
+        const at = camera.position.clone().set(x, upAt(x, z), z).project(camera);
+        const seen = new Uint8Array(9 * 9 * 4);
+        context.readPixels(Math.round(((at.x + 1) / 2) * wide) - 4, Math.round(((at.y + 1) / 2) * tall) - 4, 9, 9, context.RGBA, context.UNSIGNED_BYTE, seen);
+        let sum = 0;
+        for (let i = 0; i < seen.length; i += 4) sum += seen[i]! + seen[i + 1]! + seen[i + 2]!;
+        return sum / (81 * 3);
+      });
+    }, places);
+
+  test('are made by keys, in front of the fire, and the real ones answer', async ({ page }) => {
+    await pinNight(page, LONG_NIGHT);
+    await openWorld(page, 'camp-night', 'lantern_mesa');
+    await act(page, 'arrive');
+    await waitForWorld(page, "r.stage === 'at-fire'", 'at the fire', 40_000);
+    await holdWeather(page, 'clear', { precipitation: 0, fog: 0.04, cloudCover: 0.05, windSpeed: 0.6 });
+    await waitForCameraStill(page);
+    const guidance = page.getByTestId('guidance');
+    const subtitle = page.getByTestId('subtitle');
+    const reach = page.getByTestId('reach');
+    // Told once they have been a few steps there and back, and so know how to do that.
+    for (const key of ['d', 'a']) {
+      await page.keyboard.down(key);
+      await page.waitForTimeout(1400);
+      await page.keyboard.up(key);
+    }
+    await expect(guidance).toContainText('H puts a hand up to the fire', { timeout: 15_000 });
+    // With a torch on behind it there would be nothing else to see.
+    await page.keyboard.press('f');
+    await waitForWorld(page, 'r.torch.held && r.torch.on', 'the torch in their hand', 10_000);
+
+    await page.keyboard.press('h');
+    await waitForWorld(page, "r.shadowPlay.being === 'hand' && !r.torch.on", 'a hand up, and the torch out', 10_000);
+    await expect.poll(() => page.evaluate(() => window.__someMore!.player!.moveTarget), { message: 'sitting down to it', timeout: 30_000 }).toBeNull();
+    await waitForCameraStill(page);
+    await expect(reach).toHaveAttribute('aria-label', 'Get up');
+    await expect(guidance).toContainText('H makes it something else');
+    const looking = (): Promise<number> =>
+      page.evaluate(() => {
+        const { player, store } = window.__someMore!;
+        return Math.cos(player!.facing - store.state.ritual.shadowPlay!.toward);
+      });
+    expect(await looking(), 'with their back to the fire').toBeGreaterThan(0.99);
+    expect(await page.evaluate(() => ['puppet-hands', 'thrown-shadow'].map((name) => window.__someMore!.three!.scene.getObjectByName(name)?.visible))).toEqual([true, true]);
+    // The palm of it is three metres out, and there is firelight to either side.
+    await expect
+      .poll(async () => {
+        const [palm, beside] = await lightOn(page, [3, 0], [3, -0.45]);
+        return palm! / beside!;
+      }, { message: 'a shadow on the rock', timeout: 15_000 })
+      .toBeLessThan(0.45);
+    await capture(page, 'act-21-shadow-hand');
+
+    await page.keyboard.press('h');
+    await waitForWorld(page, "r.shadowPlay.being === 'coyote'", 'a coyote', 10_000);
+    await expect(subtitle).toContainText('a coyote', { timeout: 10_000 });
+    await expect(guidance).toContainText('Hold H, and it moves');
+    await page.keyboard.down('h');
+    await waitForWorld(page, 'r.shadowPlay.worked > 0.9 && r.shadowPlay.heldS > 1', 'its mouth open', 15_000);
+    await capture(page, 'act-22-shadow-coyote');
+    await page.keyboard.up('h');
+    await waitForWorld(page, "r.shadowPlayEvents.some((one) => one.kind === 'answered')", 'the real ones', 20_000);
+    await expect(subtitle).toContainText('Then there are six', { timeout: 10_000 });
+    await expect(guidance, 'and that is all anybody has to be told').toHaveText('');
+
+    // The arrows take it along with them, and their head stays where it is.
+    await page.keyboard.down('ArrowRight');
+    await waitForWorld(page, 'r.shadowPlay.across > 0.05', 'it going to the right', 15_000);
+    await page.keyboard.up('ArrowRight');
+    const at = await page.evaluate(() => window.__someMore!.store.state.ritual.shadowPlay!.across);
+    await page.waitForTimeout(400);
+    expect(await page.evaluate(() => window.__someMore!.store.state.ritual.shadowPlay!.across), 'and no further').toBeCloseTo(at, 1);
+    expect(await looking()).toBeGreaterThan(0.99);
+
+    await page.keyboard.press('h');
+    await waitForWorld(page, "r.shadowPlay.being === 'hare'", 'a hare', 10_000);
+    await page.keyboard.press('h');
+    await waitForWorld(page, "r.shadowPlay.being === 'bird'", 'a bird', 10_000);
+    await page.keyboard.down('h');
+    await waitForWorld(page, "r.shadowPlayEvents.some((one) => one.kind === 'hid')", 'somebody small thinking better of it', 15_000);
+    await page.keyboard.up('h');
+    await expect(subtitle).toContainText('drums its feet', { timeout: 10_000 });
+    expect(await page.evaluate(() => window.__someMore!.store.state.ritual.callingEvents.length), 'and none of that was a clap').toBe(0);
+
+    await page.keyboard.press('e');
+    await waitForWorld(page, 'r.shadowPlay.being === null', 'their hands down', 10_000);
+    await expect(subtitle).toContainText('you put your hands down', { timeout: 10_000 });
+    await expect(reach).not.toHaveAttribute('aria-label', 'Get up');
+    await expect
+      .poll(() => page.evaluate(() => ['puppet-hands', 'thrown-shadow'].map((name) => window.__someMore!.three!.scene.getObjectByName(name)?.visible)), { timeout: 15_000 })
+      .toEqual([false, false]);
+    // They can walk off, which is what those keys are for.
+    const from = await page.evaluate(() => ({ ...window.__someMore!.player!.position }));
+    await page.keyboard.down('w');
+    await expect.poll(() => page.evaluate(({ x, z }) => Math.hypot(window.__someMore!.player!.position.x - x, window.__someMore!.player!.position.z - z), from), { timeout: 15_000 }).toBeGreaterThan(0.5);
+    await page.keyboard.up('w');
+  });
+
+  test('are not to be had by day', async ({ page }) => {
+    await openWorld(page, 'camp-night', 'lantern_mesa');
+    await act(page, 'arrive');
+    await waitForWorld(page, "r.stage === 'at-fire'", 'at the fire', 40_000);
+    await expect(page.getByTestId('act-shadow')).toHaveCount(1, { timeout: 15_000 });
+    await page.keyboard.press('h');
+    await waitForWorld(page, "r.shadowPlay.being === 'hand'", 'a hand up', 10_000);
+    await page.evaluate((noon) => {
+      Object.assign(window.__someMore!.store.state.ritual.stargazing, { epochMs: noon, elapsed: 0, secondsUntilSkyRefresh: 0 });
+    }, Date.parse('2026-12-21T16:52:30Z'));
+    await waitForWorld(page, 'r.shadowPlay.being === null', 'nothing to see it by', 15_000);
+    await expect(page.getByTestId('subtitle')).toContainText('not the light left', { timeout: 10_000 });
+    await expect(page.getByTestId('act-shadow')).toHaveCount(0, { timeout: 15_000 });
+    await page.keyboard.press('h');
+    await page.waitForTimeout(500);
+    expect(await page.evaluate(() => window.__someMore!.store.state.ritual.shadowPlay!.being)).toBeNull();
   });
 });
 

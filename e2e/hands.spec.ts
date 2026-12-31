@@ -637,6 +637,67 @@ for (const person of PEOPLE) {
       await waitForWorld(page, 'r.torch.held && !r.mothSheet.lit', 'the torch in their hand again', 10_000);
     });
 
+    test('a hand is put up to the fire, and is one animal after another by pressing it', async ({ page }) => {
+      await pinNight(page, LONG_NIGHT);
+      await openWorld(page, 'camp-night', 'lantern_mesa');
+      await act(page, 'arrive');
+      await waitForWorld(page, "r.stage === 'at-fire'", 'at the fire', 40_000);
+      await holdWeather(page, 'clear', { precipitation: 0, fog: 0.04, cloudCover: 0.05, windSpeed: 0.6 });
+      await arrived(page);
+      const hand = person.touch ? await finger(page) : mouse(page);
+      const middleOf = async (testId: string): Promise<Spot> => {
+        const box = (await page.getByTestId(testId).boundingBox({ timeout: 15_000 }))!;
+        return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+      };
+      const being = (): Promise<string | null> => page.evaluate(() => window.__someMore!.store.state.ritual.shadowPlay!.being);
+      const guidance = page.getByTestId('guidance');
+
+      await expect(page.getByTestId('act-shadow')).toHaveAttribute('aria-label', 'Put a hand up to the fire', { timeout: 15_000 });
+      await tap(page, hand, await middleOf('act-shadow'));
+      await waitForWorld(page, 'r.shadowPlay.being !== null', 'a hand up', 10_000);
+      // What there is under that finger by the time it comes off is another button, and it was not meant for that one.
+      await page.waitForTimeout(500);
+      expect(await being(), 'and still up').toBe('hand');
+      await arrived(page);
+      await expect(guidance).toContainText('Tap it to make it something else', { timeout: 10_000 });
+      await expect(page.getByTestId('reach')).toHaveAttribute('aria-label', 'Get up');
+
+      /** Somewhere on the rock with no button over it. */
+      const view = page.viewportSize()!;
+      const rock: Spot = { x: view.width * 0.42, y: view.height * 0.5 };
+      await tap(page, hand, rock);
+      await waitForWorld(page, "r.shadowPlay.being === 'coyote'", 'a coyote', 10_000);
+      await hand.down(rock);
+      await waitForWorld(page, 'r.shadowPlay.worked > 0.9 && r.shadowPlay.heldS > 1', 'its mouth open', 15_000);
+      await capture(page, `hands-${person.with.replace(/^an? /, '')}-shadow`);
+      await hand.up();
+      await waitForWorld(page, "r.shadowPlayEvents.some((one) => one.kind === 'answered')", 'the real ones', 20_000);
+
+      // Slid, it goes along with the finger, and does not turn into anything, and neither do they turn round.
+      const looking = (): Promise<number[]> => page.evaluate(() => [window.__someMore!.player!.facing, window.__someMore!.player!.pitch]);
+      const from = await looking();
+      await drag(page, hand, rock, { x: rock.x + view.width * 0.2, y: rock.y - view.height * 0.06 });
+      await hand.up();
+      const { across, up } = await page.evaluate(() => ({ ...window.__someMore!.store.state.ritual.shadowPlay! }));
+      expect(across).toBeGreaterThan(0.03);
+      expect(up).toBeGreaterThan(0.02);
+      expect(await being()).toBe('coyote');
+      expect(await looking()).toEqual(from);
+
+      // The button is as good as the rock is, for a press and for holding it.
+      await tap(page, hand, await middleOf('act-shadow'));
+      await waitForWorld(page, "r.shadowPlay.being === 'hare'", 'a hare', 10_000);
+      await hand.down(await middleOf('act-shadow'));
+      await waitForWorld(page, 'r.shadowPlay.worked > 0.9', 'its ears back', 15_000);
+      await hand.up();
+      await waitForWorld(page, 'r.shadowPlay.heldS === null && r.shadowPlay.worked < 0.1', 'and up again', 15_000);
+      expect(await being()).toBe('hare');
+
+      await tap(page, hand, await middleOf('reach'));
+      await waitForWorld(page, 'r.shadowPlay.being === null', 'their hands down', 10_000);
+      await expect(page.getByTestId('act-shadow')).toHaveAttribute('aria-label', 'Put a hand up to the fire', { timeout: 15_000 });
+    });
+
     test('a thing within reach is touched from where they stand, and one that is not is walked to', async ({ page }) => {
       await openWorld(page, 'hands', 'pine_hollow', 'low');
       const hand = person.touch ? await finger(page) : mouse(page);

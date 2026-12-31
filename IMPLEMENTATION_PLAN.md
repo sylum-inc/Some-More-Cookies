@@ -1870,6 +1870,11 @@ What turned up on the way:
 - **The mix that has everything in it had no machine.** The tool that renders the sounds pressed
   the latch before the door had closed, so all it ever did there was shut its door. It is pressed
   when it will have it now, it runs, and the limiter still holds.
+- **Two buttons went from under the mouse.** With one hand on the keys nearly everybody has the
+  other on a mouse, and "Take it to the plate" at the coals and "Take it" at the tray were gone as
+  soon as they were pressed, with nothing done. They are on the screen for whoever has only the
+  keys, and the press itself had said that there was a mouse. A press on the campsite says that now,
+  and one on a button does not.
 - **Somebody else's marshmallow jumped about.** Every page wrote its own player's idle hand
   into the shared fire before each step, so while a friend was roasting theirs, it was over the
   coals on their screen, somewhere else on yours, and browned differently on every one.

@@ -1910,12 +1910,16 @@ visually-hidden live region, which names the colour so the two channels are
 describing the same machine.
 
 One thing in that store is deliberately **not** a setting: `controls`, which is
-`'pointer'` or `'keyboard'` and follows whatever the player last touched. It has
-exactly one consumer — the guidance line — and exists because an alternate
-control scheme that is never named is one nobody finds. There is nothing to
-switch on and nothing to discover in a menu; play with a key and the line starts
-talking about keys. It is ephemeral and never persisted, because it is an
-observation about this minute rather than a preference.
+`'pointer'` or `'keyboard'` and follows whatever the player last touched the
+campsite with. The guidance line reads it, and so do the two buttons that take the
+place of a hand for somebody with the keys alone: off the coals, and off the tray. It
+exists because an alternate control scheme that is never named is one nobody finds.
+There is nothing to switch on and nothing to discover in a menu; play with a key and
+the line starts talking about keys. A press on a button is not a hand on the campsite
+and says nothing about it: with W, A, S and D under one hand nearly everybody has a
+mouse under the other, and those two went from under it as they were pressed. It is
+ephemeral and never persisted, because it is an observation about this minute rather
+than a preference.
 
 ---
 

@@ -592,6 +592,36 @@ test.describe('the last two acts are acts, not buttons', () => {
     expect(taken, 'the sandwich could not be lifted off the tray by hand').toBe(true);
     expect(await page.evaluate(() => window.__someMore!.store.state.ritual.stage)).toBe('eating');
   });
+
+  /*
+   * To somebody with keys they are buttons. Most people who walk with W, A, S
+   * and D have a mouse in the other hand, and press a button with that. It was
+   * gone before the press was over: a press said "a pointer, then", and to
+   * somebody with a pointer these two are not shown.
+   */
+  test('with a hand on the keys they are buttons, and a mouse can press them', async ({ page }) => {
+    await page.goto('/?camp=camp-lift&env=pine_hollow');
+    await page.waitForFunction(() => Boolean(window.__someMore?.three));
+    await act(page, 'arrive');
+    await act(page, 'beginRoasting');
+    await waitForWorld(page, "r.stage === 'roasting'", 'roasting');
+
+    await page.keyboard.press('ArrowRight');
+    await page.getByRole('button', { name: 'Take it to the plate' }).click({ timeout: 10_000 });
+    await waitForWorld(page, "r.stage === 'assembling'", 'off the fire');
+    await expect(page.getByTestId('guidance'), 'it took them for somebody with no keys').toContainText('Enter');
+
+    await page.evaluate(() => {
+      const { holdComponent, placeComponent } = window.__someMore!.actions;
+      for (let i = 0; i < 4; i += 1) {
+        holdComponent!();
+        placeComponent!();
+      }
+    });
+    await runMachine(page);
+    await page.getByRole('button', { name: 'Take it', exact: true }).click({ timeout: 10_000 });
+    await waitForWorld(page, "r.stage === 'eating'", 'off the tray');
+  });
 });
 
 /*

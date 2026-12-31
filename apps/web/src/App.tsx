@@ -1515,7 +1515,10 @@ export function App({ store }: AppProps): React.ReactElement {
     (event: React.PointerEvent) => {
       unlockAudio();
       if (state.overlay !== 'none') return;
-      store.setControls('pointer');
+      // By a press on the world, and not by one on a button: with the keys in
+      // one hand nearly everybody has a mouse in the other for those. Two of
+      // them are on the screen for the keys alone, and went from under the press.
+      if (event.target === rendererRef.current?.gl.domElement) store.setControls('pointer');
 
       if (ritual.stage === 'arriving') {
         if (arrivingRef.current) skipArrival.current = true;

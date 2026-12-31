@@ -7,10 +7,12 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { getEnvironment } from '@somemore/content';
-import { LOCOMOTION, Rng, STEP_UP_M, WALL, deckHeight, footing, terrainHeight, type WalkableWorld } from '@somemore/sim';
+import { LOCOMOTION, Rng, STEP_UP_M, WALL, deckHeight, footing, onLine, terrainHeight, type WalkableWorld } from '@somemore/sim';
 import { Made, type Flat, type Spot } from '../src/render/landmarkMaker.js';
 import { STAKES } from '../src/render/landmarkModels.js';
 import { landmarksInTheWay, landmarksKeepClear, landmarksUnderfoot, outOf, standLandmarks, type StandingLandmark } from '../src/scene/landmarks.js';
+import { groundBeside } from '../src/scene/Line.js';
+import { LINE } from '../src/scene/line.js';
 import { TRAIL_BEARING, TREE_LANDMARKS } from '../src/scene/wood.js';
 import { EVERY_CAMP, SEEDS, camp } from './camp.js';
 
@@ -29,6 +31,11 @@ function stand(id: string, seed: string, planOnly = false): StandingLandmark[] {
 
 const triangles = ({ made }: StandingLandmark): number =>
   [made, ...(made.swings ? [made.swings.made] : [])].reduce((sum, one) => sum + one.finish().getAttribute('position').count / 3, 0);
+
+/** The line at Copperline, which nobody has given a name: as much of it as is by the platform, and what there is of it further out than anybody can see from there. */
+const BY_THE_PLATFORM = 'the-line';
+const FURTHER_OUT = ['the-line-out', 'the-line-back', 'the-gantry'];
+const isTheLine = (id: string): boolean => id === BY_THE_PLATFORM || FURTHER_OUT.includes(id);
 
 /** Everywhere somebody who starts at the trailhead can get to, and how high they are standing there. */
 function walkEverywhere(world: WalkableWorld): (x: number, z: number, within: number) => number[] {
@@ -87,22 +94,30 @@ describe.each(EVERY_CAMP)('the models at %s, seed "%s"', (id, seed) => {
 
   it('makes everything the catalogue names that does not grow and is not in the sky', () => {
     const wanted = getEnvironment(id)!.scene.landmarks.filter((one) => one.kind !== 'sky' && !TREE_LANDMARKS.has(one.id));
-    expect(standing.filter((one) => one.id !== 'the-line').map((one) => one.id)).toEqual(wanted.map((one) => one.id));
+    expect(standing.filter((one) => !isTheLine(one.id)).map((one) => one.id)).toEqual(wanted.map((one) => one.id));
+    expect(standing.filter((one) => isTheLine(one.id)).map((one) => one.id)).toEqual(id === 'copperline_halt' ? [BY_THE_PLATFORM, ...FURTHER_OUT] : []);
     for (const one of standing) expect(triangles(one), one.id).toBeGreaterThan(10);
   });
 
   it('stands each of them on the ground, and in front of whoever has come to look at it', () => {
     // "Twenty metres out, one gunwale above water."
-    const farOff = new Set(['sunken_boat', 'the-line']);
+    const farOff = new Set(['sunken_boat', BY_THE_PLATFORM, ...FURTHER_OUT]);
     // And these two, which have a test of their own, are fastened to trees.
     const onBirches = new Set(['portage_sign', 'canoe_rest']);
+    const level = (x: number, z: number): number => terrainHeight(x, z, world.seed, world.amplitude, world.basin);
+    // Out along the line it was levelled, by whoever laid the line.
+    const ground = (name: string, x: number, z: number): number => {
+      if (!FURTHER_OUT.includes(name)) return level(x, z);
+      const { along, aside } = onLine(LINE, x, z);
+      return groundBeside(level, along, aside);
+    };
     for (const one of standing) {
       const at = one.made.finish().getAttribute('position') as THREE.BufferAttribute;
       let clearance = Infinity;
       let nearest = Infinity;
       for (let i = 0; i < at.count; i++) {
         const [x, z] = outOf(one, [at.getX(i), at.getZ(i)]);
-        clearance = Math.min(clearance, one.y + at.getY(i) - terrainHeight(x, z, world.seed, world.amplitude, world.basin));
+        clearance = Math.min(clearance, one.y + at.getY(i) - ground(one.id, x, z));
         nearest = Math.min(nearest, Math.hypot(at.getX(i), at.getZ(i)));
       }
       if (!onBirches.has(one.id)) expect(clearance, `${one.id} hangs in the air`).toBeLessThan(0.04);
@@ -111,7 +126,10 @@ describe.each(EVERY_CAMP)('the models at %s, seed "%s"', (id, seed) => {
   });
 
   it('costs what was set aside for it', () => {
-    expect(standing.reduce((sum, one) => sum + triangles(one), 0)).toBeLessThan(3800);
+    const costs = (all: readonly StandingLandmark[]): number => all.reduce((sum, one) => sum + triangles(one), 0);
+    expect(costs(standing.filter((one) => !FURTHER_OUT.includes(one.id)))).toBeLessThan(3800);
+    // And each of the rest as much again, out where there is nothing else to draw.
+    for (const one of standing.filter((it) => FURTHER_OUT.includes(it.id))) expect(costs([one]), one.id).toBeLessThan(3800);
   });
 
   it('is in the way of the same things whether or not it is drawn', () => {

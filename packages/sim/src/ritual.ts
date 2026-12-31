@@ -298,6 +298,23 @@ import {
   type WhistleEvent,
   type WhistleState,
 } from './whistle.js';
+import {
+  RAIL_M,
+  comeTo,
+  createRail,
+  drainRailEvents,
+  isUp,
+  offLine,
+  railBeside,
+  stepOff,
+  stepOnto,
+  stepRail,
+  wantOnRail,
+  type RailConditions,
+  type RailEvent,
+  type RailLine,
+  type RailState,
+} from './rail.js';
 import { rollVariations, type SeededVariationSpec, type VariationSet } from './variation.js';
 import {
   tonightsStillness,
@@ -499,6 +516,14 @@ export interface RitualWorldContent {
   readonly listening?: { readonly at: string; readonly kept: string };
   /** That there is grass here broad enough to blow on, which of the animals comes to see what that was, and what is said afterwards of having learned to. */
   readonly whistle?: { readonly brings: string; readonly seen: string; readonly kept: string };
+  /** Where there is a line of rails to walk, what is said afterwards of having walked one, and what there is at the two ends of it. */
+  readonly rail?: { readonly line: RailLine; readonly kept: string; readonly ends: { readonly out: LineEnd; readonly back: LineEnd } };
+}
+
+/** What there is where a line stops: as they get to it, and afterwards. */
+export interface LineEnd {
+  readonly found: string;
+  readonly kept: string;
 }
 
 /** One entry from a campsite's activity list, in the words a player may hear. */
@@ -536,8 +561,9 @@ export interface PresenceInput {
   position: Vec3;
   /** Where they are looking from, which is where a torch is held as well. */
   eye: Vec3;
-  /** And the way they are facing, radians. */
+  /** And the way they are facing, and how far up or down, radians. */
   facing: number;
+  pitch: number;
   /** 0..1 light being swept about — a flashlight looking for something. */
   lightSweep: number;
   /** 0..1 impulse this step: a camera flash, standing up too fast, a shout. */
@@ -571,6 +597,7 @@ function createPresence(): PresenceInput {
     position: vec3(0, 0, 0),
     eye: vec3(0, 1.58, 0),
     facing: 0,
+    pitch: 0,
     lightSweep: 0,
     startle: 0,
     voices: 0,
@@ -919,6 +946,8 @@ export interface RitualState {
   listening: ListeningState | null;
   /** A blade of grass between two thumbs, at the one that has that much of it. */
   whistle: WhistleState | null;
+  /** Somebody up on one of the rails, where there are any. */
+  rail: RailState | null;
   /** Lying back, binoculars, and the actual sky for the actual date. */
   stargazing: StargazingState;
   /** Sitting down, and settling. */
@@ -956,6 +985,7 @@ export interface RitualState {
   registerEvents: RegisterEvent[];
   listeningEvents: ListeningEvent[];
   whistleEvents: WhistleEvent[];
+  railEvents: RailEvent[];
   skyEvents: StargazingEvent[];
   /**
    * The weather saying what it is about to do, in words, bounded.
@@ -1297,6 +1327,7 @@ export function createRitual(options: RitualOptions): RitualState {
     // From the campsite's seed and not the night's: it is the same wall, and somebody comes back to it.
     listening: fold ? createListening(layWall(new Rng(mixSeeds(seed, hashString('drystone'))))) : null,
     whistle: world.whistle ? createWhistle(options.knacks?.includes(WHISTLING)) : null,
+    rail: world.rail ? createRail(world.rail.line) : null,
     stargazing: createStargazing({
       /*
        * Wound back to the start of the night, so the session's own arc runs
@@ -1342,6 +1373,7 @@ export function createRitual(options: RitualOptions): RitualState {
     registerEvents: [],
     listeningEvents: [],
     whistleEvents: [],
+    railEvents: [],
     skyEvents: [],
     weatherEvents: [],
     observationScratch: createObservation(),
@@ -1532,6 +1564,7 @@ const sheetScratch = { lit: false, dark: 0, still: true };
 const shadowScratch: ShadowPlayConditions = { lit: false, near: false, fair: true };
 const listeningScratch: ListeningConditions = { near: false, there: false, windMs: 0 };
 const whistleScratch: WhistleConditions = { free: false, speed: 0, mightCome: false, looking: null, noise: 0 };
+const railScratch: RailConditions = { free: false, round: 0, pitch: 0, across: 0 };
 const callingScratch: CallingConditions = {
   awake: false,
   near: null,
@@ -1801,6 +1834,9 @@ function stepWorld(ritual: RitualState, dt: number): void {
 
   // --- the blade of grass --------------------------------------------------
   if (ritual.whistle) stepTheWhistle(ritual, ritual.whistle, dt);
+
+  // --- the rail ------------------------------------------------------------
+  if (ritual.rail) stepTheRail(ritual, ritual.rail, dt);
 
   // --- radio ---------------------------------------------------------------
   radioScratch.weather = ritual.weather;
@@ -2128,6 +2164,27 @@ function stepTheWhistle(ritual: RitualState, whistle: WhistleState, dt: number):
   }
 }
 
+function stepTheRail(ritual: RitualState, rail: RailState, dt: number): void {
+  const { presence, weather } = ritual;
+  const { kept, ends } = ritual.options.world.rail!;
+  railScratch.free = areFree(ritual) && !presence.seated;
+  railScratch.round = presence.facing - rail.line.bearing;
+  railScratch.pitch = presence.pitch;
+  railScratch.across = weather.windSpeed * Math.sin(weather.windDirection - rail.line.bearing);
+  stepRail(rail, railScratch, dt, stream(ritual, 'rail'));
+  comeTo(rail, presence.position.x, presence.position.z);
+  for (const event of drainRailEvents(rail)) {
+    ritual.railEvents.push(event);
+    // That they have walked one is something to have done. How far is between them and it.
+    const walked = event.kind === 'off' && event.farM >= RAIL_M;
+    const [id, telling] = walked ? ['walked-a-rail', kept] : event.kind === 'reached' ? (event.end > 0 ? ['line:out', ends.out.kept] : ['line:back', ends.back.kept]) : [];
+    if (!id || !telling || ritual.traces.some((trace) => trace.id === id)) continue;
+    ritual.traces.push(
+      createTrace(id, createEvidence('environmental', { rarity: 0.7, isFirst: true, dwellSeconds: 30 }), ritual.options.now + ritual.elapsed * 1000, { telling }),
+    );
+  }
+}
+
 /** What is out there for a call to go out into, and what it does when it gets there. */
 function stepTheCalling(ritual: RitualState, dt: number): void {
   const { calling, water, weather } = ritual;
@@ -2335,6 +2392,7 @@ function harvestWorldEvents(ritual: RitualState): void {
   trimTail(ritual.registerEvents, 64);
   trimTail(ritual.listeningEvents, 64);
   trimTail(ritual.whistleEvents, 64);
+  trimTail(ritual.railEvents, 64);
   trimTail(ritual.skyEvents, 64);
 }
 
@@ -2457,6 +2515,8 @@ export function offered(
   if (isReading(ritual)) return PUT_BACK;
   // With an ear to a wall, there is standing up again.
   if (ritual.listening?.ear) return STRAIGHTEN_UP;
+  // With both feet on a rail, there is stepping off it.
+  if (isUp(ritual.rail)) return STEP_OFF;
   // In something with sides to it, there is getting out.
   if (player.climb) return world.interactables.find(({ id }) => id === player.climb!.seat) ?? null;
   if (ritual.gathering.armful.length > 0) {
@@ -2501,7 +2561,9 @@ export function offered(
     );
     if (told) return told.interactable;
   }
-  return best;
+  // A rail goes by a good many things, and is there to be stepped up on beside any of them that has nothing more to say.
+  const rail = railInReach(ritual);
+  return rail && (!best || ritual.landmarks.some(({ id, introduced }) => id === best.id && introduced)) ? rail : best;
 }
 
 /** What there is to do about having sat down with their back to the fire. */
@@ -2510,6 +2572,8 @@ export const GET_UP: Interactable = { id: 'shadows', x: 0, z: 0, reach: 0, arc: 
 export const PUT_BACK: Interactable = { id: 'register', x: 0, z: 0, reach: 0, arc: 0, label: 'Put the book back' };
 /** And about having an ear to a wall. */
 export const STRAIGHTEN_UP: Interactable = { id: 'listening', x: 0, z: 0, reach: 0, arc: 0, label: 'Straighten up' };
+/** And about being up on a rail. */
+export const STEP_OFF: Interactable = { id: 'rail', x: 0, z: 0, reach: 0, arc: 0, label: 'Step off' };
 
 /** How far off somebody can be and still be about to put a s'more in it. */
 const LOADS_FROM_M = 2.9;
@@ -2723,6 +2787,7 @@ export function setPresence(ritual: RitualState, update: Partial<PresenceInput>)
   }
   if (update.eye) Object.assign(presence.eye, update.eye);
   if (update.facing !== undefined) presence.facing = update.facing;
+  if (update.pitch !== undefined) presence.pitch = update.pitch;
   if (update.lightSweep !== undefined) presence.lightSweep = clamp01(update.lightSweep);
   if (update.voices !== undefined) presence.voices = clamp01(update.voices);
   if (update.startle !== undefined) presence.startle = Math.max(presence.startle, clamp01(update.startle));
@@ -3012,6 +3077,32 @@ export function pushTheBlade(ritual: RitualState, push: number): void {
 
 export function stopWhistling(ritual: RitualState): void {
   if (ritual.whistle) stopBlowing(ritual.whistle);
+}
+
+// --- The rail --------------------------------------------------------------
+
+/** The rail that there is to step up on from here, for somebody with nothing in their hands that wants both, and where on it that would be. */
+export function railInReach(ritual: RitualState): Interactable | null {
+  const { rail, presence } = ritual;
+  if (!rail || rail.on !== null || presence.seated || !areFree(ritual)) return null;
+  const beside = railBeside(rail.line, presence.position.x, presence.position.z);
+  if (!beside) return null;
+  return { id: 'rail', ...offLine(rail.line, beside.along, (beside.on * rail.line.gaugeM) / 2), reach: 1, up: 0.3, label: 'Step up on the rail' };
+}
+
+export function stepUpOnRail(ritual: RitualState): boolean {
+  const { rail, presence } = ritual;
+  const beside = railInReach(ritual) && railBeside(rail!.line, presence.position.x, presence.position.z);
+  return beside ? stepOnto(rail!, beside.on, beside.along, beside.asideM) : false;
+}
+
+export function stepOffRail(ritual: RitualState): void {
+  if (ritual.rail) stepOff(ritual.rail);
+}
+
+/** On along it, or back, and which way to lean, each -1..1 and as it is for them. */
+export function walkTheRail(ritual: RitualState, on: number, weight: number): void {
+  if (ritual.rail && isUp(ritual.rail)) wantOnRail(ritual.rail, on, weight);
 }
 
 // --- Calling out -----------------------------------------------------------

@@ -190,6 +190,8 @@ describe('the trees you can bump into', () => {
       queue.push([i + 1, j], [i - 1, j], [i, j + 1], [i, j - 1]);
     }
     for (const thing of world.interactables) {
+      // Along the line at Copperline there is a chair, four hundred metres out, and no trees. `walks.test.ts` goes to it.
+      if (Math.hypot(thing.x, thing.z) > world.radius + 2) continue;
       let near = false;
       const r = thing.reach * 0.95;
       for (let i = Math.floor((thing.x - r) / step); i <= Math.ceil((thing.x + r) / step) && !near; i++) {

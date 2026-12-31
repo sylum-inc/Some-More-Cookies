@@ -77,13 +77,14 @@ export async function open(name) {
 
   /** Somebody at a campsite, past the walk in, at that hour, with that weather staying as it is. */
   const visit = async (env, options = {}) => {
-    const { camp = 'camp-night', hour = 'night', quality = 'mid', width = 852, height = 480, scale = 1 } = options;
+    const { camp = 'camp-night', hour = 'night', quality = 'mid', width = 852, height = 480, scale = 1, touch = false } = options;
     const { kind = 'clear', rain = 0, cover = rain > 0 ? 0.7 : 0.05, fog = 0.04, wind = 0.6 } = options;
     const event = SKY_EVENTS.includes(kind) ? kind : null;
     const at = HOURS[hour] ?? Date.parse(hour);
     if (!Number.isFinite(at)) throw new Error(`"${hour}" is not an hour. ${Object.keys(HOURS).join(', ')}, or a date.`);
 
-    const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: scale });
+    // With `touch`, on a phone: a finger for a pointer, and the pad that goes with one.
+    const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: scale, hasTouch: touch, isMobile: touch });
     const page = await context.newPage();
     page.on('pageerror', (error) => errors.push(`${env}: ${error.message}`));
     await page.addInitScript((start) => {
@@ -132,6 +133,8 @@ export async function open(name) {
           const { player } = window.__someMore;
           player.position.x = to.x;
           player.position.z = to.z;
+          // Down on to whatever there is there. From beside it, a bank or a platform is too high to step up on.
+          player.position.y = 100;
           player.facing = to.facing;
           player.pitch = to.pitch;
           player.moveTarget = null;

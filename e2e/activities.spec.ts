@@ -7,6 +7,7 @@ import { TRAIL_BEARING } from '../apps/web/src/scene/wood.js';
 import { LONG_NIGHT, act, advanceSeconds, capture, holdWeather, pinNight, waitForWorld } from './helpers.js';
 import { openWorld, waitForCameraStill } from './stages.js';
 import { besideTheFold } from './fold.js';
+import { onTheLine, onTheRail, walkIt, type Balancer } from './line.js';
 import { besideTheTin, lightOnThePaper } from './tin.js';
 
 /**
@@ -1162,6 +1163,145 @@ test.describe('a blade of grass', () => {
     await page.reload();
     await page.waitForFunction(() => Boolean(window.__someMore?.three));
     expect((await grass()).can).toBe(true);
+  });
+});
+
+test.describe('a rail to balance on', () => {
+  test('is got up on and gone along by keys for as far as they can, and there is somewhere at either end of it to have got to', async ({ page }) => {
+    await pinNight(page, LONG_NIGHT);
+    await openWorld(page, 'camp-night', 'copperline_halt');
+    await act(page, 'arrive');
+    await waitForWorld(page, "r.stage === 'at-fire'", 'at the fire', 40_000);
+    await holdWeather(page, 'clear', { precipitation: 0, fog: 0.04, cloudCover: 0.05, windSpeed: 1 });
+    await waitForCameraStill(page);
+    const guidance = page.getByTestId('guidance');
+    const subtitle = page.getByTestId('subtitle');
+    const notice = page.getByTestId('notice');
+    const reach = page.getByTestId('reach');
+    const keys: Balancer = {
+      on: (going) => (going ? page.keyboard.down('w') : Promise.all(['w', 'a', 'd'].map((key) => page.keyboard.up(key))).then(() => undefined)),
+      weight: async (way) => {
+        if (way >= 0) await page.keyboard.up('a');
+        if (way <= 0) await page.keyboard.up('d');
+        if (way !== 0) await page.keyboard.down(way > 0 ? 'd' : 'a');
+      },
+    };
+    const player = () => page.evaluate(() => {
+      const { position: { x, y, z }, facing, pitch, seated, speed } = window.__someMore!.player!;
+      return { x, y, z, facing, pitch, seated, speed };
+    });
+
+    // Up on it, which is a foot higher, and looking along it.
+    // Just past the end of the platform, which is as high as a rail is.
+    await onTheLine(page, 27, 1.15, 'out');
+    await expect(reach).toHaveAttribute('aria-label', 'Step up on the rail', { timeout: 15_000 });
+    await waitForCameraStill(page);
+    const beside = await player();
+    expect((await onTheRail(page)).arms).toBe(false);
+    await page.keyboard.press('e');
+    await waitForWorld(page, 'r.rail.on !== null && r.rail.up === 1', 'both feet on it', 15_000);
+    await expect(reach).toHaveAttribute('aria-label', 'Step off');
+    await expect(guidance).toContainText('W walks on. A and D are your weight. Stand still, and you steady.');
+    await expect.poll(async () => (await onTheRail(page)).arms, { message: 'both arms out', timeout: 10_000 }).toBe(true);
+    await expect(notice).toContainText('Balance on a rail and see how far you get.', { timeout: 10_000 });
+    expect((await player()).y - beside.y).toBeGreaterThan(0.12);
+    // Looking about up there turns their head. It takes them nowhere.
+    const stood = await player();
+    await page.keyboard.press('ArrowRight', { delay: 250 });
+    await page.waitForTimeout(300);
+    const looked = await player();
+    expect(looked.facing).toBeGreaterThan(stood.facing + 0.05);
+    expect(Math.hypot(looked.x - stood.x, looked.z - stood.z)).toBeLessThan(0.02);
+
+    // A rail and a bit, however many goes that is. Anybody can.
+    const RAIL = 11.89;
+    let far = 0;
+    for (let go = 0; go < 8 && far < RAIL * 1.15; go++) {
+      if (!(await onTheRail(page)).up) {
+        await waitForWorld(page, 'r.rail.on === null', 'down off it', 15_000);
+        await onTheLine(page, 27, 1.15, 'out');
+        await expect(reach).toHaveAttribute('aria-label', 'Step up on the rail', { timeout: 15_000 });
+        await page.keyboard.press('e');
+        await waitForWorld(page, 'r.rail.on !== null && r.rail.up === 1', 'up on it again', 15_000);
+      }
+      far = (await walkIt(page, keys, RAIL * 1.15)).farM;
+      if (go === 0) await capture(page, 'act-29-on-a-rail');
+    }
+    expect(far, 'metres of it').toBeGreaterThan(RAIL);
+    expect((await onTheRail(page)).joints, 'and one of them was a joint').toBeGreaterThan(0);
+
+    // All they do now is go on, and that is only ever going to end one way.
+    await page.keyboard.down('w');
+    await waitForWorld(page, "r.rail.on === null && r.railEvents.some((one) => one.kind === 'off' && one.fell)", 'off it', 60_000);
+    await page.keyboard.up('w');
+    await expect(subtitle).toContainText('both feet in the gravel', { timeout: 10_000 });
+    await expect(notice).toContainText(/ rail/, { timeout: 10_000 });
+    expect(await notice.textContent(), 'how far is nobody’s but theirs, and is in rails').not.toMatch(/\d|metre/);
+    await waitForWorld(page, "r.traces.some(({ id }) => id === 'walked-a-rail')", 'something to have done', 5_000);
+    await expect.poll(async () => (await onTheRail(page)).arms, { timeout: 10_000 }).toBe(false);
+
+    // Out at the far end, on foot, there is the gantry. And the way home is one key.
+    await onTheLine(page, 379, 0.2, 'out', 0.45);
+    await page.keyboard.down('w');
+    await waitForWorld(page, "r.railEvents.some((one) => one.kind === 'reached')", 'the end of it', 30_000);
+    await page.keyboard.up('w');
+    await expect(notice).toContainText('The gantry, from underneath.', { timeout: 15_000 });
+    await expect(guidance).toContainText('B walks you back to the fire.', { timeout: 10_000 });
+    await waitForCameraStill(page);
+    await capture(page, 'act-30-the-gantry');
+    const out = await player();
+    await page.keyboard.press('b');
+    await expect.poll(async () => (await player()).speed, { message: 'striding out', timeout: 20_000 }).toBeGreaterThan(1.8);
+    await expect.poll(async () => { const { x, z } = await player(); return Math.hypot(out.x, out.z) - Math.hypot(x, z); }, { message: 'metres nearer to it', timeout: 40_000 }).toBeGreaterThan(5);
+    // It is a long way, and any key is enough to have had enough of it.
+    await page.keyboard.press('s');
+    expect(await page.evaluate(() => window.__someMore!.player!.moveTarget)).toBeNull();
+
+    // The other way there is a chair, and it is for sitting in.
+    await onTheLine(page, -399.3, 0.1, 'back');
+    await expect(notice).toContainText('The rails stop. No buffer, and no sign.', { timeout: 15_000 });
+    await expect(reach).toHaveAttribute('aria-label', 'Sit down', { timeout: 10_000 });
+    await page.keyboard.press('e');
+    await expect.poll(async () => (await player()).seated, { timeout: 10_000 }).toBe(true);
+    await expect(reach).toHaveAttribute('aria-label', 'Stand up');
+    await waitForCameraStill(page);
+    await capture(page, 'act-31-the-chair');
+    await page.keyboard.press('c');
+    await waitForWorld(page, "r.stargazing.posture === 'reclined'", 'head back', 10_000);
+    await expect(notice, 'there is no platform out here to be lying on').not.toContainText('platform');
+    // However they are, setting off gets them up.
+    const sat = await player();
+    await page.keyboard.down('w');
+    await waitForWorld(page, "r.stargazing.posture !== 'reclined' && !r.seat.seated", 'on their feet', 10_000);
+    await page.waitForTimeout(700);
+    await page.keyboard.up('w');
+    const up = await player();
+    expect(up.seated).toBe(false);
+    expect(Math.hypot(up.x - sat.x, up.z - sat.z)).toBeGreaterThan(0.1);
+    await waitForWorld(page, "['line:out', 'line:back'].every((id) => r.traces.some((one) => one.id === id))", 'both ends of it', 5_000);
+  });
+
+  test('is not to be had at a campsite with no line, and somebody sitting by any fire gets up by setting off', async ({ page }) => {
+    // The keys that walk did nothing for anybody who was sitting down, and the line of help went on saying that they walk.
+    await openWorld(page, 'camp-night', 'pine_hollow');
+    await act(page, 'arrive');
+    await waitForWorld(page, "r.stage === 'at-fire'", 'at the fire', 40_000);
+    await waitForCameraStill(page);
+    expect(await page.evaluate(() => window.__someMore!.store.state.ritual.rail)).toBeNull();
+    const where = () => page.evaluate(() => ({ seated: window.__someMore!.player!.seated, lies: window.__someMore!.store.state.ritual.stargazing.posture, x: window.__someMore!.player!.position.x, z: window.__someMore!.player!.position.z }));
+    for (const lying of [false, true]) {
+      if (lying) await page.keyboard.press('c');
+      else await act(page, 'sit');
+      await expect.poll(async () => (await where()).seated, { timeout: 15_000 }).toBe(true);
+      expect((await where()).lies === 'reclined').toBe(lying);
+      const from = await where();
+      await page.keyboard.down('s');
+      await expect.poll(async () => { const { x, z } = await where(); return Math.hypot(x - from.x, z - from.z); }, { message: 'metres from where they sat', timeout: 20_000 }).toBeGreaterThan(0.4);
+      await page.keyboard.up('s');
+      const now = await where();
+      expect(now.seated).toBe(false);
+      expect(now.lies).not.toBe('reclined');
+    }
   });
 });
 

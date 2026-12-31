@@ -15,6 +15,7 @@
  */
 
 import { approach, clamp, clamp01, lerp, smoothstep, TAU, wrapAngle } from './math.js';
+import { offLine, onLine, type RailLine } from './rail.js';
 import { hashToUnit } from './rng.js';
 import { vec3, type Vec3 } from './types.js';
 import { straightTo, wayTo } from './ways.js';
@@ -223,6 +224,14 @@ export interface Deck {
 
 /** The most you can step up. Any higher and it is something in the way. */
 export const STEP_UP_M = 0.52;
+/**
+ * And how much more than that, for somebody who was sent up on to it. The way
+ * was found a pace at a time, and right up against the edge of a thing the
+ * ground can be a hand's breadth lower than it is a pace off. They pushed at
+ * the platform at Copperline, which was too high for them there by the
+ * thickness of a coin, and gave up.
+ */
+const SENT_UP_M = 0.12;
 
 /** How high the top of this is here, or null if here is not on it. */
 export function deckHeight(deck: Deck, x: number, z: number): number | null {
@@ -243,7 +252,7 @@ export function deckHeight(deck: Deck, x: number, z: number): number | null {
  * from a bank you walk into from the bed of the creek.
  */
 export function footing(world: WalkableWorld, x: number, z: number, from = Infinity): number {
-  let y = terrainHeight(x, z, world.seed, world.amplitude, world.basin);
+  let y = laidAt(world, x, z) ?? terrainHeight(x, z, world.seed, world.amplitude, world.basin);
   for (const deck of world.decks ?? []) {
     const top = deckHeight(deck, x, z);
     if (top !== null && top > y && top - from <= STEP_UP_M) y = top;
@@ -262,6 +271,42 @@ export interface WalkableWorld {
   readonly basin?: WaterBasin;
   /** What there is to stand on besides the ground. */
   readonly decks?: readonly Deck[];
+  /** A way on out of the campsite, dead straight and no wider than itself: a line of rails, both ways, for as far as they go. */
+  readonly line?: WayOut;
+}
+
+export interface WayOut extends Pick<RailLine, 'bearing' | 'offsetM' | 'halfM'> {
+  readonly halfWideM: number;
+  /** How high it is there, so far along it and so far to the right of the middle, wherever that is not the ground: it was laid level, and the ground is not. */
+  readonly topAt?: (along: number, aside: number) => number | null;
+}
+
+/** Where it is the line that somebody is on, and not the ground. */
+function laidAt({ line }: Pick<WalkableWorld, 'line'>, x: number, z: number): number | null {
+  if (!line?.topAt) return null;
+  const { along, aside } = onLine(line, x, z);
+  return Math.abs(along) <= line.halfM ? line.topAt(along, aside) : null;
+}
+
+/** The nearest there is to there that they can be: in the campsite, or on the way out of it. Null is there itself. */
+export function keptIn({ radius, line }: Pick<WalkableWorld, 'radius' | 'line'>, x: number, z: number): { x: number; z: number } | null {
+  const [out, fence] = [Math.hypot(x, z), radius - LOCOMOTION.bodyRadius];
+  if (out <= fence) return null;
+  const inside = { x: (x / out) * fence, z: (z / out) * fence };
+  if (!line) return inside;
+  const { along, aside } = onLine(line, x, z);
+  const [far, wide] = [clamp(along, -line.halfM, line.halfM), clamp(aside, -line.halfWideM, line.halfWideM)];
+  if (far === along && wide === aside) return null;
+  const on = offLine(line, far, wide);
+  return Math.hypot(on.x - x, on.z - z) < Math.hypot(inside.x - x, inside.z - z) ? on : inside;
+}
+
+/** Out past everything, with nothing to walk round and a long way to go, people stride out. */
+const STRIDES_MS = 2.2;
+
+/** How fast they walk, there. */
+function paceAt({ radius, line }: WalkableWorld, { x, z }: Vec3): number {
+  return line ? lerp(LOCOMOTION.walkSpeed, STRIDES_MS, smoothstep(radius, radius + 25, Math.hypot(x, z))) : LOCOMOTION.walkSpeed;
 }
 
 export function createWorld(options: {
@@ -272,6 +317,7 @@ export function createWorld(options: {
   interactables?: readonly Interactable[];
   basin?: WaterBasin;
   decks?: readonly Deck[];
+  line?: WayOut;
 }): WalkableWorld {
   return {
     radius: options.radius ?? 14,
@@ -281,6 +327,7 @@ export function createWorld(options: {
     interactables: options.interactables ?? [],
     ...(options.basin ? { basin: options.basin } : {}),
     ...(options.decks?.length ? { decks: options.decks } : {}),
+    ...(options.line ? { line: options.line } : {}),
   };
 }
 
@@ -576,6 +623,12 @@ export interface MoveIntent {
    * it is the caller's business to clear it when the key comes up.
    */
   lookRate?: { yaw: number; pitch: number };
+  /**
+   * Where their feet are to be, for somebody whose feet are not going where
+   * they are pointed: up on a rail. `foot` is how far through a step they are,
+   * 0..1. Consumed by the step that applies it, as `look` is.
+   */
+  carried?: { readonly x: number; readonly y: number; readonly z: number; readonly foot: number };
   /** Extra noise the player is making this frame (shouting, chopping). */
   noise?: number;
   /** Sitting still by the fire. */
@@ -640,7 +693,28 @@ export function stepPlayer(player: PlayerState, world: WalkableWorld, intent: Mo
     return;
   }
 
+  // --- On something no wider than they are -------------------------------
+  if (intent.carried) {
+    const { x, y, z, foot } = intent.carried;
+    delete intent.carried;
+    const { position } = player;
+    const moved = Math.hypot(x - position.x, z - position.z);
+    position.x = x;
+    position.z = z;
+    // Up on to it and down off it at the rate of any other step.
+    position.y += clamp(y - position.y, -STEP_RATE * dt, STEP_RATE * dt);
+    player.velocity.x = player.velocity.z = 0;
+    // Somewhere they are to go is still to be gone to, once their feet are their own.
+    player.way = null;
+    player.speed = moved / dt;
+    player.distanceWalked += moved;
+    player.bobPhase = foot * TAU;
+    beHeard(player, clamp01(player.speed / LOCOMOTION.walkSpeed) * 0.6 + clamp01(intent.noise ?? 0), dt);
+    return;
+  }
+
   // --- Desired direction -------------------------------------------------
+  const pace = paceAt(world, player.position);
   let desiredX = 0;
   let desiredZ = 0;
   let desiredSpeed = 0;
@@ -665,7 +739,7 @@ export function stepPlayer(player: PlayerState, world: WalkableWorld, intent: Mo
     if (magnitude > 0) {
       desiredX /= magnitude;
       desiredZ /= magnitude;
-      desiredSpeed = LOCOMOTION.walkSpeed * clamp01(magnitude);
+      desiredSpeed = pace * clamp01(magnitude);
     }
   } else if (player.moveTarget) {
     const heading = headingFor(player, world, player.moveTarget);
@@ -683,7 +757,7 @@ export function stepPlayer(player: PlayerState, world: WalkableWorld, intent: Mo
       // in the last few centimetres that the player never formally arrives,
       // the destination is never cleared, and they appear to creep forever.
       desiredSpeed =
-        LOCOMOTION.walkSpeed *
+        pace *
         (last ? Math.max(LOCOMOTION.minApproachSpeed, smoothstep(LOCOMOTION.arriveDistance, 1.1, distance)) : 1);
       nearlyThere = last && distance < EYES_ON_IT_M;
       if (!intent.watching && !(player.goingTo && nearlyThere)) {
@@ -742,7 +816,8 @@ export function stepPlayer(player: PlayerState, world: WalkableWorld, intent: Mo
   }
 
   // --- Decks too high to step onto ---------------------------------------
-  const feet = player.position.y;
+  const { y } = player.position;
+  const feet = y + (player.moveTarget ? SENT_UP_M : 0);
   for (const deck of world.decks ?? []) {
     const top = deckHeight(deck, nextX, nextZ);
     if (top === null || top - feet <= STEP_UP_M) continue;
@@ -755,14 +830,14 @@ export function stepPlayer(player: PlayerState, world: WalkableWorld, intent: Mo
   }
 
   // --- Campsite bounds ---------------------------------------------------
-  const fromCentre = Math.hypot(nextX, nextZ);
-  const limit = world.radius - LOCOMOTION.bodyRadius;
-  if (fromCentre > limit && fromCentre > 0) {
-    nextX = (nextX / fromCentre) * limit;
-    nextZ = (nextZ / fromCentre) * limit;
+  const kept = keptIn(world, nextX, nextZ);
+  if (kept) {
+    nextX = kept.x;
+    nextZ = kept.z;
     player.velocity.x *= 0.4;
     player.velocity.z *= 0.4;
-    player.moveTarget = null;
+    // Somewhere they can be is still somewhere to go, with a corner to slide round on the way.
+    if (player.moveTarget && keptIn(world, player.moveTarget.x, player.moveTarget.z)) player.moveTarget = null;
   }
 
   const moved = Math.hypot(nextX - player.position.x, nextZ - player.position.z);
@@ -770,8 +845,8 @@ export function stepPlayer(player: PlayerState, world: WalkableWorld, intent: Mo
   player.position.z = nextZ;
   // A step up is a step and not a jump cut. Further than one, they were put there.
   const under = footing(world, nextX, nextZ, feet);
-  const climb = under - feet;
-  player.position.y = world.decks && Math.abs(climb) < 1 ? feet + clamp(climb, -STEP_RATE * dt, STEP_RATE * dt) : under;
+  const climb = under - y;
+  player.position.y = world.decks && Math.abs(climb) < 1 ? y + clamp(climb, -STEP_RATE * dt, STEP_RATE * dt) : under;
   player.distanceWalked += moved;
   player.speed = dt > 0 ? moved / dt : 0;
   if (player.moveTarget === null) player.way = null;

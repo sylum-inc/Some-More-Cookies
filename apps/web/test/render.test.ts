@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { printedStations } from '../src/ui/RadioDial.js';
 import {
   AdaptiveQuality,
+  applyRenderSettings,
   bayer4x4,
   createPs1Material,
   DEFAULT_RENDER_SETTINGS,
@@ -12,7 +13,9 @@ import {
   probeQualityTier,
   QUALITY,
   quantiseChannel,
+  releasePs1Material,
   rendererSettings,
+  setWarp,
   snapNdc,
   TIER_PARAMS,
   type QualityTier,
@@ -82,6 +85,31 @@ describe('the one shader everything painted is drawn with', () => {
       // And so is anything that wants to know.
       expect(material.userData['uPainted']).toBe(written(material).uniforms['uPainted']);
     }
+  });
+
+  it('is the same one for a surface whose corners are far apart, which can have less of the warp for as long as they are', () => {
+    const settings = { ...DEFAULT_RENDER_SETTINGS, affine: 0.8 };
+    const [far, near] = [createPs1Material(), createPs1Material()];
+    applyRenderSettings(settings);
+    const warp = (material: THREE.Material): number => written(material).uniforms['uAffineness']!.value as number;
+    const full = warp(near);
+    expect(full).toBeGreaterThan(0);
+    setWarp(far, settings, 0.25);
+    expect(warp(far)).toBeCloseTo(full / 4, 9);
+    expect(warp(near)).toBe(full);
+    expect(far.customProgramCacheKey()).toBe(near.customProgramCacheKey());
+    setWarp(far, settings, 1);
+    expect(warp(far)).toBe(full);
+    // Somebody who has asked for none of it is given none of it.
+    setWarp(far, { ...settings, affine: 0 }, 1);
+    expect(warp(far)).toBe(0);
+    // And one that never had any has none to give back.
+    const hero = createPs1Material({ tier: 'hero' });
+    setWarp(hero, settings, 1);
+    expect(warp(hero)).toBe(0);
+    // Nor is anything asked of what is not one of these.
+    expect(() => setWarp(new THREE.MeshBasicMaterial(), settings, 1)).not.toThrow();
+    for (const material of [far, near, hero]) releasePs1Material(material);
   });
 
   it('glows all over by what it is given, and in places only with a map that says where', () => {

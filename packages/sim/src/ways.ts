@@ -14,9 +14,10 @@
  */
 
 import {
-  LOCOMOTION, STEP_UP_M, bankDistance, deckHeight, footing, terrainHeight, type Goal, type Interactable, type PlayerState,
+  LOCOMOTION, STEP_UP_M, bankDistance, deckHeight, footing, keptIn, type Goal, type Interactable, type PlayerState,
   type WalkableWorld,
 } from './locomotion.js';
+import { offLine, onLine } from './rail.js';
 import { vec3, type Vec3 } from './types.js';
 
 interface At {
@@ -37,6 +38,9 @@ const WADES = 3;
 /** What squeezing past costs, likewise. */
 const SQUEEZES = 2;
 
+/** How far inside the fence they are when they turn for it, or turn for the fire. */
+const MOUTH_M = 3;
+
 /** How far apart a line is looked at for what is under it. */
 const LOOK_M = 0.2;
 
@@ -49,11 +53,18 @@ const tooHigh = (world: WalkableWorld, x: number, z: number, feet: number): bool
     return top !== null && top - feet > STEP_UP_M;
   });
 
+/** Whether that is out past the fence, on the way out. */
+const outside = (world: WalkableWorld, { x, z }: At): boolean => world.line !== undefined && Math.hypot(x, z) > world.radius - LOCOMOTION.bodyRadius && keptIn(world, x, z) === null;
+
 /** Whether that can be walked in a straight line, no nearer to anything than they are already or are going to be. */
 export function straightTo(world: WalkableWorld, from: At, to: At): boolean {
   const [dx, dz] = [to.x - from.x, to.z - from.z];
   const far = Math.hypot(dx, dz);
   if (far < 1e-6) return true;
+  if (outside(world, from) || outside(world, to)) {
+    // The corner between the campsite and the way out of it is not in either.
+    for (let i = 1; i < far; i++) if (keptIn(world, from.x + (dx * i) / far, from.z + (dz * i) / far)) return false;
+  }
   for (const { x, z, radius } of world.obstacles) {
     const room = radius + LOCOMOTION.bodyRadius + ROOM_M;
     const [cx, cz] = [x - from.x, z - from.z];
@@ -195,6 +206,12 @@ const NEXT_TO = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1
 export function wayTo(world: WalkableWorld, from: At, to: At): { x: number; z: number }[] {
   const there = { x: to.x, z: to.z };
   if (straightTo(world, from, to)) return [there];
+  if (outside(world, from) !== outside(world, to)) {
+    // By way of where the line goes out through the fence, which is a little way in along it.
+    const far = onLine(world.line!, ...((outside(world, from) ? [from.x, from.z] : [to.x, to.z]) as [number, number])).along;
+    const mouth = offLine(world.line!, Math.sign(far) * (Math.sqrt(Math.max(0, world.radius ** 2 - world.line!.offsetM ** 2)) - MOUTH_M), 0);
+    return outside(world, from) ? [mouth, ...wayTo(world, mouth, to)] : [...wayTo(world, from, mouth), there];
+  }
   const { across, half, room, decked } = gridOf(world);
   const at = (cell: number): { x: number; z: number } => ({ x: ((cell % across) + 0.5) * CELL_M - half, z: (Math.floor(cell / across) + 0.5) * CELL_M - half });
   const fence = world.radius - LOCOMOTION.bodyRadius;
@@ -255,7 +272,7 @@ export function wayTo(world: WalkableWorld, from: At, to: At): { x: number; z: n
       let high = 0;
       if (decked[next]) {
         const here = at(cell);
-        const now = feet.get(cell) ?? terrainHeight(here.x, here.z, world.seed, world.amplitude, world.basin);
+        const now = feet.get(cell) ?? footing(world, here.x, here.z);
         if (tooHigh(world, x, z, now)) continue;
         high = footing(world, x, z, now);
       }

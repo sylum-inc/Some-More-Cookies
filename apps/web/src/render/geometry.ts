@@ -453,6 +453,7 @@ export function createTerrainGeometry(
   amplitude = 0.6,
   basin?: WaterBasin,
   outskirts: readonly number[] = [],
+  dug?: TerrainGrid['dug'],
 ): THREE.BufferGeometry {
   const geometry = new THREE.PlaneGeometry(size, size, segments, segments);
   geometry.rotateX(-Math.PI / 2);
@@ -473,7 +474,8 @@ export function createTerrainGeometry(
   for (let i = 0; i < position.count; i++) {
     const x = position.getX(i);
     const z = position.getZ(i);
-    position.setY(i, i < creek ? terrainHeight(x, z, seed, amplitude, uncut(basin)) : creekHeight(x, z, grid));
+    const y = i < creek ? terrainHeight(x, z, seed, amplitude, uncut(basin)) : creekHeight(x, z, grid);
+    position.setY(i, dug ? dug(x, z, y) : y);
   }
   position.needsUpdate = true;
   geometry.computeVertexNormals();
@@ -663,6 +665,87 @@ function addOutskirts(geometry: THREE.BufferGeometry, size: number, segments: nu
   geometry.setIndex(index);
 }
 
+/**
+ * A strip of ground of its own, for where somebody can walk on out past all of
+ * that: `place` says where each of its corners is, by which line across it is
+ * on and how far along that. Its tile is laid at the size the rest is laid at.
+ */
+export function createGroundStrip(alongs: readonly number[], asides: readonly number[], size: number, seed: number, place: (along: number, aside: number) => readonly [number, number, number]): THREE.BufferGeometry {
+  const positions: number[] = [];
+  const uvs: number[] = [];
+  const index: number[] = [];
+  const wide = asides.length;
+  for (const [j, along] of alongs.entries()) {
+    for (const [i, aside] of asides.entries()) {
+      const [x, y, z] = place(along, aside);
+      positions.push(x, y, z);
+      uvs.push(x / size + 0.5, 0.5 - z / size);
+      if (i === 0 || j === 0) continue;
+      const [a, b, c, d] = [(j - 1) * wide + i - 1, (j - 1) * wide + i, j * wide + i, j * wide + i - 1];
+      // Whichever way it was gone along, it is seen from on top.
+      const [ax, az, bx, bz, dx, dz] = [a, b, d].flatMap((k) => [positions[k * 3]!, positions[k * 3 + 2]!]) as [number, number, number, number, number, number];
+      if ((bz - az) * (dx - ax) - (bx - ax) * (dz - az) > 0) index.push(a, b, c, a, c, d);
+      else index.push(a, c, b, a, d, c);
+    }
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geometry.setIndex(index);
+  geometry.computeVertexNormals();
+  geometry.setAttribute('color', groundTint(geometry.getAttribute('position') as THREE.BufferAttribute, seed));
+  return geometry;
+}
+
+/**
+ * Takes a strip out of a piece of ground, right across it, with something laid
+ * there instead. `aside` is how far to one side of the middle of the strip a
+ * place is, and `edge` the most that what is left can come up to along there.
+ *
+ * What is left stops exactly at the edges of it. Digging cannot do that: a
+ * corner of this ground is two metres from the next, so lowering the ones that
+ * are in the way lowers what is beside them as well, and leaving those alone
+ * brings some of it up through whatever was laid.
+ */
+export function cutStrip(geometry: THREE.BufferGeometry, aside: (x: number, z: number) => number, halfM: number, edge: (x: number, z: number) => number): THREE.BufferGeometry {
+  const all = Object.entries(geometry.attributes).map(([name, { array, itemSize }]) => ({ name, itemSize, values: Array.from(array as ArrayLike<number>) }));
+  const place = all.find(({ name }) => name === 'position')!.values;
+  const off = Array.from({ length: place.length / 3 }, (_, i) => aside(place[i * 3]!, place[i * 3 + 2]!));
+  const corners = geometry.getIndex() ? Array.from(geometry.getIndex()!.array) : off.map((_, i) => i);
+  const made = new Map<string, number>();
+  /** Where an edge of it crosses an edge of the strip. The same corner for the triangle on either side of that edge. */
+  const crossing = (i: number, j: number, at: number): number => {
+    const [a, b] = i < j ? [i, j] : [j, i];
+    const key = `${a} ${b} ${at}`;
+    const known = made.get(key);
+    if (known !== undefined) return known;
+    const t = (at - off[a]!) / (off[b]! - off[a]!);
+    for (const { itemSize, values } of all) for (let k = 0; k < itemSize; k++) values.push(values[a * itemSize + k]! * (1 - t) + values[b * itemSize + k]! * t);
+    const last = off.push(at) - 1;
+    place[last * 3 + 1] = Math.min(place[last * 3 + 1]!, edge(place[last * 3]!, place[last * 3 + 2]!));
+    made.set(key, last);
+    return last;
+  };
+  const index: number[] = [];
+  for (let i = 0; i < corners.length; i += 3) {
+    const three = corners.slice(i, i + 3);
+    for (const side of [-1, 1]) {
+      const left: number[] = [];
+      for (const [k, corner] of three.entries()) {
+        const next = three[(k + 1) % 3]!;
+        const [out, nextOut] = [off[corner]! * side >= halfM, off[next]! * side >= halfM];
+        if (out) left.push(corner);
+        if (out !== nextOut) left.push(crossing(corner, next, side * halfM));
+      }
+      for (let k = 1; k + 1 < left.length; k++) index.push(left[0]!, left[k]!, left[k + 1]!);
+    }
+  }
+  const cut = new THREE.BufferGeometry();
+  for (const { name, itemSize, values } of all) cut.setAttribute(name, new THREE.Float32BufferAttribute(values, itemSize));
+  cut.setIndex(index);
+  return cut;
+}
+
 /** How `createTerrainGeometry` was called, so its drawn surface can be sampled. */
 export interface TerrainGrid {
   readonly size: number;
@@ -670,6 +753,8 @@ export interface TerrainGrid {
   readonly seed: number;
   readonly amplitude?: number;
   readonly basin?: WaterBasin;
+  /** Where some of it was taken out, for something to be laid there: how high a corner of it is after that, which was at `y`. */
+  readonly dug?: (x: number, z: number, y: number) => number;
 }
 
 /**
@@ -722,7 +807,10 @@ export function drawnTerrainHeight(x: number, z: number, grid: TerrainGrid): num
   const z0 = j * step - half;
   if (inCreek(grid.basin, x, z)) return terrainHeight(x, z, grid.seed, amplitude, grid.basin);
   const basin = uncut(grid.basin);
-  const h = (px: number, pz: number): number => terrainHeight(px, pz, grid.seed, amplitude, basin);
+  const h = (px: number, pz: number): number => {
+    const y = terrainHeight(px, pz, grid.seed, amplitude, basin);
+    return grid.dug ? grid.dug(px, pz, y) : y;
+  };
   if (u + v <= 1) {
     const h00 = h(x0, z0);
     return h00 + (h(x0 + step, z0) - h00) * u + (h(x0, z0 + step) - h00) * v;

@@ -207,7 +207,23 @@ export const COPPERLINE_HALT: EnvironmentManifest = {
   activities: [
     { id: 'radio', label: 'Radio', prominence: 'signature', note: 'The reference radio site. A long-wire aerial is already strung between the lamp post and the gantry, and the rails themselves are four hundred metres of ground plane. The dial is crowded and half of what is on it is unaccounted for.' },
     { id: 'fire-tending', label: 'Tend the fire', prominence: 'notable', note: 'Two fireplaces: a ballast ring on the platform, and a real brick fireplace in the hut with a stove pipe that draws beautifully. They behave completely differently.' },
-    { id: 'rail-walking', label: 'Walk the line', prominence: 'signature', note: 'Balance on a rail and see how far you get. The record is kept in your head and nowhere else. Four hundred metres of it in either direction, and the far end is out past the fog and worth reaching.' },
+    {
+      id: 'rail-walking',
+      label: 'Walk the line',
+      prominence: 'signature',
+      note: 'Balance on a rail and see how far you get. The record is kept in your head and nowhere else. Four hundred metres of it in either direction, and the far end is out past the fog and worth reaching.',
+      kept: 'You have walked a rail at Copperline Halt. How far is between you and it.',
+      ends: {
+        out: {
+          found: 'The gantry, from underneath. Both arms are down, and there is not a crack in the glass. The wind finds the one note in it, and holds it, and lets go.',
+          kept: 'You followed the line at Copperline Halt out through the dust to the signal gantry. Looking back there was one orange dot, and it was yours.',
+        },
+        back: {
+          found: 'The rails stop. No buffer, and no sign. Somebody has stood a kitchen chair where the next sleeper would be, facing on out.',
+          kept: 'Go the other way from Copperline Halt and the rails just stop. There is a chair there, for looking at the rest of it.',
+        },
+      },
+    },
     { id: 'stargazing', label: 'Stargaze', prominence: 'notable', note: 'Lie on the platform. The concrete is warm and the sky is wide and the rails converge to a point at both ends of your vision.' },
     { id: 'binoculars', label: 'Binoculars', prominence: 'available', note: 'For the gantry spectacle glass, the far end of the line, and the owl.' },
     { id: 'photography', label: 'Photograph', prominence: 'notable', note: 'Hard industrial geometry with one warm light source. The sandwich on the platform edge above the yellow line is the composition.' },

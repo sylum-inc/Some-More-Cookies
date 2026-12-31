@@ -49,6 +49,7 @@ import {
   fromTheTub,
   inTheTub,
   standFromSeat,
+  lieBack,
   climbOut,
   isClimbing,
   leanIn,
@@ -68,6 +69,10 @@ import {
   type RockPool,
   type WalkableWorld,
   tonightsUndergrowth,
+  isUp,
+  stepOffRail,
+  walkTheRail,
+  type RailEvent,
 } from '@somemore/sim';
 /*
  * The step, and the actions the world itself offers.
@@ -132,10 +137,14 @@ import { RodInTheHand, useKitMaterial } from './Rod.js';
 import { Torch } from './Torch.js';
 import { CallingHands } from './Calling.js';
 import { WhistlingHands } from './Whistle.js';
+import { ArmsOut } from './Rail.js';
 import { ShadowPlay } from './ShadowPlay.js';
 import { hasLeftShadows, headBefore, lookBefore, seatFor, settledAt } from './shadowplay.js';
 import { Listening } from './Listening.js';
 import { facingAlong, foldAt, headAtWall, HEAD_TILT, lookAlong, upToWall, wallId } from './listening.js';
+import { CHAIR, dugOut } from './line.js';
+import { downTheLine, feetUp, headInChair, headUp, onTheChair, theRestOfIt } from './rail.js';
+import { since } from '../state/log.js';
 import { Register } from './Register.js';
 import { hasLeftSeat, headAtSeat, overTheBook, registerId, satDown, seatToRead, type ReadingSeat } from './register.js';
 import { PoolHand } from './PoolHand.js';
@@ -643,6 +652,7 @@ export function World({
       const listening = ritual.listening!;
       return { head: () => (listening.ear ? headAtWall(listening, fold, groundAt, size.width / size.height, wallEye.current) : wallEye.current), much: upToWall(listening, fold, player) };
     }
+    if (ritual.rail && onTheChair(player)) return { head: () => headInChair(groundAt), much: 1 };
     const { soak } = ritual;
     // A hand in it from beside it, and not from in it.
     return soak?.hand && !player.climb ? { head: () => headOverTub(player, soak), much: 1 } : null;
@@ -665,6 +675,9 @@ export function World({
   const lastAtTub = useRef<{ readonly hand: boolean; readonly plugged: boolean } | null>(null);
   const lastAtSheet = useRef<{ readonly up: boolean; readonly stood: boolean } | null>(null);
   const lastHandsUp = useRef(false);
+  const lastOnRail = useRef(false);
+  const lastOnChair = useRef(false);
+  const lastRailEvent = useRef<RailEvent | null>(null);
   const lastReading = useRef(false);
   /** Which way along the wall was last frame, with an ear to it, and where that had their head. */
   const lastAlong = useRef<number | null>(null);
@@ -694,13 +707,16 @@ export function World({
     [walkable],
   );
   /** And as it is drawn, which is flat between one corner of it and the next. */
-  const drawnGrid = useMemo(() => terrainGridFor(walkable.seed, Math.max(drawDistance, walkable.radius), walkable.basin), [walkable, drawDistance]);
+  const drawnGrid = useMemo(() => {
+    const grid = terrainGridFor(walkable.seed, Math.max(drawDistance, walkable.radius), walkable.basin);
+    return walkable.line ? dugOut(grid) : grid;
+  }, [walkable, drawDistance]);
   /** How high a thing lies here: on the ground as it is drawn, or on what is on it. */
   const liesAt = useCallback(
     (x: number, z: number): number => {
       const ground = terrainHeight(x, z, walkable.seed, walkable.amplitude, walkable.basin);
       const top = footing(walkable, x, z, player.position.y);
-      return top > ground ? top : drawnTerrainHeight(x, z, drawnGrid);
+      return top !== ground ? top : drawnTerrainHeight(x, z, drawnGrid);
     },
     [walkable, drawnGrid, player],
   );
@@ -966,7 +982,8 @@ export function World({
       // A sheet on a line is where a head is already.
       const kneels = inspecting !== null && sheetBefore() === null;
       const overACurio = kneels || atACurio(player, ritual);
-      const crouches = stance === 'crouch' || atTheFire || overACurio || handsUp() !== null;
+      const onRail = ritual.rail !== null && ritual.rail.on !== null;
+      const crouches = !onRail && (stance === 'crouch' || atTheFire || overACurio || handsUp() !== null);
       intentRef.current.kneel = restingIntent.kneel = stance === 'kneel' || kneels;
       intentRef.current.crouch = restingIntent.crouch = crouches;
       // Stepping up to the open door is done looking in through it. Turning to
@@ -1089,8 +1106,36 @@ export function World({
         }
         lastAlong.current = facing;
       }
+      const { rail } = ritual;
+      if (rail) {
+        const up = isUp(rail);
+        const { move, target } = intentRef.current;
+        if (up && !lastOnRail.current) {
+          // Along it, and at where it goes.
+          player.moveTarget = player.goingTo = null;
+          delete intentRef.current.target;
+          if (inspectingRef) inspectingRef.current = null;
+          lookGoal.current = downTheLine(rail, player.facing, groundAt);
+        } else if (up && target) stepOffRail(ritual);
+        else if (up) walkTheRail(ritual, move?.forward ?? 0, move?.strafe ?? 0);
+        lastOnRail.current = isUp(rail);
+        if (rail.on !== null) intentRef.current.carried = feetUp(rail, walkable, groundAt);
+        // Sat down out at the end of it, they are looking at what the chair is.
+        const sat = onTheChair(player);
+        if (sat && !lastOnChair.current) lookGoal.current = theRestOfIt(groundAt);
+        lastOnChair.current = sat;
+      }
       // Nobody walks off with a stick in the fire, then or when it is done.
       if (anchored) delete intentRef.current.target;
+      else if (!player.climb && (player.seated || ritual.stargazing.posture === 'reclined')) {
+        // Nor sitting down, or on their back. However they set off, that gets them up.
+        const { move, target } = intentRef.current;
+        if (target || move?.forward || move?.strafe) {
+          lieBack(ritual, false);
+          intentRef.current.sit = player.seated = false;
+          standFromSeat(ritual);
+        }
+      }
       const tapped = intentRef.current.target;
       if (tapped && isAtTheJob(doing, tapped)) {
         // Going back to it is going back to where it is done from.
@@ -1188,8 +1233,9 @@ export function World({
       presenceScratch.position = player.position;
       presenceScratch.eye = camera.position;
       presenceScratch.facing = player.facing;
+      presenceScratch.pitch = player.pitch;
       presenceScratch.seated = player.seated;
-      presenceScratch.seatId = seatOf(player);
+      presenceScratch.seatId = ritual.rail && onTheChair(player) ? CHAIR.id : seatOf(player);
       presenceScratch.places = placesAt(player, walkable, placesScratch);
       /*
        * What is being crouched over, written every step.
@@ -1418,11 +1464,18 @@ export function World({
       if (ritual.machine.events.includes('pressure-equalise')) shakeCamera(motion, 0.24);
       // A storm arriving, once, on the step the weather turns over.
       if (ritual.weather.changedTo === 'storm') shakeCamera(motion, 0.45);
+      // A joint going down under one foot, and both of them coming down in the ballast.
+      for (const event of since(ritual.railEvents, lastRailEvent)) {
+        if (event.kind === 'step' && event.joint) shakeCamera(motion, 0.2);
+        if (event.kind === 'off' && event.fell) shakeCamera(motion, 0.42);
+      }
+      const upOnRail = ritual.rail !== null && ritual.rail.on !== null;
 
       const sway = stepCameraMotion(
         motion,
         {
-          speed: player.speed,
+          // Up on a rail it is one foot in front of the other, and those are counted there.
+          speed: upOnRail ? 0 : player.speed,
           turnRate: delta > 0 ? turnRate / delta : 0,
           pitchRate,
           strafe,
@@ -1496,6 +1549,13 @@ export function World({
         eyeScratch.z += out4.z;
       }
 
+      // And over to one side, with nothing under that foot.
+      const over = ritual.rail && !settings.reducedMotion ? headUp(ritual.rail, player.facing) : null;
+      if (over) {
+        eyeScratch.x += over.x;
+        eyeScratch.z += over.z;
+      }
+
       camera.position.set(
         eyeScratch.x + cameraRight.x * sway.right + cameraForward.x * sway.forward,
         eyeScratch.y + sway.up,
@@ -1535,7 +1595,8 @@ export function World({
       // Roll last, because `lookAt` rebuilds the whole orientation from world
       // up and would throw away anything applied before it.
       tilt.current += ((bent && isListening(ritual) && !settings.reducedMotion ? HEAD_TILT * bent.much : 0) - tilt.current) * (1 - Math.exp(-LEAN_RATE * delta));
-      if (sway.roll !== 0 || Math.abs(tilt.current) > 1e-3) camera.rotateZ(sway.roll - tilt.current);
+      if (sway.roll !== 0 || Math.abs(tilt.current) > 1e-3 || over) camera.rotateZ(sway.roll - tilt.current - (over?.roll ?? 0));
+      if (over) camera.rotateX(over.nod);
       if (Math.abs(perspective.fov - (fovTarget + sway.fov)) > 0.01) {
         // On what came out of the machine it closes slowly, along with the step
         // up to it. Everywhere else it is only the eyes settling on the work.
@@ -1595,11 +1656,13 @@ export function World({
   /** 0..1 how far their eyes are used to having their back to the fire. */
   const outwardRef = useRef(0);
   const fingerRef = useRef(false);
+  const armsOutRef = useRef(false);
   const handsBusy = (): boolean => anchored || ritual.stage === 'arriving' || ritual.stargazing.binoculars || callingRef.current || whistlingRef.current || shadowRef.current || bookRef.current || isListening(ritual);
   /** The s'more is held in the right one, and so is the rod. */
   const rightHandBusy = (): boolean =>
     handsBusy() ||
     fingerRef.current ||
+    armsOutRef.current ||
     ritual.stage === 'machine' ||
     ritual.stage === 'reveal' ||
     (showSandwichInHand && arm.current.lowered < 1);
@@ -1617,6 +1680,7 @@ export function World({
         {...(onStrike ? { onStrike } : {})}
         weather={ritual.weather}
         flames={() => ({ bright: Math.min(1, ritual.fire.flame) * settings.fireBrightness, highM: ritual.fire.flameHeight })}
+        torch={ritual.torch}
         lending={() => (isReading(ritual) ? registerId(ritual) : null)}
         // The hour the simulation is actually at. Six hours of real sky run
         // across a session and, until this line, none of it reached the screen.
@@ -1806,6 +1870,7 @@ export function World({
       {ritual.whistle && (
         <WhistlingHands ritual={ritual} player={player} settings={settings} swing={heldSwing} handMaterial={handMaterial} upRef={whistlingRef} />
       )}
+      {ritual.rail && <ArmsOut ritual={ritual} player={player} settings={settings} handMaterial={handMaterial} upRef={armsOutRef} />}
       {ritual.shadowPlay && (
         <ShadowPlay
           play={ritual.shadowPlay}

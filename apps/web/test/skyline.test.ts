@@ -9,9 +9,12 @@
 
 import { describe, expect, it } from 'vitest';
 import { ENVIRONMENTS } from '@somemore/content';
+import { onLine } from '@somemore/sim';
+import { GANTRY_M } from '../src/render/line.js';
 import { SKYLINE_DISTANCE, STRIP, columnOfBearing, paintStrip, type PaintedStrip } from '../src/render/skyline.js';
 import { skylineFor, type Skyline } from '../src/scene/skylines.js';
 import { DOME, HALO_DISTANCE } from '../src/scene/NightSky.js';
+import { LINE } from '../src/scene/line.js';
 import { TRACK } from '../src/scene/undergrowth.js';
 import { camp } from './camp.js';
 
@@ -103,10 +106,17 @@ describe('it is the one that was written down', () => {
     expect(highest('meltwater_cirque', tarn + Math.PI, 0.2)).toBeLessThan(12);
   });
 
-  it('Copperline Halt: the gantry is over the track', () => {
-    expect(highest('copperline_halt', TRACK.bearing, 0.05)).toBeGreaterThan(highest('copperline_halt', TRACK.bearing + 0.4, 0.05) + 0.4);
-    const { lights } = look('copperline_halt').skyline;
-    expect(lights.length).toBeGreaterThanOrEqual(2);
+  it('Copperline Halt: the gantry is over the track, with its two glasses, and is not in the painting', () => {
+    // Somebody can walk to it. Painted, it would keep its distance.
+    expect(highest('copperline_halt', TRACK.bearing, 0.05)).toBeLessThan(highest('copperline_halt', TRACK.bearing + 0.4, 0.05) + 0.4);
+    const glasses = look('copperline_halt').skyline.lights.filter(({ id }) => id.startsWith('signal-'));
+    expect(glasses.map(({ id, near }) => [id, near])).toEqual([['signal-green', true], ['signal-red', true]]);
+    // One to either side of the rails, a long way down them, and over anybody's head.
+    const [left, right] = glasses.map(({ x, z }) => onLine(LINE, x, z));
+    expect(left!.aside).toBeLessThan(-LINE.gaugeM);
+    expect(right!.aside).toBeGreaterThan(LINE.gaugeM);
+    for (const one of [left!, right!]) expect(one.along).toBeCloseTo(GANTRY_M, 3);
+    for (const { up } of glasses) expect(up).toBeGreaterThan(15);
   });
 
   it('Mirror Flats: a low blue line and nothing else for forty kilometres', () => {

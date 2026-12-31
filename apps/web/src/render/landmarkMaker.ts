@@ -18,6 +18,8 @@ export type Flat = readonly [x: number, z: number];
 export interface Spot {
   /** How high the ground is, from the ground at its front. */
   ground(x: number, z: number): number;
+  /** And as it was before any of it was dug out, where any was. */
+  level?(x: number, z: number): number;
   /** How high the water lies, the same way, and how far it is to the other bank. */
   readonly water: number;
   readonly wideM: number;

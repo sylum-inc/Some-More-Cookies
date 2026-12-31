@@ -31,7 +31,7 @@ import { getTexture } from '../render/textures.js';
 import { createPs1Material, pointSize, releasePs1Material } from '../render/ps1.js';
 import { createCoalsGeometry, createCoalsTextures, dust, turnOver } from '../render/coals.js';
 import { crackTexture, createFuelGeometry, layWood, woodTexture } from '../render/firewood.js';
-import { FIRELIGHT, LOOKING_IN, reachOf } from '../render/firelight.js';
+import { FIRELIGHT, LOOKING_IN, reachOf, shadowsSeenFrom } from '../render/firelight.js';
 import { WOODS } from '../render/woodMap.js';
 import type { RenderSettings } from '../render/ps1.js';
 
@@ -920,6 +920,7 @@ export function Fire({
       light.decay = reach.falls;
       light.distance = reach.endsM;
       light.position.y = 0.28 + fire.flameHeight * 0.35 + reach.upM;
+      light.shadow.autoUpdate = shadowsSeenFrom(state.camera.position);
       /*
        * The campsite's own firelight at full flame, reddening as it dies.
        *

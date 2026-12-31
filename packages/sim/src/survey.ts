@@ -28,6 +28,7 @@
 import { isEmberBed } from './fire.js';
 import { surveyPlace } from './place.js';
 import { focused, reachable, type PlayerState, type WalkableWorld } from './locomotion.js';
+import { offLine, onLine } from './rail.js';
 import { animalsPresent, type RitualState } from './ritual.js';
 
 /** What each thing is called when it is being pointed out rather than used. */
@@ -38,6 +39,7 @@ const NAMES: Record<string, string> = {
   marshmallows: 'the bag of marshmallows',
   plate: 'the plate',
   'log-seat': 'the log',
+  'the-chair': 'a kitchen chair',
   radio: 'the radio',
   torch: 'the torch',
   stones: 'a scatter of flat stones',
@@ -91,6 +93,10 @@ export function relativeBearing(player: PlayerState, x: number, z: number): stri
   return d < Math.PI / 2 - eighth ? 'ahead and to your left' : d < Math.PI / 2 + eighth ? 'to your left' : 'behind you and to the left';
 }
 
+/** Nearer the middle of the line than this is on it, and nearer an end of it than that is at the end. */
+const BESIDE_THE_LINE_M = 1.7;
+const AT_THE_END_M = 9;
+
 /** Paces rather than metres, for the same reason bearings are not degrees. */
 function paces(distance: number): string {
   const steps = Math.max(1, Math.round(distance / 0.75));
@@ -142,8 +148,27 @@ export function surveySurroundings(
     lines.push(`Within reach: ${inReach.map((i) => nameOf(i)).join(', ')}.`);
   }
 
-  // 2. The fire, because it is why anybody is here.
-  lines.push(fireLine(ritual));
+  // 2. The fire, because it is why anybody is here. From far enough out along a line of rails it is one orange dot.
+  const { x, z } = player.position;
+  const out = Math.hypot(x, z) > world.radius + radius;
+  lines.push(out ? `The fire is ${relativeBearing(player, 0, 0)}, a long way off.` : fireLine(ritual));
+
+  // 2b. And the rails, which go by it.
+  if (ritual.rail) {
+    const { line } = ritual.rail;
+    const { along, aside } = onLine(line, x, z);
+    const to = (far: number): string => {
+      const at = offLine(line, far, 0);
+      return relativeBearing(player, at.x, at.z);
+    };
+    // Whichever way they are more nearly looking, first.
+    const on = Math.cos(player.facing - line.bearing) < 0 ? -1 : 1;
+    const ways = [on, -on].filter((way) => line.halfM - along * way > AT_THE_END_M).map((way) => to(along + way * 60));
+    if (Math.abs(aside) > BESIDE_THE_LINE_M) {
+      if (Math.abs(aside) <= radius + 2) lines.push(`The rails go by ${to(along)}, ${paces(Math.abs(aside))}.`);
+    } else if (ways.length === 2) lines.push(`The rails run on ${ways.join(', and ')}, for as far as there is anything.`);
+    else lines.push(`The rails stop here. They go back ${ways[0]!}, for as far as there is anything.`);
+  }
 
   // 3. What is close enough to walk to, nearest first, and never everything.
   const reachIds = new Set(inReach.map((i) => i.id));

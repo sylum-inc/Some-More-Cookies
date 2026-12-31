@@ -442,6 +442,7 @@ export function createPs1Material(options: Ps1MaterialOptions = {}): THREE.MeshS
     uSheen: { value: options.sheen ?? 1 },
   };
   material.userData['uSheen'] = uniforms.uSheen;
+  material.userData['warp'] = { uniform: uniforms.uAffineness, affineness: params.affineness };
   const painted = { uPainted: { value: options.vertexColors ? 1 : 0 } };
   const outside = { uLying: LYING, uHoldsSnow: { value: options.holdsSnow ?? 0 } };
   // `vertexColors` is true of all of them. This is which of them mean it.
@@ -540,6 +541,16 @@ export function followDither(material: THREE.ShaderMaterial, settings: RenderSet
 export function setSheen(material: THREE.Material, sheen: number): void {
   const uniform = material.userData['uSheen'] as THREE.IUniform<number> | undefined;
   if (uniform) uniform.value = sheen;
+}
+
+/**
+ * How much of its texture's warp a surface has, 0..1, for one whose corners are
+ * a long way apart. On a floor of two-metre squares it is a wobble, and on one
+ * of twenty it is a smear.
+ */
+export function setWarp(material: THREE.Material, settings: RenderSettings, much: number): void {
+  const warp = material.userData['warp'] as { readonly uniform: THREE.IUniform<number>; readonly affineness: number } | undefined;
+  if (warp) warp.uniform.value = warp.affineness * settings.affine * much;
 }
 
 /** Applies updated settings to every material built by `createPs1Material`. */

@@ -237,6 +237,19 @@ describe('validation', () => {
     expect(withActivity(camp, 'fire-tending', { brings })).toEqual([`${camp}.activities.brings`]);
   });
 
+  it('has a line of rails at Copperline, and something to be said of either end of it', () => {
+    const [camp, id] = ['copperline_halt', 'rail-walking'];
+    const { ends, kept, prominence } = requireEnvironment(camp).activities.find((entry) => entry.id === id)!;
+    expect(prominence).toBe('signature');
+    // How far they got is theirs. There is no number in any of it.
+    for (const said of [kept!, ends!.out.found, ends!.out.kept, ends!.back.found, ends!.back.kept]) expect(said).toMatch(/^\D+$/);
+    expect(withActivity(camp, id, {})).toEqual([]);
+    expect(withActivity(camp, id, { kept: undefined })).toEqual([`${camp}.activities.kept`]);
+    expect(withActivity(camp, id, { ends: { ...ends, out: { ...ends!.out, found: '' } } })).toEqual([`${camp}.activities.ends.out.found`]);
+    expect(withActivity(camp, id, { ends: { out: ends!.out } })).toEqual([`${camp}.activities.ends.back.found`, `${camp}.activities.ends.back.kept`]);
+    expect(withActivity(camp, 'fire-tending', { ends })).toEqual([`${camp}.activities.ends`]);
+  });
+
   it('has a book to sign at Meltwater, which is the secret it says it is, and everybody in it has said something', () => {
     const { activities, secrets } = requireEnvironment('meltwater_cirque');
     const { book } = activities.find(({ id }) => id === 'cairn-reading')!;

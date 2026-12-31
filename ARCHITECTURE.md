@@ -1384,6 +1384,57 @@ can, you can do it every time, forever." `whistle.ts` in the simulation is the k
   everything that has eyelids shut for a moment every few seconds (`blinks`), which is what
   tells two eyes from two of anything else.
 
+### 4.1ah A line to walk away along
+
+"Balance on a rail and see how far you get. The record is kept in your head and nowhere else.
+Four hundred metres of it in either direction, and the far end is out past the fog and worth
+reaching." `rail.ts` in the simulation is the balance of it. `render/line.ts` is the line,
+`scene/Line.tsx` is the ground beside it, `render/railLight.ts` is the light along the top of a
+rail, `scene/Rail.tsx` is two arms held out, `scene/rail.ts` is what is said and
+`audio/rail.ts` is the clank.
+
+- **It is the only way out of a campsite.** Everywhere else stops at a fence that nobody sees,
+  34 metres out at the most. `WalkableWorld.line` is a gap in that, 3.4 metres wide and 400
+  long each way, and `wayTo` goes by way of the mouth of it. Past the fence they stride out,
+  2.2 m/s, because there is a good deal of it. From sixty metres there is a button, and `B`,
+  that walks them back to the fire.
+- **Going along is what tips them.** Slowly at first, and sooner the faster they go. Weight on
+  the other side puts it right, and standing still it comes right by itself, so nobody is kept
+  from it: somebody who only goes a little and stops can go the whole way. What makes it worse
+  is looking at their feet, or off to one side, or a joint, which is every thirty-nine feet and
+  under one rail while the other is whole. `W` goes on and `A` and `D` are their weight; or it is
+  one button, held, and slid to lean.
+- **It is said and not kept.** Once, as they come off, and in rails: "Two and a half rails." The
+  trace says that they walked one, and that how far is between them and it. How to do it is said
+  the first time up, what everybody does wrong the second, and after that nothing.
+- **It is there at both ends.** The gantry is 392 metres out, with a red light and a green one in
+  it, and can be seen from the fire. What is seen from that far off is brought in to 150 metres
+  and made as much smaller (`far`), and its bars are only drawn from 85. The other way the rails
+  stop, and there is a kitchen chair, and it can be sat on. Looking back from either there is
+  one orange dot and a picture of the trees that are round it.
+- **The ground was made for looking at from a fire.** It is a grid eighty metres square with
+  rings round it, and the line goes out over all of them. So there is a strip of ground laid on
+  each side of it, in the same material; the bed goes level, a little higher than any of the
+  country, from 58 metres; and by the platform the ground is dug out from under it (`dugOut`)
+  and cut along its edge (`cutUnder`), and not lowered, because lowered it took the ground from
+  under the platform too. How high anybody stands on it is always worked out from the ground
+  as it was before that.
+- **"Two converging lines of light is the entire image of this place."** The top of a rail is
+  as wide as a hand, which from anywhere but beside it is less than a dot. So each is a line,
+  one dot wide however far it goes, and what is on it is a streak of whatever there is to have
+  the light of, at the one place where that comes off it to the eye: the moon, the sun, the
+  fire, the torch. It goes along with whoever is walking.
+- **What is laid in lengths has a quarter of the warp** (`long`). Its corners are three and four
+  metres apart, and with all of it the ballast beside somebody's boots was one long smear.
+- **None of it casts a shadow, and from forty metres nothing does.** The line lies on the ground,
+  and drawn again for each side of the fire it was forty thousand triangles. The shadows round
+  the fire are left as they were for anybody too far off to see them (`shadowsSeenFrom`), which
+  was half of all there was to draw from out there.
+- **Somebody who is sent up a step takes a slightly higher one** (`SENT_UP_M`). The platform is
+  within a centimetre of what anybody can step up, and on some visits it was over: they walked
+  into the side of it and stood there. It is 12 cm more for somebody who has said where they are
+  going, and the same as ever for somebody who is only walking.
+
 ### 4.2 The fidelity bump
 
 Implemented as a **material tier** rather than a separate renderer, so the world stays cohesive:

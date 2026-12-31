@@ -18,15 +18,19 @@ import {
   isEmberBed,
   leanIn,
   listenAtWall,
+  offLine,
   setPresence,
   stepRitual,
   standsAt,
+  stepOffRail,
+  stepUpOnRail,
   takeOutRegister,
   turnPage,
   vec3,
   WALL,
   type RitualState,
 } from '@somemore/sim';
+import { LINE } from '../src/scene/line.js';
 import { campsiteRadiusM, worldContentFor } from '../src/state/worldContent.js';
 import { guidanceFor } from '../src/ui/Hud.js';
 
@@ -43,6 +47,11 @@ function at(id: string): RitualState {
   arrive(ritual);
   ritual.stage = 'at-fire';
   return ritual;
+}
+/** Near enough to a rail to step up on it. */
+function besideTheRail(ritual: RitualState): void {
+  const { x, z } = offLine(LINE, 20, 1.1);
+  setPresence(ritual, { position: vec3(x, 0, z) });
 }
 const COALS = { flame: 0.05, emberMass: 0.4, ashCover: 0, emberTemp: 500 };
 const FIRES: readonly [name: string, over: object, says: RegExp][] = [
@@ -139,6 +148,56 @@ describe.each(FIRES)('when the fire is %s', (_, fire, says) => {
     // Somebody who can do it is told nothing, by the fire or by this.
     ritual.whistle!.can = true;
     expect(line()).toBe('');
+  });
+
+  it('says so to somebody who is beside a rail, and not to somebody who is up on one, or the whole way down the line', () => {
+    burn('copperline_halt');
+    besideTheRail(ritual);
+    expect(line()).toMatch(says);
+    expect(line('keyboard')).toMatch(says);
+    expect(stepUpOnRail(ritual)).toBe(true);
+    expect(line()).toMatch(/^Hold to walk on/);
+    expect(line('keyboard')).toMatch(/^W walks on/);
+    // The third time there is nothing left to be told about that, and it is still what they are doing.
+    burn('copperline_halt');
+    const { x, z } = offLine(LINE, 380, 1);
+    setPresence(ritual, { position: vec3(x, 0, z) });
+    expect(line('keyboard')).toMatch(/^B walks you back/);
+  });
+});
+
+describe('up on a rail', () => {
+  const line = (ritual: RitualState, keys = false, stage: 'at-fire' | 'after' = 'at-fire'): string => guidanceFor(ritual, stage, keys ? 'keyboard' : 'pointer');
+
+  it('says how that is done, and then what they were doing wrong, and then leaves them to it', () => {
+    const ritual = at('copperline_halt');
+    besideTheRail(ritual);
+    expect(line(ritual)).toMatch(/Tap to walk/);
+    stepUpOnRail(ritual);
+    for (const stage of ['at-fire', 'after'] as const) {
+      expect(line(ritual, false, stage)).toMatch(/^Hold to walk on, and slide to lean/);
+      expect(line(ritual, true, stage)).toMatch(/^W walks on/);
+    }
+    // Which is before what a torch is for. That is in one hand, and out to one side.
+    ritual.torch.held = true;
+    expect(line(ritual)).toMatch(/^Hold to walk on/);
+    ritual.torch.held = false;
+    ritual.rail!.times = 2;
+    expect(line(ritual)).toMatch(/not at your feet/);
+    stepOffRail(ritual);
+    for (let i = 0; i < 40; i++) stepRitual(ritual);
+    expect(line(ritual)).toMatch(/Tap to walk/);
+  });
+
+  it('says how to get back to somebody at the far end of it, by keys, and not to somebody who is lying there', () => {
+    const ritual = at('copperline_halt');
+    const { x, z } = offLine(LINE, 380, 1);
+    setPresence(ritual, { position: vec3(x, 0, z) });
+    expect(line(ritual, true)).toBe('B walks you back to the fire.');
+    expect(line(ritual, true, 'after')).toBe('B walks you back to the fire.');
+    expect(line(ritual)).toMatch(/Tap to walk/);
+    ritual.stargazing.posture = 'reclined';
+    expect(line(ritual, true)).toMatch(/Look up/);
   });
 });
 

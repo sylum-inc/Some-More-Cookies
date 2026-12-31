@@ -75,7 +75,7 @@ export interface Country {
 }
 
 /** How a thing that stands on the land is drawn, a texel at a time. */
-export type StandingShape = 'spruce' | 'pine' | 'cedar' | 'broadleaf' | 'cypress' | 'bush' | 'windmill' | 'gantry' | 'lighthouse' | 'cairn';
+export type StandingShape = 'spruce' | 'pine' | 'cedar' | 'broadleaf' | 'cypress' | 'bush' | 'windmill' | 'lighthouse' | 'cairn';
 
 export interface Standing {
   x: number;
@@ -263,7 +263,6 @@ const WIDE: Record<StandingShape, number> = {
   cypress: 0.62,
   bush: 1.4,
   windmill: 0.5,
-  gantry: 1.15,
   lighthouse: 0.34,
   cairn: 0.62,
 };
@@ -346,23 +345,6 @@ const SHAPES: Record<StandingShape, Texel> = {
     if (Math.abs(u) < half && (bay % 1) * rows * 0.2 < 0.9 && row >= 0) return 0.8;
     const lean = (bay % 1) * 2 - 1;
     return Math.abs(u) < half && Math.abs(u - lean * half) < line * 0.8 && rows > 26 ? 0.6 : 0;
-  },
-  /*
-   * Two lattice posts and a beam over the line, with a signal arm hanging off
-   * each side. Both are down, which on this railway means the way is clear.
-   */
-  gantry: (u, v, _seed, _column, row, rows) => {
-    if (v > 1 || v < 0) return 0;
-    const line = 0.62 / Math.max(6, rows);
-    const post = Math.abs(Math.abs(u) - 0.33);
-    if (v < 0.76) {
-      if (post < 0.022 + line) return row % 2 === 0 ? 1 : 0.72;
-      return 0;
-    }
-    if (v < 0.86) return Math.abs(u) < 0.37 ? (row % 2 === 0 ? 1 : 0.75) : 0;
-    // The dolls standing on it, and the arms.
-    if (Math.abs(Math.abs(u) - 0.17) < 0.012 + line * 0.7) return 1;
-    return 0;
   },
   lighthouse: (u, v) => {
     if (v > 1 || v < 0) return 0;

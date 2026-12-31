@@ -11,7 +11,8 @@ import { useEffect, useMemo, useRef } from 'react';
 import { useFrame, type ThreeEvent } from '@react-three/fiber';
 import * as THREE from 'three';
 import { landmarkTextures } from '../render/landmarkSheet.js';
-import { createPs1Material, releasePs1Material, type RenderSettings } from '../render/ps1.js';
+import { createPs1Material, releasePs1Material, setWarp, type RenderSettings } from '../render/ps1.js';
+import { createRailLight } from '../render/railLight.js';
 import { STEAM, createSteamGeometry, createSteamMaterial } from '../render/steam.js';
 import { LAND } from '../render/skyline.js';
 import { createWaterMaterial, showsBeside, stirBasin, type Basin, type WaterUniforms } from '../render/water.js';
@@ -20,6 +21,8 @@ import type { StandingLandmark } from './landmarks.js';
 
 /** Something this low lies on the ground, and what lies on the ground casts nothing. */
 const CASTS_FROM_M = 0.34;
+/** How much of the warp there is in what is laid in lengths. With all of it the ballast beside somebody's feet was smears as long as they are. */
+const WARP_IN_LENGTHS = 0.25;
 
 export interface LandmarksProps {
   readonly standing: readonly StandingLandmark[];
@@ -85,7 +88,8 @@ function draw(one: StandingLandmark): Drawn {
   return {
     one,
     geometry,
-    casts: tall > CASTS_FROM_M,
+    // Nor does what is laid along it, nor anything past where either light gets to.
+    casts: tall > CASTS_FROM_M && !one.long && !one.far,
     wires: made.wires.length > 0 ? new THREE.BufferGeometry().setFromPoints(made.wires.map((at) => new THREE.Vector3(...at))) : null,
     pools: made.pools.map((pool) => ({ geometry: poolGeometry(pool), at: pool.at })),
     gate: made.swings?.made.standing() ?? null,
@@ -105,29 +109,56 @@ export function Landmarks({ standing, settings, water, lake, wind, weathered, fi
     [drawn],
   );
 
-  const material = useMemo(() => {
+  const anyLong = standing.some(({ long }) => long);
+  const [material, inLengths] = useMemo(() => {
     const { map, glow } = landmarkTextures();
-    return createPs1Material({ settings, map, emissiveMap: glow, emissive: 0xffffff, roughness: 1, vertexColors: true, holdsSnow: 1 });
-  }, [settings]);
+    const make = () => createPs1Material({ settings, map, emissiveMap: glow, emissive: 0xffffff, roughness: 1, vertexColors: true, holdsSnow: 1 });
+    return [make(), anyLong ? make() : null];
+  }, [settings, anyLong]);
   const poolMaterial = useMemo(() => createWaterMaterial(settings, 'tarn', 0.72, water), [settings, water]);
   // Nothing shows through it. It is drawn the way the fishing line is, and the two are got ready once.
   const wireMaterial = useMemo(() => new THREE.LineBasicMaterial({ color: 0x8a8f90, transparent: true, fog: false, toneMapped: false }), []);
   const steamMaterial = useMemo(() => createSteamMaterial(), []);
+  /** What is made of iron and looked at from a long way off goes into the air between as a thing does, and not as a wire does. */
+  const ironwork = useMemo(() => (standing.some(({ far }) => far?.bars) ? createRailLight(settings, 0, 0).material : null), [standing, settings]);
   useEffect(
     () => () => {
-      for (const own of [material, poolMaterial]) releasePs1Material(own);
-      for (const own of [material, poolMaterial, wireMaterial, steamMaterial]) own.dispose();
+      if (!ironwork) return;
+      releasePs1Material(ironwork);
+      ironwork.dispose();
     },
-    [material, poolMaterial, wireMaterial, steamMaterial],
+    [ironwork],
+  );
+  useEffect(
+    () => () => {
+      for (const own of [material, inLengths, poolMaterial]) if (own) releasePs1Material(own);
+      for (const own of [material, inLengths, poolMaterial, wireMaterial, steamMaterial]) own?.dispose();
+    },
+    [material, inLengths, poolMaterial, wireMaterial, steamMaterial],
   );
 
   const basin = useMemo(() => (lake ? null : basinOf(standing)), [lake, standing]);
   const gateRef = useRef<THREE.Group>(null);
-  useFrame(({ clock, scene }) => {
+  const farRefs = useRef(new Map<string, THREE.Group>());
+  useFrame(({ clock, scene, camera }) => {
+    for (const { one } of drawn) {
+      const group = one.far && farRefs.current.get(one.id);
+      if (!group) continue;
+      const away = Math.hypot(one.x - camera.position.x, one.z - camera.position.z);
+      const k = Math.min(1, one.far!.from / away);
+      group.position.set(one.x, one.y, one.z).sub(camera.position).multiplyScalar(k).add(camera.position);
+      group.scale.setScalar(k);
+      const { bars = Infinity, past = 0 } = one.far!;
+      group.children[0]!.visible = away < bars;
+      group.visible = away >= past;
+    }
     const { wet: damp } = weathered;
     // Darker and shinier in the rain, by as much as the rocks are.
-    material.color.setScalar(1 - 0.34 * damp);
-    material.roughness = 1 - damp * 0.55;
+    for (const own of [material, inLengths]) {
+      own?.color.setScalar(1 - 0.34 * damp);
+      if (own) own.roughness = 1 - damp * 0.55;
+    }
+    if (inLengths) setWarp(inLengths, settings, WARP_IN_LENGTHS);
     const { uFireOn, uFlame } = poolMaterial.userData['water'] as WaterUniforms;
     uFlame.value.w = 0;
     uFireOn.value.set(0, 1);
@@ -158,9 +189,18 @@ export function Landmarks({ standing, settings, water, lake, wind, weathered, fi
     <>
       {steam && <mesh name="landmarks-steam" geometry={steam} material={steamMaterial} frustumCulled={false} renderOrder={3} />}
       {drawn.map(({ one, geometry, casts, wires, pools, gate }) => (
-        <group key={one.id} position={[one.x, one.y, one.z]} rotation={[0, Math.PI / 2 - one.rotation, 0]}>
-          <mesh name={one.id} geometry={geometry} material={material} castShadow={casts} receiveShadow {...(onVisit ? touch(() => onVisit(one.id)) : {})} />
-          {wires && <lineSegments name={`${one.id}-wire`} geometry={wires} material={wireMaterial} />}
+        <group
+          key={one.id}
+          ref={(group) => {
+            if (!one.far) return;
+            if (group) farRefs.current.set(one.id, group);
+            else farRefs.current.delete(one.id);
+          }}
+          position={[one.x, one.y, one.z]}
+          rotation={[0, Math.PI / 2 - one.rotation, 0]}
+        >
+          <mesh name={one.id} geometry={geometry} material={(one.long && inLengths) || material} castShadow={casts} receiveShadow {...(onVisit ? touch(() => onVisit(one.id)) : {})} />
+          {wires && <lineSegments name={`${one.id}-wire`} geometry={wires} material={(one.far?.bars && ironwork) || wireMaterial} />}
           {pools.map((pool, i) => (
             <mesh key={i} name={`${one.id}-water`} geometry={pool.geometry} material={poolMaterial} position={[...pool.at]} renderOrder={1} />
           ))}

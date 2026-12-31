@@ -83,6 +83,11 @@ import {
   pullTheBlade,
   pushTheBlade,
   WHISTLING,
+  isUp,
+  onLine,
+  railBeside,
+  stepOffRail,
+  stepUpOnRail,
   takeFishingRod,
   takeStone,
   takeTorchFromLog,
@@ -109,6 +114,7 @@ import {
   type FishingEvent,
   type CallingEvent,
   type WhistleEvent,
+  type RailEvent,
   type TidepoolEvent,
   GET_UP,
   type Interactable,
@@ -155,7 +161,10 @@ import { draggedBy, saidOfShadows } from './scene/shadowplay.js';
 import { BEGINS, placeBook, registerId, saidOfRegister } from './scene/register.js';
 import { foldAt, goesOn, pulledBy, pullsOn, saidOfWall, stoneAt, wallId, type Pull, type SaidOfWall } from './scene/listening.js';
 import { saidOfWhistle } from './scene/whistle.js';
+import { CHAIR, LINE, WAY_OUT, onTheBallast } from './scene/line.js';
+import { howFar, isAway, isFarOut, saidOfRail } from './scene/rail.js';
 import { KeyboardMovement, MovementController, marchToGround } from './interaction/movementControl.js';
+import { since } from './state/log.js';
 import { getEnvironment, inTurns, opening } from '@somemore/content';
 import { campsiteRadiusM, worldContentFor } from './state/worldContent.js';
 import { nextCampsite, rootSeed, settleAt } from './state/journey.js';
@@ -183,6 +192,7 @@ import {
   RoastController,
 } from './interaction/roastControl.js';
 import { BenchController } from './interaction/benchControl.js';
+import { onLetGo } from './interaction/letGo.js';
 import { capturePhoto } from './interaction/photo.js';
 import { subjectsInFrame } from './interaction/subjects.js';
 import { AudioBridge, type AudioCue } from './audio/bridge.js';
@@ -815,16 +825,13 @@ export function App({ store }: AppProps): React.ReactElement {
    * the whole of playing a fish is knowing when to stop.
    */
   const winding = useRef<number | 'key' | null>(null);
-  useEffect(() => {
-    const letGo = (event: Event) => {
-      for (const held of [winding, dipping]) if (event.type === 'blur' || (event as PointerEvent).pointerId === held.current) held.current = null;
-    };
-    const events = ['pointerup', 'pointercancel', 'blur'];
-    for (const type of events) window.addEventListener(type, letGo, true);
-    return () => {
-      for (const type of events) window.removeEventListener(type, letGo, true);
-    };
-  }, []);
+  useEffect(
+    () =>
+      onLetGo((was) => {
+        for (const held of [winding, dipping]) if (was(held.current)) held.current = null;
+      }),
+    [],
+  );
   const handleWind = useCallback((by: number | 'key' | null) => {
     winding.current = by;
   }, []);
@@ -871,17 +878,53 @@ export function App({ store }: AppProps): React.ReactElement {
       bendTheCall(ritual, up / SLID_ALL_THE_WAY_PX);
       pullTheBlade(ritual, up / PULLED_ALL_THE_WAY_PX);
     };
-    const letGo = (event: Event) => {
-      if (event.type === 'blur' || (event as PointerEvent).pointerId === calling.current?.by) handleCall(null);
-    };
-    const events = ['pointerup', 'pointercancel', 'blur'];
+    const stop = onLetGo((was) => {
+      if (was(calling.current?.by)) handleCall(null);
+    });
     window.addEventListener('pointermove', slide, true);
-    for (const type of events) window.addEventListener(type, letGo, true);
     return () => {
       window.removeEventListener('pointermove', slide, true);
-      for (const type of events) window.removeEventListener(type, letGo, true);
+      stop();
     };
   }, [ritual, handleCall]);
+
+  /**
+   * What is walking them on along a rail, for somebody who has one finger for
+   * it, or a mouse, and where across the glass that began. From there, which
+   * way it goes is their weight. Somebody with keys or a pad has all of it in
+   * those, and it comes to the same thing.
+   */
+  const walkingOn = useRef<{ readonly by: number | 'key'; readonly fromX: number } | null>(null);
+  const handleWalkOn = useCallback(
+    (by: number | 'key' | null, _y = 0, fromX = 0) => {
+      walkingOn.current = by === null ? null : (walkingOn.current ?? { by, fromX });
+      intentRef.current.move = by === null ? keyboard.intent() : { forward: 1, strafe: 0 };
+      store.touch();
+    },
+    [keyboard, store],
+  );
+  useEffect(() => {
+    const slide = (event: PointerEvent) => {
+      const on = walkingOn.current;
+      if (on?.by !== event.pointerId) return;
+      intentRef.current.move = { forward: 1, strafe: Math.max(-1, Math.min(1, (event.clientX - on.fromX) / LEANT_ALL_THE_WAY_PX)) };
+    };
+    const stop = onLetGo((was) => {
+      if (was(walkingOn.current?.by)) handleWalkOn(null);
+    });
+    window.addEventListener('pointermove', slide, true);
+    return () => {
+      window.removeEventListener('pointermove', slide, true);
+      stop();
+    };
+  }, [handleWalkOn]);
+
+  /** And back to the fire, from so far out that nobody wants to hold anything down for all of it. */
+  const handleWalkBack = useCallback(() => {
+    const fire = walkable.interactables.find(({ id }) => id === 'fire');
+    if (fire) Object.assign(intentRef.current, { target: overTo(fire, player, walkable), sit: false });
+    store.touch();
+  }, [walkable, player, store]);
 
   /**
    * What has hold of the jaw, or the wings: a key, or a finger, on the button or
@@ -912,18 +955,14 @@ export function App({ store }: AppProps): React.ReactElement {
     },
     [ritual, store],
   );
-  useEffect(() => {
-    const letGo = (event: Event) => {
-      const { pointerId } = event as PointerEvent;
-      if (event.type === 'blur' || pointerId === working.current) handleHands(null, event.type === 'pointerup');
-      if (event.type === 'blur' || pointerId === sliding.current?.by) sliding.current = null;
-    };
-    const events = ['pointerup', 'pointercancel', 'blur'];
-    for (const type of events) window.addEventListener(type, letGo);
-    return () => {
-      for (const type of events) window.removeEventListener(type, letGo);
-    };
-  }, [handleHands]);
+  useEffect(
+    () =>
+      onLetGo((was, event) => {
+        if (was(working.current)) handleHands(null, event.type === 'pointerup');
+        if (was(sliding.current?.by)) sliding.current = null;
+      }),
+    [handleHands],
+  );
 
   /**
    * A finger over the gap they have an ear to: a key, or the button, or one that
@@ -1280,6 +1319,15 @@ export function App({ store }: AppProps): React.ReactElement {
         intentRef.current.sit = !player.seated;
         if (player.seated) standFromSeat(ritual);
         else sitOnSeat(ritual, 'log-seat');
+        break;
+      case 'rail':
+        if (isUp(ritual.rail)) stepOffRail(ritual);
+        else stepUpOnRail(ritual);
+        break;
+      case CHAIR.id:
+        intentRef.current.sit = !player.seated;
+        if (player.seated) standFromSeat(ritual);
+        else sitOnSeat(ritual, CHAIR.id);
         break;
       case 'torch':
         handleTorch();
@@ -1889,6 +1937,8 @@ export function App({ store }: AppProps): React.ReactElement {
           else if (ritual.shadowPlay?.being || (whyNoShadows(ritual) === null && !canCallOut(ritual))) handleHands('key');
           else handleCall('key');
         }
+        // Back, from a long way out. By the fire it is what puts a marshmallow out.
+        if (event.key === 'b' && !event.repeat && isFarOut(ritual)) handleWalkBack();
         // The lever is this one too, but not from here.
         if (event.key === 'p' && !event.repeat && ritual.stage !== 'machine' && ritual.stage !== 'reveal') handlePlug();
         if (event.key === 'ArrowUp' && calling.current) bendTheCall(ritual, 1);
@@ -2120,6 +2170,7 @@ export function App({ store }: AppProps): React.ReactElement {
     handleOver,
     handleTurn,
     handlePlug,
+    handleWalkBack,
     handleTorch,
     handleLeaveSandwich,
     player,
@@ -2145,6 +2196,9 @@ export function App({ store }: AppProps): React.ReactElement {
   const lastFish = useRef<FishingEvent | null>(null);
   const lastCall = useRef<CallingEvent | null>(null);
   const lastBlown = useRef<WhistleEvent | null>(null);
+  const lastOnRail = useRef<RailEvent | null>(null);
+  /** What there is at the end of the line that they have just got to, and when that was. */
+  const atTheEnd = useRef<{ readonly at: number; readonly turns: readonly string[] } | null>(null);
   const lastInPool = useRef<TidepoolEvent | null>(null);
   const saidOfPools = useRef(new Map<string, number>());
   const lastInTub = useRef<SoakEvent | null>(null);
@@ -2238,7 +2292,8 @@ export function App({ store }: AppProps): React.ReactElement {
                     : r.gathering.gathered > 0
                       ? 'foraging'
                       : null;
-      if (doingNow && !activitiesMet.current.has(doingNow)) {
+      // They are about the campsite. Nobody is lying on the platform who is lying back four hundred metres down the line from it.
+      if (doingNow && !isAway(r) && !activitiesMet.current.has(doingNow)) {
         activitiesMet.current.add(doingNow);
         const entry = getEnvironment(state.environmentId)?.activities.find((a) => a.id === doingNow);
         const note = entry ? opening(entry.note) : '';
@@ -2476,6 +2531,26 @@ export function App({ store }: AppProps): React.ReactElement {
           if (note) store.tell(WHISTLING, inTurns(note));
         }
       }
+      // Up on a rail: which way it is going, and, when it has gone, how far that was. Nobody writes it down.
+      for (const event of since(r.railEvents, lastOnRail)) {
+        const said = saidOfRail(event, r.rail!);
+        if (said) store.setSubtitle(`[${said}]`);
+        if (event.kind === 'up') {
+          // A line of it each time they get up there, and nothing to press for the next one: what there is to press is to get down.
+          const note = getEnvironment(state.environmentId)?.activities.find(({ id }) => id === 'rail-walking')?.note;
+          const line = note && inTurns(note)[r.rail!.times - 1];
+          if (line) store.setNotice(line);
+        } else if (event.kind === 'reached') {
+          const { found } = r.options.world.rail!.ends[event.end > 0 ? 'out' : 'back'];
+          atTheEnd.current = { at: event.at, turns: inTurns(found) };
+          store.recount(atTheEnd.current.turns);
+        } else if (event.kind === 'off') {
+          // What they were holding down was to go along it, and is not to go on down the bank.
+          if (walkingOn.current) handleWalkOn(null);
+          const end = atTheEnd.current;
+          if (event.fell || event.farM >= 1) store.recount([howFar(event.farM), ...(end && event.at - end.at < TOLD_BY_S ? end.turns : [])]);
+        }
+      }
       // And what comes through the wall, to an ear that is up against it.
       for (const event of since(r.listeningEvents, lastAtWall)) {
         const said = saidOfWall(event, r.listening!, saidOfWalls.current);
@@ -2495,7 +2570,7 @@ export function App({ store }: AppProps): React.ReactElement {
         store.touch();
       }
     },
-    [player, store, walkable, handleStowRod, handleOver],
+    [player, store, walkable, handleStowRod, handleOver, handleWalkOn],
   );
 
   /**
@@ -2535,6 +2610,16 @@ export function App({ store }: AppProps): React.ReactElement {
       const ground = groundPointAt(renderer.camera, ndcX, ndcY, walkable);
       if (!ground) return;
 
+      if (ritual.rail) {
+        // On the rail beside them is up on to it. And up there, anywhere on the line is where they are going.
+        const beside = railBeside(LINE, ground.x, ground.z);
+        if (isUp(ritual.rail) && Math.abs(onLine(LINE, ground.x, ground.z).aside) < WAY_OUT.halfWideM) return;
+        if (beside && Math.abs(beside.asideM) < ON_THE_RAIL_M && Math.hypot(ground.x - player.position.x, ground.z - player.position.z) < STEPS_UP_FROM_M && stepUpOnRail(ritual)) {
+          store.touch();
+          return;
+        }
+      }
+
       // Tapping on or beside a thing walks you to it rather than through it.
       let nearest: Interactable | null = null;
       let nearestDistance = Infinity;
@@ -2548,22 +2633,20 @@ export function App({ store }: AppProps): React.ReactElement {
 
       Object.assign(intentRef.current, { target: nearest ? overTo(nearest, player, walkable) : ground, sit: false });
     },
-    [walkable, player, ritual],
+    [walkable, player, ritual, store],
   );
 
   // A finger that comes off the wall as soon as it was on it has pointed at one of the stones, or at somewhere to go instead. One that was still going has sent it along.
   useEffect(() => {
-    const letGo = (event: Event) => {
-      const { pointerId } = event as PointerEvent;
-      const gone = event.type === 'blur';
-      const [lean, was] = [leaning.current, covering.current];
-      if (was !== null && (gone || pointerId === was)) handleOver(null);
-      if (!lean || !(gone || pointerId === lean.by)) return;
+    return onLetGo((was, event) => {
+      const [lean, over] = [leaning.current, covering.current];
+      if (was(over)) handleOver(null);
+      if (!lean || !was(lean.by)) return;
       leaning.current = null;
       const renderer = rendererRef.current;
       const fold = foldAt(ritual);
       const ear = ritual.listening?.ear;
-      if (event.type !== 'pointerup' || was === lean.by || !renderer || !fold || !ear) return;
+      if (event.type !== 'pointerup' || over === lean.by || !renderer || !fold || !ear) return;
       if (lean.slid) {
         const on = goesOn(lean.pull, performance.now() / 1000);
         if (on) listenThere(ritual.listening!, ear.along + on.along, ear.up + on.up);
@@ -2576,12 +2659,7 @@ export function App({ store }: AppProps): React.ReactElement {
       if (stone) listenThere(ritual.listening!, stone.along, stone.up);
       else handleTap(lean.x, lean.y, false);
       store.touch();
-    };
-    const events = ['pointerup', 'pointercancel', 'blur'];
-    for (const type of events) window.addEventListener(type, letGo);
-    return () => {
-      for (const type of events) window.removeEventListener(type, letGo);
-    };
+    });
   }, [ritual, store, walkable, handleOver, handleTap]);
 
   // --- Actions -----------------------------------------------------------
@@ -2610,13 +2688,16 @@ export function App({ store }: AppProps): React.ReactElement {
    * content change wearing an audio change's clothes. Snow underfoot when
    * there is snow lying, wet grass when it has been raining, pine needles
    * otherwise — which is what the manifests describe the floor as anyway.
+   * Except along the line at Copperline Halt, which is gravel in any weather
+   * but snow, for four hundred metres.
    */
   const footstepMaterial = useCallback((): FootstepMaterial => {
     const weather = ritual.weather;
     if (weather.kind === 'snow' || weather.kind === 'snow-squall') return 'snow';
+    if (ritual.rail && onTheBallast(player.position.x, player.position.z)) return 'gravel';
     if (weather.precipitation > 0.2) return 'wetGrass';
     return 'pineNeedles';
-  }, [ritual.weather]);
+  }, [ritual, player]);
 
   /** Whether they have found their feet, on this visit or an earlier one. */
   const steps = useRef(0);
@@ -2939,6 +3020,8 @@ export function App({ store }: AppProps): React.ReactElement {
         onSurvey={handleSurvey}
         onWind={handleWind}
         onCall={handleCall}
+        onWalkOn={handleWalkOn}
+        onWalkBack={handleWalkBack}
         onDip={handleDip}
         onHands={handleHands}
         onOver={handleOver}
@@ -3284,6 +3367,13 @@ const RIFFLES_MS = 210;
 const SLID_ALL_THE_WAY_PX = 80;
 /** A blade of grass is a thing to be particular about, so there is more of this one to every bit of that. */
 const PULLED_ALL_THE_WAY_PX = 130;
+/** And as far across as one slides, with all of somebody's weight behind it. */
+const LEANT_ALL_THE_WAY_PX = 60;
+/** Somebody who comes off a rail sooner after getting to the end of it than this has not read yet what is there. */
+const TOLD_BY_S = 10;
+/** A tap this near to the middle of a rail is on it, metres, and one from any further off than that is a walk. */
+const ON_THE_RAIL_M = 0.22;
+const STEPS_UP_FROM_M = 2.2;
 /** A finger that has gone less far than this has not gone anywhere: nobody's is quite still. */
 const SLIPS_PX = 8;
 
@@ -3291,21 +3381,6 @@ const SLIPS_PX = 8;
 function headcount(people: number): string {
   return ['Nobody', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight'][people] ?? 'A crowd';
 }
-
-/**
- * What has been written down since the last time anybody looked.
- *
- * By the last one seen rather than by a count of them, because the logs are
- * trimmed from the front.
- */
-function since<T>(events: readonly T[], seen: { current: T | null }): readonly T[] {
-  const last = events[events.length - 1] ?? null;
-  if (last === seen.current) return NOTHING_NEW;
-  const from = seen.current === null ? 0 : events.lastIndexOf(seen.current) + 1;
-  seen.current = last;
-  return events.slice(from);
-}
-const NOTHING_NEW: readonly never[] = [];
 
 /** Steps somebody takes before nobody has to tell them how. */
 const FOUND_THEIR_FEET = 3;

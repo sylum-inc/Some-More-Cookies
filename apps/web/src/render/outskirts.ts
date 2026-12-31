@@ -66,18 +66,23 @@ export function paintOutskirts(
 /** What moves on the bed of a creek: seconds, and how much sun gets down to it. */
 export const BED: THREE.IUniform<THREE.Vector2> = { value: new THREE.Vector2() };
 
-/** Teaches a PS1 material to read what `paintOutskirts` wrote. */
-export function goOverToCountry(material: THREE.MeshStandardMaterial): void {
+/**
+ * Teaches a PS1 material to read what `paintOutskirts` wrote.
+ *
+ * `walked` is somewhere that people can go out on to it. Everywhere else it is
+ * only ever seen from the fence, and has no grain because none could be seen.
+ */
+export function goOverToCountry(material: THREE.MeshStandardMaterial, walked = false): void {
   const base = material.onBeforeCompile;
   const key = material.customProgramCacheKey();
   material.onBeforeCompile = (shader, renderer) => {
     base.call(material, shader, renderer);
-    Object.assign(shader.uniforms, { uLandSnow: LAND.uLandSnow, uLandShare: LAND.uLandShare, uBed: BED });
+    Object.assign(shader.uniforms, { uLandSnow: LAND.uLandSnow, uLandShare: LAND.uLandShare, uBed: BED, uWalked: { value: walked ? 1 : 0 } });
     shader.vertexShader = swap(shader.vertexShader, 'void main() {', 'attribute vec4 aCountry;\nvarying vec4 vCountry;\nvarying vec2 vGroundAt;\nvoid main() {\n\tvCountry = aCountry;\n\tvGroundAt = position.xz;');
     shader.fragmentShader = swap(
       shader.fragmentShader,
       'void main() {',
-      `uniform float uLandSnow;\nuniform vec3 uLandShare;\nuniform vec2 uBed;\nvarying vec4 vCountry;\nvarying vec2 vGroundAt;\n${COBBLES}\nvoid main() {`,
+      `uniform float uLandSnow;\nuniform vec3 uLandShare;\nuniform vec2 uBed;\nuniform float uWalked;\nvarying vec4 vCountry;\nvarying vec2 vGroundAt;\n${COBBLES}\nvoid main() {`,
     );
     shader.fragmentShader = swap(
       shader.fragmentShader,
@@ -87,7 +92,8 @@ export function goOverToCountry(material: THREE.MeshStandardMaterial): void {
         /* It keeps the tile's grain for as long as there is any to see, and loses the clearing's light as it goes. */
         float grain = clamp(dot(ps1Sampled.rgb, vec3(0.2126, 0.7152, 0.0722)) / ${TILE_MEAN.toFixed(3)}, 0.45, 1.9);
         float gone = min(vCountry.a, 1.0);
-        vec3 country = mix(vCountry.rgb, vec3(${LYING_SNOW}), uLandSnow) * mix(grain, 1.0, 0.4 + 0.6 * gone);
+        float plain = (0.4 + 0.6 * gone) * mix(1.0, smoothstep(5.0, 34.0, vViewDepth), gone * uWalked);
+        vec3 country = mix(vCountry.rgb, vec3(${LYING_SNOW}), uLandSnow) * mix(grain, 1.0, plain);
         /* Past one it is the bed of a creek. */
         if (vCountry.a > 1.0) {
           float under = min(1.0, (vCountry.a - 1.0) * 1.6);

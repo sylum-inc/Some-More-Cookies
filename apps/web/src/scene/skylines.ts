@@ -13,7 +13,7 @@
 
 import type { PlacedLandmark, WaterBasin } from '@somemore/sim';
 import { EYE, NO_LAND, lumps, speck, type Country, type Standing, type StandingShape } from '../render/skyline.js';
-import { TRACK } from './undergrowth.js';
+import { GLASSES } from './line.js';
 
 type Rgb = [number, number, number];
 
@@ -29,6 +29,10 @@ export interface FarLight {
   readonly spread: number;
   /** A lighthouse goes round once in this many seconds. */
   readonly turnsEvery?: number;
+  /** Somebody can walk to it, so it is where it is, and not only over that way. */
+  readonly near?: true;
+  /** Ours: as bright as the fire is, and only from further off than this, metres, which is where the fire itself is no longer drawn. */
+  readonly fireFromM?: number;
 }
 
 export interface Skyline {
@@ -326,12 +330,6 @@ const copperlineHalt: Site = ({ seed }) => {
   const scrub = rgb(0x8c7b52);
   const dust = rgb(0xa08560);
   const hills = rgb(0x86705c);
-  const down = TRACK.bearing;
-  // Beside the line, which runs seven metres from the fire.
-  const gantry = {
-    x: Math.cos(down) * 330 - Math.sin(down) * TRACK.offsetM,
-    z: Math.sin(down) * 330 + Math.cos(down) * TRACK.offsetM,
-  };
   return {
     country: {
       height,
@@ -358,13 +356,14 @@ const copperlineHalt: Site = ({ seed }) => {
           kinds: [{ shape: 'broadleaf', colour: 0x7f8f4e, tall: [6, 11] }],
           grows: (x, z) => 0.8 * ease(0.62, 0.8, swell(x, z, 260, seed + 6)),
         }),
-        { ...gantry, tall: 19, shape: 'gantry', colour: rgb(0x34363a), seed },
       ],
     },
     floor: 0x857a66,
     lights: [
-      { id: 'signal-red', x: gantry.x - Math.sin(down) * 3.7, z: gantry.z + Math.cos(down) * 3.7, up: 17.2, colour: 0xff3b2a, spread: 0.0055 },
-      { id: 'signal-green', x: gantry.x + Math.sin(down) * 3.7, z: gantry.z - Math.cos(down) * 3.7, up: 17.2, colour: 0x3dff9a, spread: 0.0055 },
+      // The gantry is not in the painting: somebody can walk to it. See `render/line.ts`.
+      ...GLASSES.map(({ id, x, z, up }) => ({ id, x, z, up, colour: id === 'signal-red' ? 0xff3b2a : 0x3dff9a, spread: 0.0055, near: true as const })),
+      // And look back from there.
+      { id: 'our-fire', x: 0, z: 0, up: 0.5, colour: 0xff8a3a, spread: 0.009, near: true, fireFromM: 150 },
     ],
     clearM: 24000,
     mistTop: 5,

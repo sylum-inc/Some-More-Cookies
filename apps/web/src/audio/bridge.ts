@@ -32,6 +32,7 @@ import {
   type MothSheetEvent,
   type MothSheetState,
   type RadioEvent,
+  type RailEvent,
   type RegisterEvent,
   type RitualState,
   type ShadowPlayEvent,
@@ -44,6 +45,7 @@ import { AMBIENCE_PRESETS, ambienceFromCampsite, type CampsiteAmbienceSpec } fro
 import { hashSeed } from './rng.js';
 import type { RadioProgramme } from './radio.js';
 import type { WildlifeAnimalAudio } from './wildlife.js';
+import { GANTRY } from '../scene/line.js';
 import type { AudioSettings } from '../state/store.js';
 
 import type { FootstepMaterial } from './foley.js';
@@ -54,6 +56,8 @@ export type FoleySound = 'blow-out' | 'graham-snap' | 'chocolate-fracture' | 'sq
 /** Where the shadows at Lantern Mesa are answered from: how far round from the way they are thrown, and how far off. */
 const THE_RIDGES = [-0.7, 900] as const;
 const THE_BRUSH = [0.62, 6.5] as const;
+/** How far up the gantry the wind has found a note. */
+const IN_THE_LATTICE_M = 9;
 
 /** 0..1 how much of the place is holding its tongue. */
 const hushIn = ({ calling, shadowPlay }: RitualState): number => Math.max(calling.hush, shadowPlay?.hush ?? 0);
@@ -168,6 +172,7 @@ export class AudioBridge {
   private readonly soakEvents = new EventLogReader<SoakEvent>();
   private readonly soakScratch: SoakEvent[] = [];
   private soakOf: RitualState | null = null;
+  private railOf: RitualState | null = null;
 
   // --- the sheet at Pine Hollow --------------------------------------------
   private readonly sheetEvents = new EventLogReader<MothSheetEvent>();
@@ -180,6 +185,8 @@ export class AudioBridge {
   private readonly listeningScratch: ListeningEvent[] = [];
   private readonly whistleEvents = new EventLogReader<WhistleEvent>();
   private readonly whistleScratch: WhistleEvent[] = [];
+  private readonly railEvents = new EventLogReader<RailEvent>();
+  private readonly railScratch: RailEvent[] = [];
   private sheetOf: RitualState | null = null;
   private torchStood = false;
 
@@ -404,6 +411,7 @@ export class AudioBridge {
     this.updateRegister(ritual);
     this.updateListening(ritual);
     this.updateWhistle(ritual);
+    this.updateRail(ritual);
 
     // --- Wildlife ---------------------------------------------------------
     const wildlifeCue = this.updateWildlife(ritual);
@@ -487,6 +495,25 @@ export class AudioBridge {
     for (const event of this.whistleEvents.take(ritual.whistleEvents, this.whistleScratch)) {
       if (event.kind === 'picked') kit.pick();
       else if (event.kind === 'answered') kit.moo(event.bearing);
+    }
+  }
+
+  /** Somebody up on a rail at Copperline Halt, and the gantry at the end of it, for whoever has got there. */
+  private updateRail(ritual: RitualState): void {
+    const kit = this.engine?.rail;
+    const { rail } = ritual;
+    if (!kit || !rail) return;
+    if (this.railOf !== ritual) {
+      this.railOf = ritual;
+      kit.place([GANTRY.x, GANTRY.y + IN_THE_LATTICE_M, GANTRY.z]);
+    }
+    const { x, z } = ritual.presence.position;
+    kit.blow(ritual.weather.windSpeed, Math.hypot(GANTRY.x - x, GANTRY.z - z));
+    for (const event of this.railEvents.take(ritual.railEvents, this.railScratch)) {
+      if (event.kind === 'up') kit.step(false, 0);
+      else if (event.kind === 'step') kit.step(event.joint, rail.nerve);
+      else if (event.kind === 'wobbled') kit.scuff(event.way);
+      else if (event.kind === 'off') kit.down(event.fell);
     }
   }
 
@@ -928,11 +955,13 @@ export class AudioBridge {
     this.wildlifeEvents.reset();
     this.soakEvents.reset();
     this.soakOf = null;
+    this.railOf = null;
     this.sheetEvents.reset();
     this.shadowEvents.reset();
     this.registerEvents.reset();
     this.listeningEvents.reset();
     this.whistleEvents.reset();
+    this.railEvents.reset();
     this.sheetOf = null;
   }
 }

@@ -17,6 +17,15 @@ export const FIRELIGHT = {
   uFireEnds: { value: 70 } as THREE.IUniform<number>,
 };
 
+/** Further off than this nobody can see the shadows round the fire, metres. */
+const SHADOWS_SEEN_M = 40;
+/**
+ * Whether they are worth drawing again. What throws them is all within twenty
+ * metres of it, and from out along the line at Copperline, which is the only
+ * way to get so far from one, they were half of all that there was to draw.
+ */
+export const shadowsSeenFrom = ({ x, z }: { readonly x: number; readonly z: number }): boolean => Math.hypot(x, z) < SHADOWS_SEEN_M;
+
 export interface FireReach {
   readonly much: number;
   readonly falls: number;

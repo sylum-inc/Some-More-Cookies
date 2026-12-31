@@ -1676,6 +1676,18 @@ from then on, at any fire there is grass by. A long way off a cow has something 
 that. And in the small hours, for somebody who keeps at it, there are two eyes out past the
 firelight, because what it sounds like is something small being eaten.
 
+**You can walk a rail at Copperline Halt, and there is somewhere to walk it to.** The file says
+that the line goes four hundred metres in either direction and that the far end is worth
+reaching. There were fifty metres of it and then a fence. All of it is there now, with the light
+running along the top of both rails and weeds coming up between the sleepers. Step up on one and
+your arms go out. Go on, lean when you start to go over, stop when that is not enough, and every
+thirty-nine feet a joint clanks under you and tries to have you off. When it does you are told
+how far that was, in rails, the once, and nobody writes it down. Out one way is the gantry, that
+you could see from the fire, with both its arms down and one note in it that the wind finds and
+loses again. The other way the rails stop, and somebody has stood a kitchen chair there, facing
+on out. You can sit in it. From either of them the fire is one orange dot, and there is a button
+that walks you home.
+
 What turned up on the way:
 
 - **Once the fire had burned down nobody was told how to do anything.** It has three
@@ -1731,6 +1743,17 @@ What turned up on the way:
 - **No animal ever blinked.** Two green dots that never went out were two green dots.
 - **One blue in the palette had a word in the middle of it**, and had been put right further
   down the file since the first icons. Every colour is looked at as the palette loads now.
+- **A mouse that had just clicked one button could not hold the next.** The first one losing the
+  focus to the second was taken for the window losing it, which lets go of everything that is
+  held: calling out, winding in, a finger on the water, all of them. A finger never saw it. The
+  test that does it with a mouse is how it was found.
+- **`W` did nothing for anybody who was sitting down**, under a line that said it walks. Setting
+  off gets you up now, from the log, from lying back, and from the chair.
+- **On some visits nobody could get up on to the platform at Copperline.** It was a centimetre
+  higher than a step, so they walked into the side of it and stood there. Somebody who is sent
+  somewhere takes a slightly higher step now.
+- **Every patch of sticks in the woods was drawn twice by day**, for shadows thinner than one dot
+  of the map they are drawn on. That is three to five draws fewer at every campsite.
 - **The fire you left could be forgotten.** Whatever the service sent back took the place
   of all that a campsite remembers, and the service is never told about the coals in the
   pit or how well the animals know you. Anybody who switched to something else and did not
@@ -1862,7 +1885,7 @@ Recorded plainly, because a plan that only lists wins is not a plan.
 | S26 | **The sixteen reference pictures forgive too much.** A new floor at every campsite changed 6 to 25 % of each and passed. | It is the check that the picture has not changed. | The weather is not held while they are taken: the same roast was photographed in six kinds of it in twenty-five runs. Hold it and the hour in `e2e/stages.ts`, measure again (`npm run visual:measure`), then bring the limits in `tools/visual/rules.mjs` down to what is left. |
 | S27 | ~~Every animal is the same four boxes.~~ **Closed** (Session 23). Sixty of the sixty-five have a body of their own, each lives where its note says it does, and the water has them in it. Three are clouds of something and are in S28 now. Two are never seen, and are not. | It is what the landmarks were before Session 21, and it is what somebody sits still to see. | — |
 | S28 | ~~There are lights in the words that are not in the sky.~~ **Closed** (Session 24). The aurora, the moonbow, heat lightning and a shower are drawn, and in the water; so are the fireflies, the midges, the brine flies and what comes to the lantern. | Cicada Bottoms is for fishing and for watching fireflies, and there were none to watch. | — |
-| S29 | **One of the best things the files describe is words only**: balancing on the rail at Copperline Halt. And two that are smaller: the box at Cedar Switchback has a book in it that nobody can open, and at Copperline you are told that what you left on the platform has been taken and something else put there, without ever having left anything. (The four campsites that could not do what they are for all can, and so can the moth sheet be hung at Pine Hollow, shadows be thrown at Lantern Mesa, the register be written in at Meltwater Cirque, the wall be listened to at Foxglove Fells and a blade of grass be blown on at Sweetgrass Coulee, Session 25.) | It is a promise in the game's own voice. | One at a time, each as something you do with your hands and hear or see the answer to. |
+| S29 | **Two small things the files describe are still words only.** The box at Cedar Switchback has a book in it that nobody can open. And at Copperline Halt you are told that what you left on the platform has been taken and something else put there, without ever having left anything. (Every campsite can do what it is for, and so can the smaller things be done that were only described: Session 25.) | It is a promise in the game's own voice. | The register at Meltwater Cirque is how a book is done. |
 | S30 | **At night in the rain half of the floor is a grey sheet.** The wet shine of one light over ground made of big triangles, and its far edge is drawn in them. | It hides the floors, which are half of every picture, in weather most campsites have. | `npm run look -- now wet "pine_hollow;night;4,-2,0.6,-0.2;rain;0.6"`. |
 | S31 | **Nobody has looked at some of it.** With reduced motion: the roast, the table, the carry, the reveal and the rod. A shared fire: other people's sticks and table, and a s'more somebody else put down. The lighthouse's beam from close to. | What has not been looked at has had something wrong with it every time. | Look. |
 | S32 | **Small things.** Open water is knee deep and never deeper, so you can wade 32 m out into the lake at Loonwater and 38 m into the sea; and the mirror at Mirror Flats is that deep too, where its file says nowhere deeper than your ankle (`basinFor` in `packages/sim/src/water.ts`). A sliver of the lantern shows above the hint in the first view at the fire. What a place says about itself can be cut off by the answer to something you did. Two hours of the day are too alike in the contact sheet (3.49 steps apart, and 4 is the least it wants; last measured in Session 20). The hill behind Longlight is painted in streaks that run straight down. The oystercatcher never stands on the rock shelf. The part of an arm that is under water is the colour of the part that is not. Nothing draws what a one-time secret leaves behind it (`leavesEvidence`), such as the new vent beside the tub. | Each is small, and they are in every visit. | `npx playwright test --project=gallery` for the hours, `npm run look` for the rest. |

@@ -17,6 +17,8 @@ import { hintAtShadows } from '../scene/shadowplay.js';
 import { hintAtRegister, inPrint, readAloud, registerId } from '../scene/register.js';
 import { hintAtWall, wallId } from '../scene/listening.js';
 import { hasBlade, hintAtWhistle } from '../scene/whistle.js';
+import { hintAtRail, isFarOut } from '../scene/rail.js';
+import { CHAIR } from '../scene/line.js';
 import { PixelNote } from './PixelPanel.js';
 import {
   canCallOut,
@@ -25,6 +27,7 @@ import {
   whyNoShadows,
   isListening,
   isReading,
+  isUp,
   pagesOpen,
   describeArmful,
   describeStrain,
@@ -71,7 +74,11 @@ export interface HudProps {
   onWind?: (by: number | 'key' | null) => void;
   onStowRod?: () => void;
   /** Your hands and your voice, the same way, and where on the glass it was taken hold of. */
-  onCall?: (by: number | 'key' | null, y?: number) => void;
+  onCall?: (by: number | 'key' | null, y?: number, x?: number) => void;
+  /** On along a rail for as long as it is held, and `x` is where that began, because which way it is slid is their weight. */
+  onWalkOn?: HudProps['onCall'];
+  /** Back to the fire from however far off. */
+  onWalkBack?: () => void;
   /** A finger in a rock pool, or a hand in a box of hot water, held there the same way. */
   onDip?: (by: number | 'key' | null) => void;
   /** Both of them, up to a fire with bare rock behind them: the first press of it, and then whatever they are made into. */
@@ -166,6 +173,7 @@ const REACH_LABELS: Record<string, string> = {
   shadows: 'Get up',
   register: 'Put it back in the tin',
   listening: 'Straighten up',
+  rail: 'Step up on the rail',
 };
 
 /**
@@ -237,7 +245,8 @@ export function reachLabel(id: string, ritual?: RitualState, seated = false, ins
     if (id === 'fire' && ritual.gathering.armful.length > 0) return 'Lay it on';
     // And a pit under ash wants the ash off before it wants anything else.
     if (id === 'fire' && isBanked(ritual.fire)) return 'Rake the ash back';
-    if (id === 'log-seat') return seated ? 'Stand up' : 'Sit down';
+    if (id === 'log-seat' || id === CHAIR.id) return seated ? 'Stand up' : 'Sit down';
+    if (id === 'rail') return isUp(ritual.rail) ? 'Step off' : REACH_LABELS['rail']!;
     if (id === 'torch') return ritual.torch.held ? (ritual.torch.on ? 'Switch it off' : 'Switch it on') : 'Take the torch';
     if (id === 'water-edge') return ritual.skipping.held ? 'Throw it' : 'Pick up a stone';
     if (id === 'stones') return ritual.skipping.held ? 'Try another' : 'Pick up a stone';
@@ -453,6 +462,9 @@ export function guidanceFor(
           return keys ? 'Hold H to put a finger to one. The arrows move it.' : 'Hold a finger to one of them.';
         }
       }
+      // Up on a rail there is nothing else.
+      const rail = hintAtRail(ritual, keys);
+      if (rail !== null) return rail;
       // Until they have done it once tonight. It is not a thing anybody forgets.
       const hasSung = ritual.callingEvents.some(({ kind }) => kind === 'sung');
       if (!hasSung && ritual.calling.heldS !== null) return keys ? 'Hold it. The up arrow breaks it upward.' : 'Hold it, and slide up for the break.';
@@ -524,7 +536,7 @@ export function guidanceFor(
       return 'Bite from whichever side you like.';
     case 'after':
       if (hasBlade(ritual)) return hintAtWhistle(ritual, keys) ?? '';
-      return (ritual.shadowPlay?.being && hintAtShadows(ritual, keys, onFoot)) ?? hintAtRegister(ritual, keys) ?? hintAtWall(ritual, keys) ?? 'Sit a while, or make another.';
+      return hintAtRail(ritual, keys) ?? (ritual.shadowPlay?.being && hintAtShadows(ritual, keys, onFoot)) ?? hintAtRegister(ritual, keys) ?? hintAtWall(ritual, keys) ?? 'Sit a while, or make another.';
     default:
       return '';
   }
@@ -641,7 +653,9 @@ export function changesByItself(ritual: RitualState, seated: boolean, grip: Thro
   const book = register ? `${pagesOpen(register).join()}${register.pencil !== null}${register.marked > 0}` : '';
   const wall = `${ritual.listening?.finger ? 'over' : ''}${hintAtWall(ritual, false)}`;
   const grass = ritual.whistle ? `${canWhistle(ritual)}${hasBlade(ritual)}${ritual.whistle.held}${hintAtWhistle(ritual, false)}` : '';
-  return `${heat}/${seated}/${ritual.stargazing.posture}/${ritual.fishing.phase}/${calling}/${pools}/${box}/${sheet}/${shadows}/${book}/${wall}/${grass}/${activityLine(ritual, grip) ?? ''}`;
+  const { rail } = ritual;
+  const line = rail ? `${isUp(rail)}${rail.wants.on > 0}${isFarOut(ritual)}` : '';
+  return `${heat}/${seated}/${ritual.stargazing.posture}/${ritual.fishing.phase}/${calling}/${pools}/${box}/${sheet}/${shadows}/${book}/${wall}/${grass}/${line}/${activityLine(ritual, grip) ?? ''}`;
 }
 
 export function Hud(props: HudProps): React.ReactElement {
@@ -757,6 +771,8 @@ export function Hud(props: HudProps): React.ReactElement {
       const picked = hasBlade(ritual);
       acts.push({ label: picked ? 'Blow on it' : 'Pick a blade of grass', word: picked ? 'Blow on it' : 'grass', icon: 'verb-whistle', onHold: props.onCall, held: ritual.whistle!.held, testId: 'act-whistle' });
     }
+    if (isUp(ritual.rail)) acts.push({ label: 'Walk on', icon: 'verb-rail-on', onHold: props.onWalkOn, held: ritual.rail!.wants.on > 0, testId: 'act-rail' });
+    else if (isFarOut(ritual)) acts.push({ label: 'Walk back to the fire', word: 'back to the fire', icon: 'verb-walk-back', onClick: props.onWalkBack, testId: 'act-walk-back' });
     acts.push({
       label: props.survey === null ? 'What is around me?' : 'Enough',
       icon: 'verb-look',
@@ -868,6 +884,7 @@ export function Hud(props: HudProps): React.ReactElement {
             ...(reach.id === sheetId(ritual) && isIntroduced(ritual, reach.id) ? { next: AT_THE_SHEET[nextAtSheet(ritual, props.inspecting === reach.id)].icon } : {}),
             ...(reach.id === registerId(ritual) && isIntroduced(ritual, reach.id) ? { next: 'verb-sign' as const } : {}),
             ...(reach.id === wallId(ritual) && isIntroduced(ritual, reach.id) ? { next: 'verb-listen' as const } : {}),
+            ...(reach.id === 'rail' && isUp(ritual.rail) ? { next: 'verb-rail-off' as const } : {}),
           })}
           scale={2}
         />
@@ -1612,7 +1629,7 @@ function CornerButton({
   const byKey = useRef(false);
   const holding = onHold && {
     'data-by-hand': true,
-    onPointerDown: (event: React.PointerEvent) => onHold(event.pointerId, event.clientY),
+    onPointerDown: (event: React.PointerEvent) => onHold(event.pointerId, event.clientY, event.clientX),
     onKeyDown: (event: React.KeyboardEvent) => {
       if (event.repeat || (event.key !== 'Enter' && event.key !== ' ')) return;
       byKey.current = true;

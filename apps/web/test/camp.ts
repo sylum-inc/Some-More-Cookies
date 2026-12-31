@@ -10,6 +10,7 @@ import { createRitual, terrainHeight, type RitualState } from '@somemore/sim';
 import { SPECIES_SPEC, trunkOf } from '../src/render/floraSpecies.js';
 import { buildCampground, type Campground } from '../src/scene/campground.js';
 import { earthOver, standLandmarks, type StandingLandmark } from '../src/scene/landmarks.js';
+import { HALT } from '../src/scene/line.js';
 import { plantUndergrowth, type Planting } from '../src/scene/undergrowth.js';
 import { isPlantedAsWood } from '../src/scene/wood.js';
 import { campsiteRadiusM, worldContentFor } from '../src/state/worldContent.js';
@@ -70,6 +71,7 @@ export function growUndergrowth(id: string, seed: string): Planting[] {
     trees: standing(id, seed),
     keepOut,
     landmarks,
+    line: id === HALT,
   });
 }
 

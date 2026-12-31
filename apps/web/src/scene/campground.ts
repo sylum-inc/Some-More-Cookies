@@ -32,6 +32,7 @@ import { layTrunks, trunksInTheWay, type Trunk } from './fallen.js';
 import { landmarksCover, landmarksInTheWay, landmarksKeepClear, landmarksUnderfoot, standLandmarks, type StandingLandmark } from './landmarks.js';
 import { BAG_AT, LAYOUT, benchToWorld, campFurniture, hashSeed } from './layout.js';
 import { foldAt, troddenBeside } from './listening.js';
+import { CHAIR, WAY_OUT, walkedAt } from './line.js';
 import { FOLDED_AT, sheetId } from './mothsheet.js';
 import { poolId } from './pools.js';
 import { BESIDE_IT_M, frontOfTub, tubId } from './soak.js';
@@ -55,7 +56,7 @@ export interface Campground {
 export function buildCampground(
   environmentId: string,
   campsiteSeed: string,
-  ritual: Pick<RitualState, 'gathering' | 'landmarks' | 'curios' | 'water' | 'tidepools' | 'soak' | 'mothSheet' | 'shadowPlay' | 'listening' | 'options'>,
+  ritual: Pick<RitualState, 'gathering' | 'landmarks' | 'curios' | 'water' | 'tidepools' | 'soak' | 'mothSheet' | 'shadowPlay' | 'listening' | 'rail' | 'options'>,
 ): Campground {
   const environment = getEnvironment(environmentId);
   const seed = hashSeed(campsiteSeed);
@@ -199,6 +200,8 @@ export function buildCampground(
       up: 0.18,
       label: curio.label,
     })),
+    // And what somebody has stood where the line stops, four hundred metres off.
+    ...(ritual.rail ? [{ id: CHAIR.id, x: CHAIR.x, z: CHAIR.z, reach: 2.7, arc: 1, up: 2, label: 'a kitchen chair' }] : []),
     // And the rock pools, on a night when there are any: from the edge of one, and looking at it.
     ...(ritual.tidepools?.pools ?? []).map(({ x, z, radiusM }, i) => ({ id: poolId(i), x, z, reach: radiusM + 0.8, arc: 1.2, up: 0, label: 'a rock pool' })),
   ];
@@ -258,7 +261,7 @@ export function buildCampground(
     ...stonesInTheWay(stones, ground),
     ...trunksInTheWay(fallen),
   ];
-  const world = createWorld({ seed, radius, ...(basin ? { basin } : {}), obstacles, interactables, decks: landmarksUnderfoot(standing) });
+  const world = createWorld({ seed, radius, ...(basin ? { basin } : {}), obstacles, interactables, decks: landmarksUnderfoot(standing), ...(ritual.rail ? { line: { ...WAY_OUT, topAt: (along: number, aside: number) => walkedAt(ground, along, aside) } } : {}) });
 
   return { wood, stones, fallen, standing, keepOut, world: ritual.mothSheet ? withSheet(world, ritual.mothSheet, sheetId(ritual)!) : world };
 }

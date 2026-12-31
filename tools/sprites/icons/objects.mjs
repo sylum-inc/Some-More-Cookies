@@ -830,6 +830,37 @@ export const SPRITES = [
   },
 
   {
+    // From a kitchen, and a long way from one: painted, with two slats to the back of it.
+    name: 'obj-chair',
+    draw(pix) {
+      // The back legs are the back as well, and lean.
+      for (const [x, foot] of [[7, 30], [17, 28]]) {
+        pix.line(x, foot, x, 17, 'cream2');
+        pix.line(x + 1, foot, x + 1, 17, 'cream3');
+        pix.line(x, 17, x - 2, 2, 'cream2');
+        pix.line(x + 1, 17, x - 1, 2, 'cream3');
+      }
+      pix.poly([[6, 3], [16, 2], [17, 6], [7, 8]], 'cream3');
+      pix.line(6, 3, 16, 2, 'cream4');
+      pix.poly([[7, 11], [17, 9], [17, 11], [7, 13]], 'cream3');
+      pix.line(7, 13, 17, 11, 'cream2');
+      // Then what is sat on, and the two legs nearest.
+      pix.poly([[7, 18], [18, 16], [27, 20], [15, 23]], 'cream3');
+      pix.line(7, 18, 18, 16, 'cream4');
+      pix.line(8, 19, 15, 23, 'cream2');
+      pix.line(8, 20, 15, 24, 'cream1');
+      pix.line(15, 24, 27, 21, 'cream1');
+      pix.line(15, 23, 27, 20, 'cream2');
+      pix.rect(15, 24, 2, 8, 'cream3');
+      pix.rect(16, 24, 1, 8, 'cream2');
+      pix.rect(25, 21, 2, 8, 'cream3');
+      pix.rect(26, 21, 1, 8, 'cream2');
+      pix.line(16, 28, 25, 25, 'cream1');
+      pix.outline();
+    },
+  },
+
+  {
     name: 'obj-seat',
     draw(pix) {
       /*

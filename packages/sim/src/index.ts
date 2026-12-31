@@ -42,6 +42,7 @@ export * from './shadowplay.js';
 export * from './register.js';
 export * from './listening.js';
 export * from './whistle.js';
+export * from './rail.js';
 export * from './tonight.js';
 export * from './variation.js';
 export {

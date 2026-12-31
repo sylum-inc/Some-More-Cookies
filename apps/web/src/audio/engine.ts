@@ -42,6 +42,7 @@ import { ShadowPlayKit } from './shadowplay.js';
 import { RegisterKit } from './register.js';
 import { ListeningKit } from './listening.js';
 import { WhistleKit } from './whistle.js';
+import { RailKit } from './rail.js';
 import { SoakKit } from './soak.js';
 import { RadioKit } from './radio.js';
 import type { ReverbOptions } from './reverb.js';
@@ -112,6 +113,7 @@ export class AudioEngine {
   private listeningLayer: ListeningKit | null = null;
   private callingLayer: CallingKit | null = null;
   private whistleLayer: WhistleKit | null = null;
+  private railLayer: RailKit | null = null;
   private echoesValue: Echoes | null = null;
   private pagesLayer: PagesKit | null = null;
   private fireEmitterValue: SpatialEmitter | null = null;
@@ -191,6 +193,10 @@ export class AudioEngine {
   /** A blade of grass between two thumbs, and the cow. */
   get whistle(): WhistleKit | null {
     return this.whistleLayer;
+  }
+
+  get rail(): RailKit | null {
+    return this.railLayer;
   }
 
   /** What this place sends back whole. */
@@ -322,6 +328,7 @@ export class AudioEngine {
     this.listeningLayer?.dispose();
     this.callingLayer?.dispose();
     this.whistleLayer?.dispose();
+    this.railLayer?.dispose();
     this.echoesValue?.dispose();
     for (const emitter of this.emitters) emitter.dispose();
     this.emitters.clear();
@@ -345,6 +352,7 @@ export class AudioEngine {
     this.listeningLayer = null;
     this.callingLayer = null;
     this.whistleLayer = null;
+    this.railLayer = null;
     this.echoesValue = null;
     this.pagesLayer = null;
     this.fireEmitterValue = null;
@@ -448,6 +456,7 @@ export class AudioEngine {
       if (ambienceBus) {
         this.callingLayer = new CallingKit(deps(foleyBus), ambienceBus, { panningModel: this.options.spatialQuality ?? 'auto' });
         this.whistleLayer = new WhistleKit(deps(foleyBus), ambienceBus, this.options.spatialQuality ?? 'auto');
+        this.railLayer = new RailKit(deps(foleyBus), ambienceBus, this.options.spatialQuality ?? 'auto');
       }
     }
 

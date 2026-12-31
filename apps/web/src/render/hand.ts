@@ -481,8 +481,8 @@ export function createPointingGeometry(): THREE.BufferGeometry {
 }
 
 /** The right one again, flat, with the sleeve this far up the arm or off altogether. */
-export function createOpenHandGeometry(bare: number): THREE.BufferGeometry {
-  return handOf(open(bare));
+export function createOpenHandGeometry(bare: number, side: 'right' | 'left' = 'right'): THREE.BufferGeometry {
+  return handOf(open(bare), side);
 }
 
 /** The hand on the roasting stick. */

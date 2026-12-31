@@ -18,9 +18,11 @@ import {
   type WaterBasin,
 } from '@somemore/sim';
 import { Made, type Flat, type Round, type Spot } from '../render/landmarkMaker.js';
-import { layTrack, makeLandmark } from '../render/landmarkModels.js';
+import { makeLandmark } from '../render/landmarkModels.js';
+import { layFurther, layGantry, layGrove, layTrack } from '../render/line.js';
 import type { Point } from '../render/tubes.js';
 import { LAYOUT } from './layout.js';
+import { GANTRY, HALT } from './line.js';
 import { ventsOf } from './undergrowth.js';
 import { TRAIL_BEARING } from './wood.js';
 
@@ -34,9 +36,13 @@ export interface LandmarkGround {
   readonly basin?: WaterBasin | undefined;
   /** The height of the ground, or of the ground as it is drawn. */
   readonly ground: (x: number, z: number) => number;
+  /** And as it was, where some of it has been dug out since. */
+  readonly level?: ((x: number, z: number) => number) | undefined;
   /** What colour the ground is by day, 0xrrggbb. */
   readonly floor?: number | undefined;
   readonly landmarks: readonly PlacedLandmark[];
+  /** Every tree there is, for somewhere that can be looked back at from far enough off. */
+  readonly trees?: readonly { readonly x: number; readonly y: number; readonly z: number; readonly tallM: number; readonly crownM: number; readonly tone: number }[] | undefined;
   /** Only what is in the way of what: for walking about in, not for looking at. */
   readonly planOnly?: boolean;
 }
@@ -46,6 +52,16 @@ export interface StandingLandmark extends Front {
   /** How high the ground is at its front. */
   readonly y: number;
   readonly made: Made;
+  /**
+   * Seen from further off than anything is drawn: from any further than this,
+   * metres, it is brought in to here, and made that much smaller, which from
+   * where somebody is standing is no change at all. Past `bars` there is
+   * nothing to see of it but lines, and before `past` there is none of it,
+   * because what it is a picture of is there.
+   */
+  readonly far?: { readonly from: number; readonly bars?: number; readonly past?: number };
+  /** Laid in lengths of three and four metres, which is a long way from one corner of something to the next. */
+  readonly long?: boolean;
 }
 
 const WATER_Y = -0.16;
@@ -65,7 +81,7 @@ export function into({ x, z, rotation }: Front, at: { readonly x: number; readon
 }
 
 function spotOf(front: Front & { readonly covered?: boolean }, seed: number, site: LandmarkGround): Spot {
-  const { basin, ground } = site;
+  const { basin, ground, level } = site;
   const y = ground(front.x, front.z);
   const [tc, ts] = [Math.cos(TRAIL_BEARING), Math.sin(TRAIL_BEARING)];
   const linear = (value: number): number => (value / 255) ** 2.2;
@@ -76,6 +92,7 @@ function spotOf(front: Front & { readonly covered?: boolean }, seed: number, sit
   const local = (x: number, z: number): Flat => into(front, { x, z });
   return {
     ground: (x, z) => ground(...outOf(front, [x, z])) - y,
+    ...(level ? { level: (x: number, z: number) => level(...outOf(front, [x, z])) - y } : {}),
     water: WATER_Y - y,
     wideM: basin?.halfWidthM === undefined ? 6 : basin.halfWidthM * 2,
     trail: (out, aside) => local(tc * out - ts * aside, ts * out + tc * aside),
@@ -101,6 +118,9 @@ function spotOf(front: Front & { readonly covered?: boolean }, seed: number, sit
   };
 }
 
+/** The line at Copperline, in the three pieces that it is laid in: by the platform, on out from there, and back the other way. */
+const THE_LINE = [['the-line', layTrack], ['the-line-out', layFurther(1)], ['the-line-back', layFurther(-1)]] as const;
+
 /** Every named thing here that is made and not grown, and the line at Copperline. */
 export function standLandmarks(site: LandmarkGround): StandingLandmark[] {
   const standing: StandingLandmark[] = [];
@@ -108,11 +128,21 @@ export function standLandmarks(site: LandmarkGround): StandingLandmark[] {
     const made = makeLandmark(site.environmentId, landmark.id, spotOf(landmark, landmark.seed, site));
     if (made) standing.push({ id: landmark.id, x: landmark.x, z: landmark.z, rotation: landmark.rotation, y: site.ground(landmark.x, landmark.z), made });
   }
-  if (site.environmentId === 'copperline_halt') {
+  if (site.environmentId === HALT) {
     const front = { x: 0, z: 0, rotation: TRAIL_BEARING };
-    const made = new Made(spotOf(front, 0x7ac, site));
-    layTrack(made);
-    standing.push({ ...front, id: 'the-line', y: site.ground(0, 0), made });
+    for (const [id, lay] of THE_LINE) {
+      const made = new Made(spotOf(front, 0x7ac, site));
+      lay(made);
+      standing.push({ ...front, id, y: site.ground(0, 0), made, long: true });
+    }
+    const made = new Made({ ...spotOf(GANTRY, 0x6a7, site), ground: () => 0 });
+    layGantry(made);
+    standing.push({ ...GANTRY, made, far: { from: 150, bars: 85 } });
+    if (site.trees) {
+      const grove = new Made(spotOf(front, 0x9e0, site));
+      layGrove(site.trees.map(({ x, y, z, ...tree }) => ({ ...tree, at: into(front, { x, z }), foot: y - site.ground(0, 0) })))(grove);
+      standing.push({ ...front, id: 'the-grove', y: site.ground(0, 0), made: grove, far: { from: 150, past: 190 } });
+    }
   }
   return standing;
 }

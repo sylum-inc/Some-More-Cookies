@@ -21,7 +21,7 @@ to 25 are this stretch of work, and "Known shortfalls" is the list),
   itself once #4's branch is gone. The public site changes only when the Pages
   workflow is run by hand after that, and that is the owner's too.
 - Nothing is half done and nothing is uncommitted. On 31 December the types and the
-  5,056 unit tests passed in the container this was written in, and so did the browser
+  5,167 unit tests passed in the container this was written in, and so did the browser
   suites that touch what had changed.
 - **GitHub has run none of it.** From 17:34 UTC on 30 December it has started no job
   for this repository, so every check since is red without having looked at anything.
@@ -87,22 +87,21 @@ These are the ideas that found nearly everything worth fixing.
 
 The S numbers are rows in "Known shortfalls".
 
-1. **What the campsites are for (S29).** The loon, the slot, the rock pools, the hot
-   tub, the moth sheet, the shadow puppets, the register tin, listening at the wall and the
-   grass whistle are done. One is left: balancing on the rail at Copperline Halt. It needs a
-   key as well as a finger. `scene/heldFinger.ts` is a finger held to something, a button
-   that is held and slid is `handleCall` in `App.tsx`, and `scene/soak.ts`,
-   `scene/mothsheet.ts`, `scene/shadowplay.ts`, `scene/register.ts`, `scene/listening.ts` and
-   `scene/whistle.ts` are what it will look like.
-2. **The grey sheet on wet ground at night (S30).**
+1. **The grey sheet on wet ground at night (S30).**
    `npm run look -- now wet "pine_hollow;night;4,-2,0.6,-0.2;rain;0.6"`
-3. **Sounds that are only a caption (S33).** Fifty-two of them, four or five to a
+2. **Sounds that are only a caption (S33).** Fifty-two of them, four or five to a
    campsite. "[A flat crack across the water and then complete silence]", and there
    is no crack.
-4. **Reference pictures that notice (S26).** Hold the weather and the hour in
+3. **Reference pictures that notice (S26).** Hold the weather and the hour in
    `e2e/stages.ts`, then tighten. Worth doing before much more art.
-5. **Look at what nobody has looked at (S31).**
-6. **The small things (S32).**
+4. **Look at what nobody has looked at (S31).**
+5. **The small things (S32)**, and the two that are left of S29.
+
+What the campsites are for (S29) is done, all twelve of them. If there is ever another:
+each is something that is done with the hands and answered, by a key as well as a finger.
+`scene/heldFinger.ts` is a finger held to something, a button that is held and slid is
+`handleCall` in `App.tsx`, and `scene/soak.ts`, `mothsheet.ts`, `shadowplay.ts`,
+`register.ts`, `listening.ts`, `whistle.ts` and `rail.ts` are what each looks like.
 
 A real phone comes before any of it, if the owner can hold one: whether 240 lines
 read at arm's length, whether roasting works under a thumb, how long the first
@@ -117,7 +116,7 @@ Which branches you may push to is theirs to tell you.
 ```bash
 git checkout claude/landmarks-and-coals && npm install
 npm run typecheck && npx tsc -p e2e --noEmit     # a minute
-npx vitest run                                   # a minute and a half, 5,056 tests
+npx vitest run                                   # a minute and a half, 5,167 tests
 npm run look:build -- now                        # six seconds
 npm run look -- now sheet "pine_hollow;noon"     # any campsite, hour, weather and place
 npm run look:what -- now "pine_hollow;noon" 0.5,0.8   # what is drawn there

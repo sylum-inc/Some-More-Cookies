@@ -208,6 +208,35 @@ function ground(pix, x, w) {
   pix.dither(x, 25, w, 1, 'stone3');
 }
 
+/** The end of a rail, as anybody sees it who has ever looked: wide at the top, no waist, and wide at the bottom. */
+function railEnd(pix, x, y) {
+  pix.rect(x - 4, y, 9, 3, 'steel3');
+  pix.rect(x - 4, y, 9, 1, 'steel4');
+  pix.rect(x - 1, y + 3, 3, 4, 'steel2');
+  pix.rect(x + 1, y + 3, 1, 4, 'steel1');
+  pix.rect(x - 5, y + 7, 11, 2, 'steel2');
+  pix.rect(x - 5, y + 7, 11, 1, 'steel3');
+}
+
+/** Somebody with an arm out to each side, one foot in front of the other, over to one side by `lean`. */
+function balancing(pix, x, y, lean) {
+  const over = (up) => Math.round((lean * up) / 14);
+  // From the feet up: both legs come down to the one place.
+  pix.poly([[x - 2, y], [x + 1, y], [x + 2 + over(8), y - 8], [x - 3 + over(8), y - 8]], 'sky2');
+  pix.line(x - 2, y - 1, x - 3 + over(8), y - 8, 'sky3');
+  pix.poly([[x - 3 + over(7), y - 7], [x + 2 + over(7), y - 7], [x + 3 + over(14), y - 15], [x - 4 + over(14), y - 15]], 'sky3');
+  pix.line(x - 3 + over(7), y - 8, x - 4 + over(14), y - 15, 'sky4');
+  // And level is what arms are for.
+  const [ax, ay] = [x + over(13), y - 13];
+  for (const side of [-1, 1]) {
+    const drop = Math.round(side * lean * 0.5);
+    pix.line(ax + side * 3, ay, ax + side * 10, ay + drop, 'sky3');
+    pix.line(ax + side * 3, ay + 1, ax + side * 10, ay + 1 + drop, side < 0 ? 'sky3' : 'sky2');
+    pix.rect(ax + side * 11 - (side < 0 ? 1 : 0), ay + drop, 2, 2, 'cream3');
+  }
+  head(pix, x + over(18), y - 18);
+}
+
 /* -------------------------------------------------------------------------- */
 /* The verbs                                                                  */
 /* -------------------------------------------------------------------------- */
@@ -884,6 +913,85 @@ export const SPRITES = [
           }
         }
       }
+      pix.outline();
+    },
+  },
+
+  {
+    // Up on it, with an arm out to each side.
+    name: 'verb-rail',
+    draw(pix) {
+      railEnd(pix, 15, 23);
+      balancing(pix, 15, 22, 3);
+      pix.outline();
+    },
+  },
+
+  {
+    // And down again, beside it.
+    name: 'verb-rail-off',
+    draw(pix) {
+      railEnd(pix, 8, 22);
+      pix.rect(15, 29, 15, 2, 'stone2');
+      pix.dither(15, 29, 15, 1, 'stone3');
+      pix.poly([[19, 13], [25, 13], [25, 22], [19, 22]], 'sky3');
+      pix.rect(19, 13, 2, 9, 'sky4');
+      pix.rect(24, 13, 1, 9, 'sky2');
+      pix.rect(17, 14, 2, 7, 'sky3');
+      pix.rect(25, 14, 2, 7, 'sky2');
+      pix.rect(17, 21, 2, 2, 'cream3');
+      pix.rect(25, 21, 2, 2, 'cream2');
+      pix.rect(19, 22, 2, 7, 'sky2');
+      pix.rect(19, 22, 1, 7, 'sky3');
+      pix.rect(23, 22, 2, 7, 'sky2');
+      head(pix, 22, 10);
+      arrow(pix, 8, 18, 0, 1, 10);
+      pix.outline();
+    },
+  },
+
+  {
+    // And along it, to where it goes: two rails that meet, and an arrow up the middle of them.
+    name: 'verb-rail-on',
+    draw(pix) {
+      for (const [y, half] of [[28, 13], [23, 10], [19, 8], [15, 6], [12, 4]]) {
+        pix.line(16 - half - 1, y, 15 + half + 1, y, 'wood3');
+        if (y > 14) pix.line(16 - half - 1, y + 1, 15 + half + 1, y + 1, 'wood1');
+      }
+      for (const side of [-1, 1]) {
+        const x = (at) => 15.5 + side * at;
+        pix.line(Math.round(x(11.5)), 31, Math.round(x(1.5)), 5, 'steel4');
+        pix.line(Math.round(x(10.5)), 31, Math.round(x(1)), 6, 'steel3');
+        pix.line(Math.round(x(12.5)), 31, Math.round(x(2)), 5, 'steel2');
+      }
+      arrow(pix, 15, 10, 0, -1, 13, 'ember4');
+      pix.outline();
+    },
+  },
+
+  {
+    // Somebody a long way from a fire, and which way they are going.
+    name: 'verb-walk-back',
+    draw(pix) {
+      pix.rect(2, 26, 28, 2, 'stone2');
+      pix.dither(2, 26, 28, 1, 'stone3');
+      // It is small, because it is a long way off.
+      pix.line(3, 25, 11, 25, 'wood3');
+      pix.line(4, 24, 10, 24, 'wood2');
+      pix.poly([[5, 23], [3, 20], [4, 17], [6, 18], [7, 13], [10, 17], [11, 20], [9, 23]], 'ember2');
+      pix.poly([[6, 23], [5, 20], [6, 18], [7, 16], [9, 19], [8, 23]], 'ember3');
+      pix.poly([[6, 23], [7, 19], [8, 21], [8, 23]], 'ember4');
+      // Mid stride, and leaning into it.
+      pix.poly([[19, 12], [24, 12], [25, 19], [20, 19]], 'sky3');
+      pix.line(19, 12, 20, 18, 'sky4');
+      pix.line(24, 13, 25, 18, 'sky2');
+      pix.poly([[20, 19], [22, 19], [19, 25], [16, 25]], 'sky3');
+      pix.poly([[23, 19], [25, 19], [28, 25], [25, 25]], 'sky2');
+      pix.line(18, 14, 16, 18, 'sky3');
+      pix.line(17, 14, 15, 18, 'sky3');
+      pix.rect(14, 18, 2, 2, 'cream3');
+      head(pix, 21, 8);
+      arrow(pix, 5, 6, -1, 0, 10);
       pix.outline();
     },
   },

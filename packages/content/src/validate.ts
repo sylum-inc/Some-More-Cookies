@@ -674,6 +674,8 @@ const CALLING: readonly unknown[] = ['echo-calling', 'loon-answering'];
 const KEEPS: readonly unknown[] = ['hot-spring-soak', 'moth-sheet', 'shadow-puppets', 'wind-listening'];
 /** And the one that is done anywhere there is grass, and is something to have learned. */
 const WHISTLE = 'grass-whistle';
+/** And the one that is done along a line with two ends to it. */
+const RAIL = 'rail-walking';
 
 const HANDWRITING = ['pencil', 'pen', 'ink', 'capitals', 'yours'] as const;
 
@@ -757,8 +759,15 @@ function validateActivities(issues: Issues, path: string, value: unknown, { scen
       const brings = isRecord(entry['brings']) ? entry['brings'] : {};
       if (!has(wildlife, brings['species'])) issues.add(`${ePath}.brings.species`, 'must be a species here');
       str(issues, `${ePath}.brings.seen`, brings['seen']);
-    } else if (entry['kept'] !== undefined) issues.add(`${ePath}.kept`, 'is of a soak, a moth sheet, a shadow, a wall, a book or a blade of grass');
+    } else if (id === RAIL) {
+      str(issues, `${ePath}.kept`, entry['kept']);
+      for (const way of ['out', 'back'] as const) {
+        const end = isRecord(entry['ends']) ? entry['ends'][way] : undefined;
+        for (const word of ['found', 'kept'] as const) str(issues, `${ePath}.ends.${way}.${word}`, isRecord(end) ? end[word] : undefined);
+      }
+    } else if (entry['kept'] !== undefined) issues.add(`${ePath}.kept`, 'is of a soak, a moth sheet, a shadow, a wall, a book, a blade of grass or a rail');
     if (entry['brings'] !== undefined && id !== WHISTLE) issues.add(`${ePath}.brings`, 'is of a blade of grass');
+    if (entry['ends'] !== undefined && id !== RAIL) issues.add(`${ePath}.ends`, 'is of a line of rails');
     const answered = entry['answered'];
     if (answered !== undefined) {
       if (!CALLING.includes(id) || !isRecord(answered)) issues.add(`${ePath}.answered`, 'must be an object, on an activity that is calling out');

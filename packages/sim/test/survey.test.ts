@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { createPlayer, createWorld } from '../src/locomotion.js';
 import { vec3 } from '../src/types.js';
 import { createRitual, stepRitual } from '../src/ritual.js';
+import { offLine } from '../src/rail.js';
 import { relativeBearing, surveySurroundings } from '../src/survey.js';
 
 /**
@@ -101,6 +102,52 @@ describe('surveying the campsite', () => {
     // answer to "what is around me".
     expect(lines.length).toBeGreaterThanOrEqual(2);
     for (const line of lines) expect(line.trim().length).toBeGreaterThan(0);
+  });
+});
+
+/** Somewhere with a line of rails by it that goes a long way further than the campsite does. */
+describe('beside a railway', () => {
+  const LINE = { bearing: 0.7, offsetM: -7.4, gaugeM: 1.44, halfM: 400 };
+  const ritual = createRitual({
+    campsiteSeed: 'survey',
+    environmentId: 'copperline_halt',
+    world: { rail: { line: LINE, kept: 'a', ends: { out: { found: 'b', kept: 'c' }, back: { found: 'd', kept: 'e' } } } },
+  });
+  const halt = createWorld({ radius: 34, seed: 7, line: { ...LINE, halfWideM: 1.7 } });
+  const from = (along: number, aside: number, facing: number): string[] => {
+    const { x, z } = offLine(LINE, along, aside);
+    return surveySurroundings(ritual, createPlayer(vec3(x, 0, z), facing), halt);
+  };
+  const ofRails = (lines: readonly string[]): string[] => lines.filter((line) => /rails/.test(line));
+
+  it('says where it goes by, and which way it goes to somebody who is on it', () => {
+    expect(ofRails(from(2, 5, LINE.bearing))).toEqual(['The rails go by to your left, about 7 paces away.']);
+    expect(ofRails(from(2, -5, LINE.bearing))).toEqual(['The rails go by to your right, about 7 paces away.']);
+    expect(ofRails(from(2, 30, LINE.bearing))).toEqual([]);
+    expect(ofRails(from(100, 0, LINE.bearing))).toEqual(['The rails run on straight ahead, and behind you, for as far as there is anything.']);
+    // The other way about, and side on to it.
+    expect(ofRails(from(100, 0, LINE.bearing + Math.PI))).toEqual(['The rails run on straight ahead, and behind you, for as far as there is anything.']);
+    expect(ofRails(from(100, 0, LINE.bearing + Math.PI / 2 - 0.1))).toEqual(['The rails run on to your left, and to your right, for as far as there is anything.']);
+  });
+
+  it('does not say that it goes on where it stops', () => {
+    expect(ofRails(from(398, 0, LINE.bearing))).toEqual(['The rails stop here. They go back behind you, for as far as there is anything.']);
+    expect(ofRails(from(-396, 0.5, LINE.bearing))).toEqual(['The rails stop here. They go back straight ahead, for as far as there is anything.']);
+  });
+
+  it('has the fire a long way off, from a long way off, and nothing about how it is burning', () => {
+    const [near, far] = [from(2, 5, LINE.bearing), from(200, 0, LINE.bearing + Math.PI)];
+    expect(near.some((line) => /long way off/.test(line))).toBe(false);
+    expect(far.filter((line) => /fire/.test(line))).toEqual(['The fire is straight ahead, a long way off.']);
+    for (const lines of [near, far]) for (const line of lines) expect(line).not.toMatch(/\d+ ?m\b|metres/);
+  });
+
+  it('calls what somebody has stood at the end of it what it is', () => {
+    const { x, z } = offLine(LINE, -401, 0);
+    const world = createWorld({ radius: 34, seed: 7, line: { ...LINE, halfWideM: 1.7 }, interactables: [{ id: 'the-chair', x, z, reach: 2.7 }] });
+    const at = offLine(LINE, -399.4, 0);
+    const lines = surveySurroundings(ritual, createPlayer(vec3(at.x, 0, at.z), LINE.bearing + Math.PI), world);
+    expect(lines[0]).toBe('You are standing at a kitchen chair.');
   });
 });
 

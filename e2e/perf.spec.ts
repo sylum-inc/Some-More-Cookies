@@ -1,6 +1,6 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 
 import {
   KNOWN_DEVIATIONS,
@@ -12,7 +12,9 @@ import {
   ceilingFor,
 } from '../tools/budgets.mjs';
 import { ENVIRONMENTS } from '@somemore/content';
+import { offLine } from '@somemore/sim';
 import { QUALITY } from '../apps/web/src/render/ps1.js';
+import { LINE } from '../apps/web/src/scene/line.js';
 import { sampleRenderer, type RenderSample } from './instrument.js';
 import { driveRitual, openWorld, waitForCameraStill, type StageId } from './stages.js';
 import { act, waitForWorld } from './helpers.js';
@@ -383,37 +385,72 @@ test.describe('what the high tier costs', () => {
    */
   for (const [campsite, x, z] of [['cedar_switchback', -7, -7], ['loonwater_narrows', 6, -8]] as const) {
     test(`is kept to at ${campsite}, facing any way`, async ({ page }) => {
-      const most = { drawCalls: 0, triangles: 0 };
       await openWorld(page, 'perf-tiers', campsite, 'high');
       await act(page, 'arrive');
       await waitForWorld(page, "r.stage === 'at-fire'", 'at fire', 40_000);
       await waitForCameraStill(page);
-      for (let way = 0; way < 8; way++) {
-        const { calls, triangles } = await page.evaluate(
-          ({ x, z, facing }) =>
-            new Promise<{ calls: number; triangles: number }>((drawn) => {
-              const { player, three } = window.__someMore!;
-              Object.assign(player!.position, { x, z });
-              Object.assign(player!, { facing, pitch: -0.08, moveTarget: null });
-              let pictures = 0;
-              const look = (): void => {
-                if (++pictures < 4) requestAnimationFrame(look);
-                else drawn({ calls: three!.gl.info.render.calls, triangles: three!.gl.info.render.triangles });
-              };
-              requestAnimationFrame(look);
-            }),
-          { x, z, facing: (way * Math.PI) / 4 },
-        );
-        most.drawCalls = Math.max(most.drawCalls, calls);
-        most.triangles = Math.max(most.triangles, triangles);
-      }
+      const most = await mostFrom(page, x, z);
       // eslint-disable-next-line no-console
       console.log(`  ${campsite} — at most ${most.drawCalls} draws / ${most.triangles} tris on high`);
       expect(most.drawCalls).toBeLessThanOrEqual(HIGH_TIER_BUDGETS.drawCalls);
       expect(most.triangles).toBeLessThanOrEqual(HIGH_TIER_BUDGETS.triangles);
     });
   }
+
+  /*
+   * And all along the one thing that goes further than a clearing does.
+   *
+   * By day, when the sun has everything there drawn again for its shadow. From
+   * two hundred metres that was still being done, for shadows that nobody
+   * could see, and so was the line's own, which lies on the ground.
+   */
+  test('is kept to along the line at Copperline, by day, facing any way', async ({ page }) => {
+    await openWorld(page, 'perf-tiers', 'copperline_halt', 'mid');
+    await act(page, 'arrive');
+    await waitForWorld(page, "r.stage === 'at-fire'", 'at fire', 40_000);
+    await page.evaluate((noon) => Object.assign(window.__someMore!.store.state.ritual.stargazing, { epochMs: Date.parse(noon), elapsed: 0, secondsUntilSkyRefresh: 0 }), '2026-12-21T16:52:30Z');
+    await waitForWorld(page, 'r.stargazing.sky.sun.daylight > 0.9', 'noon', 20_000);
+    await waitForCameraStill(page);
+    const costs: { along: number; drawCalls: number; triangles: number }[] = [];
+    for (const along of [27, 38, 70, 200, -60]) {
+      const { x, z } = offLine(LINE, along, 0.2);
+      costs.push({ along, ...(await mostFrom(page, x, z)) });
+    }
+    // eslint-disable-next-line no-console
+    console.log(`  copperline_halt — ${costs.map(({ along, drawCalls, triangles }) => `${along} m: ${drawCalls} / ${triangles}`).join(', ')} on mid`);
+    for (const { along, drawCalls, triangles } of costs) {
+      expect(drawCalls, `${along} m along it`).toBeLessThanOrEqual(STATIC_BUDGETS.drawCalls);
+      expect(triangles, `${along} m along it`).toBeLessThanOrEqual(STATIC_BUDGETS.triangles);
+      // Out of sight of the shadows, nobody is paying for them.
+      if (Math.abs(along) > 50) expect(drawCalls, `${along} m along it, with nothing round them`).toBeLessThan(STATIC_BUDGETS.drawCalls * 0.85);
+    }
+  });
 });
+
+/** The most there is to draw from there, whichever way somebody faces. */
+async function mostFrom(page: Page, x: number, z: number): Promise<{ drawCalls: number; triangles: number }> {
+  const most = { drawCalls: 0, triangles: 0 };
+  for (let way = 0; way < 8; way++) {
+    const { calls, triangles } = await page.evaluate(
+      ({ x, z, facing }) =>
+        new Promise<{ calls: number; triangles: number }>((drawn) => {
+          const { player, three } = window.__someMore!;
+          Object.assign(player!.position, { x, z });
+          Object.assign(player!, { facing, pitch: -0.08, moveTarget: null });
+          let pictures = 0;
+          const look = (): void => {
+            if (++pictures < 4) requestAnimationFrame(look);
+            else drawn({ calls: three!.gl.info.render.calls, triangles: three!.gl.info.render.triangles });
+          };
+          requestAnimationFrame(look);
+        }),
+      { x, z, facing: (way * Math.PI) / 4 },
+    );
+    most.drawCalls = Math.max(most.drawCalls, calls);
+    most.triangles = Math.max(most.triangles, triangles);
+  }
+  return most;
+}
 
 test.describe('what a slow device is given', () => {
   /*

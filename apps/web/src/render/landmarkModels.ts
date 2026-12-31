@@ -12,6 +12,7 @@
 import { ROCK_POOLS, SHEET, SHELF, TUB, WALL, cordAt } from '@somemore/sim';
 import { CELLS as C } from './landmarkSheet.js';
 import { Made, type Flat, type Spot } from './landmarkMaker.js';
+import { PLATFORM, graded, lineYaw } from './line.js';
 import { add, between, sub, type Point } from './tubes.js';
 
 type Build = (m: Made) => void;
@@ -1208,23 +1209,6 @@ const cacheBox: Build = (m) =>
 
 /* --- Copperline Halt ------------------------------------------------------- */
 
-/** Along the line, which runs beside the way in: how far to its middle, and to the edge of the platform. */
-export const TRACK_ASIDE_M = -7.4;
-const PLATFORM = { near: -4.65, far: -6.32, from: -16, to: 24 } as const;
-
-/** The ground beside the line, evened out the way whoever laid it had to. */
-const graded = (m: Made, out: number, aside: number): number => {
-  let sum = 0;
-  for (const k of [-6, -3, 0, 3, 6]) sum += m.ground(...m.spot.trail(out + k, aside));
-  return sum / 5;
-};
-
-/** Which way the line runs, as a turn from the way this faces. */
-const lineYaw = (m: Made): number => {
-  const [a, b] = [m.spot.trail(0, 0), m.spot.trail(1, 0)];
-  return Math.atan2(b[0] - a[0], b[1] - a[1]);
-};
-
 const nameBoard: Build = (m) =>
   // Square to the platform, so it is read from a train, and from the fire.
   m.within([0, -0.06], lineYaw(m) - Math.PI / 2, () => {
@@ -1275,35 +1259,6 @@ const platform: Build = (m) => {
   const [ax, az] = spot.trail(6.25, near + 0.2);
   const [bx, bz] = spot.trail(7.55, near + 0.2);
   m.tread([ax, top(6.9) - 0.19, az], [bx, top(6.9) - 0.19, bz], 0.42);
-};
-
-/** The line itself: not one of the named things, and the reason for all of them. */
-export const layTrack: Build = (m) => {
-  const { spot } = m;
-  const bed = (out: number): number => graded(m, out, TRACK_ASIDE_M);
-  const at = (out: number, aside: number, up: number): Point => {
-    const [x, z] = spot.trail(out, TRACK_ASIDE_M + aside);
-    return [x, bed(out) + up, z];
-  };
-  const [from, every] = [-58, 1.5];
-  const rows = upTo(79).map((i) => from + i * every);
-  for (const out of rows) if (Math.abs(out) < 44) m.clear(...spot.trail(out, TRACK_ASIDE_M), 1.7);
-  m.cloth(rows.map((out) => [at(out, 0.86, 0.13), at(out, -0.86, 0.13)]), C.track);
-  for (const side of [-1, 1]) m.cloth(rows.filter((_, i) => i % 2 === 0).map((out) => [at(out, side * 0.86, 0.13), at(out, side * 1.55, -0.12)]), C.ballast);
-  // Two sleepers to a length near the fire, where they have a side to them.
-  for (const i of upTo(56)) {
-    const out = -14.6 + (i + 0.5) * 0.75;
-    const [x, y, z] = at(out, 0, 0.13);
-    m.slab({ at: [x, y, z], size: [1.96, 0.1, 0.23], yaw: lineYaw(m), top: C.sleeper, side: C.sleeper, end: C.endOld });
-  }
-  for (const side of [-0.72, 0.72]) {
-    for (const i of upTo(39)) {
-      const [a, b] = [at(from + i * 3, side, 0.255), at(from + (i + 1) * 3, side, 0.255)];
-      m.tube({ rings: [{ at: a, wide: 0.05, deep: 0.09 }, { at: b, wide: 0.05, deep: 0.09 }], back: [0, 1, 0], sides: 4, cell: C.rail });
-      // Lengthways, which is how something with no neck and short legs keeps out of sight on one.
-      if (Math.abs(from + i * 3) < 16) m.perch([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2 + 0.045, (a[2] + b[2]) / 2], { faces: sub(b, a) });
-    }
-  }
 };
 
 const lampPost: Build = (m) =>

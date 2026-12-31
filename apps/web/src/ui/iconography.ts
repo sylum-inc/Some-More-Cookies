@@ -41,6 +41,8 @@ export const REACH_SPRITES: Record<string, SpriteName> = {
   shadows: 'verb-stand',
   register: 'verb-put-away',
   listening: 'verb-stand',
+  rail: 'verb-rail',
+  'the-chair': 'obj-chair',
 };
 
 /**

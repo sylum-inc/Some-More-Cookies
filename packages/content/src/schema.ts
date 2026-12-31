@@ -503,6 +503,11 @@ export interface SignedBook {
   readonly answer: Omit<SignedPage, 'when'>;
 }
 
+export interface LineEndEntry {
+  readonly found: string;
+  readonly kept: string;
+}
+
 export interface ActivityEntry {
   readonly id: ActivityId;
   readonly label: string;
@@ -517,8 +522,10 @@ export interface ActivityEntry {
   readonly resident?: string;
   /** And from the fire, on a night when it is off them. */
   readonly uncovered?: string;
-  /** Of a soak, a moth sheet, a shadow, a wall, a book or a blade of grass: what somebody says afterwards about having had one. */
+  /** Of a soak, a moth sheet, a shadow, a wall, a book, a blade of grass or a rail: what somebody says afterwards about having had one. */
   readonly kept?: string;
+  /** Of a line of rails: what there is where it stops, out past the way in and back the other way. As they get to it, and afterwards. */
+  readonly ends?: { readonly out: LineEndEntry; readonly back: LineEndEntry };
   /** Of a blade of grass: which of the species here comes to see what that was, and what somebody would say they had seen. */
   readonly brings?: { readonly species: string; readonly seen: string };
   /** A book there is to sign there, and everything that is in it. */

@@ -28,6 +28,8 @@ export interface HorizonProps {
   settings: RenderSettings;
   sky: SkyState;
   weather: WeatherState;
+  /** 0..1: how bright the fire is, for wherever it is a light a long way off. */
+  fire?: () => { readonly bright: number };
 }
 
 /** In front of the painting, and only just. */
@@ -39,7 +41,7 @@ const LAMP = 0.0052;
 
 const EYE_AT = new THREE.Vector3(0, EYE, 0);
 
-export function Horizon({ skyline, settings, sky, weather }: HorizonProps): React.ReactElement {
+export function Horizon({ skyline, settings, sky, weather, fire }: HorizonProps): React.ReactElement {
   const geometry = useMemo(() => createSkylineGeometry(), []);
   const material = useMemo(() => createSkylineMaterial(settings), [settings]);
   useEffect(
@@ -78,7 +80,7 @@ export function Horizon({ skyline, settings, sky, weather }: HorizonProps): Reac
         onBeforeRender={aroundTheEye}
       />
       {skyline.lights.length > 0 && (
-        <FarLights lights={skyline.lights} sky={sky} weather={weather} still={settings.reducedMotion} />
+        <FarLights lights={skyline.lights} sky={sky} weather={weather} still={settings.reducedMotion} {...(fire ? { fire } : {})} />
       )}
       {skyline.wheel && <Wheel wheel={skyline.wheel} weather={weather} still={settings.reducedMotion} />}
     </>
@@ -107,11 +109,13 @@ function FarLights({
   sky,
   weather,
   still,
+  fire,
 }: {
   lights: readonly FarLight[];
   sky: SkyState;
   weather: WeatherState;
   still: boolean;
+  fire?: () => { readonly bright: number };
 }): React.ReactElement {
   const ref = useRef<THREE.Mesh>(null);
   const geometry = useMemo(() => {
@@ -169,7 +173,7 @@ function FarLights({
   useEffect(() => () => geometry.dispose(), [geometry]);
   useEffect(() => () => material.dispose(), [material]);
 
-  useFrame(({ clock }) => {
+  useFrame(({ clock, camera }) => {
     if (!ref.current) return;
     // Nobody notices a porch light at noon.
     const dark = 1 - THREE.MathUtils.smoothstep(sky.sun.altitude, -0.12, 0.05);
@@ -182,13 +186,17 @@ function FarLights({
 
     lights.forEach((light, i) => {
       const first = i * 8;
-      const away = Math.hypot(light.x, light.z);
-      towards(light.x, light.up, light.z, HERE);
+      // Where it is from the eye, for what is only so far off, and which way it is, for what is further than anybody can go.
+      const [x, up, z] = light.near ? [light.x - camera.position.x, light.up - camera.position.y + EYE, light.z - camera.position.z] : [light.x, light.up, light.z];
+      const away = Math.hypot(x, z);
+      const out = light.near ? Math.min(IN_FRONT, Math.max(0.5, Math.hypot(away, up - EYE) - 0.4)) : IN_FRONT;
+      towards(x, up, z, HERE);
       RIGHT.set(-HERE.z, 0, HERE.x).normalize();
       UP.crossVectors(RIGHT, HERE).normalize().negate();
       // Most of what the air takes from a lamp it gives back as a glow round it.
       const comes = Math.exp(-away * (haze.x + haze.y * 0.35));
       let level = dark * Math.sqrt(comes);
+      if (light.fireFromM !== undefined) level *= (fire?.().bright ?? 0) * THREE.MathUtils.smoothstep(away, light.fireFromM, light.fireFromM + 25);
       let beam = 0;
 
       if (light.turnsEvery !== undefined && !still) {
@@ -216,7 +224,7 @@ function FarLights({
       TINT.setHex(light.colour);
       const glow = Math.max(LAMP * 1.5, light.spread * (1 + weather.fog));
       for (const [n, u, v] of [[0, -1, -1], [1, 1, -1], [2, 1, 1], [3, -1, 1]] as const) {
-        POINT.copy(HERE).addScaledVector(RIGHT, u * glow).addScaledVector(UP, v * glow).multiplyScalar(IN_FRONT);
+        POINT.copy(HERE).addScaledVector(RIGHT, u * glow).addScaledVector(UP, v * glow).multiplyScalar(out);
         position.setXYZ(first + n, POINT.x, POINT.y, POINT.z);
         at.setXYZ(first + n, u * glow, v * glow, glow);
         colour.setXYZ(first + n, TINT.r * level, TINT.g * level, TINT.b * level);

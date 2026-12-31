@@ -23,6 +23,7 @@ import {
   type PlacedLandmark,
   type PlacedCurio,
   type SkyState,
+  type TorchState,
   type WaterBasin,
   type WeatherState,
 } from '@somemore/sim';
@@ -51,9 +52,12 @@ import { TRUNK, type Trunk } from './fallen.js';
 import { Blown } from './Blown.js';
 import { BOX_M, COLUMN_M, rainFalls, snowFalls } from './falling.js';
 import { rockOf, stoneColour, type Stone } from './stones.js';
-import { plantUndergrowth, type BrushKit, type Planting } from './undergrowth.js';
+import { TheLine, topBeside } from './Line.js';
+import { HALT, LINE, cutUnder, dugOut, dustAt, levelOf, outAlong } from './line.js';
+import { growAlong, plantUndergrowth, type BrushKit, type Planting } from './undergrowth.js';
 
 import { AIR, CLEARING, LYING, createPs1Material, setAir, setSheen, type RenderSettings } from '../render/ps1.js';
+import { shadowsSeenFrom } from '../render/firelight.js';
 import { LAND, LAND_EXPOSURE, lightLand } from '../render/skyline.js';
 import { showsBeside } from '../render/water.js';
 import { OUTSKIRTS, TILE_MEAN, goOverToCountry, paintOutskirts, thinLitter } from '../render/outskirts.js';
@@ -120,6 +124,8 @@ export interface CampsiteProps {
   weather: WeatherState;
   /** How bright the fire is, 0..1, and how high it goes, for what goes past it and is lit. */
   flames?: () => { readonly bright: number; readonly highM: number };
+  /** The torch, for the rails to have the light of. */
+  torch?: TorchState;
   /** Which of the named things somebody has something out of, if they have. */
   lending?: () => string | null;
   settings: RenderSettings;
@@ -274,6 +280,11 @@ const EARTH = { terrain: [1.09, 0.98, 0.9], duff: [1.19, 0.96, 0.855], worn: [1.
  * which the snow is pink.
  */
 const SNOW_ON_GROUND = SNOW_LYING.clone().multiply(new THREE.Color(0.69, 1.07, 1.57)).multiplyScalar(7.5);
+/** How much of the way ahead a metre of the dust along the line takes, in the thick of it: at a stone's throw, two thirds. */
+const DUST = 0.03;
+/** As much as there is to a tree from four hundred metres. */
+const seenFromAfar = (wood: Wood | undefined) =>
+  (wood?.trees ?? []).map(({ species, x, y, z, scale, tone }) => ({ x, y, z, tone, tallM: SPECIES_SPEC[species].nominalM * scale, crownM: SPECIES_SPEC[species].crownM * scale }));
 /** The sticks lying about. */
 const SPRIG_TONE = 0xa58d6c;
 /** How many of the sticks there would be under trees there are. What is not said here is a wood. */
@@ -293,6 +304,7 @@ export function Campsite({
   onStrike,
   weather,
   flames,
+  torch,
   lending,
   settings,
   environmentId,
@@ -382,7 +394,13 @@ export function Campsite({
    */
   const extent = Math.max(drawDistance, walkableRadius);
 
-  const terrainGrid = useMemo(() => terrainGridFor(seed, extent, basin), [seed, basin, extent]);
+  /** Whether there is a line of rails through it, to walk away along. */
+  const hasLine = environmentId === HALT;
+
+  const terrainGrid = useMemo(() => {
+    const grid = terrainGridFor(seed, extent, basin);
+    return hasLine ? dugOut(grid) : grid;
+  }, [seed, basin, extent, hasLine]);
 
   /** What is out there. Nothing, for a campsite nobody has described. */
   const skyline = useMemo(
@@ -398,6 +416,7 @@ export function Campsite({
       terrainGrid.amplitude,
       terrainGrid.basin,
       OUTSKIRTS,
+      terrainGrid.dug,
     );
     const open = basin && basin.halfWidthM === undefined;
     paintOutskirts(
@@ -412,8 +431,8 @@ export function Campsite({
           }
         : undefined,
     );
-    return geometry;
-  }, [terrainGrid, skyline, basin]);
+    return hasLine ? cutUnder(geometry, levelOf(terrainGrid)) : geometry;
+  }, [terrainGrid, skyline, basin, hasLine]);
 
   /**
    * The surface anything laid on the ground has to sit on.
@@ -493,14 +512,14 @@ export function Campsite({
       // and this only varies it.
       vertexColors: true,
     });
-    goOverToCountry(material);
+    goOverToCountry(material, hasLine);
     // Everything that lies on it is a centimetre or two above it, which is less
     // than its corners are moved by being snapped to the picture.
     material.polygonOffset = true;
     material.polygonOffsetFactor = 1;
     material.polygonOffsetUnits = 1;
     return material;
-  }, [settings, groundTexture, palette.ground]);
+  }, [settings, groundTexture, palette.ground, hasLine]);
 
   /**
    * The ground's two colours: the one the manifest asked for, and a daylight
@@ -618,18 +637,20 @@ export function Campsite({
     [],
   );
 
-  const groundCover = useMemo(
-    () =>
-      createGroundCoverGeometry({
-        seed,
-        spokes: drawDistance < 26 ? 14 : drawDistance < 36 ? 20 : 26,
-        outerRadius: 9.4,
-        height: groundAt,
-        grid: terrainGrid,
-        lanes: wornLanes,
-      }),
-    [seed, groundAt, terrainGrid, drawDistance, wornLanes],
-  );
+  const groundCover = useMemo(() => {
+    const cover = createGroundCoverGeometry({
+      seed,
+      spokes: drawDistance < 26 ? 14 : drawDistance < 36 ? 20 : 26,
+      outerRadius: 9.4,
+      height: groundAt,
+      grid: terrainGrid,
+      lanes: wornLanes,
+    });
+    // It goes as far as the line. Nobody has swept that.
+    if (!hasLine) return cover;
+    const level = levelOf(terrainGrid);
+    return { ...cover, duff: cutUnder(cover.duff, level), worn: cutUnder(cover.worn, level) };
+  }, [seed, groundAt, terrainGrid, drawDistance, wornLanes, hasLine]);
   useEffect(
     () => () => {
       groundCover.worn.dispose();
@@ -828,30 +849,30 @@ export function Campsite({
    * that is left of them here is something to tap, which is never drawn.
    */
   const standing = useMemo(
-    () => standLandmarks({ environmentId: environmentId ?? '', seed, radius: walkableRadius, basin, ground: groundAt, floor: skyline?.floor, landmarks: landmarks ?? [] }),
-    [environmentId, seed, walkableRadius, basin, groundAt, skyline, landmarks],
+    () => standLandmarks({ environmentId: environmentId ?? '', seed, radius: walkableRadius, basin, ground: groundAt, ...(hasLine ? { level: levelOf(terrainGrid), trees: seenFromAfar(wood) } : {}), floor: skyline?.floor, landmarks: landmarks ?? [] }),
+    [environmentId, seed, walkableRadius, basin, groundAt, hasLine, terrainGrid, wood, skyline, landmarks],
   );
 
   /** And everything below them: `undergrowth.ts` for where, `brush.ts` for what. */
-  const plantings = useMemo(
-    () =>
-      plantUndergrowth({
-        seed,
-        radius: walkableRadius,
-        kits: understorey,
-        ground: earthOver(standing, groundAt),
-        ...(basin ? { basin } : {}),
-        trees: (wood?.trees ?? []).map((tree) => ({
-          x: tree.x,
-          z: tree.z,
-          trunk: trunkOf(tree),
-          crown: SPECIES_SPEC[tree.species].crownM * tree.scale,
-        })),
-        keepOut,
-        landmarks: landmarks ?? [],
-      }),
-    [seed, walkableRadius, understorey, standing, groundAt, basin, wood, keepOut, landmarks],
-  );
+  const plantings = useMemo(() => {
+    const grown = plantUndergrowth({
+      seed,
+      radius: walkableRadius,
+      kits: understorey,
+      ground: earthOver(standing, groundAt),
+      ...(basin ? { basin } : {}),
+      trees: (wood?.trees ?? []).map((tree) => ({
+        x: tree.x,
+        z: tree.z,
+        trunk: trunkOf(tree),
+        crown: SPECIES_SPEC[tree.species].crownM * tree.scale,
+      })),
+      keepOut,
+      landmarks: landmarks ?? [],
+      line: hasLine,
+    });
+    return hasLine ? growAlong(grown, { seed, kits: understorey, farM: LINE.halfM, height: (along, aside) => topBeside(terrainGrid, along, aside) }) : grown;
+  }, [seed, walkableRadius, understorey, standing, groundAt, terrainGrid, basin, wood, keepOut, landmarks, hasLine]);
   useEffect(() => onGrown?.(plantings), [onGrown, plantings]);
   const brushScene = useBrush(plantings, {
     seed,
@@ -1617,7 +1638,7 @@ export function Campsite({
      * Past the clearing it is the country's air. Thick weather shuts it down
      * within a few hundred metres, and a real fog within a few.
      */
-    const closes = 0.06 * reduction ** 2.2;
+    const closes = 0.06 * reduction ** 2.2 + (hasLine ? DUST * dustAt(outAlong(state.camera.position.x, state.camera.position.z)) : 0);
     AIR.uAirHaze.value.set(
       (skyline ? 1.15 / skyline.clearM : 3 / sceneFog.far) + closes,
       skyline ? (1 - 0.65 * burntOff) / skyline.mistM : 0,
@@ -1651,7 +1672,7 @@ export function Campsite({
       const sun = sunRef.current;
       sun.intensity = fadeTo(sun.intensity, look.sunIntensity, k);
       sun.color.lerp(TMP_COLOR.setHex(look.sunColor), k);
-      sun.shadow.autoUpdate = sun.intensity > 0;
+      sun.shadow.autoUpdate = sun.intensity > 0 && shadowsSeenFrom(state.camera.position);
     }
     if (moonRef.current) {
       const target = moonlight.intensity * (1 - look.sunShare);
@@ -2010,10 +2031,21 @@ export function Campsite({
       </mesh>
 
       {/* And the country under it, all the way round. */}
-      {skyline && <Horizon skyline={skyline} settings={settings} sky={sky} weather={weather} />}
+      {skyline && <Horizon skyline={skyline} settings={settings} sky={sky} weather={weather} {...(flames ? { fire: flames } : {})} />}
 
       {/* Ground */}
       <mesh name="ground-terrain" geometry={terrain} material={groundMaterial} receiveShadow />
+      {hasLine && (
+        <TheLine
+          grid={terrainGrid}
+          surface={skyline?.country.surface}
+          material={groundMaterial}
+          settings={settings}
+          weathered={weathered.current}
+          {...(flames ? { fire: flames } : {})}
+          {...(torch ? { torch } : {})}
+        />
+      )}
 
       {/*
         And the ground you are standing on, over the top of it.
@@ -2215,6 +2247,8 @@ export function Campsite({
             deadfallMaterials[patch.woodId] ?? (deadfallMaterials['__fallback'] as THREE.Material)
           }
           items={items}
+          // A stick is thinner than one dot of either shadow map, from as far off as these lie.
+          castShadow={patch.grade === 'log'}
           receiveShadow
           {...(onGather ? { onPick: () => onGather(patch.id) } : {})}
         />

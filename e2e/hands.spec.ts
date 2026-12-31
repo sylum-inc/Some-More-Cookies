@@ -21,6 +21,7 @@ import { ROOM, SHEET, outOfFrame } from '@somemore/sim';
 import { LONG_NIGHT, act, advanceSeconds, advanceUntil, capture, holdWeather, pinNight, waitForWorld } from './helpers.js';
 import { openWorld, waitForCameraStill } from './stages.js';
 import { besideTheFold, onTheStones } from './fold.js';
+import { onTheLine, onTheRail, onTheTop, walkIt } from './line.js';
 import { besideTheTin, lightOnThePaper, onThePaper } from './tin.js';
 
 interface Spot {
@@ -940,6 +941,102 @@ for (const person of PEOPLE) {
       await tap(page, hand, await middleOf('reach'));
       await waitForWorld(page, 'r.listening.ear === null', 'on their feet again', 10_000);
       await expect(reach).toHaveAttribute('aria-label', 'Put your ear to the wall', { timeout: 15_000 });
+    });
+
+    test('a rail is got up on by pressing it, and walked along for as long as a button is held, and leant on as it is slid', async ({ page }) => {
+      await pinNight(page, LONG_NIGHT);
+      await openWorld(page, 'camp-night', 'copperline_halt');
+      await act(page, 'arrive');
+      await waitForWorld(page, "r.stage === 'at-fire'", 'at the fire', 40_000);
+      await holdWeather(page, 'clear', { precipitation: 0, fog: 0.04, cloudCover: 0.05, windSpeed: 1 });
+      await waitForCameraStill(page);
+      const hand = person.touch ? await finger(page) : mouse(page);
+      const middleOf = async (testId: string): Promise<Spot> => {
+        const box = (await page.getByTestId(testId).boundingBox({ timeout: 15_000 }))!;
+        return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+      };
+      const reach = page.getByTestId('reach');
+      const walkOn = page.getByTestId('act-rail');
+      const where = () => page.evaluate(() => { const { position: { x, z }, facing, moveTarget, speed } = window.__someMore!.player!; return { x, z, facing, going: moveTarget !== null, speed }; });
+
+      // By pressing the rail itself, which is right there by their feet.
+      await onTheLine(page, 27, 1.15, 'out', -0.55);
+      await expect(reach).toHaveAttribute('aria-label', 'Step up on the rail', { timeout: 15_000 });
+      await waitForCameraStill(page);
+      await expect(walkOn, 'there is nothing to walk on along yet').toHaveCount(0);
+      await hand.quickly(await onTheTop(page, 28.4, 1));
+      await waitForWorld(page, 'r.rail.on === 1 && r.rail.up === 1', 'both feet on it', 15_000);
+      await expect(page.getByTestId('guidance')).toContainText('Hold to walk on, and slide to lean. Let go, and you steady.');
+      await expect(walkOn).toHaveAttribute('aria-label', 'Walk on');
+      // And off it by the button, and up again by that.
+      await tap(page, hand, await middleOf('reach'));
+      await waitForWorld(page, 'r.rail.on === null', 'off it', 15_000);
+      await expect(reach).toHaveAttribute('aria-label', 'Step up on the rail', { timeout: 15_000 });
+      await tap(page, hand, await middleOf('reach'));
+      await waitForWorld(page, 'r.rail.on !== null && r.rail.up === 1', 'up on it again', 15_000);
+      await expect(page.getByTestId('guidance')).toContainText('Look where it goes, and not at your feet.', { timeout: 10_000 });
+
+      // Held straight after that, it is held. One button losing the hand to another was the end of the hold, for anybody with a mouse.
+      await waitForCameraStill(page);
+      let from = await middleOf('act-rail');
+      await hand.down(from);
+      await waitForWorld(page, 'r.rail.speed > 0.35 || r.rail.speed < -0.35', 'going', 15_000);
+      expect((await onTheRail(page)).wants).toEqual({ on: 1, weight: 0 });
+      await hand.move({ x: from.x + 30, y: from.y });
+      await expect.poll(async () => (await onTheRail(page)).wants.weight, { message: 'half their weight, to the right', timeout: 10_000 }).toBeCloseTo(0.5, 1);
+      await hand.move({ x: from.x - 90, y: from.y });
+      await expect.poll(async () => (await onTheRail(page)).wants.weight, { message: 'and all of it to the left', timeout: 10_000 }).toBe(-1);
+      const now = await middleOf('act-rail');
+      expect(Math.hypot(now.x - from.x, now.y - from.y), 'the button is where it was').toBeLessThan(2);
+      await hand.up();
+      await expect.poll(async () => (await onTheRail(page)).wants, { message: 'let go of', timeout: 10_000 }).toEqual({ on: 0, weight: 0 });
+
+      // A good way along it, by nothing but that.
+      let far = 0;
+      for (let go = 0; go < 8 && far < 7; go++) {
+        if (!(await onTheRail(page)).up) {
+          await waitForWorld(page, 'r.rail.on === null', 'down off it', 15_000);
+          await onTheLine(page, 27, 1.15, 'out');
+          await expect(reach).toHaveAttribute('aria-label', 'Step up on the rail', { timeout: 15_000 });
+          await tap(page, hand, await middleOf('reach'));
+          await waitForWorld(page, 'r.rail.on !== null && r.rail.up === 1', 'up on it again', 15_000);
+          await waitForCameraStill(page);
+        }
+        from = await middleOf('act-rail');
+        let [going, way] = [false, 0];
+        far = (
+          await walkIt(
+            page,
+            {
+              on: async (on) => {
+                if (on) await hand.down(from);
+                else if (going) await hand.up();
+                [going, way] = [on, 0];
+              },
+              weight: async (to) => {
+                if (going && to !== way) await hand.move({ x: from.x + to * 45, y: from.y });
+                way = to;
+              },
+            },
+            7,
+          )
+        ).farM;
+        if (go === 0) await capture(page, `hands-${person.with.replace(/^an? /, '')}-rail`);
+      }
+      expect(far, 'metres of it').toBeGreaterThanOrEqual(7);
+
+      // From a long way out there is a button that is the way home, and pressing the ground is still pressing the ground.
+      if ((await onTheRail(page)).up) await tap(page, hand, await middleOf('reach'));
+      await waitForWorld(page, 'r.rail.on === null', 'off it', 15_000);
+      await onTheLine(page, 150, 0.2, 'out');
+      const home = page.getByTestId('act-walk-back');
+      await expect(home).toHaveAttribute('aria-label', 'Walk back to the fire', { timeout: 15_000 });
+      await waitForCameraStill(page);
+      await hand.quickly(await middleOf('act-walk-back'));
+      await expect.poll(async () => (await where()).speed, { message: 'striding out', timeout: 20_000 }).toBeGreaterThan(1.8);
+      expect((await where()).going).toBe(true);
+      await onTheLine(page, 40, 0.2, 'back');
+      await expect(home, 'nobody needs that from here').toHaveCount(0, { timeout: 15_000 });
     });
 
     test('a thing within reach is touched from where they stand, and one that is not is walked to', async ({ page }) => {

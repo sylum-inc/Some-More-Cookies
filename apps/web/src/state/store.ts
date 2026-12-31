@@ -25,6 +25,7 @@ import {
   bankHearth,
   bankRegister,
   mergeFamiliarity,
+  WHISTLING,
   type Hearth,
   type RegisterMemory,
 } from '@somemore/sim';
@@ -209,6 +210,13 @@ export interface PassportState {
    * and that is true at a fire you have never sat at.
    */
   species?: Readonly<Record<string, number>>;
+  /**
+   * What they have the knack of: the ids of the activities it was learned at.
+   *
+   * There is one so far. "Once you can, you can do it every time, forever", so
+   * it goes wherever they do and nothing ever takes it away.
+   */
+  knacks?: readonly string[];
   /** Total sandwiches made, all time. */
   sandwichCount: number;
   linkedProvider: 'none' | 'apple' | 'google' | 'email';
@@ -344,6 +352,9 @@ function loadPassport(): PassportState {
     return createPassport();
   }
 }
+
+/** What they have the knack of, out of whatever is written there. */
+const knacksOf = ({ knacks }: PassportState): readonly string[] => (Array.isArray(knacks) ? knacks.filter((one) => typeof one === 'string') : []);
 
 /**
  * Settings arrive from `localStorage`, which is to say from a *file* — an old
@@ -534,6 +545,7 @@ export class Store {
           individuals: remembered.bonds ?? {},
         },
         knownSecrets: memory.secrets,
+        knacks: knacksOf(passport),
         knownConstellations: memory.constellations,
         // Tonight's real date at the campsite's own small hours. The date is
         // real — the moon phase and any shower on are genuinely tonight's —
@@ -613,6 +625,8 @@ export class Store {
    * at a differently shaped campsite while agreeing perfectly about the fire.
    */
   adoptRitual(ritual: RitualState, seed: number, environmentId: string): void {
+    // It is somebody else's fire. What they can do with their own two thumbs they have brought with them.
+    if (ritual.whistle && knacksOf(this.state.passport).includes(WHISTLING)) ritual.whistle.can = true;
     this.set({
       ritual,
       stage: ritual.stage,
@@ -871,6 +885,7 @@ export class Store {
         { species: this.state.passport.species ?? {}, individuals: {} },
         ritual.wildlife.familiarity,
       ).species,
+      ...(ritual.whistle?.can ? { knacks: [...new Set([...knacksOf(this.state.passport), WHISTLING])] } : {}),
     };
     this.set({ passport });
     this.persistPassport();

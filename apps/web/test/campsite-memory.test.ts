@@ -14,7 +14,21 @@
 
 import { beforeEach, describe, expect, it } from 'vitest';
 import { getEnvironment } from '@somemore/content';
-import { arrive, pagesOf, setPresence, stepRitual, SIM_DT, takeOutRegister, turnPage, vec3, writeInRegister, type WildlifeSpecies } from '@somemore/sim';
+import {
+  arrive,
+  blowOnGrass,
+  pagesOf,
+  setPresence,
+  stepRitual,
+  stopWhistling,
+  SIM_DT,
+  takeOutRegister,
+  turnPage,
+  vec3,
+  WHISTLING,
+  writeInRegister,
+  type WildlifeSpecies,
+} from '@somemore/sim';
 import { buildSnapshot } from '../src/net/memory.js';
 import { Store, type PassportState } from '../src/state/store.js';
 import { worldContentFor } from '../src/state/worldContent.js';
@@ -247,6 +261,77 @@ describe('the book in the tin at Meltwater Cirque', () => {
   it('is nowhere else', () => {
     const store = new Store({ environmentId: 'pine_hollow', campsiteSeed: 'no-book', world: WORLD });
     expect(store.rememberCampsite()).not.toHaveProperty('register');
+  });
+});
+
+describe('the knack of a blade of grass', () => {
+  const visit = (seed = 'grass-1', id = 'sweetgrass_coulee'): Store => {
+    const environment = getEnvironment(id)!;
+    return new Store({ environmentId: id, campsiteSeed: seed, world: worldContentFor(environment), weatherProfile: environment.weather });
+  };
+  const PASSPORT = 'some-more/passport/v1';
+  const learn = (store: Store): void => {
+    const { ritual } = store.state;
+    arrive(ritual);
+    ritual.stage = 'at-fire';
+    setPresence(ritual, { position: vec3(5, 0, 2) });
+    for (let i = 0; i < 8 && !ritual.whistle!.can; i++) {
+      expect(blowOnGrass(ritual)).toBe(true);
+      for (let t = 0; t < 2.6; t += SIM_DT) stepRitual(ritual);
+      stopWhistling(ritual);
+      for (let t = 0; t < 0.5; t += SIM_DT) stepRitual(ritual);
+    }
+    expect(ritual.whistle!.can).toBe(true);
+  };
+
+  it('is theirs for good, at any fire there is grass by', () => {
+    const first = visit();
+    expect(first.state.ritual.whistle!.can).toBe(false);
+    first.rememberCampsite();
+    // Not by having been there. By having done it.
+    expect(visit().state.ritual.whistle!.can).toBe(false);
+    learn(first);
+    first.rememberCampsite();
+    for (const seed of ['grass-1', 'another-coulee']) expect(visit(seed).state.ritual.whistle!.can, seed).toBe(true);
+    // Somewhere with none, it is not lost. There is nothing to do it with.
+    const woods = visit('woods-1', 'pine_hollow');
+    expect(woods.state.ritual.whistle).toBeNull();
+    woods.rememberCampsite();
+    expect(visit('one-more').state.ritual.whistle!.can).toBe(true);
+    // And once is how many times it is written down.
+    visit().rememberCampsite();
+    expect((JSON.parse(localStorage.getItem(PASSPORT)!) as PassportState).knacks).toEqual([WHISTLING]);
+  });
+
+  it('goes with them to a fire that is somebody else’s, and theirs does not come back', () => {
+    const [mine, theirs] = [visit(), visit('grass-2')];
+    learn(mine);
+    mine.rememberCampsite();
+    const shared = theirs.state.ritual;
+    expect(shared.whistle!.can).toBe(false);
+    mine.adoptRitual(shared, 2, 'sweetgrass_coulee');
+    expect(mine.state.ritual.whistle!.can).toBe(true);
+    // Somebody who cannot is not made able to by sitting down beside somebody who can.
+    localStorage.clear();
+    const beginner = visit();
+    const fire = visit('grass-3').state.ritual;
+    beginner.adoptRitual(fire, 3, 'sweetgrass_coulee');
+    expect(beginner.state.ritual.whistle!.can).toBe(false);
+  });
+
+  it('is not something the service is told, and is nothing to fall over', () => {
+    const store = visit();
+    learn(store);
+    const memory = store.rememberCampsite();
+    const sent = JSON.stringify(buildSnapshot({ memory, deviceId: 'this-one', entry: { own: 0, lastKnownTotal: 0 } }).snapshot);
+    expect(sent).not.toMatch(/knack/);
+    for (const broken of [null, 7, 'grass', { 0: WHISTLING }, [null, 4]]) {
+      const passport = JSON.parse(localStorage.getItem(PASSPORT)!) as Record<string, unknown>;
+      localStorage.setItem(PASSPORT, JSON.stringify({ ...passport, knacks: broken }));
+      const next = visit();
+      expect(next.state.ritual.whistle!.can).toBe(false);
+      next.rememberCampsite();
+    }
   });
 });
 

@@ -26,6 +26,7 @@ import {
   WRITTEN_S,
   type CallingEvent,
   type ListeningEvent,
+  type WhistleEvent,
   type WildlifeAnimal,
   type MachineEvent,
   type MothSheetEvent,
@@ -177,6 +178,8 @@ export class AudioBridge {
   private readonly registerScratch: RegisterEvent[] = [];
   private readonly listeningEvents = new EventLogReader<ListeningEvent>();
   private readonly listeningScratch: ListeningEvent[] = [];
+  private readonly whistleEvents = new EventLogReader<WhistleEvent>();
+  private readonly whistleScratch: WhistleEvent[] = [];
   private sheetOf: RitualState | null = null;
   private torchStood = false;
 
@@ -311,7 +314,7 @@ export class AudioBridge {
       temperatureC: ritual.weather.temperatureC,
       wetness: Math.min(1, ritual.weather.precipitation + ritual.weather.humidity * 0.3),
       // They stop for a voice, and for anything that is answering one, and for a bird as big as a house.
-      playerLoudness: Math.max(ritual.calling.sang, hushIn(ritual)),
+      playerLoudness: Math.max(ritual.calling.sang, ritual.whistle?.loud ?? 0, hushIn(ritual)),
     });
 
     const snowing = ritual.weather.kind === 'snow' || ritual.weather.kind === 'snow-squall';
@@ -400,6 +403,7 @@ export class AudioBridge {
     this.updateShadowPlay(ritual);
     this.updateRegister(ritual);
     this.updateListening(ritual);
+    this.updateWhistle(ritual);
 
     // --- Wildlife ---------------------------------------------------------
     const wildlifeCue = this.updateWildlife(ritual);
@@ -471,6 +475,18 @@ export class AudioBridge {
     kit.hear(listening);
     for (const event of this.listeningEvents.take(ritual.listeningEvents, this.listeningScratch)) {
       if (event.kind === 'answered') kit.curlew(event.bearing, event.farM, event.second);
+    }
+  }
+
+  /** A blade of grass at Sweetgrass Coulee, and the cow. */
+  private updateWhistle(ritual: RitualState): void {
+    const kit = this.engine?.whistle;
+    const { whistle } = ritual;
+    if (!kit || !whistle) return;
+    kit.blow(whistle);
+    for (const event of this.whistleEvents.take(ritual.whistleEvents, this.whistleScratch)) {
+      if (event.kind === 'picked') kit.pick();
+      else if (event.kind === 'answered') kit.moo(event.bearing);
     }
   }
 
@@ -916,6 +932,7 @@ export class AudioBridge {
     this.shadowEvents.reset();
     this.registerEvents.reset();
     this.listeningEvents.reset();
+    this.whistleEvents.reset();
     this.sheetOf = null;
   }
 }

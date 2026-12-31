@@ -285,6 +285,19 @@ import {
   type ListeningEvent,
   type ListeningState,
 } from './listening.js';
+import {
+  blowOn,
+  createWhistle,
+  drainWhistleEvents,
+  hasDrawn,
+  pullBlade,
+  pushBlade,
+  stepWhistle,
+  stopBlowing,
+  type WhistleConditions,
+  type WhistleEvent,
+  type WhistleState,
+} from './whistle.js';
 import { rollVariations, type SeededVariationSpec, type VariationSet } from './variation.js';
 import {
   tonightsStillness,
@@ -348,6 +361,8 @@ export interface RitualOptions {
   familiarity?: Familiarity;
   /** What this player already found here, restored from the Passport. */
   knownSecrets?: readonly DiscoveryRecord[];
+  /** Whatever they have the knack of, wherever they were when they got it: the ids of activities. */
+  knacks?: readonly string[];
 /**
    * Which part of the day the session opens in.
    *
@@ -482,6 +497,8 @@ export interface RitualWorldContent {
   readonly register?: RegisterBook & { readonly at: string; readonly tells: string; readonly kept: string };
   /** Which of them has a drystone wall round it to listen to, and what is said afterwards of the one gap in it that whistles. */
   readonly listening?: { readonly at: string; readonly kept: string };
+  /** That there is grass here broad enough to blow on, which of the animals comes to see what that was, and what is said afterwards of having learned to. */
+  readonly whistle?: { readonly brings: string; readonly seen: string; readonly kept: string };
 }
 
 /** One entry from a campsite's activity list, in the words a player may hear. */
@@ -519,6 +536,8 @@ export interface PresenceInput {
   position: Vec3;
   /** Where they are looking from, which is where a torch is held as well. */
   eye: Vec3;
+  /** And the way they are facing, radians. */
+  facing: number;
   /** 0..1 light being swept about — a flashlight looking for something. */
   lightSweep: number;
   /** 0..1 impulse this step: a camera flash, standing up too fast, a shout. */
@@ -551,6 +570,7 @@ function createPresence(): PresenceInput {
     speed: 0,
     position: vec3(0, 0, 0),
     eye: vec3(0, 1.58, 0),
+    facing: 0,
     lightSweep: 0,
     startle: 0,
     voices: 0,
@@ -897,6 +917,8 @@ export interface RitualState {
   register: RegisterState | null;
   /** An ear to a drystone wall, at the one that has the wind and the wall. */
   listening: ListeningState | null;
+  /** A blade of grass between two thumbs, at the one that has that much of it. */
+  whistle: WhistleState | null;
   /** Lying back, binoculars, and the actual sky for the actual date. */
   stargazing: StargazingState;
   /** Sitting down, and settling. */
@@ -933,6 +955,7 @@ export interface RitualState {
   shadowPlayEvents: ShadowPlayEvent[];
   registerEvents: RegisterEvent[];
   listeningEvents: ListeningEvent[];
+  whistleEvents: WhistleEvent[];
   skyEvents: StargazingEvent[];
   /**
    * The weather saying what it is about to do, in words, bounded.
@@ -991,6 +1014,7 @@ export interface RitualState {
       | 'world'
       | 'priorVisits'
       | 'knownSecrets'
+      | 'knacks'
       | 'knownConstellations'
       // Inputs, not settings: what they produce is `hearth` below, and keeping
       // the raw pair here as well would be two answers to one question.
@@ -1272,6 +1296,7 @@ export function createRitual(options: RitualOptions): RitualState {
       : null,
     // From the campsite's seed and not the night's: it is the same wall, and somebody comes back to it.
     listening: fold ? createListening(layWall(new Rng(mixSeeds(seed, hashString('drystone'))))) : null,
+    whistle: world.whistle ? createWhistle(options.knacks?.includes(WHISTLING)) : null,
     stargazing: createStargazing({
       /*
        * Wound back to the start of the night, so the session's own arc runs
@@ -1316,6 +1341,7 @@ export function createRitual(options: RitualOptions): RitualState {
     shadowPlayEvents: [],
     registerEvents: [],
     listeningEvents: [],
+    whistleEvents: [],
     skyEvents: [],
     weatherEvents: [],
     observationScratch: createObservation(),
@@ -1505,6 +1531,7 @@ const soakScratch = { airC: 0, within: false };
 const sheetScratch = { lit: false, dark: 0, still: true };
 const shadowScratch: ShadowPlayConditions = { lit: false, near: false, fair: true };
 const listeningScratch: ListeningConditions = { near: false, there: false, windMs: 0 };
+const whistleScratch: WhistleConditions = { free: false, speed: 0, mightCome: false, looking: null, noise: 0 };
 const callingScratch: CallingConditions = {
   awake: false,
   near: null,
@@ -1568,7 +1595,7 @@ export function worldCues(ritual: RitualState, out: WildlifeCueField = {}): Wild
   out['machine-hum'] = clamp01(machine.fan * 0.8 + machine.compressor * 0.4);
   out['compressor-noise'] = clamp01(machine.compressor);
   out['vapour-plume'] = clamp01(machine.vapour);
-  out.singing = ritual.calling.sang;
+  out.singing = Math.max(ritual.calling.sang, ritual.whistle?.loud ?? 0);
   out.rain = clamp01(weather.precipitation);
   out.wind = clamp01(weather.windSpeed / 9);
   out['cold-air'] = clamp01((8 - weather.temperatureC) / 18);
@@ -1772,6 +1799,9 @@ function stepWorld(ritual: RitualState, dt: number): void {
   // --- the ear to the wall -------------------------------------------------
   if (ritual.listening) stepTheListening(ritual, ritual.listening, dt);
 
+  // --- the blade of grass --------------------------------------------------
+  if (ritual.whistle) stepTheWhistle(ritual, ritual.whistle, dt);
+
   // --- radio ---------------------------------------------------------------
   radioScratch.weather = ritual.weather;
   radioScratch.machineNoise = machineNoise(ritual.machine);
@@ -1878,7 +1908,7 @@ function stepWorld(ritual: RitualState, dt: number): void {
     ...ritual.wildlife.swarms.flatMap((swarm) => (showing(swarm) > 0.1 ? [{ speciesId: swarm.speciesId, persistent: false }] : [])),
   ];
   observation.inspecting = presence.inspecting ?? recognised(ritual);
-  observation.calledIn = calledIn(ritual.wildlife);
+  observation.calledIn = calledIn(ritual.wildlife)?.species.id ?? null;
   observation.window = ritual.window;
   observation.fireIntensity = clamp01(ritual.fire.flame);
   stepDiscovery(ritual.discovery, observation, dt, stream(ritual, 'discovery'));
@@ -2057,6 +2087,42 @@ function stepTheListening(ritual: RitualState, listening: ListeningState, dt: nu
         createEvidence('environmental', { rarity: 0.7, isFirst: true, dwellSeconds: 30 }),
         ritual.options.now + ritual.elapsed * 1000,
         { telling: kept },
+      ),
+    );
+  }
+}
+
+/** What somebody has the knack of who can get a note out of a blade of grass. */
+export const WHISTLING = 'grass-whistle';
+/** More rain than this and nothing comes out to look at anything. */
+const STAYS_IN = 0.35;
+
+function stepTheWhistle(ritual: RitualState, whistle: WhistleState, dt: number): void {
+  const { presence, wildlife, weather } = ritual;
+  const { brings, seen, kept } = ritual.options.world.whistle!;
+  whistleScratch.free = areFree(ritual) && !ritual.shadowPlay?.being && !isReading(ritual) && !isListening(ritual);
+  whistleScratch.speed = presence.speed;
+  whistleScratch.noise = Math.max(machineNoise(ritual.machine), ritual.radio.on ? ritual.radio.volume * 0.7 : 0);
+  const come = calledIn(wildlife);
+  whistleScratch.looking = come?.species.id === brings ? Math.atan2(come.position.z - presence.position.z, come.position.x - presence.position.x) : null;
+  whistleScratch.mightCome =
+    weather.precipitation < STAYS_IN &&
+    wildlife.roster.some(({ id, window }) => id === brings && window.includes(ritual.window)) &&
+    !wildlife.animals.some(({ species }) => species.id === brings);
+  stepWhistle(whistle, whistleScratch, dt, stream(ritual, 'whistle'));
+  if (hasDrawn(whistle)) callIn(wildlife, brings, presence.position, stream(ritual, 'called-in'), presence.facing);
+  for (const event of drainWhistleEvents(whistle)) {
+    ritual.whistleEvents.push(event);
+    if (event.kind === 'spoke') presence.startle = Math.max(presence.startle, 0.25);
+    const telling = event.kind === 'learned' ? kept : event.kind === 'came' ? seen : null;
+    const id = `${event.kind === 'learned' ? 'learned' : 'came-to'}:${WHISTLING}`;
+    if (telling === null || ritual.traces.some((trace) => trace.id === id)) continue;
+    ritual.traces.push(
+      createTrace(
+        id,
+        createEvidence('environmental', { rarity: 0.7, isFirst: true, dwellSeconds: 30 }),
+        ritual.options.now + ritual.elapsed * 1000,
+        event.kind === 'came' ? { speciesId: brings, telling } : { telling },
       ),
     );
   }
@@ -2268,6 +2334,7 @@ function harvestWorldEvents(ritual: RitualState): void {
   trimTail(ritual.shadowPlayEvents, 64);
   trimTail(ritual.registerEvents, 64);
   trimTail(ritual.listeningEvents, 64);
+  trimTail(ritual.whistleEvents, 64);
   trimTail(ritual.skyEvents, 64);
 }
 
@@ -2655,6 +2722,7 @@ export function setPresence(ritual: RitualState, update: Partial<PresenceInput>)
     presence.position.z = update.position.z;
   }
   if (update.eye) Object.assign(presence.eye, update.eye);
+  if (update.facing !== undefined) presence.facing = update.facing;
   if (update.lightSweep !== undefined) presence.lightSweep = clamp01(update.lightSweep);
   if (update.voices !== undefined) presence.voices = clamp01(update.voices);
   if (update.startle !== undefined) presence.startle = Math.max(presence.startle, clamp01(update.startle));
@@ -2911,6 +2979,39 @@ export function leaveTheWall(ritual: RitualState): void {
 /** A finger over the gap they are listening to, or off it. */
 export function fingerOverGap(ritual: RitualState, over: boolean): void {
   if (ritual.listening) coverGap(ritual.listening, over);
+}
+
+// --- The blade of grass ----------------------------------------------------
+
+/** Nearer the fire than this it has all been trodden into the ground. */
+const GRASS_FROM_M = 3.4;
+
+/** Whether there is a blade of grass to be had from here, or there is one between their thumbs, and nothing else in their hands. */
+export function canWhistle(ritual: RitualState): boolean {
+  const { whistle, presence } = ritual;
+  if (!whistle || !areFree(ritual)) return false;
+  if (whistle.idleS !== null) return true;
+  // There is always some of it growing against a log.
+  return presence.seated || (Math.hypot(presence.position.x, presence.position.z) > GRASS_FROM_M && !presence.places.includes('water-edge'));
+}
+
+/** Picks one, and blows on it for as long as this is held. Whether it was a note is another matter. */
+export function blowOnGrass(ritual: RitualState): boolean {
+  return canWhistle(ritual) && blowOn(ritual.whistle!);
+}
+
+/** How much tighter they are pulling it than when they began to, -1..1. */
+export function pullTheBlade(ritual: RitualState, by: number): void {
+  if (ritual.whistle) pullBlade(ritual.whistle, by);
+}
+
+/** The same for a key: tighter, slacker, or as it is. */
+export function pushTheBlade(ritual: RitualState, push: number): void {
+  if (ritual.whistle) pushBlade(ritual.whistle, push);
+}
+
+export function stopWhistling(ritual: RitualState): void {
+  if (ritual.whistle) stopBlowing(ritual.whistle);
 }
 
 // --- Calling out -----------------------------------------------------------

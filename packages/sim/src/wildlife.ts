@@ -38,7 +38,7 @@ import {
   rememberPhotograph,
   type Familiarity,
 } from './familiarity.js';
-import { comeNearer, follow, potter, setOut, turnBack, visit, wouldGoTo, type Goer, type WildlifeCountry, type WildlifeHaunt } from './haunts.js';
+import { comeNearer, comeToLook, follow, potter, setOut, turnBack, visit, wouldGoTo, type Goer, type WildlifeCountry, type WildlifeHaunt } from './haunts.js';
 import { Rng, hashString, mixSeeds } from './rng.js';
 import { createEvidence, type SignificanceEvidence } from './significance.js';
 import { createSwarm, lotsOf, showing, stepSwarm, type Swarm } from './swarm.js';
@@ -761,20 +761,27 @@ export function bringIn(state: WildlifeState, speciesId: string, rng: Rng): Wild
 const CALLED_IN_M = 2.8;
 const LOOKS_FOR_S = 21;
 
-/** One that has made up its mind to come and see who that is. There may not have been one in sight. */
-export function callIn(state: WildlifeState, speciesId: string, player: Vec3, rng: Rng): WildlifeAnimal | null {
+/**
+ * One that has made up its mind to come and see who that is. There may not have
+ * been one in sight. Something on the water comes in to the bank, and anything
+ * that keeps its distance comes to where it is in front of whoever is facing that way.
+ */
+export function callIn(state: WildlifeState, speciesId: string, player: Vec3, rng: Rng, facing = 0): WildlifeAnimal | null {
   const { country } = state;
   const animal = country && bringIn(state, speciesId, rng);
   if (!country || !animal || animal.phase === 'startled' || animal.phase === 'fleeing' || animal.phase === 'gone') return null;
-  comeNearer(animal, animal.species.haunt ?? ANY_HAUNT, country, player, CALLED_IN_M);
+  const haunt = animal.species.haunt ?? ANY_HAUNT;
+  comeNearer(animal, haunt, country, player, CALLED_IN_M);
+  comeToLook(animal, haunt, country, player, facing, rng);
+  measure(animal);
   const swims = (animal.way?.stretches[0]?.by === 'swimming' ? horizontalDistance(animal.position, animal.way.post) : 0) / Math.max(0.1, animal.species.haunt?.pace ?? 1);
   animal.patienceSeconds = animal.presentSeconds + swims + LOOKS_FOR_S;
   return animal;
 }
 
-/** Whether there is one of these sitting there looking at whoever called it. */
-export function calledIn(state: WildlifeState): string | null {
-  return state.animals.find(({ phase, way }) => phase === 'watching' && way?.called && way.stretches.length === 0)?.species.id ?? null;
+/** Whoever is sitting there looking at somebody that called it, if anybody is. */
+export function calledIn(state: WildlifeState): WildlifeAnimal | null {
+  return state.animals.find(({ phase, way }) => phase === 'watching' && way?.called && way.stretches.length === 0) ?? null;
 }
 
 function comeFromSomewhere(state: WildlifeState, country: WildlifeCountry, animal: WildlifeAnimal, rng: Rng): void {
@@ -1065,7 +1072,8 @@ export function stepWildlife(state: WildlifeState, input: WildlifeInput, dt: num
       (state.disturbance * (0.35 + shy * 0.95) + state.startlePulse * (0.5 + shy) + repelled * 0.85) * (state.country ? carries(near) : 1),
     );
     animal.alarm = approach(animal.alarm, threat, threat > animal.alarm ? 7 : 0.3, dt);
-    animal.interest = approach(animal.interest, clamp01(curiosity * 0.55 + attracted * 0.7 - animal.alarm), 0.5, dt);
+    // One that has been called has come for nothing else.
+    animal.interest = approach(animal.interest, animal.way?.called ? 1 : clamp01(curiosity * 0.55 + attracted * 0.7 - animal.alarm), 0.5, dt);
 
     /*
      * A picture taken of something that did not bolt at being photographed.

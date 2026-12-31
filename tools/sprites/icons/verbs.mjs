@@ -850,6 +850,45 @@ export const SPRITES = [
   },
 
   {
+    // Two thumbs, from behind, and a blade of grass held up between them.
+    name: 'verb-whistle',
+    draw(pix) {
+      for (const side of [0, 1]) {
+        const x = (at) => (side ? 31 - at : at);
+        const line = (x1, y1, x2, y2, ink) => pix.line(x(x1), y1, x(x2), y2, ink);
+        // The rest of the hand, shut, and narrower where it comes to the wrist.
+        pix.poly([[x(3), 17], [x(7), 14], [x(14), 15], [x(14), 31], [x(8), 31], [x(7), 27], [x(3), 23]], 'cream2');
+        line(4, 18, 8, 19, 'cream1');
+        line(3, 20, 7, 21, 'cream1');
+        line(4, 23, 8, 24, 'cream1');
+        line(8, 28, 8, 30, 'cream1');
+        // The thumb, standing up out of it, with the nail of it this way.
+        pix.poly([[x(9), 11], [x(10), 8], [x(13), 8], [x(14), 10], [x(14), 25], [x(12), 28], [x(9), 24]], 'cream3');
+        line(9, 12, 9, 24, 'cream1');
+        line(9, 11, 10, 8, 'cream2');
+        pix.poly([[x(11), 10], [x(13), 10], [x(13), 14], [x(11), 14]], 'cream4');
+        line(11, 19, 13, 19, 'cream2');
+      }
+      // It is held for as long as the thumbs are, and over the top of them it does as it likes.
+      pix.line(15, 7, 15, 26, 'green2');
+      pix.line(16, 7, 16, 26, 'green3');
+      pix.poly([[15, 8], [15, 4], [17, 1], [20, 1], [23, 2], [25, 5], [22, 4], [19, 4], [18, 8]], 'green3');
+      pix.line(15, 7, 16, 2, 'green2');
+      pix.line(18, 2, 22, 2, 'green4');
+      // And away.
+      for (const side of [-1, 1]) {
+        for (const [r, wide] of [[11, 20], [14, 25]]) {
+          for (let a = -wide; a <= wide; a += 4) {
+            const [dx, dy] = [Math.cos((a * Math.PI) / 180) * r, Math.sin((a * Math.PI) / 180) * r];
+            pix.set(Math.round(15.5 + side * dx), Math.round(12 + dy * 0.9), MOTION);
+          }
+        }
+      }
+      pix.outline();
+    },
+  },
+
+  {
     // The book people sign, and the pencil that is kept with it.
     name: 'verb-sign',
     draw(pix) {

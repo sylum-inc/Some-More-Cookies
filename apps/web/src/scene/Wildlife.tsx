@@ -18,7 +18,7 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
-import { clamp01, illumination, type PlacedLandmark, type RitualState, type WildlifeCountry } from '@somemore/sim';
+import { clamp01, hashString, illumination, type PlacedLandmark, type RitualState, type WildlifeCountry } from '@somemore/sim';
 import { ANIMALS } from '../render/animalModels.js';
 import { AnimalSheet } from '../render/animalSheet.js';
 import { createPs1Material, pointSize, releasePs1Material, type RenderSettings } from '../render/ps1.js';
@@ -35,6 +35,17 @@ const EYES = 64;
 const GLARE_M = 0.03;
 /** Nearer together than this and two eyes are one, texels. */
 const TWO_EYES_PX = 2.2;
+/** How far off a pair of them is as bright as it ever is, and that of one that has come to be looked at. */
+const AS_BRIGHT_AT_M = 26;
+const COME_TO_LOOK_M = 60;
+
+/**
+ * Whether these are shut, which is every few seconds and not for long.
+ *
+ * It is the whole of what tells two eyes from two of anything else, as far off
+ * as that. `of` is whose they are, 0..1: no two of them do it together.
+ */
+export const blinks = (seconds: number, of: number): boolean => (seconds + of * 41) % (2.9 + of * 2.6) < 0.14;
 
 export interface WildlifeProps {
   ritual: RitualState;
@@ -56,6 +67,8 @@ interface Shown {
   readonly party: Party;
   readonly mesh: THREE.Mesh;
   inWater: THREE.Mesh | null;
+  /** Whose it is, 0..1, for whatever each of them does in its own time. */
+  readonly of: number;
 }
 
 function takeDown({ party, mesh, inWater }: Shown): void {
@@ -165,7 +178,7 @@ export function Wildlife({ ritual, settings, campground, plantings, most }: Wild
       mesh.castShadow = party.haunt.on === 'ground' || party.haunt.on === 'shallows' || (party.haunt.on === 'perch' && party.haunt.by !== 'tree');
       mesh.receiveShadow = true;
       root.add(mesh);
-      parties.set(animal.individual.id, { party, mesh, inWater: null });
+      parties.set(animal.individual.id, { party, mesh, inWater: null, of: (hashString(animal.individual.id) % 997) / 997 });
     }
     AFLOAT.length = 0;
 
@@ -217,15 +230,19 @@ export function Wildlife({ ritual, settings, campground, plantings, most }: Wild
       }
       if (!shine || !mesh.visible || dark < 0.05) continue;
       const { animal } = party;
+      const called = animal.way?.called === true;
+      const asBright = called ? COME_TO_LOOK_M : AS_BRIGHT_AT_M;
+      const ink = called ? shine.map((v) => v + (255 - v) * 0.4) : shine;
       const minds = (animal.phase === 'watching' || animal.phase === 'investigating' ? 1 : 0.45) * (0.35 + animal.interest * 0.65) * (1 - animal.alarm * 0.5);
       // Both eyes of a pair, once it is known where they have got to.
       const pair: { x: number; y: number; z: number; bright: number }[] = [];
-      party.eachEye((at, out, index) => {
+      party.eachEye((at, out, index, member) => {
+        if (!settings.reducedMotion && blinks(ritual.elapsed, (shown.of + member * 0.37) % 1)) return;
         const [dx, dy, dz] = [camera.position.x - at[0], camera.position.y - at[1], camera.position.z - at[2]];
         const far = Math.hypot(dx, dy, dz) || 1;
         const towards = (dx * out[0] + dy * out[1] + dz * out[2]) / far;
         // Straight back the way it came, or not at all.
-        const bright = clamp01((towards - 0.1) / 0.5) * clamp01(minds) * dark * dark * Math.min(1, 26 / far);
+        const bright = clamp01((towards - 0.1) / 0.5) * clamp01(minds) * dark * dark * Math.min(1, asBright / far);
         if (index === 0) pair.length = 0;
         pair.push({ x: at[0], y: at[1], z: at[2], bright });
         if (index === 0) return;
@@ -235,7 +252,7 @@ export function Wildlife({ ritual, settings, campground, plantings, most }: Wild
         const least = (TWO_EYES_PX * far) / pxAtAMetre;
         const part = a.bright > 0.02 && b.bright > 0.02 && Math.abs(between) < least ? ((least - Math.abs(between)) / 2) * (between < 0 ? -1 : 1) : 0;
         for (const [eye, side] of [[a, -1], [b, 1]] as const) {
-          if (eye.bright >= 0.02) glare(eye.x + right.x * part * side, eye.y + right.y * part * side, eye.z + right.z * part * side, shine, eye.bright);
+          if (eye.bright >= 0.02) glare(eye.x + right.x * part * side, eye.y + right.y * part * side, eye.z + right.z * part * side, ink, eye.bright);
         }
       });
     }

@@ -221,6 +221,22 @@ describe('validation', () => {
     expect(withActivity(camp, 'fire-tending', { kept: 'you kept it in' })).toEqual([`${camp}.activities.kept`]);
   });
 
+  it('has a blade of grass to blow on at Sweetgrass, and somebody there who would come and look', () => {
+    const [camp, id] = ['sweetgrass_coulee', 'grass-whistle'];
+    const { activities, wildlife } = requireEnvironment(camp);
+    const { brings, kept } = activities.find((entry) => entry.id === id)!;
+    expect(kept).toMatch(/\w/);
+    // It is a thing about the dark, and about keeping your distance.
+    const comes = wildlife.find((species) => species.id === brings!.species)!;
+    expect(comes.window).toContain('deep-night');
+    expect(comes.haunt!.offM).toBeGreaterThan(20);
+    expect(withActivity(camp, id, {})).toEqual([]);
+    expect(withActivity(camp, id, { kept: undefined })).toEqual([`${camp}.activities.kept`]);
+    expect(withActivity(camp, id, { brings: { ...brings, species: 'curlew' } })).toEqual([`${camp}.activities.brings.species`]);
+    expect(withActivity(camp, id, { brings: { ...brings, seen: '' } })).toEqual([`${camp}.activities.brings.seen`]);
+    expect(withActivity(camp, 'fire-tending', { brings })).toEqual([`${camp}.activities.brings`]);
+  });
+
   it('has a book to sign at Meltwater, which is the secret it says it is, and everybody in it has said something', () => {
     const { activities, secrets } = requireEnvironment('meltwater_cirque');
     const { book } = activities.find(({ id }) => id === 'cairn-reading')!;

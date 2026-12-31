@@ -131,6 +131,7 @@ import { Shore } from './Shore.js';
 import { RodInTheHand, useKitMaterial } from './Rod.js';
 import { Torch } from './Torch.js';
 import { CallingHands } from './Calling.js';
+import { WhistlingHands } from './Whistle.js';
 import { ShadowPlay } from './ShadowPlay.js';
 import { hasLeftShadows, headBefore, lookBefore, seatFor, settledAt } from './shadowplay.js';
 import { Listening } from './Listening.js';
@@ -1186,6 +1187,7 @@ export function World({
       presenceScratch.speed = player.speed;
       presenceScratch.position = player.position;
       presenceScratch.eye = camera.position;
+      presenceScratch.facing = player.facing;
       presenceScratch.seated = player.seated;
       presenceScratch.seatId = seatOf(player);
       presenceScratch.places = placesAt(player, walkable, placesScratch);
@@ -1587,12 +1589,13 @@ export function World({
   const inHand = useRef([]) as HandLit;
   /** Both hands are on something, or in front of the eyes, and what else they had is put by. */
   const callingRef = useRef(false);
+  const whistlingRef = useRef(false);
   const shadowRef = useRef(false);
   const bookRef = useRef(false);
   /** 0..1 how far their eyes are used to having their back to the fire. */
   const outwardRef = useRef(0);
   const fingerRef = useRef(false);
-  const handsBusy = (): boolean => anchored || ritual.stage === 'arriving' || ritual.stargazing.binoculars || callingRef.current || shadowRef.current || bookRef.current || isListening(ritual);
+  const handsBusy = (): boolean => anchored || ritual.stage === 'arriving' || ritual.stargazing.binoculars || callingRef.current || whistlingRef.current || shadowRef.current || bookRef.current || isListening(ritual);
   /** The s'more is held in the right one, and so is the rod. */
   const rightHandBusy = (): boolean =>
     handsBusy() ||
@@ -1799,6 +1802,9 @@ export function World({
       />
       {ritual.calling.place && (
         <CallingHands ritual={ritual} player={player} settings={settings} swing={heldSwing} handMaterial={handMaterial} upRef={callingRef} />
+      )}
+      {ritual.whistle && (
+        <WhistlingHands ritual={ritual} player={player} settings={settings} swing={heldSwing} handMaterial={handMaterial} upRef={whistlingRef} />
       )}
       {ritual.shadowPlay && (
         <ShadowPlay

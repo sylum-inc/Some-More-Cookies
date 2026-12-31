@@ -142,7 +142,7 @@ curiosity)`, `individualVoice(spec, individualId)`, `MAX_CALL_SECONDS`,
 `callsScheduled`, `dispose`. Also on the **`ambience`** bus; it owns a pool of
 `SpatialEmitter`s because every animal is somewhere different.
 
-### `falling.ts`, `calling.ts`, `soak.ts`, `mothsheet.ts`, `shadowplay.ts`, `register.ts`, `listening.ts`
+### `falling.ts`, `calling.ts`, `soak.ts`, `mothsheet.ts`, `shadowplay.ts`, `register.ts`, `listening.ts`, `whistle.ts`
 One kit each, on the **`ambience`** bus, and each file starts with a list of what is
 in it. `falling.ts` is rain, snow and thunder. `calling.ts` is a clap, a voice, the
 loon, and what the narrows, the slot and the wash send back, which anything loud asks
@@ -154,8 +154,10 @@ something small drumming its feet. `register.ts` is the tin at Meltwater Cirque,
 it and a pencil that is as loud as it is quick, and is on **`foley`**, because all of that is
 in their hands. `listening.ts` is the wind in the wall at Foxglove Fells, to an ear that is
 against it: the five gaps that are nearest, each of them breath and as much of a note as there
-is in that, the one that whistles, and a curlew that answers. The levels in those last five
-were set against the fire's, which is 0.15 rms from the log.
+is in that, the one that whistles, and a curlew that answers. `whistle.ts` is a blade of
+grass at Sweetgrass Coulee, being picked, flapping, hissing and at last speaking, and a cow
+that has heard it. The levels in those last six were set against the fire's, which is 0.15 rms
+from the log.
 
 ### `calls.ts`
 A bird's call written down as somebody would whistle it: a `Line` of corners, each so far

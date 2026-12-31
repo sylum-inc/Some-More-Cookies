@@ -28,7 +28,7 @@
 
 import type { EnvironmentManifest } from '@somemore/content';
 import { inWorld } from '@somemore/content';
-import type { RitualWorldContent } from '@somemore/sim';
+import { WHISTLING, type RitualWorldContent } from '@somemore/sim';
 import { LAYOUT, campFurniture } from '../scene/layout.js';
 
 /**
@@ -121,6 +121,12 @@ function listeningAt({ activities }: EnvironmentManifest): RitualWorldContent['l
   return at && kept ? { at, kept: alwaysSaid(kept) } : undefined;
 }
 
+/** Whether there is grass here to blow on, who comes to see what that was, and what is said of both. */
+function whistleAt({ activities }: EnvironmentManifest): RitualWorldContent['whistle'] {
+  const { kept, brings } = activities.find(({ id }) => id === WHISTLING) ?? {};
+  return kept && brings ? { brings: brings.species, seen: alwaysSaid(brings.seen), kept: alwaysSaid(kept) } : undefined;
+}
+
 export function worldContentFor(environment: EnvironmentManifest): RitualWorldContent {
   return {
     // The manifest's own types satisfy the simulation's, so most of the
@@ -189,6 +195,7 @@ export function worldContentFor(environment: EnvironmentManifest): RitualWorldCo
     ...pick('shadowPlay', shadowPlayAt(environment)),
     ...pick('register', registerAt(environment)),
     ...pick('listening', listeningAt(environment)),
+    ...pick('whistle', whistleAt(environment)),
     // What there is to do here, and which of it this campsite is *for*.
     // `prominence` marks that one, and until the survey read it a player who
     // could not see the screen had no way to learn it.

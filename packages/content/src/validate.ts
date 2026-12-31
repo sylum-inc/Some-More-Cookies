@@ -672,6 +672,8 @@ function validateAmbience(issues: Issues, path: string, value: unknown, scene: u
 const CALLING: readonly unknown[] = ['echo-calling', 'loon-answering'];
 /** And the ones that are something to have done, at the one thing there is to do them with. */
 const KEEPS: readonly unknown[] = ['hot-spring-soak', 'moth-sheet', 'shadow-puppets', 'wind-listening'];
+/** And the one that is done anywhere there is grass, and is something to have learned. */
+const WHISTLE = 'grass-whistle';
 
 const HANDWRITING = ['pencil', 'pen', 'ink', 'capitals', 'yours'] as const;
 
@@ -750,7 +752,13 @@ function validateActivities(issues: Issues, path: string, value: unknown, { scen
     if (KEEPS.includes(id) || book !== undefined) {
       str(issues, `${ePath}.kept`, entry['kept']);
       if (at === undefined || at === 'water-edge') issues.add(`${ePath}.at`, 'must be what there is to sit in, to hang it on, to throw it towards, to listen to, or to find it under');
-    } else if (entry['kept'] !== undefined) issues.add(`${ePath}.kept`, 'is of a soak, a moth sheet, a shadow, a wall or a book');
+    } else if (id === WHISTLE) {
+      str(issues, `${ePath}.kept`, entry['kept']);
+      const brings = isRecord(entry['brings']) ? entry['brings'] : {};
+      if (!has(wildlife, brings['species'])) issues.add(`${ePath}.brings.species`, 'must be a species here');
+      str(issues, `${ePath}.brings.seen`, brings['seen']);
+    } else if (entry['kept'] !== undefined) issues.add(`${ePath}.kept`, 'is of a soak, a moth sheet, a shadow, a wall, a book or a blade of grass');
+    if (entry['brings'] !== undefined && id !== WHISTLE) issues.add(`${ePath}.brings`, 'is of a blade of grass');
     const answered = entry['answered'];
     if (answered !== undefined) {
       if (!CALLING.includes(id) || !isRecord(answered)) issues.add(`${ePath}.answered`, 'must be an object, on an activity that is calling out');

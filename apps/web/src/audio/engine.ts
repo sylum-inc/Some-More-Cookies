@@ -41,6 +41,7 @@ import { MothSheetKit } from './mothsheet.js';
 import { ShadowPlayKit } from './shadowplay.js';
 import { RegisterKit } from './register.js';
 import { ListeningKit } from './listening.js';
+import { WhistleKit } from './whistle.js';
 import { SoakKit } from './soak.js';
 import { RadioKit } from './radio.js';
 import type { ReverbOptions } from './reverb.js';
@@ -110,6 +111,7 @@ export class AudioEngine {
   private registerLayer: RegisterKit | null = null;
   private listeningLayer: ListeningKit | null = null;
   private callingLayer: CallingKit | null = null;
+  private whistleLayer: WhistleKit | null = null;
   private echoesValue: Echoes | null = null;
   private pagesLayer: PagesKit | null = null;
   private fireEmitterValue: SpatialEmitter | null = null;
@@ -184,6 +186,11 @@ export class AudioEngine {
   /** Somebody's own voice, let go of. */
   get calling(): CallingKit | null {
     return this.callingLayer;
+  }
+
+  /** A blade of grass between two thumbs, and the cow. */
+  get whistle(): WhistleKit | null {
+    return this.whistleLayer;
   }
 
   /** What this place sends back whole. */
@@ -314,6 +321,7 @@ export class AudioEngine {
     this.registerLayer?.dispose();
     this.listeningLayer?.dispose();
     this.callingLayer?.dispose();
+    this.whistleLayer?.dispose();
     this.echoesValue?.dispose();
     for (const emitter of this.emitters) emitter.dispose();
     this.emitters.clear();
@@ -336,6 +344,7 @@ export class AudioEngine {
     this.registerLayer = null;
     this.listeningLayer = null;
     this.callingLayer = null;
+    this.whistleLayer = null;
     this.echoesValue = null;
     this.pagesLayer = null;
     this.fireEmitterValue = null;
@@ -436,7 +445,10 @@ export class AudioEngine {
     if (foleyBus) {
       this.foleyLayer = new FoleyKit(deps(foleyBus), this.options.foley);
       this.pumpables.push(this.foleyLayer);
-      if (ambienceBus) this.callingLayer = new CallingKit(deps(foleyBus), ambienceBus, { panningModel: this.options.spatialQuality ?? 'auto' });
+      if (ambienceBus) {
+        this.callingLayer = new CallingKit(deps(foleyBus), ambienceBus, { panningModel: this.options.spatialQuality ?? 'auto' });
+        this.whistleLayer = new WhistleKit(deps(foleyBus), ambienceBus, this.options.spatialQuality ?? 'auto');
+      }
     }
 
     if (ambienceBus) {

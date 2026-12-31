@@ -277,6 +277,37 @@ function cupped(): Grip {
   };
 }
 
+/**
+ * One of two thumbs side by side, with something held between them.
+ *
+ * Laid out from the slot there is between the two, which is where somebody
+ * blows: they meet over it at the ends, and under it at the heels of the hands,
+ * and are as far apart as that makes them in between. The nails are towards
+ * whoever it is, and the rest of the hand is curled round behind them with the
+ * ends of its fingers against the other one's.
+ */
+function thumbUp(): Grip {
+  const middle: Point = [0.02, -0.01, 0.058];
+  const curled = (thick: number, ...joints: [Point, Point, Point, Point]): Finger => ({ thick, joints, back: (at) => sub(at, middle) });
+  return {
+    fingers: [
+      curled(0.0107, [0.0485, 0.0095, 0.047], [0.0395, 0.0235, 0.0815], [0.0205, 0.0225, 0.09], [0.0085, 0.0165, 0.0745]),
+      curled(0.0111, [0.0505, -0.0095, 0.049], [0.0415, 0.0035, 0.0865], [0.0215, 0.0035, 0.0955], [0.009, -0.0005, 0.078]),
+      curled(0.0106, [0.0485, -0.0285, 0.0445], [0.0405, -0.017, 0.0805], [0.0215, -0.0165, 0.0885], [0.009, -0.019, 0.0725]),
+      curled(0.0092, [0.0425, -0.046, 0.036], [0.036, -0.037, 0.0665], [0.0205, -0.036, 0.0735], [0.0095, -0.0355, 0.0605]),
+    ],
+    thumb: {
+      back: unit([0.16, 0.1, -0.98]),
+      thick: 0.0121,
+      joints: [[0.0205, -0.059, 0.0115], [0.0134, -0.021, 0.0005], [0.0124, 0.0125, -0.0025], [0.0084, 0.0385, 0.0035]],
+    },
+    wrist: [0.0335, -0.097, 0.004],
+    elbow: [0.135, -0.31, -0.09],
+    back: unit([0.92, 0.05, 0.38]),
+    holding: Array.from({ length: 6 }, (_, i) => ({ at: [0, -0.03 + i * 0.011, 0.012] as Point, radius: 0.0085 })),
+  };
+}
+
 const POINTING: { readonly wrist: Point; readonly elbow: Point } = { wrist: [0.022, 0.0405, -0.176], elbow: [0.06, 0.07, -0.44] };
 /** Which way it is from the end of that finger to a shoulder. */
 export const ARM_FROM_THE_FINGER: Point = unit(add(POINTING.wrist, unit(sub(POINTING.elbow, POINTING.wrist)), 0.6));
@@ -437,6 +468,11 @@ export function createTorchGripGeometry(radius: number): THREE.BufferGeometry {
 /** Either hand, at the mouth. Both are laid out from the same place. */
 export function createCallingGeometry(side: 'right' | 'left'): THREE.BufferGeometry {
   return handOf(cupped(), side);
+}
+
+/** Either hand, with the thumb of it up beside the other one's. */
+export function createWhistlingGeometry(side: 'right' | 'left'): THREE.BufferGeometry {
+  return handOf(thumbUp(), side);
 }
 
 /** The right one, with a finger out. */

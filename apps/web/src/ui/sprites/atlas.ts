@@ -122,7 +122,8 @@ export type SpriteName =
   | 'verb-strike'
   | 'verb-take'
   | 'verb-touch'
-  | 'verb-unplug';
+  | 'verb-unplug'
+  | 'verb-whistle';
 
 export const SPRITES: Record<SpriteName, { readonly x: number; readonly y: number }> = {
   'bezel-bl': { x: 0, y: 0 },
@@ -234,4 +235,5 @@ export const SPRITES: Record<SpriteName, { readonly x: number; readonly y: numbe
   'verb-take': { x: 64, y: 416 },
   'verb-touch': { x: 96, y: 416 },
   'verb-unplug': { x: 128, y: 416 },
+  'verb-whistle': { x: 160, y: 416 },
 };

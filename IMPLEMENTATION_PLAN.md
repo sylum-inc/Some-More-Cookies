@@ -1667,6 +1667,15 @@ by pulling the stones along, and the notes go up and down with how wide the gaps
 finger over one and it goes up, and stops. Do that to the one that whistles, and out on the
 moor a curlew answers, and then another a long way behind it.
 
+**You can whistle on a blade of grass at Sweetgrass Coulee.** The brief says that it takes
+several tries to get a note, and that once you can, you can do it every time, forever. Out in
+the grass, or on the log by the fire, pick a broad one and it is up between your two thumbs.
+Blow on it and it flaps. Pull it tighter and it hisses. Somewhere in between it speaks, and it
+is so loud that the first two times you let it slip. By the sixth try anybody has it, and has it
+from then on, at any fire there is grass by. A long way off a cow has something to say about
+that. And in the small hours, for somebody who keeps at it, there are two eyes out past the
+firelight, because what it sounds like is something small being eaten.
+
 What turned up on the way:
 
 - **Once the fire had burned down nobody was told how to do anything.** It has three
@@ -1719,6 +1728,7 @@ What turned up on the way:
   Meltwater, and all three are painted as stone that somebody laid.
 - **The sheep had nowhere to stand.** At one campsite in three there was bracken up to 69 cm
   high right across the way into the fold. It is trodden now, by the sheep.
+- **No animal ever blinked.** Two green dots that never went out were two green dots.
 - **One blue in the palette had a word in the middle of it**, and had been put right further
   down the file since the first icons. Every colour is looked at as the palette loads now.
 - **The fire you left could be forgotten.** Whatever the service sent back took the place
@@ -1852,7 +1862,7 @@ Recorded plainly, because a plan that only lists wins is not a plan.
 | S26 | **The sixteen reference pictures forgive too much.** A new floor at every campsite changed 6 to 25 % of each and passed. | It is the check that the picture has not changed. | The weather is not held while they are taken: the same roast was photographed in six kinds of it in twenty-five runs. Hold it and the hour in `e2e/stages.ts`, measure again (`npm run visual:measure`), then bring the limits in `tools/visual/rules.mjs` down to what is left. |
 | S27 | ~~Every animal is the same four boxes.~~ **Closed** (Session 23). Sixty of the sixty-five have a body of their own, each lives where its note says it does, and the water has them in it. Three are clouds of something and are in S28 now. Two are never seen, and are not. | It is what the landmarks were before Session 21, and it is what somebody sits still to see. | — |
 | S28 | ~~There are lights in the words that are not in the sky.~~ **Closed** (Session 24). The aurora, the moonbow, heat lightning and a shower are drawn, and in the water; so are the fireflies, the midges, the brine flies and what comes to the lantern. | Cicada Bottoms is for fishing and for watching fireflies, and there were none to watch. | — |
-| S29 | **Two of the best things the files describe are words only**: the grass whistle at Sweetgrass Coulee and balancing on the rail at Copperline Halt. And two that are smaller: the box at Cedar Switchback has a book in it that nobody can open, and at Copperline you are told that what you left on the platform has been taken and something else put there, without ever having left anything. (The four campsites that could not do what they are for all can, and so can the moth sheet be hung at Pine Hollow, shadows be thrown at Lantern Mesa, the register be written in at Meltwater Cirque and the wall be listened to at Foxglove Fells, Session 25.) | It is a promise in the game's own voice. | One at a time, each as something you do with your hands and hear or see the answer to. |
+| S29 | **One of the best things the files describe is words only**: balancing on the rail at Copperline Halt. And two that are smaller: the box at Cedar Switchback has a book in it that nobody can open, and at Copperline you are told that what you left on the platform has been taken and something else put there, without ever having left anything. (The four campsites that could not do what they are for all can, and so can the moth sheet be hung at Pine Hollow, shadows be thrown at Lantern Mesa, the register be written in at Meltwater Cirque, the wall be listened to at Foxglove Fells and a blade of grass be blown on at Sweetgrass Coulee, Session 25.) | It is a promise in the game's own voice. | One at a time, each as something you do with your hands and hear or see the answer to. |
 | S30 | **At night in the rain half of the floor is a grey sheet.** The wet shine of one light over ground made of big triangles, and its far edge is drawn in them. | It hides the floors, which are half of every picture, in weather most campsites have. | `npm run look -- now wet "pine_hollow;night;4,-2,0.6,-0.2;rain;0.6"`. |
 | S31 | **Nobody has looked at some of it.** With reduced motion: the roast, the table, the carry, the reveal and the rod. A shared fire: other people's sticks and table, and a s'more somebody else put down. The lighthouse's beam from close to. | What has not been looked at has had something wrong with it every time. | Look. |
 | S32 | **Small things.** Open water is knee deep and never deeper, so you can wade 32 m out into the lake at Loonwater and 38 m into the sea; and the mirror at Mirror Flats is that deep too, where its file says nowhere deeper than your ankle (`basinFor` in `packages/sim/src/water.ts`). A sliver of the lantern shows above the hint in the first view at the fire. What a place says about itself can be cut off by the answer to something you did. Two hours of the day are too alike in the contact sheet (3.49 steps apart, and 4 is the least it wants; last measured in Session 20). The hill behind Longlight is painted in streaks that run straight down. The oystercatcher never stands on the rock shelf. The part of an arm that is under water is the colour of the part that is not. Nothing draws what a one-time secret leaves behind it (`leavesEvidence`), such as the new vent beside the tub. | Each is small, and they are in every visit. | `npx playwright test --project=gallery` for the hours, `npm run look` for the rest. |

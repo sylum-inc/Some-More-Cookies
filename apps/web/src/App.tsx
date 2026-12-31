@@ -75,9 +75,14 @@ import {
   stowFishingRod,
   strikeLine,
   bendTheCall,
+  blowOnGrass,
   callOut,
   canCallOut,
   stopCalling,
+  stopWhistling,
+  pullTheBlade,
+  pushTheBlade,
+  WHISTLING,
   takeFishingRod,
   takeStone,
   takeTorchFromLog,
@@ -103,6 +108,7 @@ import {
   SIM_DT,
   type FishingEvent,
   type CallingEvent,
+  type WhistleEvent,
   type TidepoolEvent,
   GET_UP,
   type Interactable,
@@ -148,6 +154,7 @@ import { canReachSheet, isAtSheet, nextAtSheet, saidOfSheet, sheetId } from './s
 import { draggedBy, saidOfShadows } from './scene/shadowplay.js';
 import { BEGINS, placeBook, registerId, saidOfRegister } from './scene/register.js';
 import { foldAt, goesOn, pulledBy, pullsOn, saidOfWall, stoneAt, wallId, type Pull, type SaidOfWall } from './scene/listening.js';
+import { saidOfWhistle } from './scene/whistle.js';
 import { KeyboardMovement, MovementController, marchToGround } from './interaction/movementControl.js';
 import { getEnvironment, inTurns, opening } from '@somemore/content';
 import { campsiteRadiusM, worldContentFor } from './state/worldContent.js';
@@ -843,20 +850,26 @@ export function App({ store }: AppProps): React.ReactElement {
   const handleCall = useCallback(
     (by: number | 'key' | null, fromY = 0) => {
       if (by === null) {
-        if (calling.current) stopCalling(ritual);
+        if (calling.current) {
+          stopCalling(ritual);
+          stopWhistling(ritual);
+        }
         calling.current = null;
       } else if (calling.current === null && callOut(ritual)) {
         calling.current = { by, fromY };
         // What said there was somebody to call to has been taken at its word.
         store.setNotice(null);
-      }
+      } else if (calling.current === null && blowOnGrass(ritual)) calling.current = { by, fromY };
       store.touch();
     },
     [ritual, store],
   );
   useEffect(() => {
     const slide = (event: PointerEvent) => {
-      if (calling.current?.by === event.pointerId) bendTheCall(ritual, (calling.current.fromY - event.clientY) / SLID_ALL_THE_WAY_PX);
+      if (calling.current?.by !== event.pointerId) return;
+      const up = calling.current.fromY - event.clientY;
+      bendTheCall(ritual, up / SLID_ALL_THE_WAY_PX);
+      pullTheBlade(ritual, up / PULLED_ALL_THE_WAY_PX);
     };
     const letGo = (event: Event) => {
       if (event.type === 'blur' || (event as PointerEvent).pointerId === calling.current?.by) handleCall(null);
@@ -1879,6 +1892,7 @@ export function App({ store }: AppProps): React.ReactElement {
         // The lever is this one too, but not from here.
         if (event.key === 'p' && !event.repeat && ritual.stage !== 'machine' && ritual.stage !== 'reveal') handlePlug();
         if (event.key === 'ArrowUp' && calling.current) bendTheCall(ritual, 1);
+        if (calling.current && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) pushTheBlade(ritual, event.key === 'ArrowUp' ? 1 : -1);
         // Lying back. The camera stays the player's own eyes; what changes is
         // that the sky is steady enough to actually look at.
         if (event.key === 'c') handleLieBack();
@@ -2060,6 +2074,7 @@ export function App({ store }: AppProps): React.ReactElement {
       if (event.key === 'h' && working.current === 'key') handleHands(null);
       if (event.key === 'h' && covering.current === 'key') handleOver(null);
       if (event.key === 'ArrowUp' && calling.current) bendTheCall(ritual, 0);
+      if (event.key === 'ArrowUp' || event.key === 'ArrowDown') pushTheBlade(ritual, 0);
       keyboard.up(event.key);
       intentRef.current.move = keyboard.intent();
       intentRef.current.lookRate = ritual.skipping.held || calling.current !== null ? NO_LOOK : lookOrPush();
@@ -2073,6 +2088,7 @@ export function App({ store }: AppProps): React.ReactElement {
       if (ritual.shadowPlay) pushHands(ritual.shadowPlay, 0, 0);
       if (ritual.register) pushPencil(ritual.register, 0, 0);
       if (ritual.listening) pushEar(ritual.listening, 0, 0);
+      pushTheBlade(ritual, 0);
       movement.cancel();
     };
     window.addEventListener('keydown', onKey);
@@ -2128,6 +2144,7 @@ export function App({ store }: AppProps): React.ReactElement {
   const lastSkip = useRef<SkipEvent | null>(null);
   const lastFish = useRef<FishingEvent | null>(null);
   const lastCall = useRef<CallingEvent | null>(null);
+  const lastBlown = useRef<WhistleEvent | null>(null);
   const lastInPool = useRef<TidepoolEvent | null>(null);
   const saidOfPools = useRef(new Map<string, number>());
   const lastInTub = useRef<SoakEvent | null>(null);
@@ -2447,6 +2464,17 @@ export function App({ store }: AppProps): React.ReactElement {
       for (const event of since(r.registerEvents, lastWritten)) {
         const said = saidOfRegister(event);
         if (said) store.setSubtitle(`[${said}]`);
+      }
+      // How it went with a blade of grass, and which way it was wrong.
+      for (const event of since(r.whistleEvents, lastBlown)) {
+        const said = saidOfWhistle(event, r.whistleEvents, player.facing);
+        if (said) store.setSubtitle(`[${said}]`);
+        // What one is as they pick it, and that it takes several goes as the first of those comes to nothing.
+        if (!r.whistle!.can && (event.kind === 'picked' || event.kind === 'blew')) {
+          activitiesMet.current.add(WHISTLING);
+          const note = getEnvironment(state.environmentId)?.activities.find(({ id }) => id === WHISTLING)?.note;
+          if (note) store.tell(WHISTLING, inTurns(note));
+        }
       }
       // And what comes through the wall, to an ear that is up against it.
       for (const event of since(r.listeningEvents, lastAtWall)) {
@@ -3254,6 +3282,8 @@ const NO_LOOK = { yaw: 0, pitch: 0 } as const;
 const RIFFLES_MS = 210;
 /** As far up as a thumb slides without the hand it is on moving. */
 const SLID_ALL_THE_WAY_PX = 80;
+/** A blade of grass is a thing to be particular about, so there is more of this one to every bit of that. */
+const PULLED_ALL_THE_WAY_PX = 130;
 /** A finger that has gone less far than this has not gone anywhere: nobody's is quite still. */
 const SLIPS_PX = 8;
 

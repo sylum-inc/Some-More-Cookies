@@ -10,6 +10,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { getEnvironment } from '@somemore/content';
 import {
   arrive,
+  blowOnGrass,
   createRitual,
   describeFailingFire,
   hangSheet,
@@ -127,7 +128,32 @@ describe.each(FIRES)('when the fire is %s', (_, fire, says) => {
     expect(listenAtWall(ritual)).toBe(true);
     expect(line()).toMatch(/Pull the stones along/);
     expect(line('keyboard')).toMatch(/The arrows go along the wall/);
+    // Nor to grass they might pick, until there is a blade of it between their thumbs.
+    burn('sweetgrass_coulee');
+    setPresence(ritual, { position: vec3(5, 0, 2) });
+    expect(line()).toMatch(says);
+    expect(blowOnGrass(ritual)).toBe(true);
+    ritual.whistle!.blownS = 0.4;
+    expect(line()).toMatch(/Slide up as you blow/);
+    expect(line('keyboard')).toMatch(/The up arrow pulls it tighter/);
+    // Somebody who can do it is told nothing, by the fire or by this.
+    ritual.whistle!.can = true;
+    expect(line()).toBe('');
   });
+});
+
+it('says that there is grass to blow on where there is some, and not again once they have', () => {
+  const ritual = at('sweetgrass_coulee');
+  setPresence(ritual, { position: vec3(5, 0, 2) });
+  const line = (keys = false): string => guidanceFor(ritual, 'at-fire', keys ? 'keyboard' : 'pointer');
+  expect(line()).toMatch(/pick a blade of grass/);
+  expect(line(true)).toMatch(/^H picks a blade of grass/);
+  // It is all trodden down by the fire.
+  setPresence(ritual, { position: vec3(1.8, 0, 1) });
+  expect(line()).toMatch(/Tap to walk/);
+  setPresence(ritual, { position: vec3(5, 0, 2) });
+  ritual.whistleEvents.push({ kind: 'blew', at: 1, came: 'flapped', tight: 0.3 });
+  expect(line()).toMatch(/Tap to walk/);
 });
 
 it('leaves it to the world to say that the fire has burned down', () => {

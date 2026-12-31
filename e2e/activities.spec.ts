@@ -1062,6 +1062,109 @@ test.describe('the wall of the fold', () => {
   });
 });
 
+test.describe('a blade of grass', () => {
+  test('is picked, blown on and pulled tighter by keys until there is a note in it, and somebody comes to see what that was', async ({ page }) => {
+    await pinNight(page, LONG_NIGHT);
+    await openWorld(page, 'camp-night', 'sweetgrass_coulee');
+    await act(page, 'arrive');
+    await waitForWorld(page, "r.stage === 'at-fire'", 'at the fire', 40_000);
+    await holdWeather(page, 'clear', { precipitation: 0, fog: 0.04, cloudCover: 0.05, windSpeed: 1 });
+    const guidance = page.getByTestId('guidance');
+    const subtitle = page.getByTestId('subtitle');
+    const button = page.getByTestId('act-whistle');
+    await expect(button, 'it is all trodden down by the fire').toHaveCount(0);
+    await page.evaluate((late) => {
+      const { player, store } = window.__someMore!;
+      Object.assign(player!.position, { x: 5, z: 2 });
+      Object.assign(player!, { facing: 0.4, pitch: -0.1, moveTarget: null });
+      // The small hours, which is when there is anybody about to hear it.
+      Object.assign(store.state.ritual.stargazing, { epochMs: late, elapsed: 0, secondsUntilSkyRefresh: 0 });
+    }, Date.parse('2026-12-22T04:52:30Z'));
+    await waitForWorld(page, "r.window === 'deep-night'", 'the small hours', 15_000);
+    const grass = () =>
+      page.evaluate(() => {
+        const { player, three, store } = window.__someMore!;
+        const { can, tries, tight, idleS } = store.state.ritual.whistle!;
+        return { can, tries, tight, idleS, hands: three!.scene.getObjectByName('whistling-hands')?.visible, facing: player!.facing, pitch: player!.pitch };
+      });
+
+    await expect(button).toHaveAttribute('aria-label', 'Pick a blade of grass', { timeout: 15_000 });
+    await expect(guidance).toContainText('pick a blade of grass');
+    const before = await grass();
+    expect(before.hands).toBe(false);
+    await page.keyboard.press('h');
+    await waitForWorld(page, 'r.whistle.idleS !== null', 'one between their thumbs', 10_000);
+    await expect(subtitle).toContainText('you pick a broad one', { timeout: 10_000 });
+    await expect(button).toHaveAttribute('aria-label', 'Blow on it');
+    // And how, by the key that they have shown they would rather.
+    await expect(guidance).toContainText('H picks a blade of grass. Hold it, and you are blowing on it.');
+    await expect.poll(async () => (await grass()).hands, { timeout: 10_000 }).toBe(true);
+
+    // As it comes, it is nowhere near tight enough, and it says so.
+    await page.keyboard.down('h');
+    await waitForWorld(page, 'r.whistle.blownS > 0.8', 'a breath of it', 15_000);
+    await expect(guidance).toContainText('The up arrow pulls it tighter');
+    await page.keyboard.up('h');
+    await expect(subtitle).toContainText('it flaps. Too slack', { timeout: 10_000 });
+
+    // Tighter, or slacker if that was too much, and another go at it. Nobody needs more than six.
+    for (let go = 0; go < 7 && !(await grass()).can; go++) {
+      const { tries } = await grass();
+      await page.keyboard.down('h');
+      await waitForWorld(page, 'r.whistle.blownS !== null || r.whistle.can', 'a breath', 15_000);
+      const off = 0.64 - (await grass()).tight;
+      if (Math.abs(off) > 0.05) {
+        const key = off > 0 ? 'ArrowUp' : 'ArrowDown';
+        await page.keyboard.down(key);
+        await page.waitForTimeout((Math.abs(off) / 0.42) * 1000);
+        await page.keyboard.up(key);
+      }
+      await waitForWorld(page, `r.whistle.can || r.whistle.slipped || r.whistle.blownS === null || r.whistle.blownS > 2.4`, 'something coming of it', 20_000);
+      await page.keyboard.up('h');
+      await waitForWorld(page, `r.whistle.can || r.whistle.tries > ${tries}`, 'the end of that breath', 15_000);
+    }
+    await waitForWorld(page, "r.whistleEvents.some((one) => one.kind === 'learned')", 'the knack of it', 5_000);
+    expect((await grass()).tries, 'nobody has it before the third').toBeGreaterThanOrEqual(2);
+    await expect(subtitle).toContainText(/there it is|a cow answers/, { timeout: 10_000 });
+    await expect(guidance, 'and there is nothing more to be told about it').toHaveText('', { timeout: 10_000 });
+    await waitForWorld(page, "r.traces.some(({ id }) => id === 'learned:grass-whistle')", 'something to have done', 5_000);
+    // It is the blade that those pulled, and not their head.
+    const now = await grass();
+    expect(Math.abs(now.pitch - before.pitch)).toBeLessThan(0.02);
+    expect(Math.abs(now.facing - before.facing)).toBeLessThan(0.02);
+
+    // Every time, from then on. A cow has something to say about that, and there is somebody else who has not said anything.
+    const blow = async (): Promise<void> => {
+      await page.keyboard.down('h');
+      await waitForWorld(page, 'r.whistle.spokenS > 2.2', 'a good long one', 20_000);
+      await page.keyboard.up('h');
+      await waitForWorld(page, 'r.whistle.blownS === null', 'the end of it', 10_000);
+    };
+    await page.keyboard.down('h');
+    await waitForWorld(page, 'r.whistle.spokenS > 0.8', 'a note', 15_000);
+    await capture(page, 'act-27-whistling');
+    await page.keyboard.up('h');
+    await waitForWorld(page, "r.whistleEvents.some((one) => one.kind === 'answered')", 'the cow', 20_000);
+    for (let i = 0; i < 5 && !(await page.evaluate(() => window.__someMore!.store.state.ritual.wildlife.animals.some(({ species }) => species.id === 'coyote'))); i++) await blow();
+    await waitForWorld(page, "r.whistleEvents.some((one) => one.kind === 'came')", 'two eyes', 60_000);
+    await expect(subtitle).toContainText('past the firelight, two eyes', { timeout: 10_000 });
+    const coyote = await page.evaluate(() => {
+      const { player, store } = window.__someMore!;
+      const { position } = store.state.ritual.wildlife.animals.find(({ species }) => species.id === 'coyote')!;
+      return { off: Math.hypot(position.x - player!.position.x, position.z - player!.position.z), round: Math.atan2(position.z - player!.position.z, position.x - player!.position.x) - player!.facing };
+    });
+    expect(coyote.off, 'it never comes near').toBeGreaterThan(34);
+    expect(Math.abs(coyote.round), 'and there is no need to look round for it').toBeLessThan(0.6);
+    await capture(page, 'act-28-two-eyes');
+
+    // Forever, it says.
+    await expect.poll(async () => (await grass()).hands, { message: 'their hands go down by themselves', timeout: 40_000 }).toBe(false);
+    await page.reload();
+    await page.waitForFunction(() => Boolean(window.__someMore?.three));
+    expect((await grass()).can).toBe(true);
+  });
+});
+
 test.describe('the woods answer', () => {
   test('a heap of wood goes down as it is carried off', async ({ page }) => {
     // It stayed as it was, to the last stick, however much of it you had in your arms.

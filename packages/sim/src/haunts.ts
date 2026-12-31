@@ -552,8 +552,9 @@ export function potter(animal: Goer, haunt: WildlifeHaunt, country: WildlifeCoun
       // What it is watching is you. Something afloat lies side on to do it, and
       // turns its head: end on, a bird on the water is a dot with an eye in it.
       const at = towards(p, player);
+      const afloat = way.called && haunt.on === 'water';
       const side = angleDelta(animal.facing, at) > 0 ? -SIDE_ON : SIDE_ON;
-      turnTo(animal, way.called ? at + side : at, (way.called ? 0.8 : 1.4) * dt);
+      turnTo(animal, afloat ? at + side : at, (afloat ? 0.8 : 1.4) * dt);
     }
     return;
   }
@@ -609,6 +610,59 @@ export function comeNearer(animal: Goer, haunt: WildlifeHaunt, { world }: Wildli
   const under = p.y < WATER_Y - 0.1;
   Object.assign(way.post, to);
   redirect(animal, [under ? { by: 'sinking', to, speed: 0.5 } : { by: 'swimming', to, speed: haunt.pace * 1.5 }]);
+}
+
+/** How high up somebody's eyes are, near enough, and those of something that has come to look at them. */
+const THEIRS_M = 1.5;
+const ITS_OWN_M = 0.5;
+
+/** Whether somebody at one of these could see the eyes of something at the other, for what is standing in between, and growing there, and the ground. */
+export function inSight({ world, cover }: WildlifeCountry, from: Spot, to: Spot): boolean {
+  const far = apart(from, to) || 1;
+  const [cos, sin] = [(to.x - from.x) / far, (to.z - from.z) / far];
+  const past = world.obstacles.every(({ x, z, radius }) => {
+    const along = clamp((x - from.x) * cos + (z - from.z) * sin, 0, far);
+    // What they are up against themselves is not in the way of it.
+    return along < 1.2 || Math.hypot(from.x + cos * along - x, from.z + sin * along - z) > radius + 0.2;
+  });
+  if (!past) return false;
+  const [high, low] = [footing(world, from.x, from.z) + THEIRS_M, footing(world, to.x, to.z) + ITS_OWN_M];
+  for (let along = 1.5; along <= far; along += 1.5) {
+    const [x, z] = [from.x + cos * along, from.z + sin * along];
+    if (footing(world, x, z) + (cover?.(x, z) ?? 0) > lerp(high, low, along / far)) return false;
+  }
+  return true;
+}
+
+/** How far it has still to come when anybody could first have seen it, and how far round from there. */
+const COMES_UP_M = 5;
+/** How far to the left of where they are facing it would sooner be. What it was called with is in the middle, in both of their hands. */
+const LEFT_OF_IT = 0.17;
+
+/**
+ * Has one that keeps its distance come to where it can get a look at whoever
+ * that was. It keeps that distance. But it comes the way that they are facing,
+ * and to where there is nothing in between, because the two of them are going
+ * to look at each other.
+ */
+export function comeToLook(animal: Goer, haunt: WildlifeHaunt, country: WildlifeCountry, player: Spot, facing: number, rng: Rng): void {
+  const { way } = animal;
+  const { world } = country;
+  if (!way || haunt.on !== 'ground' || haunt.flies) return;
+  const off = haunt.offM ?? 0;
+  let spot: Spot | null = null;
+  for (let i = 0; i < 60 && !spot; i++) {
+    const round = facing - LEFT_OF_IT + rng.range(-1, 1) * (0.09 + i * 0.05);
+    const far = off + rng.range(0, 3);
+    const near = { x: player.x + Math.cos(round) * far, z: player.z + Math.sin(round) * far };
+    if (fromFire(near) > off * 0.75 && clearAt(world, near.x, near.z) && inSight(country, player, near)) spot = near;
+  }
+  const post = animalFooting(world, haunt, spot ?? way.post);
+  Object.assign(way, { called: true, fork: null, postFacing: null });
+  Object.assign(way.post, post);
+  const from = towards(player, post) + (rng.next() < 0.5 ? -1 : 1) * 1.3;
+  Object.assign(animal.position, animalFooting(world, haunt, { x: post.x + Math.cos(from) * COMES_UP_M, z: post.z + Math.sin(from) * COMES_UP_M }));
+  redirect(animal, [{ by: 'feet', to: post, speed: haunt.pace }]);
 }
 
 /** Turns it for home, or for wherever it goes instead. */

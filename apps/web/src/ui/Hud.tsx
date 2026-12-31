@@ -16,10 +16,12 @@ import { hintAtSheet, nextAtSheet, sheetId, type Next } from '../scene/mothsheet
 import { hintAtShadows } from '../scene/shadowplay.js';
 import { hintAtRegister, inPrint, readAloud, registerId } from '../scene/register.js';
 import { hintAtWall, wallId } from '../scene/listening.js';
+import { hasBlade, hintAtWhistle } from '../scene/whistle.js';
 import { PixelNote } from './PixelPanel.js';
 import {
   canCallOut,
   canDrawOn,
+  canWhistle,
   whyNoShadows,
   isListening,
   isReading,
@@ -454,6 +456,8 @@ export function guidanceFor(
       // Until they have done it once tonight. It is not a thing anybody forgets.
       const hasSung = ritual.callingEvents.some(({ kind }) => kind === 'sung');
       if (!hasSung && ritual.calling.heldS !== null) return keys ? 'Hold it. The up arrow breaks it upward.' : 'Hold it, and slide up for the break.';
+      const grass = hintAtWhistle(ritual, keys);
+      if (grass !== null && hasBlade(ritual)) return grass;
       const shadows = hintAtShadows(ritual, keys, onFoot);
       if (shadows !== null && ritual.shadowPlay?.being) return shadows;
       const book = hintAtRegister(ritual, keys) ?? hintAtWall(ritual, keys);
@@ -480,6 +484,7 @@ export function guidanceFor(
         return 'Those coals are alive but low. They want something finer than a log to catch on.';
       }
       if (!hasSung && canCallOut(ritual)) return keys ? 'H claps your hands. Hold it, and it is your voice.' : 'Tap to clap your hands. Hold, and it is your voice.';
+      if (grass !== null) return grass;
       if (shadows !== null) return shadows;
       if (ritual.torch.held) {
         return keys ? 'Look around to sweep the beam. G twists the head, F puts it out.' : 'Look around to sweep the beam.';
@@ -518,6 +523,7 @@ export function guidanceFor(
     case 'eating':
       return 'Bite from whichever side you like.';
     case 'after':
+      if (hasBlade(ritual)) return hintAtWhistle(ritual, keys) ?? '';
       return (ritual.shadowPlay?.being && hintAtShadows(ritual, keys, onFoot)) ?? hintAtRegister(ritual, keys) ?? hintAtWall(ritual, keys) ?? 'Sit a while, or make another.';
     default:
       return '';
@@ -634,7 +640,8 @@ export function changesByItself(ritual: RitualState, seated: boolean, grip: Thro
   const { register } = ritual;
   const book = register ? `${pagesOpen(register).join()}${register.pencil !== null}${register.marked > 0}` : '';
   const wall = `${ritual.listening?.finger ? 'over' : ''}${hintAtWall(ritual, false)}`;
-  return `${heat}/${seated}/${ritual.stargazing.posture}/${ritual.fishing.phase}/${calling}/${pools}/${box}/${sheet}/${shadows}/${book}/${wall}/${activityLine(ritual, grip) ?? ''}`;
+  const grass = ritual.whistle ? `${canWhistle(ritual)}${hasBlade(ritual)}${ritual.whistle.held}${hintAtWhistle(ritual, false)}` : '';
+  return `${heat}/${seated}/${ritual.stargazing.posture}/${ritual.fishing.phase}/${calling}/${pools}/${box}/${sheet}/${shadows}/${book}/${wall}/${grass}/${activityLine(ritual, grip) ?? ''}`;
 }
 
 export function Hud(props: HudProps): React.ReactElement {
@@ -746,6 +753,10 @@ export function Hud(props: HudProps): React.ReactElement {
       acts.push({ label: 'Put a finger over the gap', icon: 'verb-cover', onHold: props.onOver, held: ritual.listening!.finger, testId: 'act-finger' });
     }
     if (calling || canCallOut(ritual)) acts.push({ label: 'Call out', icon: 'verb-call', onHold: props.onCall, held: calling, testId: 'act-call' });
+    if (canWhistle(ritual)) {
+      const picked = hasBlade(ritual);
+      acts.push({ label: picked ? 'Blow on it' : 'Pick a blade of grass', word: picked ? 'Blow on it' : 'grass', icon: 'verb-whistle', onHold: props.onCall, held: ritual.whistle!.held, testId: 'act-whistle' });
+    }
     acts.push({
       label: props.survey === null ? 'What is around me?' : 'Enough',
       icon: 'verb-look',
@@ -940,11 +951,13 @@ export function Hud(props: HudProps): React.ReactElement {
    * document, for anybody who is reading that and not the picture.
    */
   const [known, setKnown] = useState('');
+  // Both of their thumbs are where the words come up to on a small phone. So how to do it waits for what is said about it.
+  const waits = Boolean(props.notice) && hasBlade(ritual);
   useEffect(() => {
-    if (!props.exploring || !props.onFoot || guidance === '') return;
+    if (!props.exploring || !props.onFoot || guidance === '' || waits) return;
     const timer = setTimeout(() => setKnown(guidance), HINT_MS);
     return () => clearTimeout(timer);
-  }, [guidance, props.exploring, props.onFoot]);
+  }, [guidance, props.exploring, props.onFoot, waits]);
   const toldAlready = props.exploring && props.onFoot && (guidance === known || guidance === HOW_TO_WALK[0] || guidance === HOW_TO_WALK[1]);
   /*
    * A button stays under the thumb.
@@ -961,9 +974,9 @@ export function Hud(props: HudProps): React.ReactElement {
    */
   const words = useRef<HTMLDivElement>(null);
   const [propped, setPropped] = useState({ on: '', px: 0 });
-  const calls = ritual.calling.heldS !== null || canCallOut(ritual);
+  const calls = ritual.calling.heldS !== null || canCallOut(ritual) || hasBlade(ritual);
   const page = [textScale, stage, surveyOpen].join('/');
-  const said = [props.notice, props.subtitle, toldAlready ? '' : guidance, activityLine(ritual, props.grip) !== null, ritual.fishing.phase].join('/');
+  const said = [props.notice, props.subtitle, toldAlready || waits ? '' : guidance, activityLine(ritual, props.grip) !== null, ritual.fishing.phase].join('/');
   const room = propped.on === page ? propped.px : 0;
   useLayoutEffect(() => {
     const now = words.current?.offsetHeight ?? 0;
@@ -1336,7 +1349,7 @@ export function Hud(props: HudProps): React.ReactElement {
             // Last, so it wins over the plate above it. See `surveyOpen`. A plate
             // with nothing on it is a small dark box, and on the title it is the
             // fire that says the fire is ahead.
-            ...(surveyOpen || guidance === '' || stage === 'arriving' || toldAlready ? SR_ONLY : null),
+            ...(surveyOpen || guidance === '' || stage === 'arriving' || toldAlready || waits ? SR_ONLY : null),
           }}
         >
           {guidance}

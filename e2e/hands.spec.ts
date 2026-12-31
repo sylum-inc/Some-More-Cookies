@@ -371,6 +371,73 @@ for (const person of PEOPLE) {
       await expect.poll(() => page.evaluate(() => window.__someMore!.three!.scene.getObjectByName('calling-hands')?.visible), { timeout: 15_000 }).toBe(false);
     });
 
+    test('a blade of grass is blown on for as long as it is held, and pulled as tight as it is slid', async ({ page }) => {
+      await openWorld(page, 'hands', 'sweetgrass_coulee');
+      await act(page, 'arrive');
+      await waitForWorld(page, "r.stage === 'at-fire'", 'at the fire', 40_000);
+      await waitForCameraStill(page);
+      const button = page.getByTestId('act-whistle');
+      const subtitle = page.getByTestId('subtitle');
+      await expect(button, 'there is none by the fire').toHaveCount(0);
+      const stood = await page.evaluate(() => {
+        const { player } = window.__someMore!;
+        Object.assign(player!.position, { x: 5, z: 2 });
+        Object.assign(player!, { facing: 0.4, pitch: -0.1, moveTarget: null });
+        return { x: 5, z: 2 };
+      });
+      await expect(button).toBeVisible({ timeout: 15_000 });
+      await expect(page.getByTestId('guidance')).toContainText('Tap to pick a blade of grass');
+      const hand = person.touch ? await finger(page) : mouse(page);
+      const at = async (): Promise<Spot> => {
+        const box = (await button.boundingBox())!;
+        return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+      };
+      const shown = () => page.evaluate(() => window.__someMore!.three!.scene.getObjectByName('whistling-hands')?.visible);
+
+      // Pressed and let go of, there is one between their thumbs, and nobody has blown on it.
+      await hand.quickly(await at());
+      await waitForWorld(page, 'r.whistle.idleS !== null && r.whistle.readyS === 0', 'one between their thumbs', 15_000);
+      await expect(subtitle).toContainText('you pick a broad one', { timeout: 10_000 });
+      await expect.poll(shown, { timeout: 10_000 }).toBe(true);
+      expect(await page.evaluate(() => window.__someMore!.store.state.ritual.whistle!.tries)).toBe(0);
+
+      // Held, it is a breath. Up, it is tighter, and down again it is not. The button has not gone from under it.
+      let from = await at();
+      await hand.down(from);
+      await waitForWorld(page, 'r.whistle.breath > 0.8', 'a breath of it', 20_000);
+      await expect(page.getByTestId('guidance')).toContainText('Slide up as you blow');
+      for (let up = 20; up <= 80; up += 20) await hand.move({ x: from.x, y: from.y - up });
+      await waitForWorld(page, 'r.whistle.pulledTo > 0.85 || r.whistle.blownS === null', 'it pulled tight', 15_000);
+      const now = await at();
+      expect(Math.hypot(now.x - from.x, now.y - from.y)).toBeLessThan(2);
+      await hand.move({ x: from.x, y: from.y + 20 });
+      await waitForWorld(page, 'r.whistle.pulledTo < 0.2 || r.whistle.blownS === null', 'and slack again', 15_000);
+      await hand.up();
+      await waitForWorld(page, "r.whistle.tries === 1 && r.whistleEvents.some((one) => one.kind === 'blew')", 'the end of that breath', 15_000);
+
+      // About half way up is where the note is, and the first few times that they find it they jump.
+      for (let go = 0; go < 7 && !(await page.evaluate(() => window.__someMore!.store.state.ritual.whistle!.can)); go++) {
+        const { pulledTo, tries } = await page.evaluate(() => {
+          const { pulledTo, tries } = window.__someMore!.store.state.ritual.whistle!;
+          return { pulledTo, tries };
+        });
+        from = await at();
+        await hand.down(from);
+        await hand.move({ x: from.x, y: from.y - (0.64 - pulledTo) * 130 });
+        await waitForWorld(page, 'r.whistle.can || r.whistle.slipped || r.whistle.blownS > 2.4', 'something coming of it', 20_000);
+        if (go === 0) await capture(page, `hands-${person.with.replace(/^an? /, '')}-whistle`);
+        await hand.up();
+        await waitForWorld(page, `r.whistle.can || r.whistle.tries > ${tries}`, 'the end of that breath', 15_000);
+      }
+      await waitForWorld(page, "r.whistleEvents.some((one) => one.kind === 'learned')", 'the knack of it', 5_000);
+      await expect(subtitle).toContainText(/there it is|a cow answers/, { timeout: 10_000 });
+
+      // They put it down when there is nothing more they want with it, and none of that has taken them anywhere.
+      await expect.poll(shown, { timeout: 40_000 }).toBe(false);
+      const ended = await page.evaluate(() => ({ ...window.__someMore!.player!.position }));
+      expect(Math.hypot(ended.x - stood.x, ended.z - stood.z)).toBeLessThan(0.05);
+    });
+
     test('a finger in a rock pool goes where it is put, and one of them holds on to it', async ({ page }) => {
       await openWorld(page, 'hands', 'longlight_shore');
       await act(page, 'arrive');

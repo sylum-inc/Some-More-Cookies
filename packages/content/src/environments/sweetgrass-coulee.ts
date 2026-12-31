@@ -222,7 +222,14 @@ export const SWEETGRASS_COULEE: EnvironmentManifest = {
     { id: 'radio', label: 'Radio', prominence: 'signature', note: 'The best radio site in the catalogue after dark. Flat ground, no terrain, and a hundred AM stations skipping in off the ionosphere.' },
     { id: 'flashlight', label: 'Flashlight', prominence: 'available', note: 'Sweep the grass and a dozen small green eyes look back. Wolf spiders. Entirely harmless and completely delightful.' },
     { id: 'wildlife-watching', label: 'Watch for wildlife', prominence: 'available', note: 'The beaver is on a schedule; the coyote is not.' },
-    { id: 'grass-whistle', label: 'Grass whistle', prominence: 'signature', note: 'A broad blade held between the thumbs. It takes several tries to get a note, and once you can, you can do it every time, forever.' },
+    {
+      id: 'grass-whistle',
+      label: 'Grass whistle',
+      prominence: 'signature',
+      note: 'A broad blade held between the thumbs. It takes several tries to get a note, and once you can, you can do it every time, forever.',
+      kept: 'You can get a note out of a blade of grass. Nobody who can has ever forgotten how.',
+      brings: { species: 'coyote', seen: 'A coyote came to see what was dying. It was you, and a blade of grass.' },
+    },
   ],
   radio: {
     stations: [

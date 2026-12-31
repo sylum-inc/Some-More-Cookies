@@ -1345,6 +1345,45 @@ hear.
   is the other (`campground.ts`), because it is nine metres across and somebody who has come
   to listen to it is not at the front.
 
+### 4.1ag A blade of grass
+
+"A broad blade held between the thumbs. It takes several tries to get a note, and once you
+can, you can do it every time, forever." `whistle.ts` in the simulation is the knack of it,
+`scene/Whistle.tsx` is two thumbs and `render/blade.ts` is what is between them,
+`scene/whistle.ts` is what is said, and `audio/whistle.ts` is the noise.
+
+- **A press picks one and a hold is their breath.** It is one button, as calling out is, and
+  there is nothing to get out of again: `H`, with the up arrow to pull it tighter and down to
+  slacken it, or a thumb on the button that slides. Their hands go down by themselves. The
+  button is there wherever there is grass, which is anywhere that is not trodden down by the
+  fire, and on the log, where there is some to be had without getting up.
+- **There is a place that is right, and it comes to meet them.** Too slack and it flaps, too
+  tight and it hisses, and between the two it shakes, with as much of the note in it as it is
+  near. How near is near enough gets wider with every try (`NEARLY`), whatever came of the
+  last one. So nobody is kept from it: somebody who only blows has it by the sixth, somebody
+  who listens has it by the third, and nobody has it before that, because the first two times
+  it speaks it makes them jump and it is gone.
+- **Once they can, they can.** That is on the Passport and not at the campsite (`knacks`),
+  because it is in their thumbs. It goes with them to a fire that is somebody else's, and the
+  service is not told. From then on it is a note at any tightness, over an octave and a half.
+- **It can be done without hearing any of it.** Every breath is said, and which way it was
+  wrong. Slack, the blade hangs over and flaps; tight, it stands up; nearly right, it is a blur.
+  On a small phone those words come up to where the thumbs are, so how to do it waits until
+  what is being said about it has gone.
+- **The noise is two reeds that are not quite together**, with a break at the front of it. The
+  second is a third as loud as the first: as loud, and the two of them took each other away
+  altogether six times a second.
+- **Somebody hears it.** It is the sound of something small being eaten. The first good note of
+  a night is answered by a cow, from a very long way off. In its own hours, four seconds of it
+  bring the coyote (`brings` in the campsite's file). It stays as far away as it ever does, but
+  `comeToLook` finds it somewhere in front of whoever that was, with no tree, no rise and no
+  grass in between (`inSight`), and they are told which way to look once they have stopped. A
+  little to the left of straight ahead, for choice: straight ahead is both of their hands.
+- **Its eyes are what there is to see of it.** At forty metres each is one dot. So one that has
+  come to be looked at is as bright there as another would be at half of that, and the eyes of
+  everything that has eyelids shut for a moment every few seconds (`blinks`), which is what
+  tells two eyes from two of anything else.
+
 ### 4.2 The fidelity bump
 
 Implemented as a **material tier** rather than a separate renderer, so the world stays cohesive:

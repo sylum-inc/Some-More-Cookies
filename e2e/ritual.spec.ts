@@ -926,9 +926,9 @@ test.describe('leaving the s’more out', () => {
         [placed!.x, placed!.z] as const,
       );
       if (Math.abs(off) < 0.12) break;
-      await page.keyboard.down(off > 0 ? 'ArrowLeft' : 'ArrowRight');
+      await page.keyboard.down(off > 0 ? 'ArrowRight' : 'ArrowLeft');
       await page.waitForTimeout(Math.min(400, Math.max(60, Math.abs(off) * 260)));
-      await page.keyboard.up(off > 0 ? 'ArrowLeft' : 'ArrowRight');
+      await page.keyboard.up(off > 0 ? 'ArrowRight' : 'ArrowLeft');
       await page.waitForTimeout(90);
     }
     // And down, because that is where the ground is.

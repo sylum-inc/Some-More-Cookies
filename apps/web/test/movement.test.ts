@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { createPlayer, createWorld, lookDirection, stepPlayer, vec3, type PlayerState } from '@somemore/sim';
 import {
   DEFAULT_MOVEMENT_CONTROL,
   KeyboardMovement,
@@ -201,13 +202,35 @@ describe('keyboard', () => {
     const keys = new KeyboardMovement();
     keys.down('ArrowLeft');
     expect(keys.intent()).toEqual({ forward: 0, strafe: 0 });
-    expect(keys.look().yaw).toBeGreaterThan(0);
+    expect(keys.look().yaw).toBeLessThan(0);
     keys.up('ArrowLeft');
     keys.down('ArrowRight');
-    expect(keys.look().yaw).toBeLessThan(0);
+    expect(keys.look().yaw).toBeGreaterThan(0);
     keys.up('ArrowRight');
     keys.down('ArrowUp');
     expect(keys.look().pitch).toBeGreaterThan(0);
+  });
+
+  // By where it leaves them, and not by which sign of an angle that is. The sign was tested for, and was wrong.
+  it.each([
+    ['ArrowRight', 'd'],
+    ['ArrowLeft', 'a'],
+  ])('%s looks round to the side that %s steps to', (arrow, step) => {
+    const world = createWorld({ seed: 1, amplitude: 0 });
+    for (const facing of [0, 1.2, 2.9, -2.2]) {
+      const after = (key: string): PlayerState => {
+        const keys = new KeyboardMovement();
+        keys.down(key);
+        const player = createPlayer(vec3(), facing);
+        for (let i = 0; i < 12; i++) stepPlayer(player, world, { move: keys.intent(), lookRate: keys.look() }, 1 / 60);
+        return player;
+      };
+      const [turned, stepped] = [after(arrow), after(step)];
+      const look = lookDirection(turned);
+      const { x, z } = stepped.position;
+      expect(Math.hypot(x, z)).toBeGreaterThan(0.05);
+      expect((look.x * x + look.z * z) / Math.hypot(x, z), `facing ${facing}`).toBeGreaterThan(0.2);
+    }
   });
 
   it('walks and looks at the same time', () => {
@@ -215,7 +238,7 @@ describe('keyboard', () => {
     keys.down('w');
     keys.down('ArrowRight');
     expect(keys.intent().forward).toBe(1);
-    expect(keys.look().yaw).toBeLessThan(0);
+    expect(keys.look().yaw).toBeGreaterThan(0);
   });
 
   it('stops turning when the key comes up', () => {

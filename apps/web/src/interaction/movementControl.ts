@@ -244,12 +244,15 @@ export class KeyboardMovement {
    *
    * Yaw is faster than pitch because there is a great deal more world sideways
    * than there is up, and pitch is clamped by the simulation anyway.
+   *
+   * A bearing here goes round to the right as it goes up. These had it the other
+   * way about, and so had their tests: the right arrow looked left.
    */
   look(): { yaw: number; pitch: number } {
     let yaw = 0;
     let pitch = 0;
-    if (this.held.has('arrowright')) yaw -= LOOK_KEY_YAW_RATE;
-    if (this.held.has('arrowleft')) yaw += LOOK_KEY_YAW_RATE;
+    if (this.held.has('arrowright')) yaw += LOOK_KEY_YAW_RATE;
+    if (this.held.has('arrowleft')) yaw -= LOOK_KEY_YAW_RATE;
     if (this.held.has('arrowup')) pitch += LOOK_KEY_PITCH_RATE;
     if (this.held.has('arrowdown')) pitch -= LOOK_KEY_PITCH_RATE;
     return { yaw, pitch };

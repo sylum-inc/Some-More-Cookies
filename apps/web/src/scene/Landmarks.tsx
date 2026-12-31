@@ -13,7 +13,8 @@ import * as THREE from 'three';
 import { landmarkTextures } from '../render/landmarkSheet.js';
 import { createPs1Material, releasePs1Material, type RenderSettings } from '../render/ps1.js';
 import { STEAM, createSteamGeometry, createSteamMaterial } from '../render/steam.js';
-import { createWaterMaterial, stirBasin, type Basin, type WaterUniforms } from '../render/water.js';
+import { LAND } from '../render/skyline.js';
+import { createWaterMaterial, showsBeside, stirBasin, type Basin, type WaterUniforms } from '../render/water.js';
 import type { Pool } from '../render/landmarkMaker.js';
 import type { StandingLandmark } from './landmarks.js';
 
@@ -31,6 +32,8 @@ export interface LandmarksProps {
   readonly wind: { readonly windSpeed: number; readonly windDirection: number; readonly precipitation: number };
   /** 0..1: how wet everything is, kept up by the campsite. */
   readonly weathered: { readonly wet: number };
+  /** 0..1: how much of the fire there is, for the steam to have the light of. */
+  readonly fire?: () => { readonly bright: number; readonly highM: number };
   readonly onVisit?: ((id: string) => void) | undefined;
 }
 
@@ -59,8 +62,16 @@ interface Drawn {
   readonly casts: boolean;
   readonly wires: THREE.BufferGeometry | null;
   readonly pools: readonly { readonly geometry: THREE.BufferGeometry; readonly at: readonly [number, number, number] }[];
-  readonly steam: THREE.BufferGeometry | null;
   readonly gate: THREE.BufferGeometry | null;
+}
+
+/** What comes off all of them, in one: a card is a card, whichever hole it came out of. */
+function steamOf(standing: readonly StandingLandmark[]): THREE.BufferGeometry | null {
+  const from = standing.flatMap(({ made, x, y, z, rotation }) => {
+    const [cos, sin] = [Math.cos(Math.PI / 2 - rotation), Math.sin(Math.PI / 2 - rotation)];
+    return made.steam.map(({ at: [right, up, front], much }) => ({ at: [x + right * cos + front * sin, y + up, z + front * cos - right * sin] as const, much }));
+  });
+  return from.length > 0 ? createSteamGeometry(from) : null;
 }
 
 function draw(one: StandingLandmark): Drawn {
@@ -75,17 +86,18 @@ function draw(one: StandingLandmark): Drawn {
     casts: tall > CASTS_FROM_M,
     wires: made.wires.length > 0 ? new THREE.BufferGeometry().setFromPoints(made.wires.map((at) => new THREE.Vector3(...at))) : null,
     pools: made.pools.map((pool) => ({ geometry: poolGeometry(pool), at: pool.at })),
-    steam: made.steam.length > 0 ? createSteamGeometry(made.steam) : null,
     gate: made.swings?.made.standing() ?? null,
   };
 }
 
-export function Landmarks({ standing, settings, water, lake, wind, weathered, onVisit }: LandmarksProps): React.ReactElement {
+export function Landmarks({ standing, settings, water, lake, wind, weathered, fire, onVisit }: LandmarksProps): React.ReactElement {
   const drawn = useMemo(() => standing.map(draw), [standing]);
+  const steam = useMemo(() => steamOf(standing), [standing]);
+  useEffect(() => () => steam?.dispose(), [steam]);
   useEffect(
     () => () => {
-      for (const { geometry, wires, pools, steam, gate } of drawn) {
-        for (const each of [geometry, wires, steam, gate, ...pools.map((pool) => pool.geometry)]) each?.dispose();
+      for (const { geometry, wires, pools, gate } of drawn) {
+        for (const each of [geometry, wires, gate, ...pools.map((pool) => pool.geometry)]) each?.dispose();
       }
     },
     [drawn],
@@ -127,6 +139,8 @@ export function Landmarks({ standing, settings, water, lake, wind, weathered, on
       STEAM.uSteamTint.value.copy(air).multiplyScalar(1.5).addScalar(0.035);
     }
     STEAM.uSteamTime.value = time;
+    const flames = fire?.();
+    STEAM.uSteamFire.value.set(0, 0.2 + (flames?.highM ?? 0) * 0.5, 0, (flames?.bright ?? 0) * showsBeside(LAND));
     STEAM.uSteamWind.value.set(Math.cos(wind.windDirection) * wind.windSpeed, Math.sin(wind.windDirection) * wind.windSpeed);
     if (gateRef.current) {
       // "Still hung, still swinging": more of it in more wind, and never quite none.
@@ -137,14 +151,14 @@ export function Landmarks({ standing, settings, water, lake, wind, weathered, on
 
   return (
     <>
-      {drawn.map(({ one, geometry, casts, wires, pools, steam, gate }) => (
+      {steam && <mesh name="landmarks-steam" geometry={steam} material={steamMaterial} frustumCulled={false} renderOrder={3} />}
+      {drawn.map(({ one, geometry, casts, wires, pools, gate }) => (
         <group key={one.id} position={[one.x, one.y, one.z]} rotation={[0, Math.PI / 2 - one.rotation, 0]}>
           <mesh name={one.id} geometry={geometry} material={material} castShadow={casts} receiveShadow {...(onVisit ? touch(() => onVisit(one.id)) : {})} />
           {wires && <lineSegments name={`${one.id}-wire`} geometry={wires} material={wireMaterial} />}
           {pools.map((pool, i) => (
             <mesh key={i} name={`${one.id}-water`} geometry={pool.geometry} material={poolMaterial} position={[...pool.at]} renderOrder={1} />
           ))}
-          {steam && <mesh name={`${one.id}-steam`} geometry={steam} material={steamMaterial} frustumCulled={false} renderOrder={3} />}
           {gate && one.made.swings && (
             <group position={[...one.made.swings.at]} rotation={[0, one.made.swings.yaw, 0]}>
               <group ref={gateRef}>

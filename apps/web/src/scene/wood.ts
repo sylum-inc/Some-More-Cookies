@@ -16,7 +16,7 @@
 
 import { Rng, mixSeeds, terrainHeight, type Obstacle, type WaterBasin } from '@somemore/sim';
 import { CANOE_REST_M } from '../render/landmarkModels.js';
-import { KITS_WITHIN_TREES, KIT_SPECIES, LONE_BIRCH, SPECIES_SPEC, trunkOf, type SpeciesId } from '../render/floraSpecies.js';
+import { BOWED_PINE, KITS_WITHIN_TREES, KIT_SPECIES, LONE_BIRCH, SPECIES_SPEC, commonShapes, trunkOf, type SpeciesId } from '../render/floraSpecies.js';
 import { LAYOUT, isWater, treesForCover, type TreeCover } from './layout.js';
 
 /** One of the manifest's vegetation kits, as much of it as planting needs. */
@@ -219,7 +219,7 @@ export function plantWood(options: WoodOptions): Wood {
   ): void => {
     const spec = SPECIES_SPEC[species];
     const scale = heightM / spec.nominalM;
-    const variant = extra.variant ?? rng.int(0, spec.variants - 1);
+    const variant = extra.variant ?? rng.int(0, commonShapes(species) - 1);
     const trunk = extra.trunk ?? trunkOf({ species, variant, scale });
     let y = ground(x, z);
     if (trunk > 0.3) {
@@ -593,8 +593,8 @@ function plantLandmark(
       stand('cottonwood', x, z, wanted.get('cottonwood')?.maxHeight ?? 26, { variant: 0, rotation: towardFire, tilt: 0, landmarkId: id });
       return;
     case 'bent_pine':
-      // "Bowed almost to horizontal and still alive."
-      stand('survivor_pine', x, z, 6.5, { variant: 1, rotation: towardFire, tilt: -1.05, landmarkId: id });
+      // "Standing over both": the fire, and the box that is to this side of it.
+      stand('survivor_pine', x, z, SPECIES_SPEC.survivor_pine.nominalM, { variant: BOWED_PINE, rotation: towardFire + 0.2, tilt: 0, landmarkId: id });
       return;
     case 'portage_sign':
       // "Nailed to a birch": the birch, which the sign is on the front of.

@@ -68,6 +68,7 @@ import {
   createTerrainGeometry,
   drawnTerrainHeight,
   terrainGridFor,
+  mergePlaced,
 } from '../render/geometry.js';
 import { createSplitLogGeometry, createWholeLogGeometry, woodTexture } from '../render/firewood.js';
 import { Landmarks, touch } from './Landmarks.js';
@@ -117,6 +118,8 @@ export interface CampsiteProps {
   /** Which fuels this campsite offers, in order of what the pile shows. */
   fuelIds?: readonly string[];
   weather: WeatherState;
+  /** How bright the fire is, 0..1, and how high it goes, for what goes past it and is lit. */
+  flames?: () => { readonly bright: number; readonly highM: number };
   settings: RenderSettings;
   /** Which campsite this is, for what can be seen from it. */
   environmentId?: string;
@@ -287,6 +290,7 @@ export function Campsite({
   seed,
   onStrike,
   weather,
+  flames,
   settings,
   environmentId,
   drawDistance,
@@ -1207,6 +1211,25 @@ export function Campsite({
   // same list however much has gone from it, and a heap somebody had carried
   // off to the last stick was still there.
   const lying = fuelPatches?.map((patch) => patch.remaining).join() ?? '';
+  /**
+   * A low heap of litter under the sticks at each, so the patch reads as a
+   * place from a distance and the sticks read as lying on something. One thing
+   * to draw, however many places there are.
+   */
+  const litterHeaps = useMemo(() => {
+    const cone = new THREE.ConeGeometry(0.8, 0.07, 7);
+    const heaps = (fuelPatches ?? [])
+      .filter(({ grade }) => grade !== 'log')
+      .map(({ grade, x, z }) => {
+        const across = grade === 'kindling' ? 0.55 : 0.4;
+        return { geometry: cone, position: [x, terrainHeight(x, z, seed, 0.7, basin) + 0.01, z] as const, scale: [across, 1, across] as const };
+      });
+    const made = heaps.length > 0 ? mergePlaced(heaps) : null;
+    cone.dispose();
+    return made;
+  }, [fuelPatches, seed, basin]);
+  useEffect(() => () => litterHeaps?.dispose(), [litterHeaps]);
+
   const deadfallGroups = useMemo(() => {
     if (!fuelPatches || fuelPatches.length === 0) return [];
     return fuelPatches.map((patch) => {
@@ -2126,6 +2149,7 @@ export function Campsite({
         lake={basin !== undefined && basin !== null}
         wind={weather}
         weathered={weathered.current}
+        {...(flames ? { fire: flames } : {})}
         onVisit={onVisitLandmark}
       />
       {/* The raycaster does not care whether a thing is visible, so a tree can still be tapped. */}
@@ -2177,30 +2201,19 @@ export function Campsite({
         so reaching for a stick out on the slope means that slope's wood, at
         that slope's moisture, exactly as reaching into the pile means the pile.
       */}
+      {litterHeaps && <mesh name="litter-heaps" geometry={litterHeaps} material={litterMaterial} receiveShadow />}
       {deadfallGroups.map(({ patch, items }) => (
-        <group key={patch.id}>
-          {/* A low heap of litter under the sticks, so the patch reads as a
-              place from a distance and the sticks read as lying on something. */}
-          {patch.grade !== 'log' && (
-            <mesh
-              position={[patch.x, terrainHeight(patch.x, patch.z, seed, 0.7, basin) + 0.01, patch.z]}
-              material={litterMaterial}
-              receiveShadow
-            >
-              <coneGeometry args={[(patch.grade === 'kindling' ? 0.55 : 0.4) * 0.8, 0.07, 7]} />
-            </mesh>
-          )}
-          <Scatter
-            name={patch.id}
-            geometry={deadfallGeometries[patch.grade]}
-            material={
-              deadfallMaterials[patch.woodId] ?? (deadfallMaterials['__fallback'] as THREE.Material)
-            }
-            items={items}
-            receiveShadow
-            {...(onGather ? { onPick: () => onGather(patch.id) } : {})}
-          />
-        </group>
+        <Scatter
+          key={patch.id}
+          name={patch.id}
+          geometry={deadfallGeometries[patch.grade]}
+          material={
+            deadfallMaterials[patch.woodId] ?? (deadfallMaterials['__fallback'] as THREE.Material)
+          }
+          items={items}
+          receiveShadow
+          {...(onGather ? { onPick: () => onGather(patch.id) } : {})}
+        />
       ))}
 
       {woodpileBySpecies.map((group) => (

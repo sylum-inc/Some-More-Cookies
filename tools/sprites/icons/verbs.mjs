@@ -212,6 +212,19 @@ function ground(pix, x, w) {
 /* The verbs                                                                  */
 /* -------------------------------------------------------------------------- */
 
+/** A bath plug hanging from the top of the picture, the middle of it here. */
+function plugOnItsChain(pix, x, y) {
+  for (let up = y - 5; up >= 0; up -= 3) {
+    pix.line(x, up, x, up + 1, 'steel4');
+    pix.set(x - 1, up + 1, 'steel3');
+    pix.set(x + 1, up, 'steel2');
+  }
+  pix.rect(x - 1, y - 4, 3, 2, 'steel3');
+  pix.poly([[x - 6, y - 2], [x + 6, y - 2], [x + 4, y + 4], [x - 4, y + 4]], 'ember1');
+  pix.poly([[x - 6, y - 2], [x - 1, y - 2], [x - 1, y + 4], [x - 4, y + 4]], 'ember2');
+  pix.line(x - 6, y - 2, x + 5, y - 2, 'ember3');
+}
+
 export const SPRITES = [
   {
     // A near-vertical shaft driven straight down, its tip swallowed by the bed
@@ -602,6 +615,41 @@ export const SPRITES = [
       pix.line(12, 18, 10, 23, 'cream4');
       pix.line(17, 15, 13, 23, 'cream1');
       pix.set(10, 24, 'cream4');
+      pix.outline();
+    },
+  },
+
+  {
+    // The plug, up on its chain, and what it was in: water going round and down.
+    name: 'verb-unplug',
+    draw(pix) {
+      pix.disc(12, 24, 11, 5.4, 'sky2');
+      pix.ring(12, 24, 11, 5.4, 'sky3');
+      pix.ring(12, 24.4, 7, 3.4, 'sky4');
+      pix.disc(12, 25, 3.6, 1.8, 'ink');
+      pix.line(5, 22, 9, 25, 'sky3');
+      pix.line(19, 26, 15, 25, 'sky3');
+      plugOnItsChain(pix, 21, 12);
+      // Up and away.
+      for (const x of [12, 13]) pix.line(x, 17, x, 7, MOTION);
+      pix.poly([[8, 9], [12, 4], [13, 4], [17, 9]], MOTION);
+      pix.outline();
+    },
+  },
+
+  {
+    // And the plug, on its way back to a hole in some boards.
+    name: 'verb-plug',
+    draw(pix) {
+      pix.poly([[1, 24], [8, 18], [25, 18], [31, 24], [24, 30], [6, 30]], 'wood2');
+      pix.line(4, 21, 28, 21, 'wood1');
+      pix.line(2, 25, 30, 25, 'wood1');
+      pix.line(8, 18, 25, 18, 'wood3');
+      pix.disc(16, 25, 7, 3.2, 'steel2');
+      pix.disc(16, 25.4, 5.6, 2.2, 'ink');
+      plugOnItsChain(pix, 16, 11);
+      for (const x of [5, 6]) pix.line(x, 4, x, 11, MOTION);
+      pix.poly([[1, 10], [10, 10], [6, 15], [5, 15]], MOTION);
       pix.outline();
     },
   },

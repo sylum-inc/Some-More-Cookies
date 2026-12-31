@@ -9,7 +9,7 @@
  * at it from. Four of them are trees, and those are grown with the wood.
  */
 
-import { ROCK_POOLS, SHELF } from '@somemore/sim';
+import { ROCK_POOLS, SHELF, TUB } from '@somemore/sim';
 import { CELLS as C } from './landmarkSheet.js';
 import { Made, type Flat, type Spot } from './landmarkMaker.js';
 import { add, between, sub, type Point } from './tubes.js';
@@ -745,28 +745,43 @@ const gaugeBoard: Build = (m) => {
 
 /* --- Ashfall Barrens ------------------------------------------------------- */
 
+/** The wood of it, and the pipe. What is in it, what comes off it and the plug are `render/soak.ts`. */
 const soakingBox: Build = (m) =>
-  m.within([0, -0.75], 0, () => {
-    const [w, h, d] = [1.75, 0.66, 1.15];
+  m.within([0, -TUB.behindM], 0, () => {
+    const { wideM: w, highM: h, deepM: d, sideM: t, floorM, pipe, drain } = TUB;
     for (const side of [-1, 1]) {
       m.panel([-w / 2, h, (side * d) / 2], [w, 0, 0], [0, -h - 0.12, 0], C.cedar, [6, 1], [0, 0, 0]);
-      m.panel([-w / 2 + 0.05, h, side * (d / 2 - 0.05)], [w - 0.1, 0, 0], [0, -h, 0], C.cedar, [6, 1], [0, 0, side * d]);
+      m.panel([-w / 2 + t, h, side * (d / 2 - t)], [w - t * 2, 0, 0], [0, -h, 0], C.cedar, [6, 1], [0, 0, side * d]);
       m.panel([(side * w) / 2, h, -d / 2], [0, 0, d], [0, -h - 0.12, 0], C.cedar, [4, 1], [0, 0, 0]);
-      m.panel([side * (w / 2 - 0.05), h, -d / 2], [0, 0, d], [0, -h, 0], C.cedar, [4, 1], [side * w, 0, 0]);
+      m.panel([side * (w / 2 - t), h, -d / 2], [0, 0, d], [0, -h, 0], C.cedar, [4, 1], [side * w, 0, 0]);
       m.slab({ at: [0, h + 0.012, side * (d / 2 - 0.02)], size: [w + 0.08, 0.035, 0.11], top: C.cedar });
       m.slab({ at: [side * (w / 2 - 0.02), h + 0.012, 0], size: [0.11, 0.035, d], top: C.cedar });
     }
-    m.pool([0, h - 0.09, 0], w / 2 - 0.05, d / 2 - 0.05);
-    // Off the whole of the water.
-    for (const [sx, sz, much] of [[-0.52, 0.1, 0.52], [0.02, -0.14, 0.66], [0.5, 0.12, 0.56]] as const) m.steams([sx, h - 0.08, sz], much);
-    // "Fed by a pipe hammered into the seep."
-    const [x, z] = [-0.35, -d / 2 - 0.9];
-    m.pole([x, m.ground(x, z) + 0.42, z], [-0.35, h + 0.2, -d / 2 + 0.14], 0.03, 0.03, C.galvanised, 6);
-    m.pole([-0.35, h + 0.21, -d / 2 + 0.13], [-0.35, h + 0.06, -d / 2 + 0.17], 0.03, 0.034, C.rust, 6);
-    m.pole([x, m.ground(x, z) + 0.42, z], [x, m.ground(x, z) - 0.2, z - 0.1], 0.03, 0.03, C.rust, 6);
-    // "A plug on a chain."
-    for (const i of upTo(5)) m.slab({ at: [0.42 + (i % 2) * 0.008, h - 0.02 - i * 0.05, d / 2 + 0.02], size: [i % 2 ? 0.008 : 0.024, 0.05, i % 2 ? 0.024 : 0.008], top: C.steel });
-    m.pole([0.42, h - 0.27, d / 2 + 0.025], [0.42, h - 0.34, d / 2 + 0.025], 0.03, 0.036, C.black, 7, C.black);
+    // The boards in the bottom, darker for being under water, and the hole in them.
+    m.tinted([0.62, 0.62, 0.64], () => m.panel([-w / 2 + t, floorM, -d / 2 + t], [w - t * 2, 0, 0], [0, 0, d - t * 2], C.cedar, [7, 1], [0, -1, 0]));
+    m.disc([drain.x, floorM + 0.004, drain.z], 0.052, 0.052, C.brass, 9);
+    m.disc([drain.x, floorM + 0.007, drain.z], 0.036, 0.036, C.black, 9);
+    // What will not fit goes over the end, and has done for years.
+    m.tinted([0.42, 0.46, 0.44], () => m.panel([w / 2 + 0.004, h, -0.34], [0, 0, 0.26], [0, -h - 0.02, 0], C.cedar, [1, 1], [0, 0, 0]));
+
+    /*
+     * "Fed by a pipe hammered into the seep." It comes up through its own crust
+     * behind the box, a yard off, where whoever it was found it.
+     */
+    const [x, z] = [pipe.x - 0.06, -d / 2 - 0.86];
+    const [foot, up] = [m.ground(x, z), h + 0.3];
+    m.drum(x, z, [0.62, foot - 0.14], [0.3, foot + 0.07], C.sulphur, { sides: 11, times: 4, rough: 0.12 });
+    m.drum(x, z, [0.3, foot + 0.07], [0.06, foot + 0.13], C.sulphur, { sides: 11, times: 2, rough: 0.1 });
+    for (const [a, r, s] of [[0.7, 0.55, 0.2], [2.4, 0.62, 0.15], [3.6, 0.5, 0.24], [5.1, 0.66, 0.17]] as const) {
+      m.rock(x + Math.sin(a) * r, z + Math.cos(a) * r, [s, s * 0.5, s * 0.8], { cell: C.sulphur, top: C.sulphur, sides: 6 });
+    }
+    m.steams([x, foot + 0.12, z], 0.4);
+    m.pole([x, foot - 0.2, z - 0.05], [x, up, z], 0.03, 0.03, C.rust, 6);
+    m.pole([x, up, z - 0.02], [pipe.x, h + 0.19, pipe.z - 0.04], 0.03, 0.03, C.galvanised, 6);
+    m.pole([pipe.x, h + 0.205, pipe.z - 0.045], [pipe.x, pipe.up, pipe.z], 0.03, 0.034, C.rust, 6);
+    m.stop(x, z, 0.3);
+    m.clear(x, z, 0.75);
+
     // "A wooden bench, and a broom leaning against it."
     m.plank([1.15, 0.44, 0.7], [1.15, 0.44, -0.55], 0.3, 0.05, C.cedar);
     for (const bz of [0.5, -0.35]) m.slab({ at: [1.15, 0.2, bz], size: [0.26, 0.44, 0.06], top: C.cedar });

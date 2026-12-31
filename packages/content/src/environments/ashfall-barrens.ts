@@ -46,7 +46,7 @@ export const ASHFALL_BARRENS: EnvironmentManifest = {
       { kitId: 'kit_lupine', label: 'Ash lupine', density: 7, heightRange: { min: 0.2, max: 0.7 }, lowTierDrop: true, note: 'The first plant back after an eruption. Grey-green leaves that hold single drops of condensed steam.' },
     ],
     landmarks: [
-      { id: 'the_tub', label: 'The soaking box', kind: 'built', handcrafted: true, stands: { from: 'shore', outM: 2.4, asideM: 3.6, roomM: 1.5, behindM: 0.7 }, note: 'A cedar box fed by a pipe hammered into the seep, with a plug on a chain, a wooden bench, and a broom leaning against it. Someone maintains this. Nobody is ever here.' },
+      { id: 'the_tub', label: 'The soaking box', kind: 'built', handcrafted: true, stands: { from: 'trail', outM: -2.5, asideM: -2.35, roomM: 1.35, behindM: 0.75 }, note: 'A cedar box fed by a pipe hammered into the seep, with a plug on a chain, a wooden bench, and a broom leaning against it. Someone maintains this. Nobody is ever here.' },
       { id: 'bent_pine', label: 'The bent pine', kind: 'natural', handcrafted: true, stands: { from: 'across', outM: 7.2, roomM: 1.6 }, note: 'Bowed almost to horizontal and still alive, with the site sheltered in its lee. It is the only thing here taller than a person.' },
       { id: 'stake_line', label: 'The line of stakes', kind: 'signage', handcrafted: true, stands: { from: 'trail', outM: 6.4, asideM: -1.3, roomM: 0.3 }, note: 'Thirty-one yellow-painted stakes going back the way you came. The count is always thirty-one.' },
       { id: 'steam_vents', label: 'The three vents', kind: 'natural', handcrafted: true, stands: { from: 'anywhere', outM: 8.6, roomM: 1.4, behindM: 0.8 }, note: 'Fumaroles in a rough triangle around the site, hissing continuously, warm enough to stand over on a cold night.' },
@@ -198,7 +198,14 @@ export const ASHFALL_BARRENS: EnvironmentManifest = {
   },
   activities: [
     { id: 'fire-tending', label: 'Tend the fire', prominence: 'notable', note: 'Windy and open, but the vents let you pre-dry fuel — the one place where preparation beats technique.' },
-    { id: 'hot-spring-soak', label: 'Soak in the box', prominence: 'signature', note: 'Pull the plug, let it drain and refill, wait. Sit in it in the cold with steam coming off the water and the fire ten feet away. The single most relaxing thing in the product.' },
+    {
+      id: 'hot-spring-soak',
+      label: 'Soak in the box',
+      prominence: 'signature',
+      at: 'the_tub',
+      note: 'Pull the plug, let it drain and refill, wait. Sit in it in the cold with steam coming off the water and the fire ten feet away. The single most relaxing thing in the product.',
+      kept: 'You sat in the box at Ashfall until your fingers went soft, with your head in the cold and the rest of you not.',
+    },
     { id: 'stargazing', label: 'Stargaze', prominence: 'notable', note: 'From the tub, ideally. Aurora is genuinely likely here and it is the best place in the catalogue to see one.' },
     { id: 'photography', label: 'Photograph', prominence: 'notable', note: 'Steam backlit by firelight against black ground. The sandwich frosted, on black ash, with a vent hissing behind it.' },
     { id: 'radio', label: 'Radio', prominence: 'notable', note: 'Odd. Geomagnetic activity does audible things to the band here, and when the aurora is up, so is the static.' },

@@ -37,6 +37,7 @@ import type { MachineKitOptions } from './machine.js';
 import { MachineKit } from './machine.js';
 import type { RadioKitOptions } from './radio.js';
 import { PagesKit } from './pages.js';
+import { SoakKit } from './soak.js';
 import { RadioKit } from './radio.js';
 import type { ReverbOptions } from './reverb.js';
 import { DEFAULT_REVERB_SENDS, ReverbBus } from './reverb.js';
@@ -99,6 +100,7 @@ export class AudioEngine {
   private radioLayer: RadioKit | null = null;
   private wildlifeLayer: WildlifeKit | null = null;
   private fallingLayer: FallingBed | null = null;
+  private soakLayer: SoakKit | null = null;
   private callingLayer: CallingKit | null = null;
   private echoesValue: Echoes | null = null;
   private pagesLayer: PagesKit | null = null;
@@ -183,6 +185,11 @@ export class AudioEngine {
 
   get falling(): FallingBed | null {
     return this.fallingLayer;
+  }
+
+  /** The box at Ashfall. The pipe is on the `ambience` bus, and what is done to it on `foley`. */
+  get soak(): SoakKit | null {
+    return this.soakLayer;
   }
 
   /** Paper and keys, and the only thing on the `ui` bus. */
@@ -272,6 +279,7 @@ export class AudioEngine {
     this.radioLayer?.dispose();
     this.wildlifeLayer?.dispose();
     this.fallingLayer?.dispose();
+    this.soakLayer?.dispose();
     this.callingLayer?.dispose();
     this.echoesValue?.dispose();
     for (const emitter of this.emitters) emitter.dispose();
@@ -289,6 +297,7 @@ export class AudioEngine {
     this.radioLayer = null;
     this.wildlifeLayer = null;
     this.fallingLayer = null;
+    this.soakLayer = null;
     this.callingLayer = null;
     this.echoesValue = null;
     this.pagesLayer = null;
@@ -419,6 +428,11 @@ export class AudioEngine {
 
       this.fallingLayer = new FallingBed(deps(ambienceBus));
       this.pumpables.push(this.fallingLayer);
+
+      if (foleyBus) {
+        this.soakLayer = new SoakKit(deps(ambienceBus), foleyBus, this.options.spatialQuality ?? 'auto');
+        this.pumpables.push(this.soakLayer);
+      }
     }
     const uiBus = this.busGains.ui;
     if (uiBus) this.pagesLayer = new PagesKit(deps(uiBus));

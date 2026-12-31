@@ -20,7 +20,7 @@
 import * as THREE from 'three';
 import { Rng } from '@somemore/sim';
 import { ATLAS_SIZE, BARK_WIDTH, cellRect, type CellRect, type FloraCell } from './floraAtlas.js';
-import { LONE_BIRCH, SPECIES, SPECIES_SPEC, type SpeciesId, type SpeciesSpec, type Tone } from './floraSpecies.js';
+import { BOWED_PINE, LONE_BIRCH, SPECIES, SPECIES_SPEC, type SpeciesId, type SpeciesSpec, type Tone } from './floraSpecies.js';
 
 export type V3 = readonly [number, number, number];
 
@@ -65,6 +65,8 @@ interface TubeOptions {
   tone?: (along: number, bearing: number) => Tone;
   /** Extra movement at the far end, for limbs. */
   whip?: number;
+  /** What it bends round, for one that starts upright and does not finish that way. */
+  bends?: V3;
 }
 
 /** A cell of a tree's tile by name, or a rectangle of anybody's. */
@@ -150,7 +152,7 @@ export class FloraSurfaces {
       const before = path[Math.max(0, j - 1)] as V3;
       const after = path[Math.min(path.length - 1, j + 1)] as V3;
       const along = unit(add(after, before, -1));
-      const reference: V3 = Math.abs(along[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0];
+      const reference: V3 = options.bends ?? (Math.abs(along[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0]);
       const side = unit(cross(along, reference));
       return { side, other: cross(along, side) };
     });
@@ -475,6 +477,33 @@ function heart(s: FloraSurfaces, rng: Rng, path: readonly V3[], from: number, to
 /* -------------------------------------------------------------------------- */
 
 type Builder = (s: FloraSurfaces, rng: Rng, spec: SpeciesSpec, variant: number) => void;
+
+/**
+ * "Bowed almost to horizontal and still alive."
+ *
+ * The one with a name. The wind has had it over toward its own +X for as long
+ * as it has been there, so it goes up half as far again as a person and then
+ * along, with what is left of its green on the far end. Things can be under it.
+ */
+function bowedPine(s: FloraSurfaces, rng: Rng, spec: SpeciesSpec): void {
+  const path: V3[] = [[0, -0.1, 0], [-0.22, 0.75, 0.06], [0, 1.5, 0.14], [0.68, 2.14, 0.12], [1.65, 2.5, -0.04], [2.75, 2.66, -0.16], [3.8, 2.66, -0.06], [4.6, 2.54, 0.14]];
+  s.tube(path, [0.36, 0.25, 0.22, 0.2, 0.16, 0.12, 0.08, 0.02], {
+    sides: 6,
+    bends: [0, 0, 1],
+    // Bark on the side it is bowed to, and scoured silver on the side it is bowed by.
+    tone: (_, b) => (Math.cos(b) > 0.1 ? [0.5, 0.36, 0.28] : [1.05, 1.05, 1.08]),
+  }, rng);
+  for (let i = 0; i < 19; i++) {
+    const out = i / 18;
+    bough(s, rng, along(path, lerp(0.5, 0.98, out)), rng.range(-1.4, 1.4), rng.range(1.05, 1.7) * lerp(1, 0.8, out), rng.range(0.15, 1), { tint: spec.leafTint, riseLow: -0.12, riseHigh: 0.6, roll: 0.8 });
+  }
+  for (let i = 0; i < 7; i++) {
+    const bearing = Math.PI + rng.range(-1.2, 1.2);
+    const at = along(path, rng.range(0.22, 0.6));
+    if (i < 3) s.tube([at, add(at, heading(bearing, 0.7), rng.range(0.5, 0.9))], [0.055, 0.015], { sides: 3 }, rng);
+    twig(s, at, heading(bearing, rng.range(0.2, 0.9)), rng.range(0.7, 1.15), SILVER);
+  }
+}
 
 const BUILDERS: Record<SpeciesId, Builder> = {
   /**
@@ -880,7 +909,11 @@ const BUILDERS: Record<SpeciesId, Builder> = {
   },
 
   /** "Wind-twisted, half of every tree dead and silver, half stubbornly green." */
-  survivor_pine: (s, rng, spec) => {
+  survivor_pine: (s, rng, spec, variant) => {
+    if (variant === BOWED_PINE) {
+      bowedPine(s, rng, spec);
+      return;
+    }
     const h = spec.nominalM;
     const live = rng.range(0, 6.28);
     const path: V3[] = [[0, 0, 0]];

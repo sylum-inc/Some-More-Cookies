@@ -162,7 +162,9 @@ describe('what the catalogue counts out', () => {
   it('steams, holds water, hangs and swings where it says it does', () => {
     expect(one('ashfall_barrens', 'steam_vents').steam.length).toBeGreaterThan(2);
     expect(one('ashfall_barrens', 'the_tub').steam.length).toBeGreaterThan(0);
-    for (const [id, name] of [['ashfall_barrens', 'the_tub'], ['lantern_mesa', 'pothole']] as const) expect(one(id, name).pools, name).toHaveLength(1);
+    expect(one('lantern_mesa', 'pothole').pools).toHaveLength(1);
+    // What is in the tub goes up and down, so it is not part of the tub.
+    expect(one('ashfall_barrens', 'the_tub').pools).toHaveLength(0);
     for (const [id, name] of [['sweetgrass_coulee', 'fence_line'], ['copperline_halt', 'signal_gantry']] as const) expect(one(id, name).wires.length, name).toBeGreaterThan(10);
     expect(one('foxglove_fells', 'the_gate').swings).not.toBeNull();
   });

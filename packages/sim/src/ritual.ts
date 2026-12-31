@@ -246,6 +246,7 @@ import { moonForABow, sunState } from './astronomy.js';
 import { createEvidence, createTrace, type Trace } from './significance.js';
 import { showing } from './swarm.js';
 import { createTidepools, drainTidepoolEvents, isLowWater, stepTidepools, type TidepoolEvent, type TidepoolState } from './tidepools.js';
+import { createSoak, drainSoakEvents, stepSoak, type SoakEvent, type SoakState } from './soak.js';
 import { rollVariations, type SeededVariationSpec, type VariationSet } from './variation.js';
 import {
   tonightsStillness,
@@ -431,6 +432,8 @@ export interface RitualWorldContent {
   readonly calling?: CallingPlace;
   /** Which of the landmarks is a shelf with rock pools in it, and what lives in the third is called. */
   readonly tidepools?: { readonly at: string; readonly resident: string };
+  /** Which of them is a box of hot water, and what is said afterwards of having sat in it. */
+  readonly soak?: { readonly at: string; readonly kept: string };
 }
 
 /** One entry from a campsite's activity list, in the words a player may hear. */
@@ -836,6 +839,8 @@ export interface RitualState {
   calling: CallingState;
   /** What is in the rock pools, at the one campsite that has any. */
   tidepools: TidepoolState | null;
+  /** The box of hot water, at the one that has that. */
+  soak: SoakState | null;
   /** Lying back, binoculars, and the actual sky for the actual date. */
   stargazing: StargazingState;
   /** Sitting down, and settling. */
@@ -867,6 +872,7 @@ export interface RitualState {
   fishingEvents: FishingEvent[];
   callingEvents: CallingEvent[];
   tidepoolEvents: TidepoolEvent[];
+  soakEvents: SoakEvent[];
   skyEvents: StargazingEvent[];
   /**
    * The weather saying what it is about to do, in words, bounded.
@@ -1110,10 +1116,11 @@ export function createRitual(options: RitualOptions): RitualState {
     rng: rng.split('landmarks'),
   });
   const shelf = landmarks.find(({ id }) => id === world.tidepools?.at);
+  const box = landmarks.find(({ id }) => id === world.soak?.at);
 
   /** Dry, and with nothing already standing there. */
   const free: DryGround = (x, z, room) =>
-    dry.dry?.(x, z, room) !== false && landmarks.every((l) => Math.hypot(l.room.x - x, l.room.z - z) > l.room.radius + room);
+    dry.dry?.(x, z, room) !== false && landmarks.every((l) => [l.room, ...l.wings].every((ground) => Math.hypot(ground.x - x, ground.z - z) > ground.radius + room));
 
   /*
    * And the small things you only find by crouching over them.
@@ -1186,6 +1193,7 @@ export function createRitual(options: RitualOptions): RitualState {
     fishing: createFishing(),
     calling: createCalling(world.calling ?? null),
     tidepools: shelf ? createTidepools(shelf, lowWater, { place: new Rng(mixSeeds(seed, hashString('tidepools'))), night: rng.split('tidepools') }) : null,
+    soak: box ? createSoak(box, variations.rolled.find(({ role }) => role === 'water-heat')?.value) : null,
     stargazing: createStargazing({
       /*
        * Wound back to the start of the night, so the session's own arc runs
@@ -1225,6 +1233,7 @@ export function createRitual(options: RitualOptions): RitualState {
     fishingEvents: [],
     callingEvents: [],
     tidepoolEvents: [],
+    soakEvents: [],
     skyEvents: [],
     weatherEvents: [],
     observationScratch: createObservation(),
@@ -1410,6 +1419,7 @@ const fishingScratch: { -readonly [K in keyof FishingConditions]: FishingConditi
   precipitation: 0,
   disturbance: 0,
 };
+const soakScratch = { airC: 0, within: false };
 const callingScratch: CallingConditions = {
   awake: false,
   near: null,
@@ -1662,6 +1672,9 @@ function stepWorld(ritual: RitualState, dt: number): void {
   // --- the rock pools ------------------------------------------------------
   if (ritual.tidepools) stepThePools(ritual, ritual.tidepools, dt);
 
+  // --- the box of hot water ------------------------------------------------
+  if (ritual.soak) stepTheSoak(ritual, ritual.soak, dt);
+
   // --- radio ---------------------------------------------------------------
   radioScratch.weather = ritual.weather;
   radioScratch.machineNoise = machineNoise(ritual.machine);
@@ -1795,6 +1808,26 @@ function stepThePools(ritual: RitualState, pools: TidepoolState, dt: number): vo
         createEvidence('wildlife-encounter', { rarity: 0.7, isFirst: true, dwellSeconds: ritual.wildlife.stillnessSeconds }),
         ritual.options.now + ritual.elapsed * 1000,
         { speciesId: 'hermit_crab', telling: resident },
+      ),
+    );
+  }
+}
+
+/** It is out in whatever the night is, and it is there to be sat in. */
+function stepTheSoak(ritual: RitualState, soak: SoakState, dt: number): void {
+  const { at, kept } = ritual.options.world.soak!;
+  soakScratch.airC = ritual.weather.temperatureC;
+  soakScratch.within = ritual.presence.seated && ritual.presence.seatId === at;
+  stepSoak(soak, soakScratch, dt);
+  for (const event of drainSoakEvents(soak)) {
+    ritual.soakEvents.push(event);
+    if (event.kind !== 'soaked') continue;
+    ritual.traces.push(
+      createTrace(
+        `soaked:${at}`,
+        createEvidence('environmental', { rarity: 0.6, isFirst: true, dwellSeconds: soak.soakedS }),
+        ritual.options.now + ritual.elapsed * 1000,
+        { telling: kept },
       ),
     );
   }
@@ -2001,6 +2034,7 @@ function harvestWorldEvents(ritual: RitualState): void {
   trimTail(ritual.fishingEvents, 64);
   trimTail(ritual.callingEvents, 64);
   trimTail(ritual.tidepoolEvents, 64);
+  trimTail(ritual.soakEvents, 64);
   trimTail(ritual.skyEvents, 64);
 }
 
@@ -2117,6 +2151,8 @@ export function offered(
   player: PlayerState,
   world: WalkableWorld,
 ): Interactable | null {
+  // In something with sides to it, there is getting out.
+  if (player.climb) return world.interactables.find(({ id }) => id === player.climb!.seat) ?? null;
   if (ritual.gathering.armful.length > 0) {
     for (const candidate of reachable(player, world)) {
       if (candidate.interactable.id === 'fire') return candidate.interactable;

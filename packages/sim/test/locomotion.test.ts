@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-  approachPoint,
   bearingFromFire,
   createPlayer,
   createWorld,
@@ -23,6 +22,7 @@ import {
 } from '../src/locomotion.js';
 import { SIM_DT, vec3 } from '../src/types.js';
 import { bankDistance } from '../src/locomotion.js';
+import { approachPoint } from '../src/ways.js';
 
 const WORLD: WalkableWorld = createWorld({
   seed: 1234,
@@ -141,12 +141,25 @@ describe('walking', () => {
 
   it('walking into the fire is slowed but not blocked outright', () => {
     // The soft obstacle is deliberate: heat and hesitation, not a wall.
-    const around = createPlayer(vec3(6, 0, -6));
-    walk(around, { target: vec3(-6, 0, -6) }, 8);
-    const through = createPlayer(vec3(6, 0, 0));
-    walk(through, { target: vec3(-6, 0, 0) }, 8);
-    expect(through.distanceWalked).toBeLessThan(around.distanceWalked);
-    expect(through.distanceWalked).toBeGreaterThan(1);
+    const past = createPlayer(vec3(6, 0, -6), Math.PI);
+    walk(past, { move: { forward: 1, strafe: 0 } }, 8);
+    const through = createPlayer(vec3(6, 0, 0), Math.PI);
+    walk(through, { move: { forward: 1, strafe: 0 } }, 8);
+    expect(through.distanceWalked).toBeLessThan(past.distanceWalked - 0.2);
+    // In among the stones of it, which a wall would have kept them out of.
+    expect(through.position.x).toBeLessThan(0.55);
+  });
+
+  it('and nobody who only wants the other side of it is walked into it', () => {
+    const player = createPlayer(vec3(6, 0, 0));
+    const intent: MoveIntent = { target: vec3(-6, 0, 0) };
+    let nearest = Infinity;
+    for (let t = 0; t < 12; t += SIM_DT) {
+      stepPlayer(player, WORLD, intent, SIM_DT);
+      nearest = Math.min(nearest, Math.hypot(player.position.x, player.position.z));
+    }
+    expect(Math.hypot(player.position.x + 6, player.position.z)).toBeLessThan(0.3);
+    expect(nearest).toBeGreaterThan(WORLD.obstacles.find(({ id }) => id === 'fire')!.radius + LOCOMOTION.bodyRadius);
   });
 
   it('follows the ground', () => {
@@ -460,7 +473,6 @@ describe('being sent somewhere', () => {
         let closest = Infinity;
         let steps = 0;
         for (; steps < 900; steps++) {
-          if (player.moveTarget) wayRound(player.position, goal, WORLD.obstacles, player.moveTarget);
           stepPlayer(player, WORLD, intent, SIM_DT);
           closest = Math.min(closest, room(player.position));
           if (!player.moveTarget) break;

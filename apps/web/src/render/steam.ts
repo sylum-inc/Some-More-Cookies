@@ -17,6 +17,8 @@ export const STEAM = {
   uSteamTime: { value: 0 } as THREE.IUniform<number>,
   /** Metres a second, as x and z. */
   uSteamWind: { value: new THREE.Vector2(0, 0) } as THREE.IUniform<THREE.Vector2>,
+  /** Where the middle of the flames is, and how much of their light there is to see on anything. */
+  uSteamFire: { value: new THREE.Vector4(0, 0.5, 0, 0) } as THREE.IUniform<THREE.Vector4>,
 };
 
 /** How many puffs are on their way up from each hole at once. */
@@ -47,16 +49,17 @@ export function createSteamGeometry(from: readonly { readonly at: Point; readonl
   return geometry;
 }
 
-export function createSteamMaterial(): THREE.MeshBasicMaterial {
+/** `much` is how much there is of all of it, from anything that is not always as hot as it is now. */
+export function createSteamMaterial(much: THREE.IUniform<number> = { value: 1 }): THREE.MeshBasicMaterial {
   const material = new THREE.MeshBasicMaterial({ map: puffTexture(), transparent: true, depthWrite: false, fog: false, toneMapped: false });
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, STEAM);
+    Object.assign(shader.uniforms, STEAM, { uSteamMuch: much });
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec3 aPuff;\nuniform float uSteamTime;\nuniform vec2 uSteamWind;\nvarying float vThin;\nvarying vec2 vTorn;')
+      .replace('#include <common>', '#include <common>\nattribute vec3 aPuff;\nuniform float uSteamTime;\nuniform vec2 uSteamWind;\nuniform vec4 uSteamFire;\nuniform float uSteamMuch;\nvarying float vThin;\nvarying vec2 vTorn;\nvarying vec4 vFire;')
       .replace(
         '#include <project_vertex>',
         `float life = fract(aPuff.x + uSteamTime * (0.13 + 0.05 * aPuff.y));
-        float tall = (1.5 + 1.1 * aPuff.y) * aPuff.z;
+        float tall = (1.5 + 1.1 * aPuff.y) * aPuff.z * (0.5 + 0.5 * uSteamMuch);
         vec3 mouth = (modelMatrix * vec4(position, 1.0)).xyz;
         /* Straight up out of the hole, and then the wind has it. */
         mouth.y += tall * (1.0 - pow(1.0 - life, 1.6));
@@ -67,15 +70,28 @@ export function createSteamMaterial(): THREE.MeshBasicMaterial {
         /* Wisps, which run into each other, and not balls, which do not. */
         mvPosition.xy += (uv - 0.5) * 2.0 * wide * vec2(0.85, 1.6);
         gl_Position = projectionMatrix * mvPosition;
-        vThin = smoothstep(0.0, 0.3, life) * pow(1.0 - life, 1.2) * smoothstep(0.35, 1.1, -mvPosition.z);
+        vThin = smoothstep(0.0, 0.3, life) * pow(1.0 - life, 1.2) * smoothstep(0.35, 1.1, -mvPosition.z) * uSteamMuch;
+        /* Which way the fire is from this one, and how much of it gets here. */
+        vec3 lit = uSteamFire.xyz - mouth;
+        float range = length(lit);
+        vFire = vec4((viewMatrix * vec4(lit / range, 0.0)).xyz, uSteamFire.w * 9.0 / (9.0 + range * range));
         vTorn = vec2(1.2, 0.55) * uv + vec2(aPuff.y * 7.3, aPuff.x * 5.1 - uSteamTime * 0.07);`,
       );
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform vec3 uSteamTint;\nvarying float vThin;\nvarying vec2 vTorn;')
+      .replace('#include <common>', '#include <common>\nuniform vec3 uSteamTint;\nvarying float vThin;\nvarying vec2 vTorn;\nvarying vec4 vFire;')
       .replace(
         '#include <map_fragment>',
         `float puff = texture2D(map, vMapUv).a * (0.25 + texture2D(map, fract(vTorn)).a);
-        diffuseColor = vec4(uSteamTint, puff * vThin * 0.36);`,
+        /*
+         * Lit on the side the fire is, as something round would be. And looked
+         * through at the fire it is brighter than from anywhere else, because
+         * most of the light that goes into it comes out going the same way.
+         */
+        vec2 out2 = vMapUv * 2.0 - 1.0;
+        vec3 round3 = vec3(out2, sqrt(max(0.0, 1.0 - dot(out2, out2))));
+        float turned = 0.35 + 0.65 * max(0.0, dot(round3, vFire.xyz)) + 0.8 * pow(max(0.0, -vFire.z), 4.0);
+        float glow = turned * vFire.w;
+        diffuseColor = vec4(uSteamTint + vec3(1.0, 0.47, 0.16) * glow, puff * vThin * (0.36 + 0.3 * min(1.0, glow)));`,
       );
   };
   material.customProgramCacheKey = () => 'steam';

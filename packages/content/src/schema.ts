@@ -171,6 +171,8 @@ export interface LandmarkPlace {
   /** How far it reaches from its middle, and how far behind its front its middle is. */
   readonly roomM?: number;
   readonly behindM?: number;
+  /** One of these to each side of it as well, as far out as that and as big, for a thing that is really two. */
+  readonly wings?: { readonly asideM: number; readonly roomM: number };
 }
 
 export interface LandmarkProp {
@@ -491,6 +493,8 @@ export interface ActivityEntry {
   readonly resident?: string;
   /** And from the fire, on a night when it is off them. */
   readonly uncovered?: string;
+  /** Of a soak: what somebody says afterwards about having had one. */
+  readonly kept?: string;
   /** Of calling out: what answers. */
   readonly answered?: {
     /** One of the species here. */

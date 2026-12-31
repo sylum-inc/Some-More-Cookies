@@ -21,6 +21,41 @@ import type { NoiseKind } from './noise.js';
 import type { Rng } from './rng.js';
 import type { NoiseBank } from './buffers.js';
 
+/** Noise going round and round through some filters, at nothing until it is turned up. */
+export interface NoiseLoop {
+  readonly source: AudioBufferSourceNode;
+  readonly filters: readonly BiquadFilterNode[];
+  readonly gain: GainNode;
+}
+
+export function noiseLoop(
+  { ctx, bank, rng }: Pick<LayerDeps, 'ctx' | 'bank' | 'rng'>,
+  destination: AudioNode,
+  kind: NoiseKind,
+  through: readonly (readonly [type: BiquadFilterType, hz: number, q: number])[],
+): NoiseLoop {
+  const source = ctx.createBufferSource();
+  source.buffer = bank.loop(kind);
+  source.loop = true;
+  source.loopEnd = bank.loopEnd(kind);
+  const gain = ctx.createGain();
+  gain.gain.value = 0;
+  let from: AudioNode = source;
+  const filters = through.map(([type, hz, q]) => {
+    const filter = ctx.createBiquadFilter();
+    filter.type = type;
+    filter.frequency.value = safeFrequency(hz, ctx.sampleRate);
+    filter.Q.value = q;
+    from.connect(filter);
+    from = filter;
+    return filter;
+  });
+  from.connect(gain);
+  gain.connect(destination);
+  source.start(ctx.currentTime, rng.range(0, Math.max(0.01, source.loopEnd - 0.01)));
+  return { source, filters, gain };
+}
+
 export class Synth {
   /** Reused envelope object — the one-shot path allocates no envelopes. */
   private readonly env: PercussiveEnvelope = { attack: 0.001, decay: 0.02, peak: 0.3 };

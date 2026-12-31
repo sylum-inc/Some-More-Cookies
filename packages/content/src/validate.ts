@@ -382,6 +382,11 @@ function validateScene(issues: Issues, path: string, value: unknown): void {
         if (stands['northward'] !== undefined && (typeof stands['northward'] !== 'boolean' || stands['from'] !== 'shore')) issues.add(`${lmPath}.stands.northward`, 'must be a boolean, along the shore');
         if (stands['roomM'] !== undefined) num(issues, `${lmPath}.stands.roomM`, stands['roomM'], 0.2, 12);
         if (stands['behindM'] !== undefined) num(issues, `${lmPath}.stands.behindM`, stands['behindM'], 0, 12);
+        if (stands['wings'] !== undefined) {
+          const { wings } = stands;
+          if (!isRecord(wings)) issues.add(`${lmPath}.stands.wings`, 'must be an object when present');
+          else for (const key of ['asideM', 'roomM']) num(issues, `${lmPath}.stands.wings.${key}`, wings[key], 0.2, 12);
+        }
         const others = landmarks.filter((other) => isRecord(other) && other['id'] !== landmark['id']).map((other) => (other as Record<string, unknown>)['id']);
         if (stands['from'] === 'beside' && !others.includes(stands['beside'])) issues.add(`${lmPath}.stands.beside`, 'must be the id of another landmark here');
         if (stands['from'] === 'shore' && value['water'] === undefined) issues.add(`${lmPath}.stands.from`, 'there is no water here');
@@ -704,6 +709,10 @@ function validateActivities(issues: Issues, path: string, value: unknown, { scen
       str(issues, `${ePath}.uncovered`, entry['uncovered']);
       if (at === undefined || at === 'water-edge') issues.add(`${ePath}.at`, 'must be the shelf they are in');
     } else if (['covered', 'uncovered', 'resident'].some((word) => entry[word] !== undefined)) issues.add(ePath, 'only tide pools are covered, or lived in');
+    if (id === 'hot-spring-soak') {
+      str(issues, `${ePath}.kept`, entry['kept']);
+      if (at === undefined || at === 'water-edge') issues.add(`${ePath}.at`, 'must be what there is to sit in');
+    } else if (entry['kept'] !== undefined) issues.add(`${ePath}.kept`, 'is of a soak');
     const answered = entry['answered'];
     if (answered !== undefined) {
       if (!CALLING.includes(id) || !isRecord(answered)) issues.add(`${ePath}.answered`, 'must be an object, on an activity that is calling out');

@@ -11,7 +11,6 @@ import type { FootstepMaterial } from './audio/foley.js';
 import type * as THREE from 'three';
 import { Vector3 as ThreeVector3 } from 'three';
 import {
-  approachPoint,
   bankDistance,
   bearingFromFire,
   surveySurroundings,
@@ -31,10 +30,15 @@ import {
   lieBack,
   lookDirection,
   offered,
+  overTo,
   rainIsComing,
   raiseBinoculars,
   releaseCatch,
   sitOnSeat,
+  climbIn,
+  climbOut,
+  pullPlug,
+  type SoakEvent,
   skipStone,
   standFromSeat,
   stowFishingRod,
@@ -107,6 +111,7 @@ import { CARRIED_UP, LOWERED, atTheStump, onBench, setDown, stackTop, stepOnBenc
 import { LAYOUT, hashSeed } from './scene/layout.js';
 import { buildCampground } from './scene/campground.js';
 import { poolNamed, saidOfPool } from './scene/pools.js';
+import { canReachTub, saidOfSoak, seatInTub, tubId, whyNotGetIn } from './scene/soak.js';
 import { KeyboardMovement, MovementController, marchToGround } from './interaction/movementControl.js';
 import { getEnvironment, inTurns, opening } from '@somemore/content';
 import { campsiteRadiusM, worldContentFor } from './state/worldContent.js';
@@ -950,6 +955,33 @@ export function App({ store }: AppProps): React.ReactElement {
       return;
     }
 
+    /*
+     * Into the box, and out of it.
+     *
+     * The first time they come to it, it says what it is, as everything here
+     * does. After that it is something to get into.
+     */
+    const { soak } = ritual;
+    if (soak && id === tubId(ritual) && (player.climb || ritual.landmarks.some((one) => one.id === id && one.introduced))) {
+      const atOnce = state.render.reducedMotion;
+      if (player.climb) {
+        if (player.climb.out) return;
+        if (ritual.stargazing.posture === 'reclined') lieBack(ritual, false);
+        climbOut(player, atOnce);
+        standFromSeat(ritual);
+      } else {
+        const not = whyNotGetIn(soak);
+        if (not) store.setSubtitle(`[${not}]`);
+        else {
+          const ground = terrainHeight(soak.x, soak.z, walkable.seed, walkable.amplitude, walkable.basin);
+          climbIn(player, id, seatInTub(soak, ground), atOnce);
+          sitOnSeat(ritual, id);
+        }
+      }
+      store.touch();
+      return;
+    }
+
     const met = visitLandmark(ritual, id);
     if (met) {
       if (!store.tell(id, met.telling ? inTurns(met.telling) : [])) store.setSubtitle(`[${met.label}]`);
@@ -1097,6 +1129,14 @@ export function App({ store }: AppProps): React.ReactElement {
     }
     store.touch();
   }, [player, walkable, ritual, state.environmentId, store, throwHeldStone, handleRod]);
+
+  /** The plug, by its chain: up and over the side, or back in the hole. */
+  const handlePlug = useCallback(() => {
+    const { soak } = ritual;
+    if (!soak || !canReachTub(soak, player)) return;
+    pullPlug(soak);
+    store.touch();
+  }, [ritual, player, store]);
 
   /** Acts on whatever is within reach: the reach button and the reach key. */
   const handleUse = useCallback(() => {
@@ -1582,11 +1622,13 @@ export function App({ store }: AppProps): React.ReactElement {
           store.touch();
         }
         // Your hands, and your voice if it is held. Up breaks it, as sliding does.
-        // Down beside a rock pool there is nobody to call to, and it is one of them that goes in.
+        // Down beside a rock pool there is nobody to call to, and it is one of them that goes in. Or by a box of hot water.
         if (event.key === 'h' && !event.repeat) {
-          if ((ritual.tidepools?.over ?? null) !== null) handleDip('key');
+          if ((ritual.tidepools?.over ?? null) !== null || (ritual.soak && canReachTub(ritual.soak, player))) handleDip('key');
           else handleCall('key');
         }
+        // The lever is this one too, but not from here.
+        if (event.key === 'p' && !event.repeat && ritual.stage !== 'machine' && ritual.stage !== 'reveal') handlePlug();
         if (event.key === 'ArrowUp' && calling.current) bendTheCall(ritual, 1);
         // Lying back. The camera stays the player's own eyes; what changes is
         // that the sky is steady enough to actually look at.
@@ -1804,6 +1846,7 @@ export function App({ store }: AppProps): React.ReactElement {
     handleUse,
     handleCall,
     handleDip,
+    handlePlug,
     handleLeaveSandwich,
     player,
     throwHeldStone,
@@ -1829,6 +1872,7 @@ export function App({ store }: AppProps): React.ReactElement {
   const lastCall = useRef<CallingEvent | null>(null);
   const lastInPool = useRef<TidepoolEvent | null>(null);
   const saidOfPools = useRef(new Map<string, number>());
+  const lastInTub = useRef<SoakEvent | null>(null);
   const offeringsTold = useRef(0);
   /** Whether daybreak and the fire's decline have already been remarked on. */
   const toldDaybreak = useRef(false);
@@ -2121,12 +2165,17 @@ export function App({ store }: AppProps): React.ReactElement {
         else if (event.kind === 'darted') bridge?.playFoley('flick');
         else if (event.kind === 'crab' && event.did === 'went in') bridge?.playFoley('bottle-cap');
       }
+      // And the box, by whoever has a hand in it, or all of them.
+      for (const event of since(r.soakEvents, lastInTub)) {
+        const said = saidOfSoak(event, r.soak!);
+        if (said) store.setSubtitle(`[${said}]`);
+      }
       // It lives at the water. Gone from there, it has been left there.
       if (fishing.phase !== 'stowed' && walkable.basin && bankDistance(walkable.basin, player.position.x, player.position.z) > 6) {
         handleStowRod();
       }
 
-      const says = changesByItself(r, player.seated, throwRef.current);
+      const says = `${changesByItself(r, player.seated, throwRef.current)}/${r.soak ? canReachTub(r.soak, player) : ''}`;
       if (says !== lastSaid.current) {
         lastSaid.current = says;
         store.touch();
@@ -2160,8 +2209,7 @@ export function App({ store }: AppProps): React.ReactElement {
         if (!machine) return;
         const far = Math.hypot(machine.x - player.position.x, machine.z - player.position.z);
         if (far > (ritual.stage === 'machine' || ritual.stage === 'reveal' ? 2.9 : machine.reach)) {
-          intentRef.current.target = approachPoint(machine, player, Math.max(0.7, machine.reach * 0.62));
-          intentRef.current.sit = false;
+          Object.assign(intentRef.current, { target: overTo(machine, player, walkable), sit: false });
         }
         return;
       }
@@ -2184,13 +2232,7 @@ export function App({ store }: AppProps): React.ReactElement {
         }
       }
 
-      if (nearest) {
-        const point = approachPoint(nearest, player, Math.max(0.7, nearest.reach * 0.62));
-        intentRef.current.target = point;
-      } else {
-        intentRef.current.target = ground;
-      }
-      intentRef.current.sit = false;
+      Object.assign(intentRef.current, { target: nearest ? overTo(nearest, player, walkable) : ground, sit: false });
     },
     [walkable, player, ritual],
   );
@@ -2491,6 +2533,7 @@ export function App({ store }: AppProps): React.ReactElement {
           quality={quality}
           inspectingRef={inspectingRef}
           dippingRef={dipping}
+          onPlug={handlePlug}
           glanceRef={glanceRef}
           onFrame={onFrame}
           arrivalRef={arrivalRef}
@@ -2548,6 +2591,8 @@ export function App({ store }: AppProps): React.ReactElement {
         onWind={handleWind}
         onCall={handleCall}
         onDip={handleDip}
+        tub={ritual.soak && canReachTub(ritual.soak, player) ? ritual.soak : null}
+        onPlug={handlePlug}
         onStowRod={handleStowRod}
         /*
          * Nothing is offered while your hands are full of sandwich.

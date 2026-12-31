@@ -17,6 +17,7 @@
 import type { LayerDeps, PumpableLayer } from './layer.js';
 import { applyPercussive, safeFrequency, shapePercussive } from './envelopes.js';
 import { clamp01 } from './math.js';
+import { noiseLoop, type NoiseLoop } from './synth.js';
 import { GrainVoicePool, LookaheadWindow, PoissonScheduler } from './voices.js';
 
 export interface FallingState {
@@ -32,12 +33,6 @@ export interface FallingState {
 const DROPS_A_SECOND = 30;
 const FLAKES_A_SECOND = 7;
 
-interface Loop {
-  readonly source: AudioBufferSourceNode;
-  readonly filters: readonly BiquadFilterNode[];
-  readonly gain: GainNode;
-}
-
 export class FallingBed implements PumpableLayer {
   private readonly output: GainNode;
   private readonly state: FallingState = { rain: 0, snow: 0, wind: 0 };
@@ -45,9 +40,9 @@ export class FallingBed implements PumpableLayer {
   private readonly window = new LookaheadWindow();
   private readonly times = new Float64Array(16);
   private readonly voices: GrainVoicePool;
-  private far: Loop | null = null;
-  private ground: Loop | null = null;
-  private hush: Loop | null = null;
+  private far: NoiseLoop | null = null;
+  private ground: NoiseLoop | null = null;
+  private hush: NoiseLoop | null = null;
   private gust: OscillatorNode | null = null;
   private gustDepth: GainNode | null = null;
   private started = false;
@@ -60,37 +55,13 @@ export class FallingBed implements PumpableLayer {
     this.voices = new GrainVoicePool(deps.ctx, this.output, 14);
   }
 
-  private loop(kind: 'white' | 'pink' | 'brown', through: readonly (readonly [BiquadFilterType, number, number])[]): Loop {
-    const { ctx, bank, rng } = this.deps;
-    const source = ctx.createBufferSource();
-    source.buffer = bank.loop(kind);
-    source.loop = true;
-    source.loopEnd = bank.loopEnd(kind);
-    const gain = ctx.createGain();
-    gain.gain.value = 0;
-    let from: AudioNode = source;
-    const filters = through.map(([type, hz, q]) => {
-      const filter = ctx.createBiquadFilter();
-      filter.type = type;
-      filter.frequency.value = safeFrequency(hz, ctx.sampleRate);
-      filter.Q.value = q;
-      from.connect(filter);
-      from = filter;
-      return filter;
-    });
-    from.connect(gain);
-    gain.connect(this.output);
-    source.start(ctx.currentTime, rng.range(0, Math.max(0.01, source.loopEnd - 0.01)));
-    return { source, filters, gain };
-  }
-
   start(): void {
     if (this.started || this.disposed) return;
     this.started = true;
     const { ctx } = this.deps;
-    this.far = this.loop('white', [['highpass', 1500, 0.5], ['lowpass', 6800, 0.5]]);
-    this.ground = this.loop('pink', [['bandpass', 520, 0.45]]);
-    this.hush = this.loop('white', [['bandpass', 5400, 0.7]]);
+    this.far = noiseLoop(this.deps, this.output, 'white', [['highpass', 1500, 0.5], ['lowpass', 6800, 0.5]]);
+    this.ground = noiseLoop(this.deps, this.output, 'pink', [['bandpass', 520, 0.45]]);
+    this.hush = noiseLoop(this.deps, this.output, 'white', [['bandpass', 5400, 0.7]]);
     this.gust = ctx.createOscillator();
     this.gust.frequency.value = 0.13;
     this.gustDepth = ctx.createGain();

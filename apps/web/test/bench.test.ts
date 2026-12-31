@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import {
   LOCOMOTION, Rng, STACK_ORDER, createAssembly, createPlayer, moveHeld, pickUp, place, stepAssembly, stepPlayer, vec3,
-  wayRound, type AssemblyState,
+  type AssemblyState,
 } from '@somemore/sim';
 import { BenchController, type FindOnStump } from '../src/interaction/benchControl.js';
 import {
@@ -624,7 +624,6 @@ describe('getting to where each thing is done', () => {
             person.moveTarget = vec3(goal.x, 0, goal.z);
             let steps = 0;
             while (person.moveTarget && steps < 900) {
-              wayRound(person.position, goal, world.obstacles, person.moveTarget);
               stepPlayer(person, world, {}, 1 / 60);
               steps++;
             }

@@ -29,6 +29,8 @@ export const WATER = {
   uSurface: { value: 0 } as THREE.IUniform<number>,
   /** How steep the ripples are, how fast they go along the bank, seconds, and how hard it is raining. */
   uRipple: { value: new THREE.Vector4(0, 0, 0, 0) } as THREE.IUniform<THREE.Vector4>,
+  /** How much smaller they are than a lake's, across and along. */
+  uFine: { value: 1 } as THREE.IUniform<number>,
   /** Where there is no lake, the one basin of it that there is: x, z, and how far across from the middle. */
   uBasin: { value: new THREE.Vector3(0, 0, 0) } as THREE.IUniform<THREE.Vector3>,
 };
@@ -78,6 +80,7 @@ export const WATER_GLSL = /* glsl */ `
 uniform vec4 uShore;
 uniform float uSurface;
 uniform vec4 uRipple;
+uniform float uFine;
 uniform vec3 uBasin;
 
 vec3 waterNoise(vec2 p) {
@@ -110,9 +113,9 @@ vec2 rippleAt(vec2 q, float size) {
 
 vec2 waterLean(vec2 at, float foot) {
   vec2 q = waterFrame(at);
-  float level = max(0.0, log2(max(foot, 1e-4) * 5.0));
+  float level = max(0.0, log2(max(foot, 1e-4) * 5.0 * uFine));
   float whole = floor(level);
-  vec2 lean = mix(rippleAt(q, exp2(whole)), rippleAt(q, exp2(whole + 1.0)), level - whole);
+  vec2 lean = mix(rippleAt(q * uFine, exp2(whole)), rippleAt(q * uFine, exp2(whole + 1.0)), level - whole);
   lean *= uRipple.x / (1.0 + level * 0.22);
   /* Rain: a ring in every hand's breadth, one after another. */
   if (uRipple.w > 0.0 && foot < 0.5) {
@@ -190,9 +193,10 @@ export function showsBeside(land: Pick<typeof LAND, 'uLandSun' | 'uLandSunWay' |
  * The surface. Its geometry needs `aBed`: metres of water over the bed.
  *
  * `ripple` is for water with the weather of its own: what has been left in a
- * hole in the rock does not have the sea's waves on it.
+ * hole in the rock does not have the sea's waves on it. And `fine` for water
+ * there is so little of that a lake's would not fit on it.
  */
-export function createWaterMaterial(settings: RenderSettings, kind: WaterKind, clarity: number, palette: string, ripple?: THREE.IUniform<THREE.Vector4>): THREE.MeshStandardMaterial {
+export function createWaterMaterial(settings: RenderSettings, kind: WaterKind, clarity: number, palette: string, ripple?: THREE.IUniform<THREE.Vector4>, fine = 1): THREE.MeshStandardMaterial {
   const material = createPs1Material({
     settings,
     color: bodyOf(kind, palette, new THREE.Color()),
@@ -217,7 +221,7 @@ export function createWaterMaterial(settings: RenderSettings, kind: WaterKind, c
   const base = material.onBeforeCompile;
   material.onBeforeCompile = (shader, renderer) => {
     base.call(material, shader, renderer);
-    Object.assign(shader.uniforms, SKY, LAND, WOODS, WATER, own, ripple ? { uRipple: ripple } : {});
+    Object.assign(shader.uniforms, SKY, LAND, WOODS, WATER, own, ripple ? { uRipple: ripple, uFine: { value: fine } } : {});
     shader.vertexShader = swap(shader.vertexShader, 'void main() {', 'attribute float aBed;\nvarying vec3 vWaterAt;\nvarying float vBed;\nvoid main() {');
     shader.vertexShader = swap(
       shader.vertexShader,

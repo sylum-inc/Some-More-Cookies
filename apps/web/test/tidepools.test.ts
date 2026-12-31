@@ -26,7 +26,6 @@ import {
   stepPlayer,
   stepRitual,
   vec3,
-  wayRound,
   type PlayerState,
   type RitualState,
   type RockPool,
@@ -56,7 +55,6 @@ function walkTo(seed: string, pool: RockPool): { player: PlayerState; seconds: n
   let [seconds, wet] = [0, 0];
   player.moveTarget = vec3(to.x, 0, to.z);
   for (; seconds < 30 && player.moveTarget; seconds += SIM_DT) {
-    wayRound(player.position, to, world.obstacles, player.moveTarget);
     stepPlayer(player, world, {}, SIM_DT);
     if (bankDistance(world.basin!, player.position.x, player.position.z) < 0 && player.position.y < 0) wet += SIM_DT;
   }

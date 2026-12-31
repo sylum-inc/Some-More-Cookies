@@ -437,6 +437,100 @@ for (const person of PEOPLE) {
       await waitForWorld(page, 'r.tidepools.over === null', 'on their feet again', 15_000);
     });
 
+    test('a hand goes in the tub where it is put, and so do they', async ({ page }) => {
+      await openWorld(page, 'camp-night', 'ashfall_barrens');
+      await act(page, 'arrive');
+      await waitForWorld(page, "r.stage === 'at-fire'", 'at the fire', 40_000);
+      await waitForCameraStill(page);
+      const hand = person.touch ? await finger(page) : mouse(page);
+      const at = await page.evaluate(() => {
+        const { player, store } = window.__someMore!;
+        const soak = store.state.ritual.soak!;
+        soak.waterC = 39.6;
+        const { x, z, rotation } = soak;
+        // Off to one side of it, with the box itself in the way of a straight line to the front.
+        const [cos, sin] = [Math.cos(rotation), Math.sin(rotation)];
+        Object.assign(player!.position, { x: x + cos * 0.6 + sin * 3.2, z: z + sin * 0.6 - cos * 3.2 });
+        Object.assign(player!, { facing: Math.atan2(cos * 3.2 - sin * 1.35, -sin * 3.2 - cos * 1.35), pitch: -0.25, moveTarget: null });
+        return { x: x - cos * 0.75, z: z - sin * 0.75, sin, cos };
+      });
+      await arrived(page);
+      /** So far right of the middle of the water, and nearer them, where nothing is over it. */
+      const water = async (): Promise<Spot> => {
+        for (const [right, front] of [[0, 0], [0, 0.2], [-0.25, 0.1], [-0.4, 0.2], [0.25, 0.1], [-0.25, -0.2]] as const) {
+          const found = await page.evaluate(
+            ([x, y, z]) => {
+              const { camera, gl } = window.__someMore!.three!;
+              const to = camera.position.clone().set(x, y, z).project(camera);
+              const { left, top, width, height } = gl.domElement.getBoundingClientRect();
+              const spot = { x: left + ((to.x + 1) / 2) * width, y: top + ((1 - to.y) / 2) * height };
+              return document.elementFromPoint(spot.x, spot.y) === gl.domElement ? spot : null;
+            },
+            [at.x + right * at.sin + front * at.cos, 0.585, at.z - right * at.cos + front * at.sin] as const,
+          );
+          if (found) return found;
+        }
+        throw new Error('there is none of the water that has nothing over it');
+      };
+
+      // From over there it is the way over to it, round to the front, and by the time they are there they are looking at it.
+      await tap(page, hand, await water());
+      await expect.poll(async () => { const { standing } = await now(page); return Math.hypot(standing.x - at.x, standing.y - at.z); }, { timeout: 20_000 }).toBeLessThan(1.35);
+      await arrived(page);
+      expect(await page.evaluate(() => window.__someMore!.store.state.ritual.soakEvents.length), 'and nothing was done to it from over there').toBe(0);
+
+      // A touch is long enough to find out.
+      await hand.quickly(await water());
+      await waitForWorld(page, "r.soakEvents.some((e) => e.kind === 'felt' && e.as === 'right')", 'how hot it is', 15_000);
+      await expect(page.getByTestId('subtitle')).toContainText('just right', { timeout: 10_000 });
+      await waitForWorld(page, 'r.soak.hand === null', 'the hand out by itself', 15_000);
+      // The words go, and the buttons over them stay where a thumb is on its way to.
+      const where = (): Promise<{ x: number; y: number } | null> => page.getByTestId('reach').boundingBox();
+      const there = await where();
+      await expect(page.getByTestId('subtitle')).toHaveCount(0, { timeout: 15_000 });
+      expect(await where()).toEqual(there);
+
+      // The chain is something to pull, and the button is the same thing.
+      const plug = page.getByTestId('act-plug');
+      const press = async (testId: string): Promise<void> => {
+        const box = (await page.getByTestId(testId).boundingBox())!;
+        await tap(page, hand, { x: box.x + box.width / 2, y: box.y + box.height / 2 });
+      };
+      await press('act-plug');
+      await waitForWorld(page, '!r.soak.plugged', 'the plug out', 15_000);
+      await expect(plug).toHaveAttribute('aria-label', 'Put the plug back');
+      await press('act-plug');
+      await waitForWorld(page, 'r.soak.plugged', 'and back in', 15_000);
+
+      const reach = page.getByTestId('reach');
+      await press('reach');
+      await expect(reach).toHaveAttribute('aria-label', 'Get in', { timeout: 15_000 });
+      await press('reach');
+      await waitForWorld(page, "r.soakEvents.some((e) => e.kind === 'got in')", 'sitting in it', 20_000);
+      await expect(reach).toHaveAttribute('aria-label', 'Get out', { timeout: 15_000 });
+      await waitForCameraStill(page);
+      await capture(page, `hands-${person.with.replace(/^an? /, '')}-tub`);
+
+      // In it, a hand held in the water goes where the finger goes, and their head stays where it is.
+      const looking = (): Promise<number[]> => page.evaluate(() => [window.__someMore!.player!.facing, window.__someMore!.player!.pitch]);
+      const from = await looking();
+      const on = await water();
+      await hand.down(on);
+      await waitForWorld(page, 'r.soak.hand !== null', 'a hand in it', 15_000);
+      for (let i = 1; i <= 8; i++) {
+        await hand.move({ x: on.x + (i % 2 === 0 ? 0 : 60), y: on.y });
+        await page.waitForTimeout(60);
+      }
+      await waitForWorld(page, "r.soakEvents.some((e) => e.kind === 'swept')", 'the water moving', 15_000);
+      expect(await looking()).toEqual(from);
+      await hand.up();
+      await waitForWorld(page, 'r.soak.hand === null', 'the hand out of it', 15_000);
+
+      await press('reach');
+      await waitForWorld(page, "r.soakEvents.some((e) => e.kind === 'got out')", 'out of it', 20_000);
+      await expect.poll(() => page.evaluate(() => window.__someMore!.player!.climb), { timeout: 15_000 }).toBeNull();
+    });
+
     test('a thing within reach is touched from where they stand, and one that is not is walked to', async ({ page }) => {
       await openWorld(page, 'hands', 'pine_hollow', 'low');
       const hand = person.touch ? await finger(page) : mouse(page);

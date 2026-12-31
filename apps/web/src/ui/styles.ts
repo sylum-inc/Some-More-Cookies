@@ -302,7 +302,9 @@ export const GLOBAL_CSS = `
     max-height: calc(100% - 64px);
     overflow: hidden;
   }
-  .sm-hud-words { grid-area: words; }
+  /* No taller than what is said, or than the room kept for it (\`Hud.tsx\`):
+     stretched to the row, it would measure the buttons beside it. */
+  .sm-hud-words { grid-area: words; align-self: end; min-height: var(--sm-room, 0); }
   .sm-hud-stick { grid-area: stick; }
   .sm-hud-bite { grid-area: bite; }
   .sm-hud-acts { grid-area: acts; }
@@ -311,6 +313,7 @@ export const GLOBAL_CSS = `
       grid-template-columns: minmax(0, 1fr) auto;
       grid-template-areas: "bite bite" "words acts" "stick acts";
     }
+    .sm-hud-words { min-height: 0; }
   }
   /*
     The HUD sits under the picture's light. See \`ui/hudKey.ts\`.

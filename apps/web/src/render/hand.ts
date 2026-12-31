@@ -61,6 +61,14 @@ const CUFF: Cell = { x: 0, y: 104, w: 64, h: 12 };
 const LINING: Cell = { x: 72, y: 52, w: 8, h: 8 };
 /** Four texels to a facet, and the length of the stick down it. */
 const STICK: Cell = { x: 96, y: 0, w: 24, h: 128 };
+/** A leg, from half way down the thigh to the ankle, with the front of it down the middle. */
+const LEG: Cell = { x: 64, y: 64, w: 32, h: 56 };
+/** Below the knee of it, which is as good as a forearm. */
+const ARM: Cell = { x: LEG.x, y: LEG.y + 31, w: LEG.w, h: LEG.h - 32 };
+/** Something to get wet in, with the hem of it at the bottom. */
+const SHORTS: Cell = { x: 40, y: 42, w: 32, h: 9 };
+/** For whatever else there is of them. */
+export const HAND_CELLS = { leg: LEG, shorts: SHORTS } as const;
 
 const FINGER_SIDES = 6;
 const ARM_SIDES = 8;
@@ -307,6 +315,43 @@ function pointing(): Grip {
   };
 }
 
+const OPEN: { readonly wrist: Point; readonly elbow: Point } = { wrist: [0.004, 0.006, -0.098], elbow: [0.055, 0.1, -0.33] };
+/** And from the middle of a hand laid flat. */
+export const ARM_FROM_THE_PALM: Point = unit(add(OPEN.wrist, unit(sub(OPEN.elbow, OPEN.wrist)), 0.6));
+
+/**
+ * Flat, palm down, with the fingers a little apart.
+ *
+ * For water: under the top of it, seeing how hot it is, or going through it to
+ * no purpose. Laid out from between the knuckles.
+ */
+function open(bare: number): Grip {
+  // Out from the knuckle along the way it points, and down a little more at every joint.
+  const spread = (thick: number, [right, up, away]: Point, aside: number, long: number): Finger => {
+    const at = (far: number, down: number): Point => [right + Math.sin(aside) * far, up - down, away + Math.cos(aside) * far];
+    return { thick, back: unit([-0.1 * aside, 0.97, 0.18]), joints: [at(0, 0), at(long * 0.48, 0.0015), at(long * 0.77, 0.008), at(long, 0.0175)] };
+  };
+  return {
+    fingers: [
+      spread(0.0105, [-0.0315, 0.001, 0], -0.2, 0.082),
+      spread(0.0111, [-0.0105, 0.0035, 0.007], -0.05, 0.091),
+      spread(0.0106, [0.0112, 0.002, 0.002], 0.09, 0.084),
+      spread(0.0092, [0.0302, -0.003, -0.011], 0.26, 0.066),
+    ],
+    thumb: {
+      back: unit([-0.35, 0.92, 0.1]),
+      thick: 0.0121,
+      joints: [[-0.024, -0.009, -0.072], [-0.05, -0.011, -0.043], [-0.066, -0.013, -0.018], [-0.074, -0.017, 0.004]],
+    },
+    wrist: OPEN.wrist,
+    elbow: OPEN.elbow,
+    back: unit([0.03, 0.99, 0.08]),
+    holding: [],
+    reaching: 1.1,
+    bare,
+  };
+}
+
 /** One of the s'more's eight sides, in radians. */
 const SIDE = (Math.PI * 2) / BITE_POSITIONS;
 /**
@@ -399,6 +444,11 @@ export function createPointingGeometry(): THREE.BufferGeometry {
   return handOf(pointing());
 }
 
+/** The right one again, flat, with the sleeve this far up the arm or off altogether. */
+export function createOpenHandGeometry(bare: number): THREE.BufferGeometry {
+  return handOf(open(bare));
+}
+
 /** The hand on the roasting stick. */
 export function createGripGeometry(): THREE.BufferGeometry {
   return handOf(along());
@@ -446,12 +496,13 @@ function handOf(
   tubes.push({ rings: palm, back, sides: ARM_SIDES, cell: PALM });
   // And as much of the arm as there is to see, which gets thicker to the elbow.
   if (bare > 0) {
-    const forearm: Ring[] = [
-      { at: down(0.055), wide: 0.0308, deep: 0.0256 },
-      { at: down(bare * 0.62), wide: 0.0375, deep: 0.0325 },
-      { at: down(bare + 0.05), wide: 0.0425, deep: 0.038 },
-    ];
-    tubes.push({ rings: forearm, back, sides: ARM_SIDES, cell: PALM });
+    // Thickest a good way up it, and in again before the elbow. Straight from one to the other it is a stake.
+    const thick = (metres: number): number => 1 + 0.52 * Math.sin(Math.min(1, metres / 0.42) * Math.PI * 0.62) - 0.24 * Math.min(1, Math.max(0, (metres - 0.3) / 0.2));
+    const forearm: Ring[] = [0.055, 0.1, 0.16, 0.24, 0.33, 0.45, 0.67]
+      .filter((metres) => metres < bare + 0.05)
+      .concat(bare + 0.05)
+      .map((metres) => ({ at: down(metres), wide: 0.0302 * thick(metres), deep: 0.0252 * thick(metres) * (1 + metres * 0.2) }));
+    tubes.push({ rings: forearm, back, sides: ARM_SIDES, cell: ARM });
   }
   // The heel of the thumb.
   const [root, base] = thumb.joints;
@@ -579,6 +630,8 @@ const NAIL_WHITE: Ink = [158, 128, 112];
 const FLANNEL_RED: Ink = [88, 28, 23];
 const FLANNEL_DARK: Ink = [24, 17, 19];
 const FLANNEL_BOTH: Ink = [51, 21, 20];
+const SHORTS_CLOTH: Ink = [34, 48, 66];
+const SHORTS_THREAD: Ink = [84, 92, 96];
 const PEELED: Ink = [150, 116, 72];
 const PEELED_GRAIN: Ink = [118, 86, 50];
 const TOASTED: Ink = [92, 56, 28];
@@ -672,6 +725,27 @@ export function paintHand(): Uint8Array {
     }
   }
   for (let y = 0; y < LINING.h; y++) for (let x = 0; x < LINING.w; x++) put(LINING.x + x, LINING.y + y, [22, 9, 9]);
+
+  // The rows over and under it are it as well, so that nothing on the edge of it is next door.
+  for (let y = -1; y <= SHORTS.h; y++) {
+    for (let x = 0; x < SHORTS.w; x++) {
+      const stitch = y === SHORTS.h - 2 && x % 3 !== 0;
+      put(SHORTS.x + x, SHORTS.y + y, stitch ? SHORTS_THREAD : SHORTS_CLOTH, mottle());
+    }
+  }
+
+  // A leg. The knee is a third of the way down it: pale over the bone, and pinker round that, with the folds under it.
+  for (let y = 0; y < LEG.h; y++) {
+    for (let x = 0; x < LEG.w; x++) {
+      const [across, down] = [(x - 15.5) / 7.5, (y - 19) / 8];
+      const from = Math.hypot(across, down);
+      const behind = Math.abs(x - 15.5) > 11;
+      const shin = y > 28 && Math.abs(x - 15.5) < 1.6;
+      const fold = y === 28 && Math.abs(x - 15.5) < 6;
+      const ink = from < 0.62 ? SKIN_LIGHT : from < 1.05 ? SKIN_WARM : fold ? SKIN_CREASE : behind ? PALM_SKIN : shin ? SKIN_LIGHT : SKIN;
+      put(LEG.x + x, LEG.y + y, ink, mottle() * (from < 0.3 ? 1.08 : 1));
+    }
+  }
 
   /*
    * The stick, point first. Whittled as far as `cut`, by a knife that went

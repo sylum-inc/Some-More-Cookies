@@ -13,7 +13,7 @@
 import * as THREE from 'three';
 import type { Wood } from '../scene/wood.js';
 import { createSpeciesGeometries } from './flora.js';
-import { trunkOf, type SpeciesId } from './floraSpecies.js';
+import { goesAlong, trunkOf, type SpeciesId } from './floraSpecies.js';
 import { speck } from './skyline.js';
 
 /** How far the map goes from the fire, each way, and how many squares it is across. */
@@ -111,6 +111,29 @@ const RINGS = 44;
 /** Leaves are drawn on cards, and a card's corners are further out than any leaf on it. */
 const WITHIN_THE_CARD = 0.84;
 
+/** How far apart the places on a face are looked at, as shares of its sides. */
+const ACROSS = 5;
+/** How much of whatever is there is over and under a place that has been looked at, metres. */
+const THICK = 0.14;
+
+/** Every part of a shape, by where it is: x, y, z, and 1 for leaves. For the ones a ring about the trunk is no picture of. */
+export function partsOf(geometry: THREE.BufferGeometry): Float32Array {
+  const [position, flora, index] = [geometry.getAttribute('position'), geometry.getAttribute('aFlora'), geometry.index!];
+  const out: number[] = [];
+  for (let i = 0; i < index.count; i += 3) {
+    const corners = [index.getX(i), index.getX(i + 1), index.getX(i + 2)];
+    const leaf = flora.getX(corners[0]!) > 0.5 ? 1 : 0;
+    for (let a = 0; a <= ACROSS; a++) {
+      for (let b = 0; a + b <= ACROSS; b++) {
+        const of = [a / ACROSS, b / ACROSS, 1 - (a + b) / ACROSS];
+        const on = (get: (corner: number) => number): number => corners.reduce((sum, corner, k) => sum + get(corner) * of[k]!, 0);
+        out.push(on((corner) => position.getX(corner)), on((corner) => position.getY(corner)), on((corner) => position.getZ(corner)), leaf);
+      }
+    }
+  }
+  return Float32Array.from(out);
+}
+
 export function profileOf(geometry: THREE.BufferGeometry): Profile {
   const position = geometry.getAttribute('position');
   const flora = geometry.getAttribute('aFlora');
@@ -154,16 +177,19 @@ export function paintWoodMap(wood: Wood | undefined, seed: number, ground: (x: n
   }
   if (!wood) return data;
 
-  const shapes = new Map<SpeciesId, Profile[]>();
+  const shapes = new Map<SpeciesId, { readonly round: Profile; readonly parts: Float32Array }[]>();
   for (const tree of wood.trees) {
     let profiles = shapes.get(tree.species);
     if (!profiles) {
       const geometries = createSpeciesGeometries(tree.species, seed);
-      profiles = geometries.map(profileOf);
+      profiles = geometries.map((geometry, variant) => ({
+        round: profileOf(geometry),
+        parts: goesAlong({ species: tree.species, variant }) ? partsOf(geometry) : new Float32Array(0),
+      }));
       for (const geometry of geometries) geometry.dispose();
       shapes.set(tree.species, profiles);
     }
-    const profile = profiles[tree.variant] ?? profiles[0]!;
+    const { round: profile, parts } = profiles[tree.variant] ?? profiles[0]!;
     const trunk = Math.max(step * 0.5, trunkOf(tree));
     const furthest = RINGS * RING * tree.scale;
     const from = (v: number): number => Math.max(0, Math.floor((v - furthest + halfM) / step));
@@ -176,6 +202,17 @@ export function paintWoodMap(wood: Wood | undefined, seed: number, ground: (x: n
       }
       data[o + 1] = Math.min(data[o + 1]!, share(tree.y + foot * tree.scale, TALLEST));
     };
+    if (parts.length > 0) {
+      const [cos, sin] = [Math.cos(tree.rotation), Math.sin(tree.rotation)];
+      for (let i = 0; i < parts.length; i += 4) {
+        const [x, y, z, leaf] = [parts[i]!, parts[i + 1]!, parts[i + 2]!, parts[i + 3]!];
+        const column = Math.floor((tree.x + (x * cos + z * sin) * tree.scale + halfM) / step);
+        const row = Math.floor((tree.z + (z * cos - x * sin) * tree.scale + halfM) / step);
+        if (row < 0 || column < 0 || row >= size || column >= size) continue;
+        put((row * size + column) * 4, y - THICK, y + THICK, (leaf ? 134 : 0) + Math.round(tree.tone * 120));
+      }
+      continue;
+    }
     for (let row = from(tree.z); row <= to(tree.z); row++) {
       const dz = at(row) - tree.z;
       for (let column = from(tree.x); column <= to(tree.x); column++) {

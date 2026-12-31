@@ -17,6 +17,7 @@
 import { approach, clamp, clamp01, lerp, smoothstep, TAU, wrapAngle } from './math.js';
 import { hashToUnit } from './rng.js';
 import { vec3, type Vec3 } from './types.js';
+import { straightTo, wayTo } from './ways.js';
 
 // --- Terrain ---------------------------------------------------------------
 
@@ -192,6 +193,8 @@ export interface Interactable {
   readonly reach: number;
   /** Facing tolerance in radians; omit to allow any facing. */
   readonly arc?: number;
+  /** How far off the ground it is, metres. Left out, about as high as a log. */
+  readonly up?: number;
   /**
    * What this is called out loud.
    *
@@ -339,6 +342,12 @@ export interface PlayerState {
   velocity: Vec3;
   /** Tap-to-move destination, or null when steering directly. */
   moveTarget: Vec3 | null;
+  /** What they are going over there for, and will be looking at when they get to it. */
+  goingTo: Vec3 | null;
+  /** Round what is in between, once that has been worked out: the places to turn, and which of them is next. */
+  way: { readonly to: { readonly x: number; readonly z: number }; readonly turns: readonly { readonly x: number; readonly z: number }[]; next: number } | null;
+  /** Seconds they have been walking there and getting nowhere. */
+  against: number;
   speed: number;
   /** Distance walked in total, metres. */
   distanceWalked: number;
@@ -374,6 +383,19 @@ export interface PlayerState {
    * a cut, and cuts are the thing this is here to remove.
    */
   stance: number;
+  /** Getting into something with sides to it, sitting in it, or getting out again. */
+  climb: Climb | null;
+}
+
+/** Over the side of a thing and down into it, or up and out. */
+export interface Climb {
+  /** What it is. */
+  readonly seat: string;
+  readonly from: Vec3;
+  /** Where they would have to be standing for their eyes, sat down, to be where they are in it. */
+  readonly to: Vec3;
+  readonly out: boolean;
+  seconds: number;
 }
 
 export function createPlayer(position: Vec3, facing = 0): PlayerState {
@@ -392,7 +414,105 @@ export function createPlayer(position: Vec3, facing = 0): PlayerState {
     kneeling: false,
     crouching: false,
     stance: 1,
+    climb: null,
+    goingTo: null,
+    way: null,
+    against: 0,
   };
+}
+
+/** Whether they can be let off a turn, for being as good as there. */
+const TURNS_AT_M = 0.3;
+/** Pressed up against it for this long, that is as near as it gets. */
+const GIVES_UP_S = 0.7;
+
+/** Their eyes are on what they came for from this far off. Until then they are on where they are going. */
+const EYES_ON_IT_M = 0.9;
+/** Nobody goes over to a thing and stops as far off it as this. */
+const PUT_DOWN_M = 3;
+/** How far off the middle of the picture will do, up or down. */
+const NOD = 0.22;
+
+/**
+ * Turns them to something, and nods far enough to have it well in the picture.
+ *
+ * Which way they come at a thing depends on what they had to go round. Left
+ * facing the way of the last few steps, they stood beside a radio and looked
+ * past it, and on a phone the hot water they had walked over to was under the
+ * words along the bottom.
+ */
+function lookTo(player: PlayerState, at: Vec3, dt: number): boolean {
+  const [dx, dz] = [at.x - player.position.x, at.z - player.position.z];
+  let turn = wrapAngle(Math.atan2(dz, dx) - player.facing);
+  if (turn > Math.PI) turn -= TAU;
+  const most = LOCOMOTION.turnRate * dt;
+  player.facing = wrapAngle(player.facing + clamp(turn, -most, most));
+  const down = Math.atan2(at.y - (player.position.y + LOCOMOTION.eyeHeight * player.stance), Math.max(0.2, Math.hypot(dx, dz)));
+  const wanted = clamp(player.pitch, Math.max(LOCOMOTION.minPitch, down - NOD), Math.max(LOCOMOTION.minPitch, down + NOD));
+  player.pitch += (wanted - player.pitch) * (1 - Math.exp(-5 * dt));
+  return Math.abs(turn) <= most && Math.abs(wanted - player.pitch) < 0.01;
+}
+
+const apart = (a: { readonly x: number; readonly z: number }, b: { readonly x: number; readonly z: number }): number => Math.hypot(a.x - b.x, a.z - b.z);
+
+/** Where they are headed for the moment, on the way to wherever it is, and whether that is it. */
+function headingFor(player: PlayerState, world: WalkableWorld, to: Vec3): { readonly x: number; readonly z: number } {
+  if (!player.way || player.way.to.x !== to.x || player.way.to.z !== to.z) {
+    player.way = { to: { x: to.x, z: to.z }, turns: wayTo(world, player.position, to), next: 0 };
+    player.against = 0;
+  }
+  const { way, position } = player;
+  while (way.next < way.turns.length - 1) {
+    const turn = way.turns[way.next]!;
+    if (Math.hypot(turn.x - position.x, turn.z - position.z) > TURNS_AT_M && !straightTo(world, position, way.turns[way.next + 1]!)) break;
+    way.next++;
+  }
+  return way.turns[way.next]!;
+}
+
+/** Seconds it takes, and how much higher than standing a head goes on the way over. */
+export const CLIMB_S = 2.1;
+
+/** Whether they are part way over the side of something. */
+export const isClimbing = ({ climb }: Pick<PlayerState, 'climb'>): boolean => climb !== null && climb.seconds < CLIMB_S;
+const OVER_THE_SIDE_M = 0.16;
+/** How much of the way there they stop climbing and start sitting down. */
+const SITS_AT = 0.52;
+
+/** Into it, from where they are. `atOnce` is for somebody who has asked for nothing to move that need not. */
+export function climbIn(player: PlayerState, seat: string, to: Vec3, atOnce = false): void {
+  const { x, y, z } = player.position;
+  player.climb = { seat, from: vec3(x, y, z), to: vec3(to.x, to.y, to.z), out: false, seconds: atOnce ? CLIMB_S : 0 };
+}
+
+/** And out of it, to where they got in from. */
+export function climbOut(player: PlayerState, atOnce = false): void {
+  const { climb } = player;
+  if (!climb || climb.out) return;
+  const { x, y, z } = player.position;
+  player.climb = { seat: climb.seat, from: vec3(x, y, z), to: climb.from, out: true, seconds: atOnce ? CLIMB_S : 0 };
+}
+
+/** What they are sitting on or in, by name. */
+export function seatOf(player: PlayerState): string | null {
+  if (!player.seated) return null;
+  return player.climb?.seat ?? 'log-seat';
+}
+
+function stepClimb(player: PlayerState, climb: Climb, dt: number): void {
+  climb.seconds += dt;
+  const k = Math.min(1, climb.seconds / CLIMB_S);
+  const along = smoothstep(0, 1, k);
+  player.position.x = lerp(climb.from.x, climb.to.x, along);
+  player.position.z = lerp(climb.from.z, climb.to.z, along);
+  player.position.y = lerp(climb.from.y, climb.to.y, along) + Math.sin(Math.PI * k) * OVER_THE_SIDE_M;
+  player.velocity.x = 0;
+  player.velocity.z = 0;
+  player.speed = 0;
+  // Somewhere they are off to can wait until they are out. Sitting in it there is nowhere.
+  if (!climb.out) player.moveTarget = null;
+  player.seated = !climb.out && k >= SITS_AT;
+  if (climb.out && k >= 1) player.climb = null;
 }
 
 /** The stance the player's current posture asks for. Seated wins over kneeling. */
@@ -401,6 +521,11 @@ export function stanceTarget(player: PlayerState): number {
   if (player.kneeling) return LOCOMOTION.kneelingStance;
   if (player.crouching) return LOCOMOTION.crouchingStance;
   return 1;
+}
+
+/** Somewhere to walk to, and the thing to be looking at by the time they are there, if there is one. */
+export interface Goal extends Vec3 {
+  readonly at?: Vec3;
 }
 
 /**
@@ -430,7 +555,7 @@ export interface MoveIntent {
    * to the place whenever they let go of the controls, and could not be brought
    * to the table or the machine at all.
    */
-  target?: Vec3 | null;
+  target?: Goal | null;
   /**
    * Look delta in radians — a movement that has already happened.
    *
@@ -484,8 +609,12 @@ export function stepPlayer(player: PlayerState, world: WalkableWorld, intent: Mo
   if (yaw !== 0 || pitch !== 0) {
     player.facing = wrapAngle(player.facing + yaw);
     player.pitch = clamp(player.pitch + pitch, LOCOMOTION.minPitch, LOCOMOTION.maxPitch);
+    // Looking where they like is looking where they like.
+    player.goingTo = null;
   }
 
+  // In something, whether they are sitting is up to it: and what was asked for then is not asked for after.
+  if (player.climb) delete intent.sit;
   if (intent.sit !== undefined) player.seated = intent.sit;
   if (intent.kneel !== undefined) player.kneeling = intent.kneel;
   if (intent.crouch !== undefined) player.crouching = intent.crouch;
@@ -495,9 +624,20 @@ export function stepPlayer(player: PlayerState, world: WalkableWorld, intent: Mo
   const wanted = stanceTarget(player);
   player.stance += (wanted - player.stance) * (1 - Math.exp(-LOCOMOTION.stanceRate * dt));
   if (intent.target !== undefined) {
-    player.moveTarget = intent.target ? vec3(intent.target.x, intent.target.y, intent.target.z) : null;
+    const { target } = intent;
+    player.moveTarget = target && vec3(target.x, target.y, target.z);
+    player.goingTo = target?.at ? vec3(target.at.x, target.at.y, target.at.z) : null;
     // Spent. See the note on `MoveIntent.target`.
     delete intent.target;
+  }
+
+  // --- In something ------------------------------------------------------
+  // Where there is no ground, and nothing to bump into but the thing itself.
+  if (player.climb) {
+    const moving = isClimbing(player);
+    stepClimb(player, player.climb, dt);
+    beHeard(player, clamp01((moving ? 0.35 : 0) + (intent.noise ?? 0)), dt);
+    return;
   }
 
   // --- Desired direction -------------------------------------------------
@@ -505,12 +645,18 @@ export function stepPlayer(player: PlayerState, world: WalkableWorld, intent: Mo
   let desiredZ = 0;
   let desiredSpeed = 0;
 
+  // Stopped from outside, or put down somewhere else, is not having got there.
+  if (player.goingTo && !player.moveTarget && (player.way || apart(player.position, player.goingTo) > PUT_DOWN_M)) player.goingTo = player.way = null;
+  let nearlyThere = player.moveTarget === null;
+
   if (player.seated) {
     player.moveTarget = null;
+    player.goingTo = null;
   } else if (intent.move && (intent.move.forward !== 0 || intent.move.strafe !== 0)) {
     // Direct steering overrides a tapped destination — grabbing the stick
     // should always win over a stale tap.
     player.moveTarget = null;
+    player.goingTo = null;
     const cos = Math.cos(player.facing);
     const sin = Math.sin(player.facing);
     desiredX = cos * intent.move.forward - sin * intent.move.strafe;
@@ -522,10 +668,12 @@ export function stepPlayer(player: PlayerState, world: WalkableWorld, intent: Mo
       desiredSpeed = LOCOMOTION.walkSpeed * clamp01(magnitude);
     }
   } else if (player.moveTarget) {
-    const dx = player.moveTarget.x - player.position.x;
-    const dz = player.moveTarget.z - player.position.z;
+    const heading = headingFor(player, world, player.moveTarget);
+    const last = heading === player.way!.turns.at(-1);
+    const dx = heading.x - player.position.x;
+    const dz = heading.z - player.position.z;
     const distance = Math.hypot(dx, dz);
-    if (distance <= LOCOMOTION.arriveDistance) {
+    if ((last && distance <= LOCOMOTION.arriveDistance) || player.against > GIVES_UP_S) {
       player.moveTarget = null;
     } else {
       desiredX = dx / distance;
@@ -536,8 +684,9 @@ export function stepPlayer(player: PlayerState, world: WalkableWorld, intent: Mo
       // the destination is never cleared, and they appear to creep forever.
       desiredSpeed =
         LOCOMOTION.walkSpeed *
-        Math.max(LOCOMOTION.minApproachSpeed, smoothstep(LOCOMOTION.arriveDistance, 1.1, distance));
-      if (!intent.watching) {
+        (last ? Math.max(LOCOMOTION.minApproachSpeed, smoothstep(LOCOMOTION.arriveDistance, 1.1, distance)) : 1);
+      nearlyThere = last && distance < EYES_ON_IT_M;
+      if (!intent.watching && !(player.goingTo && nearlyThere)) {
         // Turn to face where you are walking.
         const targetFacing = Math.atan2(desiredZ, desiredX);
         let delta = wrapAngle(targetFacing - player.facing);
@@ -545,6 +694,12 @@ export function stepPlayer(player: PlayerState, world: WalkableWorld, intent: Mo
         player.facing = wrapAngle(player.facing + clamp(delta, -1, 1) * LOCOMOTION.turnRate * dt);
       }
     }
+  }
+
+  // --- And by the time they are there, looking at what they came for ------
+  if (player.goingTo && nearlyThere) {
+    const there = lookTo(player, player.goingTo, dt);
+    if (there && !player.moveTarget && Math.abs(wanted - player.stance) < 0.01) player.goingTo = null;
   }
 
   // --- Velocity ----------------------------------------------------------
@@ -619,6 +774,8 @@ export function stepPlayer(player: PlayerState, world: WalkableWorld, intent: Mo
   player.position.y = world.decks && Math.abs(climb) < 1 ? feet + clamp(climb, -STEP_RATE * dt, STEP_RATE * dt) : under;
   player.distanceWalked += moved;
   player.speed = dt > 0 ? moved / dt : 0;
+  if (player.moveTarget === null) player.way = null;
+  player.against = player.moveTarget && player.speed < 0.1 ? player.against + dt : 0;
 
   // --- Head bob ----------------------------------------------------------
   player.bobPhase = (player.bobPhase + player.speed * LOCOMOTION.bobFrequency * dt) % TAU;
@@ -626,7 +783,10 @@ export function stepPlayer(player: PlayerState, world: WalkableWorld, intent: Mo
   // --- Disturbance and stillness ----------------------------------------
   // Moving and making noise disturb; standing quiet lets it decay and banks
   // stillness. Wildlife reads both.
-  const generated = clamp01(player.speed / LOCOMOTION.walkSpeed) * 0.85 + clamp01(intent.noise ?? 0);
+  beHeard(player, clamp01(player.speed / LOCOMOTION.walkSpeed) * 0.85 + clamp01(intent.noise ?? 0), dt);
+}
+
+function beHeard(player: PlayerState, generated: number, dt: number): void {
   player.disturbance = clamp01(approach(player.disturbance, clamp01(generated), generated > player.disturbance ? 6 : 0.45, dt));
   if (player.disturbance < 0.08) {
     player.stillnessSeconds += dt;
@@ -723,16 +883,13 @@ export function focused(player: PlayerState, world: WalkableWorld): Interactable
 const ROOM_M = 0.05;
 
 /**
- * Where to head for next on the way to somewhere, round what is in between.
- *
- * A walk goes in a straight line and slides along what it meets, which is
- * right for a tap on the ground and wrong for "come round to this side of the
- * stump": from squarely behind it there is nothing to slide along, and the
- * player stood against the far side of it with their feet going.
+ * Where an animal heads for next on the way to somewhere, round what is in
+ * between.
  *
  * One thing at a time and nothing remembered. Asked every step, it aims just
  * past the edge of the nearest thing in the way, on the nearer side, and once
- * that is behind them there is only the goal.
+ * that is behind it there is only the goal. A corner is a corner to it. People
+ * look where they are going, and theirs is worked out in `ways.ts`.
  */
 export function wayRound(
   from: { readonly x: number; readonly z: number },
@@ -808,15 +965,4 @@ export function setDownSpot(player: PlayerState, world: WalkableWorld): { x: num
     }
   }
   return { x: fromX, z: fromZ };
-}
-
-/**
- * A walkable destination adjacent to an interactable — where you stand to use
- * a thing, rather than standing on top of it.
- */
-export function approachPoint(target: Interactable, from: PlayerState, standoff = 0.85): Vec3 {
-  const dx = from.position.x - target.x;
-  const dz = from.position.z - target.z;
-  const distance = Math.hypot(dx, dz) || 1;
-  return vec3(target.x + (dx / distance) * standoff, 0, target.z + (dz / distance) * standoff);
 }

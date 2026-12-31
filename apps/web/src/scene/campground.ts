@@ -10,6 +10,7 @@
 
 import { getEnvironment } from '@somemore/content';
 import {
+  TUB,
   bankDistance,
   basinFor,
   createWorld,
@@ -25,6 +26,7 @@ import { layTrunks, trunksInTheWay, type Trunk } from './fallen.js';
 import { landmarksCover, landmarksInTheWay, landmarksKeepClear, landmarksUnderfoot, standLandmarks, type StandingLandmark } from './landmarks.js';
 import { BAG_AT, LAYOUT, benchToWorld, campFurniture, hashSeed } from './layout.js';
 import { poolId } from './pools.js';
+import { BESIDE_IT_M, frontOfTub, tubId } from './soak.js';
 import { layStones, rockOf, stonesInTheWay, type Stone } from './stones.js';
 import { TRAIL_BEARING, plantWood, type Wood } from './wood.js';
 
@@ -44,7 +46,7 @@ export interface Campground {
 export function buildCampground(
   environmentId: string,
   campsiteSeed: string,
-  ritual: Pick<RitualState, 'gathering' | 'landmarks' | 'curios' | 'water' | 'tidepools'>,
+  ritual: Pick<RitualState, 'gathering' | 'landmarks' | 'curios' | 'water' | 'tidepools' | 'soak' | 'options'>,
 ): Campground {
   const environment = getEnvironment(environmentId);
   const seed = hashSeed(campsiteSeed);
@@ -87,13 +89,14 @@ export function buildCampground(
       z: Math.sin(TRAIL_BEARING) * (radius - 1.4),
       reach: 1.6,
       arc: 1.5,
+      up: 1.5,
       label: 'the trail out',
     },
-    { id: 'fire', x: 0, z: 0, reach: 1.45 },
+    { id: 'fire', x: 0, z: 0, reach: 1.45, up: 0.1 },
     // An arc, so "Take a log" is offered only while facing the pile: it
     // was offered with the pile behind you and out of the frame.
     { id: 'woodpile', x: 1.7, z: -0.9, reach: 1.15, arc: 1.4 },
-    { id: 'machine', x: LAYOUT.machine[0], z: LAYOUT.machine[2], reach: 1.5 },
+    { id: 'machine', x: LAYOUT.machine[0], z: LAYOUT.machine[2], reach: 1.5, up: 0.95 },
     { id: 'marshmallows', x: bag[0], z: bag[2], reach: 1.1 },
     { id: 'plate', x: LAYOUT.assemblyTable[0], z: LAYOUT.assemblyTable[2], reach: 1.1 },
     { id: 'log-seat', x: -1.5, z: 0.9, reach: 1.0 },
@@ -106,7 +109,7 @@ export function buildCampground(
     // Everything at the water only exists where there is water.
     ...(shore && spec
       ? ([
-          { id: 'water-edge', x: shoreX, z: shoreZ, reach: 1.9 },
+          { id: 'water-edge', x: shoreX, z: shoreZ, reach: 1.9, up: 0 },
           ...(spec.skippable
             ? [
                 {
@@ -114,6 +117,7 @@ export function buildCampground(
                   x: shoreX - Math.sin(shore.bearing) * 0.6,
                   z: shoreZ + Math.cos(shore.bearing) * 0.6,
                   reach: 1.2,
+                  up: 0,
                 },
               ]
             : []),
@@ -124,6 +128,7 @@ export function buildCampground(
                   x: shoreX + Math.sin(shore.bearing) * 0.7,
                   z: shoreZ - Math.cos(shore.bearing) * 0.7,
                   reach: 1.2,
+                  up: 0.7,
                 },
               ]
             : []),
@@ -143,6 +148,7 @@ export function buildCampground(
       z: patch.z,
       reach: 1.3,
       arc: 1.4,
+      up: 0.1,
     })),
     /*
      * And the named things that make this campsite this campsite.
@@ -157,6 +163,10 @@ export function buildCampground(
       z: landmark.z,
       reach: landmark.kind === 'natural' ? 2 : 1.5,
       label: landmark.label,
+      // Low enough that one on the ground is in the picture as well as a sign is.
+      up: 1,
+      // One that is got into is got into over the side of it, from right beside it.
+      ...(landmark.id === tubId(ritual) ? { ...frontOfTub(ritual.soak!), reach: BESIDE_IT_M, up: TUB.fullM } : {}),
     })),
     /*
      * And the small things you only find by crouching over them.
@@ -174,10 +184,11 @@ export function buildCampground(
       // and the stoop that brings the thing into frame arrive together.
       reach: 1.35,
       arc: 1.3,
+      up: 0.18,
       label: curio.label,
     })),
     // And the rock pools, on a night when there are any: from the edge of one, and looking at it.
-    ...(ritual.tidepools?.pools ?? []).map(({ x, z, radiusM }, i) => ({ id: poolId(i), x, z, reach: radiusM + 0.8, arc: 1.2, label: 'a rock pool' })),
+    ...(ritual.tidepools?.pools ?? []).map(({ x, z, radiusM }, i) => ({ id: poolId(i), x, z, reach: radiusM + 0.8, arc: 1.2, up: 0, label: 'a rock pool' })),
   ];
 
   /*

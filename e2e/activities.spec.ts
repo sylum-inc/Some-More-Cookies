@@ -563,6 +563,83 @@ test.describe('the rock pools', () => {
   });
 });
 
+test.describe('the hot tub', () => {
+  test('is felt, got into, emptied and got out of again, all by keys', async ({ page }) => {
+    await openWorld(page, 'camp-night', 'ashfall_barrens');
+    await act(page, 'arrive');
+    await waitForWorld(page, "r.stage === 'at-fire'", 'at the fire', 40_000);
+    // Beside it with their back to it, and it as hot as it should be.
+    const stood = await page.evaluate(() => {
+      const { player, store } = window.__someMore!;
+      const soak = store.state.ritual.soak!;
+      soak.waterC = 39.6;
+      const at = { x: soak.x + Math.cos(soak.rotation) * 0.7, z: soak.z + Math.sin(soak.rotation) * 0.7 };
+      Object.assign(player!.position, at);
+      Object.assign(player!, { facing: soak.rotation, pitch: -0.1, moveTarget: null });
+      return at;
+    });
+    const did = (kind: string): string => `r.soakEvents.some((e) => e.kind === '${kind}')`;
+    const reach = page.getByTestId('reach');
+    await expect(reach).toHaveAttribute('aria-label', 'Look at the soaking box', { timeout: 15_000 });
+    await page.keyboard.press('e');
+    await expect(reach).toHaveAttribute('aria-label', 'Get in', { timeout: 15_000 });
+    await expect(page.getByTestId('guidance')).toContainText('Hold H to see how hot it is');
+
+    // A key does it whichever way they are facing, and then they look round at what it did.
+    await page.keyboard.down('h');
+    await waitForWorld(page, 'r.soak.hand !== null', 'a hand in it', 15_000);
+    await waitForWorld(page, "r.soakEvents.some((e) => e.kind === 'felt' && e.as === 'right')", 'how hot it is', 15_000);
+    await expect(page.getByTestId('subtitle')).toContainText('just right', { timeout: 10_000 });
+    await waitForCameraStill(page);
+    const turned = await page.evaluate(() => {
+      const { player, store } = window.__someMore!;
+      const { hand, x, z, rotation } = store.state.ritual.soak!;
+      const [cos, sin] = [Math.cos(rotation), Math.sin(rotation)];
+      const at = { x: x + hand!.x * sin + (hand!.z - 0.75) * cos, z: z - hand!.x * cos + (hand!.z - 0.75) * sin };
+      return Math.cos(Math.atan2(at.z - player!.position.z, at.x - player!.position.x) - player!.facing);
+    });
+    expect(turned, 'whether they are looking at it').toBeGreaterThan(0.8);
+    expect(await page.evaluate(() => window.__someMore!.three!.scene.getObjectByName('tub-hand')?.visible)).toBe(true);
+    await capture(page, 'act-17-tub-hand');
+    await page.keyboard.up('h');
+    await waitForWorld(page, 'r.soak.hand === null', 'the hand out', 10_000);
+
+    await page.keyboard.press('e');
+    await waitForWorld(page, did('got in'), 'sitting in it', 20_000);
+    await expect(reach).toHaveAttribute('aria-label', 'Get out');
+    await expect(page.getByTestId('guidance')).toContainText('C lies back');
+    await waitForCameraStill(page);
+    await capture(page, 'act-18-tub');
+    // Whatever they press to walk, they are in a box.
+    const sat = await page.evaluate(() => ({ ...window.__someMore!.player!.position }));
+    await page.keyboard.down('w');
+    await page.waitForTimeout(700);
+    await page.keyboard.up('w');
+    expect(await page.evaluate(() => ({ ...window.__someMore!.player!.position }))).toEqual(sat);
+
+    await page.keyboard.press('p');
+    await expect(page.getByTestId('act-plug')).toHaveAttribute('aria-label', 'Put the plug back', { timeout: 10_000 });
+    await waitForWorld(page, 'r.soak.level < 0.8', 'it going down', 20_000);
+    await page.keyboard.press('p');
+    await waitForWorld(page, 'r.soak.plugged', 'the plug back in', 10_000);
+    const low = await page.evaluate(() => window.__someMore!.store.state.ritual.soak!.level);
+    await waitForWorld(page, `r.soak.level > ${low + 0.02}`, 'it filling up again', 20_000);
+
+    // Under the sky, which is where this one's note says to watch it from.
+    await page.keyboard.press('c');
+    await expect.poll(() => page.evaluate(() => -window.__someMore!.three!.camera.matrixWorld.elements[9]!), { timeout: 15_000 }).toBeGreaterThan(0.3);
+    expect(await page.evaluate(() => window.__someMore!.player!.climb !== null), 'and still in it').toBe(true);
+
+    await page.keyboard.press('e');
+    await waitForWorld(page, did('got out'), 'getting out of it', 20_000);
+    await expect.poll(() => page.evaluate(() => window.__someMore!.player!.climb), { timeout: 15_000 }).toBeNull();
+    await expect(reach).toHaveAttribute('aria-label', 'Get in', { timeout: 15_000 });
+    const out = await page.evaluate(() => ({ x: window.__someMore!.player!.position.x, z: window.__someMore!.player!.position.z, seated: window.__someMore!.player!.seated }));
+    expect(Math.hypot(out.x - stood.x, out.z - stood.z), 'where they got in from').toBeLessThan(0.6);
+    expect(out.seated).toBe(false);
+  });
+});
+
 test.describe('the woods answer', () => {
   test('a heap of wood goes down as it is carried off', async ({ page }) => {
     // It stayed as it was, to the last stick, however much of it you had in your arms.

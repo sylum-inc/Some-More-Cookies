@@ -56,10 +56,18 @@ export interface SpeciesSpec {
 
 /** Which of the paper birches is the one that came up by itself. The others are clumps. */
 export const LONE_BIRCH = 2;
+/** And which of the survivor pines has a name. There is one of it, and none of the others are it. */
+export const BOWED_PINE = 3;
+/** The shapes of a species that may turn up anywhere it grows. */
+export const commonShapes = (species: SpeciesId): number => (species === 'survivor_pine' ? BOWED_PINE : SPECIES_SPEC[species].variants);
+
+/** Whether it goes off to one side of where it stands, and is not much the same all the way round it. */
+export const goesAlong = (tree: { readonly species: SpeciesId; readonly variant: number }): boolean => tree.species === 'survivor_pine' && tree.variant === BOWED_PINE;
 
 /** How big round this one is where a person walks into it. */
 export function trunkOf(tree: { readonly species: SpeciesId; readonly variant: number; readonly scale: number }): number {
-  const trunkM = tree.species === 'paper_birch' && tree.variant === LONE_BIRCH ? 0.17 : SPECIES_SPEC[tree.species].trunkM;
+  const byItself = (tree.species === 'paper_birch' && tree.variant === LONE_BIRCH && 0.17) || (tree.species === 'survivor_pine' && tree.variant === BOWED_PINE && 0.3);
+  const trunkM = byItself || SPECIES_SPEC[tree.species].trunkM;
   return trunkM * tree.scale;
 }
 
@@ -101,6 +109,6 @@ export const SPECIES_SPEC: Readonly<Record<SpeciesId, SpeciesSpec>> = {
   cottonwood: { nominalM: 20, variants: 2, bark: 'furrowed', leaf: 'leaf', leafTint: [1.2, 1.3, 0.8], barkTint: [1, 1, 1], trunkM: 1.1, crownM: 8, quake: 0.55 },
   willow: { nominalM: 2, variants: 2, bark: 'flaky', leaf: 'willow', leafTint: [1.12, 1.24, 1.12], barkTint: [1.5, 1.35, 1], trunkM: 0, crownM: 1.3, quake: 0.25 },
   flagged_spruce: { nominalM: 8, variants: 3, bark: 'flaky', leaf: 'spray', leafTint: DARK_CONIFER, barkTint: [1.12, 1.1, 1.08], trunkM: 0.2, crownM: 2.4, quake: 0 },
-  survivor_pine: { nominalM: 4.5, variants: 3, bark: 'weathered', leaf: 'tuft', leafTint: [1.05, 1.14, 0.84], barkTint: [1, 1, 1], trunkM: 0.2, crownM: 1.6, quake: 0 },
+  survivor_pine: { nominalM: 4.5, variants: 4, bark: 'weathered', leaf: 'tuft', leafTint: [1.05, 1.14, 0.84], barkTint: [1, 1, 1], trunkM: 0.2, crownM: 1.6, quake: 0 },
   dead_juniper: { nominalM: 2.3, variants: 3, bark: 'weathered', leaf: 'tuft', leafTint: [1, 1, 1], barkTint: [1, 1, 1], trunkM: 0.22, crownM: 1.1, quake: 0 },
 };

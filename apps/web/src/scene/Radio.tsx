@@ -16,6 +16,7 @@ import { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { hashString, hashToUnit, type RadioState } from '@somemore/sim';
+import { mergePlaced } from '../render/geometry.js';
 import { createPs1Material, type RenderSettings } from '../render/ps1.js';
 import { getTexture } from '../render/textures.js';
 
@@ -80,6 +81,28 @@ export function Radio({
     [settings],
   );
 
+  // What does not turn, in as few pieces as there are things it is made of.
+  const still = useMemo(() => {
+    const parts = {
+      case: new THREE.BoxGeometry(CASE.width, CASE.height, CASE.depth),
+      volume: new THREE.CylinderGeometry(0.012, 0.012, 0.014, 8),
+      grille: new THREE.BoxGeometry(CASE.width * 0.4, CASE.height * 0.66, 0.002),
+      aerial: new THREE.CylinderGeometry(0.0016, 0.0028, quirk.aerialExtension, 5),
+    };
+    const made = {
+      // The volume knob is on the right-hand end, below the tuning.
+      plastic: mergePlaced([{ geometry: parts.case }, { geometry: parts.volume, position: [CASE.width / 2 + 0.008, -CASE.height * 0.3, 0], rotation: [0, 0, Math.PI / 2] }]),
+      // The speaker, front left, and a telescopic aerial leaning the way this campsite's does.
+      metal: mergePlaced([
+        { geometry: parts.grille, position: [-CASE.width * 0.26, 0, CASE.depth / 2 + 0.001] },
+        { geometry: parts.aerial, position: [-CASE.width * 0.42, CASE.height / 2 + quirk.aerialExtension / 2, -CASE.depth * 0.3], rotation: [0.06, 0, quirk.aerialLean] },
+      ]),
+    };
+    for (const part of Object.values(parts)) part.dispose();
+    return made;
+  }, [quirk.aerialExtension, quirk.aerialLean]);
+  useEffect(() => () => Object.values(still).forEach((each) => each.dispose()), [still]);
+
   // The dial scale is drawn once, as a real printed face with real numbers.
   // Redrawn when the band changes: a set's face shows one band at a time.
   const scaleTexture = useMemo(() => createDialFace(radio), [radio, radio.band]);
@@ -110,8 +133,9 @@ export function Radio({
 
   return (
     <group position={position as unknown as THREE.Vector3Tuple} rotation={[0, rotationY, 0]} name="radio">
-      {/* Case */}
       <mesh
+        name="radio-case"
+        geometry={still.plastic}
         castShadow
         receiveShadow
         material={caseMaterial}
@@ -119,14 +143,8 @@ export function Radio({
           event.stopPropagation();
           onTouch?.('radio');
         }}
-      >
-        <boxGeometry args={[CASE.width, CASE.height, CASE.depth]} />
-      </mesh>
-
-      {/* Speaker grille, front left */}
-      <mesh position={[-CASE.width * 0.26, 0, CASE.depth / 2 + 0.001]} material={grilleMaterial}>
-        <boxGeometry args={[CASE.width * 0.4, CASE.height * 0.66, 0.002]} />
-      </mesh>
+      />
+      <mesh name="radio-metal" geometry={still.metal} material={grilleMaterial} />
 
       {/* Dial face, front right — the lit part */}
       <mesh ref={scaleLightRef} position={[CASE.width * 0.2, CASE.height * 0.12, CASE.depth / 2 + 0.002]}>
@@ -158,24 +176,6 @@ export function Radio({
         material={caseMaterial}
       >
         <cylinderGeometry args={[0.017, 0.017, 0.016, 10]} />
-      </mesh>
-
-      {/* Volume knob, below it */}
-      <mesh
-        position={[CASE.width / 2 + 0.008, -CASE.height * 0.3, 0]}
-        rotation={[0, 0, Math.PI / 2]}
-        material={caseMaterial}
-      >
-        <cylinderGeometry args={[0.012, 0.012, 0.014, 8]} />
-      </mesh>
-
-      {/* Telescopic aerial, leaning the way this campsite's does */}
-      <mesh
-        position={[-CASE.width * 0.42, CASE.height / 2 + quirk.aerialExtension / 2, -CASE.depth * 0.3]}
-        rotation={[0.06, 0, quirk.aerialLean]}
-        material={grilleMaterial}
-      >
-        <cylinderGeometry args={[0.0016, 0.0028, quirk.aerialExtension, 5]} />
       </mesh>
     </group>
   );

@@ -20,6 +20,7 @@ import {
   describeSeat,
   heatBand,
   type HeatBand,
+  type SoakState,
   isBanked,
   isEmberBed,
   nextTwist,
@@ -60,8 +61,11 @@ export interface HudProps {
   onStowRod?: () => void;
   /** Your hands and your voice, the same way, and where on the glass it was taken hold of. */
   onCall?: (by: number | 'key' | null, y?: number) => void;
-  /** A finger in a rock pool, held there the same way. */
+  /** A finger in a rock pool, or a hand in a box of hot water, held there the same way. */
   onDip?: (by: number | 'key' | null) => void;
+  /** That box, for somebody near enough to do something to it, or in it. */
+  tub?: SoakState | null;
+  onPlug?: () => void;
   onUse: () => void;
   exploring: boolean;
   /** Whether they have walked anywhere yet, and so know how. */
@@ -181,6 +185,7 @@ export function reachLabel(id: string, ritual?: RitualState, seated = false, ins
     // A named thing at this campsite offers its own name, because that is
     // what a landmark is: the thing you would point at and call something.
     const landmark = ritual.landmarks.find((l) => l.id === id);
+    if (landmark?.introduced && isTub(ritual, id)) return seated ? 'Get out' : 'Get in';
     if (landmark) return landmark.introduced ? landmark.label : `Look at ${landmark.label.toLowerCase()}`;
     /*
      * The way out says where it goes, not that it is an exit: "Follow the
@@ -228,6 +233,8 @@ export function reachLabel(id: string, ritual?: RitualState, seated = false, ins
   return REACH_LABELS[id] ?? 'Use';
 }
 
+/** Whether this is something to sit in, which is offered once it has been looked at. */
+const isTub = ({ soak, options }: RitualState, id: string): boolean => soak !== null && options.world.soak?.at === id;
 /** Whether what this offers is a look at something, and whether they are already down at it. */
 const lookedAt = ({ landmarks }: RitualState, id: string): boolean => landmarks.some((landmark) => landmark.id === id);
 const isDownAt = (id: string, inspecting: string | null = null): boolean => inspecting !== null && (id === inspecting || id === `look:${inspecting}`);
@@ -343,9 +350,8 @@ function needsFineFuel(ritual: RitualState): boolean {
 const HOW_TO_WALK = ['Look around. WASD walks, the arrow keys look.', 'Look around. Tap to walk, drag to look.'] as const;
 /** How long any other hint that has not changed stays where it is. */
 const HINT_MS = 12_000;
-/** How long the buttons stay where they were once there is nothing more to hold. */
+/** How long the buttons stay where they were once the words below them have gone. */
 const STAYS_PUT_MS = 6000;
-
 
 function guidanceFor(
   ritual: RitualState,
@@ -353,6 +359,7 @@ function guidanceFor(
   controls: 'pointer' | 'keyboard' = 'pointer',
   withdraw = 0,
   stickHolder: string | null = null,
+  tub: SoakState | null = null,
 ): string {
   const keys = controls === 'keyboard';
   switch (stage) {
@@ -402,6 +409,17 @@ function guidanceFor(
       if ((ritual.tidepools?.over ?? null) !== null) {
         if (ritual.tidepoolEvents.some(({ kind }) => kind === 'dipped')) return '';
         return keys ? 'Hold H to put a finger in. The arrows move it.' : 'Touch the water.';
+      }
+      // The same, for the box: until they have done the thing it says.
+      if (tub?.within) {
+        // Since they got in: from beside it, it is another thing to find out.
+        const since = ritual.soakEvents.slice(ritual.soakEvents.map(({ kind }) => kind).lastIndexOf('got in'));
+        if (ritual.stargazing.posture === 'reclined' || since.some(({ kind }) => kind === 'swept')) return '';
+        return keys ? 'C lies back. Hold H to move a hand through it. P is the plug.' : 'Lie back, or move a hand through it.';
+      }
+      if (tub && ritual.landmarks.some(({ id, introduced }) => introduced && isTub(ritual, id))) {
+        if (ritual.soakEvents.some(({ kind }) => kind === 'felt' || kind === 'got in')) return '';
+        return keys ? 'Hold H to see how hot it is. P is the plug.' : 'Touch the water to see how hot it is.';
       }
       // Until they have done it once tonight. It is not a thing anybody forgets.
       if (!ritual.callingEvents.some(({ kind }) => kind === 'sung')) {
@@ -557,31 +575,15 @@ export function changesByItself(ritual: RitualState, seated: boolean, grip: Thro
   const heat = ritual.stage === 'roasting' ? `${heatAtTheStick(ritual)}/${ritual.marshmallow.burning}` : '';
   const calling = ritual.calling.heldS !== null ? 'calling' : canCallOut(ritual);
   const pools = `${ritual.tidepools?.over ?? ''}${ritual.tidepools?.finger ? 'in' : ''}`;
-  return `${heat}/${seated}/${ritual.stargazing.posture}/${ritual.fishing.phase}/${calling}/${pools}/${activityLine(ritual, grip) ?? ''}`;
+  const { soak } = ritual;
+  const box = soak ? `${soak.plugged}${soak.within}${soak.hand ? 'in' : ''}` : '';
+  return `${heat}/${seated}/${ritual.stargazing.posture}/${ritual.fishing.phase}/${calling}/${pools}/${box}/${activityLine(ritual, grip) ?? ''}`;
 }
 
 export function Hud(props: HudProps): React.ReactElement {
   const { ritual, stage, textScale, highContrast } = props;
   /** Whether the press that is on the reach button began as winding in. */
   const wound = useRef(false);
-  /*
-   * A button that is held, and wanted again as soon as something comes back,
-   * stays under the thumb. On a tall screen the words are below the buttons,
-   * and the line that says what came back moved the lot by the height of it,
-   * and moved it back when it went. So for as long as there is somewhere to
-   * call out to, the room there is for words grows and does not shrink.
-   */
-  const words = useRef<HTMLDivElement>(null);
-  const [propped, setPropped] = useState<number>();
-  const calls = ritual.calling.heldS !== null || canCallOut(ritual);
-  useLayoutEffect(() => {
-    if (calls) setPropped(words.current?.offsetHeight);
-  });
-  useEffect(() => {
-    if (calls) return undefined;
-    const timer = setTimeout(() => setPropped(undefined), STAYS_PUT_MS);
-    return () => clearTimeout(timer);
-  }, [calls]);
   // Whole pixels. A HUD drawn over a nearest-neighbour buffer cannot afford
   // half-pixel padding any more than it can afford half-pixel type; see `px`
   // in styles.ts for what the fractions were doing to the letterforms.
@@ -660,6 +662,11 @@ export function Hud(props: HudProps): React.ReactElement {
     const calling = ritual.calling.heldS !== null;
     if ((ritual.tidepools?.over ?? null) !== null) {
       acts.push({ label: 'Put a finger in', icon: 'verb-dip', onHold: props.onDip, held: ritual.tidepools!.finger !== null, testId: 'act-dip' });
+    }
+    if (props.tub) {
+      const { within, hand, plugged } = props.tub;
+      acts.push({ label: within ? 'Move a hand through it' : 'Feel how hot it is', icon: 'verb-dip', onHold: props.onDip, held: hand !== null, testId: 'act-dip' });
+      acts.push({ label: plugged ? 'Pull the plug' : 'Put the plug back', icon: plugged ? 'verb-unplug' : 'verb-plug', onClick: props.onPlug, testId: 'act-plug' });
     }
     if (calling || canCallOut(ritual)) acts.push({ label: 'Call out', icon: 'verb-call', onHold: props.onCall, held: calling, testId: 'act-call' });
     acts.push({
@@ -764,7 +771,14 @@ export function Hud(props: HudProps): React.ReactElement {
         }}
       >
         {highContrast ? null : <ReachNotches />}
-        <Sprite name={reachSprite(reach.id, { looksAt: lookedAt(ritual, reach.id), down: isDownAt(reach.id, props.inspecting) })} scale={2} />
+        <Sprite
+          name={reachSprite(reach.id, {
+            looksAt: lookedAt(ritual, reach.id),
+            down: isDownAt(reach.id, props.inspecting) || (props.seated === true && isTub(ritual, reach.id)),
+            soaks: isTub(ritual, reach.id) && ritual.landmarks.some(({ id, introduced }) => introduced && id === reach.id),
+          })}
+          scale={2}
+        />
         {highContrast ? (
           <span>{reachLabel(reach.id, ritual, props.seated ?? false, props.inspecting ?? null)}</span>
         ) : null}
@@ -836,7 +850,7 @@ export function Hud(props: HudProps): React.ReactElement {
    */
   const survey = props.survey !== null && props.survey.length > 0 ? props.survey : null;
   const surveyOpen = survey !== null;
-  const guidance = guidanceFor(ritual, stage, props.controls, props.withdraw, props.stickHolder ?? null);
+  const guidance = guidanceFor(ritual, stage, props.controls, props.withdraw, props.stickHolder ?? null, props.tub ?? null);
   /*
    * How to walk used to stay up for the whole evening, under everything else.
    *
@@ -851,6 +865,34 @@ export function Hud(props: HudProps): React.ReactElement {
     return () => clearTimeout(timer);
   }, [guidance, props.exploring, props.onFoot]);
   const toldAlready = props.exploring && props.onFoot && (guidance === known || guidance === HOW_TO_WALK[0] || guidance === HOW_TO_WALK[1]);
+  /*
+   * A button stays under the thumb.
+   *
+   * On a tall screen the words are below the buttons, and every line that came
+   * moved the lot by the height of it and every line that went moved it back:
+   * somebody reaching for "Get out" as the last one faded took a photograph. So
+   * the room there is for words grows as soon as it has to, and shrinks once
+   * nothing has come or gone for a while, or the evening has moved on and the
+   * buttons are other buttons. And where there is somewhere to call out to it
+   * does not shrink at all, since that one is held, and wanted again as soon as
+   * something comes back. On a wide screen the words are beside the buttons and
+   * move nothing: `.sm-hud-words` in `styles.ts` takes no notice of it there.
+   */
+  const words = useRef<HTMLDivElement>(null);
+  const [propped, setPropped] = useState({ on: '', px: 0 });
+  const calls = ritual.calling.heldS !== null || canCallOut(ritual);
+  const page = [textScale, stage, surveyOpen].join('/');
+  const said = [props.notice, props.subtitle, toldAlready ? '' : guidance, activityLine(ritual, props.grip) !== null, ritual.fishing.phase].join('/');
+  const room = propped.on === page ? propped.px : 0;
+  useLayoutEffect(() => {
+    const px = words.current?.offsetHeight ?? 0;
+    setPropped((was) => (was.on === page && was.px === px ? was : { on: page, px }));
+  }, [page, said, room]);
+  useEffect(() => {
+    if (calls) return undefined;
+    const timer = setTimeout(() => setPropped({ on: '', px: 0 }), STAYS_PUT_MS);
+    return () => clearTimeout(timer);
+  }, [calls, page, said]);
   /*
    * One block a line, memoised on the survey itself.
    *
@@ -1062,7 +1104,7 @@ export function Hud(props: HudProps): React.ReactElement {
         className="sm-hud-words"
         ref={words}
         style={{
-          minHeight: propped,
+          ['--sm-room' as string]: `${String(room)}px`,
           padding: scale(12),
           display: 'flex',
           flexDirection: 'column',

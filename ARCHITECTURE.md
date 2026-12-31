@@ -768,9 +768,13 @@ shot it was chosen for cannot come apart, which they had.
   head and leaves the feet alone. A tapped destination is handed over once and
   dropped when it is reached or given up on. It used to be kept, and anybody who
   let go of the stick was walked back to it.
-- **The walk to a job goes round what is in the way** (`wayRound` in
-  `locomotion.ts`), since the straight line from the table to the machine goes
-  through the log.
+- **A walk goes round what is in the way** (`ways.ts`), to a job or to anything
+  that is pressed. It is a straight line if one will do. Otherwise the ground is
+  gone over once, a quarter of a metre at a time, and what comes of that is
+  pulled tight into the few places to turn. It was straight at the thing, or
+  round one obstacle at a time, and one press in twenty ended in the corner
+  between a log and a freezer with their feet going. An animal still goes round
+  one thing at a time (`wayRound`).
 - **How near is near enough depends on the lens** (`nearEnough`). The head stops
   turning when it is almost on what it is turning to. A degree short is nothing
   on foot, and at the reveal it is a fifth of the way across a phone.

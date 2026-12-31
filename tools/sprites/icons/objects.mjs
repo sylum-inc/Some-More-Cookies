@@ -462,6 +462,38 @@ export const SPRITES = [
   },
 
   {
+    // A box of hot water: boards, a pipe over the back of it, and what comes
+    // off the top, which is most of what anybody sees of it from the trail.
+    name: 'obj-tub',
+    draw(pix) {
+      // The water, and the two sides of the box that are behind it.
+      pix.poly([[3, 15], [11, 12], [29, 14], [21, 18]], 'wood1');
+      pix.poly([[5, 15], [11, 13], [27, 14], [21, 17]], 'sky2');
+      pix.line(8, 15, 14, 14, 'sky3');
+      pix.line(17, 16, 22, 15, 'sky4');
+      // The front of it and the end of it.
+      pix.poly([[3, 15], [21, 18], [21, 29], [3, 25]], 'wood3');
+      pix.poly([[21, 18], [29, 14], [29, 24], [21, 29]], 'wood2');
+      for (const x of [7, 12, 17]) pix.line(x, 16 + Math.round((x - 3) / 6), x, 25 + Math.round((x - 3) / 4.5), 'wood2');
+      pix.line(25, 16, 25, 27, 'wood1');
+      pix.line(3, 15, 21, 18, 'wood4');
+      pix.line(21, 18, 29, 14, 'wood3');
+      // The pipe.
+      pix.line(9, 13, 9, 9, 'steel2');
+      pix.line(10, 13, 10, 9, 'steel3');
+      pix.line(5, 8, 10, 8, 'steel3');
+      pix.line(5, 9, 9, 9, 'steel2');
+      // Three wisps, no two the same.
+      for (const wisp of [
+        [[15, 12], [14, 10], [15, 8], [17, 6], [16, 4]],
+        [[20, 13], [21, 11], [20, 8], [21, 5], [23, 3], [22, 1]],
+        [[25, 13], [26, 11], [25, 9], [26, 7]],
+      ]) for (let i = 0; i + 1 < wisp.length; i++) for (const w of [0, 1]) pix.line(wisp[i][0] + w, wisp[i][1], wisp[i + 1][0] + w, wisp[i + 1][1], w ? 'steel3' : 'steel4');
+      pix.outline();
+    },
+  },
+
+  {
     // Hand torch, stood up on its end with the head high and to the left.
     //
     // Lying on its side it was a grey box with three white hairs coming out of

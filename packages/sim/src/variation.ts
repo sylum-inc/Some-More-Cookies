@@ -44,7 +44,7 @@
  * Passport's own rule is that a fact about a night is a sentence and a number
  * in a box is a statistic.
  *
- * Thirteen of the sixty carry no role, because the thing they describe does
+ * Twelve of the sixty carry no role, because the thing they describe does
  * not exist to be varied — the shape of a restacked cairn, what the pack rat
  * left, the candle stubs on the shelf. They are rolled anyway and reported by
  * {@link readout}, so a variation that later acquires a dial is one line of
@@ -87,6 +87,8 @@ export type VariationRole =
   | 'water-level'
   /** How close the surface is to a mirror. */
   | 'water-stillness'
+  /** How hot what there is to sit in has got to. Read as the degrees it says, and not as a share. */
+  | 'water-heat'
   /** Band conditions: ionospheric skip, an inversion, a quiet magnetometer. */
   | 'reception'
   /** Aurora and the rest of the rare sky. */
@@ -162,7 +164,7 @@ export const VARIATION_ROLES: Readonly<Record<string, RoleMapping | null>> = {
   /* ashfall_barrens */
   vent_intensity: { role: 'air-haze', because: 'the beam is a solid bar in the steam, or it is not' },
   ash_dune_shape: null, // Which profile the dunes took.
-  tub_temperature: null, // The soak is an authored activity, not yet a system with a dial.
+  tub_temperature: { role: 'water-heat', because: 'some nights it is perfect, and some nights you wait for it to cool' },
   geomagnetic: { role: 'sky-activity', because: 'geomagnetic activity is what makes the rare sky' },
   moss_ring_extent: { role: 'undergrowth', because: 'thermal moss rings are the low scatter' },
 

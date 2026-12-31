@@ -39,6 +39,9 @@ describe('every picture the HUD can ask for exists', () => {
     }
     expect(reachSprite('pool:1')).toBe('obj-pool');
     expect(reachSprite('pool:1', { down: true })).toBe('verb-stand');
+    // Looked at like any other the first time, and a tub to get into after that.
+    expect(reachSprite('the_tub', { looksAt: true, soaks: true })).toBe('obj-tub');
+    expect(reachSprite('the_tub', { looksAt: true, soaks: true, down: true })).toBe('verb-stand');
     expect(reachSprite('look:something_dropped')).toBe('verb-look');
     expect(reachSprite('look:something_dropped', { down: true })).toBe('verb-stand');
     expect(reachSprite('rod')).toBe(REACH_SPRITES['rod']);

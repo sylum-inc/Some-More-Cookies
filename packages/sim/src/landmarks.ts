@@ -52,6 +52,8 @@ export interface LandmarkPlace {
   /** How far it reaches from its middle, and how far behind its front the middle is. */
   readonly roomM?: number;
   readonly behindM?: number;
+  /** One of these to each side of it as well, as far out as that and as big, for a thing that is really two. */
+  readonly wings?: { readonly asideM: number; readonly roomM: number };
 }
 
 export interface LandmarkSpec {
@@ -74,8 +76,9 @@ export interface PlacedLandmark {
   readonly z: number;
   /** The bearing its front faces. */
   readonly rotation: number;
-  /** The ground it takes up. */
+  /** The ground it takes up, and whatever it takes up to each side of that. */
   readonly room: Occupied;
+  readonly wings: readonly Occupied[];
   /** Seed for the shape, so two posts at two campsites are not one post. */
   readonly seed: number;
   /** Whether the player has walked up to this one tonight. */
@@ -126,6 +129,9 @@ const CLEARANCE: Record<LandmarkKind, number> = {
 /** Nothing goes nearer the fire than this, whatever its kind says. */
 const FIRE_CLEARANCE = 2.3;
 
+/** Room for whoever goes up to the front of one, where another reaches as far as that. */
+const STANDS_M = 0.6;
+
 export interface LandmarkOptions {
   landmarks: readonly LandmarkSpec[];
   /** Walkable radius of the campsite, metres. */
@@ -157,6 +163,12 @@ function footprint(x: number, z: number, facing: number, radius: number, behind:
   return { x: x - Math.cos(facing) * behind, z: z - Math.sin(facing) * behind, radius };
 }
 
+/** And to each side of that, for a thing that is really two. */
+function wingsOf(stands: LandmarkPlace | undefined, front: { readonly x: number; readonly z: number; readonly rotation: number }): readonly Occupied[] {
+  const wings = stands?.wings;
+  return wings ? [1, -1].map((side) => ({ ...outOfFrame(front, side * wings.asideM, 0), radius: wings.roomM })) : [];
+}
+
 export function placeLandmarks(options: LandmarkOptions): PlacedLandmark[] {
   const { landmarks, radius, trailBearing, shore, rng } = options;
   const occupied = options.occupied ?? [];
@@ -173,17 +185,18 @@ export function placeLandmarks(options: LandmarkOptions): PlacedLandmark[] {
       z,
       rotation,
       room,
+      wings: wingsOf(spec.stands, { x, z, rotation }),
       seed: Math.floor(rng.range(1, 100000)),
       introduced: false,
     });
   };
   const apart = (a: Occupied, b: Occupied, gap: number): boolean => Math.hypot(a.x - b.x, a.z - b.z) >= a.radius + b.radius + gap;
   /** Whether nothing already claims this ground. */
-  const isClear = (x: number, z: number, room: Occupied): boolean =>
+  const isClear = (x: number, z: number, room: Occupied, wings: readonly Occupied[] = []): boolean =>
     Math.hypot(x, z) >= FIRE_CLEARANCE &&
     Math.hypot(room.x, room.z) >= FIRE_CLEARANCE + room.radius * 0.6 &&
     occupied.every((thing) => apart(thing, room, 0)) &&
-    placed.every((other) => apart(other.room, room, 0));
+    placed.every((other) => [other.room, ...other.wings].every((ground) => apart(ground, room, 0)) && wings.every((wing) => apart({ ...other, radius: STANDS_M }, wing, 0)));
 
   /*
    * The ones that say exactly where, before the ones that only want room.
@@ -278,7 +291,7 @@ export function placeLandmarks(options: LandmarkOptions): PlacedLandmark[] {
       const z = Math.sin(bearing) * distance * pull;
       const facing = bearing + Math.PI;
       const room = footprint(x, z, facing, roomM, behind);
-      if (!isClear(x, z, room)) continue;
+      if (!isClear(x, z, room, wingsOf(stands, { x, z, rotation: facing }))) continue;
       // A fence was as likely to be on the bed of the lake as in the wood.
       if (!wantsWater && options.dry?.(room.x, room.z, roomM) === false) continue;
       // And nothing with a size to it stands across the way in or the way down.
@@ -305,6 +318,18 @@ export function shoreSide(shoreBearing: number, trailBearing: number): 1 | -1 {
 
 /** Which way along the shore is north, put the same way. North is −Z. */
 const northSide = (shoreBearing: number): 1 | -1 => (Math.cos(shoreBearing) >= 0 ? 1 : -1);
+
+/** Into the world, from a landmark's own frame. */
+export function outOfFrame(front: { readonly x: number; readonly z: number; readonly rotation: number }, x: number, z: number): { x: number; z: number } {
+  const [cos, sin] = [Math.cos(front.rotation), Math.sin(front.rotation)];
+  return { x: front.x + x * sin + z * cos, z: front.z - x * cos + z * sin };
+}
+
+/** And a direction or a difference back again. */
+export function intoFrame(rotation: number, dx: number, dz: number): { x: number; z: number } {
+  const [cos, sin] = [Math.cos(rotation), Math.sin(rotation)];
+  return { x: dx * sin - dz * cos, z: dx * cos + dz * sin };
+}
 
 export function landmarkAt(landmarks: readonly PlacedLandmark[], id: string): PlacedLandmark | null {
   return landmarks.find((landmark) => landmark.id === id) ?? null;

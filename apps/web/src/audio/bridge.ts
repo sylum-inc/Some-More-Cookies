@@ -13,14 +13,18 @@ import {
   describeReception,
   describeSighting,
   fireSignals,
+  fromTheTub,
+  inTheTub,
   isCalling,
   isEmberBed,
+  TUB,
   wildlifeSignals,
   type CallingEvent,
   type WildlifeAnimal,
   type MachineEvent,
   type RadioEvent,
   type RitualState,
+  type SoakEvent,
   type WildlifeEvent,
 } from '@somemore/sim';
 import { AudioEngine, type AudioEngineOptions } from './engine.js';
@@ -132,6 +136,11 @@ export class AudioBridge {
   private readonly callingScratch: CallingEvent[] = [];
   /** Whose echoes are up. */
   private echoesOf: RitualState | null = null;
+
+  // --- the box at Ashfall --------------------------------------------------
+  private readonly soakEvents = new EventLogReader<SoakEvent>();
+  private readonly soakScratch: SoakEvent[] = [];
+  private soakOf: RitualState | null = null;
 
   /**
    * Move the listener.
@@ -348,6 +357,7 @@ export class AudioBridge {
     if (radioCue) cue = radioCue;
 
     this.updateCalling(ritual);
+    this.updateSoak(ritual);
 
     // --- Wildlife ---------------------------------------------------------
     const wildlifeCue = this.updateWildlife(ritual);
@@ -383,6 +393,37 @@ export class AudioBridge {
       kit.loon(from, Math.hypot(from.x - x, from.y - y, from.z - z), event.kind === 'answered' && event.near);
     }
   }
+
+  /** The pipe, what is in the box, and whatever anybody does to it. */
+  private updateSoak(ritual: RitualState): void {
+    const kit = this.engine?.soak;
+    if (!kit) return;
+    const { soak, presence } = ritual;
+    if (this.soakOf !== ritual) {
+      this.soakOf = ritual;
+      const at = (up: number, { x, z }: { x: number; z: number }) => [x, up, z] as const;
+      const { pipe, drain, floorM } = TUB;
+      kit.place(soak && { pipe: at(pipe.up, inTheTub(soak, pipe.x, pipe.z)), hole: at(floorM, inTheTub(soak, drain.x, drain.z)) });
+    }
+    if (!soak) return;
+    const { heard } = this;
+    heard.level = soak.level;
+    heard.plugged = soak.plugged;
+    heard.stir = soak.stir;
+    heard.metres = fromTheTub(soak, presence.position);
+    kit.setState(heard);
+    for (const event of this.soakEvents.take(ritual.soakEvents, this.soakScratch)) {
+      if (event.kind === 'got in') kit.getIn();
+      else if (event.kind === 'got out') kit.getOut();
+      else if (event.kind === 'unplugged' || event.kind === 'plugged') kit.plug(event.kind === 'unplugged');
+      else if (event.kind === 'empty') kit.slurp();
+      else if (event.kind === 'swept') kit.swish(event.hard);
+      else if (event.kind === 'dipped') this.playPlop(0.14);
+      else if (event.kind === 'lifted') this.playFoley('drips');
+      else if (event.kind === 'felt' && event.as === 'too hot') this.playFoley('flick');
+    }
+  }
+  private readonly heard = { level: 1, plugged: true, stir: 0, metres: 0 };
 
   /** After a flash, by as long as the sound of it takes to get here. */
   thunder(seconds: number, far?: number): void {
@@ -738,5 +779,7 @@ export class AudioBridge {
     this.watchedNow = false;
     this.radioEvents.reset();
     this.wildlifeEvents.reset();
+    this.soakEvents.reset();
+    this.soakOf = null;
   }
 }

@@ -7,7 +7,7 @@
 
 export const SPRITE_CELL = 32;
 export const SPRITE_SHEET = 'sprites/atlas.png';
-export const SPRITE_SHEET_SIZE = { width: 256, height: 384 } as const;
+export const SPRITE_SHEET_SIZE = { width: 256, height: 416 } as const;
 
 /** The same bezel again as a contiguous 3x3, for CSS `border-image`. */
 export const SPRITE_FRAME = 'sprites/frame.png';
@@ -59,6 +59,7 @@ export type SpriteName =
   | 'obj-stone'
   | 'obj-tinder'
   | 'obj-torch'
+  | 'obj-tub'
   | 'plate-idle'
   | 'plate-press'
   | 'plate-round-idle'
@@ -103,13 +104,15 @@ export type SpriteName =
   | 'verb-leave-out'
   | 'verb-look'
   | 'verb-photo'
+  | 'verb-plug'
   | 'verb-poke'
   | 'verb-rake'
   | 'verb-rod-back'
   | 'verb-sit'
   | 'verb-stand'
   | 'verb-strike'
-  | 'verb-take';
+  | 'verb-take'
+  | 'verb-unplug';
 
 export const SPRITES: Record<SpriteName, { readonly x: number; readonly y: number }> = {
   'bezel-bl': { x: 0, y: 0 },
@@ -157,55 +160,58 @@ export const SPRITES: Record<SpriteName, { readonly x: number; readonly y: numbe
   'obj-stone': { x: 64, y: 160 },
   'obj-tinder': { x: 96, y: 160 },
   'obj-torch': { x: 128, y: 160 },
-  'plate-idle': { x: 160, y: 160 },
-  'plate-press': { x: 192, y: 160 },
-  'plate-round-idle': { x: 224, y: 160 },
-  'plate-round-press': { x: 0, y: 192 },
-  'state-bite-crumbs': { x: 32, y: 192 },
-  'state-bite-half': { x: 64, y: 192 },
-  'state-bite-nibbled': { x: 96, y: 192 },
-  'state-bite-whole': { x: 128, y: 192 },
-  'state-fire-embers': { x: 160, y: 192 },
-  'state-fire-good': { x: 192, y: 192 },
-  'state-fire-low': { x: 224, y: 192 },
-  'state-fire-out': { x: 0, y: 224 },
-  'state-roast-browning': { x: 32, y: 224 },
-  'state-roast-burning': { x: 64, y: 224 },
-  'state-roast-cold': { x: 96, y: 224 },
-  'state-roast-scorching': { x: 128, y: 224 },
-  'state-roast-toasting': { x: 160, y: 224 },
-  'state-roast-warm': { x: 192, y: 224 },
-  'state-time-dawn': { x: 224, y: 224 },
-  'state-time-day': { x: 0, y: 256 },
-  'state-time-dusk': { x: 32, y: 256 },
-  'state-time-night': { x: 64, y: 256 },
-  'state-weather-clear': { x: 96, y: 256 },
-  'state-weather-cloud': { x: 128, y: 256 },
-  'state-weather-fog': { x: 160, y: 256 },
-  'state-weather-overcast': { x: 192, y: 256 },
-  'state-weather-rain': { x: 224, y: 256 },
-  'state-weather-snow': { x: 0, y: 288 },
-  'state-weather-storm': { x: 32, y: 288 },
-  'state-weather-wind': { x: 64, y: 288 },
-  'trace-ash': { x: 96, y: 288 },
-  'trace-cone': { x: 128, y: 288 },
-  'trace-feather': { x: 160, y: 288 },
-  'trace-prints': { x: 192, y: 288 },
-  'trace-scat': { x: 224, y: 288 },
-  'trace-scratch': { x: 0, y: 320 },
-  'verb-add-log': { x: 32, y: 320 },
-  'verb-bank': { x: 64, y: 320 },
-  'verb-blow': { x: 96, y: 320 },
-  'verb-call': { x: 128, y: 320 },
-  'verb-dip': { x: 160, y: 320 },
-  'verb-leave-out': { x: 192, y: 320 },
-  'verb-look': { x: 224, y: 320 },
-  'verb-photo': { x: 0, y: 352 },
-  'verb-poke': { x: 32, y: 352 },
-  'verb-rake': { x: 64, y: 352 },
-  'verb-rod-back': { x: 96, y: 352 },
-  'verb-sit': { x: 128, y: 352 },
-  'verb-stand': { x: 160, y: 352 },
-  'verb-strike': { x: 192, y: 352 },
-  'verb-take': { x: 224, y: 352 },
+  'obj-tub': { x: 160, y: 160 },
+  'plate-idle': { x: 192, y: 160 },
+  'plate-press': { x: 224, y: 160 },
+  'plate-round-idle': { x: 0, y: 192 },
+  'plate-round-press': { x: 32, y: 192 },
+  'state-bite-crumbs': { x: 64, y: 192 },
+  'state-bite-half': { x: 96, y: 192 },
+  'state-bite-nibbled': { x: 128, y: 192 },
+  'state-bite-whole': { x: 160, y: 192 },
+  'state-fire-embers': { x: 192, y: 192 },
+  'state-fire-good': { x: 224, y: 192 },
+  'state-fire-low': { x: 0, y: 224 },
+  'state-fire-out': { x: 32, y: 224 },
+  'state-roast-browning': { x: 64, y: 224 },
+  'state-roast-burning': { x: 96, y: 224 },
+  'state-roast-cold': { x: 128, y: 224 },
+  'state-roast-scorching': { x: 160, y: 224 },
+  'state-roast-toasting': { x: 192, y: 224 },
+  'state-roast-warm': { x: 224, y: 224 },
+  'state-time-dawn': { x: 0, y: 256 },
+  'state-time-day': { x: 32, y: 256 },
+  'state-time-dusk': { x: 64, y: 256 },
+  'state-time-night': { x: 96, y: 256 },
+  'state-weather-clear': { x: 128, y: 256 },
+  'state-weather-cloud': { x: 160, y: 256 },
+  'state-weather-fog': { x: 192, y: 256 },
+  'state-weather-overcast': { x: 224, y: 256 },
+  'state-weather-rain': { x: 0, y: 288 },
+  'state-weather-snow': { x: 32, y: 288 },
+  'state-weather-storm': { x: 64, y: 288 },
+  'state-weather-wind': { x: 96, y: 288 },
+  'trace-ash': { x: 128, y: 288 },
+  'trace-cone': { x: 160, y: 288 },
+  'trace-feather': { x: 192, y: 288 },
+  'trace-prints': { x: 224, y: 288 },
+  'trace-scat': { x: 0, y: 320 },
+  'trace-scratch': { x: 32, y: 320 },
+  'verb-add-log': { x: 64, y: 320 },
+  'verb-bank': { x: 96, y: 320 },
+  'verb-blow': { x: 128, y: 320 },
+  'verb-call': { x: 160, y: 320 },
+  'verb-dip': { x: 192, y: 320 },
+  'verb-leave-out': { x: 224, y: 320 },
+  'verb-look': { x: 0, y: 352 },
+  'verb-photo': { x: 32, y: 352 },
+  'verb-plug': { x: 64, y: 352 },
+  'verb-poke': { x: 96, y: 352 },
+  'verb-rake': { x: 128, y: 352 },
+  'verb-rod-back': { x: 160, y: 352 },
+  'verb-sit': { x: 192, y: 352 },
+  'verb-stand': { x: 224, y: 352 },
+  'verb-strike': { x: 0, y: 384 },
+  'verb-take': { x: 32, y: 384 },
+  'verb-unplug': { x: 64, y: 384 },
 };

@@ -17,6 +17,7 @@
  */
 
 import { TAU, angleDelta, clamp, clamp01, lerp } from './math.js';
+import { intoFrame, outOfFrame } from './landmarks.js';
 import type { Rng } from './rng.js';
 import { vec3, type Vec3 } from './types.js';
 
@@ -118,18 +119,6 @@ export interface TidepoolState {
   finger: { x: number; z: number } | null;
   elapsed: number;
   events: TidepoolEvent[];
-}
-
-/** Into the world, from a landmark's own frame. */
-export function outOfFrame(front: { readonly x: number; readonly z: number; readonly rotation: number }, x: number, z: number): { x: number; z: number } {
-  const [cos, sin] = [Math.cos(front.rotation), Math.sin(front.rotation)];
-  return { x: front.x + x * sin + z * cos, z: front.z - x * cos + z * sin };
-}
-
-/** And a direction or a difference back again. */
-function intoFrame(rotation: number, dx: number, dz: number): { x: number; z: number } {
-  const [cos, sin] = [Math.cos(rotation), Math.sin(rotation)];
-  return { x: dx * sin - dz * cos, z: dx * cos + dz * sin };
 }
 
 const MANY = [6, 9, 7] as const;

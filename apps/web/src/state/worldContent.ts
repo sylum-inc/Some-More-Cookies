@@ -91,6 +91,12 @@ function tidepoolsAt({ activities }: EnvironmentManifest): RitualWorldContent['t
   return at && resident ? { at, resident: alwaysSaid(resident) } : undefined;
 }
 
+/** Which of them is there to be sat in, and what somebody says about it afterwards. */
+function soakAt({ activities }: EnvironmentManifest): RitualWorldContent['soak'] {
+  const { at, kept } = activities.find(({ id }) => id === 'hot-spring-soak') ?? {};
+  return at && kept ? { at, kept: alwaysSaid(kept) } : undefined;
+}
+
 export function worldContentFor(environment: EnvironmentManifest): RitualWorldContent {
   return {
     // The manifest's own types satisfy the simulation's, so most of the
@@ -154,6 +160,7 @@ export function worldContentFor(environment: EnvironmentManifest): RitualWorldCo
     variations: environment.procedural.variations,
     ...pick('calling', callingAt(environment)),
     ...pick('tidepools', tidepoolsAt(environment)),
+    ...pick('soak', soakAt(environment)),
     // What there is to do here, and which of it this campsite is *for*.
     // `prominence` marks that one, and until the survey read it a player who
     // could not see the screen had no way to learn it.

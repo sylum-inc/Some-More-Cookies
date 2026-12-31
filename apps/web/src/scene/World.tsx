@@ -13,7 +13,6 @@ import * as THREE from 'three';
 import {
   advance,
   animalsPresent,
-  approachPoint,
   bearingFromFire,
   clamp01,
   createClock,
@@ -28,6 +27,7 @@ import {
   LOCOMOTION,
   lookInto,
   offered,
+  overTo,
   patchAt,
   visitLandmark,
   sandwichHeight,
@@ -37,10 +37,16 @@ import {
   pointTorch,
   setPresence,
   SHELF,
+  TUB,
+  fromTheTub,
+  inTheTub,
   standFromSeat,
+  climbOut,
+  isClimbing,
+  seatOf,
+  type Climb,
   stepPlayer,
   vec3,
-  wayRound,
   WOOD_TYPES,
   type Interactable,
   type MoveIntent,
@@ -115,6 +121,8 @@ import { RodInTheHand, useKitMaterial } from './Rod.js';
 import { Torch } from './Torch.js';
 import { CallingHands } from './Calling.js';
 import { PoolHand } from './PoolHand.js';
+import { Soak } from './Soak.js';
+import { besideTub, canReachTub, headOverTub, sitsIn, tubId, upToTub } from './soak.js';
 import { TidePools } from './TidePools.js';
 import { LEFT_IT_M, besidePool, downAt, headOver, poolNamed } from './pools.js';
 import { NightSky } from './NightSky.js';
@@ -177,6 +185,9 @@ function atThePit(player: PlayerState): boolean {
  * same moment you are told about it.
  */
 const CURIO_STOOP_M = 1.35;
+
+/** As a cosine: this near to straight in front of them, nobody turns their head to see a thing. */
+const LOOKING_AT_IT = 0.8;
 
 /** True when there is something small enough to miss right beside you. */
 function atACurio(player: PlayerState, ritual: RitualState): boolean {
@@ -353,8 +364,10 @@ export interface WorldProps {
    * honest way to stop a look that has been abandoned.
    */
   inspectingRef?: React.MutableRefObject<string | null>;
-  /** What is holding a finger in a rock pool that is not a finger: a key, or a button. */
+  /** What is holding a finger in a rock pool, or a hand in the box, that is not a finger: a key, or a button. */
   dippingRef?: React.RefObject<number | 'key' | null>;
+  /** The plug of a box of water, by its chain. */
+  onPlug?: () => void;
   /** Something they have just put down. Taken, and looked at once. */
   glanceRef?: React.MutableRefObject<{ x: number; z: number } | null>;
   /** What is standing at the campsite, and the walkable world derived from it. */
@@ -427,6 +440,7 @@ export function World({
   intentRef,
   inspectingRef,
   dippingRef,
+  onPlug,
   glanceRef,
   campground,
   onReachChange,
@@ -515,16 +529,16 @@ export function World({
   /** How far the head has gone down over the coals, 0 to 1, and over the stump. */
   const lean = useRef(0);
   const bend = useRef(0);
-  /** And over a rock pool, and which. */
+  /** And over a rock pool, or the side of a box of water, and where that puts the head. */
   const down = useRef(0);
-  const lastPool = useRef<RockPool | null>(null);
+  const lastOver = useRef<(() => Vec3) | null>(null);
+  /** What they were last getting into or out of. */
+  const lastClimb = useRef<Climb | null>(null);
   /** How far that has taken the head, for whatever is held beside it: metres, and `w` how much of the way. */
   const leaningOut = useRef(new THREE.Vector4());
-  /** Where a job has them walking to, round whatever is in between. */
-  const bound = useRef<{ x: number; z: number } | null>(null);
+  /** Off to where a job is done from, if there is such a place. */
   const setOff = (place: { x: number; z: number } | null): boolean => {
-    bound.current = place;
-    if (place) wayRound(player.position, place, walkable.obstacles, (player.moveTarget ??= vec3()));
+    if (place) player.moveTarget = vec3(place.x, 0, place.z);
     return place !== null;
   };
   const handRef = useRef<THREE.Mesh>(null);
@@ -577,11 +591,20 @@ export function World({
     const pool = poolNamed(ritual, inspectingRef?.current ?? null);
     return pool === null ? null : ritual.tidepools!.pools[pool]!;
   };
+  /** What there is to bend down over, and how far down they are to be: 0 to 1. */
+  const bentOver = (doing: RitualStage): { readonly head: () => Vec3; readonly much: number } | null => {
+    if (doing === 'roasting' || doing === 'assembling') return null;
+    const pool = poolBeside();
+    if (pool) return { head: () => headOver(player, pool), much: downAt(player, pool) };
+    const { soak } = ritual;
+    // A hand in it from beside it, and not from in it.
+    return soak?.hand && !player.climb ? { head: () => headOverTub(player, soak), much: 1 } : null;
+  };
   /** Where the head is going to be for this, not where the neck is. */
   const eyeAt = (doing: RitualStage): Vec3 => {
     if (doing === 'roasting') return roastEye(bearingFromFire(player));
-    const pool = poolBeside();
-    if (pool) return headOver(player, pool);
+    const over = bentOver(doing);
+    if (over) return over.head();
     if (doing !== 'assembling') return eyePosition(player, eyeScratch);
     const [x, y, z] = benchEyeInWorld(size.width / size.height);
     eyeScratch.x = x;
@@ -591,6 +614,8 @@ export function World({
   };
   /** Eye height last step, so a look goal is not abandoned while the stance is still moving. */
   const lastEyeY = useRef(0);
+  /** How the box was last frame, for the same. */
+  const lastAtTub = useRef<{ readonly hand: boolean; readonly plugged: boolean } | null>(null);
   /** The curio being looked at last frame, so the head is aimed once and not every frame. */
   const lastInspected = useRef<string | null>(null);
   /*
@@ -706,8 +731,14 @@ export function World({
     if (inReach) {
       intent.target = null;
       intent.sit = player.seated;
+    } else if (id === tubId(ritual)) {
+      // Whichever side of it they are on, round to the front, and up to it rather than within reach of it.
+      const soak = ritual.soak!;
+      const [to, water] = [besideTub(soak, player), inTheTub(soak, 0, 0)];
+      const top = terrainHeight(soak.x, soak.z, walkable.seed, walkable.amplitude, walkable.basin) + TUB.fullM;
+      intent.target = { ...vec3(to.x, 0, to.z), at: vec3(water.x, top, water.z) };
     } else if (thing) {
-      intent.target = approachPoint(thing, player, Math.max(0.7, thing.reach * 0.62));
+      intent.target = overTo(thing, player, walkable);
     }
   };
 
@@ -770,6 +801,7 @@ export function World({
     player.velocity.x = 0;
     player.velocity.z = 0;
     player.moveTarget = null;
+    player.climb = null;
   };
 
   /*
@@ -896,6 +928,25 @@ export function World({
           ];
         }
       }
+      if (player.climb !== lastClimb.current) {
+        lastClimb.current = player.climb;
+        // They sit down in it facing the fire, whichever side they came in over, and with the water in front of them.
+        if (player.climb && !player.climb.out) lookGoal.current = [player.climb.to.x / 2, 0.1, player.climb.to.z / 2];
+      }
+      if (ritual.soak) {
+        // A key does it whichever way they are facing, and then they look round at what it did.
+        const { soak } = ritual;
+        const before = lastAtTub.current ?? { hand: false, plugged: soak.plugged };
+        const [handIn, chain] = [soak.hand !== null && !before.hand, soak.plugged !== before.plugged];
+        lastAtTub.current = { hand: soak.hand !== null, plugged: soak.plugged };
+        if ((handIn || chain) && !player.climb && canReachTub(soak, player)) {
+          // A step nearer, for somebody who was only just near enough.
+          if (fromTheTub(soak, player.position) > 0.62 && player.moveTarget === null) setOff(upToTub(soak, player));
+          const { x, z } = handIn ? inTheTub(soak, soak.hand!.x, soak.hand!.z) : inTheTub(soak, TUB.drain.x, TUB.drain.z);
+          const turn = Math.atan2(z - player.position.z, x - player.position.x) - player.facing;
+          if (Math.cos(turn) < LOOKING_AT_IT) lookGoal.current = [x, terrainHeight(soak.x, soak.z, walkable.seed, walkable.amplitude, walkable.basin) + TUB.fullM, z];
+        }
+      }
       // Nobody walks off with a stick in the fire, then or when it is done.
       if (anchored) delete intentRef.current.target;
       const tapped = intentRef.current.target;
@@ -903,14 +954,9 @@ export function World({
         // Going back to it is going back to where it is done from.
         setOff(approachFor(doing, bearingFromFire(player), aspect));
         delete intentRef.current.target;
-      } else if (tapped || player.moveTarget === null) {
-        // Tapping somewhere else is changing their mind, and so is a step of
-        // their own. Or somebody has put them down somewhere, which is final.
-        bound.current = null;
       }
-      if (bound.current && player.moveTarget) {
-        wayRound(player.position, bound.current, walkable.obstacles, player.moveTarget);
-      }
+      // What there is to look at for a job is looked at before what was only walked over to.
+      if (lookGoal.current) player.goingTo = null;
       stepPlayer(player, walkable, anchored ? restingIntent : intentRef.current, dt);
 
       /*
@@ -961,7 +1007,7 @@ export function World({
           lastEyeY.current = eye.y;
           // And they are there: somebody walking is looking where they are going.
           const near = nearEnough(doing, size.width / size.height);
-          if (eyeSettled && !player.moveTarget && Math.abs(turn) < near && Math.abs(wantPitch - player.pitch) < near) {
+          if (eyeSettled && !player.moveTarget && !isClimbing(player) && Math.abs(turn) < near && Math.abs(wantPitch - player.pitch) < near) {
             lookGoal.current = null;
           }
         }
@@ -1000,7 +1046,7 @@ export function World({
       presenceScratch.position = player.position;
       presenceScratch.eye = camera.position;
       presenceScratch.seated = player.seated;
-      presenceScratch.seatId = player.seated ? 'log-seat' : null;
+      presenceScratch.seatId = seatOf(player);
       presenceScratch.places = placesAt(player, walkable, placesScratch);
       /*
        * What is being crouched over, written every step.
@@ -1116,7 +1162,8 @@ export function World({
         // The tap that started this was on the ground as well, and is not
         // somewhere to be sent back to once the job is done.
         delete intentRef.current.target;
-        if (player.seated) {
+        if (player.seated || player.climb) {
+          if (player.climb) climbOut(player, settings.reducedMotion);
           player.seated = false;
           standFromSeat(ritual);
         }
@@ -1288,13 +1335,13 @@ export function World({
         eyeScratch.z += (z - eyeScratch.z) * bend.current;
       }
 
-      // And out over the edge of a rock pool.
-      const pool = doing === 'roasting' || doing === 'assembling' ? null : poolBeside();
-      if (pool) lastPool.current = pool;
-      down.current += ((pool ? downAt(player, pool) : 0) - down.current) * (1 - Math.exp(-LEAN_RATE * delta));
+      // And out over the edge of a rock pool, or a box.
+      const bent = bentOver(doing);
+      if (bent) lastOver.current = bent.head;
+      down.current += ((bent?.much ?? 0) - down.current) * (1 - Math.exp(-LEAN_RATE * delta));
       const out4 = leaningOut.current.set(0, 0, 0, 0);
-      if (down.current > 1e-3 && lastPool.current) {
-        const over = headOver(player, lastPool.current);
+      if (down.current > 1e-3 && lastOver.current) {
+        const over = lastOver.current();
         out4.set(over.x - eyeScratch.x, over.y - eyeScratch.y, over.z - eyeScratch.z, 1).multiplyScalar(down.current);
         eyeScratch.x += out4.x;
         eyeScratch.y += out4.y;
@@ -1334,7 +1381,7 @@ export function World({
        * camera stays where it belongs — on the player's eyes — so what is left
        * of that composed shot is the part that never needed to cost agency.
        */
-      const fovTarget = lensFor(doing, size.width / size.height, ritual.stargazing.binoculars, pool !== null);
+      const fovTarget = lensFor(doing, size.width / size.height, ritual.stargazing.binoculars, doing !== 'roasting' && doing !== 'assembling' && poolBeside() !== null);
       camera.lookAt(targetRef.current);
       // Roll last, because `lookAt` rebuilds the whole orientation from world
       // up and would throw away anything applied before it.
@@ -1414,6 +1461,7 @@ export function World({
         seed={seedNumber}
         {...(onStrike ? { onStrike } : {})}
         weather={ritual.weather}
+        flames={() => ({ bright: Math.min(1, ritual.fire.flame) * settings.fireBrightness, highM: ritual.fire.flameHeight })}
         // The hour the simulation is actually at. Six hours of real sky run
         // across a session and, until this line, none of it reached the screen.
         sky={ritual.stargazing.sky}
@@ -1432,6 +1480,11 @@ export function World({
           // the firewood is: a tap on something across the clearing is a walk.
           const landmark = ritual.landmarks.find((l) => l.id === id);
           if (!landmark) return;
+          // What can be got into is that as well as something to be told about.
+          if (id === tubId(ritual)) {
+            if (!sitsIn(ritual, player)) touchIfInReach(id);
+            return;
+          }
           const reach = landmark.kind === 'natural' ? 2 : 1.5;
           const inReach = Math.hypot(player.position.x - landmark.x, player.position.z - landmark.z) <= reach;
           footwork(id, inReach);
@@ -1534,6 +1587,23 @@ export function World({
           canTouch={() => !anchored && !(showSandwichInHand && arm.current.lowered < 1)}
           {...(dippingRef ? { dippingRef } : {})}
           {...(grabbedFuelRef ? { grabbedRef: grabbedFuelRef } : {})}
+        />
+      )}
+
+      {ritual.soak && (
+        <Soak
+          ritual={ritual}
+          player={player}
+          settings={settings}
+          water={environment?.scene.nightPalette.water ?? '#16242c'}
+          groundY={terrainHeight(ritual.soak.x, ritual.soak.z, walkable.seed, walkable.amplitude, walkable.basin)}
+          handMaterial={handMaterial}
+          onTouch={touchIfInReach}
+          onPlug={onPlug}
+          canTouch={() => !anchored && !(showSandwichInHand && arm.current.lowered < 1)}
+          {...(dippingRef ? { dippingRef } : {})}
+          {...(grabbedFuelRef ? { grabbedRef: grabbedFuelRef } : {})}
+          upRef={fingerRef}
         />
       )}
 

@@ -5,9 +5,10 @@
  * useful if a client can turn the stream back into a world, and this is that
  * mapping — one `InputIntent` → one call into `@somemore/sim`.
  *
- * It is deliberately a *pure function of (ritual, intent)*. No clock, no
- * network, no local settings: two clients handed the same ordered stream must
- * make the same calls in the same order, or the whole architecture is a lie.
+ * It is deliberately a *pure function of (ritual, intent, whose hands)*. No
+ * clock, no network, no local settings: two clients handed the same ordered
+ * stream must make the same calls in the same order, or the whole architecture
+ * is a lie.
  *
  * `services/api/test/realtime-replay.ts` contains the same mapping, written for
  * the server's own replay harness. The two must not drift, and
@@ -31,6 +32,7 @@ import {
   tendFire,
   type MachineAction,
   type RitualState,
+  type SandwichRecord,
 } from '@somemore/sim';
 import type { InputIntent, MachineControl, MachineDialProgram } from '@somemore/protocol';
 
@@ -63,6 +65,23 @@ export function toMachineAction(control: MachineControl, program?: MachineDialPr
 }
 
 /**
+ * The hands an intent came from.
+ *
+ * The fire, the stick, the stump and the machine are everybody's. A s'more is
+ * not, once it is off the tray: it is in the hand of whoever took it, and that
+ * is the one they eat or leave out for something.
+ */
+export interface Hands {
+  /** Whether they are the hands of whoever is looking at this copy of the world. */
+  readonly ours: boolean;
+  /** What somebody else took off the tray and still has. Our own is `ritual.sandwich`. */
+  smore: SandwichRecord | null;
+}
+
+/** Ours, which is all there are at a fire of one's own. */
+export const OUR_HANDS: Readonly<Hands> = Object.freeze({ ours: true, smore: null });
+
+/**
  * Apply one replicated intent to a local simulation.
  *
  * Props and gestures are replicated for *presentation* — somebody waving is
@@ -70,10 +89,10 @@ export function toMachineAction(control: MachineControl, program?: MachineDialPr
  * them still lands on an identical world. That asymmetry is why the scene layer
  * reads them from the roster rather than from the ritual.
  */
-export function applyIntent(ritual: RitualState, intent: InputIntent): void {
+export function applyIntent(ritual: RitualState, intent: InputIntent, hands: Hands = OUR_HANDS): void {
   switch (intent.kind) {
     case 'begin_roast':
-      beginRoasting(ritual);
+      beginRoasting(ritual, hands.ours ? 'ours' : 'theirs');
       return;
     case 'move_marshmallow':
       moveMarshmallow(ritual, intent.position, intent.rotation, intent.blow);
@@ -84,7 +103,8 @@ export function applyIntent(ritual: RitualState, intent: InputIntent): void {
     case 'finish_roast':
       finishRoasting(ritual);
       return;
-    case 'tend_fire':
+    case 'tend_fire': {
+      const { stage } = ritual;
       if (intent.action.action === 'add_log') {
         tendFire(ritual, {
           type: 'add-log',
@@ -105,7 +125,10 @@ export function applyIntent(ritual: RitualState, intent: InputIntent): void {
       } else {
         tendFire(ritual, { type: 'fan', strength: intent.action.strength });
       }
+      // Seeing to the fire is one way of having arrived at it, for whoever is doing it.
+      if (!hands.ours) ritual.stage = stage;
       return;
+    }
     case 'hold_component':
       // The assist travels with the pick-up (spec §12): magnetic assistance is
       // applied continuously while dragging, so a shared assembly where each
@@ -123,7 +146,8 @@ export function applyIntent(ritual: RitualState, intent: InputIntent): void {
       placeComponent(ritual);
       return;
     case 'leave_offering':
-      leaveSandwich(ritual, intent.position.x, intent.position.z);
+      if (hands.ours) leaveSandwich(ritual, intent.position.x, intent.position.z);
+      else if (hands.smore && leaveSandwich(ritual, intent.position.x, intent.position.z, hands.smore)) hands.smore = null;
       return;
     case 'machine_control': {
       /*
@@ -138,7 +162,8 @@ export function applyIntent(ritual: RitualState, intent: InputIntent): void {
        * hands the product over. ADR-0006 replicates intents; this is one.
        */
       if (intent.control === 'take_sandwich') {
-        takeSandwich(ritual);
+        const taken = takeSandwich(ritual, hands.ours);
+        if (taken && !hands.ours) hands.smore = taken;
         return;
       }
       const action = toMachineAction(intent.control, intent.program);

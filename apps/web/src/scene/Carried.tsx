@@ -30,7 +30,7 @@ export interface CarriedProps {
   player: PlayerState;
   /** How far behind the head the arm is, this frame. */
   swing: React.MutableRefObject<HeldSwing>;
-  /** Whose it is to carry. Somebody else's stays on the plate until it is in. */
+  /** Whether it is this player's to carry. Somebody else's stays on the plate until it is in. */
   ours: boolean;
   /** Whether they have had their look at it. */
   lookedAt: () => boolean;

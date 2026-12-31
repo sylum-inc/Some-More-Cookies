@@ -337,6 +337,12 @@ export type RitualStage =
   | 'eating'
   | 'after';
 
+/** How far along the one that is being made is: on the stick, on the stump, in the machine or on its tray. */
+export type Making = 'roasting' | 'assembling' | 'machine' | 'reveal';
+
+/** Whose it is, as this person would say it. */
+export type Whose = 'ours' | 'theirs' | 'nobodys';
+
 export interface RitualOptions {
   campsiteSeed: number | string;
   environmentId: string;
@@ -896,7 +902,24 @@ export function describeWindow(window: ActivityWindow): string | null {
 }
 
 export interface RitualState {
+  /**
+   * What *this* person is in the middle of.
+   *
+   * It used to stand for how far along the s'more is as well, and by yourself
+   * the two are the same thing. With somebody else at the fire they are not:
+   * whoever watched was put down over the coals for a roast that was not
+   * theirs, and once a friend had bitten into theirs nobody else could begin.
+   */
   stage: RitualStage;
+  /**
+   * How far along the one being made is, and null while none is.
+   *
+   * There is one stick, one stump and one machine, so there is one of these at
+   * a time, and it is the same for everybody at the fire.
+   */
+  making: Making | null;
+  /** Whose that one is. At a fire of your own it is always yours. */
+  whose: Whose;
   fire: FireState;
   /** Where the wood is, and what is in your arms. */
   gathering: GatheringState;
@@ -1268,6 +1291,8 @@ export function createRitual(options: RitualOptions): RitualState {
 
   return {
     stage: 'arriving',
+    making: null,
+    whose: 'ours',
     fire,
     place: createPlace(),
     landmarks,
@@ -1453,6 +1478,41 @@ function isTwoHanded(stage: RitualStage): boolean {
   return stage === 'roasting' || stage === 'assembling' || stage === 'machine' || stage === 'eating';
 }
 
+/* Whose it is --------------------------------------------------------------- */
+
+const isMaking = (stage: RitualStage): stage is Making =>
+  stage === 'roasting' || stage === 'assembling' || stage === 'machine' || stage === 'reveal';
+
+/** What somebody who is not making one is doing: whatever they have in their hand says. */
+const besides = ({ sandwich, bite }: RitualState): RitualStage => (!sandwich ? 'at-fire' : bite.finished ? 'after' : 'eating');
+
+/** The one being made has got to here, and whoever is making it has come along with it. */
+function onTo(ritual: RitualState, to: Making): void {
+  ritual.making = to;
+  if (ritual.whose === 'ours') ritual.stage = to;
+}
+
+/** There is not one being made any more: it has been taken, or given up. */
+function doneWithIt(ritual: RitualState): void {
+  ritual.making = null;
+  if (isMaking(ritual.stage)) ritual.stage = besides(ritual);
+}
+
+/**
+ * Says whose the one being made is.
+ *
+ * Only ever needed at a shared fire, where a stick can be handed on and
+ * somebody can walk off and leave what they were making. Whoever it is now is
+ * in the middle of it, and whoever it is not any more goes back to what they
+ * would be doing without it.
+ */
+export function belongsTo(ritual: RitualState, whose: Whose): void {
+  ritual.whose = whose;
+  if (ritual.stage === 'arriving') return;
+  if (whose === 'ours' && ritual.making) ritual.stage = ritual.making;
+  else if (isMaking(ritual.stage)) ritual.stage = besides(ritual);
+}
+
 /** Advances every subsystem by one fixed timestep. */
 export function stepRitual(ritual: RitualState, dt: number = SIM_DT): void {
   ritual.tick++;
@@ -1502,7 +1562,7 @@ export function stepRitual(ritual: RitualState, dt: number = SIM_DT): void {
 
   stepFire(ritual.fire, dt, stream(ritual, 'fire'));
 
-  if (ritual.stage === 'roasting') {
+  if (ritual.making === 'roasting') {
     // Accessibility: automatic rotation removes the dexterity requirement
     // without changing what the player can achieve.
     if (ritual.options.autoRotate > 0) {
@@ -1511,7 +1571,7 @@ export function stepRitual(ritual: RitualState, dt: number = SIM_DT): void {
     stepRoast(ritual.marshmallow, ritual.fire, ritual.roastInput, dt, stream(ritual, 'roast'));
   }
 
-  if (ritual.stage === 'assembling') {
+  if (ritual.making === 'assembling') {
     stepAssembly(ritual.assembly, dt, stream(ritual, 'assembly'));
   }
 
@@ -1524,14 +1584,14 @@ export function stepRitual(ritual: RitualState, dt: number = SIM_DT): void {
    */
   const { machine } = ritual;
   // Its door opens for what is on its way to it.
-  if (ritual.stage === 'machine') machine.ajar = true;
+  if (ritual.making === 'machine') machine.ajar = true;
   stepMachine(machine, dt);
   // The sandwich exists the moment the machine finishes, but the player
   // does not see it until the door opens — the reveal happens in world. And it
   // is there because it was made, not because a door was opened.
   if (machine.stage === 'revealed' && machine.hasSandwich && !ritual.onTray) {
     ritual.onTray = buildSandwich(ritual);
-    ritual.stage = 'reveal';
+    onTo(ritual, 'reveal');
   }
 
   if (ritual.stage === 'eating' || ritual.stage === 'after') {
@@ -1609,8 +1669,8 @@ export function worldCues(ritual: RitualState, out: WildlifeCueField = {}): Wild
   out['ember-glow'] = clamp01((fire.emberTemp - 200) / 600) * clamp01(fire.emberMass * 2);
   out.smoke = clamp01(fire.smoke);
   out.warmth = clamp01(fire.flame * 0.6 + clamp01(fire.emberMass * 1.5) * 0.4);
-  // Sugar that is browning is sugar you can smell from thirty metres.
-  out['marshmallow-smell'] = ritual.stage === 'roasting' ? browningSmell(ritual.marshmallow) : 0;
+  // Sugar that is browning is sugar you can smell from thirty metres, whoever is holding the stick.
+  out['marshmallow-smell'] = ritual.making === 'roasting' && ritual.whose !== 'nobodys' ? browningSmell(ritual.marshmallow) : 0;
   /*
    * A whole s'more sitting on the ground outsmells everything else here, and
    * `food-smell` is what half this roster is `attractedBy`. This is the line
@@ -1620,7 +1680,7 @@ export function worldCues(ritual: RitualState, out: WildlifeCueField = {}): Wild
   out['food-smell'] = clamp01(
     Math.max(
       out['marshmallow-smell'] ?? 0,
-      ritual.stage === 'assembling' ? 0.45 : 0,
+      ritual.making === 'assembling' ? 0.45 : 0,
       ritual.offering ? 0.8 : 0,
     ),
   );
@@ -2441,12 +2501,13 @@ function buildSandwich(ritual: RitualState): SandwichRecord {
 /**
  * The walk in is over.
  *
- * Only ever out of `arriving`. The walk ends on the walker's own clock, and by
- * then a friend at the same fire may have a marshmallow over it: put back to
- * `at-fire`, this copy of the world would stop cooking it.
+ * Only ever out of `arriving`, and nearly always to the fire. Somebody who has
+ * been here already tonight, and whose page had to be put together again, goes
+ * back to what they had in their hands.
  */
 export function arrive(ritual: RitualState): void {
-  if (ritual.stage === 'arriving') ritual.stage = 'at-fire';
+  if (ritual.stage !== 'arriving') return;
+  ritual.stage = ritual.making && ritual.whose === 'ours' ? ritual.making : besides(ritual);
 }
 
 /** Everything a player can do to a fire with their hands. */
@@ -2589,6 +2650,11 @@ export const STEP_OFF: Interactable = { id: 'rail', x: 0, z: 0, reach: 0, arc: 0
 /** How far off somebody can be and still be about to put a s'more in it. */
 const LOADS_FROM_M = 2.9;
 
+/** Whether there is one in the machine that whoever made it has gone from. It is for whoever puts a hand to it. */
+export function isLeftInIt({ whose, machine, onTray }: RitualState): boolean {
+  return whose === 'nobodys' && (machine.loaded || onTray !== null);
+}
+
 /**
  * Whether what they press on the machine is a hand on it, or the way over to it.
  *
@@ -2650,7 +2716,8 @@ export function layFuel(
   return logs[logs.length - 1] ?? null;
 }
 
-export function beginRoasting(ritual: RitualState): void {
+/** A marshmallow on the stick, and it belongs to whoever put it there. False when there is none to be had. */
+export function beginRoasting(ritual: RitualState, whose: Whose = 'ours'): boolean {
   /*
    * Not in the morning.
    *
@@ -2660,9 +2727,13 @@ export function beginRoasting(ritual: RitualState): void {
    * still yours to finish — because taking something out of somebody's hands
    * is a different thing from the night being over.
    */
-  if (ritual.nightOver) return;
+  if (ritual.nightOver) return false;
+  // And not while there is one in the machine, or on its tray. It holds one, and somebody made that.
+  if (ritual.machine.loaded || ritual.onTray) return false;
   ritual.marshmallow = createMarshmallow();
-  ritual.stage = 'roasting';
+  ritual.whose = whose;
+  onTo(ritual, 'roasting');
+  return true;
 }
 
 /** Positions the marshmallow. This is the core tactile input. */
@@ -2683,8 +2754,10 @@ export function blowOutMarshmallow(ritual: RitualState): boolean {
  * taking another one — never a restart (spec §4.2).
  */
 export function finishRoasting(ritual: RitualState): boolean {
+  if (ritual.making !== 'roasting') return false;
   if (ritual.marshmallow.fallen) {
-    beginRoasting(ritual);
+    // With the night over there is not another to take, and they get up. They used to be left kneeling there with a bare stick.
+    if (!beginRoasting(ritual, ritual.whose)) doneWithIt(ritual);
     return false;
   }
   const summary = summariseRoast(ritual.marshmallow);
@@ -2693,7 +2766,7 @@ export function finishRoasting(ritual: RitualState): boolean {
     assist: ritual.options.assemblyAssist,
     marshmallowTempC: clamp(summary.peakTempC, 20, 260),
   });
-  ritual.stage = 'assembling';
+  onTo(ritual, 'assembling');
   return true;
 }
 
@@ -2706,9 +2779,10 @@ export function moveComponent(ritual: RitualState, offset: Vec3, rotation: numbe
 }
 
 export function placeComponent(ritual: RitualState): boolean {
+  if (ritual.making !== 'assembling') return false;
   const placed = place(ritual.assembly, stream(ritual, 'place'));
   if (!placed) return false;
-  if (assemblyComplete(ritual.assembly)) ritual.stage = 'machine';
+  if (assemblyComplete(ritual.assembly)) onTo(ritual, 'machine');
   return true;
 }
 
@@ -2729,7 +2803,7 @@ export function pendingComponent(ritual: RitualState): ComponentKind | null {
  * nobody had made.
  */
 export function operateMachine(ritual: RitualState, action: MachineAction): boolean {
-  if (action.type === 'load' && ritual.stage !== 'machine') return false;
+  if (action.type === 'load' && ritual.making !== 'machine') return false;
   // And no switch on it does away with what is inside.
   if (action.type === 'reset' && ritual.machine.loaded) return false;
   const done = performAction(ritual.machine, action);
@@ -2738,18 +2812,27 @@ export function operateMachine(ritual: RitualState, action: MachineAction): bool
   return done;
 }
 
-/** Takes the sandwich off the tray and moves to eating. */
-export function takeSandwich(ritual: RitualState): SandwichRecord | null {
+/**
+ * Takes the s'more off the tray, and whoever took it has it in their hand.
+ *
+ * `ours` is false for somebody else at the fire. What they have taken is theirs
+ * to eat, and what we have in our own hand is still there: it used to be ours
+ * that it came to, on every page there was.
+ */
+export function takeSandwich(ritual: RitualState, ours = true): SandwichRecord | null {
   const { onTray } = ritual;
   // Not through a shut door.
   if (!onTray || !performAction(ritual.machine, { type: 'take-sandwich' })) return null;
   // They have it now, and the door is as they left it: open, with both hands full.
   ritual.machine.ajar = true;
   ritual.onTray = null;
-  ritual.sandwich = onTray;
-  ritual.bite = createBiteState();
-  ritual.sandwichAge = 0;
-  ritual.stage = 'eating';
+  if (ours) {
+    ritual.sandwich = onTray;
+    ritual.bite = createBiteState();
+    ritual.sandwichAge = 0;
+  }
+  doneWithIt(ritual);
+  if (ours) ritual.stage = 'eating';
   return onTray;
 }
 
@@ -2776,10 +2859,14 @@ const PIT_CLEARANCE_M = 0.95;
  * litter rather than an offering. Not refused at daybreak, though: this is the
  * tail of a ritual already begun rather than a new one, and the last thing you
  * do before you go is exactly when a person would do it.
+ *
+ * `theirs` is the one somebody else at the fire has in their hand, when it is
+ * them putting it down. Whatever is in ours stays in it.
  */
-export function leaveSandwich(ritual: RitualState, x: number, z: number): boolean {
-  if (!ritual.sandwich || ritual.offering !== null) return false;
-  if (ritual.bite.bites > 0) return false;
+export function leaveSandwich(ritual: RitualState, x: number, z: number, theirs: SandwichRecord | null = null): boolean {
+  const sandwich = theirs ?? ritual.sandwich;
+  if (!sandwich || ritual.offering !== null) return false;
+  if (!theirs && ritual.bite.bites > 0) return false;
   /*
    * Not in the fire.
    *
@@ -2796,8 +2883,9 @@ export function leaveSandwich(ritual: RitualState, x: number, z: number): boolea
     id: OFFERING_ID,
     x: bearing.x * clear,
     z: bearing.z * clear,
-    sandwich: ritual.sandwich,
+    sandwich,
   };
+  if (theirs) return true;
   ritual.sandwich = null;
   ritual.stage = 'after';
   return true;
@@ -2806,7 +2894,7 @@ export function leaveSandwich(ritual: RitualState, x: number, z: number): boolea
 export function bite(ritual: RitualState, position: number): BiteState | null {
   if (!ritual.sandwich) return null;
   const state = takeBite(ritual.bite, ritual.sandwich, position, stream(ritual, 'bite'));
-  if (state.finished) ritual.stage = 'after';
+  if (state.finished && ritual.stage === 'eating') ritual.stage = 'after';
   return state;
 }
 
@@ -3306,8 +3394,8 @@ export function ritualSignals(ritual: RitualState): RitualSignals {
   return {
     fire: fireSignals(ritual.fire),
     stage: ritual.stage,
-    roast: ritual.stage === 'roasting' || ritual.stage === 'assembling' ? summariseRoast(ritual.marshmallow) : null,
-    assembly: ritual.stage === 'assembling' ? summariseAssembly(ritual.assembly) : null,
+    roast: ritual.making === 'roasting' || ritual.making === 'assembling' ? summariseRoast(ritual.marshmallow) : null,
+    assembly: ritual.making === 'assembling' ? summariseAssembly(ritual.assembly) : null,
     machineProgress: ritual.machine.progress,
     weatherLabel: ritual.weather.kind,
     wildlife: wildlifeSignals(ritual.wildlife),

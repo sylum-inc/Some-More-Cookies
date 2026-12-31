@@ -30,10 +30,10 @@ import {
 } from '../../services/api/test/realtime-harness.js';
 import { SimMirror, applyIntent as harnessApplyIntent, digest } from '../../services/api/test/realtime-replay.js';
 import { Campfire } from '../../apps/web/src/net/campfire.js';
-import { applyIntent as clientApplyIntent } from '../../apps/web/src/net/replication.js';
+import { applyIntent as clientApplyIntent, type Hands } from '../../apps/web/src/net/replication.js';
 import { MARSHMALLOW_OBJECT_ID } from '../../apps/web/src/net/authority.js';
 import { SharedTimeline } from '../../apps/web/src/net/timeline.js';
-import { SIM_DT, createRitual, stepRitual, type RitualState } from '@somemore/sim';
+import { SIM_DT, arrive, belongsTo, createRitual, stepRitual, type RitualState, type SandwichRecord } from '@somemore/sim';
 import {
   InputIntentKindValues,
   REALTIME_BEARER_SUBPROTOCOL_PREFIX,
@@ -338,7 +338,8 @@ describe('the two intent mappings', () => {
       { kind: 'hold_component', component: 'graham-bottom' },
       { kind: 'move_component', offset: { x: 0.01, y: 0, z: -0.01 }, rotation: 0.1 },
       { kind: 'place_component' },
-      { kind: 'hold_component', component: 'chocolate' },
+      // With as much help as the person putting it down has asked for.
+      { kind: 'hold_component', component: 'chocolate', assist: 0.9 },
       { kind: 'place_component' },
       { kind: 'gesture', gesture: 'wave', targetAccountId: null },
       { kind: 'move_prop', objectId: 'obj_torch_1', position: { x: 1, y: 1, z: 1 }, rotationY: 0.4 },
@@ -417,14 +418,39 @@ describe('the two intent mappings', () => {
      */
     const covered = new Set([...script, ...tail].map((intent) => intent.kind));
     expect([...InputIntentKindValues].filter((kind) => !covered.has(kind))).toEqual([]);
+  });
 
-    // The one place they deliberately differ: the client's mapping carries the
-    // holder's accessibility assist with the pick-up, which the harness — which
-    // predates that field — ignores. Assert the difference is exactly that.
-    clientApplyIntent(mine, { kind: 'hold_component', component: 'graham-top', assist: 0.9 });
-    harnessApplyIntent(theirs, { kind: 'hold_component', component: 'graham-top', assist: 0.9 });
-    expect(mine.assembly.assist).toBe(0.9);
-    expect(theirs.assembly.assist).toBe(0.5);
+  it('agree about what is in whose hands', () => {
+    const [mine, theirs] = [1, 2].map(() => createRitual({ campsiteSeed: 918_273, environmentId: 'pine-hollow' })) as [RitualState, RitualState];
+    // Neither of them the one it is happening to: a friend made this, and took it off the tray.
+    const [ours, their] = [1, 2].map(() => ({ ours: false, smore: null as SandwichRecord | null })) as [Hands, Hands];
+    const both = (intent: InputIntent): void => {
+      clientApplyIntent(mine, intent, ours);
+      harnessApplyIntent(theirs, intent, their);
+    };
+    for (const ritual of [mine, theirs]) {
+      arrive(ritual);
+      belongsTo(ritual, 'theirs');
+    }
+    both({ kind: 'begin_roast', objectId: MARSHMALLOW_OBJECT_ID });
+    for (const ritual of [mine, theirs]) {
+      ritual.onTray = { id: 'the friend’s' } as SandwichRecord;
+      Object.assign(ritual.machine, { stage: 'revealed', door: 1, loaded: true, hasSandwich: true });
+    }
+    both({ kind: 'tend_fire', action: { action: 'rake' } });
+    expect([mine.stage, theirs.stage]).toEqual(['at-fire', 'at-fire']);
+    both({ kind: 'machine_control', objectId: 'obj_sm01_1', control: 'take_sandwich' });
+    for (const [ritual, hands] of [[mine, ours], [theirs, their]] as const) {
+      expect(hands.smore?.id).toBe('the friend’s');
+      expect(ritual.sandwich, 'and it is in our hand as well').toBeNull();
+      expect(ritual.onTray).toBeNull();
+    }
+    both({ kind: 'leave_offering', position: { x: 1.2, y: 0, z: 0.4 } });
+    for (const [ritual, hands] of [[mine, ours], [theirs, their]] as const) {
+      expect(hands.smore).toBeNull();
+      expect(ritual.offering?.sandwich.id).toBe('the friend’s');
+    }
+    expect(digest(mine)).toEqual(digest(theirs));
   });
 });
 
@@ -476,7 +502,7 @@ describe('the shared timeline', () => {
       return timeline;
     };
     const nobody = watch(null);
-    expect(nobody.ritual.stage).toBe('roasting');
+    expect(nobody.ritual.making).toBe('roasting');
     expect(nobody.ritual.marshmallow.patches.some(({ temperatureC }) => temperatureC > 60), 'it was held over the fire for long enough to tell').toBe(true);
     for (const hand of [{ x: 0.33, y: 0.19, z: -0.02, turned: 0 }, { x: -0.6, y: 0.9, z: 0.5, turned: 2 }]) expect(digest(watch(hand).ritual)).toEqual(digest(nobody.ritual));
   });

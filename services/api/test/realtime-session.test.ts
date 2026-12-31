@@ -276,7 +276,7 @@ describe('a late joiner reconstructs the world exactly', () => {
 
     // ...and the roast is a real one, not an untouched marshmallow that would
     // match trivially.
-    expect(lateMirror.ritual.stage).toBe('roasting');
+    expect(lateMirror.ritual.making).toBe('roasting');
     const roast = (fromHost as { roast: { brown: number; peakTempC: number } }).roast;
     expect(roast.brown).toBeGreaterThan(0.02);
     expect(roast.peakTempC).toBeGreaterThan(100);

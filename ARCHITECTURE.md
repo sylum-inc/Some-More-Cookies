@@ -769,8 +769,8 @@ What the player holds is placed from the camera and not in the world:
 - **The stick** (`scene/roast.ts`) runs from the marshmallow, which is where the
   simulation says, back to the player's right hand. The head leans in over the
   coals (`roastEye`); the feet stay where the fire stops them. Only the person
-  whose hands are busy is moved: `handsOn()` in `World.tsx` keeps a spectator at
-  the fire.
+  whose hands are busy is moved: `ritual.stage` is what *this* player is in the
+  middle of, and somebody else's roast is not it (§6.1).
 - **The marshmallow** (`render/marshmallow.ts`) is a texture painted from the
   model's thirty-two patches. The model keeps it upright and heats it from the
   side; on the stick it lies down and is heated from below. `turnOverFire` is the
@@ -1598,7 +1598,7 @@ Fully synthesised WebAudio (ADR-0002). Buses: `ambience`, `fire`, `machine`, `fo
 
 **Transport:** WebSocket for session/state, WebRTC (LiveKit-style abstraction) for spatial voice. Voice is never recorded by default.
 
-**Anti-grief:** authority cannot be stolen from an active holder; destructive actions on another player's in-progress work are not expressible in the protocol; repeated interference is rate-limited.
+**Anti-grief:** authority cannot be stolen from an active holder; destructive actions on another player's in-progress work are not expressible in the protocol; repeated interference is rate-limited. Carrying something about is not interference (`isInterferenceProne`): it goes nowhere unless you are holding it.
 
 ### 6.1 How the client stays in step
 
@@ -1617,25 +1617,58 @@ trusted for this.)
 Local input is applied on the tick the server *acked*, exactly like everybody
 else's — the sender is acked rather than echoed, so the ack is where a player's
 own intent enters the timeline. What is predicted is only the *picture*: after
-the step, the marshmallow in your own hand is drawn where your pointer is,
-which the next step overwrites. Input-to-visible stays under the §10 limit; the
-thermal consequence lands one round trip later, which at a 45-second roast is
-invisible.
+the step, the marshmallow in your own hand is drawn where your pointer is, and
+what the world had there is put back before it goes on (`undraw`). Left there, the
+world went on from wherever it had been drawn, and whoever was roasting had turned
+theirs eleven times as often as everybody watching had seen. Input-to-visible stays
+under the §10 limit; the thermal consequence lands one round trip later, which at a
+45-second roast is invisible.
+
+**It goes by a step at a time.** What is safe goes up when something arrives, which is about ten
+times a second however quiet the fire is. Taken as it came that was six steps in one picture and
+none in the next five: everything that moved did it in jerks. `SharedTimeline.pace` is a step for a
+step for as long as it is no more than nine behind, more when it is, and straight on to whatever
+this player has just pressed, since a hand that has pressed something is waiting to feel it go. A
+call to `stepRitual` can still be none of them or several, so whatever has to know about every step
+is handed to it as `then` and called after each: a latch, a crackle and a jolt last for one.
 
 **The hand over the fire is whoever's has the stick.** `roastInput` in a ritual is where the
 hand is of whoever is looking at the page. While somebody else has the stick, the timeline puts
 theirs there for as long as a step takes and yours back after it (`net/timeline.ts`), so the
 marshmallow browns the same on every page.
 
+**Whose it is.** There is one stick, one stump and one machine, so there is one s'more in the
+making. `ritual.making` is how far along that is, and it is the same on every page. `ritual.stage` is
+what *this* person is in the middle of. `ritual.whose` joins the two: `ours`, and the stage goes along
+with it; `theirs` or `nobodys`, and they are on their own feet with whatever they have in their own
+hand. By yourself it is always yours and the two are one thing, which is why they were one field, and
+why a friend's roast put everybody else on their knees over it. What is drawn or heard of the one
+being made goes by `making`, and what this player's own body does goes by `stage`.
+
+Who it is comes in two halves. What has been done says who was last seen to be making it
+(`SharedTimeline.maker`): whoever put the marshmallow on the stick, has moved it, or has worked the
+machine with it inside, and not whoever raked the fire or opened the door to look. That is in the
+inputs, so it is the same for everybody. Who has hold of what and who is still here is not, and
+`Campfire.maker` asks the leases and the roster. Whoever is making one keeps the stick until theirs is
+off the tray, so that nobody begins another on the same stump. A lease runs out in five minutes, so it
+is asked for again while they are at it and given back when they are not (`keepHold`): from the frame
+loop and nowhere else, so that a page nobody is looking at lets go in the end. One that nobody is
+keeping is nobody's. Left on the stick or on the stump it is in nobody's way. Left in the machine it is
+for whoever puts a hand to it (`takeOver`).
+
+Once it is off the tray it is in somebody's hand and not in the world. `Hands` in `net/replication.ts`
+is what each of the others has in theirs, so that a friend who sets theirs down sets down that one, and
+`ritual.sandwich` is only ever ours.
+
 **Presence is a picture and not a fact.** Where somebody is, how they are holding themselves
 (`posture`) and what they are doing go round in the clear and into nobody's simulation. `posture`
 can be left out, and somebody who does not say is standing. What is left out of an update is as
 it was.
 
-**Walking in is nobody else's business.** It moves the shared world's stage on
-one client only, so `arrive` does nothing unless the stage is still `arriving`. It
-used to set it whatever it was, and a walk in that ended while a friend had a
-marshmallow over the fire stopped it cooking on the walker's own copy.
+**Walking in is nobody else's business.** `arrive` moves the walker's own stage, and what is
+being made goes on without them. Somebody whose page had to be put together again, and who had
+been at the fire already, goes back to what they had in their hands. How much of that is eaten is
+nowhere in the inputs, so `Campfire` carries it over from the world that was there before.
 
 **One thing a player leaves behind does travel.** `PresenceInput.objects` is
 each client's own observation and stays local — but a s'more set on the ground

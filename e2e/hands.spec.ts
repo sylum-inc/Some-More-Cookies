@@ -734,15 +734,18 @@ for (const person of PEOPLE) {
       await waitForWorld(page, 'r.mothSheet.lit', 'a light behind it', 15_000);
       await advanceSeconds(page, 600);
       await capture(page, `hands-${person.with.replace(/^an? /, '')}-moth-sheet`);
-      await tap(page, hand, await onPage(page, 'the cloth', on(0, 1.4)));
-      await waitForWorld(page, 'r.mothSheet.close', 'their nose to it', 15_000);
-      await arrived(page);
+      const leanIn = async (): Promise<void> => {
+        // Each of the large ones is somewhere else for a few seconds a minute, and about one time in three hundred they all are.
+        await waitForWorld(page, "r.mothSheet.visitors.some(({ kind, doing }) => (kind === 'pandora' || kind === 'polyphemus') && doing === 'sitting')", 'one of the large ones to settle', 30_000);
+        await tap(page, hand, await onPage(page, 'the cloth', on(0, 1.4)));
+        await waitForWorld(page, 'r.mothSheet.close', 'their nose to it', 15_000);
+        await arrived(page);
+      };
+      await leanIn();
       await expect(page.getByTestId('guidance')).toContainText('Hold a finger to one of them', { timeout: 10_000 });
 
-      // One of the two kinds that get on, which is what they have leant in to look at: whichever of them is nearest to the middle of the picture.
-      // Each of those is somewhere else for a few seconds a minute, and about one time in three hundred they all are.
-      await waitForWorld(page, "r.mothSheet.visitors.some(({ kind, doing }) => (kind === 'pandora' || kind === 'polyphemus') && doing === 'sitting')", 'one of the large ones to settle', 30_000);
-      const moth = (): Promise<{ x: number; up: number }> =>
+      // One of the two kinds that get on, which is what they have leant in to look at: whichever of them is nearest to the middle of the picture, if it is in it.
+      const moth = (): Promise<{ x: number; up: number } | null> =>
         page.evaluate(({ x, z, rotation, groundY, clothZ }) => {
           const { store, three } = window.__someMore!;
           const [cos, sin] = [Math.cos(rotation), Math.sin(rotation)];
@@ -750,13 +753,21 @@ for (const person of PEOPLE) {
             const at = three!.camera.position.clone().set(x + one.x * sin + clothZ * cos, groundY + one.up, z - one.x * cos + clothZ * sin).project(three!.camera);
             return Math.hypot(at.x, at.y);
           };
-          const [one] = store.state.ritual.mothSheet!.visitors.filter(({ kind, doing }) => (kind === 'pandora' || kind === 'polyphemus') && doing === 'sitting').sort((a, b) => off(a) - off(b));
-          return { x: one!.x, up: one!.up };
+          const [one] = store.state.ritual.mothSheet!.visitors.filter((visitor) => (visitor.kind === 'pandora' || visitor.kind === 'polyphemus') && visitor.doing === 'sitting' && off(visitor) < 0.7).sort((a, b) => off(a) - off(b));
+          return one ? { x: one.x, up: one.up } : null;
         }, { ...front, clothZ: SHEET.z });
+      // About one time in fifteen it has gone on to somewhere else by the time they are there. Then they stand back, and look again.
+      for (let again = 0; !(await moth()); again += 1) {
+        expect(again, 'whichever they look at is gone when they get there').toBeLessThan(6);
+        await press('leave-control');
+        await waitForWorld(page, '!r.mothSheet.close', 'back from it to look again', 15_000);
+        await arrived(page);
+        await leanIn();
+      }
       const looking = (): Promise<number[]> => page.evaluate(() => [window.__someMore!.player!.facing, window.__someMore!.player!.pitch]);
       const from = await looking();
       const held = "r.mothSheet.visitors.some((one) => one.doing === 'on the hand')";
-      const it = await moth();
+      const it = (await moth())!;
       const spot = await onPage(page, 'the moth', on(it.x, it.up));
       await hand.down(spot);
       await waitForWorld(page, held, 'it walking up on to their finger', 25_000);

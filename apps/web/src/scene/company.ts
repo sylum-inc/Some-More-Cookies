@@ -78,9 +78,8 @@ export function roomAtTheFire(world: WalkableWorld, others: readonly Flat[], fro
 
 /* What we say about ourselves ---------------------------------------------- */
 
-/** What we are doing. The stage belongs to everybody at the fire, and doing it only to whoever has it in their hands. */
-export function activityOf({ stage }: Pick<RitualState, 'stage'>, watching: boolean): Presence['activity'] {
-  if (watching) return 'idle';
+/** What we are in the middle of. */
+export function activityOf({ stage }: Pick<RitualState, 'stage'>): Presence['activity'] {
   switch (stage) {
     case 'roasting':
       return 'roasting';
@@ -172,9 +171,9 @@ const againstTheLog = (along: number): Stand & { facing: number } => ({
  *
  * In the order they are given, and each of them round whoever has been given a
  * place already, so it is always the same one that gives way. `you` are where
- * you are, and `stick` is who has that, if the fire knows.
+ * you are, and `maker` is whose the one being made is, if the fire knows.
  */
-export function whereabouts(people: readonly RemotePlayer[], ritual: RitualState, you: PlayerState, world: WalkableWorld, stick: string | null = null): Map<string, Whereabouts> {
+export function whereabouts(people: readonly RemotePlayer[], ritual: RitualState, you: PlayerState, world: WalkableWorld, maker: string | null = null): Map<string, Whereabouts> {
   const places = new Map<string, Whereabouts>();
   const taken: Flat[] = [you.position];
   const logged: number[] = [];
@@ -200,7 +199,7 @@ export function whereabouts(people: readonly RemotePlayer[], ritual: RitualState
       at = { ...at, posture: 'seated', x: CHAIR.x, z: CHAIR.z, seat: underChair(level) + CHAIR_SEAT_M };
     } else if (posture === 'soaking' && ritual.soak) at = { ...at, ...placeInTub(ritual.soak, soaking++), seat: ground + TUB_SEAT_M };
     else if (activity === 'machine') at = { ...at, x: AT_THE_MACHINE[0], z: AT_THE_MACHINE[2], facing: MACHINE_FACING, busyWith: { x: MACHINE_HAND[0], y: MACHINE_HAND[1], z: MACHINE_HAND[2] } };
-    else if (activity === 'roasting' && (stick === null || stick === person.accountId) && near(target, ritual.marshmallow.position, WITHIN_REACH_M)) at = { ...at, busyWith: ritual.marshmallow.position };
+    else if (activity === 'roasting' && (maker === null || maker === person.accountId) && near(target, ritual.marshmallow.position, WITHIN_REACH_M)) at = { ...at, busyWith: ritual.marshmallow.position };
     else if (activity === 'assembling' && near(target, { x: LAYOUT.assemblyTable[0], z: LAYOUT.assemblyTable[2] }, WITHIN_REACH_M)) {
       at = { ...at, busyWith: { x: LAYOUT.assemblyTable[0], y: LAYOUT.assemblyTable[1], z: LAYOUT.assemblyTable[2] } };
     }

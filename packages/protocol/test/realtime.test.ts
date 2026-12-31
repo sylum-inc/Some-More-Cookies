@@ -147,6 +147,7 @@ describe('input intents', () => {
     expect(isInterferenceProne(InputIntentSchema.parse({ kind: 'tend_fire', action: { action: 'fan' } }))).toBe(true);
     expect(isInterferenceProne(InputIntentSchema.parse({ kind: 'machine_control', objectId: 'o', control: 'reset' }))).toBe(true);
     expect(isInterferenceProne(InputIntentSchema.parse({ kind: 'place_component' }))).toBe(false);
+    expect(isInterferenceProne(InputIntentSchema.parse({ kind: 'move_prop', objectId: 'o', position: { x: 0, y: 1, z: 0 }, rotationY: 0 }))).toBe(false);
   });
 });
 

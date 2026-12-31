@@ -284,9 +284,12 @@ export class Roster {
     this.players.clear();
   }
 
-  /** From a snapshot: everybody already here, mid-walk or settled. */
+  /** From a snapshot: everybody already here, mid-walk or settled. Anybody else has gone, while we were cut off from them. */
   seed(participants: readonly Participant[], tick: number): void {
     const self = this.selfAccountId();
+    for (const player of this.players.values()) {
+      if (!participants.some(({ accountId }) => accountId === player.accountId)) player.phase = 'gone';
+    }
     for (const participant of participants) {
       if (participant.accountId === self) continue;
       const player = this.ensure(participant.accountId, participant.role);

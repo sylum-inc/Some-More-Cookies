@@ -512,33 +512,22 @@ export function World({
   const cameraRight = useMemo(() => new THREE.Vector3(), []);
   const cameraForward = useMemo(() => new THREE.Vector3(), []);
   /*
-   * The composed close-ups are framings of *your* hands.
+   * Whose the one being made is.
    *
-   * The ritual's stage is shared — it is part of the world — but the camera is
-   * not, and without the second half of this condition one person starting a
-   * roast dragged every other client into an arm's-length shot of somebody
-   * else's marshmallow: no fire, no machine, no person, just a stranger's
-   * stick. Alone at a campsite there is no campfire session and this is exactly
-   * `isAnchored(stage)`, as it always was.
+   * `ritual.stage` is what this player is in the middle of, and all of what
+   * their body does goes by it: kneeling, walking up to a task, turning to look
+   * at it, narrowing the lens. There is only one s'more in the making, though,
+   * and everybody at a shared fire can see it. `ritual.making` is how far along
+   * that is, and it is drawn by that, in the hands of whoever is making it.
    */
-  const spectating = store.campfire?.spectating ?? false;
-  // The shared stick is in one pair of hands at a time.
-  const stickHolder = store.campfire?.authority.holderOf(MARSHMALLOW_OBJECT_ID) ?? null;
-  const stickIsOurs = !spectating && (stickHolder === null || stickHolder === store.campfire?.accountId);
-  /*
-   * What this player's own hands are doing, which is what their body follows.
-   *
-   * Kneeling, walking up to a task, turning to look at it and narrowing the
-   * lens all used to go by the shared stage: so when somebody else picked up a
-   * stick you were put on your knees, walked to the fire and had your view
-   * closed in on it. You are at the fire, watching, until it is handed to you.
-   */
-  /** Seconds since the s'more was finished, or for ever if it was not here. */
+  const maker = store.campfire?.maker ?? null;
+  const ours = ritual.whose === 'ours';
   /** Whether there has been a picture yet. */
   const opened = useRef(false);
+  /** Seconds since the s'more was finished, or for ever if it was not here. */
   const sinceBuilt = useRef(Infinity);
+  /** What they are in the middle of, as far as where their head goes is concerned. */
   const handsOn = (): RitualStage => {
-    if (store.campfire?.spectating ?? false) return 'at-fire';
     // The top cracker has just gone on. Nobody looks away from that.
     if (ritual.stage === 'machine' && ritual.machine.stage === 'idle' && sinceBuilt.current < LAST_LOOK_S) {
       return 'assembling';
@@ -546,7 +535,7 @@ export function World({
     return ritual.stage;
   };
   /** Hands busy: the pointer drives the task, so movement intent is ignored. */
-  const anchored = isAnchored(ritual.stage) && !spectating;
+  const anchored = isAnchored(ritual.stage);
   /** Camera taken off the player entirely. Kneeling stages are deliberately not. */
   const lastReach = useRef<string | null>(null);
   /** Where a hand closed on the sandwich, while it is being lifted out. */
@@ -850,11 +839,11 @@ export function World({
   const heldOutTo = useRef<string | null>(null);
   const holdOut = (dt: number): void => {
     const fire = store.campfire;
-    if (fire === null || !fire.joined || fire.authority.holderOf(MARSHMALLOW_OBJECT_ID) !== fire.accountId) return;
+    if (fire === null || !fire.joined) return;
     const mm = ritual.marshmallow.position;
     let near: { accountId: string; name: string } | null = null;
     for (const person of fire.roster.everyone) {
-      if (person.phase !== 'here') continue;
+      if (!fire.canHandTo(person.accountId)) continue;
       if (Math.hypot(mm.x - person.position.x, mm.z - person.position.z) < HOLD_OUT_M) {
         near = person;
         break;
@@ -1273,9 +1262,12 @@ export function World({
       if (ritual.mothSheet) leanIn(ritual.mothSheet, sheet !== null && upAtSheet(sheet, player) > 0.5);
       presenceScratch.inspecting = pool === null && sheet === null ? (inspectingRef?.current ?? null) : null;
       setPresence(ritual, presenceScratch);
-      stepRitual(ritual, dt);
-      onSimStep?.(ritual);
-      jolt = Math.max(jolt, joltOf(ritual));
+      // At a shared fire this can be two steps of the world, or none, and there
+      // are things that are only true for one.
+      stepRitual(ritual, dt, () => {
+        onSimStep?.(ritual);
+        jolt = Math.max(jolt, joltOf(ritual));
+      });
     });
 
     /*
@@ -1568,19 +1560,19 @@ export function World({
       if (stickRef.current) {
         const { marshmallow } = ritual;
         // The stick goes on being held when there is nothing left on it.
-        const at = marshmallow.fallen && stickIsOurs ? ritual.roastInput.position : marshmallow.position;
+        const at = marshmallow.fallen && ours ? ritual.roastInput.position : marshmallow.position;
         const from = heldFrom(at);
         // Carried in with the player and put out over the coals as they get
         // down to it. The model has it there from the start, two metres ahead
         // of whoever is supposed to be holding it.
-        const carried = stickIsOurs ? 1 - lean.current : 0;
+        const carried = ours ? 1 - lean.current : 0;
         stickAt.x = at.x + (camera.position.x + cameraForward.x * 0.56 + cameraRight.x * 0.1 - at.x) * carried;
         stickAt.y = at.y + (camera.position.y - 0.36 - at.y) * carried;
         stickAt.z = at.z + (camera.position.z + cameraForward.z * 0.56 + cameraRight.z * 0.1 - at.z) * carried;
         stickAt.y = Math.max(stickAt.y, overWood(ritual.fire.logs, stickAt.x, stickAt.z, marshmallow.radius));
         // Theirs is in their hand, and there is none of it to see until they are down by the fire with it.
-        const theirs = stickIsOurs ? null : (store.campfire?.roster.get(stickHolder ?? '')?.hand ?? null);
-        stickRef.current.visible = stickIsOurs || theirs !== null;
+        const theirs = ours ? null : (store.campfire?.roster.get(maker ?? '')?.hand ?? null);
+        stickRef.current.visible = ours || theirs !== null;
         if (theirs) theirReach.current = layStick(stickRef.current, stickAt, theirs);
         else placeStick(stickRef.current, stickAt, from, stickLie(aspect));
       }
@@ -1675,7 +1667,8 @@ export function World({
     ritual.stage === 'reveal' ||
     (showSandwichInHand && arm.current.lowered < 1);
   const kitMaterial = useKitMaterial(settings);
-  const showStick = ritual.stage === 'roasting';
+  // One that nobody has is not hanging in the air over the coals.
+  const showStick = ritual.making === 'roasting' && ritual.whose !== 'nobodys';
 
   return (
     <HandLitContext.Provider value={inHand}>
@@ -2047,7 +2040,6 @@ export function World({
       <Bench
         ritual={ritual}
         settings={settings}
-        ours={!spectating}
         onBag={() => {
           if (ritual.nightOver) store.setNotice(describeTooEarly());
           else if (ritual.stage === 'at-fire' || ritual.stage === 'after') {
@@ -2063,27 +2055,29 @@ export function World({
           settings={settings}
           stickRef={stickRef}
           logs={ritual.fire.logs}
-          ours={stickIsOurs}
+          ours={ours}
           reachRef={theirReach}
         />
       )}
 
       {/* The s'more they have just built: in their hand on the way over, and on
           the tray from the moment it is put in until the door opens on what it
-          became. Visible through the smoked window while the machine works. */}
-      {ritual.stage === 'machine' && (
+          became. Visible through the smoked window while the machine works.
+          Somebody else's is on the stump until then, and one that whoever built
+          it has walked off with is not here. */}
+      {ritual.making === 'machine' && (ritual.machine.loaded || ritual.whose !== 'nobodys') && (
         <Carried
           ritual={ritual}
           settings={settings}
           player={player}
           swing={heldSwing}
-          ours={!spectating}
+          ours={ours}
           lookedAt={() => sinceBuilt.current >= LAST_LOOK_S}
           handMaterial={handMaterial}
         />
       )}
 
-      {ritual.stage === 'reveal' && ritual.onTray && (
+      {ritual.onTray && (
         <group
           position={machineToWorld([...ON_THE_TRAY])}
           /*

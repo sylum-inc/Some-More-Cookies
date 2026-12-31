@@ -75,7 +75,8 @@ function completeRitual(seed: string | number = 'camp-1'): RitualState {
   // which is the natural arc the fire model produces.
   seconds(ritual, 100);
   beginRoasting(ritual);
-  roastFor(ritual, 75);
+  // Golden, and taken off. At seventy-five seconds it is on fire.
+  roastFor(ritual, 45);
   finishRoasting(ritual);
   assembleStack(ritual);
   operateFullMachine(ritual);
@@ -135,7 +136,7 @@ describe('the whole ritual', () => {
 
   it('the sandwich carries the roast, the stack and the machine', () => {
     const s = completeRitual().onTray!;
-    expect(s.roast.seconds).toBeGreaterThan(60);
+    expect(s.roast.seconds).toBeCloseTo(45);
     expect(s.roast.rotationTravel).toBeGreaterThan(10);
     expect(s.assembly.label.length).toBeGreaterThan(0);
     expect(s.machine.durationSeconds).toBeGreaterThan(40);
@@ -208,13 +209,13 @@ describe('outcomes are a spectrum, not pass or fail', () => {
 
     const neglected = createRitual({ campsiteSeed: 'camp-x', environmentId: 'pinewood' });
     beginRoasting(neglected);
-    // Left in one place, never turned, far too long.
-    roastFor(neglected, 200, 0, 0.1);
-    finishRoasting(neglected);
+    // Left in one place, never turned, far too long: black all through, and about to fall off.
+    roastFor(neglected, 105, 0, 0.1);
+    expect(finishRoasting(neglected), 'it fell off, and this is a raw one').toBe(true);
     assembleStack(neglected, 0.04);
     operateFullMachine(neglected);
     expect(neglected.onTray).not.toBeNull();
-    expect(neglected.onTray!.class).not.toBe(careful.onTray!.class);
+    expect([careful.onTray!.class, neglected.onTray!.class]).toEqual(['Immaculate', 'Ember']);
   });
 
   it('different roasting produces genuinely different sandwiches', () => {
@@ -222,14 +223,14 @@ describe('outcomes are a spectrum, not pass or fail', () => {
     const configs: [number, number, number][] = [
       [30, 1.2, 0.25],
       [75, 1.1, 0.15],
-      [140, 0, 0.1],
-      [200, 0.4, 0.04],
+      [100, 0, 0.1],
+      [110, 0.4, 0.04],
     ];
     for (const [duration, spin, radius] of configs) {
       const ritual = createRitual({ campsiteSeed: 'spread', environmentId: 'pinewood' });
       beginRoasting(ritual);
       roastFor(ritual, duration, spin, radius);
-      finishRoasting(ritual);
+      expect(finishRoasting(ritual), `${duration} s: it fell off, and this is a raw one`).toBe(true);
       assembleStack(ritual);
       operateFullMachine(ritual);
       classes.add(ritual.onTray!.class);
@@ -446,7 +447,7 @@ describe('a finished s\'more in the hand', () => {
   const built = (): RitualState => {
     const ritual = createRitual({ campsiteSeed: 'camp-offered', environmentId: 'pine_hollow' });
     arrive(ritual);
-    ritual.stage = 'machine';
+    ritual.stage = ritual.making = 'machine';
     return ritual;
   };
   /** Standing this far off the machine, on the side the camp is, looking this far off it. */

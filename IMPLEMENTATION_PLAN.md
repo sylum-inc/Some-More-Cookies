@@ -1853,8 +1853,43 @@ was silent. Two of them turned out to want a sound of their own once they were h
 rest: the lever had the switch's, and the door made the noise of opening when it shut. And the
 switch was too small to be heard next to a bed of embers.
 
+**At a shared fire everybody has an evening of their own** (S31). There is one stick there, one
+stump and one machine, so one s'more is made at a time, and whoever was making it, it was
+everybody's. A friend picked up the stick, and you were down on your knees over the coals as
+well, with nothing you pressed doing anything. They put the last cracker on, and your view swung
+round to the machine with their s'more in your hand. They took it off the tray and it was in
+yours too, and once one of you had eaten nobody else could begin. If they went home half-way,
+everybody who was left knelt there for good. How far along the one being made is and what *you*
+are in the middle of are two things now. Whoever is making one keeps the stick until theirs is
+off the tray, or hands it on; everybody else is on their own feet, is told whose it is and is
+told when the stick is free. What somebody goes home from is nobody's: the stick is there to be
+taken, the pieces lie where they were put, and one left in the machine is for whoever puts a hand
+to it.
+
 What turned up on the way:
 
+- **Standing by with a lit torch got you thrown out of the fire**, in three seconds. A torch says
+  where it is ten times a second, and while a friend was roasting each of those was counted as
+  pestering them. It said so when it was held still as well, thirty-six thousand times an hour, and
+  a fire has room to remember sixty thousand things for whoever comes later. And after five minutes
+  nobody else could see it any more.
+- **A roast that took more than five minutes was everybody's.** A hold on something is for that
+  long. It is asked for again while they are at it, and given back when they are not: whoever had
+  only looked in the machine used to have that for five minutes too.
+- **At a shared fire the world went by in jerks**, six steps in one picture and none in the next
+  five, because that is how the news of it comes. A latch or a crackle lasts one step, so there it
+  was heard three times over or not at all.
+- **Whoever was roasting had turned theirs eleven times as often as anybody watching had seen.** It
+  is drawn where the hand is and not where the fire has heard that it is, and the world was going
+  on from there.
+- **A lost connection took the stick out of the hand it was in**, and brought half a s'more back
+  whole.
+- **A s'more that a friend had set down was not there** until something else had the page drawn
+  again, and neither were the pieces they were putting together.
+- **One that fell in the fire at daybreak left you kneeling there for good**, with a bare stick,
+  alone too. By daylight there is not another to be had, and asking for one was all there was to do.
+- **Reaching for it twice was two pages in the Passport**, at a shared fire, where it is a moment
+  before it is in the hand.
 - **An empty machine had a s'more in it.** Opening its door to look inside, or only pressing it
   from the other side of the fire to walk over, was enough: three seconds later there was a
   finished one on the tray, barely warmed and cold through, that nobody had made. A press from
@@ -2041,10 +2076,11 @@ Recorded plainly, because a plan that only lists wins is not a plan.
 | S28 | ~~There are lights in the words that are not in the sky.~~ **Closed** (Session 24). The aurora, the moonbow, heat lightning and a shower are drawn, and in the water; so are the fireflies, the midges, the brine flies and what comes to the lantern. | Cicada Bottoms is for fishing and for watching fireflies, and there were none to watch. | — |
 | S29 | **Two small things the files describe are still words only.** The box at Cedar Switchback has a book in it that nobody can open. And at Copperline Halt you are told that what you left on the platform has been taken and something else put there, without ever having left anything. (Every campsite can do what it is for, and so can the smaller things be done that were only described: Session 25.) | It is a promise in the game's own voice. | The register at Meltwater Cirque is how a book is done. |
 | S30 | ~~At night in the rain half of the floor is a grey sheet.~~ **Closed** (Session 26). What shines is what stands up out of it. | It hid the floors, which are half of every picture, in weather most campsites have. | — |
-| S31 | **Nobody has looked at some of it.** With reduced motion: the roast, the table, the carry, the reveal and the rod. Other people's table, and a s'more somebody else put down. The lighthouse's beam from close to. (The other people at a shared fire were boxes. They are people now: Session 26.) | What has not been looked at has had something wrong with it every time. | Look. |
+| S31 | **Nobody has looked at some of it.** With reduced motion: the roast, the table, the carry, the reveal and the rod. The lighthouse's beam from close to. (The other people at a shared fire were boxes, and everybody there had everybody's s'more in their hand. They are people now, with one each: Session 26.) | What has not been looked at has had something wrong with it every time. | Look. |
 | S32 | **Small things.** Open water is knee deep and never deeper, so you can wade 32 m out into the lake at Loonwater and 38 m into the sea; and the mirror at Mirror Flats is that deep too, where its file says nowhere deeper than your ankle (`basinFor` in `packages/sim/src/water.ts`). A sliver of the lantern shows above the hint in the first view at the fire. What a place says about itself can be cut off by the answer to something you did. Two hours of the day are too alike in the contact sheet (3.49 steps apart, and 4 is the least it wants; last measured in Session 20). The hill behind Longlight is painted in streaks that run straight down. The oystercatcher never stands on the rock shelf. The part of an arm that is under water is the colour of the part that is not. Nothing draws what a one-time secret leaves behind it (`leavesEvidence`), such as the new vent beside the tub. | Each is small, and they are in every visit. | `npx playwright test --project=gallery` for the hours, `npm run look` for the rest. |
 | S33 | ~~Fifty-two sounds are a caption and nothing else~~, and every animal has a voice made out of the letters of its name. **Closed** (Session 26). All fifty-four are heard, from where they are; each animal says what its own note says it says, or nothing; and the wind, the water, whatever sings and what is underfoot are that campsite's. | Somebody who can hear was told that they had just heard something. | Ears (S7). |
 | S34 | **The frost is the same on all twelve machines.** Each campsite's file says how it comes and goes there (`machine.frostNote`): a very faint gold at Sweetgrass Coulee, because it picks up the dust as it forms; a clean oval at Longlight Shore, where it loses at the corners; thick and gone in running water at Cedar Switchback; still on the panel an hour later at Meltwater Cirque. | It is most of a minute with nothing to do but watch it, at every s'more. | `render/rime.ts` paints when each place on the glass gets some, and `stepMachine` says how fast. What the file says can be said again where it is true, and while the frost is coming rather than over what comes out. |
+| S35 | **At a shared fire one s'more is made at a time.** There is one stick, one stump and one machine, so the second person waits until the first has theirs off the tray, and somebody who has wandered off with the page still open in front of them keeps it. (A page that nobody is looking at lets go after five minutes.) One torch is on the wire, so only one person's light is seen by the others. When a page's world has to be put together again after a lost connection, its own small things begin again: the torch in the hand, the rod, the seat, what the landmarks have said. And a page that is opened again half-way through eating has nothing in its hand; it is in the Passport. | Two to four people are meant to be there, and most of them watch. | More than one needs intents that say which (`hold_component` and `place_component` name nothing), and a ritual that has several. |
 | S7 | **Audio is unheard.** Five hundred and forty tests cover its maths, its loudness, its scheduling and whether it does what the campsites' files say it does; no human has listened to it. | The SM-01's mechanical narrative is carried by sound, and so is most of what a night is like. | Someone with speakers. `npm run audio:soundscape` leaves a WAV of each night and each far-off sound in `artifacts/audio`, and `npm run audio:record` takes them down from the game itself. |
 
 ---

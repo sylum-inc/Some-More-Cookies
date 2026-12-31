@@ -504,11 +504,9 @@ export function guidanceFor(
       if (ritual.torch.held) {
         return keys ? 'Look around to sweep the beam. G twists the head, F puts it out.' : 'Look around to sweep the beam.';
       }
+      if (stickHolder) return `${stickHolder} has the stick.`;
       return HOW_TO_WALK[keys ? 0 : 1];
     case 'roasting':
-      // Somebody else has the stick: there is nothing to drag and nothing
-      // to take off, and the line saying otherwise was the defect.
-      if (stickHolder) return `${stickHolder} has the stick.`;
       if (ritual.marshmallow.burning) {
         return keys
           ? 'It has caught. Press B to blow it out, or let it burn.'
@@ -541,10 +539,16 @@ export function guidanceFor(
       return 'Bite from whichever side you like.';
     case 'after':
       if (hasBlade(ritual)) return hintAtWhistle(ritual, keys) ?? '';
-      return hintAtRail(ritual, keys) ?? (ritual.shadowPlay?.being && hintAtShadows(ritual, keys, onFoot)) ?? hintAtRegister(ritual, keys) ?? hintAtWall(ritual, keys) ?? 'Sit a while, or make another.';
+      return hintAtRail(ritual, keys) ?? (ritual.shadowPlay?.being && hintAtShadows(ritual, keys, onFoot)) ?? hintAtRegister(ritual, keys) ?? hintAtWall(ritual, keys) ?? untilTheNext(ritual, stickHolder);
     default:
       return '';
   }
+}
+
+/** With one of theirs behind them. There is another to be had until it is light, or somebody else is making one. */
+function untilTheNext({ nightOver, making, whose }: RitualState, stickHolder: string | null): string {
+  if (stickHolder) return `${stickHolder} has the stick.`;
+  return nightOver || (making !== null && whose === 'theirs') ? 'Sit a while.' : 'Sit a while, or make another.';
 }
 
 /**
@@ -660,7 +664,12 @@ export function changesByItself(ritual: RitualState, seated: boolean, grip: Thro
   const grass = ritual.whistle ? `${canWhistle(ritual)}${hasBlade(ritual)}${ritual.whistle.held}${hintAtWhistle(ritual, false)}` : '';
   const { rail } = ritual;
   const line = rail ? `${isUp(rail)}${rail.wants.on > 0}${isFarOut(ritual)}` : '';
-  return `${heat}/${seated}/${ritual.stargazing.posture}/${ritual.fishing.phase}/${calling}/${pools}/${box}/${sheet}/${shadows}/${book}/${wall}/${grass}/${line}/${activityLine(ritual, grip) ?? ''}`;
+  // How far along the one being made is. At a shared fire that is somebody else's doing, or what we did a moment ago.
+  const { making, whose, assembly, machine } = ritual;
+  const one = `${making}${whose}${assembly.heldKind}${assembly.components.length}${machine.stage}`;
+  // And one on the ground, which somebody else put there.
+  const leftOut = ritual.offering ? `${ritual.offering.x},${ritual.offering.z}` : '';
+  return `${one}/${leftOut}/${heat}/${seated}/${ritual.stargazing.posture}/${ritual.fishing.phase}/${calling}/${pools}/${box}/${sheet}/${shadows}/${book}/${wall}/${grass}/${line}/${activityLine(ritual, grip) ?? ''}`;
 }
 
 export function Hud(props: HudProps): React.ReactElement {
@@ -1316,13 +1325,11 @@ export function Hud(props: HudProps): React.ReactElement {
           path's "Take it to the plate".
 
           The readout is the one non-colour channel for heat (spec §12), which
-          is precisely the thing it must never lose. Hidden while somebody else
-          has the stick: there is no heat to read on a marshmallow you are not
-          holding. `role="status"` so a screen-reader player roasting on the
-          arrow keys hears the band change; it only changes on a band change,
-          so it does not chatter.
+          is precisely the thing it must never lose. `role="status"` so a
+          screen-reader player roasting on the arrow keys hears the band change;
+          it only changes on a band change, so it does not chatter.
         */}
-        {stage === 'roasting' && !props.stickHolder && (
+        {stage === 'roasting' && (
           <>
             <div
               role="status"

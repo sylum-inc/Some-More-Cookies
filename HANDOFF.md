@@ -21,7 +21,7 @@ to 26 are this stretch of work, and "Known shortfalls" is the list),
   itself once #4's branch is gone. The public site changes only when the Pages
   workflow is run by hand after that, and that is the owner's too.
 - Nothing is half done and nothing is uncommitted. On 31 December the types, the
-  5,556 unit tests and all twenty-one browser suites passed in the container this was
+  5,610 unit tests and all twenty-one browser suites passed in the container this was
   written in.
 - **GitHub has run none of it.** From 17:34 UTC on 30 December it has started no job
   for this repository, so every check since is red without having looked at anything.
@@ -92,6 +92,9 @@ The S numbers are rows in "Known shortfalls".
 2. **The small things (S32)**, and the two that are left of S29.
 3. **The frost on each campsite's own machine (S34)**, which twelve files describe and nothing
    draws.
+4. **Two s'mores at once at a shared fire (S35).** Now each is somebody's, but there is one
+   stick, one stump and one machine. It is the largest thing on the list and changes what the
+   place is, so ask the owner first.
 
 What the campsites are for (S29) is done, all twelve of them. If there is ever another:
 each is something that is done with the hands and answered, by a key as well as a finger.
@@ -115,7 +118,7 @@ Which branches you may push to is theirs to tell you.
 ```bash
 git checkout claude/landmarks-and-coals && npm install
 npm run typecheck && npx tsc -p e2e --noEmit     # a minute
-npx vitest run                                   # two minutes, 5,556 tests
+npx vitest run                                   # two minutes, 5,610 tests
 npm run look:build -- now                        # six seconds
 npm run look -- now sheet "pine_hollow;noon"     # any campsite, hour, weather and place
 npm run look:what -- now "pine_hollow;noon" 0.5,0.8   # what is drawn there

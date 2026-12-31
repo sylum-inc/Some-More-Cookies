@@ -43,9 +43,11 @@
  * everybody else's — the simulation never runs ahead of the timeline, so it
  * cannot be wrong about it. What is predicted is the *picture*: after the step,
  * the marshmallow you are holding is drawn where your hand is rather than where
- * the last acknowledged intent put it (see `predict`). That write is cosmetic
- * — `stepRoast` overwrites the position from `roastInput` at the top of every
- * step — so the heat model is untouched and the response is immediate.
+ * the last acknowledged intent put it (see `predict`), and what the world had
+ * there is put back before it goes on. It used to be left: the world stepped on
+ * from wherever it had been drawn, and counted every one of those as a turn of
+ * the stick, so the one roasting had turned it eleven times as often as
+ * everybody watching them had seen.
  *
  * `roastInput` itself is written by the picture, whoever has the stick: every
  * client puts its own player's hand there before it steps. So what the wire
@@ -71,13 +73,15 @@
 
 import {
   SIM_DT,
+  belongsTo,
   createRitual,
   stepRitual,
   type RitualOptions,
   type RitualState,
+  type Whose,
 } from '@somemore/sim';
-import { compareStampedInputs, type StampedInput } from '@somemore/protocol';
-import { applyIntent } from './replication.js';
+import { compareStampedInputs, type InputIntent, type StampedInput } from '@somemore/protocol';
+import { applyIntent, type Hands } from './replication.js';
 
 /**
  * How many simulation steps one frame may spend catching up.
@@ -103,6 +107,44 @@ export const BULK_CATCH_UP_TICKS = 600;
 
 /** Ceiling on a single bulk drain, so a pathological backlog cannot lock the tab. */
 export const MAX_BULK_STEPS = 120_000;
+
+/**
+ * How far behind what is safe this may be, in ticks, without hurrying.
+ *
+ * What is safe goes up when something arrives, and that is about ten times a
+ * second however quiet the fire is. Taken as it came, the world went on six
+ * steps in one frame and none in the next five: everything that moved did it in
+ * jerks, and what lasts one step — a latch, a beep, a crackle — was heard three
+ * times over or not at all. A step for a step uses up one lot as the next
+ * arrives. The rest of this is for a message that is late.
+ */
+const EASY_TICKS = 9;
+
+/** Something somebody does once, and looks to see happen. A hand that is moving says where it is over and over. */
+const isAPress = ({ kind }: InputIntent): boolean =>
+  kind !== 'move_marshmallow' && kind !== 'move_component' && kind !== 'move_prop' && kind !== 'gesture';
+
+/**
+ * Whether doing this is making the one there is: having hold of the stick it is
+ * on, or a hand on the machine it is in.
+ *
+ * Not raking the fire, which is anybody's to do at any time and used to take
+ * the stump away from whoever was at it. Nor opening the door to look.
+ */
+function isMakingIt({ making }: RitualState, intent: InputIntent): boolean {
+  switch (intent.kind) {
+    case 'begin_roast':
+    case 'move_marshmallow':
+    case 'blow_out':
+      return making === 'roasting';
+    case 'finish_roast':
+      return making === 'roasting' || making === 'assembling';
+    case 'machine_control':
+      return (making === 'machine' || making === 'reveal') && intent.control !== 'open_door' && intent.control !== 'close_door';
+    default:
+      return false;
+  }
+}
 
 /** A hand with a stick in it, as `stepRoast` reads one. */
 type RoastHand = RitualState['roastInput'];
@@ -136,6 +178,15 @@ export interface TimelineOptions {
    * `assemblyAssist` travels on the wire with `hold_component`.
    */
   readonly ritualOptions?: Omit<RitualOptions, 'campsiteSeed' | 'environmentId' | 'assemblyAssist' | 'autoRotate'>;
+  /** Whether an account is whoever is looking at this copy of the world. Nobody is, when nobody says. */
+  readonly isUs?: (accountId: string) => boolean;
+  /**
+   * Whose the one being made is, given who was last seen to be making it.
+   *
+   * What has been done says who that is, and says it the same to everybody.
+   * Whether they are still here, and who has hold of what, is not in it.
+   */
+  readonly whose?: (maker: string | null) => Whose;
 }
 
 export class SharedTimeline {
@@ -174,6 +225,12 @@ export class SharedTimeline {
 
   /** Accounts whose inputs the server is not relaying to us, because of a block. */
   readonly mutedByBlock = new Set<string>();
+
+  /** Who was last seen to be making the one there is, or null while none is being made. */
+  maker: string | null = null;
+
+  /** The hands of everybody who has done anything here. */
+  private readonly hands = new Map<string, Hands>();
 
   /**
    * This world has been advanced without the server's ordering.
@@ -217,6 +274,37 @@ export class SharedTimeline {
     return this.queue.length;
   }
 
+  /** Whether something we have done, of this kind, is still waiting for its tick. */
+  awaits(such: (intent: InputIntent) => boolean): boolean {
+    return this.queue.some(({ accountId, intent }) => this.isUs(accountId) && such(intent));
+  }
+
+  private isUs(accountId: string): boolean {
+    return this.options.isUs?.(accountId) ?? false;
+  }
+
+  /** Puts one thing somebody did into the world, on the tick it belongs to. */
+  private apply({ accountId, intent }: StampedInput): void {
+    const { ritual } = this;
+    let hands = this.hands.get(accountId);
+    if (!hands) this.hands.set(accountId, (hands = { ours: this.isUs(accountId), smore: null }));
+    applyIntent(ritual, intent, hands);
+    if (ritual.making === null) this.maker = null;
+    else if (isMakingIt(ritual, intent)) this.maker = accountId;
+    this.settle();
+  }
+
+  /**
+   * Sees to it that the world says whose the one being made is.
+   *
+   * After every input, because that can change it; and asked again from outside
+   * when somebody has come or gone, or let go of something.
+   */
+  settle(): void {
+    const whose = this.options.whose?.(this.maker) ?? (this.maker === null ? 'nobodys' : this.isUs(this.maker) ? 'ours' : 'theirs');
+    belongsTo(this.ritual, whose);
+  }
+
   /**
    * Note the tick carried by a room-ordered server message.
    *
@@ -250,6 +338,8 @@ export class SharedTimeline {
    *
    * `fromTick > 0` means the server was asked to resume rather than replay, so
    * the world we already have is kept and only the gap is filled.
+   *
+   * Says whether it is another world from here on.
    */
   reset(snapshot: {
     seed: number;
@@ -258,7 +348,7 @@ export class SharedTimeline {
     inputs: readonly StampedInput[];
     tick: number;
     truncated: boolean;
-  }): void {
+  }): boolean {
     this.truncated = this.truncated || snapshot.truncated;
     // A world that has been stepped on its own is not resumable: its ticks are
     // this client's invention, not the session's. It starts again.
@@ -273,12 +363,16 @@ export class SharedTimeline {
       this.queue = [];
       this.lateInputs = 0;
       this.strayed = false;
+      this.maker = null;
+      this.hands.clear();
+      this.drawnOver.length = 0;
     } else {
       // Anything at or past the resume point is about to be re-delivered.
       this.queue = this.queue.filter((input) => input.tick < snapshot.fromTick);
     }
     this.enqueue(...snapshot.inputs);
     this.observe(snapshot.tick);
+    return !resuming;
   }
 
   /**
@@ -295,13 +389,17 @@ export class SharedTimeline {
    * death `time.ts` exists to prevent, wearing a different hat. The one caller
    * that does want a bulk drain is the snapshot, which happens off-frame while
    * the player is still walking in.
+   *
+   * `then` is called after each step that is really taken, for whatever has to
+   * see every one of them once.
    */
-  pump(maxSteps = CATCH_UP_STEPS_PER_FRAME, allowBulk = true): number {
+  pump(maxSteps = CATCH_UP_STEPS_PER_FRAME, allowBulk = true, then?: (ritual: RitualState) => void): number {
     const backlog = this.backlog;
     if (backlog <= 0) {
       this.catchingUp = false;
       return 0;
     }
+    this.undraw();
     const bulk = allowBulk && backlog > BULK_CATCH_UP_TICKS;
     const budget = bulk ? Math.min(backlog, MAX_BULK_STEPS) : Math.min(backlog, maxSteps);
     this.catchingUp = backlog > BULK_CATCH_UP_TICKS;
@@ -312,15 +410,33 @@ export class SharedTimeline {
     let steps = 0;
     while (steps < budget && this.appliedTick < this.safeTick) {
       while (this.queue.length > 0 && (this.queue[0] as StampedInput).tick <= this.appliedTick) {
-        applyIntent(this.ritual, (this.queue.shift() as StampedInput).intent);
+        this.apply(this.queue.shift() as StampedInput);
       }
       stepRitual(this.ritual, SIM_DT);
       this.appliedTick += 1;
       steps += 1;
+      then?.(this.ritual);
     }
     this.hand = handLike(roastInput);
     writeHand(roastInput, ours);
     if (this.backlog <= BULK_CATCH_UP_TICKS) this.catchingUp = false;
+    return steps;
+  }
+
+  /**
+   * How many steps to take for one step of the page's.
+   *
+   * One, for as long as this is no further behind than a message or so. More
+   * when it is, until it is not. And straight on to anything we have done
+   * ourselves: a hand that has pressed something is waiting to feel it go.
+   */
+  get pace(): number {
+    const { backlog } = this;
+    let steps = Math.max(1, Math.ceil(backlog / EASY_TICKS));
+    for (const { tick, accountId, intent } of this.queue) {
+      if (tick >= this.safeTick) break;
+      if (this.isUs(accountId) && isAPress(intent)) steps = Math.max(steps, tick + 1 - this.appliedTick);
+    }
     return steps;
   }
 
@@ -332,38 +448,55 @@ export class SharedTimeline {
    * fire, not that the fire went out. `safeTick` is dragged along so the
    * bookkeeping stays consistent, and `strayed` records that it happened.
    */
-  stepAlone(dt: number = SIM_DT): void {
+  stepAlone(dt: number = SIM_DT, then?: (ritual: RitualState) => void): void {
+    this.undraw();
     stepRitual(this.ritual, dt);
     this.appliedTick += 1;
     this.safeTick = this.appliedTick;
     this.strayed = true;
+    then?.(this.ritual);
   }
 
   /**
    * Draw the local player's own hands where they actually are.
    *
-   * Purely cosmetic, and only ever called after `pump`: `stepRoast` and
-   * `stepAssembly` re-read their inputs at the top of the next step, so
-   * nothing written here reaches the thermal model or the assembly record. It
-   * exists so that moving your own marshmallow is visible in the same frame
-   * you moved it, which ARCHITECTURE §10 requires and a round trip cannot
-   * deliver.
+   * Purely cosmetic, and only ever called after `pump`: what the world has
+   * there is kept, and is back in its place before anything steps. It exists so
+   * that moving your own marshmallow is visible in the same frame you moved it,
+   * which ARCHITECTURE §10 requires and a round trip cannot deliver.
    */
   predict(hands: HandPrediction): void {
-    const marshmallow = hands.marshmallow;
-    if (marshmallow) {
-      this.ritual.marshmallow.position.x = marshmallow.position.x;
-      this.ritual.marshmallow.position.y = marshmallow.position.y;
-      this.ritual.marshmallow.position.z = marshmallow.position.z;
-      this.ritual.marshmallow.rotation = marshmallow.rotation;
+    this.undraw();
+    const { marshmallow, assembly } = this.ritual;
+    if (hands.marshmallow) {
+      const { position, rotation } = marshmallow;
+      this.drawnOver.push({ marshmallow, position: { ...position }, rotation });
+      Object.assign(position, hands.marshmallow.position);
+      marshmallow.rotation = hands.marshmallow.rotation;
     }
-    const component = hands.component;
-    if (component && this.ritual.assembly.heldKind !== null) {
-      this.ritual.assembly.heldOffset.x = component.offset.x;
-      this.ritual.assembly.heldOffset.y = component.offset.y;
-      this.ritual.assembly.heldOffset.z = component.offset.z;
-      this.ritual.assembly.heldRotation = component.rotation;
+    if (hands.component && assembly.heldKind !== null) {
+      this.drawnOver.push({ assembly, position: { ...assembly.heldOffset }, rotation: assembly.heldRotation });
+      Object.assign(assembly.heldOffset, hands.component.offset);
+      assembly.heldRotation = hands.component.rotation;
     }
+  }
+
+  /** What the world has where our own hands have been drawn, and whose it is: the one on the stick, or the one going on the stump. */
+  private drawnOver: (Pick<HandPrediction['marshmallow'] & object, 'position' | 'rotation'> &
+    ({ marshmallow: RitualState['marshmallow'] } | { assembly: RitualState['assembly'] }))[] = [];
+
+  /** Puts all of that back. */
+  private undraw(): void {
+    for (const was of this.drawnOver) {
+      if ('marshmallow' in was) {
+        Object.assign(was.marshmallow.position, was.position);
+        was.marshmallow.rotation = was.rotation;
+      } else {
+        Object.assign(was.assembly.heldOffset, was.position);
+        was.assembly.heldRotation = was.rotation;
+      }
+    }
+    this.drawnOver.length = 0;
   }
 
   /**

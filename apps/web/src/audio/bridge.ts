@@ -355,7 +355,8 @@ export class AudioBridge {
     });
 
     // --- Marshmallow sizzle ----------------------------------------------
-    if (ritual.stage === 'roasting') {
+    // Whoever has it over the fire. One that nobody has is not over it.
+    if (ritual.making === 'roasting' && ritual.whose !== 'nobodys') {
       let heat = 0;
       let moisture = 0;
       let browning = 0;

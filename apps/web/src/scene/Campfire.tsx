@@ -35,7 +35,6 @@ import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { clamp, eyePosition, footing, lookDirection, vec3, type PlayerState, type RitualState, type Vec3, type WalkableWorld } from '@somemore/sim';
 import type { AudioBridge } from '../audio/bridge.js';
-import { MARSHMALLOW_OBJECT_ID } from '../net/authority.js';
 import { TORCH_OBJECT_ID, type Campfire } from '../net/campfire.js';
 import { VOICE_SPATIAL_OPTIONS } from '../net/voice.js';
 import type { RenderSettings } from '../render/ps1.js';
@@ -72,7 +71,6 @@ export interface CampfireSceneProps {
 
 export function CampfireScene({ fire, ritual, settings, player, walkable, textScale, inspectingRef, audio, micMuted = true }: CampfireSceneProps): React.ReactElement {
   const rootRef = useRef<THREE.Group>(null);
-  const torchHeld = useRef(false);
   /** The campsite seed the local player has been placed at, once. */
   const placedAtSeed = useRef<number | null>(null);
   const scratch = useMemo(() => ({ eye: vec3(), look: vec3() }), []);
@@ -143,7 +141,7 @@ export function CampfireScene({ fire, ritual, settings, player, walkable, textSc
     fire.reportPresence({
       position: player.position,
       facingY: player.facing,
-      activity: activityOf(ritual, fire.spectating),
+      activity: activityOf(ritual),
       posture: postureOf(ritual, player, inspectingRef.current),
       micMuted,
     });
@@ -151,21 +149,11 @@ export function CampfireScene({ fire, ritual, settings, player, walkable, textSc
     // everybody, so where it is goes on the wire as a prop rather than as a
     // private fact. There is no "my torch is lit" field on this protocol and
     // inventing one would be worse than using the one that fits.
-    if (ritual.torch.held && ritual.torch.on) {
-      // Reach for it once. Every intent naming an object needs the lease on it,
-      // so without this the torch never moves for anybody else.
-      if (!torchHeld.current) {
-        torchHeld.current = true;
-        fire.grab(TORCH_OBJECT_ID, 'prop');
-      }
-      fire.moveTorch({ x: player.position.x, y: player.position.y + 1.1, z: player.position.z }, player.facing);
-    } else if (torchHeld.current) {
-      torchHeld.current = false;
-      fire.release(TORCH_OBJECT_ID, 'prop');
-    }
+    const lit = ritual.torch.held && ritual.torch.on;
+    fire.carryTorch(lit ? { x: player.position.x, y: player.position.y + 1.1, z: player.position.z } : null, player.facing);
 
     const people = fire.roster.visible.slice(0, MOST);
-    const places = whereabouts(people, ritual, player, walkable, fire.authority.holderOf(MARSHMALLOW_OBJECT_ID));
+    const places = whereabouts(people, ritual, player, walkable, fire.maker);
     fire.roster.step(fire.tick, dt, (x, z) => underThem(walkable, ritual, x, z), ({ accountId }) => places.get(accountId) ?? null);
 
     for (const [accountId, camper] of campers) {
@@ -176,9 +164,10 @@ export function CampfireScene({ fire, ritual, settings, player, walkable, textSc
 
     eyePosition(player, scratch.eye);
     const sights: Readonly<Vec3>[] = [THE_FIRE, scratch.eye, ...[...campers.values()].map(({ eyes }) => eyes)];
-    if (ritual.stage === 'roasting') sights.push(ritual.marshmallow.position);
-    else if (ritual.stage === 'assembling') sights.push(THE_STUMP);
-    else if (ritual.stage === 'machine' || ritual.stage === 'reveal') sights.push(THE_MACHINE);
+    // And whatever is being made. On the stick or on the stump, that is only where somebody is making it.
+    const { making, whose } = ritual;
+    if (making === 'machine' || making === 'reveal') sights.push(THE_MACHINE);
+    else if (making && whose !== 'nobodys') sights.push(making === 'roasting' ? ritual.marshmallow.position : THE_STUMP);
     const torch = fire.authority.holderOf(TORCH_OBJECT_ID);
     const dark = 1 - ritual.stargazing.sky.sun.daylight;
     lamps.begin(camera);

@@ -64,13 +64,17 @@ export function boundCampfire(): Campfire | null {
  * Alone this is `stepRitual`. At a shared fire the timeline owns the step — it
  * applies the replicated intents due on this tick and advances only as far as
  * the server has proved is complete. See `timeline.ts`.
+ *
+ * `then` is called after each step the world has really taken, which there can
+ * be none of, or several.
  */
-export function stepRitual(ritual: RitualState, dt: number = SIM_DT): void {
-  if (current === null) {
-    simStepRitual(ritual, dt);
+export function stepRitual(ritual: RitualState, dt: number = SIM_DT, then?: (ritual: RitualState) => void): void {
+  if (current !== null) {
+    current.step(ritual, dt, then);
     return;
   }
-  current.step(ritual, dt);
+  simStepRitual(ritual, dt);
+  then?.(ritual);
 }
 
 export function arrive(ritual: RitualState): void {
@@ -156,6 +160,11 @@ export function operateMachine(ritual: RitualState, action: MachineAction): bool
   if (current === null) return simOperateMachine(ritual, action);
   current.machine(action);
   return true;
+}
+
+/** Puts a hand to one that somebody built, put in and never came back for. From there it is ours to see to. */
+export function takeOver(): void {
+  current?.takeOver();
 }
 
 /**

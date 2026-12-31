@@ -176,7 +176,7 @@ describe('cues come from the world, not from the stage', () => {
     seconds(ritual, 1);
     expect(worldCues(ritual)['marshmallow-smell'] ?? 0).toBe(0);
 
-    ritual.stage = 'roasting';
+    ritual.stage = ritual.making = 'roasting';
     for (const patch of ritual.marshmallow.patches) patch.brown = 0;
     expect(worldCues(ritual)['marshmallow-smell'] ?? 0).toBe(0);
 

@@ -397,7 +397,7 @@ describe('arriving', () => {
     // Set directly rather than driven through the machine: this is a test of
     // the gate, and the whole SM-01 sequence in between would be testing the
     // machine instead.
-    ritual.stage = 'reveal';
+    ritual.stage = ritual.making = 'reveal';
     const said: string[] = [];
     for (let i = 0; i < Math.round(240 / SIM_DT); i++) {
       setPresence(ritual, { position: { x: 9, y: 0, z: 6 }, speed: 0 });
@@ -411,7 +411,7 @@ describe('arriving', () => {
   it('but goes on talking while you are tending the fire', () => {
     const ritual = createRitual({ campsiteSeed: 'tending', environmentId: 'pine_hollow', world: worldOf() });
     arrive(ritual);
-    ritual.stage = 'roasting';
+    ritual.stage = ritual.making = 'roasting';
     const said: string[] = [];
     for (let i = 0; i < Math.round(240 / SIM_DT); i++) {
       setPresence(ritual, { position: { x: 9, y: 0, z: 6 }, speed: 0 });

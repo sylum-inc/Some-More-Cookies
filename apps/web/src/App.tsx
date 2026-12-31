@@ -31,6 +31,7 @@ import {
   offered,
   overTo,
   reachesMachine,
+  isLeftInIt,
   rainIsComing,
   raiseBinoculars,
   releaseCatch,
@@ -146,6 +147,7 @@ import {
   placeComponent,
   leaveSandwich as leaveSandwichAction,
   takeSandwich as takeSandwichAction,
+  takeOver,
   tendFire,
   layFuel,
 } from './net/shared.js';
@@ -202,7 +204,6 @@ import { subjectsInFrame } from './interaction/subjects.js';
 import { AudioBridge, type AudioCue } from './audio/bridge.js';
 import { FELT_MS } from './audio/far.js';
 import { apiBaseUrl } from './net/client.js';
-import { MARSHMALLOW_OBJECT_ID } from './net/authority.js';
 import { SyncEngine } from './net/sync.js';
 import { Scan } from './ui/Scan.js';
 import {
@@ -1307,6 +1308,11 @@ export function App({ store }: AppProps): React.ReactElement {
         if (ritual.stage === 'machine') {
           operateMachine(ritual, { type: 'load' });
         } else if (ritual.stage === 'at-fire' || ritual.stage === 'after') {
+          // Somebody put one in and went home. From here on it goes as one of their own would.
+          if (isLeftInIt(ritual)) {
+            takeOver();
+            break;
+          }
           /*
            * What this site's unit is like, a sentence each time you ask, until
            * it has all been said.
@@ -1463,6 +1469,8 @@ export function App({ store }: AppProps): React.ReactElement {
    */
   const handleFinishRoasting = useCallback(() => {
     reportWithdraw(0);
+    // One that has dropped off wants another, and by daylight there is not another to be had.
+    if (ritual.marshmallow.fallen && ritual.nightOver) store.setNotice(describeTooEarly());
     finishRoasting(ritual);
     store.touch();
   }, [ritual, store, reportWithdraw]);
@@ -1574,10 +1582,9 @@ export function App({ store }: AppProps): React.ReactElement {
       // Anywhere else it is still looking round, or walking off.
       if (ritual.stage === 'assembling') {
         if (bench.isOther(event.pointerId)) return;
-        const ours = atTheStump(player) && !(store.campfire?.spectating ?? false);
         const holding = ritual.assembly.heldKind !== null;
         const touch = event.pointerType === 'touch';
-        if (ours && bench.begin(event.pointerId, event.clientX, event.clientY, touch, holding, findOnStump)) {
+        if (atTheStump(player) && bench.begin(event.pointerId, event.clientX, event.clientY, touch, holding, findOnStump)) {
           if (!holding) holdComponent(ritual);
           carryPiece(event.clientX, event.clientY);
           store.touch();
@@ -1651,7 +1658,7 @@ export function App({ store }: AppProps): React.ReactElement {
         held.spin = clamp01(gesture.flick / 1.6);
         return;
       }
-      if (ritual.stage === 'assembling' && !(store.campfire?.spectating ?? false)) {
+      if (ritual.stage === 'assembling') {
         if (bench.isOther(event.pointerId)) return;
         // A mouse has it whether or not a button is down, once it is picked up.
         const following = event.pointerType === 'mouse' && event.buttons === 0 && atTheStump(player);
@@ -2245,6 +2252,8 @@ export function App({ store }: AppProps): React.ReactElement {
   /** What the screen last said of its own accord. See `changesByItself`. */
   const lastSaid = useRef('');
   const lastSky = useRef<object | null>(null);
+  /** The one in their hand, for as long as it is the same one. */
+  const inHand = useRef<SandwichRecord | null>(null);
 
   const onSimStep = useCallback(
     (r: RitualState) => {
@@ -2344,6 +2353,29 @@ export function App({ store }: AppProps): React.ReactElement {
         store.setSubtitle(heard);
         const felt = FELT_MS[r.place.heard.id];
         if (felt && store.state.accessibility.haptics && typeof navigator.vibrate === 'function') navigator.vibrate(felt);
+      }
+
+      /*
+       * A s'more, in their hand: a page in the Passport.
+       *
+       * As it gets there and not as they reach for it. At a shared fire it is
+       * a moment before it does, and reaching twice in that moment was two
+       * pages of the same one, and one for somebody it had not been for.
+       */
+      if (r.sandwich !== inHand.current) {
+        inHand.current = r.sandwich;
+        if (r.sandwich) {
+          store.saveSandwich(r.sandwich);
+          // Queued, never awaited. The Passport already has it.
+          const campsiteId = campsiteIdRef.current;
+          if (campsiteId) {
+            try {
+              syncRef.current?.enqueueSandwich(r.sandwich, campsiteId);
+            } catch {
+              // A mapping failure must never cost the player their sandwich.
+            }
+          }
+        }
       }
 
       /*
@@ -2680,19 +2712,7 @@ export function App({ store }: AppProps): React.ReactElement {
 
   // --- Actions -----------------------------------------------------------
   const handleTakeSandwich = useCallback(() => {
-    const sandwich = takeSandwichAction(ritual);
-    if (sandwich) {
-      store.saveSandwich(sandwich);
-      // Queued, never awaited. The Passport already has it.
-      const campsiteId = campsiteIdRef.current;
-      if (campsiteId) {
-        try {
-          syncRef.current?.enqueueSandwich(sandwich, campsiteId);
-        } catch {
-          // A mapping failure must never cost the player their sandwich.
-        }
-      }
-    }
+    takeSandwichAction(ritual);
     store.touch();
   }, [ritual, store]);
 
@@ -2801,19 +2821,9 @@ export function App({ store }: AppProps): React.ReactElement {
    */
   const fireWantsBanking = rainIsComing(ritual.weather) && ritual.fire.ashCover < 0.55;
 
-  /*
-   * Whose stick it is, at a shared fire.
-   *
-   * After handing the marshmallow over, the giver's screen kept coaching them
-   * to drag it in and out, lit the doneness meter, and offered "Take it to
-   * the plate" for a marshmallow across the fire in somebody else's hands.
-   */
-  const stickHolder = (() => {
-    if (campfire === null || ritual.stage !== 'roasting') return null;
-    const holder = campfire.authority.holderOf(MARSHMALLOW_OBJECT_ID);
-    if (holder === null || holder === campfire.accountId) return null;
-    return campfire.roster.get(holder)?.name ?? 'Somebody else';
-  })();
+  /** Who else is roasting one, at a shared fire. There is one stick, so until they are done there is not one for you. */
+  const maker = ritual.whose === 'theirs' && ritual.making === 'roasting' ? (campfire?.maker ?? null) : null;
+  const stickHolder = maker === null ? null : campfire!.roster.nameOf(maker);
 
   const handleAddLog = useCallback(() => {
     tendFire(ritual, { type: 'add-log', woodId: 'oak' });

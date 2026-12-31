@@ -116,7 +116,7 @@ export function CampfirePanel({
     fire.roster.everyone
       .map((p) => `${p.accountId}:${p.phase}:${p.activity}:${String(p.blocked)}:${p.volume}:${String(p.micMuted)}`)
       .join(','),
-    fire.authority.holderOf(MARSHMALLOW_OBJECT_ID) ?? '',
+    fire.roster.everyone.map((p) => `${String(fire.roasts(p.accountId))}${String(fire.canHandTo(p.accountId))}`).join(','),
   ].join('·');
   const page = useMemo(() => campfirePage(fire, draft), [fire, draft, stamp]);
 
@@ -172,7 +172,6 @@ export function campfirePage(
   const presses: Record<string, () => void> = {};
 
   const people = fire.roster.everyone;
-  const holder = fire.authority.holderOf(MARSHMALLOW_OBJECT_ID);
   const voiceReady = fire.voice.status === 'ready';
 
   blocks.push({ kind: 'heading', id: 'title', level: 1, text: 'At the fire' });
@@ -216,7 +215,7 @@ export function campfirePage(
       kind: 'body',
       id: `doing-${person.accountId}`,
       tone: 'soft',
-      text: describePerson(person.phase, person.activity, person.micMuted, holder === person.accountId),
+      text: describePerson(person.phase, person.activity, person.micMuted, fire.roasts(person.accountId)),
     });
 
     const volumeId = `volume-${person.accountId}`;
@@ -254,7 +253,7 @@ export function campfirePage(
           kind: 'button',
           id: offerId,
           label: `Hand the stick to ${person.name}`,
-          disabled: holder !== fire.accountId || person.phase !== 'here',
+          disabled: !fire.canHandTo(person.accountId),
         },
         {
           kind: 'button',

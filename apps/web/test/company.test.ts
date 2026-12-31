@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { ArrivalPathSchema, DeparturePathSchema, departurePathFrom, type Posture, type Presence } from '@somemore/protocol';
-import { TUB, angleDelta, bankDistance, climbIn, createPlayer, footing, intoFrame, inTheTub, vec3, type PlayerState, type RitualState } from '@somemore/sim';
+import { TUB, angleDelta, arrive, bankDistance, beginRoasting, belongsTo, climbIn, createPlayer, createRitual, footing, intoFrame, inTheTub, vec3, type PlayerState, type RitualState } from '@somemore/sim';
 import { campName, Roster, walkTowards, type RemotePlayer } from '../src/net/roster.js';
 import { CELL_HEIGHT, measureText } from '../src/render/bitmapFont.js';
 import { trunkOf } from '../src/render/floraSpecies.js';
@@ -236,10 +236,16 @@ describe('where each of them is', () => {
 describe('what we say about ourselves', () => {
   it('says what we are doing, and nothing about what is in somebody else’s hands', () => {
     const of = { roasting: 'roasting', assembling: 'assembling', machine: 'machine', reveal: 'machine', eating: 'eating', 'at-fire': 'idle' } as const;
-    for (const [stage, activity] of Object.entries(of)) {
-      expect(activityOf({ stage: stage as 'roasting' }, false)).toBe(activity);
-      expect(activityOf({ stage: stage as 'roasting' }, true)).toBe('idle');
-    }
+    for (const [stage, activity] of Object.entries(of)) expect(activityOf({ stage: stage as 'roasting' })).toBe(activity);
+    // One that a friend is making is as far along on our page as it is on theirs, and we are on our feet.
+    const ritual = createRitual({ campsiteSeed: 'a shared fire', environmentId: 'pine_hollow' });
+    arrive(ritual);
+    belongsTo(ritual, 'theirs');
+    expect(beginRoasting(ritual, 'theirs')).toBe(true);
+    expect(ritual.making).toBe('roasting');
+    expect(activityOf(ritual)).toBe('idle');
+    belongsTo(ritual, 'ours');
+    expect(activityOf(ritual)).toBe('roasting');
   });
 
   it('says how we are holding ourselves', () => {

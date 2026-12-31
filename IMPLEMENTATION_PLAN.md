@@ -1759,6 +1759,25 @@ What turned up on the way:
   pit or how well the animals know you. Anybody who switched to something else and did not
   come back that night found a pit that nobody had used.
 
+## Session 26 — The rest of the list
+
+**Wet ground is still the ground.** In the rain at night the half of the floor that
+is on the moon's side was one flat grey sheet, and by day the sun did the same in
+white. It was one lamp coming back off every dot of the ground by as much, and there
+was more of that than there was of the ground. What shines now is what stands up out
+of it: the ridges of the salt at Mirror Flats, the crests of the sand at Longlight, the
+tops of the leaves, whole boards at Cicada Bottoms; and what is down between them stays
+dark. The dry floor, the snow and the colour of the ground are what they were. `night`
+measures it under the moon at Pine Hollow: the lightest tenth of the floor was 1.4
+times the darkest in the rain and is 3.9 times now, where in the dry it is 3.3.
+
+**A tap is as long as the finger was down.** It was timed by when the page got round
+to hearing about it. On anything slow, a picture can take longer than anybody's tap, so
+a quick press now and then counted as holding still, which does nothing. It goes by the
+time the press carries with it now, and so do a stone's flick and the shake that blows
+a marshmallow out. Found because a browser test missed the torch while the machine was
+busy with something else; there is one now that keeps the page busy on purpose.
+
 ## What the tools measured
 
 Automated verification now produces numbers rather than a tick. The full
@@ -1886,7 +1905,7 @@ Recorded plainly, because a plan that only lists wins is not a plan.
 | S27 | ~~Every animal is the same four boxes.~~ **Closed** (Session 23). Sixty of the sixty-five have a body of their own, each lives where its note says it does, and the water has them in it. Three are clouds of something and are in S28 now. Two are never seen, and are not. | It is what the landmarks were before Session 21, and it is what somebody sits still to see. | — |
 | S28 | ~~There are lights in the words that are not in the sky.~~ **Closed** (Session 24). The aurora, the moonbow, heat lightning and a shower are drawn, and in the water; so are the fireflies, the midges, the brine flies and what comes to the lantern. | Cicada Bottoms is for fishing and for watching fireflies, and there were none to watch. | — |
 | S29 | **Two small things the files describe are still words only.** The box at Cedar Switchback has a book in it that nobody can open. And at Copperline Halt you are told that what you left on the platform has been taken and something else put there, without ever having left anything. (Every campsite can do what it is for, and so can the smaller things be done that were only described: Session 25.) | It is a promise in the game's own voice. | The register at Meltwater Cirque is how a book is done. |
-| S30 | **At night in the rain half of the floor is a grey sheet.** The wet shine of one light over ground made of big triangles, and its far edge is drawn in them. | It hides the floors, which are half of every picture, in weather most campsites have. | `npm run look -- now wet "pine_hollow;night;4,-2,0.6,-0.2;rain;0.6"`. |
+| S30 | ~~At night in the rain half of the floor is a grey sheet.~~ **Closed** (Session 26). What shines is what stands up out of it. | It hid the floors, which are half of every picture, in weather most campsites have. | — |
 | S31 | **Nobody has looked at some of it.** With reduced motion: the roast, the table, the carry, the reveal and the rod. A shared fire: other people's sticks and table, and a s'more somebody else put down. The lighthouse's beam from close to. | What has not been looked at has had something wrong with it every time. | Look. |
 | S32 | **Small things.** Open water is knee deep and never deeper, so you can wade 32 m out into the lake at Loonwater and 38 m into the sea; and the mirror at Mirror Flats is that deep too, where its file says nowhere deeper than your ankle (`basinFor` in `packages/sim/src/water.ts`). A sliver of the lantern shows above the hint in the first view at the fire. What a place says about itself can be cut off by the answer to something you did. Two hours of the day are too alike in the contact sheet (3.49 steps apart, and 4 is the least it wants; last measured in Session 20). The hill behind Longlight is painted in streaks that run straight down. The oystercatcher never stands on the rock shelf. The part of an arm that is under water is the colour of the part that is not. Nothing draws what a one-time secret leaves behind it (`leavesEvidence`), such as the new vent beside the tub. | Each is small, and they are in every visit. | `npx playwright test --project=gallery` for the hours, `npm run look` for the rest. |
 | S33 | **Fifty-two sounds are a caption and nothing else.** "[Rail tick]" comes up at Copperline and nothing ticks. Every campsite has four or five of them (`ambience.distantEvents`), and only the far thunder at Sweetgrass and the far loon at Loonwater are ever heard. And the voice of each animal is a sum done on its name (`speciesVoice` in `audio/wildlife.ts`), so the black bear trills at 3 kHz. | Somebody who can hear is told that they have just heard something. | `r.place.heard` in `App.tsx` is where it comes up. The parts to make most of them from are in `apps/web/src/audio` already: the loon, the owl, wind, stone, water, wood. |

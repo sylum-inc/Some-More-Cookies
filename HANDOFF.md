@@ -87,15 +87,13 @@ These are the ideas that found nearly everything worth fixing.
 
 The S numbers are rows in "Known shortfalls".
 
-1. **The grey sheet on wet ground at night (S30).**
-   `npm run look -- now wet "pine_hollow;night;4,-2,0.6,-0.2;rain;0.6"`
-2. **Sounds that are only a caption (S33).** Fifty-two of them, four or five to a
+1. **Sounds that are only a caption (S33).** Fifty-two of them, four or five to a
    campsite. "[A flat crack across the water and then complete silence]", and there
    is no crack.
-3. **Reference pictures that notice (S26).** Hold the weather and the hour in
+2. **Reference pictures that notice (S26).** Hold the weather and the hour in
    `e2e/stages.ts`, then tighten. Worth doing before much more art.
-4. **Look at what nobody has looked at (S31).**
-5. **The small things (S32)**, and the two that are left of S29.
+3. **Look at what nobody has looked at (S31).**
+4. **The small things (S32)**, and the two that are left of S29.
 
 What the campsites are for (S29) is done, all twelve of them. If there is ever another:
 each is something that is done with the hands and answered, by a key as well as a finger.

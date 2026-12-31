@@ -621,6 +621,14 @@ ground was correct and invisible. Three things follow, and all three are in
   that reflection, and `setSheen` changes it as the ground gets wet. Dry litter
   keeps 8% of it, soaked litter 65%. It is a patch on three's shader source, so
   `apps/web/test/sheen.test.ts` fails if an upgrade renames what it hooks.
+- **On a floor it belongs to what stands up out of it.** Given to every dot alike,
+  the moon in wet ground was a grey sheet with nothing under it, and the sun a white
+  one. `glints` is how bright a floor's tile is on the whole and how much of the
+  sheen is on all of it; the rest goes to the dots that are brighter than that
+  (`GLINTS`), so what shines is the crest of the sand and the top of the leaf, in the
+  floor's own pattern. Beyond some twelve metres, where a dot of the picture is many
+  of the tile's, it is that share of all of them. A new floor is held to having some
+  of each by `groundTiles.test.ts`.
 - **Ground paint is lifted past the tile.** `GROUND_GAIN_*` and
   `SNOW_ON_GROUND` are linear multipliers well above 1. Each tile's own mean
   colour is divided back out, and the same little bit of brown left in at every

@@ -1579,7 +1579,7 @@ export function App({ store }: AppProps): React.ReactElement {
           x0: event.clientX,
           y0: event.clientY,
           lastX: event.clientX,
-          lastAt: performance.now(),
+          lastAt: event.timeStamp,
           flick: 0,
         };
         (event.target as Element).setPointerCapture?.(event.pointerId);
@@ -1600,7 +1600,9 @@ export function App({ store }: AppProps): React.ReactElement {
          */
         const biting = onTheSmore.current?.pointerId === event.pointerId;
         movement.useJoystick = state.accessibility.virtualJoystick && !coarsePointer && !biting;
-        movement.begin(event.clientX, event.clientY, performance.now());
+        // When the finger came down, and not when there was time to hear about it. On
+        // something slow a picture can take longer than anybody's tap.
+        movement.begin(event.clientX, event.clientY, event.timeStamp);
         (event.target as Element).setPointerCapture?.(event.pointerId);
         return;
       }
@@ -1625,7 +1627,7 @@ export function App({ store }: AppProps): React.ReactElement {
         held.tilt = clamp01(0.36 + (event.clientX - gesture.x0) / 420);
         // Spin is a flick, so it is measured from speed rather than distance —
         // which is what it is in a real hand.
-        const now = performance.now();
+        const now = event.timeStamp;
         const dt = Math.max(1, now - gesture.lastAt);
         const speed = Math.abs(event.clientX - gesture.lastX) / dt;
         gesture.flick = Math.max(gesture.flick * 0.86, speed);
@@ -1694,7 +1696,7 @@ export function App({ store }: AppProps): React.ReactElement {
         }
         reportWithdraw(roastControl.withdrawProgress);
         // A shake while it is alight blows it out — no microphone required.
-        if (ritual.marshmallow.burning && blowDetector.sample(event.clientX, performance.now())) {
+        if (ritual.marshmallow.burning && blowDetector.sample(event.clientX, event.timeStamp)) {
           if (blowOutMarshmallow(ritual)) {
             audioRef.current?.playFoley('blow-out');
             store.touch();
@@ -1739,7 +1741,7 @@ export function App({ store }: AppProps): React.ReactElement {
     if (!isAnchored(ritual.stage) && ritual.stage !== 'arriving') {
       const wasJoystick = movement.gesture === 'joystick';
       const { still } = movement;
-      const tap = movement.end(performance.now());
+      const tap = movement.end(event.timeStamp);
       if (wasJoystick) intentRef.current.move = { forward: 0, strafe: 0 };
       /*
        * A press on what is in their hand is a bite, and that is all it is.

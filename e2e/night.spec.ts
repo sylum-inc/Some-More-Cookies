@@ -19,8 +19,8 @@
  */
 
 import { expect, test } from '@playwright/test';
-import { waitForCameraStill } from './stages.js';
-import { FULL_MOON, MOONLESS, act, advanceSeconds, holdWeather, pinNight, waitForWorld } from './helpers.js';
+import { openWorld, waitForCameraStill } from './stages.js';
+import { FULL_MOON, LONG_NIGHT, MOONLESS, act, advanceSeconds, holdWeather, pinNight, waitForWorld } from './helpers.js';
 
 /** Mean luminance and the fraction of pixels above the quantisation floor. */
 async function measure(page: import('@playwright/test').Page): Promise<{
@@ -150,6 +150,69 @@ test.describe('the night is dark and legible', () => {
    * measured is the renderer, the walk is tested elsewhere, and putting the
    * camera exactly where the defect was is the point.
    */
+  /*
+   * It was a grey sheet. A lamp low over wet ground comes back off every dot of
+   * it by as much, and there was more of that than there was of the floor, so on
+   * the side the moon is on there was no floor: the lightest of it was 1.4 times
+   * the darkest, where in the dry it is more than three.
+   */
+  test('in the rain the floor shines where the moon is, and is still the floor', async ({ page }) => {
+    await pinNight(page, LONG_NIGHT);
+    await openWorld(page, 'camp-night', 'pine_hollow', 'mid');
+    await act(page, 'arrive');
+    await waitForWorld(page, "r.stage === 'at-fire'", 'at the fire', 40_000);
+    await waitForCameraStill(page);
+
+    /** The darkest and the lightest tenth of the floor that has the moon in it, under cloud either way. */
+    const under = async (kind: 'overcast' | 'rain', precipitation: number): Promise<{ dark: number; light: number }> => {
+      await holdWeather(page, kind, { precipitation, fog: 0.1, cloudCover: 0.95, windSpeed: 1.2 });
+      await page.waitForTimeout(1500);
+      // Over the litter, and as far down as the moon is up: where a lamp is, in anything wet.
+      await page.evaluate(() => {
+        const { player, three } = window.__someMore!;
+        let moon = { x: 0, y: 0, z: 0 };
+        three!.scene.traverse((object) => {
+          const light = object as unknown as { isDirectionalLight?: boolean; intensity: number; position: typeof moon };
+          if (light.isDirectionalLight && light.intensity > 0) moon = light.position;
+        });
+        Object.assign(player!.position, { x: 4, z: -2 });
+        Object.assign(player!, { facing: Math.atan2(moon.z, moon.x), pitch: -Math.atan2(moon.y, Math.hypot(moon.x, moon.z)), moveTarget: null });
+      });
+      await waitForCameraStill(page);
+      const read = await page.evaluate(() => {
+        const { gl, scene, camera } = window.__someMore!.three! as unknown as {
+          gl: { domElement: HTMLCanvasElement; render(scene: unknown, camera: unknown): void };
+          scene: { getObjectByName(name: string): { visible: boolean } };
+          camera: unknown;
+        };
+        // What is in the air is not the floor.
+        const rain = scene.getObjectByName('precipitation-rain');
+        const falling = rain.visible;
+        rain.visible = false;
+        gl.render(scene, camera);
+        const { width, height } = gl.domElement;
+        const copy = document.createElement('canvas');
+        Object.assign(copy, { width, height });
+        const ctx = copy.getContext('2d')!;
+        ctx.drawImage(gl.domElement, 0, 0);
+        rain.visible = falling;
+        const { data } = ctx.getImageData(Math.round(width * 0.35), Math.round(height * 0.35), Math.round(width * 0.3), Math.round(height * 0.3));
+        const dots: number[] = [];
+        for (let i = 0; i < data.length; i += 4) dots.push(0.2126 * data[i]! + 0.7152 * data[i + 1]! + 0.0722 * data[i + 2]!);
+        dots.sort((a, b) => a - b);
+        return { dark: dots[Math.floor(dots.length * 0.1)]!, light: dots[Math.floor(dots.length * 0.9)]! };
+      });
+      await page.screenshot({ path: `artifacts/screenshots/night-floor-${kind}.png` });
+      return read;
+    };
+    const dry = await under('overcast', 0);
+    const wet = await under('rain', 0.6);
+    // eslint-disable-next-line no-console
+    console.log(`  the floor under the moon: ${dry.dark.toFixed(1)} to ${dry.light.toFixed(1)} in the dry, ${wet.dark.toFixed(1)} to ${wet.light.toFixed(1)} in the wet`);
+    expect(wet.light, 'it shines').toBeGreaterThan(dry.light * 1.2);
+    expect(wet.light / wet.dark, 'and there is as much in it as there was').toBeGreaterThan((dry.light / dry.dark) * 0.9);
+  });
+
   test('the far side of the clearing is a dark wood, not a black rectangle', async ({ page }) => {
     await pinNight(page, MOONLESS);
     await page.goto('/?camp=camp-night&env=pine_hollow');

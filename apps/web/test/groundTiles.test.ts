@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { ENVIRONMENTS } from '@somemore/content';
+import { smoothstep } from '@somemore/sim';
 import { GROUND_TILE_MEAN, TRODDEN_LIFT, paintGround, type PaintedGround } from '../src/render/groundTiles.js';
+import { GLINTS } from '../src/render/ps1.js';
 
 const linear = (byte: number): number => {
   const c = byte / 255;
@@ -38,13 +40,26 @@ describe('what lies on the ground', () => {
     }
   });
 
+  it('has some of it that stands up and shines in the wet, and more that does not', () => {
+    const shining = (kind: (typeof EVERY)[number], wanted: number): number =>
+      mean(lights(paintGround(kind, 9)).map((one) => smoothstep(GLINTS.from, GLINTS.full, one / wanted)));
+    const shares = FLOORS.map((kind) => ({ kind, share: shining(kind, GROUND_TILE_MEAN) }));
+    expect(shares.filter(({ share }) => share < 0.15 || share > 0.45)).toEqual([]);
+    // And from a way off there is as much of it as there is of them, one with another.
+    expect(Math.abs(mean(shares.map(({ share }) => share)) - GLINTS.farOff)).toBeLessThan(0.04);
+    const trodden = shining('trodden', GROUND_TILE_MEAN * TRODDEN_LIFT);
+    expect(trodden).toBeGreaterThan(0.08);
+    expect(trodden).toBeLessThan(0.45);
+  });
+
   it.each(EVERY)('%s carries its grain and leaves the light alone', (kind) => {
     const wanted = GROUND_TILE_MEAN * (kind === 'trodden' ? TRODDEN_LIFT : 1);
     for (const seed of [1, 77, 4242]) {
       const tile = paintGround(kind, seed);
       const all = lights(tile);
-      expect(mean(all) / wanted).toBeCloseTo(1, 1);
-      const spread = Math.sqrt(mean(all.map((one) => (one - mean(all)) ** 2))) / mean(all);
+      const middle = mean(all);
+      expect(middle / wanted).toBeCloseTo(1, 1);
+      const spread = Math.sqrt(mean(all.map((one) => (one - middle) ** 2))) / middle;
       expect(spread, 'it is one flat colour').toBeGreaterThan(0.15);
       // Taking its own colour out of it leaves grey.
       const left = [0, 1, 2].map((k) => tile.undone[k]! * mean(Array.from({ length: tile.size ** 2 }, (_, i) => linear(tile.data[i * 4 + k]!))));

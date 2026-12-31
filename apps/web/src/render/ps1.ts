@@ -238,6 +238,7 @@ vec3 ps1Quantise(vec3 color, vec2 fragCoord) {
 export const PS1_FRAGMENT_CHUNK = /* glsl */ `
 uniform float uAffineness;
 uniform float uSheen;
+uniform vec2 uGlints;
 uniform float uLying;
 uniform float uHoldsSnow;
 varying vec2 vAffineUv;
@@ -295,6 +296,14 @@ const COLOUR_IF_ANY = THREE.ShaderChunk.color_vertex
   .replace('vColor *= color;', 'vColor *= mix( vec4( 1.0 ), color, uPainted );')
   .replace('vColor.rgb *= color;', 'vColor.rgb *= mix( vec3( 1.0 ), color, uPainted );');
 
+/**
+ * How much brighter than the rest of a floor a dot of it is that stands up out of
+ * it: from where it begins to shine to where all of it does. And how much of a
+ * floor that is all told, which is what there is to see of it from a way off,
+ * where one dot of the picture is a good many of the floor's. See `glints`.
+ */
+export const GLINTS = { from: 1, full: 1.35, farOff: 0.28 } as const;
+
 /** What glows evenly glows through this. */
 const EVENLY = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
 EVENLY.needsUpdate = true;
@@ -335,6 +344,16 @@ export interface Ps1MaterialOptions {
    * `setSheen`.
    */
   sheen?: number;
+  /**
+   * For a floor: how bright what it is painted with is on the whole, linear,
+   * and how much of its sheen is on all of it alike. The rest of that is on what
+   * stands up out of it, and not on what is down between.
+   *
+   * A lamp low over wet ground is given back by all of it at once, and the same
+   * amount from every dot. That was a grey sheet with a floor somewhere under it.
+   * What shines out there is the top of each leaf.
+   */
+  glints?: { readonly mean: number; readonly evenly: number };
   /** How much of what falls stays on the top of it, 0..1. Default none. See `LYING`. */
   holdsSnow?: number;
 }
@@ -444,7 +463,7 @@ export function createPs1Material(options: Ps1MaterialOptions = {}): THREE.MeshS
   material.userData['uSheen'] = uniforms.uSheen;
   material.userData['warp'] = { uniform: uniforms.uAffineness, affineness: params.affineness };
   const painted = { uPainted: { value: options.vertexColors ? 1 : 0 } };
-  const outside = { uLying: LYING, uHoldsSnow: { value: options.holdsSnow ?? 0 } };
+  const outside = { uLying: LYING, uHoldsSnow: { value: options.holdsSnow ?? 0 }, uGlints: { value: new THREE.Vector2(options.glints?.mean ?? 0, options.glints?.evenly ?? 0) } };
   // `vertexColors` is true of all of them. This is which of them mean it.
   material.userData['uPainted'] = painted.uPainted;
 
@@ -499,8 +518,16 @@ export function createPs1Material(options: Ps1MaterialOptions = {}): THREE.MeshS
         metalnessFactor *= 1.0 - lies;
       }
       #include <lights_physical_fragment>
-      material.specularColorBlended *= uSheen;
-      material.specularF90 *= uSheen;`,
+      float shines = uSheen;
+      #ifdef USE_MAP
+        if ( uGlints.x > 0.0 ) {
+          float stands = smoothstep( ${GLINTS.from.toFixed(2)}, ${GLINTS.full.toFixed(2)}, dot( ps1Sampled.rgb, vec3( 0.2126, 0.7152, 0.0722 ) ) / uGlints.x );
+          stands = mix( stands, ${GLINTS.farOff.toFixed(2)}, smoothstep( 6.0, 18.0, vViewDepth ) );
+          shines = min( shines, uGlints.y ) + max( 0.0, shines - uGlints.y ) * stands;
+        }
+      #endif
+      material.specularColorBlended *= shines;
+      material.specularF90 *= shines;`,
     );
     shader.fragmentShader = shader.fragmentShader.replace('#include <lights_fragment_begin>', LIGHTS_THAT_REACH);
     shader.fragmentShader = shader.fragmentShader.replace(

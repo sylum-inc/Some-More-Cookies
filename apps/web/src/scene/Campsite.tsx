@@ -62,7 +62,7 @@ import { LAND, LAND_EXPOSURE, lightLand } from '../render/skyline.js';
 import { showsBeside } from '../render/water.js';
 import { OUTSKIRTS, TILE_MEAN, goOverToCountry, paintOutskirts, thinLitter } from '../render/outskirts.js';
 import { WOODS } from '../render/woodMap.js';
-import { createGroundTile, type GroundTile } from '../render/groundTiles.js';
+import { GROUND_TILE_MEAN, TRODDEN_LIFT, createGroundTile, type GroundTile } from '../render/groundTiles.js';
 import { getTexture } from '../render/textures.js';
 import { createCurioGeometry, curioMaterial } from '../render/curios.js';
 import {
@@ -511,6 +511,7 @@ export function Campsite({
       // against `color`, so the hour still moves the whole floor together
       // and this only varies it.
       vertexColors: true,
+      glints: { mean: GROUND_TILE_MEAN, evenly: DRY_GROUND_SHEEN },
     });
     goOverToCountry(material, hasLine);
     // Everything that lies on it is a centimetre or two above it, which is less
@@ -674,6 +675,7 @@ export function Campsite({
       color: palette.ground,
       roughness: 1,
       vertexColors: true,
+      glints: { mean: GROUND_TILE_MEAN, evenly: DRY_GROUND_SHEEN },
     });
     thinLitter(material, 'litter', groundCover.edge);
     return material;
@@ -698,6 +700,8 @@ export function Campsite({
       color: palette.ground,
       roughness: 1,
       vertexColors: true,
+      // It is mud, and most of it shines: that is where the fire is.
+      glints: { mean: GROUND_TILE_MEAN * TRODDEN_LIFT * 0.85, evenly: 0.22 },
     });
     thinLitter(material, 'bare', groundCover.edge);
     return material;

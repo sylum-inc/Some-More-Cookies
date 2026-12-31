@@ -34,8 +34,8 @@ interface Hand {
   down(at: Spot): Promise<void>;
   move(to: Spot): Promise<void>;
   up(): Promise<void>;
-  /** Both at once. Waited for one after the other they can be a third of a second apart, which is holding it. */
-  quickly(at: Spot): Promise<void>;
+  /** Down and up again after so many milliseconds. Neither is waited for before the other is sent: the page answers once to a picture, and that can be long enough to be holding it. */
+  quickly(at: Spot, ms?: number): Promise<void>;
 }
 
 function mouse(page: Page): Hand {
@@ -46,9 +46,11 @@ function mouse(page: Page): Hand {
     },
     move: ({ x, y }) => page.mouse.move(x, y),
     up: () => page.mouse.up(),
-    quickly: async ({ x, y }) => {
+    quickly: async ({ x, y }, ms = 0) => {
       await page.mouse.move(x, y);
-      await Promise.all([page.mouse.down(), page.mouse.up()]);
+      const down = page.mouse.down();
+      if (ms > 0) await page.waitForTimeout(ms);
+      await Promise.all([down, page.mouse.up()]);
     },
   };
 }
@@ -62,7 +64,11 @@ async function finger(page: Page): Promise<Hand> {
     down: (at) => touch('touchStart', [at]),
     move: (to) => touch('touchMove', [to]),
     up: () => touch('touchEnd', []),
-    quickly: (at) => Promise.all([touch('touchStart', [at]), touch('touchEnd', [])]).then(() => undefined),
+    quickly: async (at, ms = 0) => {
+      const down = touch('touchStart', [at]);
+      if (ms > 0) await page.waitForTimeout(ms);
+      await Promise.all([down, touch('touchEnd', [])]);
+    },
   };
 }
 
@@ -74,11 +80,7 @@ async function drag(page: Page, hand: Hand, from: Spot, to: Spot): Promise<void>
   }
 }
 
-async function tap(page: Page, hand: Hand, at: Spot): Promise<void> {
-  await hand.down(at);
-  await page.waitForTimeout(60);
-  await hand.up();
-}
+const tap = (_page: Page, hand: Hand, at: Spot): Promise<void> => hand.quickly(at, 60);
 
 /**
  * Where a place in the world is on the page, and that it can be got at there:
@@ -1037,6 +1039,31 @@ for (const person of PEOPLE) {
       expect((await where()).going).toBe(true);
       await onTheLine(page, 40, 0.2, 'back');
       await expect(home, 'nobody needs that from here').toHaveCount(0, { timeout: 15_000 });
+    });
+
+    test('a tap is as long as the finger was down, and not as long as the picture took', async ({ page }) => {
+      await openWorld(page, 'hands', 'pine_hollow', 'low');
+      const hand = person.touch ? await finger(page) : mouse(page);
+      await act(page, 'arrive');
+      await page.waitForFunction(() => window.__someMore!.store.state.ritual.stage === 'at-fire');
+      await arrived(page);
+      // Something slow, with a great deal to do just as they press.
+      await page.evaluate(() => {
+        const busy = (): void => {
+          const until = performance.now() + 700;
+          while (performance.now() < until);
+        };
+        window.addEventListener('pointerdown', busy, { once: true });
+      });
+      const from = (await now(page)).standing;
+      const { x, y } = await page.evaluate(() => {
+        const { position: { x, z }, facing } = window.__someMore!.player!;
+        return { x: x + Math.cos(facing + 0.9) * 2.2, y: z + Math.sin(facing + 0.9) * 2.2 };
+      });
+      await page.evaluate((round) => { window.__someMore!.player!.facing += round; }, 0.9);
+      await arrived(page);
+      await tap(page, hand, await onPage(page, 'the ground', [x, 0, y]));
+      await expect.poll(async () => { const to = (await now(page)).standing; return Math.hypot(to.x - from.x, to.y - from.y); }, { message: 'walked, metres', timeout: 15_000 }).toBeGreaterThan(1);
     });
 
     test('a thing within reach is touched from where they stand, and one that is not is walked to', async ({ page }) => {

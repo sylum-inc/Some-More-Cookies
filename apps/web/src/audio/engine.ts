@@ -40,6 +40,7 @@ import { PagesKit } from './pages.js';
 import { MothSheetKit } from './mothsheet.js';
 import { ShadowPlayKit } from './shadowplay.js';
 import { RegisterKit } from './register.js';
+import { ListeningKit } from './listening.js';
 import { SoakKit } from './soak.js';
 import { RadioKit } from './radio.js';
 import type { ReverbOptions } from './reverb.js';
@@ -107,6 +108,7 @@ export class AudioEngine {
   private mothSheetLayer: MothSheetKit | null = null;
   private shadowPlayLayer: ShadowPlayKit | null = null;
   private registerLayer: RegisterKit | null = null;
+  private listeningLayer: ListeningKit | null = null;
   private callingLayer: CallingKit | null = null;
   private echoesValue: Echoes | null = null;
   private pagesLayer: PagesKit | null = null;
@@ -214,6 +216,11 @@ export class AudioEngine {
     return this.registerLayer;
   }
 
+  /** The wall at Foxglove Fells, and what is out on the moor. It is all the wind's doing, and on the `ambience` bus with that. */
+  get listening(): ListeningKit | null {
+    return this.listeningLayer;
+  }
+
   /** Paper and keys, and the only thing on the `ui` bus. */
   get pages(): PagesKit | null {
     return this.pagesLayer;
@@ -305,6 +312,7 @@ export class AudioEngine {
     this.mothSheetLayer?.dispose();
     this.shadowPlayLayer?.dispose();
     this.registerLayer?.dispose();
+    this.listeningLayer?.dispose();
     this.callingLayer?.dispose();
     this.echoesValue?.dispose();
     for (const emitter of this.emitters) emitter.dispose();
@@ -326,6 +334,7 @@ export class AudioEngine {
     this.mothSheetLayer = null;
     this.shadowPlayLayer = null;
     this.registerLayer = null;
+    this.listeningLayer = null;
     this.callingLayer = null;
     this.echoesValue = null;
     this.pagesLayer = null;
@@ -455,6 +464,7 @@ export class AudioEngine {
       this.pumpables.push(this.wildlifeLayer);
 
       this.shadowPlayLayer = new ShadowPlayKit(deps(ambienceBus), this.options.spatialQuality ?? 'auto');
+      this.listeningLayer = new ListeningKit(deps(ambienceBus), this.options.spatialQuality ?? 'auto');
 
       this.fallingLayer = new FallingBed(deps(ambienceBus));
       this.pumpables.push(this.fallingLayer);

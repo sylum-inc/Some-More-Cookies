@@ -271,6 +271,20 @@ import {
   type RegisterMemory,
   type RegisterState,
 } from './register.js';
+import {
+  coverGap,
+  createListening,
+  drainListeningEvents,
+  layWall,
+  putEarTo,
+  standsAt,
+  stepListening,
+  takeEarFrom,
+  WALL,
+  type ListeningConditions,
+  type ListeningEvent,
+  type ListeningState,
+} from './listening.js';
 import { rollVariations, type SeededVariationSpec, type VariationSet } from './variation.js';
 import {
   tonightsStillness,
@@ -466,6 +480,8 @@ export interface RitualWorldContent {
   readonly shadowPlay?: { readonly at: string; readonly kept: string };
   /** Which of them is a tin with a book in it, everybody who is in the book, which secret reading it is, and what is said afterwards of having written in it too. */
   readonly register?: RegisterBook & { readonly at: string; readonly tells: string; readonly kept: string };
+  /** Which of them has a drystone wall round it to listen to, and what is said afterwards of the one gap in it that whistles. */
+  readonly listening?: { readonly at: string; readonly kept: string };
 }
 
 /** One entry from a campsite's activity list, in the words a player may hear. */
@@ -879,6 +895,8 @@ export interface RitualState {
   shadowPlay: ShadowPlayState | null;
   /** The book people sign, at the one that has that. */
   register: RegisterState | null;
+  /** An ear to a drystone wall, at the one that has the wind and the wall. */
+  listening: ListeningState | null;
   /** Lying back, binoculars, and the actual sky for the actual date. */
   stargazing: StargazingState;
   /** Sitting down, and settling. */
@@ -914,6 +932,7 @@ export interface RitualState {
   mothSheetEvents: MothSheetEvent[];
   shadowPlayEvents: ShadowPlayEvent[];
   registerEvents: RegisterEvent[];
+  listeningEvents: ListeningEvent[];
   skyEvents: StargazingEvent[];
   /**
    * The weather saying what it is about to do, in words, bounded.
@@ -1162,6 +1181,7 @@ export function createRitual(options: RitualOptions): RitualState {
   const line = landmarks.find(({ id }) => id === world.mothSheet?.at);
   const beyond = landmarks.find(({ id }) => id === world.shadowPlay?.at);
   const tin = landmarks.find(({ id }) => id === world.register?.at);
+  const fold = landmarks.find(({ id }) => id === world.listening?.at);
 
   /** Dry, and with nothing already standing there. */
   const free: DryGround = (x, z, room) =>
@@ -1250,6 +1270,8 @@ export function createRitual(options: RitualOptions): RitualState {
           rng.split('register'),
         )
       : null,
+    // From the campsite's seed and not the night's: it is the same wall, and somebody comes back to it.
+    listening: fold ? createListening(layWall(new Rng(mixSeeds(seed, hashString('drystone'))))) : null,
     stargazing: createStargazing({
       /*
        * Wound back to the start of the night, so the session's own arc runs
@@ -1293,6 +1315,7 @@ export function createRitual(options: RitualOptions): RitualState {
     mothSheetEvents: [],
     shadowPlayEvents: [],
     registerEvents: [],
+    listeningEvents: [],
     skyEvents: [],
     weatherEvents: [],
     observationScratch: createObservation(),
@@ -1481,6 +1504,7 @@ const fishingScratch: { -readonly [K in keyof FishingConditions]: FishingConditi
 const soakScratch = { airC: 0, within: false };
 const sheetScratch = { lit: false, dark: 0, still: true };
 const shadowScratch: ShadowPlayConditions = { lit: false, near: false, fair: true };
+const listeningScratch: ListeningConditions = { near: false, there: false, windMs: 0 };
 const callingScratch: CallingConditions = {
   awake: false,
   near: null,
@@ -1745,6 +1769,9 @@ function stepWorld(ritual: RitualState, dt: number): void {
   // --- the book in the tin -------------------------------------------------
   if (ritual.register) stepTheRegister(ritual, ritual.register, dt);
 
+  // --- the ear to the wall -------------------------------------------------
+  if (ritual.listening) stepTheListening(ritual, ritual.listening, dt);
+
   // --- radio ---------------------------------------------------------------
   radioScratch.weather = ritual.weather;
   radioScratch.machineNoise = machineNoise(ritual.machine);
@@ -2005,6 +2032,36 @@ function stepTheRegister(ritual: RitualState, register: RegisterState, dt: numbe
   }
 }
 
+/** Further from the middle of that much of the wall than this, and they are not on their way to it. */
+const LEFT_THE_WALL_M = 6;
+/** And this near to where they stand to listen to one of them, they are at it. */
+const AT_THE_WALL_M = 0.45;
+
+const theFold = ({ options, landmarks }: RitualState): PlacedLandmark | null => landmarkAt(landmarks, options.world.listening?.at ?? '');
+const farFrom = ({ presence }: RitualState, { x, z }: { readonly x: number; readonly z: number }): number => Math.hypot(x - presence.position.x, z - presence.position.z);
+
+function stepTheListening(ritual: RitualState, listening: ListeningState, dt: number): void {
+  const fold = theFold(ritual)!;
+  const { ear } = listening;
+  listeningScratch.near = areFree(ritual) && farFrom(ritual, standsAt(fold, WALL.long / 2)) < LEFT_THE_WALL_M;
+  listeningScratch.there = ear !== null && farFrom(ritual, standsAt(fold, ear.along)) < AT_THE_WALL_M;
+  listeningScratch.windMs = ritual.weather.windSpeed;
+  stepListening(listening, listeningScratch, dt, stream(ritual, 'listening'));
+  for (const event of drainListeningEvents(listening)) {
+    ritual.listeningEvents.push(event);
+    if (event.kind !== 'found' || !event.first) continue;
+    const { at, kept } = ritual.options.world.listening!;
+    ritual.traces.push(
+      createTrace(
+        `whistles-at:${at}`,
+        createEvidence('environmental', { rarity: 0.7, isFirst: true, dwellSeconds: 30 }),
+        ritual.options.now + ritual.elapsed * 1000,
+        { telling: kept },
+      ),
+    );
+  }
+}
+
 /** What is out there for a call to go out into, and what it does when it gets there. */
 function stepTheCalling(ritual: RitualState, dt: number): void {
   const { calling, water, weather } = ritual;
@@ -2210,6 +2267,7 @@ function harvestWorldEvents(ritual: RitualState): void {
   trimTail(ritual.mothSheetEvents, 64);
   trimTail(ritual.shadowPlayEvents, 64);
   trimTail(ritual.registerEvents, 64);
+  trimTail(ritual.listeningEvents, 64);
   trimTail(ritual.skyEvents, 64);
 }
 
@@ -2330,6 +2388,8 @@ export function offered(
   if (ritual.shadowPlay?.being) return GET_UP;
   // With a book open in them, there is putting it back.
   if (isReading(ritual)) return PUT_BACK;
+  // With an ear to a wall, there is standing up again.
+  if (ritual.listening?.ear) return STRAIGHTEN_UP;
   // In something with sides to it, there is getting out.
   if (player.climb) return world.interactables.find(({ id }) => id === player.climb!.seat) ?? null;
   if (ritual.gathering.armful.length > 0) {
@@ -2381,6 +2441,8 @@ export function offered(
 export const GET_UP: Interactable = { id: 'shadows', x: 0, z: 0, reach: 0, arc: 0, label: 'Get up' };
 /** And about having the book out. */
 export const PUT_BACK: Interactable = { id: 'register', x: 0, z: 0, reach: 0, arc: 0, label: 'Put the book back' };
+/** And about having an ear to a wall. */
+export const STRAIGHTEN_UP: Interactable = { id: 'listening', x: 0, z: 0, reach: 0, arc: 0, label: 'Straighten up' };
 
 /** How far off somebody can be and still be about to put a s'more in it. */
 const LOADS_FROM_M = 2.9;
@@ -2830,6 +2892,27 @@ export function writeInRegister(ritual: RitualState, x: number, y: number, down:
   return ritual.register !== null && holdPencil(ritual.register, x, y, down, heading(ritual));
 }
 
+// --- The ear to the wall ---------------------------------------------------
+
+/** Whether they have one to it. */
+export const isListening = ({ listening }: RitualState): boolean => Boolean(listening?.ear);
+
+/** Round to the side of the fold with it, for somebody who is beside that with nothing else to do. */
+export function listenAtWall(ritual: RitualState): boolean {
+  const { listening } = ritual;
+  if (!listening || !areFree(ritual) || farFrom(ritual, standsAt(theFold(ritual)!, WALL.long / 2)) > LEFT_THE_WALL_M) return false;
+  return putEarTo(listening);
+}
+
+export function leaveTheWall(ritual: RitualState): void {
+  if (ritual.listening) takeEarFrom(ritual.listening);
+}
+
+/** A finger over the gap they are listening to, or off it. */
+export function fingerOverGap(ritual: RitualState, over: boolean): void {
+  if (ritual.listening) coverGap(ritual.listening, over);
+}
+
 // --- Calling out -----------------------------------------------------------
 
 /** How near is near enough to call into something. */
@@ -2839,7 +2922,7 @@ const CALLS_FROM_M = 5.5;
 export function canCallOut(ritual: RitualState): boolean {
   const { place, askedS } = ritual.calling;
   if (!place || (ritual.stage !== 'at-fire' && ritual.stage !== 'after')) return false;
-  if (ritual.skipping.held || ritual.fishing.phase !== 'stowed' || ritual.gathering.armful.length > 0 || ritual.shadowPlay?.being || isReading(ritual)) return false;
+  if (ritual.skipping.held || ritual.fishing.phase !== 'stowed' || ritual.gathering.armful.length > 0 || ritual.shadowPlay?.being || isReading(ritual) || isListening(ritual)) return false;
   // Something has asked you, and you can say so from anywhere.
   if (askedS < ASKED_S) return true;
   if (ritual.presence.places.includes(place.at)) return true;

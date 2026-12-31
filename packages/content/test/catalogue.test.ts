@@ -207,6 +207,7 @@ describe('validation', () => {
     ['ashfall_barrens', 'hot-spring-soak'],
     ['pine_hollow', 'moth-sheet'],
     ['lantern_mesa', 'shadow-puppets'],
+    ['foxglove_fells', 'wind-listening'],
     ['meltwater_cirque', 'cairn-reading'],
   ])('%s: has %s at something, and something to be said of having done it', (camp, id) => {
     const { activities, scene } = requireEnvironment(camp);

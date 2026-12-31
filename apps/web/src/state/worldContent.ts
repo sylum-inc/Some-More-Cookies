@@ -115,6 +115,12 @@ function registerAt({ activities }: EnvironmentManifest): RitualWorldContent['re
   return at && kept && book ? { at, kept: alwaysSaid(kept), ...book } : undefined;
 }
 
+/** Which of them has a wall round it with the wind going through, and what is said of having found the one gap. */
+function listeningAt({ activities }: EnvironmentManifest): RitualWorldContent['listening'] {
+  const { at, kept } = activities.find(({ id }) => id === 'wind-listening') ?? {};
+  return at && kept ? { at, kept: alwaysSaid(kept) } : undefined;
+}
+
 export function worldContentFor(environment: EnvironmentManifest): RitualWorldContent {
   return {
     // The manifest's own types satisfy the simulation's, so most of the
@@ -182,6 +188,7 @@ export function worldContentFor(environment: EnvironmentManifest): RitualWorldCo
     ...pick('mothSheet', mothSheetAt(environment)),
     ...pick('shadowPlay', shadowPlayAt(environment)),
     ...pick('register', registerAt(environment)),
+    ...pick('listening', listeningAt(environment)),
     // What there is to do here, and which of it this campsite is *for*.
     // `prominence` marks that one, and until the survey read it a player who
     // could not see the screen had no way to learn it.

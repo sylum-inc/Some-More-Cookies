@@ -1299,6 +1299,52 @@ and hold it up in front of them.
   or text a quarter larger than usual, it is one page at a time, and what is on it is beside
   it in the letters everything else is said in.
 
+### 4.1af An ear to a wall
+
+"Different courses of the drystone wall make different notes in different winds. Move along
+it and the pitch changes. People will find one gap that whistles and come back to it."
+`listening.ts` in the simulation lays the wall and says what each gap in it makes,
+`render/listening.ts` draws it stone by stone, `scene/listening.ts` and
+`scene/Listening.tsx` put somebody's head against it, and `audio/listening.ts` is what they
+hear.
+
+- **It is one wall, laid once.** `layWall` puts down the stones from the campsite's own seed:
+  the longest and thickest at the foot, thin ones at the top, one on two and two on one. The
+  dark between one and the next is a `WallGap`, with a width and a note. What is drawn, what
+  is heard and what a finger goes over are all that list, so there is nothing to keep in
+  step. It is the same wall every visit, or nobody could come back to it.
+- **There are two of them to look at, and nobody is to see one turn into the other.** From
+  the fire it is a painted wall (`Made.wall`, on the `drystone` cell). Within 3.4 m, the
+  stretch that can be listened to has a stone for every stone, 12,600 triangles of it, in
+  front of that. Both are in the same courses, in the same colours, as high as each other and
+  with the same row on edge along the top, and that is what makes the change a small one. The
+  painted one goes round again at its own edges with no two courses joined in the same place.
+- **A wide gap low down speaks in hardly any wind and a narrow one at the top wants a lot**
+  (`speaks`). The notes are a five-note scale, a little out, so any two of them go together
+  and nobody has tuned it. One gap in the sixth course goes the whole way through. That is
+  the one that whistles, it is never where somebody begins, and it can be made out from up
+  to 80 cm away.
+- **An ear finds its own way to a gap.** The middle of a stone has nothing to say. Left alone
+  for .6 s it goes to the nearest one a little *further on* than it was taken, so somebody
+  who has gone along a hand's breadth at a time is never pulled back to where they were.
+- **It can be played without hearing any of it.** Each gap is said once somebody stays at it:
+  what the note is like, or whether it is higher or lower than the last one, and which way
+  the whistle is until it has been found. And the sheep have been along there. There is wool
+  in a third of the gaps (`Wool`), and it streams and shakes by exactly as much as there is to
+  hear. In the one that whistles it goes like a reed, and stops when there is a finger over it.
+- **A finger over a gap is a note going up, and then none** (`bentTo`, `leftOf`). Over the one
+  that whistles that is a curlew's call, near enough, and out on the moor one answers, and
+  another answers that. Nobody ever sees them.
+- **They look along it and not into it**, with their head over and their cheek nearly to the
+  stones, so the gap is in the middle of the picture and the moor is in the rest. On an
+  upright picture they are further back, or there would only be one stone in it.
+- **The stones go with the finger.** Drawn to the right they come to the right, which is going
+  further along; let go of on the way, they go on for a bit; kept still, the finger is over the
+  gap; touched, that is where they go. By keys it is the arrows, and `H` for the finger.
+- **The fold is in two places with one name.** The way in is one, and the middle of the stretch
+  is the other (`campground.ts`), because it is nine metres across and somebody who has come
+  to listen to it is not at the front.
+
 ### 4.2 The fidelity bump
 
 Implemented as a **material tier** rather than a separate renderer, so the world stays cohesive:

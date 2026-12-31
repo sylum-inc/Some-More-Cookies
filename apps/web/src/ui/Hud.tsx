@@ -15,11 +15,13 @@ import { fireSprite, reachSprite, roastSprite, timeSprite, weatherSprite } from 
 import { hintAtSheet, nextAtSheet, sheetId, type Next } from '../scene/mothsheet.js';
 import { hintAtShadows } from '../scene/shadowplay.js';
 import { hintAtRegister, inPrint, readAloud, registerId } from '../scene/register.js';
+import { hintAtWall, wallId } from '../scene/listening.js';
 import { PixelNote } from './PixelPanel.js';
 import {
   canCallOut,
   canDrawOn,
   whyNoShadows,
+  isListening,
   isReading,
   pagesOpen,
   describeArmful,
@@ -72,6 +74,8 @@ export interface HudProps {
   onDip?: (by: number | 'key' | null) => void;
   /** Both of them, up to a fire with bare rock behind them: the first press of it, and then whatever they are made into. */
   onHands?: (by: number | 'key' | null) => void;
+  /** A finger over the gap in the wall that they have an ear to. */
+  onOver?: (by: number | 'key' | null) => void;
   /** Back through the book they have open, or on. */
   onTurn?: (by: 1 | -1) => void;
   /** Where a book that is open is: at the top of the picture, so that what is said has to go under it, or with this much to the left of it for that. */
@@ -159,6 +163,7 @@ const REACH_LABELS: Record<string, string> = {
   rod: 'Take the rod',
   shadows: 'Get up',
   register: 'Put it back in the tin',
+  listening: 'Straighten up',
 };
 
 /**
@@ -206,6 +211,7 @@ export function reachLabel(id: string, ritual?: RitualState, seated = false, ins
     if (landmark?.introduced && isTub(ritual, id)) return seated ? 'Get out' : 'Get in';
     if (landmark?.introduced && id === sheetId(ritual)) return AT_THE_SHEET[nextAtSheet(ritual, inspecting === id)].label;
     if (landmark?.introduced && id === registerId(ritual)) return 'Take out the book';
+    if (landmark?.introduced && id === wallId(ritual)) return 'Put your ear to the wall';
     if (landmark) return landmark.introduced ? landmark.label : `Look at ${landmark.label.toLowerCase()}`;
     /*
      * The way out says where it goes, not that it is an exit: "Follow the
@@ -450,7 +456,7 @@ export function guidanceFor(
       if (!hasSung && ritual.calling.heldS !== null) return keys ? 'Hold it. The up arrow breaks it upward.' : 'Hold it, and slide up for the break.';
       const shadows = hintAtShadows(ritual, keys, onFoot);
       if (shadows !== null && ritual.shadowPlay?.being) return shadows;
-      const book = hintAtRegister(ritual, keys);
+      const book = hintAtRegister(ritual, keys) ?? hintAtWall(ritual, keys);
       if (book !== null) return book;
       if (ritual.stargazing.posture === 'reclined') {
         return keys ? 'Look up. V raises the binoculars; C sits you up.' : 'Look up, and hold something in view.';
@@ -512,7 +518,7 @@ export function guidanceFor(
     case 'eating':
       return 'Bite from whichever side you like.';
     case 'after':
-      return (ritual.shadowPlay?.being && hintAtShadows(ritual, keys, onFoot)) ?? hintAtRegister(ritual, keys) ?? 'Sit a while, or make another.';
+      return (ritual.shadowPlay?.being && hintAtShadows(ritual, keys, onFoot)) ?? hintAtRegister(ritual, keys) ?? hintAtWall(ritual, keys) ?? 'Sit a while, or make another.';
     default:
       return '';
   }
@@ -627,7 +633,8 @@ export function changesByItself(ritual: RitualState, seated: boolean, grip: Thro
   const shadows = shadowPlay ? `${shadowPlay.being ?? whyNoShadows(ritual)}${shadowPlay.heldS !== null}${shadowPlay.made.length}` : '';
   const { register } = ritual;
   const book = register ? `${pagesOpen(register).join()}${register.pencil !== null}${register.marked > 0}` : '';
-  return `${heat}/${seated}/${ritual.stargazing.posture}/${ritual.fishing.phase}/${calling}/${pools}/${box}/${sheet}/${shadows}/${book}/${activityLine(ritual, grip) ?? ''}`;
+  const wall = `${ritual.listening?.finger ? 'over' : ''}${hintAtWall(ritual, false)}`;
+  return `${heat}/${seated}/${ritual.stargazing.posture}/${ritual.fishing.phase}/${calling}/${pools}/${box}/${sheet}/${shadows}/${book}/${wall}/${activityLine(ritual, grip) ?? ''}`;
 }
 
 export function Hud(props: HudProps): React.ReactElement {
@@ -734,6 +741,9 @@ export function Hud(props: HudProps): React.ReactElement {
     } else if (whyNoShadows(ritual) === null) {
       // Not until the finger is off it: "Get up" comes up under there, and a tap is a press on whatever is under it when it ends.
       acts.push({ label: 'Put a hand up to the fire', icon: 'verb-shadow', onClick: () => props.onHands?.('key'), testId: 'act-shadow' });
+    }
+    if (isListening(ritual)) {
+      acts.push({ label: 'Put a finger over the gap', icon: 'verb-cover', onHold: props.onOver, held: ritual.listening!.finger, testId: 'act-finger' });
     }
     if (calling || canCallOut(ritual)) acts.push({ label: 'Call out', icon: 'verb-call', onHold: props.onCall, held: calling, testId: 'act-call' });
     acts.push({
@@ -846,6 +856,7 @@ export function Hud(props: HudProps): React.ReactElement {
             soaks: isTub(ritual, reach.id) && isIntroduced(ritual, reach.id),
             ...(reach.id === sheetId(ritual) && isIntroduced(ritual, reach.id) ? { next: AT_THE_SHEET[nextAtSheet(ritual, props.inspecting === reach.id)].icon } : {}),
             ...(reach.id === registerId(ritual) && isIntroduced(ritual, reach.id) ? { next: 'verb-sign' as const } : {}),
+            ...(reach.id === wallId(ritual) && isIntroduced(ritual, reach.id) ? { next: 'verb-listen' as const } : {}),
           })}
           scale={2}
         />

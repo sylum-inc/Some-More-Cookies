@@ -6,6 +6,7 @@ import { BEGINS } from '../apps/web/src/scene/register.js';
 import { TRAIL_BEARING } from '../apps/web/src/scene/wood.js';
 import { LONG_NIGHT, act, advanceSeconds, capture, holdWeather, pinNight, waitForWorld } from './helpers.js';
 import { openWorld, waitForCameraStill } from './stages.js';
+import { besideTheFold } from './fold.js';
 import { besideTheTin, lightOnThePaper } from './tin.js';
 
 /**
@@ -975,6 +976,89 @@ test.describe('the register tin', () => {
     await page.reload();
     await page.waitForFunction(() => Boolean(window.__someMore?.three));
     expect((await register()).marks, 'and it is in there still').toEqual(marks);
+  });
+});
+
+test.describe('the wall of the fold', () => {
+  test('is gone along by keys, with an ear to it, until one of them whistles', async ({ page }) => {
+    await pinNight(page, LONG_NIGHT);
+    await openWorld(page, 'camp-night', 'foxglove_fells');
+    await act(page, 'arrive');
+    await waitForWorld(page, "r.stage === 'at-fire'", 'at the fire', 40_000);
+    await holdWeather(page, 'clear', { precipitation: 0, fog: 0.04, cloudCover: 0.05, windSpeed: 3 });
+    const guidance = page.getByTestId('guidance');
+    const subtitle = page.getByTestId('subtitle');
+    const reach = page.getByTestId('reach');
+    const wall = () =>
+      page.evaluate(() => {
+        const { ear, gap, covered, wall } = window.__someMore!.store.state.ritual.listening!;
+        const { camera, scene } = window.__someMore!.three!;
+        const { along, up } = wall.gaps[wall.whistler]!;
+        return { ear: ear && { ...ear }, gap, covered, whistler: { gap: wall.whistler, along, up }, eye: camera.position.toArray(), tilt: camera.rotation.z, hand: scene.getObjectByName('listening-hand')?.visible };
+      });
+
+    // What it is, from beside it as well as from the way in, and then it is something to do.
+    await besideTheFold(page);
+    await expect(reach).toHaveAttribute('aria-label', 'Look at the sheepfold', { timeout: 15_000 });
+    await page.keyboard.press('e');
+    await expect(page.getByTestId('notice')).toContainText('A drystone circle nine metres across', { timeout: 10_000 });
+    await expect(reach).toHaveAttribute('aria-label', 'Put your ear to the wall', { timeout: 10_000 });
+    await page.keyboard.press('e');
+    await waitForWorld(page, 'r.listening.ear !== null', 'an ear to it', 10_000);
+    await expect(subtitle).toContainText('you put your ear to the wall', { timeout: 10_000 });
+    await expect(reach).toHaveAttribute('aria-label', 'Straighten up');
+    await expect(guidance).toContainText('The arrows go along the wall');
+    await waitForWorld(page, 'r.listening.there && r.listeningEvents.some((one) => one.kind === "heard")', 'right up to it, and something to hear', 30_000);
+    await expect(subtitle).toContainText(/hum|high|low/, { timeout: 10_000 });
+    await waitForCameraStill(page);
+    const [begin, stood] = [await wall(), await page.evaluate(() => ({ ...window.__someMore!.player!.position }))];
+    await capture(page, 'act-25-listening');
+
+    // Along it. Everywhere else those turn their head.
+    await page.keyboard.down('ArrowLeft');
+    await waitForWorld(page, 'r.listening.ear.along < 1.45', 'most of the way along it', 20_000);
+    await page.keyboard.up('ArrowLeft');
+    await expect(guidance).toContainText('Hold H to put a finger over the gap', { timeout: 10_000 });
+    await expect(subtitle).toContainText('And a whistle, further along', { timeout: 10_000 });
+    const { x, z } = await page.evaluate(() => window.__someMore!.player!.position);
+    expect(Math.hypot(x - stood.x, z - stood.z), 'and their feet went with it').toBeGreaterThan(0.6);
+    const on = await wall();
+    expect(Math.hypot(on.eye[0]! - begin.eye[0]!, on.eye[2]! - begin.eye[2]!)).toBeGreaterThan(0.6);
+
+    // And to that one, by ear as it were: along, and then up or down, until it is the nearest of them.
+    await expect(async () => {
+      const { ear, whistler, gap } = await wall();
+      if (gap !== whistler.gap) {
+        const [along, up] = [whistler.along - ear!.along, whistler.up - ear!.up];
+        const key = Math.abs(along) > 0.06 ? (along < 0 ? 'ArrowLeft' : 'ArrowRight') : up > 0 ? 'ArrowUp' : 'ArrowDown';
+        await page.keyboard.down(key);
+        await page.waitForTimeout(Math.min(900, Math.max(60, (Math.abs(key === 'ArrowUp' || key === 'ArrowDown' ? up / 0.28 : along / 0.4) - 0.05) * 1000)));
+        await page.keyboard.up(key);
+      }
+      expect((await wall()).gap).toBe(whistler.gap);
+    }).toPass({ timeout: 40_000, intervals: [100] });
+    await waitForWorld(page, "r.listeningEvents.some((one) => one.kind === 'found')", 'the one that whistles', 15_000);
+    await expect(subtitle).toContainText('this one whistles', { timeout: 10_000 });
+    await waitForWorld(page, "r.traces.some(({ id }) => id === 'whistles-at:the_fold')", 'something to have done', 5_000);
+
+    // A finger over it is a call, and there is something out there that knows it.
+    await page.keyboard.down('h');
+    await waitForWorld(page, 'r.listening.covered === 1', 'a finger right over it', 10_000);
+    await expect(subtitle).toContainText('it goes up, and up, and stops', { timeout: 10_000 });
+    expect((await wall()).hand, 'and it is there to be seen').toBe(true);
+    await capture(page, 'act-26-whistling');
+    await page.keyboard.up('h');
+    await expect(guidance, 'and that is all anybody has to be told').toHaveText('');
+    await expect(subtitle).toContainText('out on the moor, a curlew answers', { timeout: 15_000 });
+    await expect(subtitle).toContainText('and another, from much further off', { timeout: 15_000 });
+    await expect.poll(async () => (await wall()).hand, { timeout: 15_000 }).toBe(false);
+
+    // Walking off is straightening up.
+    await page.keyboard.down('s');
+    await waitForWorld(page, 'r.listening.ear === null', 'on their feet again', 10_000);
+    await page.keyboard.up('s');
+    await expect(reach).toHaveAttribute('aria-label', 'Put your ear to the wall', { timeout: 15_000 });
+    await expect.poll(async () => Math.abs((await wall()).eye[1]! - stood.y), { message: 'their eyes are where eyes are', timeout: 15_000 }).toBeGreaterThan(1.3);
   });
 });
 

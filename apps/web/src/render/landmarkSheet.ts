@@ -80,23 +80,18 @@ function rock(put: Put, cell: Cell, rng: Rng, face: Ink, dark: Ink, lichen: Ink,
   }
 }
 
-/** Stones or bricks in rows, each its own tone, lit along the top. */
-function courses(
-  put: Put, cell: Cell, rng: Rng, face: Ink, dark: Ink, gap: Ink,
-  { high, wide, even = false }: { high: readonly [number, number]; wide: readonly [number, number]; even?: boolean },
-): void {
+/** Bricks in rows, each its own tone, lit along the top. */
+function courses(put: Put, cell: Cell, rng: Rng, face: Ink, dark: Ink, gap: Ink, { high, wide }: { high: readonly [number, number]; wide: readonly [number, number] }): void {
   fillCell(put, cell, () => gap, () => 0.85 + rng.next() * 0.3);
   let row = 0;
   for (let y = 0; y < cell.h; row++) {
     const h = Math.min(cell.h - y, Math.round(rng.range(...high)));
-    for (let x = even ? (row % 2 ? -wide[0] / 2 : 0) : -Math.round(rng.next() * wide[0]); x < cell.w; ) {
+    for (let x = row % 2 ? -wide[0] / 2 : 0; x < cell.w; ) {
       const w = Math.round(rng.range(...wide));
       const tone = rng.range(0.74, 1.16);
       const own = mix(face, dark, rng.next() * 0.7);
-      const trim = even ? 0 : Math.floor(rng.next() * 2);
       for (let j = 0; j < h - 1; j++) {
         for (let i = 0; i < w - 1; i++) {
-          if (!even && (j === 0 || j === h - 2) && (i < trim || i >= w - 1 - trim)) continue;
           const at = x + i;
           if (at < 0 || at >= cell.w) continue;
           put(cell.x + at, cell.y + y + j, own, tone * (j === 0 ? 1.18 : j === h - 2 ? 0.74 : 1) * (0.92 + rng.next() * 0.16));
@@ -105,6 +100,86 @@ function courses(
       x += w;
     }
     y += h;
+  }
+}
+
+/** How much of a wall there is on its cell: dots to the metre along it and up it, and how far of that is in the ground. */
+export const DRYSTONE = { along: 46, up: 40, footM: 0.12 } as const;
+/** How high each course is, in dots from the top, and how long the stones are at the top of it and at the foot. */
+const LAID_IN = [2, 4, 4, 5, 5, 8, 6, 9, 5] as const;
+const LONG = [[7, 17], [13, 29]] as const;
+
+/**
+ * Stones laid dry: thin ones at the top and the biggest of them at the foot,
+ * where whoever laid it did not have to lift them.
+ *
+ * It is a wall as `layWall` lays it, because from near enough one is in front
+ * of the other. It comes round again at its own edges, with no two courses
+ * joined in the same place, or there would be a crack from top to bottom of it
+ * every metre and a half.
+ */
+function drystone(put: Put, cell: Cell, rng: Rng): void {
+  const [face, dark, gap, damp, moss]: readonly [Ink, Ink, Ink, Ink, Ink] = [[170, 163, 149], [112, 105, 97], [44, 41, 39], [72, 67, 60], [86, 96, 52]];
+  const lichens: readonly Ink[] = [[178, 180, 166], [160, 166, 142], [168, 142, 86]];
+  const [big, small] = [blotches(rng, 13), blotches(rng, 3.5)];
+  // Nobody had a level: a course goes up and down by a dot, and the ones on top of it by more.
+  let course = 0;
+  const dot = (x: number, y: number, ink: Ink, tone = 1): void => {
+    const on = ((x % cell.w) + cell.w) % cell.w;
+    const down = y - Math.round(0.9 * Math.sin((on / cell.w) * Math.PI * 2 + 0.6) * (1 - course / LAID_IN.length));
+    if (down >= 0 && down < cell.h) put(cell.x + on, cell.y + down, ink, tone);
+  };
+  fillCell(put, cell, () => gap, () => 0.8 + rng.next() * 0.3);
+  const stone = (x: number, y: number, w: number, h: number): void => {
+    const [tone, warm] = [rng.range(0.76, 1.14), rng.range(-0.05, 0.06)];
+    const knocked = [rng.chance(0.6), rng.chance(0.6), rng.chance(0.3), rng.chance(0.3)];
+    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+      if (h > 2 && (j === 0 ? (i === 0 && knocked[0]) || (i === w - 1 && knocked[1]) : j === h - 1 && ((i === 0 && knocked[2]) || (i === w - 1 && knocked[3])))) continue;
+      const [r, g, b] = mix(face, dark, Math.min(1, 0.55 * big(x + i, y * 1.4 + j) + 0.45 * small(x + i, (y + j) * 1.6)));
+      // Lit along the top of it, and dark underneath.
+      const lit = h < 3 ? 1.04 : j === 0 ? 1.14 : j === h - 1 ? 0.76 : i === 0 ? 0.92 : 1;
+      dot(x + i, y + j, [r * (1 + warm), g, b * (1 - warm)], tone * lit * (0.95 + rng.next() * 0.1));
+    }
+    // What is in the crack under it: the damp, and here and there something that lives on that.
+    const green = rng.chance(0.2) ? [rng.int(0, Math.max(0, w - 4)), rng.int(3, 7)] as const : null;
+    for (let i = 0; i < w; i++) {
+      const grown = green !== null && i >= green[0] && i < green[0] + green[1];
+      if (grown || rng.chance(0.4)) dot(x + i, y + h, grown ? moss : damp, 0.85 + rng.next() * 0.3);
+      if (grown && h > 2 && rng.chance(0.5)) dot(x + i, y + h - 1, moss, 0.8 + rng.next() * 0.2);
+    }
+  };
+  let y = 0;
+  let under: readonly number[] = [];
+  for (const high of LAID_IN) {
+    const t = course / (LAID_IN.length - 1);
+    const wide = (): number => Math.round(rng.range(LONG[0][0] + (LONG[1][0] - LONG[0][0]) * t, LONG[0][1] + (LONG[1][1] - LONG[0][1]) * t));
+    const lengths: number[] = [];
+    for (let left: number = cell.w; left > 0; ) {
+      const w = wide();
+      lengths.push(left - w < LONG[0][0] ? left : w);
+      left -= lengths.at(-1)!;
+    }
+    // One on two and two on one.
+    const joints = (from: number): number[] => lengths.map((_, i) => (from + lengths.slice(0, i).reduce((sum, w) => sum + w, 0)) % cell.w);
+    const over = (from: number): number => joints(from).filter((x) => under.some((other) => Math.min(Math.abs(x - other), cell.w - Math.abs(x - other)) < 3)).length;
+    const from = Array.from({ length: 12 }, () => rng.int(0, cell.w - 1)).reduce((best, x) => (over(x) < over(best) ? x : best));
+    under = joints(from);
+    for (const [i, w] of lengths.entries()) {
+      const x = under[i]!;
+      if (high >= 5 && rng.chance(0.4)) {
+        const low = rng.int(2, high - 3);
+        stone(x, y, w - 1, high - low - 1);
+        stone(x, y + high - low, w - 1, low - 1);
+      } else stone(x, y, w - 1, high - 1);
+    }
+    y += high;
+    course++;
+  }
+  for (let i = 0; i < cell.w / 4; i++) {
+    const [cx, cy, r, ink] = [rng.range(0, cell.w), rng.range(3, cell.h - 6), rng.range(0.7, 2.3), lichens[i % 7 === 3 ? 2 : i % 2]!];
+    for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) {
+      if (Math.hypot(dx, dy) < r * (0.7 + 0.5 * rng.next())) dot(Math.round(cx + dx), Math.round(cy + dy), ink, 0.86 + rng.next() * 0.14);
+    }
   }
 }
 
@@ -220,8 +295,8 @@ export function paintLandmarks(): { readonly paint: Uint8Array; readonly glow: U
     }
     // Crust, and what has blown into the cracks of it.
     rock(put, C.salt, own('salt'), [184, 176, 172], [142, 132, 130], [198, 190, 184], 0.6);
-    courses(put, C.drystone, own('drystone'), [150, 146, 138], [98, 96, 94], [30, 29, 30], { high: [5, 10], wide: [8, 19] });
-    courses(put, C.brick, own('brick'), [138, 74, 56], [98, 54, 46], [112, 104, 94], { high: [6, 6], wide: [12, 12], even: true });
+    drystone(put, C.drystone, own('drystone'));
+    courses(put, C.brick, own('brick'), [138, 74, 56], [98, 54, 46], [112, 104, 94], { high: [6, 6], wide: [12, 12] });
     rock(put, C.concrete, own('concrete'), [164, 160, 150], [134, 130, 122], [118, 116, 100], 0.78);
     for (let y = 0; y < 48; y += 24) for (let x = 0; x < 48; x++) put(C.concrete.x + x, C.concrete.y + y, [92, 90, 84]);
     const line = own('line');

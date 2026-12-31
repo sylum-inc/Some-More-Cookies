@@ -12,8 +12,10 @@ import { getEnvironment } from '@somemore/content';
 import {
   SHEET,
   TUB,
+  WALL,
   bankDistance,
   basinFor,
+  besideWall,
   createWorld,
   hashString,
   mixSeeds,
@@ -29,6 +31,7 @@ import { campsiteRadiusM } from '../state/worldContent.js';
 import { layTrunks, trunksInTheWay, type Trunk } from './fallen.js';
 import { landmarksCover, landmarksInTheWay, landmarksKeepClear, landmarksUnderfoot, standLandmarks, type StandingLandmark } from './landmarks.js';
 import { BAG_AT, LAYOUT, benchToWorld, campFurniture, hashSeed } from './layout.js';
+import { foldAt, troddenBeside } from './listening.js';
 import { FOLDED_AT, sheetId } from './mothsheet.js';
 import { poolId } from './pools.js';
 import { BESIDE_IT_M, frontOfTub, tubId } from './soak.js';
@@ -52,7 +55,7 @@ export interface Campground {
 export function buildCampground(
   environmentId: string,
   campsiteSeed: string,
-  ritual: Pick<RitualState, 'gathering' | 'landmarks' | 'curios' | 'water' | 'tidepools' | 'soak' | 'mothSheet' | 'shadowPlay' | 'options'>,
+  ritual: Pick<RitualState, 'gathering' | 'landmarks' | 'curios' | 'water' | 'tidepools' | 'soak' | 'mothSheet' | 'shadowPlay' | 'listening' | 'options'>,
 ): Campground {
   const environment = getEnvironment(environmentId);
   const seed = hashSeed(campsiteSeed);
@@ -69,6 +72,7 @@ export function buildCampground(
   const shoreZ = shore ? Math.sin(shore.bearing) * (shore.distanceM - 0.7) : 0;
 
   const bag = benchToWorld(BAG_AT);
+  const fold = foldAt(ritual);
 
   const interactables: Interactable[] = [
     /*
@@ -174,6 +178,8 @@ export function buildCampground(
       // One that is got into is got into over the side of it, from right beside it.
       ...(landmark.id === tubId(ritual) ? { ...frontOfTub(ritual.soak!), reach: BESIDE_IT_M, up: TUB.fullM } : {}),
     })),
+    // The one with a wall to listen to can be come upon from the side as well.
+    ...(fold ? [{ id: fold.id, ...besideWall(fold, WALL.long / 2, 0), reach: 1.9, label: fold.label, up: 0.8 }] : []),
     /*
      * And the small things you only find by crouching over them.
      *
@@ -230,7 +236,7 @@ export function buildCampground(
     : null;
 
   // What grows low can grow on the line and in the wash, and does.
-  const keepOut = [...reachables, ...landmarksCover(standing), ...campFurniture(), ...(ritual.shadowPlay ? bareRockBefore(ritual.shadowPlay) : [])];
+  const keepOut = [...reachables, ...landmarksCover(standing), ...campFurniture(), ...(ritual.shadowPlay ? bareRockBefore(ritual.shadowPlay) : []), ...(fold ? troddenBeside(fold) : [])];
   const taken = [...clear, ...keepOut];
   /** Whether something this wide could lie there: not in the water, not on the way in, not in the machine. */
   const free = (x: number, z: number, room: number): boolean => {

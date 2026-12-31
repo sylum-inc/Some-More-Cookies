@@ -25,6 +25,7 @@ import {
   wildlifeSignals,
   WRITTEN_S,
   type CallingEvent,
+  type ListeningEvent,
   type WildlifeAnimal,
   type MachineEvent,
   type MothSheetEvent,
@@ -174,6 +175,8 @@ export class AudioBridge {
   private readonly shadowScratch: ShadowPlayEvent[] = [];
   private readonly registerEvents = new EventLogReader<RegisterEvent>();
   private readonly registerScratch: RegisterEvent[] = [];
+  private readonly listeningEvents = new EventLogReader<ListeningEvent>();
+  private readonly listeningScratch: ListeningEvent[] = [];
   private sheetOf: RitualState | null = null;
   private torchStood = false;
 
@@ -396,6 +399,7 @@ export class AudioBridge {
     this.updateMothSheet(ritual);
     this.updateShadowPlay(ritual);
     this.updateRegister(ritual);
+    this.updateListening(ritual);
 
     // --- Wildlife ---------------------------------------------------------
     const wildlifeCue = this.updateWildlife(ritual);
@@ -457,6 +461,17 @@ export class AudioBridge {
       else kit.lid(event.kind === 'opened');
     }
     kit.pencil(register.drawing);
+  }
+
+  /** What comes through the wall at Foxglove Fells to an ear that is against it, and what is out on the moor. */
+  private updateListening(ritual: RitualState): void {
+    const kit = this.engine?.listening;
+    const { listening } = ritual;
+    if (!kit || !listening) return;
+    kit.hear(listening);
+    for (const event of this.listeningEvents.take(ritual.listeningEvents, this.listeningScratch)) {
+      if (event.kind === 'answered') kit.curlew(event.bearing, event.farM, event.second);
+    }
   }
 
   /** The pipe, what is in the box, and whatever anybody does to it. */
@@ -900,6 +915,7 @@ export class AudioBridge {
     this.sheetEvents.reset();
     this.shadowEvents.reset();
     this.registerEvents.reset();
+    this.listeningEvents.reset();
     this.sheetOf = null;
   }
 }

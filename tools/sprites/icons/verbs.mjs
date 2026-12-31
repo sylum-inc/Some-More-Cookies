@@ -784,6 +784,72 @@ export const SPRITES = [
   },
 
   {
+    // An ear, and a gap in a wall with something coming out of it.
+    name: 'verb-listen',
+    draw(pix) {
+      pix.poly([[1, 3], [8, 3], [9, 5], [9, 11], [1, 11]], 'stone3');
+      pix.line(1, 3, 8, 3, 'stone4');
+      pix.line(1, 11, 9, 11, 'stone1');
+      pix.poly([[1, 18], [7, 18], [8, 20], [8, 28], [1, 28]], 'stone2');
+      pix.line(1, 18, 7, 18, 'stone4');
+      pix.dither(2, 6, 5, 4, 'stone2');
+      pix.dither(2, 22, 5, 5, 'stone3');
+      pix.rect(1, 12, 6, 6, 'ink');
+      for (const [r, wide] of [[4, 34], [8, 34]]) {
+        for (let a = -wide; a <= wide; a += 6) {
+          const [x, y] = [6 + Math.cos((a * Math.PI) / 180) * r, 15 + Math.sin((a * Math.PI) / 180) * r];
+          pix.set(Math.round(x), Math.round(y), MOTION);
+          pix.set(Math.round(x) + 1, Math.round(y), MOTION);
+        }
+      }
+      // The rim of it, and what is inside the rim, and the way in.
+      pix.poly([[18, 6], [21, 3], [26, 3], [30, 7], [30, 14], [27, 19], [26, 24], [23, 28], [19, 28], [17, 25], [18, 20], [17, 15], [17, 9]], 'cream3');
+      pix.poly([[29, 8], [30, 8], [30, 14], [27, 19], [26, 24], [23, 28], [21, 28], [24, 24], [25, 19], [28, 14]], 'cream2');
+      pix.line(20, 4, 26, 3, 'cream4');
+      pix.line(18, 7, 20, 4, 'cream4');
+      pix.poly([[20, 9], [22, 6], [25, 6], [27, 9], [26, 14], [23, 17], [22, 21], [20, 20], [20, 15]], 'cream1');
+      pix.poly([[22, 10], [24, 9], [25, 11], [23, 14], [22, 14]], 'cream3');
+      pix.rect(19, 15, 3, 3, 'ink');
+      pix.set(20, 24, 'cream4');
+      pix.set(21, 25, 'cream4');
+      pix.outline();
+    },
+  },
+
+  {
+    // The end of a finger, over the same thing.
+    name: 'verb-cover',
+    draw(pix) {
+      pix.poly([[1, 3], [15, 3], [16, 5], [16, 11], [1, 11]], 'stone3');
+      pix.line(1, 3, 15, 3, 'stone4');
+      pix.line(1, 11, 16, 11, 'stone1');
+      pix.dither(3, 6, 11, 4, 'stone2');
+      pix.poly([[1, 22], [13, 22], [14, 24], [14, 29], [1, 29]], 'stone2');
+      pix.line(1, 22, 13, 22, 'stone4');
+      pix.dither(3, 25, 9, 4, 'stone3');
+      pix.poly([[1, 13], [6, 13], [6, 20], [1, 20]], 'stone3');
+      pix.line(1, 13, 6, 13, 'stone4');
+      pix.line(1, 20, 6, 20, 'stone1');
+      pix.rect(7, 12, 5, 10, 'ink');
+      // The sleeve, and the cuff of it, and the hand shut but for one finger.
+      pix.poly([[31, 8], [31, 20], [28, 23], [22, 16], [26, 9]], 'ember1');
+      pix.poly([[31, 8], [26, 9], [22, 16], [24, 18], [28, 12], [31, 11]], 'ember2');
+      pix.line(22, 15, 28, 22, 'cream1');
+      pix.line(21, 16, 27, 23, 'cream1');
+      pix.poly([[20, 15], [26, 22], [25, 26], [20, 27], [17, 23], [17, 17]], 'cream2');
+      pix.poly([[20, 16], [17, 17], [17, 21], [21, 21], [24, 20]], 'cream3');
+      pix.line(20, 27, 22, 23, 'cream1');
+      pix.line(23, 27, 25, 24, 'cream1');
+      pix.poly([[19, 16], [19, 20], [14, 20], [9, 20], [8, 18], [9, 16], [13, 16]], 'cream3');
+      pix.line(9, 16, 18, 16, 'cream4');
+      pix.line(10, 20, 18, 20, 'cream1');
+      pix.set(9, 17, 'cream4');
+      pix.set(10, 17, 'cream4');
+      pix.outline();
+    },
+  },
+
+  {
     // The book people sign, and the pencil that is kept with it.
     name: 'verb-sign',
     draw(pix) {

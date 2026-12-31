@@ -517,7 +517,7 @@ export interface ActivityEntry {
   readonly resident?: string;
   /** And from the fire, on a night when it is off them. */
   readonly uncovered?: string;
-  /** Of a soak, a moth sheet, a shadow or a book: what somebody says afterwards about having had one. */
+  /** Of a soak, a moth sheet, a shadow, a wall or a book: what somebody says afterwards about having had one. */
   readonly kept?: string;
   /** A book there is to sign there, and everything that is in it. */
   readonly book?: SignedBook;

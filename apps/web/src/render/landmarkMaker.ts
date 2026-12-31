@@ -9,7 +9,7 @@
 
 import * as THREE from 'three';
 import type { Rng } from '@somemore/sim';
-import { CELLS, LANDMARK_SHEET } from './landmarkSheet.js';
+import { CELLS, DRYSTONE, LANDMARK_SHEET } from './landmarkSheet.js';
 import { Solid, add, between, cross, length, sub, unit, type Cell, type Point } from './tubes.js';
 
 export type Flat = readonly [x: number, z: number];
@@ -398,42 +398,74 @@ export class Made extends Solid {
   /**
    * Stones laid dry along a line, with a row on edge along the top.
    *
-   * `high` can change as it goes, which is how a wall falls down.
+   * `high` can change as it goes, which is how a wall falls down: from the top,
+   * so the row along that has gone from wherever it is much lower than the rest
+   * of it, and the big ones at the foot of it have not. It goes up and down with
+   * the ground, and it is thinner at the top than it is at the foot.
    */
-  wall(line: readonly Flat[], high: number | ((t: number) => number), thick = 0.46, { copes = true, solid = true }: { copes?: boolean; solid?: boolean } = {}): void {
+  wall(line: readonly Flat[], high: number | ((t: number) => number), thick = 0.46): void {
     const { rng } = this.spot;
-    const total = line.slice(1).reduce((sum, [x, z], i) => sum + Math.hypot(x - line[i]![0], z - line[i]![1]), 0) || 1;
-    let gone = 0;
-    for (let i = 0; i + 1 < line.length; i++) {
-      const [[x0, z0], [x1, z1]] = [line[i]!, line[i + 1]!];
-      const long = Math.hypot(x1 - x0, z1 - z0);
-      const [mx, mz] = [(x0 + x1) / 2, (z0 + z1) / 2];
-      const t = (gone + long / 2) / total;
-      gone += long;
-      const tall = (typeof high === 'number' ? high : high(t)) * rng.range(0.95, 1.05);
-      if (tall < 0.12) continue;
-      const foot = Math.min(this.ground(x0, z0), this.ground(x1, z1)) - 0.12;
-      const yaw = Math.atan2(-(z1 - z0), x1 - x0);
-      const side = this.stretch(C.drystone, long * 46);
-      this.slab({
-        at: [mx, foot + (tall + 0.12) / 2, mz], size: [long + 0.05, tall + 0.12, thick], yaw,
-        top: C.slabTop, side: { ...side, h: Math.round(Math.min(48, (tall + 0.12) * 40)) }, end: this.stretch(C.drystone, 20),
-      });
-      if (copes) {
-        const each = 0.27;
-        for (let k = 0; k < Math.round(long / each); k++) {
-          const at = (k + 0.5) / Math.round(long / each);
-          this.slab({
-            at: [x0 + (x1 - x0) * at, foot + 0.12 + tall + 0.07, z0 + (z1 - z0) * at],
-            size: [each * rng.range(0.62, 0.9), rng.range(0.15, 0.24), thick * rng.range(0.7, 0.95)],
-            yaw: yaw + rng.range(-0.12, 0.12), roll: rng.range(-0.22, 0.22), top: C.slabTop, side: C.stone,
-          });
-        }
+    const gone = [0];
+    for (const [i, [x, z]] of line.slice(1).entries()) gone.push(gone[i]! + Math.hypot(x - line[i]![0], z - line[i]![1]));
+    const total = gone.at(-1)!;
+    const at = (far: number): Flat => {
+      let i = 0;
+      while (i < line.length - 2 && gone[i + 1]! < far) i++;
+      const t = (far - gone[i]!) / (gone[i + 1]! - gone[i]!);
+      return [line[i]![0] + (line[i + 1]![0] - line[i]![0]) * t, line[i]![1] + (line[i + 1]![1] - line[i]![1]) * t];
+    };
+    const tall = (far: number): number => (typeof high === 'number' ? high : high(Math.min(1, far / total)));
+    const cell = C.drystone;
+    // Half of what is painted to a piece, so that one goes on from where the last of them stopped.
+    const pieces = Math.max(2, Math.round((total * DRYSTONE.along * 2) / cell.w));
+    const joints = Array.from({ length: pieces + 1 }, (_, i) => {
+      const far = (total * i) / pieces;
+      const [x, z] = at(far);
+      const [[ax, az], [bx, bz]] = [at(Math.max(0, far - 0.15)), at(Math.min(total, far + 0.15))];
+      const k = Math.hypot(bx - ax, bz - az);
+      const [y, up] = [this.ground(x, z), Math.max(0.02, tall(far))];
+      const out = (side: number, half: number, up: number): Point => [x - (side * half * (bz - az)) / k, y + up, z + (side * half * (bx - ax)) / k];
+      return {
+        v: cell.y + Math.max(0.5, cell.h - (up + DRYSTONE.footM) * DRYSTONE.up), mid: [x, y + up / 2, z] as Point,
+        foot: [-1, 1].map((side) => out(side, thick / 2, -DRYSTONE.footM)), top: [-1, 1].map((side) => out(side, thick * 0.42, up)),
+      };
+    });
+    const quad = ([a, b, c, d]: readonly Point[], [ua, ub, uc, ud]: readonly Point[], from: Point): void => {
+      this.triangle(a!, b!, c!, ua!, ub!, uc!, from);
+      this.triangle(a!, c!, d!, ua!, uc!, ud!, from);
+    };
+    const foot = cell.y + cell.h - 0.5;
+    const lid = C.slabTop;
+    for (let i = 0; i < pieces; i++) {
+      const [one, next] = [joints[i]!, joints[i + 1]!];
+      const [u0, u1] = [0, 1].map((k) => cell.x + 0.5 + ((i % 2) + k) * ((cell.w - 1) / 2)) as [number, number];
+      const inside = between(one.mid, next.mid, 0.5);
+      for (const side of [0, 1]) {
+        quad([one.foot[side]!, next.foot[side]!, next.top[side]!, one.top[side]!], [this.uv(u0, foot), this.uv(u1, foot), this.uv(u1, next.v), this.uv(u0, one.v)], inside);
       }
-      if (solid && tall > 0.34) for (let k = 0; k < Math.ceil(long / 0.5); k++) {
-        const at = (k + 0.5) / Math.ceil(long / 0.5);
-        this.stop(x0 + (x1 - x0) * at, z0 + (z1 - z0) * at, thick / 2 + 0.06);
-      }
+      const [l, r, t, b] = [lid.x + 0.5, lid.x + lid.w - 0.5, lid.y + 0.5, lid.y + lid.h / 2];
+      quad([one.top[0]!, next.top[0]!, next.top[1]!, one.top[1]!], [this.uv(l, t), this.uv(r, t), this.uv(r, b), this.uv(l, b)], inside);
+    }
+    for (const [end, from] of [[joints[0]!, joints[1]!], [joints[pieces]!, joints[pieces - 1]!]] as const) {
+      const [l, r] = [cell.x + 0.5, cell.x + thick * DRYSTONE.along];
+      quad([end.foot[0]!, end.foot[1]!, end.top[1]!, end.top[0]!], [this.uv(l, foot), this.uv(r, foot), this.uv(r, end.v), this.uv(l, end.v)], from.mid);
+    }
+    // One against the next, like books, and all of them pushed the same way.
+    const full = Math.max(...Array.from({ length: 24 }, (_, i) => tall((total * i) / 23)));
+    const lean = rng.range(0.08, 0.18) * (rng.chance(0.5) ? 1 : -1);
+    for (let far = 0.03; far < total - 0.1; ) {
+      const each = rng.range(0.14, 0.27);
+      const middle = far + each / 2;
+      far += each;
+      if (tall(middle) < full * 0.88 || middle > total - 0.06) continue;
+      const [[x, z], [nx, nz], tip] = [at(middle), at(Math.min(total, middle + 0.05)), rng.range(0.17, 0.29)];
+      const own = rng.range(0.8, 1.1);
+      this.tinted([own, own, own], () =>
+        this.slab({ at: [x, this.ground(x, z) + tall(middle) + tip / 2 - 0.03, z], size: [each * 0.93, tip, thick * rng.range(0.78, 0.95)], yaw: Math.atan2(-(nz - z), nx - x), roll: lean + rng.range(-0.06, 0.06), top: C.slabTop, side: C.stone, lies: true }));
+    }
+    for (let i = 0, many = Math.ceil(total / 0.5); i < many; i++) {
+      const far = ((i + 0.5) / many) * total;
+      if (tall(far) > 0.34) this.stop(...at(far), thick / 2 + 0.06);
     }
   }
 

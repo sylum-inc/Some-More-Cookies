@@ -202,7 +202,14 @@ export const FOXGLOVE_FELLS: EnvironmentManifest = {
   activities: [
     { id: 'fire-tending', label: 'Tend the fire', prominence: 'signature', note: 'Wet fuel, peat turves, and a stone hearth that has been used for this for centuries. The hardest fire to start and the best one to have got going.' },
     { id: 'fishing', label: 'Fish the beck', prominence: 'available', note: 'Tiny wild trout in pockets the size of a bath. Entirely about the crouching and the looking.' },
-    { id: 'wind-listening', label: 'Listen at the wall', prominence: 'signature', note: 'Different courses of the drystone wall make different notes in different winds. Move along it and the pitch changes. People will find one gap that whistles and come back to it.' },
+    {
+      id: 'wind-listening',
+      label: 'Listen at the wall',
+      prominence: 'signature',
+      at: 'the_fold',
+      note: 'Different courses of the drystone wall make different notes in different winds. Move along it and the pitch changes. People will find one gap that whistles and come back to it.',
+      kept: 'You went along the sheepfold at Foxglove Fells with an ear to the stones, and every gap had a note of its own. One of them whistles. You could find it again in the dark.',
+    },
     { id: 'photography', label: 'Photograph', prominence: 'notable', note: 'Fog, firelight and a stone wall. The frost on the sandwich against wet gritstone is the shot; the fog does the vignetting for you.' },
     { id: 'radio', label: 'Radio', prominence: 'notable', note: 'Long wave gets in where nothing else does, and there is one station that is only ever there when the fog is.' },
     { id: 'flashlight', label: 'Flashlight', prominence: 'notable', note: 'In fog the beam is a solid cone that ends. Sweeping it around the inside of the fold is a genuinely lovely thing to do.' },

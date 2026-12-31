@@ -77,6 +77,8 @@ export interface Slab {
   readonly end?: Cell;
   /** Its back, if that is not its front again. Reads the right way round from behind. */
   readonly back?: Cell;
+  /** It lies on something, and so there is nothing to be seen of its underside. */
+  readonly lies?: boolean;
 }
 
 /** Something made on a lathe, standing up. */
@@ -192,7 +194,7 @@ export class Solid {
     if (closedAtStart) shut(0, Math.min(1, rings.length - 1));
   }
 
-  slab({ at, size: [w, h, d], yaw = 0, pitch = 0, roll = 0, top, side = top, end = side, back }: Slab): void {
+  slab({ at, size: [w, h, d], yaw = 0, pitch = 0, roll = 0, top, side = top, end = side, back, lies = false }: Slab): void {
     const [cy, sy] = [Math.cos(yaw), Math.sin(yaw)];
     const [cx, sx] = [Math.cos(pitch), Math.sin(pitch)];
     const [cz, sz] = [Math.cos(roll), Math.sin(roll)];
@@ -215,7 +217,7 @@ export class Solid {
       this.triangle(a, b, c, this.uv(l, t), this.uv(r, t), this.uv(r, u), at);
       this.triangle(a, c, e, this.uv(l, t), this.uv(r, u), this.uv(l, u), at);
     };
-    for (const j of [1, -1]) face(top, corner(-1, j, -1), corner(1, j, -1), corner(1, j, 1), corner(-1, j, 1));
+    for (const j of lies ? [1] : [1, -1]) face(top, corner(-1, j, -1), corner(1, j, -1), corner(1, j, 1), corner(-1, j, 1));
     face(side, corner(-1, 1, 1), corner(1, 1, 1), corner(1, -1, 1), corner(-1, -1, 1));
     if (back) face(back, corner(1, 1, -1), corner(-1, 1, -1), corner(-1, -1, -1), corner(1, -1, -1));
     else face(side, corner(-1, 1, -1), corner(1, 1, -1), corner(1, -1, -1), corner(-1, -1, -1));

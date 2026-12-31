@@ -142,7 +142,7 @@ curiosity)`, `individualVoice(spec, individualId)`, `MAX_CALL_SECONDS`,
 `callsScheduled`, `dispose`. Also on the **`ambience`** bus; it owns a pool of
 `SpatialEmitter`s because every animal is somewhere different.
 
-### `falling.ts`, `calling.ts`, `soak.ts`, `mothsheet.ts`, `shadowplay.ts`, `register.ts`
+### `falling.ts`, `calling.ts`, `soak.ts`, `mothsheet.ts`, `shadowplay.ts`, `register.ts`, `listening.ts`
 One kit each, on the **`ambience`** bus, and each file starts with a list of what is
 in it. `falling.ts` is rain, snow and thunder. `calling.ts` is a clap, a voice, the
 loon, and what the narrows, the slot and the wash send back, which anything loud asks
@@ -152,8 +152,15 @@ and whoever is on it. `shadowplay.ts` is what answers a shadow at Lantern Mesa: 
 several ridges over, who start as one, become six and stop in the middle of a note, and
 something small drumming its feet. `register.ts` is the tin at Meltwater Cirque, the book in
 it and a pencil that is as loud as it is quick, and is on **`foley`**, because all of that is
-in their hands. The levels in those last four were set against the fire's, which is 0.15 rms
-from the log.
+in their hands. `listening.ts` is the wind in the wall at Foxglove Fells, to an ear that is
+against it: the five gaps that are nearest, each of them breath and as much of a note as there
+is in that, the one that whistles, and a curlew that answers. The levels in those last five
+were set against the fire's, which is 0.15 rms from the log.
+
+### `calls.ts`
+A bird's call written down as somebody would whistle it: a `Line` of corners, each so far
+in, so high and so loud, and `sing` plays one. `CURLEW` and `CURLEW_FAR` are the only two so
+far. It is where the voices of S33 are to go.
 
 ### `foley.ts` — `FoleyKit`
 `SizzleState`, `SizzleParams`, `sizzleParams(state, out)` (pure),

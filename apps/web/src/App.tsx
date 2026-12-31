@@ -61,6 +61,15 @@ import {
   writeInRegister,
   type RegisterEvent,
   type ShadowPlayEvent,
+  fingerOverGap,
+  isListening,
+  leaveTheWall,
+  listenAtWall,
+  listenThere,
+  moveEar,
+  pushEar,
+  STRAIGHTEN_UP,
+  type ListeningEvent,
   skipStone,
   standFromSeat,
   stowFishingRod,
@@ -138,6 +147,7 @@ import { canReachTub, saidOfSoak, seatInTub, tubId, whyNotGetIn } from './scene/
 import { canReachSheet, isAtSheet, nextAtSheet, saidOfSheet, sheetId } from './scene/mothsheet.js';
 import { draggedBy, saidOfShadows } from './scene/shadowplay.js';
 import { BEGINS, placeBook, registerId, saidOfRegister } from './scene/register.js';
+import { foldAt, goesOn, pulledBy, pullsOn, saidOfWall, stoneAt, wallId, type Pull, type SaidOfWall } from './scene/listening.js';
 import { KeyboardMovement, MovementController, marchToGround } from './interaction/movementControl.js';
 import { getEnvironment, inTurns, opening } from '@somemore/content';
 import { campsiteRadiusM, worldContentFor } from './state/worldContent.js';
@@ -902,6 +912,27 @@ export function App({ store }: AppProps): React.ReactElement {
     };
   }, [handleHands]);
 
+  /**
+   * A finger over the gap they have an ear to: a key, or the button, or one that
+   * has been kept still on the glass. And the one on the glass, which has hold of
+   * the stones and takes them along with it.
+   */
+  const covering = useRef<number | 'key' | null>(null);
+  const leaning = useRef<{ readonly by: number; readonly since: number; readonly from: { readonly x: number; readonly y: number }; x: number; y: number; slid: boolean; readonly pull: Pull } | null>(null);
+  const handleOver = useCallback(
+    (by: number | 'key' | null) => {
+      if (by === null) {
+        covering.current = null;
+        fingerOverGap(ritual, false);
+      } else if (covering.current === null && isListening(ritual)) {
+        covering.current = by;
+        fingerOverGap(ritual, true);
+      }
+      store.touch();
+    },
+    [ritual, store],
+  );
+
   /** Back through the book, or on, a page or a pair of them at a time. */
   const handleTurn = useCallback(
     (by: 1 | -1) => {
@@ -1060,6 +1091,18 @@ export function App({ store }: AppProps): React.ReactElement {
     if (id === registerId(ritual) && ritual.landmarks.some((one) => one.id === id && one.introduced)) {
       // What was said about the tin has been taken at its word.
       if (takeOutRegister(ritual)) store.setNotice(null);
+      store.touch();
+      return;
+    }
+
+    // An ear to the wall, and away from it again.
+    if (id === STRAIGHTEN_UP.id) {
+      leaveTheWall(ritual);
+      store.touch();
+      return;
+    }
+    if (id === wallId(ritual) && ritual.landmarks.some((one) => one.id === id && one.introduced)) {
+      if (listenAtWall(ritual)) store.setNotice(null);
       store.touch();
       return;
     }
@@ -1435,6 +1478,14 @@ export function App({ store }: AppProps): React.ReactElement {
       if (hand.current !== null && hand.current !== event.pointerId && !event.isPrimary) return;
       hand.current = event.pointerId;
 
+      // With an ear to the wall, it is the stones that they have hold of.
+      if (isListening(ritual)) {
+        const [x, y] = [event.clientX, event.clientY];
+        leaning.current = { by: event.pointerId, since: performance.now(), from: { x, y }, x, y, slid: false, pull: { along: 0, up: 0, at: 0 } };
+        (event.target as Element).setPointerCapture?.(event.pointerId);
+        return;
+      }
+
       // With their hands up to the fire, that is where those are.
       if (ritual.shadowPlay?.being) {
         sliding.current = { by: event.pointerId, x: event.clientX, y: event.clientY, far: 0 };
@@ -1532,6 +1583,24 @@ export function App({ store }: AppProps): React.ReactElement {
         }
       }
       if (hand.current !== null && hand.current !== event.pointerId) return;
+      const lean = leaning.current;
+      if (lean && ritual.listening) {
+        // One that is over a gap goes further before it has let go of that, as nobody's is ever quite still.
+        const over = covering.current === lean.by;
+        const off = Math.hypot(event.clientX - lean.from.x, event.clientY - lean.from.y);
+        if (!lean.slid && off < (over ? 3 * SLIPS_PX : SLIPS_PX)) return;
+        if (lean.slid) {
+          const { innerWidth, innerHeight } = window;
+          const by = pulledBy(event.clientX - lean.x, event.clientY - lean.y, innerHeight, innerWidth / innerHeight);
+          moveEar(ritual.listening, by.along, by.up);
+          pullsOn(lean.pull, by, performance.now() / 1000);
+        } else {
+          if (over) handleOver(null);
+          lean.pull.at = performance.now() / 1000;
+        }
+        Object.assign(lean, { x: event.clientX, y: event.clientY, slid: true });
+        return;
+      }
       const slide = sliding.current;
       if (slide && ritual.shadowPlay) {
         const [dx, dy] = [event.clientX - slide.x, event.clientY - slide.y];
@@ -1572,7 +1641,7 @@ export function App({ store }: AppProps): React.ReactElement {
         }
       }
     },
-    [ritual, roastControl, blowDetector, store, handleFinishRoasting, reportWithdraw, bench, player, carryPiece, handleHands],
+    [ritual, roastControl, blowDetector, store, handleFinishRoasting, reportWithdraw, bench, player, carryPiece, handleHands, handleOver],
   );
 
   const handleBite = useCallback(
@@ -1659,11 +1728,13 @@ export function App({ store }: AppProps): React.ReactElement {
 
   // --- Keyboard ----------------------------------------------------------
   useEffect(() => {
-    /** The arrows turn their head, or, with their hands up to the fire or a pencil in one of them, take that along. */
+    /** The arrows turn their head, or, with their hands up to the fire, a pencil in one of them or an ear to the wall, take that along. */
     const lookOrPush = (): { yaw: number; pitch: number } => {
       const look = keyboard.look();
-      const { shadowPlay, register } = ritual;
+      const { shadowPlay, register, listening } = ritual;
       if (shadowPlay?.being) pushHands(shadowPlay, Math.sign(look.yaw), Math.sign(look.pitch));
+      // The rest of the wall is off to their left.
+      else if (listening?.ear) pushEar(listening, Math.sign(look.yaw), Math.sign(look.pitch));
       else if (register?.pencil) pushPencil(register, Math.sign(look.yaw), Math.sign(look.pitch));
       else return look;
       return NO_LOOK;
@@ -1799,7 +1870,8 @@ export function App({ store }: AppProps): React.ReactElement {
         // Your hands, and your voice if it is held. Up breaks it, as sliding does.
         // Down beside a rock pool there is nobody to call to, and it is one of them that goes in. Or by a box of hot water, or up at the sheet.
         if (event.key === 'h' && !event.repeat) {
-          if ((ritual.tidepools?.over ?? null) !== null || (ritual.soak && canReachTub(ritual.soak, player)) || ritual.mothSheet?.close) handleDip('key');
+          if (isListening(ritual)) handleOver('key');
+          else if ((ritual.tidepools?.over ?? null) !== null || (ritual.soak && canReachTub(ritual.soak, player)) || ritual.mothSheet?.close) handleDip('key');
           // And by a fire with a wall of rock behind it, up to that.
           else if (ritual.shadowPlay?.being || (whyNoShadows(ritual) === null && !canCallOut(ritual))) handleHands('key');
           else handleCall('key');
@@ -1986,6 +2058,7 @@ export function App({ store }: AppProps): React.ReactElement {
       if (event.key === 'h' && calling.current?.by === 'key') handleCall(null);
       if (event.key === 'h' && dipping.current === 'key') handleDip(null);
       if (event.key === 'h' && working.current === 'key') handleHands(null);
+      if (event.key === 'h' && covering.current === 'key') handleOver(null);
       if (event.key === 'ArrowUp' && calling.current) bendTheCall(ritual, 0);
       keyboard.up(event.key);
       intentRef.current.move = keyboard.intent();
@@ -1999,6 +2072,7 @@ export function App({ store }: AppProps): React.ReactElement {
       intentRef.current.lookRate = NO_LOOK;
       if (ritual.shadowPlay) pushHands(ritual.shadowPlay, 0, 0);
       if (ritual.register) pushPencil(ritual.register, 0, 0);
+      if (ritual.listening) pushEar(ritual.listening, 0, 0);
       movement.cancel();
     };
     window.addEventListener('keydown', onKey);
@@ -2027,6 +2101,7 @@ export function App({ store }: AppProps): React.ReactElement {
     handleCall,
     handleDip,
     handleHands,
+    handleOver,
     handleTurn,
     handlePlug,
     handleTorch,
@@ -2060,6 +2135,8 @@ export function App({ store }: AppProps): React.ReactElement {
   const saidOfSheets = useRef(new Map<string, number>());
   const lastShadow = useRef<ShadowPlayEvent | null>(null);
   const lastWritten = useRef<RegisterEvent | null>(null);
+  const lastAtWall = useRef<ListeningEvent | null>(null);
+  const saidOfWalls = useRef<SaidOfWall>({ hz: 0 });
   const offeringsTold = useRef(0);
   /** Whether daybreak and the fire's decline have already been remarked on. */
   const toldDaybreak = useRef(false);
@@ -2371,6 +2448,13 @@ export function App({ store }: AppProps): React.ReactElement {
         const said = saidOfRegister(event);
         if (said) store.setSubtitle(`[${said}]`);
       }
+      // And what comes through the wall, to an ear that is up against it.
+      for (const event of since(r.listeningEvents, lastAtWall)) {
+        const said = saidOfWall(event, r.listening!, saidOfWalls.current);
+        if (said) store.setSubtitle(`[${said}]`);
+      }
+      const lean = leaning.current;
+      if (lean && !lean.slid && covering.current === null && performance.now() - lean.since >= PRESS_S * 1000) handleOver(lean.by);
       // It lives at the water. Gone from there, it has been left there.
       if (fishing.phase !== 'stowed' && walkable.basin && bankDistance(walkable.basin, player.position.x, player.position.z) > 6) {
         handleStowRod();
@@ -2383,7 +2467,7 @@ export function App({ store }: AppProps): React.ReactElement {
         store.touch();
       }
     },
-    [player, store, walkable, handleStowRod],
+    [player, store, walkable, handleStowRod, handleOver],
   );
 
   /**
@@ -2438,6 +2522,39 @@ export function App({ store }: AppProps): React.ReactElement {
     },
     [walkable, player, ritual],
   );
+
+  // A finger that comes off the wall as soon as it was on it has pointed at one of the stones, or at somewhere to go instead. One that was still going has sent it along.
+  useEffect(() => {
+    const letGo = (event: Event) => {
+      const { pointerId } = event as PointerEvent;
+      const gone = event.type === 'blur';
+      const [lean, was] = [leaning.current, covering.current];
+      if (was !== null && (gone || pointerId === was)) handleOver(null);
+      if (!lean || !(gone || pointerId === lean.by)) return;
+      leaning.current = null;
+      const renderer = rendererRef.current;
+      const fold = foldAt(ritual);
+      const ear = ritual.listening?.ear;
+      if (event.type !== 'pointerup' || was === lean.by || !renderer || !fold || !ear) return;
+      if (lean.slid) {
+        const on = goesOn(lean.pull, performance.now() / 1000);
+        if (on) listenThere(ritual.listening!, ear.along + on.along, ear.up + on.up);
+        return;
+      }
+      const { left, top, width, height } = renderer.gl.domElement.getBoundingClientRect();
+      const { position } = renderer.camera;
+      const along = new ThreeVector3(((lean.x - left) / width) * 2 - 1, 1 - ((lean.y - top) / height) * 2, 0.5).unproject(renderer.camera).sub(position).normalize();
+      const stone = stoneAt(fold, position, along, (x, z) => terrainHeight(x, z, walkable.seed, walkable.amplitude, walkable.basin));
+      if (stone) listenThere(ritual.listening!, stone.along, stone.up);
+      else handleTap(lean.x, lean.y, false);
+      store.touch();
+    };
+    const events = ['pointerup', 'pointercancel', 'blur'];
+    for (const type of events) window.addEventListener(type, letGo);
+    return () => {
+      for (const type of events) window.removeEventListener(type, letGo);
+    };
+  }, [ritual, store, walkable, handleOver, handleTap]);
 
   // --- Actions -----------------------------------------------------------
   const handleTakeSandwich = useCallback(() => {
@@ -2796,6 +2913,7 @@ export function App({ store }: AppProps): React.ReactElement {
         onCall={handleCall}
         onDip={handleDip}
         onHands={handleHands}
+        onOver={handleOver}
         onTurn={handleTurn}
         book={{ overhead: book.overhead, clearPx: Math.round(book.clear / dpr) }}
         tub={ritual.soak && canReachTub(ritual.soak, player) ? ritual.soak : null}

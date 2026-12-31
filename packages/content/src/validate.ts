@@ -671,7 +671,7 @@ function validateAmbience(issues: Issues, path: string, value: unknown, scene: u
 /** The ones that are done with your own voice, and are nothing without something to send it back. */
 const CALLING: readonly unknown[] = ['echo-calling', 'loon-answering'];
 /** And the ones that are something to have done, at the one thing there is to do them with. */
-const KEEPS: readonly unknown[] = ['hot-spring-soak', 'moth-sheet', 'shadow-puppets'];
+const KEEPS: readonly unknown[] = ['hot-spring-soak', 'moth-sheet', 'shadow-puppets', 'wind-listening'];
 
 const HANDWRITING = ['pencil', 'pen', 'ink', 'capitals', 'yours'] as const;
 
@@ -749,8 +749,8 @@ function validateActivities(issues: Issues, path: string, value: unknown, { scen
     if (book !== undefined) validateBook(issues, `${ePath}.book`, book, (secret) => has(secrets, secret));
     if (KEEPS.includes(id) || book !== undefined) {
       str(issues, `${ePath}.kept`, entry['kept']);
-      if (at === undefined || at === 'water-edge') issues.add(`${ePath}.at`, 'must be what there is to sit in, to hang it on, to throw it towards, or to find it under');
-    } else if (entry['kept'] !== undefined) issues.add(`${ePath}.kept`, 'is of a soak, a moth sheet, a shadow or a book');
+      if (at === undefined || at === 'water-edge') issues.add(`${ePath}.at`, 'must be what there is to sit in, to hang it on, to throw it towards, to listen to, or to find it under');
+    } else if (entry['kept'] !== undefined) issues.add(`${ePath}.kept`, 'is of a soak, a moth sheet, a shadow, a wall or a book');
     const answered = entry['answered'];
     if (answered !== undefined) {
       if (!CALLING.includes(id) || !isRecord(answered)) issues.add(`${ePath}.answered`, 'must be an object, on an activity that is calling out');

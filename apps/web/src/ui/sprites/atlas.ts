@@ -100,10 +100,12 @@ export type SpriteName =
   | 'verb-bank'
   | 'verb-blow'
   | 'verb-call'
+  | 'verb-cover'
   | 'verb-dip'
   | 'verb-hang'
   | 'verb-leave-out'
   | 'verb-light-behind'
+  | 'verb-listen'
   | 'verb-look'
   | 'verb-page-back'
   | 'verb-page-on'
@@ -209,25 +211,27 @@ export const SPRITES: Record<SpriteName, { readonly x: number; readonly y: numbe
   'verb-bank': { x: 96, y: 320 },
   'verb-blow': { x: 128, y: 320 },
   'verb-call': { x: 160, y: 320 },
-  'verb-dip': { x: 192, y: 320 },
-  'verb-hang': { x: 224, y: 320 },
-  'verb-leave-out': { x: 0, y: 352 },
-  'verb-light-behind': { x: 32, y: 352 },
-  'verb-look': { x: 64, y: 352 },
-  'verb-page-back': { x: 96, y: 352 },
-  'verb-page-on': { x: 128, y: 352 },
-  'verb-photo': { x: 160, y: 352 },
-  'verb-plug': { x: 192, y: 352 },
-  'verb-poke': { x: 224, y: 352 },
-  'verb-put-away': { x: 0, y: 384 },
-  'verb-rake': { x: 32, y: 384 },
-  'verb-rod-back': { x: 64, y: 384 },
-  'verb-shadow': { x: 96, y: 384 },
-  'verb-sign': { x: 128, y: 384 },
-  'verb-sit': { x: 160, y: 384 },
-  'verb-stand': { x: 192, y: 384 },
-  'verb-strike': { x: 224, y: 384 },
-  'verb-take': { x: 0, y: 416 },
-  'verb-touch': { x: 32, y: 416 },
-  'verb-unplug': { x: 64, y: 416 },
+  'verb-cover': { x: 192, y: 320 },
+  'verb-dip': { x: 224, y: 320 },
+  'verb-hang': { x: 0, y: 352 },
+  'verb-leave-out': { x: 32, y: 352 },
+  'verb-light-behind': { x: 64, y: 352 },
+  'verb-listen': { x: 96, y: 352 },
+  'verb-look': { x: 128, y: 352 },
+  'verb-page-back': { x: 160, y: 352 },
+  'verb-page-on': { x: 192, y: 352 },
+  'verb-photo': { x: 224, y: 352 },
+  'verb-plug': { x: 0, y: 384 },
+  'verb-poke': { x: 32, y: 384 },
+  'verb-put-away': { x: 64, y: 384 },
+  'verb-rake': { x: 96, y: 384 },
+  'verb-rod-back': { x: 128, y: 384 },
+  'verb-shadow': { x: 160, y: 384 },
+  'verb-sign': { x: 192, y: 384 },
+  'verb-sit': { x: 224, y: 384 },
+  'verb-stand': { x: 0, y: 416 },
+  'verb-strike': { x: 32, y: 416 },
+  'verb-take': { x: 64, y: 416 },
+  'verb-touch': { x: 96, y: 416 },
+  'verb-unplug': { x: 128, y: 416 },
 };

@@ -9,7 +9,7 @@
  * at it from. Four of them are trees, and those are grown with the wood.
  */
 
-import { ROCK_POOLS, SHEET, SHELF, TUB, cordAt } from '@somemore/sim';
+import { ROCK_POOLS, SHEET, SHELF, TUB, WALL, cordAt } from '@somemore/sim';
 import { CELLS as C } from './landmarkSheet.js';
 import { Made, type Flat, type Spot } from './landmarkMaker.js';
 import { add, between, sub, type Point } from './tubes.js';
@@ -976,16 +976,8 @@ const sheepfold: Build = (m) =>
       const a = gap + (i / 26) * (TAU - gap * 2);
       return [r * Math.sin(a), cz + r * Math.cos(a)];
     });
-    m.wall(wall, (t) => 1.18 - 0.3 * Math.max(0, Math.sin(t * 17 + 1)) ** 6, 0.5, { copes: false });
-    // A row on edge along the top, two to a stone's length.
-    for (const [i, [x, z]] of wall.entries()) {
-      if (i === 26) break;
-      const [nx, nz] = wall[i + 1]!;
-      for (const k of [0.25, 0.75]) {
-        const [px, pz] = [x + (nx - x) * k, z + (nz - z) * k];
-        m.slab({ at: m.on(px, pz, 1.2), size: [0.4, spot.rng.range(0.16, 0.26), 0.36], yaw: Math.atan2(-(nz - z), nx - x) + spot.rng.range(-0.1, 0.1), roll: spot.rng.range(-0.2, 0.2), top: C.slabTop, side: C.stone });
-      }
-    }
+    // As high as the one that goes in front of it for somebody with an ear to it, for as far as that goes. And a little lower where sheep have been getting out at the back.
+    m.wall(wall, (t) => WALL.high - 0.17 * Math.max(0, 1 - ((t - 0.6) / 0.14) ** 2), 0.5);
     // "A lintel over the gap with a date cut into it that is worn almost smooth."
     for (const side of [-1, 1]) {
       m.slab({ at: m.on(side * 0.84, cz + r - 0.03, 0.94), size: [0.34, 2.1, 0.52], yaw: side * 0.04, top: C.slabTop, side: C.stone });

@@ -18,6 +18,7 @@ import {
   createClock,
   createPlayer,
   createWorld,
+  angleDelta,
   describeArmful,
   describeTooEarly,
   distanceFromFire,
@@ -38,6 +39,9 @@ import {
   putHandsDown,
   putBackRegister,
   isReading,
+  isListening,
+  leaveTheWall,
+  standsAt,
   setPresence,
   SHEET,
   SHELF,
@@ -101,7 +105,7 @@ import { LAST_LOOK_S } from './carry.js';
 import { Crumbs } from './Crumbs.js';
 import { LeftOut } from './LeftOut.js';
 import { createCrumbs, shed } from './crumbs.js';
-import { POOL_FOV, SHADOW_FOV, SHEET_FOV, STAGE_STANCE, approachFor, focusFor, isAnchored, isAtTheJob, lensFor, nearEnough } from './framing.js';
+import { LISTENING_FOV, POOL_FOV, SHADOW_FOV, SHEET_FOV, STAGE_STANCE, approachFor, focusFor, isAnchored, isAtTheJob, lensFor, nearEnough } from './framing.js';
 import { HELD_OUT, HELD_TO_EAT, asideFor, holdPointFor } from './hold.js';
 import { HandLights, HandLitContext, type HandLit } from './HandLights.js';
 import { RoastingStick, Sandwich } from './RitualObjects.js';
@@ -129,6 +133,8 @@ import { Torch } from './Torch.js';
 import { CallingHands } from './Calling.js';
 import { ShadowPlay } from './ShadowPlay.js';
 import { hasLeftShadows, headBefore, lookBefore, seatFor, settledAt } from './shadowplay.js';
+import { Listening } from './Listening.js';
+import { facingAlong, foldAt, headAtWall, HEAD_TILT, lookAlong, upToWall, wallId } from './listening.js';
 import { Register } from './Register.js';
 import { hasLeftSeat, headAtSeat, overTheBook, registerId, satDown, seatToRead, type ReadingSeat } from './register.js';
 import { PoolHand } from './PoolHand.js';
@@ -545,6 +551,8 @@ export function World({
   /** And over a rock pool, or the side of a box of water, and where that puts the head. */
   const down = useRef(0);
   const lastOver = useRef<(() => Vec3) | null>(null);
+  /** How far over their head is, with an ear to something. */
+  const tilt = useRef(0);
   /** What they were last getting into or out of. */
   const lastClimb = useRef<Climb | null>(null);
   /** How far that has taken the head, for whatever is held beside it: metres, and `w` how much of the way. */
@@ -611,6 +619,8 @@ export function World({
   /** Where they sit with the book out of the tin, at the one campsite that has one, and whether they have it out. */
   const readingSeat = useMemo(() => (ritual.register && walkable.basin ? seatToRead(ritual, walkable.basin.bearing) : null), [ritual, walkable]);
   const reading = (): ReadingSeat | null => (isReading(ritual) ? readingSeat : null);
+  /** The fold that has a wall to listen to, at the one campsite that has one. */
+  const fold = useMemo(() => foldAt(ritual), [ritual]);
   /** Back to where the whole of it can be seen from, and looking at it. */
   const standBackFrom = (sheet: MothSheetState): void => {
     const [to, look] = [backFromSheet(sheet, player), onSheet(sheet, SHEET.middle, groundAt(sheet.x, sheet.z))];
@@ -628,6 +638,10 @@ export function World({
     if (hands) return { head: () => headBefore(hands, player.position.y), much: settledAt(hands, player) };
     const seat = reading();
     if (seat) return { head: () => headAtSeat(seat, groundAt(seat.head.x, seat.head.z)), much: satDown(seat, player) };
+    if (fold && isListening(ritual)) {
+      const listening = ritual.listening!;
+      return { head: () => (listening.ear ? headAtWall(listening, fold, groundAt, size.width / size.height, wallEye.current) : wallEye.current), much: upToWall(listening, fold, player) };
+    }
     const { soak } = ritual;
     // A hand in it from beside it, and not from in it.
     return soak?.hand && !player.climb ? { head: () => headOverTub(player, soak), much: 1 } : null;
@@ -651,6 +665,9 @@ export function World({
   const lastAtSheet = useRef<{ readonly up: boolean; readonly stood: boolean } | null>(null);
   const lastHandsUp = useRef(false);
   const lastReading = useRef(false);
+  /** Which way along the wall was last frame, with an ear to it, and where that had their head. */
+  const lastAlong = useRef<number | null>(null);
+  const wallEye = useRef(vec3());
   /** The curio being looked at last frame, so the head is aimed once and not every frame. */
   const lastInspected = useRef<string | null>(null);
   /*
@@ -778,8 +795,8 @@ export function World({
    * the way over to it, and to it is as far as they go.
    */
   const footwork = (id: string, inReach: boolean): void => {
-    // The whole of the glass is their hands then, and whatever is behind the shadow is not what was pressed.
-    if (handsUp() || reading()) return;
+    // The whole of the glass is their hands then, or the stones, and whatever is behind the shadow is not what was pressed.
+    if (handsUp() || reading() || isListening(ritual)) return;
     const intent = intentRef.current;
     const thing = walkable.interactables.find((it) => it.id === id);
     if (inReach) {
@@ -1052,6 +1069,25 @@ export function World({
       }
       if (!seat && lastReading.current && lookGoal.current && player.moveTarget) player.moveTarget = lookGoal.current = null;
       lastReading.current = seat !== null;
+      if (fold && ritual.listening) {
+        const { listening } = ritual;
+        if (listening.ear && lastAlong.current === null) {
+          // Round to the side of it, and down to the stones, with the rest of the wall in front of them.
+          setOff(standsAt(fold, listening.ear.along));
+          delete intentRef.current.target;
+          lookGoal.current = lookAlong(listening, fold, groundAt, aspect);
+        } else if (listening.ear) {
+          const { move, target } = intentRef.current;
+          if (target || move?.forward || move?.strafe) leaveTheWall(ritual);
+        } else if (lastAlong.current !== null && lookGoal.current && player.moveTarget) player.moveTarget = lookGoal.current = null;
+        const facing = listening.ear ? facingAlong(listening, fold, aspect) : null;
+        if (listening.ear && facing !== null && lastAlong.current !== null && player.moveTarget === null) {
+          // It goes round as they go along it, and so do they.
+          player.facing += angleDelta(lastAlong.current, facing);
+          Object.assign(player.position, standsAt(fold, listening.ear.along));
+        }
+        lastAlong.current = facing;
+      }
       // Nobody walks off with a stick in the fire, then or when it is done.
       if (anchored) delete intentRef.current.target;
       const tapped = intentRef.current.target;
@@ -1491,12 +1527,13 @@ export function World({
        * camera stays where it belongs — on the player's eyes — so what is left
        * of that composed shot is the part that never needed to cost agency.
        */
-      const closeTo = poolBeside() ? POOL_FOV : ritual.mothSheet?.close ? SHEET_FOV : handsUp() ? SHADOW_FOV : undefined;
+      const closeTo = poolBeside() ? POOL_FOV : ritual.mothSheet?.close ? SHEET_FOV : handsUp() ? SHADOW_FOV : isListening(ritual) ? LISTENING_FOV : undefined;
       const fovTarget = lensFor(doing, size.width / size.height, ritual.stargazing.binoculars, closeTo);
       camera.lookAt(targetRef.current);
       // Roll last, because `lookAt` rebuilds the whole orientation from world
       // up and would throw away anything applied before it.
-      if (sway.roll !== 0) camera.rotateZ(sway.roll);
+      tilt.current += ((bent && isListening(ritual) && !settings.reducedMotion ? HEAD_TILT * bent.much : 0) - tilt.current) * (1 - Math.exp(-LEAN_RATE * delta));
+      if (sway.roll !== 0 || Math.abs(tilt.current) > 1e-3) camera.rotateZ(sway.roll - tilt.current);
       if (Math.abs(perspective.fov - (fovTarget + sway.fov)) > 0.01) {
         // On what came out of the machine it closes slowly, along with the step
         // up to it. Everywhere else it is only the eyes settling on the work.
@@ -1555,7 +1592,7 @@ export function World({
   /** 0..1 how far their eyes are used to having their back to the fire. */
   const outwardRef = useRef(0);
   const fingerRef = useRef(false);
-  const handsBusy = (): boolean => anchored || ritual.stage === 'arriving' || ritual.stargazing.binoculars || callingRef.current || shadowRef.current || bookRef.current;
+  const handsBusy = (): boolean => anchored || ritual.stage === 'arriving' || ritual.stargazing.binoculars || callingRef.current || shadowRef.current || bookRef.current || isListening(ritual);
   /** The s'more is held in the right one, and so is the rod. */
   const rightHandBusy = (): boolean =>
     handsBusy() ||
@@ -1601,8 +1638,8 @@ export function World({
             if (!sitsIn(ritual, player)) touchIfInReach(id);
             return;
           }
-          // And so is what there is something in.
-          if (id === registerId(ritual)) {
+          // And so is what there is something in, or something to hear.
+          if (id === registerId(ritual) || id === wallId(ritual)) {
             touchIfInReach(id);
             return;
           }
@@ -1789,6 +1826,18 @@ export function World({
           {...(dippingRef ? { dippingRef } : {})}
           {...(grabbedFuelRef ? { grabbedRef: grabbedFuelRef } : {})}
           upRef={bookRef}
+        />
+      )}
+      {ritual.listening && fold && (
+        <Listening
+          ritual={ritual}
+          fold={fold}
+          player={player}
+          settings={settings}
+          ground={groundAt}
+          handMaterial={handMaterial}
+          upRef={fingerRef}
+          outwardRef={outwardRef}
         />
       )}
       {ritual.tidepools?.low && <PoolHand ritual={ritual} player={player} settings={settings} handMaterial={handMaterial} upRef={fingerRef} />}

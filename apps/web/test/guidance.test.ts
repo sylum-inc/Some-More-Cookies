@@ -16,11 +16,14 @@ import {
   isBanked,
   isEmberBed,
   leanIn,
+  listenAtWall,
   setPresence,
   stepRitual,
+  standsAt,
   takeOutRegister,
   turnPage,
   vec3,
+  WALL,
   type RitualState,
 } from '@somemore/sim';
 import { campsiteRadiusM, worldContentFor } from '../src/state/worldContent.js';
@@ -115,6 +118,15 @@ describe.each(FIRES)('when the fire is %s', (_, fire, says) => {
     stepRitual(ritual);
     expect(line()).toBe('');
     expect(line('keyboard')).toBe('');
+    // Nor to a wall that they have an ear to.
+    burn('foxglove_fells');
+    expect(line()).toMatch(says);
+    const fold = ritual.landmarks.find(({ id }) => id === ritual.options.world.listening!.at)!;
+    const { x, z } = standsAt(fold, WALL.long / 2);
+    setPresence(ritual, { position: vec3(x, 0, z) });
+    expect(listenAtWall(ritual)).toBe(true);
+    expect(line()).toMatch(/Pull the stones along/);
+    expect(line('keyboard')).toMatch(/The arrows go along the wall/);
   });
 });
 

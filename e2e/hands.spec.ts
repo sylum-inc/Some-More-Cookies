@@ -20,6 +20,7 @@ import { LAYOUT, benchToWorld } from '../apps/web/src/scene/layout.js';
 import { ROOM, SHEET, outOfFrame } from '@somemore/sim';
 import { LONG_NIGHT, act, advanceSeconds, advanceUntil, capture, holdWeather, pinNight, waitForWorld } from './helpers.js';
 import { openWorld, waitForCameraStill } from './stages.js';
+import { besideTheFold, onTheStones } from './fold.js';
 import { besideTheTin, lightOnThePaper, onThePaper } from './tin.js';
 
 interface Spot {
@@ -795,6 +796,83 @@ for (const person of PEOPLE) {
       await tap(page, hand, await middleOf('reach'));
       await waitForWorld(page, 'r.register.page === null', 'the book in the tin', 10_000);
       await expect(reach).toHaveAttribute('aria-label', 'Take out the book', { timeout: 15_000 });
+    });
+
+    test('the stones of the fold go along with whoever has hold of them, and one that is kept still is over the gap', async ({ page }) => {
+      await pinNight(page, LONG_NIGHT);
+      await openWorld(page, 'camp-night', 'foxglove_fells');
+      await act(page, 'arrive');
+      await waitForWorld(page, "r.stage === 'at-fire'", 'at the fire', 40_000);
+      await holdWeather(page, 'clear', { precipitation: 0, fog: 0.04, cloudCover: 0.05, windSpeed: 3 });
+      const hand = person.touch ? await finger(page) : mouse(page);
+      const middleOf = async (testId: string): Promise<Spot> => {
+        const box = (await page.getByTestId(testId).boundingBox({ timeout: 15_000 }))!;
+        return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+      };
+      const wall = () =>
+        page.evaluate(() => {
+          const { ear, gap, covered, to, wall } = window.__someMore!.store.state.ritual.listening!;
+          return { ear: { ...ear! }, gap, covered, going: to !== null, gaps: wall.gaps.map(({ along, up }) => ({ along, up })) };
+        });
+      const settled = (): Promise<void> => waitForWorld(page, 'r.listening.to === null && r.listening.aloneS > 0.7', 'at rest at one of them', 15_000);
+      const reach = page.getByTestId('reach');
+
+      await besideTheFold(page);
+      await expect(reach).toHaveAttribute('aria-label', 'Look at the sheepfold', { timeout: 15_000 });
+      await tap(page, hand, await middleOf('reach'));
+      await expect(reach).toHaveAttribute('aria-label', 'Put your ear to the wall', { timeout: 10_000 });
+      await tap(page, hand, await middleOf('reach'));
+      await waitForWorld(page, 'r.listening.ear !== null && r.listening.there', 'right up to it', 30_000);
+      await arrived(page);
+      await settled();
+      await waitForCameraStill(page);
+
+      // Pulled along by as much as it was pulled, and up by nothing.
+      const from = await wall();
+      const { width, height } = page.viewportSize()!;
+      const begin: Spot = { x: width * 0.3, y: height * 0.42 };
+      const pull = width * 0.4;
+      await hand.down(begin);
+      for (let i = 1; i <= 8; i++) await hand.move({ x: begin.x + (pull * i) / 8, y: begin.y });
+      // Stopped, before it is let go of, or it goes on.
+      await page.waitForTimeout(250);
+      const { along, up } = (await wall()).ear;
+      expect(from.ear.along - along, 'metres further along it').toBeGreaterThan(person.touch ? 0.12 : 0.35);
+      expect(Math.abs(up - from.ear.up)).toBeLessThan(0.03);
+      expect((await wall()).covered, 'and no finger over anything').toBe(0);
+      await hand.up();
+      await settled();
+      expect((await wall()).ear.along, 'on to the next of them, and not back').toBeLessThan(from.ear.along - 0.1);
+
+      // One of the stones, further along, by touching it.
+      await waitForCameraStill(page);
+      const { ear, gaps } = await wall();
+      const [near, far] = person.touch ? [0.13, 0.28] : [0.3, 0.55];
+      const next = gaps.filter((gap) => ear.along - gap.along > near! && ear.along - gap.along < far! && Math.abs(gap.up - ear.up) < 0.2)[0]!;
+      const [stone] = await onTheStones(page, [[next.along, next.up]]);
+      expect(await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.tagName, stone!), 'nothing of the interface over it').toBe('CANVAS');
+      await hand.quickly(stone!);
+      await expect.poll(async () => (await wall()).ear.along, { message: 'an ear to that one', timeout: 15_000 }).toBeLessThan(ear.along - near! * 0.8);
+      await settled();
+
+      // Kept still, it is over the gap that they are at. And slid away again, it has hold of the stones.
+      await waitForCameraStill(page);
+      const { gap } = await wall();
+      await hand.down(begin);
+      await waitForWorld(page, 'r.listening.covered === 1', 'a finger right over it', 15_000);
+      expect(await page.evaluate(() => window.__someMore!.three!.scene.getObjectByName('listening-hand')?.visible)).toBe(true);
+      await capture(page, `hands-${person.with.replace(/^an? /, '')}-listening`);
+      await hand.move({ x: begin.x + 5, y: begin.y });
+      await page.waitForTimeout(150);
+      expect(await wall(), 'nobody’s is ever quite still').toMatchObject({ gap, covered: 1 });
+      for (let i = 1; i <= 6; i++) await hand.move({ x: begin.x + (pull * i) / 6, y: begin.y });
+      await waitForWorld(page, 'r.listening.covered === 0', 'the finger off it', 15_000);
+      expect((await wall()).ear.along).toBeLessThan(gaps[gap]!.along + 0.02);
+      await hand.up();
+
+      await tap(page, hand, await middleOf('reach'));
+      await waitForWorld(page, 'r.listening.ear === null', 'on their feet again', 10_000);
+      await expect(reach).toHaveAttribute('aria-label', 'Put your ear to the wall', { timeout: 15_000 });
     });
 
     test('a thing within reach is touched from where they stand, and one that is not is walked to', async ({ page }) => {

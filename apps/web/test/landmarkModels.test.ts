@@ -5,9 +5,10 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import type * as THREE from 'three';
+import * as THREE from 'three';
 import { getEnvironment } from '@somemore/content';
-import { LOCOMOTION, STEP_UP_M, deckHeight, footing, terrainHeight, type WalkableWorld } from '@somemore/sim';
+import { LOCOMOTION, Rng, STEP_UP_M, WALL, deckHeight, footing, terrainHeight, type WalkableWorld } from '@somemore/sim';
+import { Made, type Flat, type Spot } from '../src/render/landmarkMaker.js';
 import { STAKES } from '../src/render/landmarkModels.js';
 import { landmarksInTheWay, landmarksKeepClear, landmarksUnderfoot, outOf, standLandmarks, type StandingLandmark } from '../src/scene/landmarks.js';
 import { TRAIL_BEARING, TREE_LANDMARKS } from '../src/scene/wood.js';
@@ -148,6 +149,88 @@ it('nails the portage sign to a birch, and lashes the canoe rest between two', (
     expect(birches('portage_sign', 0.2), seed).toBe(1);
     expect(birches('canoe_rest', 1.3), seed).toBe(2);
   }
+});
+
+describe('a wall laid dry', () => {
+  /** One to be asked about: where it goes, by how much of the way along it is and how far out from the middle of it, and how high it is there. */
+  interface Laid {
+    readonly made: Made;
+    readonly on: (t: number, out?: number) => Flat;
+    readonly high: (t: number) => number;
+  }
+  const meshes = new Map<Made, THREE.Mesh>();
+  const meshOf = (made: Made): THREE.Mesh => {
+    if (!meshes.has(made)) meshes.set(made, new THREE.Mesh(made.finish(), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide })));
+    return meshes.get(made)!;
+  };
+  /** How far in from outside there is some of it, so high over the ground. */
+  const from = ({ made, on }: Laid, t: number, up: number): number | undefined => {
+    const [[x, z], [ox, oz]] = [on(t), on(t, 2)];
+    const eye = new THREE.Vector3(ox, made.spot.ground(x, z) + up, oz);
+    return new THREE.Raycaster(eye, new THREE.Vector3(x - ox, 0, z - oz).normalize(), 0, 2.2).intersectObject(meshOf(made))[0]?.distance;
+  };
+  /** The top of it, and the most there is of nothing at all with some of it over that. They lean on one another, so it is a hand's breadth of it that is asked about. */
+  const upIt = (wall: Laid, t: number, hand: number): { top: number; air: number } => {
+    let [top, air] = [0, 0];
+    for (let up = 0.04; up < 1.5; up += 0.04) {
+      if ([0, -hand, hand].every((aside) => from(wall, t + aside, up) === undefined)) continue;
+      air = Math.max(air, up - top);
+      top = up;
+    }
+    return { top, air };
+  };
+
+  // Round from the east of the middle of it to the west, by way of the south, and up hill and down.
+  const [r, round] = [3, 2.9];
+  const on = (t: number, out = 0): Flat => [(r + out) * Math.cos(t * round), (r + out) * Math.sin(t * round)];
+  const high = (t: number): number => 1 - 0.5 * Math.max(0, 1 - ((t - 0.6) / 0.15) ** 2);
+  const made = new Made({ ground: (x: number, z: number) => 0.22 * Math.sin(x * 0.9) + 0.1 * z, rng: new Rng('laid') } as unknown as Spot);
+  made.wall(Array.from({ length: 9 }, (_, i) => on(i / 8)), high, 0.5);
+  const wall: Laid = { made, on, high };
+
+  it('goes where its line goes, and no further', () => {
+    const at = made.finish().getAttribute('position');
+    for (let i = 0; i < at.count; i++) {
+      const [x, z] = [at.getX(i), at.getZ(i)];
+      expect(Math.abs(Math.hypot(x, z) - r), `a corner of it at ${x.toFixed(2)}, ${z.toFixed(2)}`).toBeLessThan(0.42);
+      const t = Math.atan2(z, x) / round;
+      expect(t).toBeGreaterThan(-0.04);
+      expect(t).toBeLessThan(1.04);
+    }
+    for (const { x, z } of made.stops) expect(Math.abs(Math.hypot(x, z) - r)).toBeLessThan(0.1);
+  });
+
+  it('is as high as it is asked to be, with nothing of the row along the top of it in the air', () => {
+    for (let t = 0.03; t < 0.97; t += 0.01) {
+      const where = `${t.toFixed(2)} of the way along, where it is ${high(t).toFixed(2)} high`;
+      const { top, air } = upIt(wall, t, 0.012);
+      // The last of a row leans out over where the row has gone from.
+      const ends = [-0.04, 0.04].some((aside) => high(t + aside) > 0.86 !== high(t) > 0.86);
+      if (!ends) expect(air, `something in the air ${where}`).toBeLessThan(0.1);
+      expect(top, where).toBeGreaterThan(high(t) - 0.09);
+      expect(top, where).toBeLessThan(high(t) + 0.34);
+      // Where it has come down that row was the first of it to go.
+      if (high(t) < 0.8) expect(top, `and there is still some of the top of it ${where}`).toBeLessThan(high(t) + 0.09);
+    }
+  });
+
+  it('is one wall from one end of it to the other, with no step in it', () => {
+    const face = (t: number): number => from(wall, t, 0.3)!;
+    for (let t = 0.03; t < 0.96; t += 0.005) expect(Math.abs(face(t + 0.005) - face(t)), t.toFixed(3)).toBeLessThan(0.03);
+  });
+
+  it('goes all the way round the fold, and is as high there as the one it is listened to at', () => {
+    for (const seed of SEEDS) {
+      const { made: fold } = stand('foxglove_fells', seed).find(({ id }) => id === 'the_fold')!;
+      // From one side of the way in to the other.
+      const circle = (t: number, out = 0): Flat => [(4.45 + out) * Math.sin(0.3 + t * 5.68), -4.75 + (4.45 + out) * Math.cos(0.3 + t * 5.68)];
+      for (let t = 0; t <= 1; t += 0.02) {
+        const { top, air } = upIt({ made: fold, on: circle, high: () => WALL.high }, t, 0.004);
+        expect(air, `${seed}: in the air, ${t.toFixed(2)} of the way round`).toBeLessThan(0.15);
+        expect(top, `${seed}: ${t.toFixed(2)} of the way round`).toBeGreaterThan(t < 0.2 ? WALL.high + 0.05 : WALL.high - 0.25);
+      }
+    }
+  });
 });
 
 describe('what the catalogue counts out', () => {

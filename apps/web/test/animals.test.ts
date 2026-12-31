@@ -236,7 +236,7 @@ describe('where each of them is to be found', () => {
         if (Math.max(country.cover!(x, z), country.cover!(x - (x / far) * 0.3, z - (z / far) * 0.3)) > 0.2) lost++;
       }
       // The frogs are in the thick of it, and there is not much of the bank that is not.
-      expect(lost / tries, species).toBeLessThanOrEqual(species === 'moor_frog' || species === 'hill_sheep' ? 0.4 : 0.1);
+      expect(lost / tries, species).toBeLessThanOrEqual(species === 'moor_frog' ? 0.4 : 0.1);
     }
   });
 

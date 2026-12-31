@@ -40,6 +40,7 @@ export const REACH_SPRITES: Record<string, SpriteName> = {
   rod: 'obj-rod',
   shadows: 'verb-stand',
   register: 'verb-put-away',
+  listening: 'verb-stand',
 };
 
 /**

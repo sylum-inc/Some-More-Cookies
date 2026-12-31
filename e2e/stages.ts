@@ -206,6 +206,8 @@ export async function waitForCameraStill(page: Page, timeoutMs = 12_000): Promis
         let run = 0;
         const walking = (): boolean =>
           Boolean((handle?.player as { moveTarget?: unknown } | undefined)?.moveTarget);
+        // Behind eyes that are closing nothing moves either, and then it is all somewhere else.
+        const blinking = (): boolean => Number(document.documentElement.style.getPropertyValue('--motion-blink')) > 0;
         const sample = (): void => {
           frames++;
           const next = snapshot();
@@ -223,7 +225,7 @@ export async function waitForCameraStill(page: Page, timeoutMs = 12_000): Promis
           last.fov = Math.abs(next[7]! - previous[7]!);
           previous = next;
           const stillFrame =
-            last.position < 0.0005 && last.look < 0.0005 && last.fov < 0.01 && !walking();
+            last.position < 0.0005 && last.look < 0.0005 && last.fov < 0.01 && !walking() && !blinking();
           run = stillFrame ? run + 1 : 0;
           const elapsedMs = performance.now() - started;
           if (run >= stillFrames) {

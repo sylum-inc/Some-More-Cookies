@@ -1998,7 +1998,8 @@ function stepWorld(ritual: RitualState, dt: number): void {
   // --- discovery -----------------------------------------------------------
   const observation = ritual.observationScratch;
   observation.places = presence.places;
-  observation.stillnessSeconds = ritual.wildlife.stillnessSeconds;
+  // Nobody has been sitting still for longer than they have been here.
+  observation.stillnessSeconds = Math.min(ritual.wildlife.stillnessSeconds, ritual.discovery.elapsed);
   observation.weatherKind = ritual.weather.kind;
   observation.skyEvent = skyEventSeen(ritual.weather);
   observation.radio = ritual.radio.on
@@ -2018,7 +2019,8 @@ function stepWorld(ritual: RitualState, dt: number): void {
   observation.calledIn = calledIn(ritual.wildlife)?.species.id ?? null;
   observation.window = ritual.window;
   observation.fireIntensity = clamp01(ritual.fire.flame);
-  stepDiscovery(ritual.discovery, observation, dt, stream(ritual, 'discovery'));
+  // And nobody finds anything before they are: a page left open at its title is not somebody who sat and listened.
+  if (ritual.stage !== 'arriving') stepDiscovery(ritual.discovery, observation, dt, stream(ritual, 'discovery'));
 
   harvestWorldEvents(ritual);
 

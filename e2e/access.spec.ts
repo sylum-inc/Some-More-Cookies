@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
-import { act, advanceUntil, capture, hudBoxes, hudCollisions, outOfReach, readWorld, waitForWorld } from './helpers.js';
-import { waitForCameraStill } from './stages.js';
+import { act, advanceUntil, capture, hudBoxes, hudCollisions, outOfReach, readWorld, runMachine, waitForWorld } from './helpers.js';
+import { openWorld, waitForCameraStill } from './stages.js';
 
 /**
  * §12, driven rather than read.
@@ -257,6 +257,151 @@ test.describe('turning your head without a pointer', () => {
     const walkFrom = await pose();
     await hold('w', 10);
     expect((await pose()).facing).toBeCloseTo(walkFrom.facing, 4);
+  });
+});
+
+/**
+ * Somebody who has asked for less to move (§12).
+ *
+ * The bob of the walk went long ago, and the sway and the shake. What was left
+ * was most of it: they were run in along the trail at twice everybody else's
+ * pace, and then picked up, turned and set down in front of each thing after
+ * the last. They blink now. So every picture is looked at here, and wherever
+ * the camera has gone from one to the next by itself, both of them are black.
+ */
+test.describe('with less to move', () => {
+  type Page = import('@playwright/test').Page;
+  /** From now on: where the camera is in every picture, and how far shut their eyes are. */
+  async function film(page: Page): Promise<void> {
+    await page.evaluate(() => {
+      const kept: number[][] = [];
+      Object.assign(window, { __film: kept });
+      const { camera } = window.__someMore!.three as unknown as {
+        camera: { position: { x: number; y: number; z: number }; quaternion: { x: number; y: number; z: number; w: number }; fov: number };
+      };
+      const look = (): void => {
+        const { position: p, quaternion: q, fov } = camera;
+        const shut = Number(document.documentElement.style.getPropertyValue('--motion-blink')) || 0;
+        kept.push([p.x, p.y, p.z, q.x, q.y, q.z, q.w, fov, shut]);
+        requestAnimationFrame(look);
+      };
+      requestAnimationFrame(look);
+    });
+  }
+  /** How far it has gone since last asked: in metres and degrees while they could see it, in the dark, and how often they blinked. */
+  async function went(page: Page): Promise<{ metres: number; degrees: number; dark: number; blinks: number }> {
+    const kept = await page.evaluate(() => {
+      const { __film } = window as unknown as { __film: number[][] };
+      return [...__film.splice(0, __film.length - 1), ...__film];
+    });
+    const gone = { metres: 0, degrees: 0, dark: 0, blinks: 0 };
+    kept.slice(1).forEach((now, i) => {
+      const was = kept[i]!;
+      const metres = Math.hypot(now[0]! - was[0]!, now[1]! - was[1]!, now[2]! - was[2]!);
+      const same = Math.abs(now[3]! * was[3]! + now[4]! * was[4]! + now[5]! * was[5]! + now[6]! * was[6]!);
+      const degrees = (Math.acos(Math.min(1, same)) * 360) / Math.PI;
+      if (now[8] === 1 && was[8] !== 1) gone.blinks += 1;
+      if (now[8] === 1 && was[8] === 1) gone.dark += metres;
+      else {
+        gone.metres += metres;
+        gone.degrees += degrees + Math.abs(now[7]! - was[7]!);
+      }
+    });
+    return gone;
+  }
+  /** Once they have blinked, and can see again. */
+  async function blinked(page: Page): Promise<Awaited<ReturnType<typeof went>>> {
+    await page.waitForFunction(() => (window as unknown as { __film: number[][] }).__film.some((one) => one[8] === 1), undefined, { timeout: 20_000 });
+    await waitForCameraStill(page);
+    return went(page);
+  }
+
+  test('nobody is carried or turned while they can see it, from the trail to the last bite', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await boot(page);
+    await film(page);
+    const steps: Record<string, Awaited<ReturnType<typeof went>>> = {};
+
+    // In along the trail, which everybody else walks: three places to stand and look, one after another.
+    await page.locator('canvas').click({ position: { x: 512, y: 380 } });
+    await waitForWorld(page, "r.stage === 'at-fire'", 'by the fire', 30_000);
+    steps['in along the trail'] = await blinked(page);
+    expect(steps['in along the trail'].blinks).toBe(3);
+    expect(steps['in along the trail'].dark, 'and that is the whole length of it').toBeGreaterThan(6);
+
+    await act(page, 'rake');
+    await advanceUntil(page, 'r.fire.flame < 0.2 && r.fire.emberMass > 0.45 && r.fire.emberTemp > 540', 'a bed', 900);
+    await went(page);
+    await act(page, 'beginRoasting');
+    steps['down to the coals'] = await blinked(page);
+    await act(page, 'finishRoasting');
+    steps['over to the stump'] = await blinked(page);
+    for (let i = 0; i < 4; i += 1) {
+      await act(page, 'holdComponent');
+      await act(page, 'placeComponent');
+      await page.waitForTimeout(150);
+    }
+    steps['over to the machine'] = await blinked(page);
+
+    await runMachine(page);
+    steps['up to what is in it'] = await blinked(page);
+    await act(page, 'advanceSeconds', 2);
+    await act(page, 'takeSandwich');
+    steps['and round with it'] = await blinked(page);
+
+    // eslint-disable-next-line no-console
+    for (const [step, { metres, degrees, dark, blinks }] of Object.entries(steps)) console.log(`  ${step}: ${metres.toFixed(3)} m and ${degrees.toFixed(1)} degrees seen, ${dark.toFixed(2)} m not, ${blinks} blinks`);
+    for (const [step, { metres, degrees, dark, blinks }] of Object.entries(steps)) {
+      expect(metres, `${step}, they were carried`).toBeLessThan(0.05);
+      expect(degrees, `${step}, they were turned`).toBeLessThan(2);
+      expect(dark, `${step}, they went nowhere`).toBeGreaterThan(0.3);
+      if (step !== 'in along the trail') expect(blinks, `${step}, they blinked once`).toBe(1);
+    }
+
+    // What they do themselves they see all of.
+    await went(page);
+    await page.keyboard.down('s');
+    await page.waitForTimeout(900);
+    await page.keyboard.up('s');
+    await page.keyboard.down('ArrowRight');
+    await page.waitForTimeout(600);
+    await page.keyboard.up('ArrowRight');
+    await waitForCameraStill(page);
+    const own = await went(page);
+    expect(own.blinks).toBe(0);
+    expect(own.metres).toBeGreaterThan(0.3);
+    expect(own.degrees).toBeGreaterThan(15);
+  });
+
+  test('getting into the soaking box and lying back in it are a blink each, and so is getting out', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await openWorld(page, 'camp-night', 'ashfall_barrens');
+    await act(page, 'arrive');
+    await waitForWorld(page, "r.stage === 'at-fire'", 'by the fire', 40_000);
+    await waitForCameraStill(page);
+    await page.evaluate(() => {
+      const { player, store } = window.__someMore!;
+      const { x, z, rotation } = store.state.ritual.soak!;
+      // In front of the water, and looking across it at the box.
+      Object.assign(player!.position, { x: x + Math.cos(rotation) * 0.7, z: z + Math.sin(rotation) * 0.7 });
+      Object.assign(player!, { facing: rotation + Math.PI, pitch: -0.4, moveTarget: null });
+    });
+    await expect(page.getByTestId('reach')).toHaveAttribute('aria-label', 'Look at the soaking box', { timeout: 15_000 });
+    await page.keyboard.press('e');
+    await expect(page.getByTestId('reach')).toHaveAttribute('aria-label', 'Get in', { timeout: 15_000 });
+    await waitForCameraStill(page);
+    await film(page);
+    await page.waitForTimeout(300);
+
+    for (const [key, does] of [['e', 'getting in'], ['c', 'lying back'], ['c', 'sitting up'], ['e', 'getting out']] as const) {
+      await page.keyboard.press(key);
+      const { metres, degrees, blinks } = await blinked(page);
+      expect(metres, `${does}, they were carried`).toBeLessThan(0.05);
+      expect(degrees, `${does}, they were turned`).toBeLessThan(2);
+      expect(blinks, does).toBe(1);
+      if (does === 'getting in') expect(await page.evaluate(() => window.__someMore!.player!.seated)).toBe(true);
+    }
+    await expect.poll(() => page.evaluate(() => window.__someMore!.player!.climb)).toBeNull();
   });
 });
 

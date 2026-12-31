@@ -233,6 +233,16 @@ for something else to have the page drawn again, and to somebody sitting still
 nothing else was happening except the save every half a minute: the dawn stood where
 it was and then caught up.
 
+**And what the frame eases, the page does not give.** The ambient light, the moon and
+the light of the sky were handed a strength by the page as well, worked out from the
+clouds with nothing known of the hour. React hands a light its props again when they are
+not what they were the last time the page was drawn. So every line of words that came up
+or went put the moon on at noon and took a quarter of the sky's light away, and it was
+three seconds before that was right again. A light that a frame sets says `intensity={0}`
+in the JSX. `changedByALine` in `e2e/heldClock.ts` puts a line up with the clock held and
+counts the dots that are another colour for it, and `visual` allows none, at every stage
+of the evening and at every campsite's noon.
+
 A later art review found three more, and all three had the same shape — the
 thing had been built, and something one layer down meant it never reached the
 frame:
@@ -378,7 +388,35 @@ explodes on a stutter is worse than no camera lag.
 **Every term scales to exactly zero under reduced motion** (spec §12), and the
 tests assert that at zero the module is bit-for-bit the old inert camera. The
 state still advances at zero, so turning the setting back on mid-session does
-not jump.
+not jump, and a step is still a step: nothing dips, and it is heard.
+
+**And with reduced motion, wherever the game takes somebody, they blink**
+(`scene/blink.ts`). The bob and the sway were the small part of it. What was left was
+being picked up, turned right round and set down in front of each thing after the last:
+nine metres and most of a whole turn between the coals and the first bite, and a run in
+along the trail before that. Their eyes close where they are, they are put there in the
+dark, and their eyes open on it. Only cutting to it would be no kindness either: they
+would be somewhere else, with nothing to say that they went.
+
+- **It is asked in one place** (`blinkIfSent` in `World.tsx`): whether anything the game
+  is asking of their head or their feet is new since the last picture, and whether it
+  comes to more than a glance (`A_GLANCE`). Less than that eases, for everybody. So a new
+  thing to do needs nothing of its own, as long as it sends people with `setOff` and
+  `lookGoal` like the rest.
+- **What they do themselves they see.** A walk of their own is a walk, a look round is a
+  look round, and a press on something across the clearing still walks them over to it.
+- **They get there by going there**, only all at once (`putThere`): the same walk, gone
+  through in the dark a step at a time. So the stump is walked round and the ground is
+  stood on, and it is the place everybody else ends up in.
+- **The first black picture is only black**, and they are put there in the next. In one,
+  a slow machine would show them the new place before their eyes had closed.
+- The walk in is three places to stand in and look, one after another (`standsOnTheWay`).
+- It is over the campsite and under every word (`MotionBlink`), so whatever is being said
+  can be read through it.
+
+**A look of their own is theirs to keep.** While the game walks somebody over to
+something it turns their head to it. A drag or a look key puts an end to that, up to the
+end of that walk (`lookedOn`).
 
 **Turning drags whatever is bright** (`render/swing.ts`, `scene/Swing.tsx`). The
 finished frame is copied, and every pixel looks back along the way it came as

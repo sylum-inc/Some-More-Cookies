@@ -270,18 +270,6 @@ describe('getting over the side of it', () => {
     expect(eyes(player)).toBeCloseTo(LOCOMOTION.eyeHeight, 1);
   });
 
-  it('can be over at once, for somebody who has asked for things not to move', () => {
-    const player = createPlayer(vec3(stands.x, 0, stands.z), 0);
-    climbIn(player, 'the_tub', seat(), true);
-    step(player, 0.1);
-    expect(player.seated).toBe(true);
-    expect(Math.hypot(player.position.x - seat().x, player.position.z - seat().z)).toBeLessThan(0.01);
-    climbOut(player, true);
-    step(player, 0.1);
-    expect(player.climb).toBeNull();
-    expect(Math.hypot(player.position.x - stands.x, player.position.z - stands.z)).toBeLessThan(0.05);
-  });
-
   it('is the only thing there is to reach for from in it', () => {
     const tub = { id: 'the_tub', x: FRONT.x, z: FRONT.z, reach: 1.5, arc: 1, label: 'The soaking box' };
     const world = { ...NOTHING_ROUND, interactables: [{ id: 'fire', x: stands.x, z: stands.z, reach: 3, arc: 7, label: 'The fire' }, tub] } as unknown as WalkableWorld;

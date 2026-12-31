@@ -1243,5 +1243,47 @@ for (const person of PEOPLE) {
       expect(walked, 'over to the bear box from by the fire').toBeGreaterThan(1.5);
       expect(off, 'and as far as it').toBeLessThan(1.5);
     });
+
+    test('being taken over to the next thing does not undo a look round of their own', async ({ page }) => {
+      await openWorld(page, 'hands', 'pine_hollow', 'low');
+      const hand = person.touch ? await finger(page) : mouse(page);
+      await act(page, 'arrive');
+      await page.waitForFunction(() => window.__someMore!.store.state.ritual.stage === 'at-fire');
+      await arrived(page);
+      await act(page, 'beginRoasting');
+      await act(page, 'finishRoasting');
+      await arrived(page);
+      for (let i = 0; i < 4; i++) {
+        await act(page, 'holdComponent');
+        await act(page, 'placeComponent');
+      }
+
+      // They are walked over to the machine, with their head turned to it on the way. And there is something over there.
+      /** Which way they are facing two pictures from now, if they are still on the way there. */
+      const going = (): Promise<number | null> =>
+        page.evaluate(
+          () =>
+            new Promise((say) => {
+              const { player } = window.__someMore!;
+              requestAnimationFrame(() => requestAnimationFrame(() => say(player!.moveTarget === null ? null : player!.facing)));
+            }),
+        );
+      await expect.poll(going, { timeout: 15_000, intervals: [20] }).not.toBeNull();
+      const { width, height } = page.viewportSize()!;
+      const spot = { x: width * 0.42, y: height * 0.24 };
+      await hand.down(spot);
+      await hand.move({ x: spot.x + width * 0.1, y: spot.y });
+      await hand.move({ x: spot.x + width * 0.22, y: spot.y });
+      const looked = await going();
+      expect(looked, 'they were there before they had looked round').not.toBeNull();
+      await hand.up();
+
+      await arrived(page);
+      await page.waitForTimeout(600);
+      // They have gone where they were being taken. And they are still looking at it.
+      expect(await page.evaluate(() => window.__someMore!.player!.facing)).toBeCloseTo(looked!, 2);
+      const { x, z } = await page.evaluate(() => window.__someMore!.player!.position);
+      expect(Math.hypot(x - LAYOUT.machine[0], z - LAYOUT.machine[2])).toBeLessThan(2.4);
+    });
   });
 }

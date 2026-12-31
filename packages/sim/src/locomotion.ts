@@ -399,6 +399,8 @@ export interface PlayerState {
   moveTarget: Vec3 | null;
   /** What they are going over there for, and will be looking at when they get to it. */
   goingTo: Vec3 | null;
+  /** The walk they have looked round for themselves on. Nothing about that one turns their head again. */
+  lookedOn: Vec3 | null;
   /** Round what is in between, once that has been worked out: the places to turn, and which of them is next. */
   way: { readonly to: { readonly x: number; readonly z: number }; readonly turns: readonly { readonly x: number; readonly z: number }[]; next: number } | null;
   /** Seconds they have been walking there and getting nowhere. */
@@ -471,6 +473,7 @@ export function createPlayer(position: Vec3, facing = 0): PlayerState {
     stance: 1,
     climb: null,
     goingTo: null,
+    lookedOn: null,
     way: null,
     against: 0,
   };
@@ -534,18 +537,18 @@ const OVER_THE_SIDE_M = 0.16;
 /** How much of the way there they stop climbing and start sitting down. */
 const SITS_AT = 0.52;
 
-/** Into it, from where they are. `atOnce` is for somebody who has asked for nothing to move that need not. */
-export function climbIn(player: PlayerState, seat: string, to: Vec3, atOnce = false): void {
+/** Into it, from where they are. */
+export function climbIn(player: PlayerState, seat: string, to: Vec3): void {
   const { x, y, z } = player.position;
-  player.climb = { seat, from: vec3(x, y, z), to: vec3(to.x, to.y, to.z), out: false, seconds: atOnce ? CLIMB_S : 0 };
+  player.climb = { seat, from: vec3(x, y, z), to: vec3(to.x, to.y, to.z), out: false, seconds: 0 };
 }
 
 /** And out of it, to where they got in from. */
-export function climbOut(player: PlayerState, atOnce = false): void {
+export function climbOut(player: PlayerState): void {
   const { climb } = player;
   if (!climb || climb.out) return;
   const { x, y, z } = player.position;
-  player.climb = { seat: climb.seat, from: vec3(x, y, z), to: climb.from, out: true, seconds: atOnce ? CLIMB_S : 0 };
+  player.climb = { seat: climb.seat, from: vec3(x, y, z), to: climb.from, out: true, seconds: 0 };
 }
 
 /** What they are sitting on or in, by name. */
@@ -670,8 +673,9 @@ export function stepPlayer(player: PlayerState, world: WalkableWorld, intent: Mo
   if (yaw !== 0 || pitch !== 0) {
     player.facing = wrapAngle(player.facing + yaw);
     player.pitch = clamp(player.pitch + pitch, LOCOMOTION.minPitch, LOCOMOTION.maxPitch);
-    // Looking where they like is looking where they like.
+    // Looking where they like is looking where they like, on the way somewhere as well.
     player.goingTo = null;
+    player.lookedOn = player.moveTarget;
   }
 
   // In something, whether they are sitting is up to it: and what was asked for then is not asked for after.
@@ -768,7 +772,7 @@ export function stepPlayer(player: PlayerState, world: WalkableWorld, intent: Mo
         pace *
         (last ? Math.max(LOCOMOTION.minApproachSpeed, smoothstep(LOCOMOTION.arriveDistance, 1.1, distance)) : 1);
       nearlyThere = last && distance < EYES_ON_IT_M;
-      if (!intent.watching && !(player.goingTo && nearlyThere)) {
+      if (!intent.watching && !(player.goingTo && nearlyThere) && player.lookedOn !== player.moveTarget) {
         // Turn to face where you are walking.
         const targetFacing = Math.atan2(desiredZ, desiredX);
         let delta = wrapAngle(targetFacing - player.facing);

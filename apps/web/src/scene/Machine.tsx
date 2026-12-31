@@ -190,6 +190,7 @@ export function Machine({
   const workLightRef = useRef<THREE.SpotLight>(null);
   const indicatorLightRef = useRef<THREE.PointLight>(null);
   const chamberLightRef = useRef<THREE.PointLight>(null);
+  const coldLightRef = useRef<THREE.PointLight>(null);
   const doorRimeRef = useRef<THREE.Mesh>(null);
   const rimeRef = useRef<THREE.Mesh>(null);
   const vapourRef = useRef<THREE.Points>(null);
@@ -540,6 +541,7 @@ export function Machine({
     // `fireBrightness` is the accessibility control for how hard anything in
     // this world is allowed to glow, and this glows.
     enamel.emissiveIntensity = level * 0.85 * settings.fireBrightness * shimmer;
+    if (coldLightRef.current) coldLightRef.current.intensity = cold * 1.1;
 
     // --- What is waiting for a hand ---------------------------------------
     const pulse = settings.reducedMotion ? 1 : 0.8 + 0.2 * Math.sin(t * 3.1);
@@ -916,10 +918,11 @@ export function Machine({
           vents it comes out of: at the height of a boot it was a white spot
           the size of one. */}
       <pointLight
+        ref={coldLightRef}
         position={[0, 0.26, BODY.depth / 2 + 0.42]}
         distance={2.4}
         decay={2}
-        intensity={coldness(machine) * 1.1}
+        intensity={0}
         color={0x9fd8ff}
       />
 

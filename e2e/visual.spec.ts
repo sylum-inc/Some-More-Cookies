@@ -4,7 +4,7 @@ import { expect, test } from '@playwright/test';
 
 import { ENVIRONMENTS } from '@somemore/content';
 
-import { openHeld } from './heldClock.js';
+import { changedByALine, openHeld } from './heldClock.js';
 import { MOONLESS, act } from './helpers.js';
 import { sampleFrame, type FrameMetrics } from './instrument.js';
 import { driveRitual, type RoastOutcome, type StageId } from './stages.js';
@@ -30,6 +30,10 @@ import { HEALTH, SAME, checkFrameHealth } from '../tools/visual/rules.mjs';
  *     defects the previous session found by looking at the running product
  *     were exactly this shape, and all three were invisible to a green suite.
  *     This check would have caught all three.
+ *
+ * And at every one of them a line of writing comes up, which must change nothing
+ * at all of the picture behind it. The baselines at noon had been taken half way
+ * through the light getting over one.
  *
  * Baselines live in `e2e/__screenshots__/` and are updated deliberately with
  * `npm run visual:update`. Never update them to make a red build green without
@@ -149,6 +153,10 @@ test.describe('visual regression', () => {
           // Nothing moves by itself while it waits, so there is no use in its waiting for long.
           as(page).toHaveScreenshot(`${stage}.png`, { ...limits, animations: 'disabled', caret: 'hide', timeout: 5_000 }),
         );
+
+        // --- (4) and what is behind the words leaves them be --------------
+        const changed = stage === 'arrival' ? 0 : await changedByALine(page);
+        if (changed > 0) failures.push(`${stage}: a line of writing changed ${(changed * 100).toFixed(1)}% of the picture behind it`);
       },
       // Twenty pictures, for what eases in to have done so.
       1000,
@@ -288,6 +296,7 @@ test.describe('visual regression', () => {
       await compare(`noon-${id}`, drawn.dots, (as, limits) =>
         as(Buffer.from(drawn.url.split(',')[1]!, 'base64')).toMatchSnapshot(`noon-${id}.png`, limits),
       );
+      expect(await changedByALine(page), 'how much of the picture a line of writing changes').toBe(0);
       expect(errors, `page errors: ${errors.join(' | ')}`).toEqual([]);
     });
   }

@@ -53,7 +53,9 @@ import {
   lieBack,
   climbOut,
   isClimbing,
+  stanceTarget,
   leanIn,
+  SIM_DT,
   seatOf,
   type Climb,
   stepPlayer,
@@ -112,6 +114,7 @@ import { Crumbs } from './Crumbs.js';
 import { LeftOut } from './LeftOut.js';
 import { createCrumbs, shed } from './crumbs.js';
 import { LISTENING_FOV, POOL_FOV, SHADOW_FOV, SHEET_FOV, STAGE_STANCE, approachFor, focusFor, isAnchored, isAtTheJob, lensFor, nearEnough } from './framing.js';
+import { closeEyes, createBlink, holdsStill, standsOnTheWay, stepBlink } from './blink.js';
 import { HELD_OUT, HELD_TO_EAT, asideFor, holdPointFor } from './hold.js';
 import { HandLights, HandLitContext, type HandLit } from './HandLights.js';
 import { RoastingStick, Sandwich } from './RitualObjects.js';
@@ -305,6 +308,18 @@ const LEAN_RATE = 3.2;
  * rather than rebuilt so no frame allocates.
  */
 const restingIntent: MoveIntent = {};
+
+/** Whether they are turning their head themselves: a drag, or a key that is down. */
+const isLooking = ({ look, lookRate }: MoveIntent): boolean =>
+  Boolean(look && (look.yaw !== 0 || look.pitch !== 0)) || Boolean(lookRate && (lookRate.yaw !== 0 || lookRate.pitch !== 0));
+
+/**
+ * Less than this and it is a glance or half a step, which goes by itself
+ * whoever it is. More, and somebody who is not to be swung about blinks.
+ */
+const A_GLANCE = { radians: 0.2, metres: 0.35, upM: 0.25, degrees: 8 } as const;
+/** No walk the game sends anybody on takes them longer than this. */
+const LONGEST_WALK = 15 / SIM_DT;
 
 /**
  * Reused presence and places buffers.
@@ -559,11 +574,22 @@ export function World({
   const lastClimb = useRef<Climb | null>(null);
   /** How far that has taken the head, for whatever is held beside it: metres, and `w` how much of the way. */
   const leaningOut = useRef(new THREE.Vector4());
+  /** Where the game is taking them just now, which is not a walk of their own. */
+  const sentTo = useRef<Vec3 | null>(null);
   /** Off to where a job is done from, if there is such a place. */
   const setOff = (place: { x: number; z: number } | null): boolean => {
-    if (place) player.moveTarget = vec3(place.x, 0, place.z);
+    if (place) player.moveTarget = sentTo.current = vec3(place.x, 0, place.z);
     return place !== null;
   };
+  /** For somebody who has asked not to be swung about. See `blink.ts`. */
+  const blink = useRef(createBlink());
+  const lastBlink = useRef(-1);
+  /** Everything the game was last asking of their head and their feet. */
+  const lastAsked = useRef<readonly unknown[]>([]);
+  /** Where along the trail they are standing, if they are not to be moved along it. */
+  const onTheWay = useRef(0);
+  /** How far back their head is, lying down: radians. */
+  const tipped = useRef(0);
   const handRef = useRef<THREE.Mesh>(null);
   /** The s'more, which can be turned round in the fingers. */
   const inFingersRef = useRef<THREE.Group>(null);
@@ -629,8 +655,10 @@ export function World({
   /** Back to where the whole of it can be seen from, and looking at it. */
   const standBackFrom = (sheet: MothSheetState): void => {
     const [to, look] = [backFromSheet(sheet, player), onSheet(sheet, SHEET.middle, groundAt(sheet.x, sheet.z))];
-    if (to) intentRef.current.target = { ...vec3(to.x, 0, to.z), at: vec3(...look) };
-    else lookGoal.current = look;
+    if (setOff(to)) {
+      player.goingTo = vec3(...look);
+      delete intentRef.current.target;
+    } else lookGoal.current = look;
   };
   /** What there is to bend down over, or up close to, and how far they are to be: 0 to 1. */
   const bentOver = (doing: RitualStage): { readonly head: () => Vec3; readonly much: number } | null => {
@@ -663,6 +691,52 @@ export function World({
     eyeScratch.y = y;
     eyeScratch.z = z;
     return eyeScratch;
+  };
+  /** How wide a view they have of whatever they are doing. */
+  const lensNow = (doing: RitualStage): number => {
+    const closeTo = poolBeside() ? POOL_FOV : ritual.mothSheet?.close ? SHEET_FOV : handsUp() ? SHADOW_FOV : isListening(ritual) ? LISTENING_FOV : undefined;
+    return lensFor(doing, size.width / size.height, ritual.stargazing.binoculars, closeTo);
+  };
+  const isSent = (): boolean => player.moveTarget !== null && player.moveTarget === sentTo.current;
+  /** Whether all of what is being asked of them comes to more than a glance. */
+  const isFar = (doing: RitualStage): boolean => {
+    // Off somewhere of their own accord, they are not being sent anywhere.
+    const { move } = intentRef.current;
+    if (!anchored && (move?.forward || move?.strafe || (player.moveTarget && !isSent()))) return false;
+    if (isClimbing(player)) return true;
+    if (Math.abs(lensNow(doing) - (camera as THREE.PerspectiveCamera).fov) > A_GLANCE.degrees) return true;
+    if (Math.abs(reclineLift(ritual) - tipped.current) > A_GLANCE.radians) return true;
+    if (Math.abs(stanceTarget(player) - player.stance) * LOCOMOTION.eyeHeight > A_GLANCE.upM) return true;
+    if (Math.abs((bentOver(doing)?.much ?? 0) - down.current) > 0.5) return true;
+    if (isSent() && Math.hypot(sentTo.current!.x - player.position.x, sentTo.current!.z - player.position.z) > A_GLANCE.metres) return true;
+    const goal = lookGoal.current;
+    if (!goal) return false;
+    const eye = eyeAt(doing);
+    const [dx, dy, dz] = [goal[0] - eye.x, goal[1] - eye.y, goal[2] - eye.z];
+    return Math.hypot(angleDelta(player.facing, Math.atan2(dz, dx)), Math.atan2(dy, Math.hypot(dx, dz)) - player.pitch) > A_GLANCE.radians;
+  };
+  /** Somebody who is not to be swung about blinks, if they have just been asked to do anything new. */
+  const blinkIfSent = (doing: RitualStage): void => {
+    if (!settings.reducedMotion) return;
+    const asked = [doing, lensNow(doing), lookGoal.current, sentTo.current, player.climb, player.seated, ritual.stargazing.posture, bentOver(doing) !== null];
+    const before = lastAsked.current;
+    lastAsked.current = asked;
+    if (asked.some((one, i) => one !== before[i]) && isFar(doing)) closeEyes(blink.current);
+  };
+  /**
+   * And their eyes are shut, so they are where they were being sent.
+   *
+   * By going there, only all at once: it is the place the walk would have ended
+   * in. Whatever their hands are asking for meanwhile waits until they can see.
+   */
+  const putThere = (moveBody: (dt: number) => void): void => {
+    const { move, lookRate } = intentRef.current;
+    Object.assign(intentRef.current, { move: undefined, look: undefined, lookRate: undefined });
+    for (let i = 0; i < LONGEST_WALK; i += 1) {
+      moveBody(SIM_DT);
+      if (!lookGoal.current && !player.goingTo && !isSent() && !isClimbing(player) && Math.abs(stanceTarget(player) - player.stance) < 0.002) break;
+    }
+    Object.assign(intentRef.current, { move, lookRate });
   };
   /** Eye height last step, so a look goal is not abandoned while the stance is still moving. */
   const lastEyeY = useRef(0);
@@ -758,6 +832,8 @@ export function World({
         })),
     [environment, undergrowth, quality],
   );
+  /** Which woods there are here, in the order the pile shows them. The same list each time, or it is another pile each time. */
+  const fuelIds = useMemo(() => environment?.fuel.sources.map(({ woodId }) => woodId), [environment]);
 
   /**
    * Arriving puts the player at the fireside wherever they were before, so
@@ -925,14 +1001,27 @@ export function World({
     if (ritual.stage === 'machine' && lastStage.current === 'assembling') sinceBuilt.current = 0;
     else sinceBuilt.current += delta;
 
-    // --- Simulation ------------------------------------------------------
-    let jolt = 0;
-    advance(clock, delta, (dt) => {
-      if (ritual.stage === 'arriving') landed.current = false;
-      else if (!landed.current) {
+    // --- A blink ---------------------------------------------------------
+    /** Their eyes are shut, and this is the picture to put them there in. */
+    const there = stepBlink(blink.current, delta);
+    /** How much of the way something goes in this picture that gets there by itself. None, while they could see it. */
+    const eased = (rate: number): number => (there ? 1 : holdsStill(blink.current) ? 0 : 1 - Math.exp(-rate * delta));
+    publish('--motion-blink', lastBlink, blink.current.shut);
+
+    if (ritual.stage === 'arriving') landed.current = false;
+    else if (!landed.current) {
+      // The last of the way in, and it is a blink like the rest of it.
+      if (settings.reducedMotion && !opening && !there) closeEyes(blink.current);
+      else {
         landed.current = true;
         landAtTheFire();
       }
+    }
+
+    // --- Simulation ------------------------------------------------------
+    let jolt = 0;
+    /** Their body, and which way it is turned. */
+    const moveBody = (dt: number): void => {
       // The player moves in every stage; the anchored stages simply stop
       // taking movement input, so the world keeps simulating around them.
       /*
@@ -1138,6 +1227,12 @@ export function World({
         setOff(approachFor(doing, bearingFromFire(player), aspect));
         delete intentRef.current.target;
       }
+      if (!there) {
+        blinkIfSent(doing);
+        if (holdsStill(blink.current)) return;
+      }
+      // Looking anywhere of their own is where they look. Asked before the step, which uses it up.
+      if (!anchored && isLooking(intentRef.current)) lookGoal.current = null;
       // What there is to look at for a job is looked at before what was only walked over to.
       if (lookGoal.current) player.goingTo = null;
       stepPlayer(player, walkable, anchored ? restingIntent : intentRef.current, dt);
@@ -1147,8 +1242,9 @@ export function World({
        *
        * Eased rather than snapped: a head that jumps to a new heading is a cut
        * by another name, and cuts are what this whole pass exists to remove.
-       * Any look input at all abandons the goal, so this can steer you toward
-       * the machine and never away from wherever you decide to look instead.
+       * Any look input at all abandons the goal (above), so this can steer you
+       * toward the machine and never away from wherever you decide to look
+       * instead.
        */
       /*
        * While it is in your hands, the thing you are looking at is your hands.
@@ -1157,44 +1253,41 @@ export function World({
        * and the sandwich comes out of it as you stand up, so a heading taken at
        * the moment the stage changed was aimed at where your hands were when
        * you were forty centimetres lower — and left you looking at the ground
-       * in front of the freezer. Any look input still abandons it below, so
-       * this steers your head onto the sandwich once and never holds it there.
+       * in front of the freezer. Any look input still abandons it, so this
+       * steers your head onto the sandwich once and never holds it there.
        */
       if (doing === 'eating' && lookGoal.current !== null && poolBeside() === null) {
         lookGoal.current = biteFraming(player, biteScratch);
       }
       const goal = lookGoal.current;
       if (goal) {
-        const look = intentRef.current.look;
-        if (look && (look.yaw !== 0 || look.pitch !== 0)) {
+        const eye = eyeAt(doing);
+        const wantFacing = Math.atan2(goal[2] - eye.z, goal[0] - eye.x);
+        const flat = Math.hypot(goal[0] - eye.x, goal[2] - eye.z);
+        // No further down than a neck goes, or it is never got to.
+        const wantPitch = Math.max(LOCOMOTION.minPitch, Math.atan2(goal[1] - eye.y, Math.max(0.05, flat)));
+        const rate = 1 - Math.exp(-5 * dt);
+        const turn = angleDelta(player.facing, wantFacing);
+        player.facing += turn * rate;
+        player.pitch += (wantPitch - player.pitch) * rate;
+        /*
+         * Reached, and the body has stopped moving. The goal used to clear
+         * the moment the head was on it, while the stance was still
+         * settling — so the eye kept rising after the aim was fixed and the
+         * reveal opened on the chamber wall above the sandwich.
+         */
+        const eyeSettled = Math.abs(eye.y - lastEyeY.current) < 0.002;
+        lastEyeY.current = eye.y;
+        // And they are there: somebody walking is looking where they are going.
+        const near = nearEnough(doing, aspect);
+        if (eyeSettled && !player.moveTarget && !isClimbing(player) && Math.abs(turn) < near && Math.abs(wantPitch - player.pitch) < near) {
           lookGoal.current = null;
-        } else {
-          const eye = eyeAt(doing);
-          const wantFacing = Math.atan2(goal[2] - eye.z, goal[0] - eye.x);
-          const flat = Math.hypot(goal[0] - eye.x, goal[2] - eye.z);
-          // No further down than a neck goes, or it is never got to.
-          const wantPitch = Math.max(LOCOMOTION.minPitch, Math.atan2(goal[1] - eye.y, Math.max(0.05, flat)));
-          const rate = 1 - Math.exp(-5 * dt);
-          let turn = wantFacing - player.facing;
-          while (turn > Math.PI) turn -= Math.PI * 2;
-          while (turn < -Math.PI) turn += Math.PI * 2;
-          player.facing += turn * rate;
-          player.pitch += (wantPitch - player.pitch) * rate;
-          /*
-           * Reached, and the body has stopped moving. The goal used to clear
-           * the moment the head was on it, while the stance was still
-           * settling — so the eye kept rising after the aim was fixed and the
-           * reveal opened on the chamber wall above the sandwich.
-           */
-          const eyeSettled = Math.abs(eye.y - lastEyeY.current) < 0.002;
-          lastEyeY.current = eye.y;
-          // And they are there: somebody walking is looking where they are going.
-          const near = nearEnough(doing, size.width / size.height);
-          if (eyeSettled && !player.moveTarget && !isClimbing(player) && Math.abs(turn) < near && Math.abs(wantPitch - player.pitch) < near) {
-            lookGoal.current = null;
-          }
         }
       }
+    };
+    if (there) putThere(moveBody);
+    advance(clock, delta, (dt) => {
+      if (!holdsStill(blink.current)) moveBody(dt);
 
       if (ritual.stage === 'roasting') {
         // The marshmallow is held from wherever the player is standing, so
@@ -1357,7 +1450,7 @@ export function World({
         // somewhere to be sent back to once the job is done.
         delete intentRef.current.target;
         if (player.seated || player.climb) {
-          if (player.climb) climbOut(player, settings.reducedMotion);
+          if (player.climb) climbOut(player);
           player.seated = false;
           standFromSeat(ritual);
         }
@@ -1382,6 +1475,7 @@ export function World({
       }
       lastDoing.current = doing;
     }
+    if (!there) blinkIfSent(doing);
     lastStage.current = ritual.stage;
     // Every frame, because it is a comparison. It used to wait for a change of
     // stage, and somebody who had arrived before there was a world to arrive in
@@ -1391,7 +1485,7 @@ export function World({
     // --- Camera ----------------------------------------------------------
     const perspective = camera as THREE.PerspectiveCamera;
 
-    if (ritual.stage !== 'arriving') {
+    if (landed.current) {
       // The camera is the player's own eyes. No easing — a first person view
       // that lags its own head is nauseating. This branch now also carries the
       // kneeling stages, where the hands are busy but the body is still the
@@ -1401,9 +1495,9 @@ export function World({
       lookDirection(player, lookScratch);
       // Lying back: the same head, tipped up. The pitch limits in locomotion
       // are a standing neck's, so the recline is added here rather than there.
-      const lift = reclineLift(ritual);
-      if (lift > 0) {
-        const pitch = Math.min(1.45, player.pitch + lift);
+      tipped.current += (reclineLift(ritual) - tipped.current) * eased(LEAN_RATE);
+      if (tipped.current > 1e-3) {
+        const pitch = Math.min(1.45, player.pitch + tipped.current);
         const cosPitch = Math.cos(pitch);
         lookScratch.x = Math.cos(player.facing) * cosPitch;
         lookScratch.y = Math.sin(pitch);
@@ -1513,7 +1607,7 @@ export function World({
        */
       const near = Math.min(1, Math.max(0, (1.9 - distanceFromFire(player)) / 0.6));
       const leaning = doing === 'roasting' ? near : 0;
-      lean.current += (leaning - lean.current) * (1 - Math.exp(-LEAN_RATE * delta));
+      lean.current += (leaning - lean.current) * eased(LEAN_RATE);
       if (lean.current > 1e-3) {
         const over = roastEye(bearingFromFire(player));
         eyeScratch.x += (over.x - eyeScratch.x) * lean.current;
@@ -1524,7 +1618,7 @@ export function World({
       // And over the stump, the same way. Two of them, so that going from one
       // to the other is standing up out of the first and not a jump between.
       const bending = doing === 'assembling' ? overBench(player.position.x, player.position.z) : 0;
-      bend.current += (bending - bend.current) * (1 - Math.exp(-LEAN_RATE * delta));
+      bend.current += (bending - bend.current) * eased(LEAN_RATE);
       if (bend.current > 1e-3) {
         const [x, y, z] = benchEyeInWorld(aspect);
         eyeScratch.x += (x - eyeScratch.x) * bend.current;
@@ -1535,7 +1629,7 @@ export function World({
       // And out over the edge of a rock pool, or a box.
       const bent = bentOver(doing);
       if (bent) lastOver.current = bent.head;
-      down.current += ((bent?.much ?? 0) - down.current) * (1 - Math.exp(-LEAN_RATE * delta));
+      down.current += ((bent?.much ?? 0) - down.current) * eased(LEAN_RATE);
       const out4 = leaningOut.current.set(0, 0, 0, 0);
       if (down.current > 1e-3 && lastOver.current) {
         const over = lastOver.current();
@@ -1589,22 +1683,20 @@ export function World({
        * camera stays where it belongs — on the player's eyes — so what is left
        * of that composed shot is the part that never needed to cost agency.
        */
-      const closeTo = poolBeside() ? POOL_FOV : ritual.mothSheet?.close ? SHEET_FOV : handsUp() ? SHADOW_FOV : isListening(ritual) ? LISTENING_FOV : undefined;
-      const fovTarget = lensFor(doing, size.width / size.height, ritual.stargazing.binoculars, closeTo);
+      const fovTarget = lensNow(doing);
       camera.lookAt(targetRef.current);
       // Roll last, because `lookAt` rebuilds the whole orientation from world
       // up and would throw away anything applied before it.
-      tilt.current += ((bent && isListening(ritual) && !settings.reducedMotion ? HEAD_TILT * bent.much : 0) - tilt.current) * (1 - Math.exp(-LEAN_RATE * delta));
+      tilt.current += ((bent && isListening(ritual) && !settings.reducedMotion ? HEAD_TILT * bent.much : 0) - tilt.current) * eased(LEAN_RATE);
       if (sway.roll !== 0 || Math.abs(tilt.current) > 1e-3 || over) camera.rotateZ(sway.roll - tilt.current - (over?.roll ?? 0));
       if (over) camera.rotateX(over.nod);
       if (Math.abs(perspective.fov - (fovTarget + sway.fov)) > 0.01) {
         // On what came out of the machine it closes slowly, along with the step
         // up to it. Everywhere else it is only the eyes settling on the work.
-        const closing = doing === 'reveal' && !settings.reducedMotion ? 1.8 : 9;
-        perspective.fov += (fovTarget + sway.fov - perspective.fov) * (1 - Math.exp(-closing * delta));
+        perspective.fov += (fovTarget + sway.fov - perspective.fov) * eased(doing === 'reveal' && !settings.reducedMotion ? 1.8 : 9);
         perspective.updateProjectionMatrix();
       }
-      publishVignette(lastVignette, sway.vignette);
+      publish('--motion-vignette', lastVignette, sway.vignette);
       // Weight, not just timing: creeping up on something should not thud, and
       // `moving` is already the term the dip is scaled by.
       if (sway.footfall) onFootfall?.(Math.min(1, player.speed / 1.4));
@@ -1616,20 +1708,22 @@ export function World({
 
     // Composed stages have no body under them, so nothing is squeezing the
     // frame. Released rather than left where the last playable frame put it.
-    publishVignette(lastVignette, 0);
+    publish('--motion-vignette', lastVignette, 0);
     // And the arm stops trailing, for the same reason: a composed shot is not
     // being held by anybody. Zeroed outright rather than eased, because the
     // stage change is already a cut in framing and easing one term across it
     // would be the only thing still moving.
     if (heldSwing.current.yaw !== 0) heldSwing.current = NO_SWING;
 
-    const pose = arrivalPose(arrivalRef.current);
-    // Reduced motion damps the ease rather than removing it — an instant cut
-    // between stages is more disorienting, not less.
-    const ease = settings.reducedMotion ? 6 : 2.6;
+    // Walked in, or stood in one place after another along the way, for
+    // somebody who has asked not to be moved: see `blink.ts`.
+    const along = settings.reducedMotion ? standsOnTheWay(arrivalRef.current) : arrivalRef.current;
+    if (settings.reducedMotion && along !== onTheWay.current && !there && !opening) closeEyes(blink.current);
+    else onTheWay.current = along;
+    const pose = arrivalPose(onTheWay.current);
     // Before the first picture there is nowhere to ease from: the canvas starts
     // its camera on the ground, and the game opened with a head coming up off it.
-    const factor = opening ? 1 : 1 - Math.exp(-ease * delta);
+    const factor = opening || settings.reducedMotion ? 1 : 1 - Math.exp(-2.6 * delta);
 
     camera.position.x += (pose.position[0] - camera.position.x) * factor;
     camera.position.y += (pose.position[1] - camera.position.y) * factor;
@@ -1772,8 +1866,7 @@ export function World({
                 sky: environment.scene.nightPalette.zenith,
                 ...(environment.scene.nightPalette.water ? { water: environment.scene.nightPalette.water } : {}),
               },
-              // Which wood this campsite offers, in the order the pile shows it.
-              fuelIds: environment.fuel.sources.map((source) => source.woodId),
+              ...(fuelIds ? { fuelIds } : {}),
               understorey: undergrowthKits,
               keepOut,
             }
@@ -2072,7 +2165,7 @@ export function World({
           player={player}
           swing={heldSwing}
           ours={ours}
-          lookedAt={() => sinceBuilt.current >= LAST_LOOK_S}
+          lookedAt={() => sinceBuilt.current >= LAST_LOOK_S && !holdsStill(blink.current)}
           handMaterial={handMaterial}
         />
       )}
@@ -2218,10 +2311,10 @@ function clampPitch(pitch: number): number {
  * as testable — so the write is gated on a visible change and otherwise the
  * DOM is not touched at all.
  */
-function publishVignette(last: { current: number }, value: number): void {
+function publish(property: '--motion-vignette' | '--motion-blink', last: { current: number }, value: number): void {
   if (typeof document === 'undefined') return;
   const next = Math.round(value * 100) / 100;
   if (next === last.current) return;
   last.current = next;
-  document.documentElement.style.setProperty('--motion-vignette', String(next));
+  document.documentElement.style.setProperty(property, String(next));
 }

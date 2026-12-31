@@ -405,3 +405,28 @@ export function MotionVignette(): React.ReactElement {
     />
   );
 }
+
+/**
+ * Their eyes shut, for somebody who blinks where others are walked and turned.
+ * See `scene/blink.ts`.
+ *
+ * Right over the campsite and under every word there is, so that what is being
+ * said can go on being read. And no transition: the camera has to be moved in a
+ * picture that is black already, and only the frame loop knows which that is.
+ */
+export function MotionBlink(): React.ReactElement {
+  return (
+    <div
+      aria-hidden
+      data-testid="motion-blink"
+      style={{
+        position: 'fixed',
+        inset: 0,
+        zIndex: 1,
+        pointerEvents: 'none',
+        opacity: 'var(--motion-blink, 0)' as unknown as number,
+        background: '#000',
+      }}
+    />
+  );
+}

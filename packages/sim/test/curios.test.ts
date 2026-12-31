@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  arrive,
   createRitual,
   lookCloser,
   stopLooking,
@@ -61,8 +62,9 @@ const SECRETS: readonly SecretDefinition[] = [
   },
 ];
 
+/** Somebody who is there: nothing is found by anybody who is still on the way in. */
 function campsite(): RitualState {
-  return createRitual({
+  const ritual = createRitual({
     campsiteSeed: 'curio-camp',
     environmentId: 'pine_hollow',
     now: 0,
@@ -74,6 +76,8 @@ function campsite(): RitualState {
       occupied: [{ x: 0, z: 0, radius: 0.62 }],
     },
   });
+  arrive(ritual);
+  return ritual;
 }
 
 /** Runs the world forward, holding the look the way a crouching player does. */

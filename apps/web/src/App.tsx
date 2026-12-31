@@ -223,7 +223,7 @@ import { CampfirePanel } from './ui/Campfire.js';
 import { PwaNotices } from './pwa/PwaNotices.js';
 import { pwa } from './pwa/register.js';
 import { useViewportSize, useWakeLock } from './pwa/viewport.js';
-import { Frame, MotionVignette, bezelInset } from './ui/Frame.js';
+import { Frame, MotionBlink, MotionVignette, bezelInset } from './ui/Frame.js';
 import { Sprite } from './ui/Sprite.js';
 import { biteSprite } from './ui/iconography.js';
 import { sideAsSeen } from './render/hand.js';
@@ -1178,18 +1178,17 @@ export function App({ store }: AppProps): React.ReactElement {
      */
     const { soak } = ritual;
     if (soak && id === tubId(ritual) && (player.climb || ritual.landmarks.some((one) => one.id === id && one.introduced))) {
-      const atOnce = state.render.reducedMotion;
       if (player.climb) {
         if (player.climb.out) return;
         if (ritual.stargazing.posture === 'reclined') lieBack(ritual, false);
-        climbOut(player, atOnce);
+        climbOut(player);
         standFromSeat(ritual);
       } else {
         const not = whyNotGetIn(soak);
         if (not) store.setSubtitle(`[${not}]`);
         else {
           const ground = terrainHeight(soak.x, soak.z, walkable.seed, walkable.amplitude, walkable.basin);
-          climbIn(player, id, seatInTub(soak, ground), atOnce);
+          climbIn(player, id, seatInTub(soak, ground));
           sitOnSeat(ritual, id);
         }
       }
@@ -1700,7 +1699,11 @@ export function App({ store }: AppProps): React.ReactElement {
       }
       if (!isAnchored(ritual.stage) && ritual.stage !== 'arriving') {
         const look = movement.move(event.clientX, event.clientY);
-        if (look) intentRef.current.look = look;
+        if (look) {
+          // There can be several of these for one picture, and each says only how far since the last.
+          const { yaw, pitch } = intentRef.current.look ?? NO_LOOK;
+          intentRef.current.look = { yaw: yaw + look.yaw, pitch: pitch + look.pitch };
+        }
         if (movement.gesture === 'joystick') intentRef.current.move = movement.joystick();
         return;
       }
@@ -2385,15 +2388,20 @@ export function App({ store }: AppProps): React.ReactElement {
        * staying out is not rewarded and never will be — but until this existed
        * the only progression the product has, the night going by, was
        * something a player could sit through without ever being told.
+       *
+       * To somebody who is here to be told, that is, and so with the weather
+       * and the fire. The title can be left up for as long as anybody likes,
+       * and there is one thing on it to read.
        */
-      if (r.windowChangedTo) {
+      const here = r.stage !== 'arriving';
+      if (r.windowChangedTo && here) {
         const said = describeWindow(r.windowChangedTo);
         if (said) store.setNotice(said);
       }
       const weatherEvent = r.weatherEvents[r.weatherEvents.length - 1];
       if (weatherEvent && weatherEvent.at !== lastWeatherAt.current) {
         lastWeatherAt.current = weatherEvent.at;
-        store.setNotice(weatherEvent.telling);
+        if (here) store.setNotice(weatherEvent.telling);
       }
       /*
        * What the campsite gives up when somebody looks properly.
@@ -2453,7 +2461,9 @@ export function App({ store }: AppProps): React.ReactElement {
        * two rarest lines in the product. The fire's re-arms only once it has
        * genuinely been brought back up; daybreak happens once a night.
        */
-      if (r.nightOver && !toldDaybreak.current) {
+      // One that was down when they came is how they found it. The pit has its own words for that, once they are at it.
+      if (!here) toldFireLow.current = r.fireLow;
+      if (here && r.nightOver && !toldDaybreak.current) {
         toldDaybreak.current = true;
         store.setNotice(describeDaybreak());
       } else if (r.fireLow && !toldFireLow.current) {
@@ -3015,6 +3025,7 @@ export function App({ store }: AppProps): React.ReactElement {
         exactly the sort of decoration that eats the contrast budget the
         setting exists to protect.
       */}
+      <MotionBlink />
       <MotionVignette />
       <Frame width={viewport.width} enabled={showFrame} reducedMotion={state.render.reducedMotion} />
 

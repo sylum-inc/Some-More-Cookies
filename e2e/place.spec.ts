@@ -73,6 +73,44 @@ test.describe('the arrival is this campsite’s arrival', () => {
     expect(beats[0]).toMatch(/creek.*white noise/i);
   });
 
+  test('and nothing else is said over its name, however long the page is left open there', async ({ page }) => {
+    // Whatever is said by itself, from the first picture on. It is up for a few seconds and gone again.
+    await page.addInitScript(() => {
+      const said: string[] = [];
+      Object.assign(window, { __saidByItself: said });
+      const look = (): void => {
+        for (const channel of ['notice', 'subtitle']) {
+          const words = document.querySelector(`[data-testid="${channel}"]`)?.textContent;
+          if (words && !said.includes(words)) said.push(words);
+        }
+        requestAnimationFrame(look);
+      };
+      requestAnimationFrame(look);
+    });
+    const saidByItself = (): Promise<string[]> => page.evaluate(() => (window as unknown as { __saidByItself: string[] }).__saidByItself);
+    await page.goto('/?camp=camp-place&env=copperline_halt');
+    await page.waitForFunction(() => Boolean(window.__someMore?.three));
+
+    /*
+     * Twenty-five minutes of it. The weather turns, the fire burns down, and
+     * somebody sitting as still as this beside it would have heard something
+     * a long way off by now. Then the night goes on to its next part.
+     */
+    await act(page, 'advanceSeconds', 1_500);
+    await page.waitForTimeout(600);
+    await page.evaluate(() => {
+      const { ritual } = window.__someMore!.store.state;
+      ritual.window = ritual.window === 'dusk' ? 'dawn' : 'dusk';
+      ritual.weather.secondsUntilTransition = 0;
+    });
+    await page.waitForTimeout(1_500);
+    expect(await saidByItself()).toEqual([]);
+    await expect(page.getByTestId('arrival-beat')).toHaveText(/\S/);
+    const found = await page.evaluate(() => window.__someMore!.store.state.ritual.discovery.records.length);
+    expect(found, 'nobody has found anything who is not there yet').toBe(0);
+
+  });
+
   test('stops telling them how to walk once they have', async ({ page }) => {
     await page.goto('/?camp=camp-feet&env=pine_hollow');
     await page.waitForFunction(() => window.__someMore?.three !== undefined);

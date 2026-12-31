@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { ArrivalPathSchema, DeparturePathSchema, departurePathFrom, type Posture, type Presence } from '@somemore/protocol';
-import { TUB, angleDelta, arrive, bankDistance, beginRoasting, belongsTo, climbIn, createPlayer, createRitual, footing, intoFrame, inTheTub, vec3, type PlayerState, type RitualState } from '@somemore/sim';
+import { CLIMB_S, TUB, angleDelta, arrive, bankDistance, beginRoasting, belongsTo, climbIn, createPlayer, createRitual, footing, intoFrame, inTheTub, vec3, type PlayerState, type RitualState } from '@somemore/sim';
 import { campName, Roster, walkTowards, type RemotePlayer } from '../src/net/roster.js';
 import { CELL_HEIGHT, measureText } from '../src/render/bitmapFont.js';
 import { trunkOf } from '../src/render/floraSpecies.js';
@@ -200,7 +200,8 @@ describe('where each of them is', () => {
 
     // With you in it, you have the back of it, as you do on your own screen, and they have the rest.
     const you = createPlayer(vec3(middle.x, 0, middle.z));
-    climbIn(you, tubId(ritual)!, seatInTub(soak, 0), true);
+    climbIn(you, tubId(ritual)!, seatInTub(soak, 0));
+    you.climb!.seconds = CLIMB_S;
     you.seated = true;
     expect(postureOf(ritual, you)).toBe('soaking');
     expect(placed([says, says], [id, seed], you).map(({ across }) => across)).toEqual([true, true]);

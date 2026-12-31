@@ -1309,23 +1309,7 @@ export function Campsite({
     [palette.sky, palette.fog],
   );
 
-  /**
-   * What this weather does to the surfaces, as opposed to what it does to the
-   * sky. See `weatherLook` — this is the half that was missing.
-   *
-   * Read every render rather than memoised on the weather object, because the
-   * simulation mutates that object in place: memoising on its identity is
-   * memoising on a reference that never changes, which is a slower way of
-   * computing it once.
-   */
-  const surfaces = weatherLook(weather);
-
-  const look = useMemo(
-    () => lookOf(sky, nightColors, weather.cloudCover, surfaces.gloom),
-    [sky, nightColors, weather.cloudCover, surfaces.gloom],
-  );
-
-  /** Where the sun is. Its light is `look.sunIntensity`, which is zero when it is down. */
+  /** Where the sun is. How much light it gives is up to the frame, which has the clouds as well. */
   const sunPosition = useMemo(
     () => lightPosition(sky.sun.altitude, sky.sun.azimuth),
     [sky.sun.altitude, sky.sun.azimuth],
@@ -1384,7 +1368,7 @@ export function Campsite({
       ambient: sky.ambientLight,
     };
   }, [sky]);
-  /** The moon through this much cloud. A function so the frame loop can ask again. */
+  /** The moon through this much cloud, for the frame to ask. */
   const moonThrough = (cloudCover: number): { intensity: number; ambient: number } => {
     // Less than cloud takes from the moon itself, because most of this light is
     // not the moon: it is a person's eyes having got used to the dark.
@@ -1393,7 +1377,6 @@ export function Campsite({
       ambient: clamp01(moon.ambient * (1 - cloudCover * 0.85)),
     };
   };
-  const moonlight = moonThrough(weather.cloudCover);
 
   /* --- Precipitation ------------------------------------------------------
    *
@@ -2337,14 +2320,17 @@ export function Campsite({
         is now roughly what it needs to be to read as a dark wood on the worst
         night the weather model can produce, and the night suite measures the
         far treeline rather than only the ground at your feet.
+
+        How bright each of them is belongs to the frame above, and only to it:
+        that has the hour and the weather, and takes its time. They were given
+        a brightness here as well, one that knew nothing of the day. It was the
+        clouds' as they stood when the page was last drawn, so it was a new
+        number each time and it won: every line of writing that came or went put
+        the moon on at noon, and the light out of the fog, and three seconds
+        went by before it was right again.
       */}
-      <ambientLight ref={ambientRef} intensity={1 + moonlight.ambient * 0.5} color={0x33445f} />
-      <directionalLight
-        ref={moonRef}
-        position={moon.position}
-        intensity={moonlight.intensity}
-        color={0xa8bcd8}
-      />
+      <ambientLight ref={ambientRef} intensity={0} color={0x33445f} />
+      <directionalLight ref={moonRef} position={moon.position} intensity={0} color={0xa8bcd8} />
       {/*
         And the sun, which is the same idea and the bigger light.
 
@@ -2400,7 +2386,7 @@ export function Campsite({
       {/* The sky's own light, from above, so canopies read as canopies. */}
       <hemisphereLight
         ref={hemisphereRef}
-        intensity={1.05 + moonlight.ambient * 1.2}
+        intensity={0}
         color={0x4a5f80}
         groundColor={0x161a14}
       />

@@ -459,12 +459,12 @@ All **verified** unless marked.
 | --- | --- | --- |
 | subtitles | **now reaches assistive technology** | The setting and the on-screen band existed; the region had no `role`/`aria-live`, so a screen reader never announced the one feature whose whole job is carrying sound to somebody who cannot hear it. Now `role="status" aria-live="polite" aria-atomic="true"`. Same for the guidance line, which also changes without any focus moving. **Verified** by `e2e/access.spec.ts`. |
 | text scaling | present | 0.85–1.8, multiplies every font size and every touch target. The bite ring's targets have a `Math.max(44, …)` floor so a reduced scale cannot take them under 44 px. |
-| reduced motion | present | Honoured from `prefers-reduced-motion` on first run, and separately settable. |
+| reduced motion | present | Honoured from `prefers-reduced-motion` on first run, and separately settable. Nobody is carried or turned while they can see it: wherever the game takes them, they blink (ARCHITECTURE §4.1c). **Verified** by `e2e/access.spec.ts`, which looks at every picture from the trail to the first bite. |
 | reduced flicker | present | `render.flicker`, 0–1. |
 | contrast options | present | `accessibility.highContrast`, and `render.contrast`. |
 | **colourblind-safe cues** | **gap** | There is no colourblind mode and no setting. See A5 below — the SM-01's amber/blue is a §3.1 *semantic* colour, and it is the one place this matters. |
 | adjustable dithering / effects intensity | present | dither, jitter, affine, colour depth, resolution. |
-| camera-shake control | present | `reducedMotion` damps shake and sway. |
+| camera-shake control | present | `reducedMotion` takes shake, bob and sway to nothing. |
 | fire brightness control | present | 0.35–1.5, and §12's "genuinely tame the fire without removing it" is met by the floor being 0.35 rather than 0. |
 | haptic control | present | on/off. |
 | volume and ambience control | present | per-bus: master, ambience, fire, machine, foley, ui. `voice` is per-player in the campfire panel rather than on this screen. |

@@ -54,7 +54,7 @@ PS1-era low-poly with **selective** modern polish.
 
 **Modern where it earns it:** fire, lighting, food appeal, particles, tactile response curves, animation blending, accessibility, performance.
 
-**The picture has a lens, and a moment's memory.** What is bright drags across the dark as somebody turns, and the sun flares through whatever leaves it is behind. Neither happens under reduced motion.
+**The picture has a lens, and a moment's memory.** What is bright drags across the dark as somebody turns, and the sun flares through whatever leaves it is behind. Neither happens under reduced motion, and nobody is carried about there: wherever the evening takes them, they blink.
 
 **One hand did all the lettering.** Everything written anywhere, from the name on the title to a volume in Settings, is in the game's own five-pixel letters.
 

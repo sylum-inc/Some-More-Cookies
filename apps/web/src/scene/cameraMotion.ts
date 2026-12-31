@@ -315,6 +315,7 @@ const STILL: MotionOffset = {
   swingRight: 0,
   swingUp: 0,
 };
+const STILL_WALKING: MotionOffset = { ...STILL, footfall: true };
 
 /**
  * Kicks the camera. `strength` is 0..1; anything above about 0.4 is a lot.
@@ -427,20 +428,8 @@ export function stepCameraMotion(
     settle;
   motion.roll += (targetRoll - motion.roll) * Math.min(1, step * ROLL_FOLLOW);
 
-  if (scale === 0) {
-    // Reduced motion is not "less bob", it is none. Everything above still
-    // advances so that turning it back on mid-session does not jump.
-    return STILL;
-  }
-
   // --- Walking ------------------------------------------------------------
-  // Phase in strides. Two vertical bobs per stride, one lateral, so the head
-  // traces a flattened figure eight — which is what a head does.
-  const stride = (motion.travelled / STRIDE) * Math.PI * 2;
   const moving = Math.min(1, speed / 1.4) * (input.settled ? 0 : 1);
-  const bobUp = Math.sin(stride * 2) * BOB_VERTICAL * moving;
-  const bobRight = Math.sin(stride) * BOB_LATERAL * moving;
-
   // A stride bottoms out when the vertical term passes its minimum. Reported
   // rather than acted on, so the audio layer can put a footstep exactly there.
   const strideIndex = Math.floor(motion.travelled / (STRIDE / 2));
@@ -451,6 +440,19 @@ export function stepCameraMotion(
     // going, so creeping up on something does not thud.
     motion.landing = Math.min(1, motion.landing + moving);
   }
+
+  if (scale === 0) {
+    // Reduced motion is not "less bob", it is none. Everything above still
+    // advances so that turning it back on mid-session does not jump. And they
+    // hear their own feet: it is their eyes that wanted it still.
+    return footfall ? STILL_WALKING : STILL;
+  }
+
+  // Phase in strides. Two vertical bobs per stride, one lateral, so the head
+  // traces a flattened figure eight — which is what a head does.
+  const stride = (motion.travelled / STRIDE) * Math.PI * 2;
+  const bobUp = Math.sin(stride * 2) * BOB_VERTICAL * moving;
+  const bobRight = Math.sin(stride) * BOB_LATERAL * moving;
   // Squared, so the drop is sharp at the moment of contact and the recovery is
   // long and soft — a footfall, not a bounce.
   const landDip = -motion.landing * motion.landing * LAND_DIP;

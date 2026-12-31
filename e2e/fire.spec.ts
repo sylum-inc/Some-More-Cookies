@@ -7,7 +7,7 @@
  * with one finger, and whether doing that changes the fire.
  */
 import { expect, test } from '@playwright/test';
-import { act, capture } from './helpers.js';
+import { act, capture, waitForWorld } from './helpers.js';
 import { waitForCameraStill } from './stages.js';
 
 /**
@@ -730,6 +730,36 @@ test.describe('a fire that outlives the tab', () => {
     console.log(`  unbanked, a night later: ${lost.emberMass.toFixed(3)} kg at ${Math.round(lost.emberTemp)}°C`);
     expect(lost.emberMass, 'an unbanked fire survived the night').toBeLessThan(0.03);
     expect(lost.emberMass).toBeLessThan(kept.emberMass);
+  });
+
+  test('what became of it is told at the fireside, and not over the name of the place', async ({ page }) => {
+    await nightsApart(page);
+    // Every notice there is, from the first picture on: one is up for a few seconds and gone again.
+    await page.addInitScript(() => {
+      const said: string[] = [];
+      Object.assign(window, { __noticed: said });
+      const look = (): void => {
+        const words = document.querySelector('[data-testid="notice"]')?.textContent;
+        if (words && said.at(-1) !== words) said.push(words);
+        requestAnimationFrame(look);
+      };
+      requestAnimationFrame(look);
+    });
+    const noticed = (): Promise<string[]> => page.evaluate(() => (window as unknown as { __noticed: string[] }).__noticed);
+    await arrive(page, 'hearth-told');
+    await act(page, 'bank');
+    await page.waitForTimeout(600);
+    await page.evaluate(() => window.__someMore!.store.rememberCampsite());
+
+    // Back again, and not in yet. It has been down since the night before, and nobody saw it go.
+    await page.goto('/?camp=hearth-told&env=pine_hollow');
+    await waitForWorld(page, "r.stage === 'arriving' && r.fireLow", 'a fire that was down before they came', 20_000);
+    await page.waitForTimeout(1_500);
+    await expect(page.getByTestId('arrival-beat')).toBeVisible();
+    expect(await noticed()).toEqual([]);
+
+    await act(page, 'arrive');
+    await expect.poll(noticed, { timeout: 20_000 }).toEqual([expect.stringMatching(/warmth left in the bed|heat coming up through it|still going under there/)]);
   });
 
   test('a pit that went out can be brought back', async ({ page }) => {

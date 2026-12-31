@@ -22,6 +22,7 @@ import {
 } from '../src/locomotion.js';
 import { SIM_DT, vec3 } from '../src/types.js';
 import { bankDistance } from '../src/locomotion.js';
+import { angleDelta } from '../src/math.js';
 import { approachPoint } from '../src/ways.js';
 
 const WORLD: WalkableWorld = createWorld({
@@ -222,6 +223,23 @@ describe('looking', () => {
    * A held key is the opposite: a rate, applied every step, so that turning
    * takes the same time on a fast machine and a slow one.
    */
+  it('is not undone by a walk they are on, up to where that ends', () => {
+    const player = createPlayer(vec3(0, 0, 3), 0);
+    const intent: MoveIntent = { target: vec3(5, 0, 3) };
+    for (let i = 0; i < 60; i += 1) stepPlayer(player, WORLD, intent, SIM_DT);
+    // Off along +x, and facing that way. Then they look round at something behind them.
+    expect(player.facing).toBeCloseTo(0, 2);
+    intent.look = { yaw: 2, pitch: 0 };
+    let steps = 0;
+    for (; player.moveTarget !== null && steps < 600; steps += 1) stepPlayer(player, WORLD, intent, SIM_DT);
+    expect(player.position.x, 'and they went on walking').toBeGreaterThan(4.5);
+    expect(player.facing).toBeCloseTo(2, 5);
+
+    // The next walk is another one, and they face the way they are going on it.
+    for (let i = 0; i < 90; i += 1) stepPlayer(player, WORLD, i === 0 ? { target: vec3(0, 0, 3) } : {}, SIM_DT);
+    expect(Math.abs(angleDelta(player.facing, Math.PI))).toBeLessThan(0.05);
+  });
+
   it('turns at a rate for as long as a look key is held', () => {
     const player = createPlayer(vec3(2, 0, 0), 0);
     const intent: MoveIntent = { lookRate: { yaw: 1.8, pitch: 0 } };

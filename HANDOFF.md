@@ -21,7 +21,7 @@ to 26 are this stretch of work, and "Known shortfalls" is the list),
   itself once #4's branch is gone. The public site changes only when the Pages
   workflow is run by hand after that, and that is the owner's too.
 - Nothing is half done and nothing is uncommitted. On 31 December the types, the
-  5,610 unit tests and all twenty-one browser suites passed in the container this was
+  5,621 unit tests and all twenty-one browser suites passed in the container this was
   written in.
 - **GitHub has run none of it.** From 17:34 UTC on 30 December it has started no job
   for this repository, so every check since is red without having looked at anything.
@@ -46,12 +46,12 @@ little eerie, and never horror. Four things steer everything:
 - **No marks out of ten.** One list of what is wrong with it, worst first, and
   work goes on the top of the list.
 
-That came out of five things the owner asked for. All five are done, so keep them
+That came out of five things the owner asked for. Four of them are done, so keep them
 that way and do not start them again:
 
 | Asked for | |
 | --- | --- |
-| Less text | **Done** (Session 22). |
+| Less text | A line or two at a time since Session 22. The owner finds that it is still too much, so it goes on: the first thing on the list below. |
 | A rich HUD that fits the moment and can be pressed | **Done.** Drawn icons that change with what you are doing. |
 | Sprite sheets, and a much richer world | **Done**, for the woods, the ground, the landmarks and the HUD. |
 | Far more to see when the camera moves | **Done** (Session 22). |
@@ -87,12 +87,17 @@ These are the ideas that found nearly everything worth fixing.
 
 The S numbers are rows in "Known shortfalls".
 
-1. **Look at what nobody has looked at (S31).** Each thing on that list has had something
+1. **Far less text (S36).** Up to four plates of it are on the screen at once, and most lines say
+   what can be seen. One plate at a time, and whatever is urgent first; hints as a key or a gesture,
+   and each of them once ever; nothing said that is there to be seen, except to somebody who has it
+   read to them; two short rows at the most; and a campsite that speaks when it is quiet and never
+   says the same thing twice.
+2. **Look at what nobody has looked at (S31).** Each thing on that list has had something
    wrong with it when somebody did.
-2. **The small things (S32)**, and the two that are left of S29.
-3. **The frost on each campsite's own machine (S34)**, which twelve files describe and nothing
+3. **The small things (S32)**, and the two that are left of S29.
+4. **The frost on each campsite's own machine (S34)**, which twelve files describe and nothing
    draws.
-4. **Two s'mores at once at a shared fire (S35).** Now each is somebody's, but there is one
+5. **Two s'mores at once at a shared fire (S35).** Now each is somebody's, but there is one
    stick, one stump and one machine. It is the largest thing on the list and changes what the
    place is, so ask the owner first.
 
@@ -118,7 +123,7 @@ Which branches you may push to is theirs to tell you.
 ```bash
 git checkout claude/landmarks-and-coals && npm install
 npm run typecheck && npx tsc -p e2e --noEmit     # a minute
-npx vitest run                                   # two minutes, 5,610 tests
+npx vitest run                                   # two minutes, 5,621 tests
 npm run look:build -- now                        # six seconds
 npm run look -- now sheet "pine_hollow;noon"     # any campsite, hour, weather and place
 npm run look:what -- now "pine_hollow;noon" 0.5,0.8   # what is drawn there
@@ -160,6 +165,8 @@ run the suites it touches, write a line in the plan, commit, push.
 - **With the clock held nothing moves until it is let go**, not even what the page is
   waiting for. `openHeld` gets a campsite open that way, and `time.pass(ms)` lets some of
   it go. It is also how to ask what is told to the page and when.
+- **With reduced motion the picture is black for a moment** each time the game takes somebody
+  somewhere. `waitForCameraStill` waits for their eyes to be open.
 - **After `act(page, 'arrive')`, wait** for the stage to be `at-fire` and for
   `waitForCameraStill` before moving anybody. Their height is the ground's to
   decide, so set `x` and `z` and leave `y`.
@@ -174,6 +181,9 @@ run the suites it touches, write a line in the plan, commit, push.
   takes +x to (cos t, −sin t). An animal's `facing` is a bearing like any other,
   and its `bearing` in `wildlife.ts` is the other way about (sin, cos).
 - **A landmark's geometry is in its own coordinates.** Use `matrixWorld`.
+- **What a frame eases, the page must not give as well.** A light whose strength is worked out in
+  the JSX jumps each time a line of words has the page drawn again. It says 0 there, and
+  `changedByALine` is how to ask.
 - **The scene hears a press before the page does.** That is how a thing says the
   press is its own (`onTheMachine`, `onTheSmore`). A click comes after the finger
   has lifted, which is too late, and `footwork` in `World.tsx` is what puts that

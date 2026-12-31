@@ -76,6 +76,53 @@ export function heldTime(page: Page): Time {
   };
 }
 
+/**
+ * How much of the picture is another one once a line of writing has come up, 0 to 1.
+ *
+ * None of it ought to be, with no time gone by. A line has the page drawn again, and
+ * whatever is behind it has not changed. It used to: three of the lights were given
+ * their strength by the page as well as by the frame, and the page knew nothing of
+ * the day. Every line that came or went put the moon on at noon, and it was three
+ * seconds before that was right again.
+ */
+export async function changedByALine(page: Page): Promise<number> {
+  return page.evaluate(async () => {
+    const { store, three } = window.__someMore!;
+    const { gl, scene, camera } = three!;
+    // Not `setNotice`, which would have it go again by itself and what was up before it stay for longer.
+    const writing = store as unknown as { state: { notice: string | null }; set: (to: { notice: string | null }) => void };
+    const dots = (): Uint8Array => {
+      gl.render(scene, camera);
+      const context = gl.getContext();
+      const [wide, high] = [context.drawingBufferWidth, context.drawingBufferHeight];
+      const all = new Uint8Array(wide * high * 4);
+      context.readPixels(0, 0, wide, high, context.RGBA, context.UNSIGNED_BYTE, all);
+      return all;
+    };
+    // What the page is drawn again by goes on, whatever the clock says.
+    const turn = (): Promise<void> =>
+      new Promise((go) => {
+        const { port1, port2 } = new MessageChannel();
+        port1.onmessage = () => go();
+        port2.postMessage(null);
+      });
+    const [line, was] = ['A line of writing.', writing.state.notice];
+    const before = dots();
+    writing.set({ notice: line });
+    for (let turns = 0; document.querySelector('[data-testid="notice"]')?.textContent !== line; turns += 1) {
+      if (turns > 5000) throw new Error('The line never came up.');
+      await turn();
+    }
+    // The page comes first, and then what is on the canvas.
+    for (let turns = 0; turns < 6; turns += 1) await turn();
+    const after = dots();
+    writing.set({ notice: was });
+    let others = 0;
+    for (let i = 0; i < before.length; i += 4) if (before[i] !== after[i] || before[i + 1] !== after[i + 1] || before[i + 2] !== after[i + 2]) others += 1;
+    return others / (before.length / 4);
+  });
+}
+
 /** Which campsite, and what else about it is settled beforehand. */
 export interface Held {
   readonly camp: string;

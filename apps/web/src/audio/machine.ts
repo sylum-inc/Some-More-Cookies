@@ -194,6 +194,9 @@ export const DEFAULT_MACHINE_OPTIONS: Readonly<MachineKitOptions> = Object.freez
   lookaheadSeconds: 0.3,
 });
 
+/** How long the lever takes to come down, and so how long after a hand is on it the first relay goes. */
+export const LEVER_TRAVEL_S = 0.12;
+
 interface ContinuousChain {
   gain: GainNode;
   nodes: AudioNode[];
@@ -270,14 +273,35 @@ export class MachineKit implements PumpableLayer {
     return end;
   }
 
-  /** Small crisp panel switch: one sharp tick with a short plastic-body ping. */
+  /**
+   * Small crisp panel switch: one sharp tick with a short plastic-body ping.
+   *
+   * It is over in a few thousandths of a second, so it is louder than it looks:
+   * at what sounded right by itself, a bed of embers was enough to cover it.
+   */
   switchDetent(when?: number): number {
     const t = this.at(when);
-    this.synth.noiseBurst(t, 3400, 2.4, 0.0006, 0.004, 0.28);
-    const end = this.synth.modalRing(t + 0.0008, [1820, 2960], 14, 0.016, 0.18);
+    this.synth.noiseBurst(t, 3400, 2.4, 0.0006, 0.004, 0.8);
+    const end = this.synth.modalRing(t + 0.0008, [1820, 2960], 14, 0.016, 0.5);
     // The return spring, a hair later and much quieter.
-    this.synth.noiseBurst(t + 0.021, 2800, 3, 0.0005, 0.0025, 0.07);
+    this.synth.noiseBurst(t + 0.021, 2800, 3, 0.0005, 0.0025, 0.2);
     return end;
+  }
+
+  /**
+   * The lever: teeth going by under the hand, quicker as it comes down, and then
+   * the knock of it at the bottom. Heavier than a switch, shorter than the latch.
+   */
+  leverThrow(when?: number): number {
+    const t = this.at(when);
+    for (let tooth = 0; tooth < 4; tooth += 1) {
+      const at = t + LEVER_TRAVEL_S * (1 - (1 - tooth / 4) ** 1.4);
+      this.synth.noiseBurst(at, 2100 + tooth * 180, 3, 0.0006, 0.005, 0.3 + tooth * 0.05);
+    }
+    const down = t + LEVER_TRAVEL_S;
+    this.synth.thump(down, 132, 60, 0.03, 0.07, 0.5);
+    this.synth.noiseBurst(down, 560, 1, 0.001, 0.024, 0.4, 'lowpass');
+    return this.synth.modalRing(down + 0.002, [236, 587, 1103], 18, 0.13, 0.26);
   }
 
   /** One of `RELAY_COUNT` distinguishable relays: coil thump, contact snap, bounce. */
@@ -661,6 +685,22 @@ export class MachineKit implements PumpableLayer {
     // Air inrush behind it.
     this.synth.noiseBurst(t + 0.14, 620, 0.7, 0.09 * shaping.attackScale, 0.3, 0.16, 'lowpass', 300);
     return Math.max(ring, t + 0.9);
+  }
+
+  /**
+   * And going home again: the gasket giving, the weight behind it, the panel.
+   *
+   * It used to be the sound of it opening, played for both.
+   */
+  doorShut(when?: number): number {
+    const t = this.at(when);
+    const shaping = this.deps.mixer.shaping;
+    // What air there is in the way of it, squeezed out past the rubber.
+    this.synth.noiseBurst(t, 300, 0.8, 0.05 * shaping.attackScale, 0.03, 0.14, 'bandpass', 820);
+    const home = t + 0.06;
+    this.synth.thump(home, 94, 43, 0.06, 0.15, 0.55);
+    this.synth.noiseBurst(home, 240, 0.8, 0.001, 0.05, 0.34, 'lowpass');
+    return this.synth.modalRing(home + 0.002, [96, 214, 389], 14, 0.2, 0.2);
   }
 
   /** A soft pressurised exhale: fast attack, long fall, filter sweeping down. */

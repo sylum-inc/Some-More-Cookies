@@ -172,8 +172,6 @@ export interface MachineFlavourSpec {
   readonly stickerHint?: string;
   /** One line about this site's unit. */
   readonly flavourNote?: string;
-  /** How frost reads against this environment's air. */
-  readonly frostNote?: string;
 }
 
 export function deriveMachineIdentity(
@@ -302,8 +300,21 @@ export interface MachineState {
   loaded: boolean;
   /** Whether a finished sandwich is on the tray. */
   hasSandwich: boolean;
-  /** One-shot events emitted this step, consumed by audio and particles. */
+  /**
+   * Whether the door stands open while there is nothing going on inside.
+   *
+   * It is how a unit on its own is left, ready for whatever comes. The one at a
+   * campsite is shut until something is on its way to it or somebody opens it
+   * to have a look, and then stays the way they leave it: see `operateMachine`.
+   */
+  ajar: boolean;
+  /**
+   * One-shot events, consumed by audio and captions: what it has done of its own
+   * accord on this step, and what hands have done to it since the one before.
+   */
   events: MachineEvent[];
+  /** How many of those have been there for a whole step, so everybody has had them. */
+  heard: number;
   /** Confirmed program selection — the machine will not run unconfirmed. */
   confirmed: boolean;
   /** Rolling counter for frost crackle scheduling. */
@@ -340,6 +351,9 @@ export type MachineEvent =
   | 'beep-reject'
   | 'lever-throw';
 
+/** How warm it is in there with nothing going on. */
+const RESTING_C = 12;
+
 export function createMachine(
   campsiteSeed: number | string,
   environmentId: string,
@@ -360,13 +374,15 @@ export function createMachine(
     amber: 0,
     blue: 0,
     frost: 0,
-    chamberTempC: 12,
+    chamberTempC: RESTING_C,
     compressor: 0,
     fan: 0,
     vapour: 0,
     loaded: false,
     hasSandwich: false,
+    ajar: true,
     events: [],
+    heard: 0,
     confirmed: false,
     crackleAccumulator: 0,
     seed: seedValue,
@@ -463,7 +479,9 @@ export function performAction(machine: MachineState, action: MachineAction): boo
       setStage(machine, 'unlatched');
       return true;
     case 'open-door':
-      setStage(machine, 'opening');
+      // With nothing in it there is nothing to reveal, and no cold to spill out.
+      if (machine.stage === 'idle') machine.ajar = true;
+      else setStage(machine, 'opening');
       emit(machine, 'door-open');
       return true;
     case 'take-sandwich':
@@ -472,6 +490,8 @@ export function performAction(machine: MachineState, action: MachineAction): boo
       setStage(machine, 'idle');
       machine.lever = 0;
       machine.confirmed = false;
+      machine.runElapsed = 0;
+      machine.progress = 0;
       return true;
     case 'reset':
       machine.stage = 'idle';
@@ -495,6 +515,40 @@ export function runDuration(program: MachineProgram): number {
   return p.processSeconds + p.freezeSeconds + p.transformSeconds;
 }
 
+/** How long after the lever comes down the motor pulls in, and the fan after it. */
+const COMPRESSOR_AT_S = 1.4;
+const FAN_AT_S = 2.1;
+
+/** Below this a light is out, a fan has stopped and a door has got to where it was going. */
+const SETTLED = 0.002;
+
+/**
+ * Whether there is nothing in it on its way to anywhere: empty, dark, quiet,
+ * thawed, and its door shut or standing open.
+ */
+export function isAtRest(machine: MachineState): boolean {
+  return (
+    machine.stage === 'idle' &&
+    Math.abs(machine.door - doorTargetFor(machine)) < SETTLED &&
+    Math.max(machine.amber, machine.blue, machine.frost, machine.compressor, machine.fan, machine.vapour) < SETTLED
+  );
+}
+
+/**
+ * Lets go of what has been heard, and keeps what has not.
+ *
+ * It all went at the start of a step, and what a hand does to the machine it
+ * does between two of them. So the latch, the lever, the switch, both beeps and
+ * the door were gone before there was anybody to hear them: every sound the
+ * SM-01 makes for being touched was made, and tested, and never once played.
+ */
+function forget(machine: MachineState): void {
+  const { events } = machine;
+  const left = Math.max(0, events.length - machine.heard);
+  if (left > 0) events.copyWithin(0, machine.heard);
+  events.length = left;
+}
+
 /**
  * Advances the machine one fixed timestep.
  *
@@ -502,7 +556,12 @@ export function runDuration(program: MachineProgram): number {
  * visible, never punishing.
  */
 export function stepMachine(machine: MachineState, dt: number): void {
-  machine.events.length = 0;
+  forget(machine);
+  if (!isAtRest(machine)) run(machine, dt);
+  machine.heard = machine.events.length;
+}
+
+function run(machine: MachineState, dt: number): void {
   machine.stageElapsed += dt;
 
   const profile = PROGRAMS[machine.program];
@@ -512,7 +571,7 @@ export function stepMachine(machine: MachineState, dt: number): void {
   machine.previousFrost = machine.frost;
 
   // Door animation.
-  const doorTarget = doorTargetFor(machine.stage);
+  const doorTarget = doorTargetFor(machine);
   const doorSpeed = hasQuirk('sticky-door') && machine.stage === 'door-closing' ? 0.9 : 1.6;
   const previousDoor = machine.door;
   machine.door = approach(machine.door, doorTarget, doorSpeed, dt);
@@ -535,8 +594,11 @@ export function stepMachine(machine: MachineState, dt: number): void {
     // again could never use it for the rest of the session.
     //
     // `idle` is where an untouched machine already lives, and its door eases
-    // back open from there, which is what this one does when it is left alone.
-    setStage(machine, machine.loaded ? 'door-closed' : 'idle');
+    // back open from there if that is how it is left (`ajar`).
+    //
+    // And shut on one that is finished, it only wants opening again. There is
+    // nothing to be had from freezing it twice.
+    setStage(machine, machine.hasSandwich ? 'unlatched' : machine.loaded ? 'door-closed' : 'idle');
   }
   if (machine.stage === 'opening' && machine.door > 0.92) {
     setStage(machine, 'revealed');
@@ -554,8 +616,8 @@ export function stepMachine(machine: MachineState, dt: number): void {
       if (machine.stageElapsed < dt * 2) emit(machine, 'stage-amber');
       // Relays and compressor engage in a believable order.
       scheduleOnce(machine, 'relay-2', 0.6);
-      scheduleOnce(machine, 'compressor-start', 1.4);
-      scheduleOnce(machine, 'fan-ramp', 2.1);
+      scheduleOnce(machine, 'compressor-start', COMPRESSOR_AT_S);
+      scheduleOnce(machine, 'fan-ramp', FAN_AT_S);
       if (hasQuirk('double-relay')) scheduleOnce(machine, 'relay-2', 0.72);
       /*
        * The rest of the amber phase used to be silent.
@@ -581,8 +643,14 @@ export function stepMachine(machine: MachineState, dt: number): void {
       scheduleOnce(machine, 'refrigerant-flow', profile.processSeconds * 0.5);
       scheduleOnce(machine, 'fan-ramp', profile.processSeconds * 0.7);
       scheduleOnce(machine, 'pressure-equalise', profile.processSeconds * 0.88);
-      machine.compressor = approach(machine.compressor, 1, hasQuirk('loud-compressor') ? 0.8 : 1.2, dt);
-      machine.fan = approach(machine.fan, hasQuirk('rough-fan') ? 0.82 : 0.9, 0.7, dt);
+      // Each when it is said to, and not all of it with the lever: the motor could be heard
+      // for a second and more before the line that says that it has started.
+      if (machine.stageElapsed >= COMPRESSOR_AT_S) {
+        machine.compressor = approach(machine.compressor, 1, hasQuirk('loud-compressor') ? 0.8 : 1.2, dt);
+      }
+      if (machine.stageElapsed >= FAN_AT_S) {
+        machine.fan = approach(machine.fan, hasQuirk('rough-fan') ? 0.82 : 0.9, 0.7, dt);
+      }
       machine.chamberTempC = approach(machine.chamberTempC, -4, 0.16, dt);
       if (machine.stageElapsed >= profile.processSeconds) {
         setStage(machine, 'freezing');
@@ -651,6 +719,8 @@ export function stepMachine(machine: MachineState, dt: number): void {
       machine.fan = approach(machine.fan, 0, 2, dt);
       machine.frost = approach(machine.frost, 0, 0.05, dt);
       machine.vapour = approach(machine.vapour, 0, 1.2, dt);
+      // Back to what it is outside, for the next one to be pulled down from.
+      machine.chamberTempC = approach(machine.chamberTempC, RESTING_C, 0.05, dt);
       break;
     }
   }
@@ -659,10 +729,10 @@ export function stepMachine(machine: MachineState, dt: number): void {
   machine.progress = clamp01(machine.runElapsed / total);
 }
 
-function doorTargetFor(stage: MachineStage): number {
+function doorTargetFor({ stage, ajar }: MachineState): number {
   switch (stage) {
     case 'idle':
-      return 1;
+      return ajar ? 1 : 0;
     case 'loaded':
       return 1;
     case 'door-closing':

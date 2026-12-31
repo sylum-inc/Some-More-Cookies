@@ -170,7 +170,6 @@ export function worldContentFor(environment: EnvironmentManifest): RitualWorldCo
       quirkWeights: environment.machine.quirkWeights,
       stickerHint: alwaysSaid(environment.machine.stickerHint),
       flavourNote: alwaysSaid(environment.machine.flavourNote),
-      frostNote: alwaysSaid(environment.machine.frostNote),
     },
     // What this campsite is like, in its own words: the weather character, the
     // ambience notes and the ground and elevation the scene manifest describes.

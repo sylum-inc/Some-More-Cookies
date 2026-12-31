@@ -86,9 +86,9 @@ describe('the whole ritual', () => {
   it('runs end to end and produces a sandwich', () => {
     const ritual = completeRitual();
     expect(ritual.stage).toBe('reveal');
-    expect(ritual.sandwich).not.toBeNull();
-    expect(ritual.sandwich!.class.length).toBeGreaterThan(0);
-    expect(ritual.sandwich!.machine.serial).toMatch(/^SM01-/);
+    expect(ritual.onTray).not.toBeNull();
+    expect(ritual.onTray!.class.length).toBeGreaterThan(0);
+    expect(ritual.onTray!.machine.serial).toMatch(/^SM01-/);
   });
 
   it('passes through every stage in order', () => {
@@ -134,7 +134,7 @@ describe('the whole ritual', () => {
   });
 
   it('the sandwich carries the roast, the stack and the machine', () => {
-    const s = completeRitual().sandwich!;
+    const s = completeRitual().onTray!;
     expect(s.roast.seconds).toBeGreaterThan(60);
     expect(s.roast.rotationTravel).toBeGreaterThan(10);
     expect(s.assembly.label.length).toBeGreaterThan(0);
@@ -146,14 +146,15 @@ describe('determinism', () => {
   it('the same seed and inputs produce an identical sandwich', () => {
     // This is what makes multiplayer reconciliation and server-side reward
     // validation possible (ADR-0006). If this test fails, both break.
-    const a = completeRitual('camp-determinism').sandwich!;
-    const b = completeRitual('camp-determinism').sandwich!;
+    const a = completeRitual('camp-determinism').onTray;
+    const b = completeRitual('camp-determinism').onTray;
+    expect(a).not.toBeNull();
     expect(a).toEqual(b);
   });
 
   it('different campsites produce different objects', () => {
-    const a = completeRitual('camp-a').sandwich!;
-    const b = completeRitual('camp-b').sandwich!;
+    const a = completeRitual('camp-a').onTray!;
+    const b = completeRitual('camp-b').onTray!;
     expect(a.id).not.toBe(b.id);
   });
 
@@ -203,7 +204,7 @@ describe('determinism', () => {
 describe('outcomes are a spectrum, not pass or fail', () => {
   it('a careful roast and a neglected one both produce a sandwich', () => {
     const careful = completeRitual();
-    expect(careful.sandwich).not.toBeNull();
+    expect(careful.onTray).not.toBeNull();
 
     const neglected = createRitual({ campsiteSeed: 'camp-x', environmentId: 'pinewood' });
     beginRoasting(neglected);
@@ -212,8 +213,8 @@ describe('outcomes are a spectrum, not pass or fail', () => {
     finishRoasting(neglected);
     assembleStack(neglected, 0.04);
     operateFullMachine(neglected);
-    expect(neglected.sandwich).not.toBeNull();
-    expect(neglected.sandwich!.class).not.toBe(careful.sandwich!.class);
+    expect(neglected.onTray).not.toBeNull();
+    expect(neglected.onTray!.class).not.toBe(careful.onTray!.class);
   });
 
   it('different roasting produces genuinely different sandwiches', () => {
@@ -231,7 +232,7 @@ describe('outcomes are a spectrum, not pass or fail', () => {
       finishRoasting(ritual);
       assembleStack(ritual);
       operateFullMachine(ritual);
-      classes.add(ritual.sandwich!.class);
+      classes.add(ritual.onTray!.class);
     }
     expect(classes.size).toBeGreaterThan(1);
   });
@@ -426,7 +427,7 @@ describe('signals and scripting', () => {
     expect(Number.isFinite(ritual.fire.flame)).toBe(true);
     expect(Number.isFinite(ritual.machine.frost)).toBe(true);
     for (const p of ritual.marshmallow.patches) expect(Number.isFinite(p.temperatureC)).toBe(true);
-    for (const v of Object.values(ritual.sandwich!.appearance)) {
+    for (const v of Object.values(ritual.onTray!.appearance)) {
       if (typeof v === 'number') expect(Number.isFinite(v)).toBe(true);
     }
   });

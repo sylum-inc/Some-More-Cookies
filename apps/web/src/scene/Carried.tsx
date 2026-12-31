@@ -57,7 +57,7 @@ export function Carried({
   useEffect(() => () => hand.dispose(), [hand]);
 
   useFrame((_, delta) => {
-    const where: Whereabouts = machine.stage !== 'idle' ? 'tray' : ours && lookedAt() ? 'hand' : 'plate';
+    const where: Whereabouts = machine.loaded ? 'tray' : ours && lookedAt() ? 'hand' : 'plate';
     // Round about the way the hand holding anything else goes: see `World.tsx`.
     const facing = player.facing + swing.current.yaw;
     const [x, y, z] = holdPointFor(player, swing.current, carriedAt(camera.fov, camera.aspect), armPitch(player.pitch));

@@ -16,7 +16,7 @@
 
 import { expect, test, type CDPSession, type Page } from '@playwright/test';
 import { CARRIED_UP, stackTop } from '../apps/web/src/scene/bench.js';
-import { LAYOUT, benchToWorld } from '../apps/web/src/scene/layout.js';
+import { LAYOUT, benchToWorld, machineToWorld } from '../apps/web/src/scene/layout.js';
 import { ROOM, SHEET, outOfFrame } from '@somemore/sim';
 import { LONG_NIGHT, act, advanceSeconds, advanceUntil, capture, holdWeather, pinNight, waitForWorld } from './helpers.js';
 import { openWorld, waitForCameraStill } from './stages.js';
@@ -331,6 +331,72 @@ for (const person of PEOPLE) {
       const to = await feet();
       expect(Math.hypot(to.x - from.x, to.z - from.z), 'how far eating it took them, in metres').toBeLessThan(0.05);
       expect(errors).toEqual([]);
+    });
+
+    /*
+     * A press on the machine from the other side of the fire is the way over to
+     * it. It was that, and a hand on its door as well: it opened by itself, and
+     * there was a finished s'more in it that nobody had made.
+     */
+    test('somebody with nothing for the machine can walk over, look inside it and shut it', async ({ page }) => {
+      await openWorld(page, 'hands', 'pine_hollow', 'low');
+      const hand = person.touch ? await finger(page) : mouse(page);
+      await act(page, 'arrive');
+      await waitForWorld(page, "r.stage === 'at-fire'", 'at the fire', 40_000);
+      const front = machineToWorld([-0.1, 0.62, 0.3]);
+      await page.evaluate(([x, , z]) => {
+        const { player } = window.__someMore!;
+        Object.assign(player!.position, { x: 0.6, z: 1.9 });
+        player!.facing = Math.atan2(z - 1.9, x - 0.6);
+        player!.pitch = -0.12;
+      }, front);
+      await waitForCameraStill(page);
+      const inside = () =>
+        page.evaluate(() => {
+          const { store, three } = window.__someMore!;
+          const { ritual } = store.state;
+          return {
+            stage: ritual.stage,
+            machine: ritual.machine.stage,
+            open: Math.round(ritual.machine.door),
+            made: ritual.onTray ?? ritual.sandwich,
+            // Something on the tray, or a light on it to say that there might be.
+            tray: ['target-mouth', 'sandwich'].filter((name) => three!.scene.getObjectByName(name)),
+          };
+        });
+      const nothing = { stage: 'at-fire', machine: 'idle', made: null, tray: [] };
+      /**
+       * By hand with a mouse. On a phone it swings right out of the picture, and
+       * there it is the button, once that has said all it has to say about it.
+       */
+      const door = async (open: number): Promise<void> => {
+        if (!person.touch) return tap(page, hand, await onPage(page, 'the door', 'door'));
+        for (let press = 0; press < 6 && (await inside()).open !== open; press += 1) {
+          await page.getByTestId('reach').tap();
+          await page.waitForTimeout(1500);
+        }
+      };
+
+      await tap(page, hand, await onPage(page, 'the machine, across the fire', front));
+      await arrived(page);
+      await act(page, 'advanceSeconds', 5);
+      expect(await inside(), 'walked over to').toEqual({ ...nothing, open: 0 });
+      const { standing } = await now(page);
+      expect(Math.hypot(standing.x - LAYOUT.machine[0], standing.y - LAYOUT.machine[2]), 'how far from it they are').toBeLessThan(1.6);
+
+      // They look down at it, which is a thing that a hand can do too, and is not what is being asked.
+      await page.evaluate(() => void (window.__someMore!.player!.pitch = -0.62));
+      await waitForCameraStill(page);
+      await door(1);
+      await expect.poll(async () => (await inside()).open, { message: 'opened' }).toBe(1);
+      await act(page, 'advanceSeconds', 20);
+      await page.waitForTimeout(300);
+      expect(await inside(), 'looked into').toEqual({ ...nothing, open: 1 });
+
+      await door(0);
+      await expect.poll(async () => (await inside()).open, { message: 'shut' }).toBe(0);
+      await act(page, 'advanceSeconds', 20);
+      expect(await inside(), 'and it stays shut').toEqual({ ...nothing, open: 0 });
     });
 
     test('a call goes out for as long as it is held, breaks as it is slid, and comes back', async ({ page }) => {
@@ -674,6 +740,8 @@ for (const person of PEOPLE) {
       await expect(page.getByTestId('guidance')).toContainText('Hold a finger to one of them', { timeout: 10_000 });
 
       // One of the two kinds that get on, which is what they have leant in to look at: whichever of them is nearest to the middle of the picture.
+      // Each of those is somewhere else for a few seconds a minute, and about one time in three hundred they all are.
+      await waitForWorld(page, "r.mothSheet.visitors.some(({ kind, doing }) => (kind === 'pandora' || kind === 'polyphemus') && doing === 'sitting')", 'one of the large ones to settle', 30_000);
       const moth = (): Promise<{ x: number; up: number }> =>
         page.evaluate(({ x, z, rotation, groundY, clothZ }) => {
           const { store, three } = window.__someMore!;

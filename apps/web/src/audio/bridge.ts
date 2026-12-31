@@ -55,6 +55,7 @@ import type { AudioSettings } from '../state/store.js';
 import { creatureOf } from './creatures.js';
 import { DOES_TO_THE_BEDS } from './far.js';
 import { floorOf, inWeather, type FootstepMaterial } from './foley.js';
+import { LEVER_TRAVEL_S } from './machine.js';
 import type { PageSound } from './pages.js';
 
 export type FoleySound = 'blow-out' | 'graham-snap' | 'chocolate-fracture' | 'squish' | 'bite' | 'stick' | 'drips' | 'flick' | 'bottle-cap';
@@ -927,11 +928,14 @@ export class AudioBridge {
         kit.latchClunk();
         break;
       case 'switch-detent':
-      case 'lever-throw':
         kit.switchDetent();
         break;
+      case 'lever-throw':
+        kit.leverThrow();
+        break;
+      // It is what is at the bottom of the lever.
       case 'relay-1':
-        kit.relayClick(0);
+        kit.relayClick(0, (this.engine?.context?.currentTime ?? 0) + LEVER_TRAVEL_S);
         break;
       case 'relay-2':
         kit.relayClick(1);
@@ -957,6 +961,8 @@ export class AudioBridge {
         kit.completionTone();
         break;
       case 'door-seal':
+        kit.doorShut();
+        break;
       case 'door-open':
         kit.doorOpen();
         break;

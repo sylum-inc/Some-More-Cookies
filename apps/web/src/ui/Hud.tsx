@@ -23,6 +23,7 @@ import { PixelNote } from './PixelPanel.js';
 import {
   canCallOut,
   canDrawOn,
+  canPerform,
   canWhistle,
   whyNoShadows,
   isListening,
@@ -533,6 +534,8 @@ export function guidanceFor(
     case 'machine':
       return machineLine(ritual.machine, keys);
     case 'reveal':
+      // Its door shuts on a finished one as well, and then it wants opening again.
+      if (!canPerform(ritual.machine, 'take-sandwich')) return machineLine(ritual.machine, keys);
       return keys ? 'Take it out.' : 'Take hold of it and lift it out.';
     case 'eating':
       return 'Bite from whichever side you like.';
@@ -1483,7 +1486,7 @@ export function Hud(props: HudProps): React.ReactElement {
             <CornerButton label="Photo" icon="verb-photo" onClick={props.onPhoto} textScale={textScale} highContrast={highContrast} />
           </div>
         )}
-        {stage === 'reveal' && ritual.sandwich && (
+        {stage === 'reveal' && canPerform(ritual.machine, 'take-sandwich') && (
           <div style={props.controls === 'keyboard' ? { pointerEvents: 'auto' } : SR_ONLY}>
             <CornerButton label="Take it" icon="verb-take" onClick={props.onTakeSandwich} textScale={textScale} highContrast={highContrast} accent />
           </div>

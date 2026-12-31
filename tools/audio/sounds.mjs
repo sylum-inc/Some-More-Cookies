@@ -65,6 +65,18 @@ export const SOUNDS = Object.freeze([
       peak: [0.005, 0.7],
     },
   },
+  {
+    id: 'lever-throw',
+    label: 'The lever coming down',
+    script: 'lever-throw',
+    seconds: 1,
+    why: 'Four teeth going by under the hand and a knock at the bottom. Heavier than a switch, shorter than the latch.',
+    expect: {
+      'bandEnergy.sub+low': [0.25, 1],
+      spectralCentroidHz: [60, 1500],
+      'envelope.activeSeconds': [0.05, 0.6],
+    },
+  },
   ...[0, 1, 2, 3, 4].map((index) => ({
     id: `relay-click-${index}`,
     label: `Relay ${index} click`,
@@ -211,6 +223,17 @@ export const SOUNDS = Object.freeze([
     expect: {
       'bandEnergy.sub+low': [0.15, 1],
       'envelope.activeSeconds': [0.1, 2.5],
+    },
+  },
+  {
+    id: 'door-shut',
+    label: 'Insulated door going home — gasket, weight, panel',
+    script: 'door-shut',
+    seconds: 1.5,
+    why: 'The same door the other way: no peel and no air coming in, only what it weighs. It used to be the sound of it opening.',
+    expect: {
+      'bandEnergy.sub+low': [0.35, 1],
+      'envelope.activeSeconds': [0.05, 1],
     },
   },
   {

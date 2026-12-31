@@ -647,7 +647,12 @@ export interface MachineFlavour {
   readonly flavourNote: string;
   /** The sticker or stamp the local unit tends to carry. */
   readonly stickerHint: string;
-  /** How frost reads against this environment's air. */
+  /**
+   * How frost comes and goes on it in this environment's air.
+   *
+   * Not said to anybody, because it is not to be seen yet: what the machine
+   * frosts over with is the same at all twelve.
+   */
   readonly frostNote: string;
 }
 

@@ -40,6 +40,7 @@ function readAssembly(page: import('@playwright/test').Page) {
         components: { kind: string; offset: { x: number; z: number }; rotation: number; placed: boolean }[];
       };
       machine: { stage: string; door: number; latch: number; program: string; frost: number };
+      onTray: { class: string } | null;
       sandwich: { class: string } | null;
     };
     return {
@@ -54,7 +55,7 @@ function readAssembly(page: import('@playwright/test').Page) {
       machineStage: r.machine.stage,
       machineDoor: Number(r.machine.door.toFixed(3)),
       program: r.machine.program,
-      sandwichClass: r.sandwich?.class ?? null,
+      sandwichClass: (r.onTray ?? r.sandwich)?.class ?? null,
     };
   });
 }

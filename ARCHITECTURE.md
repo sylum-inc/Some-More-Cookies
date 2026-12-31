@@ -860,6 +860,22 @@ it. `LAYOUT.assemblyTable` is the only place that says where it is.
 - **Frost is a drawing of when.** `render/rime.ts` paints ferns growing in from
   the seams and stores how early each texel freezes. Growing it is one number,
   `alphaTest`, and nothing has to blend.
+- **What is on the tray is not what is in the hand.** `ritual.onTray` is the one
+  that is waiting, and `ritual.sandwich` is the one they have or had last. Taking it
+  is what moves it from the one to the other, and only a machine with nothing on its
+  tray makes another. While they were one thing there was one s'more in an evening.
+- **It never stops being a machine.** It is stepped whatever the ritual is doing, so
+  it warms up, goes dark and falls quiet once it is empty, and a step of that costs
+  nothing (`isAtRest`). Its door stays the way they leave it (`machine.ajar`), and
+  opens by itself only for a s'more that is on its way to it. It takes nothing but
+  one of those, and `reset` is refused while there is one inside.
+- **What a hand does to it is heard for one step.** A hand is on it between two steps
+  and everything that listens does so after one, so `machine.events` lets go only of
+  what has already been there for a whole step (`machine.heard`). Whatever reads them,
+  or anything else that lasts one step, reads them on every step and not once a
+  picture: a picture can be several.
+- **From further off than an arm it is the way over to it.** `reachesMachine` is asked
+  by the feet and by the controls, so a press is a walk or a press and never both.
 
 ### 4.1q Every lamp is there for good
 

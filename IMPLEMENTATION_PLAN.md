@@ -1838,8 +1838,38 @@ their hand, eat, wave, clap, lift a camera, sit in the tub, crouch at a rock poo
 before they go. Three of them are seven more draws and three thousand more triangles on the
 middle setting.
 
+**There is another s'more after the first.** The second was roasted, built, carried over
+and frozen like the one before it, and then the door opened on nothing, and that was the rest
+of the night: at the machine, with nothing to lift out of it and no way to begin again. It had
+been so since the end of August. The machine made one if they had never had one, and by then
+they had. What is on the tray and what is in the hand are two things now, and `acceptance`
+makes two in an evening and takes both of them out.
+
+**And the machine can be heard being worked.** The latch, the lever, the switch, the door and
+both beeps were each made, tested and drawn as a picture of a sound, and not one of them had
+ever been played. A hand is on it between two steps of the simulation, and each step began by
+clearing what had happened since the last. So for as long as there has been a lever, pulling it
+was silent. Two of them turned out to want a sound of their own once they were heard next to the
+rest: the lever had the switch's, and the door made the noise of opening when it shut. And the
+switch was too small to be heard next to a bed of embers.
+
 What turned up on the way:
 
+- **An empty machine had a s'more in it.** Opening its door to look inside, or only pressing it
+  from the other side of the fire to walk over, was enough: three seconds later there was a
+  finished one on the tray, barely warmed and cold through, that nobody had made. A press from
+  over there is a walk now, and somebody who opens it finds it empty.
+- **It stopped where it was once theirs had been taken**, with the cold pouring out of it, the
+  blue light on and the frost ticking until morning, and its door could not be shut.
+- **Four lines of words were waiting to come up over it.** Each campsite's file says how frost
+  comes and goes on the machine there, and the page meant to say so as the door opened. What told
+  it that the door had opened was cleared before it looked, so it never had. Once that was mended
+  there it was, twenty to thirty words across the one picture that all of this is for, and at most
+  campsites not true either: the frost is the same at all twelve. It is not said, and is a row of
+  its own below (S34).
+- **The mix that has everything in it had no machine.** The tool that renders the sounds pressed
+  the latch before the door had closed, so all it ever did there was shut its door. It is pressed
+  when it will have it now, it runs, and the limiter still holds.
 - **Somebody else's marshmallow jumped about.** Every page wrote its own player's idle hand
   into the shared fire before each step, so while a friend was roasting theirs, it was over the
   coals on their screen, somewhere else on yours, and browned differently on every one.
@@ -2009,6 +2039,7 @@ Recorded plainly, because a plan that only lists wins is not a plan.
 | S31 | **Nobody has looked at some of it.** With reduced motion: the roast, the table, the carry, the reveal and the rod. Other people's table, and a s'more somebody else put down. The lighthouse's beam from close to. (The other people at a shared fire were boxes. They are people now: Session 26.) | What has not been looked at has had something wrong with it every time. | Look. |
 | S32 | **Small things.** Open water is knee deep and never deeper, so you can wade 32 m out into the lake at Loonwater and 38 m into the sea; and the mirror at Mirror Flats is that deep too, where its file says nowhere deeper than your ankle (`basinFor` in `packages/sim/src/water.ts`). A sliver of the lantern shows above the hint in the first view at the fire. What a place says about itself can be cut off by the answer to something you did. Two hours of the day are too alike in the contact sheet (3.49 steps apart, and 4 is the least it wants; last measured in Session 20). The hill behind Longlight is painted in streaks that run straight down. The oystercatcher never stands on the rock shelf. The part of an arm that is under water is the colour of the part that is not. Nothing draws what a one-time secret leaves behind it (`leavesEvidence`), such as the new vent beside the tub. | Each is small, and they are in every visit. | `npx playwright test --project=gallery` for the hours, `npm run look` for the rest. |
 | S33 | ~~Fifty-two sounds are a caption and nothing else~~, and every animal has a voice made out of the letters of its name. **Closed** (Session 26). All fifty-four are heard, from where they are; each animal says what its own note says it says, or nothing; and the wind, the water, whatever sings and what is underfoot are that campsite's. | Somebody who can hear was told that they had just heard something. | Ears (S7). |
+| S34 | **The frost is the same on all twelve machines.** Each campsite's file says how it comes and goes there (`machine.frostNote`): a very faint gold at Sweetgrass Coulee, because it picks up the dust as it forms; a clean oval at Longlight Shore, where it loses at the corners; thick and gone in running water at Cedar Switchback; still on the panel an hour later at Meltwater Cirque. | It is most of a minute with nothing to do but watch it, at every s'more. | `render/rime.ts` paints when each place on the glass gets some, and `stepMachine` says how fast. What the file says can be said again where it is true, and while the frost is coming rather than over what comes out. |
 | S7 | **Audio is unheard.** Five hundred and forty tests cover its maths, its loudness, its scheduling and whether it does what the campsites' files say it does; no human has listened to it. | The SM-01's mechanical narrative is carried by sound, and so is most of what a night is like. | Someone with speakers. `npm run audio:soundscape` leaves a WAV of each night and each far-off sound in `artifacts/audio`, and `npm run audio:record` takes them down from the game itself. |
 
 ---

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { act, advanceUntil, capture, readWorld, runMachine, waitForWorld } from './helpers.js';
+import { act, advanceSeconds, advanceUntil, capture, readWorld, runMachine, waitForWorld } from './helpers.js';
 import { waitForCameraStill } from './stages.js';
 
 /**
@@ -592,6 +592,56 @@ test.describe('the last two acts are acts, not buttons', () => {
     expect(taken, 'the sandwich could not be lifted off the tray by hand').toBe(true);
     expect(await page.evaluate(() => window.__someMore!.store.state.ritual.stage)).toBe('eating');
   });
+});
+
+/*
+ * There was one in an evening. The second was roasted, built, carried over and
+ * frozen like the first, and then the door opened on nothing, with that person at
+ * the machine for the rest of the night.
+ */
+test('there is another one after it', async ({ page }) => {
+  await page.goto('/?camp=camp-another&env=pine_hollow');
+  await page.waitForFunction(() => Boolean(window.__someMore?.three));
+  await act(page, 'arrive');
+  const smore = () =>
+    page.evaluate(() => {
+      const { store, three } = window.__someMore!;
+      const { stage, onTray, sandwich, bite } = store.state.ritual;
+      let drawn = 0;
+      three!.scene.traverse(({ name }) => {
+        if (name === 'sandwich') drawn += 1;
+      });
+      return { stage, waiting: onTray?.id ?? null, had: sandwich?.id ?? null, bites: bite.bites, drawn };
+    });
+
+  const made: (string | null)[] = [];
+  for (const which of ['the first', 'the second']) {
+    await act(page, 'beginRoasting');
+    await advanceSeconds(page, 3);
+    await act(page, 'finishRoasting');
+    await waitForWorld(page, "r.stage === 'assembling'", `building ${which}`, 30_000);
+    for (let piece = 0; piece < 4; piece += 1) {
+      await act(page, 'holdComponent');
+      await act(page, 'placeComponent');
+    }
+    await runMachine(page);
+    await page.waitForTimeout(600);
+
+    const there = await smore();
+    expect(there, `${which}, on the tray`).toMatchObject({ stage: 'reveal', had: made[made.length - 1] ?? null, drawn: 1 });
+    expect(there.waiting, `${which}, on the tray`).not.toBeNull();
+    made.push(there.waiting);
+
+    // By the button that a key can get to, which is the one that says it is there.
+    await page.getByRole('button', { name: /^take it$/i }).focus();
+    await page.keyboard.press('Enter');
+    await waitForWorld(page, "r.stage === 'eating'", `${which}, in hand`, 30_000);
+    await page.waitForTimeout(600);
+    expect(await smore(), `${which}, in hand`).toEqual({ stage: 'eating', waiting: null, had: there.waiting, bites: 0, drawn: 1 });
+    for (let side = 0; side < 40 && (await smore()).stage === 'eating'; side += 1) await act(page, 'bite', side % 8);
+    expect((await smore()).stage, `${which}, eaten`).toBe('after');
+  }
+  expect(new Set(made).size, 'two of them').toBe(2);
 });
 
 test.describe('exploration', () => {

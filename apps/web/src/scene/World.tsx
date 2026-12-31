@@ -29,6 +29,7 @@ import {
   lookInto,
   offered,
   overTo,
+  reachesMachine,
   patchAt,
   visitLandmark,
   sandwichHeight,
@@ -587,7 +588,10 @@ export function World({
   const glanced = useRef<{ x: number; z: number } | null>(null);
   /** The bites that can be seen in it: a bite shows once it has reached the mouth. */
   const [bitesDrawn, setBitesDrawn] = useState(ritual.bite.bites);
-  const heldHeight = ritual.sandwich ? sandwichHeight(ritual.sandwich) : null;
+  const showSandwichInHand = (ritual.stage === 'eating' || ritual.stage === 'after') && ritual.sandwich !== null;
+  // The one that they have, or are about to: the hand is made to fit while it is still on the tray.
+  const toHold = showSandwichInHand ? ritual.sandwich : ritual.onTray;
+  const heldHeight = toHold ? sandwichHeight(toHold) : null;
   const handGeometry = useMemo(
     () => (heldHeight === null ? null : createHandGeometry(heldHeight)),
     [heldHeight],
@@ -933,6 +937,7 @@ export function World({
     else sinceBuilt.current += delta;
 
     // --- Simulation ------------------------------------------------------
+    let jolt = 0;
     advance(clock, delta, (dt) => {
       if (ritual.stage === 'arriving') landed.current = false;
       else if (!landed.current) {
@@ -1270,6 +1275,7 @@ export function World({
       setPresence(ritual, presenceScratch);
       stepRitual(ritual, dt);
       onSimStep?.(ritual);
+      jolt = Math.max(jolt, joltOf(ritual));
     });
 
     /*
@@ -1461,11 +1467,7 @@ export function World({
        * moments a body would actually register, and nothing else — a shake for
        * every event is a shake for none of them.
        */
-      if (ritual.machine.events.includes('compressor-start')) shakeCamera(motion, 0.5);
-      if (ritual.machine.events.includes('latch-clunk')) shakeCamera(motion, 0.3);
-      if (ritual.machine.events.includes('pressure-equalise')) shakeCamera(motion, 0.24);
-      // A storm arriving, once, on the step the weather turns over.
-      if (ritual.weather.changedTo === 'storm') shakeCamera(motion, 0.45);
+      shakeCamera(motion, jolt);
       // A joint going down under one foot, and both of them coming down in the ballast.
       for (const event of since(ritual.railEvents, lastRailEvent)) {
         if (event.kind === 'step' && event.joint) shakeCamera(motion, 0.2);
@@ -1674,8 +1676,6 @@ export function World({
     (showSandwichInHand && arm.current.lowered < 1);
   const kitMaterial = useKitMaterial(settings);
   const showStick = ritual.stage === 'roasting';
-  const showSandwichOnTray = ritual.stage === 'reveal' && ritual.sandwich !== null;
-  const showSandwichInHand = (ritual.stage === 'eating' || ritual.stage === 'after') && ritual.sandwich !== null;
 
   return (
     <HandLitContext.Provider value={inHand}>
@@ -2030,6 +2030,10 @@ export function World({
           machine={ritual.machine}
           settings={settings}
           onAction={(action) => {
+            // From further off than that it is the way over to it, and not a
+            // hand on it: see `handleTap`. It was both, and its door came open
+            // for somebody on the other side of the fire.
+            if (!reachesMachine(ritual, player, walkable)) return;
             // Synchronous: a control the player physically operates must
             // respond within the same frame (ARCHITECTURE §10).
             operateMachine(ritual, action);
@@ -2079,7 +2083,7 @@ export function World({
         />
       )}
 
-      {showSandwichOnTray && ritual.sandwich && (
+      {ritual.stage === 'reveal' && ritual.onTray && (
         <group
           position={machineToWorld([...ON_THE_TRAY])}
           /*
@@ -2126,7 +2130,7 @@ export function World({
             }
           }}
         >
-          <Sandwich sandwich={ritual.sandwich} bite={null} settings={settings} />
+          <Sandwich sandwich={ritual.onTray} bite={null} settings={settings} />
         </group>
       )}
 
@@ -2185,6 +2189,20 @@ export function World({
 
     </HandLitContext.Provider>
   );
+}
+
+/**
+ * How hard this step jolts whoever is standing there: the compressor pulling in,
+ * the latch, the machine letting its breath go, a storm arriving.
+ *
+ * Asked every step, because every one of them is there for one step and a
+ * picture can be several. Asked once a picture, it was whichever came last.
+ */
+function joltOf({ machine: { events }, weather }: RitualState): number {
+  if (events.includes('compressor-start')) return 0.5;
+  if (weather.changedTo === 'storm') return 0.45;
+  if (events.includes('latch-clunk')) return 0.3;
+  return events.includes('pressure-equalise') ? 0.24 : 0;
 }
 
 /** The same place, give or take the edge of the pit it was moved out of. */

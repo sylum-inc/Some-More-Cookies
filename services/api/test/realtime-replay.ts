@@ -239,6 +239,7 @@ export function digest(ritual: RitualState): unknown {
      * two different object lists, which is two different sets of animals, and
      * the whole of ADR-0006 is that this cannot happen.
      */
+    onTray: ritual.onTray === null ? null : ritual.onTray.class,
     sandwich: ritual.sandwich === null ? null : ritual.sandwich.class,
     offering:
       ritual.offering === null

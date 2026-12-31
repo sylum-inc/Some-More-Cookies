@@ -128,7 +128,7 @@ export interface WeatherState {
   /**
    * The kind the weather started turning toward on this step, or null.
    *
-   * Set for exactly one step, the way `stageChangedTo` is, and it is the whole
+   * Set for exactly one step, the way `windowChangedTo` is, and it is the whole
    * of the warning system: weather takes the best part of a minute to arrive,
    * so knowing it has *started* is knowing it is coming. Everything a player
    * needs to do about rain — bank the fire, bring the wood in off the stones —

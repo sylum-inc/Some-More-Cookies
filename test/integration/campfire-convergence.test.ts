@@ -342,21 +342,27 @@ describe('the two intent mappings', () => {
       { kind: 'place_component' },
       { kind: 'gesture', gesture: 'wave', targetAccountId: null },
       { kind: 'move_prop', objectId: 'obj_torch_1', position: { x: 1, y: 1, z: 1 }, rotationY: 0.4 },
-      { kind: 'machine_control', objectId: 'obj_sm01_1', control: 'load' },
-      { kind: 'machine_control', objectId: 'obj_sm01_1', control: 'close_door' },
       { kind: 'hold_component', component: 'marshmallow' },
       { kind: 'place_component' },
       { kind: 'hold_component', component: 'graham-top' },
       { kind: 'place_component' },
-      { kind: 'machine_control', objectId: 'obj_sm01_1', control: 'set_program', program: 'deep-freeze' },
+      { kind: 'machine_control', objectId: 'obj_sm01_1', control: 'load' },
+      { kind: 'machine_control', objectId: 'obj_sm01_1', control: 'close_door' },
       { kind: 'machine_control', objectId: 'obj_sm01_1', control: 'engage_latch' },
+      { kind: 'machine_control', objectId: 'obj_sm01_1', control: 'set_program', program: 'deep-freeze' },
       { kind: 'machine_control', objectId: 'obj_sm01_1', control: 'confirm' },
       { kind: 'machine_control', objectId: 'obj_sm01_1', control: 'pull_lever' },
     );
 
     // Interleaved with steps, so a difference in *when* an intent takes hold
-    // shows up rather than being flattened by applying them all at once.
+    // shows up rather than being flattened by applying them all at once. And
+    // the machine's door takes seconds about opening, and about shutting.
     for (const intent of script) {
+      const waits = intent.kind === 'machine_control' && (intent.control === 'load' || intent.control === 'engage_latch');
+      for (let step = 0; step < (waits ? 300 : 0); step += 1) {
+        stepRitual(mine, SIM_DT);
+        stepRitual(theirs, SIM_DT);
+      }
       clientApplyIntent(mine, intent);
       harnessApplyIntent(theirs, intent);
       for (let step = 0; step < 10; step += 1) {
@@ -365,6 +371,7 @@ describe('the two intent mappings', () => {
       }
     }
 
+    expect(mine.machine.stage, 'the machine never ran').toBe('processing');
     expect(digest(mine)).toEqual(digest(theirs));
 
     /*
@@ -388,6 +395,11 @@ describe('the two intent mappings', () => {
       { kind: 'leave_offering', position: { x: 1.2, y: 0, z: 0.4 } },
     ];
     for (const intent of tail) {
+      const waits = intent.kind === 'machine_control' && intent.control === 'take_sandwich';
+      for (let step = 0; step < (waits ? 300 : 0); step += 1) {
+        stepRitual(mine, SIM_DT);
+        stepRitual(theirs, SIM_DT);
+      }
       clientApplyIntent(mine, intent);
       harnessApplyIntent(theirs, intent);
       for (let step = 0; step < 10; step += 1) {

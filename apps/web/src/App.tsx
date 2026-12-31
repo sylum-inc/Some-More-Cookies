@@ -30,6 +30,7 @@ import {
   lookDirection,
   offered,
   overTo,
+  reachesMachine,
   rainIsComing,
   raiseBinoculars,
   releaseCatch,
@@ -122,6 +123,7 @@ import {
   type MoveIntent,
   type SkipEvent,
   type RitualStage,
+  type SandwichRecord,
   type RitualState,
 } from '@somemore/sim';
 /*
@@ -1317,7 +1319,9 @@ export function App({ store }: AppProps): React.ReactElement {
            * something nobody ever described to you.
            */
           const note = ritual.options.world.machine?.flavourNote;
-          if (!store.tell('machine', note ? inTurns(note) : [])) store.setSubtitle('[the SM-01 is idle]');
+          if (store.tell('machine', note ? inTurns(note) : [])) break;
+          // And then there is having a look in it, which a mouse could do and nothing else.
+          operateMachine(ritual, { type: canPerform(ritual.machine, 'close-door') ? 'close-door' : 'open-door' });
         }
         break;
       case 'log-seat':
@@ -2093,7 +2097,7 @@ export function App({ store }: AppProps): React.ReactElement {
        * what a key means where a control does two things, which is exactly
        * what the mesh under the pointer does.
        */
-      if (ritual.stage === 'machine' || ritual.stage === 'reveal') {
+      if ((ritual.stage === 'machine' || ritual.stage === 'reveal') && !event.repeat) {
         const machine = ritual.machine;
         const operate = (action: MachineAction): void => {
           if (operateMachine(ritual, action)) store.touch();
@@ -2347,20 +2351,6 @@ export function App({ store }: AppProps): React.ReactElement {
        * the only progression the product has, the night going by, was
        * something a player could sit through without ever being told.
        */
-      /*
-       * How the frost reads against this air.
-       *
-       * Every campsite says — grey-blue and gone within a minute in damp
-       * forest air, or hard and lasting on a salt flat — and the reveal is the
-       * one moment it is true. Said as the door opens, once.
-       */
-      if (r.stageChangedTo === 'reveal') {
-        const frost = r.options.world.machine?.frostNote;
-        if (frost) store.setNotice(frost);
-      }
-      // And gone by the time the sandwich is in hand: it lingered across the
-      // reveal and into the first bite, doubled with the vapour subtitle.
-      if (r.stageChangedTo === 'eating') store.setNotice(null);
       if (r.windowChangedTo) {
         const said = describeWindow(r.windowChangedTo);
         if (said) store.setNotice(said);
@@ -2619,8 +2609,7 @@ export function App({ store }: AppProps): React.ReactElement {
       if (onMachine) {
         const machine = walkable.interactables.find(({ id }) => id === 'machine');
         if (!machine) return;
-        const far = Math.hypot(machine.x - player.position.x, machine.z - player.position.z);
-        if (far > (ritual.stage === 'machine' || ritual.stage === 'reveal' ? 2.9 : machine.reach)) {
+        if (!reachesMachine(ritual, player, walkable)) {
           Object.assign(intentRef.current, { target: overTo(machine, player, walkable), sit: false });
         }
         return;
@@ -2765,7 +2754,7 @@ export function App({ store }: AppProps): React.ReactElement {
     const photo = capturePhoto(canvas, {
       environmentId: state.environmentId,
       stage: ritual.stage,
-      caption: ritual.sandwich ? ritual.sandwich.caption : describeMoment(ritual),
+      caption: smoreInFrame(ritual)?.caption ?? describeMoment(ritual),
     });
     /*
      * Tell the simulation what was in the frame.
@@ -3611,10 +3600,16 @@ function describeMachineEvent(events: readonly MachineEvent[]): string | null {
   if (events.includes('completion-tone')) return '[the machine finishes]';
   if (events.includes('compressor-start')) return '[the compressor starts]';
   if (events.includes('latch-clunk')) return '[the latch clunks shut]';
+  if (events.includes('beep-reject')) return '[two low beeps: no]';
   if (events.includes('vapour-release')) return '[cold vapour spills out]';
   if (events.includes('stage-blue')) return '[the light turns blue]';
   if (events.includes('door-seal')) return '[the door seals]';
   return null;
+}
+
+/** The one that a photograph is of: on the tray in front of them, or in their hand and not yet eaten. */
+function smoreInFrame({ stage, onTray, sandwich }: RitualState): SandwichRecord | null {
+  return stage === 'reveal' ? onTray : stage === 'eating' ? sandwich : null;
 }
 
 function describeMoment(ritual: RitualState): string {

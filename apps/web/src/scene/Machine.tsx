@@ -646,7 +646,9 @@ export function Machine({
    * bridge. A suite that reaches around the interaction it is testing will
    * report that the ritual works right up until somebody tries it.
    */
-  const canLoad = canPerform(machine, 'load');
+  // And only for somebody who has one. The lit pad was in there for anybody who
+  // had opened its door to have a look, and pressing it froze nothing at all.
+  const canLoad = hintEnabled && canPerform(machine, 'load');
 
   const pointerProps = (id: string) => ({
     onPointerOver: (event: { stopPropagation: () => void }) => {
@@ -709,7 +711,7 @@ export function Machine({
             <meshBasicMaterial
               color={0xffd9a0}
               transparent
-              opacity={hintEnabled ? (hovered === 'tray' ? 0.34 : 0.2) : 0.06}
+              opacity={hovered === 'tray' ? 0.34 : 0.2}
               toneMapped={false}
             />
           </mesh>

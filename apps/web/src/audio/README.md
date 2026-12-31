@@ -129,10 +129,10 @@ Pure data: `RELAY_CHARACTERS` / `relayCharacter(index)` / `RELAY_COUNT`,
 
 Methods (each returns the audio-clock time it finishes, and takes an optional
 `when` for scheduling ahead):
-`latchClunk()`, `switchDetent()`, `relayClick(index)`, `compressorStart()`,
+`latchClunk()`, `switchDetent()`, `leverThrow()`, `relayClick(index)`, `compressorStart()`,
 `compressorStop()`, `fanRamp(targetSpeed, rampSeconds?)`,
 `refrigerantFlow(when?, duration?)`, `frostCrackle(intensity)`,
-`completionTone()`, `beep(kind)`, `crtWhine(on)`, `doorOpen()`,
+`completionTone()`, `beep(kind)`, `crtWhine(on)`, `doorOpen()`, `doorShut()`,
 `vaporRelease(when?, strength?)`, plus `pump`, `compressorRunning`, `fanSpeed`,
 `fanParams`, `frostIntensity`, `crtOn`, `dispose`.
 
@@ -323,6 +323,7 @@ Three techniques do most of the work:
 | --- | --- |
 | `latchClunk` | Scrape (band-pass swept 2.6 k→1.3 k) → gap → thunk + broadband impact + inharmonic steel ring. |
 | `switchDetent` | 0.6 ms tick at 3.4 kHz + short plastic modal ping + a quieter return-spring click 21 ms later. |
+| `leverThrow` | Four teeth going by, quicker as it comes down, then a knock at the bottom 0.12 s later, where the first relay goes. |
 | `relayClick(i)` | Coil thump (62–210 Hz) then contact snap (0.9–5.2 kHz) with 0–3 bounces. Five characters differing in register, brightness, bounce count and decay. |
 | `compressorStart` | Contactor click; harmonic stack glides from 42 % to running speed over 1.1 s under a broadband surge; settles into a hum with mains ripple at 2× line, casing rattle, and a permanent 0.063 Hz ±0.4 % pitch drift. |
 | `compressorStop` | Contactor click, hum droops and dies over 0.75 s, then refrigerant equalising. |
@@ -333,6 +334,7 @@ Three techniques do most of the work:
 | `beep(kind)` | `confirm` / `deny` (two falling steps) / `nudge` / `tick`. Square or triangle, low-passed, 2 ms edges, peak ≤ 0.26. |
 | `crtWhine(on)` | ~8.4 kHz sine + a quiet 2nd harmonic, gain 0.012, 0.13 Hz wobble. Deliberately an octave below a real 15.7 kHz flyback, which is inaudible to many adults and painful to the rest. |
 | `doorOpen` | Gasket peel (band-pass swept 900→260 Hz) → seal thump → latch + insulated-panel ring → air inrush. |
+| `doorShut` | Air squeezed out past the gasket → the weight of it → the panel. Nothing comes in. |
 | `vaporRelease` | Valve crack, then a band-pass swept 3 k→700 Hz over 0.42 s, plus a low pressure component. |
 
 ### The radio

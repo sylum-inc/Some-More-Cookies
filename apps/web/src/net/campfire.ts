@@ -225,8 +225,6 @@ export class Campfire {
    * see the fire, the machine, or the person doing it.
    */
   private lastActorAccountId: string | null = null;
-  /** Set while this client's own `take_sandwich` is still in flight. */
-  private pendingTake = false;
   /**
    * Intents this client has sent and not yet seen placed in the timeline.
    *
@@ -632,19 +630,6 @@ export class Campfire {
       this.transport.resumeFromTick = timeline.strayed ? null : timeline.appliedTick;
     }
 
-    /*
-     * Taking the sandwich off the tray is two things: a machine control, which
-     * is replicated, and a move to eating, which is not — there is no `bite`
-     * intent on this wire, so the sandwich belongs to whoever picked it up.
-     * The local half waits for the replicated half to land, so the machine
-     * still agrees on every client. `takeSandwich` re-runs the control, which
-     * the machine now refuses, and performs the local transition only.
-     */
-    if (this.pendingTake && shared.sandwich !== null && !shared.machine.hasSandwich) {
-      this.pendingTake = false;
-      simTakeSandwich(shared);
-    }
-
     const driving = this.authority.canDrive(MARSHMALLOW_OBJECT_ID, timeline.appliedTick);
     timeline.predict({
       marshmallow: predictedHand !== null && driving ? predictedHand : null,
@@ -845,11 +830,11 @@ export class Campfire {
   takeSandwich(): SandwichRecord | null {
     const ritual = this.target;
     if (ritual === null) return null;
-    if (this.localOnly((r) => void simTakeSandwich(r))) return ritual.sandwich;
+    const { onTray } = ritual;
+    if (this.localOnly((r) => void simTakeSandwich(r))) return onTray;
     if (this.authority.holderOf(SM01_OBJECT_ID) !== this.accountId) this.grab(SM01_OBJECT_ID, 'sm01');
-    this.pendingTake = true;
     this.emit({ kind: 'machine_control', objectId: SM01_OBJECT_ID, control: 'take_sandwich' });
-    return ritual.sandwich;
+    return onTray;
   }
 
   /**

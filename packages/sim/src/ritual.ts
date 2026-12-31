@@ -1009,7 +1009,15 @@ export interface RitualState {
    * rewarded — the night simply moves, and you can feel it.
    */
   windowChangedTo: ActivityWindow | null;
+  /**
+   * The s'more in their hand, from the moment it is taken off the tray.
+   *
+   * Still that one once there is nothing left of it (`bite` says how much has
+   * been eaten), and until they take the next.
+   */
   sandwich: SandwichRecord | null;
+  /** The one that is on the tray with the door open, until somebody takes it. */
+  onTray: SandwichRecord | null;
   /** Where the player is holding the marshmallow. */
   roastInput: RoastInput;
   /** Sandwiches made this session — the index used for record ids. */
@@ -1021,7 +1029,7 @@ export interface RitualState {
    * the simulation's identity and must be replicated, not recomputed.
    */
   tick: number;
-  /** Seconds the sandwich has been out of the machine, for melting cues. */
+  /** Seconds the sandwich has been in the hand, for melting cues. */
   sandwichAge: number;
   rng: Rng;
   /** The campsite's numeric seed. `options.campsiteSeed` may be a string. */
@@ -1129,8 +1137,6 @@ export interface RitualState {
   offeringsTaken: number;
   /** How many of those the campsite has already written down. */
   offeringsTraced: number;
-  /** Stage-change flag for one step, consumed by audio and UI. */
-  stageChangedTo: RitualStage | null;
 }
 
 export function createRitual(options: RitualOptions): RitualState {
@@ -1277,7 +1283,8 @@ export function createRitual(options: RitualOptions): RitualState {
     weather,
     marshmallow: createMarshmallow(),
     assembly: createAssembly({ assist: options.assemblyAssist ?? 0.5 }),
-    machine: createMachine(seed, options.environmentId, world.machine ?? {}),
+    // Shut, until there is something for it.
+    machine: { ...createMachine(seed, options.environmentId, world.machine ?? {}), ajar: false },
     bite: createBiteState(),
     wildlife: createWildlife({
       campsiteSeed: seed,
@@ -1380,6 +1387,7 @@ export function createRitual(options: RitualOptions): RitualState {
     window: options.startWindow ?? 'early-night',
     windowChangedTo: null,
     sandwich: null,
+    onTray: null,
     roastInput: { position: vec3(0, 0.45, 0.75), rotation: 0, blow: 0 },
     sandwichCount: 0,
     elapsed: 0,
@@ -1411,7 +1419,6 @@ export function createRitual(options: RitualOptions): RitualState {
     offeringTaken: null,
     offeringsTaken: 0,
     offeringsTraced: 0,
-    stageChangedTo: null,
   };
 }
 
@@ -1446,17 +1453,10 @@ function isTwoHanded(stage: RitualStage): boolean {
   return stage === 'roasting' || stage === 'assembling' || stage === 'machine' || stage === 'eating';
 }
 
-function setStage(ritual: RitualState, stage: RitualStage): void {
-  if (ritual.stage === stage) return;
-  ritual.stage = stage;
-  ritual.stageChangedTo = stage;
-}
-
 /** Advances every subsystem by one fixed timestep. */
 export function stepRitual(ritual: RitualState, dt: number = SIM_DT): void {
   ritual.tick++;
   ritual.elapsed += dt;
-  ritual.stageChangedTo = null;
 
   /*
    * The cold coming on.
@@ -1515,14 +1515,23 @@ export function stepRitual(ritual: RitualState, dt: number = SIM_DT): void {
     stepAssembly(ritual.assembly, dt, stream(ritual, 'assembly'));
   }
 
-  if (ritual.stage === 'machine' || ritual.stage === 'reveal') {
-    stepMachine(ritual.machine, dt);
-    // The sandwich exists the moment the machine finishes, but the player
-    // does not see it until the door opens — the reveal happens in world.
-    if (ritual.machine.stage === 'revealed' && !ritual.sandwich) {
-      ritual.sandwich = buildSandwich(ritual);
-      setStage(ritual, 'reveal');
-    }
+  /*
+   * The machine, whatever anybody is doing.
+   *
+   * It used to stand still except while it was its turn, and it stood still
+   * the way it was: whoever took their s'more out left the cold pouring from it
+   * for the rest of the night, and a door that could not be shut.
+   */
+  const { machine } = ritual;
+  // Its door opens for what is on its way to it.
+  if (ritual.stage === 'machine') machine.ajar = true;
+  stepMachine(machine, dt);
+  // The sandwich exists the moment the machine finishes, but the player
+  // does not see it until the door opens — the reveal happens in world. And it
+  // is there because it was made, not because a door was opened.
+  if (machine.stage === 'revealed' && machine.hasSandwich && !ritual.onTray) {
+    ritual.onTray = buildSandwich(ritual);
+    ritual.stage = 'reveal';
   }
 
   if (ritual.stage === 'eating' || ritual.stage === 'after') {
@@ -2437,7 +2446,7 @@ function buildSandwich(ritual: RitualState): SandwichRecord {
  * `at-fire`, this copy of the world would stop cooking it.
  */
 export function arrive(ritual: RitualState): void {
-  if (ritual.stage === 'arriving') setStage(ritual, 'at-fire');
+  if (ritual.stage === 'arriving') ritual.stage = 'at-fire';
 }
 
 /** Everything a player can do to a fire with their hands. */
@@ -2482,7 +2491,7 @@ export function tendFire(ritual: RitualState, action: FireAction): void {
   } else {
     fanFire(ritual.fire, action.strength ?? 1);
   }
-  if (ritual.stage === 'arriving') setStage(ritual, 'at-fire');
+  if (ritual.stage === 'arriving') ritual.stage = 'at-fire';
 }
 
 /**
@@ -2581,6 +2590,19 @@ export const STEP_OFF: Interactable = { id: 'rail', x: 0, z: 0, reach: 0, arc: 0
 const LOADS_FROM_M = 2.9;
 
 /**
+ * Whether what they press on the machine is a hand on it, or the way over to it.
+ *
+ * With a s'more of theirs to see to it is worked from as far back as all of it
+ * can be seen from.
+ */
+export function reachesMachine(ritual: RitualState, player: PlayerState, world: WalkableWorld): boolean {
+  const machine = world.interactables.find(({ id }) => id === 'machine');
+  if (!machine) return false;
+  const within = ritual.stage === 'machine' || ritual.stage === 'reveal' ? LOADS_FROM_M : machine.reach;
+  return Math.hypot(machine.x - player.position.x, machine.z - player.position.z) <= within;
+}
+
+/**
  * Walking up to one of the named things at this campsite.
  *
  * Returns the catalogue's own sentence about it, once. The second time you
@@ -2593,13 +2615,13 @@ export function visitLandmark(ritual: RitualState, id: string): { label: string;
   if (!landmark) return null;
   const telling = landmark.introduced ? null : landmark.note;
   landmark.introduced = true;
-  if (ritual.stage === 'arriving') setStage(ritual, 'at-fire');
+  if (ritual.stage === 'arriving') ritual.stage = 'at-fire';
   return { label: landmark.label, telling };
 }
 
 export function gatherFuel(ritual: RitualState, patchId: string): GatherResult {
   const result = gatherFrom(ritual.gathering, patchId);
-  if (result.taken && ritual.stage === 'arriving') setStage(ritual, 'at-fire');
+  if (result.taken && ritual.stage === 'arriving') ritual.stage = 'at-fire';
   return result;
 }
 
@@ -2640,7 +2662,7 @@ export function beginRoasting(ritual: RitualState): void {
    */
   if (ritual.nightOver) return;
   ritual.marshmallow = createMarshmallow();
-  setStage(ritual, 'roasting');
+  ritual.stage = 'roasting';
 }
 
 /** Positions the marshmallow. This is the core tactile input. */
@@ -2671,7 +2693,7 @@ export function finishRoasting(ritual: RitualState): boolean {
     assist: ritual.options.assemblyAssist,
     marshmallowTempC: clamp(summary.peakTempC, 20, 260),
   });
-  setStage(ritual, 'assembling');
+  ritual.stage = 'assembling';
   return true;
 }
 
@@ -2686,7 +2708,7 @@ export function moveComponent(ritual: RitualState, offset: Vec3, rotation: numbe
 export function placeComponent(ritual: RitualState): boolean {
   const placed = place(ritual.assembly, stream(ritual, 'place'));
   if (!placed) return false;
-  if (assemblyComplete(ritual.assembly)) setStage(ritual, 'machine');
+  if (assemblyComplete(ritual.assembly)) ritual.stage = 'machine';
   return true;
 }
 
@@ -2694,21 +2716,41 @@ export function pendingComponent(ritual: RitualState): ComponentKind | null {
   return nextComponent(ritual.assembly);
 }
 
+/**
+ * A hand on one of the machine's controls.
+ *
+ * Its door can be opened at any time, to see what is in there, and shut again.
+ * Everything else about it wants a s'more: there has to be one to put in, and
+ * putting nothing in it is not one of the things it does.
+ *
+ * Touching it used to be enough to be getting on with it, whatever anybody was
+ * doing. Somebody who tapped it from the fire, to go over and look, opened its
+ * door, and three seconds later there was a finished s'more on the tray that
+ * nobody had made.
+ */
 export function operateMachine(ritual: RitualState, action: MachineAction): boolean {
-  if (ritual.stage !== 'machine' && ritual.stage !== 'reveal' && ritual.stage !== 'after') {
-    setStage(ritual, 'machine');
-  }
-  return performAction(ritual.machine, action);
+  if (action.type === 'load' && ritual.stage !== 'machine') return false;
+  // And no switch on it does away with what is inside.
+  if (action.type === 'reset' && ritual.machine.loaded) return false;
+  const done = performAction(ritual.machine, action);
+  // Shut by hand it stays shut, unless there is one waiting to go in it.
+  if (done && action.type === 'close-door') ritual.machine.ajar = false;
+  return done;
 }
 
 /** Takes the sandwich off the tray and moves to eating. */
 export function takeSandwich(ritual: RitualState): SandwichRecord | null {
-  if (!ritual.sandwich) return null;
-  performAction(ritual.machine, { type: 'take-sandwich' });
+  const { onTray } = ritual;
+  // Not through a shut door.
+  if (!onTray || !performAction(ritual.machine, { type: 'take-sandwich' })) return null;
+  // They have it now, and the door is as they left it: open, with both hands full.
+  ritual.machine.ajar = true;
+  ritual.onTray = null;
+  ritual.sandwich = onTray;
   ritual.bite = createBiteState();
   ritual.sandwichAge = 0;
-  setStage(ritual, 'eating');
-  return ritual.sandwich;
+  ritual.stage = 'eating';
+  return onTray;
 }
 
 /** The id the offering carries into the wildlife model's object list. */
@@ -2757,14 +2799,14 @@ export function leaveSandwich(ritual: RitualState, x: number, z: number): boolea
     sandwich: ritual.sandwich,
   };
   ritual.sandwich = null;
-  setStage(ritual, 'after');
+  ritual.stage = 'after';
   return true;
 }
 
 export function bite(ritual: RitualState, position: number): BiteState | null {
   if (!ritual.sandwich) return null;
   const state = takeBite(ritual.bite, ritual.sandwich, position, stream(ritual, 'bite'));
-  if (state.finished) setStage(ritual, 'after');
+  if (state.finished) ritual.stage = 'after';
   return state;
 }
 

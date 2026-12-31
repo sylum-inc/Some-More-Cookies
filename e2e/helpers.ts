@@ -48,9 +48,12 @@ export function readWorld(page: Page): Promise<{
       fire: { flame: number; emberMass: number };
       marshmallow: { patches: { brown: number; char: number }[] };
       machine: { stage: string; frost: number };
+      onTray: { class: string; caption: string } | null;
       sandwich: { class: string; caption: string } | null;
       bite: { eaten: number };
     };
+    // The one there is: on the tray until it is taken, and then in the hand.
+    const smore = anyR.onTray ?? anyR.sandwich;
     const patches = anyR.marshmallow.patches;
     const mean = (pick: (p: { brown: number; char: number }) => number) =>
       patches.reduce((total, p) => total + pick(p), 0) / patches.length;
@@ -62,8 +65,8 @@ export function readWorld(page: Page): Promise<{
       char: Number(mean((p) => p.char).toFixed(3)),
       machineStage: anyR.machine.stage,
       frost: Number(anyR.machine.frost.toFixed(3)),
-      sandwichClass: anyR.sandwich?.class ?? null,
-      sandwichCaption: anyR.sandwich?.caption ?? null,
+      sandwichClass: smore?.class ?? null,
+      sandwichCaption: smore?.caption ?? null,
       eaten: Number(anyR.bite.eaten.toFixed(3)),
     };
   });

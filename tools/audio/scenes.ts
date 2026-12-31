@@ -25,10 +25,14 @@ import { ENVIRONMENTS, getEnvironment } from '@somemore/content';
 import {
   SIM_DT,
   arrive,
+  beginRoasting,
   createEstablishedFire,
   createFire,
   createRitual,
+  finishRoasting,
+  holdComponent,
   operateMachine,
+  placeComponent,
   setRadioVolume,
   stepRitual,
   tendFire,
@@ -234,6 +238,59 @@ function prepareFire(rig: Rig, stage: FireStage): void {
 }
 
 /**
+ * One that is built and wants freezing, because it is not a machine that will
+ * run on nothing.
+ */
+function bringOneToTheMachine({ ritual }: Rig): void {
+  arrive(ritual);
+  beginRoasting(ritual);
+  finishRoasting(ritual);
+  while (ritual.stage === 'assembling') {
+    holdComponent(ritual);
+    placeComponent(ritual);
+  }
+}
+
+/**
+ * Everything that there is to press on it, each a second after it will have it.
+ *
+ * It was pressed by the clock. The door takes three seconds to come to and the
+ * clock gave it one and a half, so in the mix that is meant to have everything
+ * in it at once the machine said no and never ran; and in the one that is all
+ * about it the tray was asked for five seconds before it was done.
+ */
+function workTheMachine({ ritual }: Rig, elapsed: number): void {
+  const { machine } = ritual;
+  if (elapsed < 0.5 || machine.stageElapsed < 1) return;
+  switch (machine.stage) {
+    case 'idle':
+      operateMachine(ritual, { type: 'load' });
+      break;
+    case 'loaded':
+      operateMachine(ritual, { type: 'close-door' });
+      break;
+    case 'door-closed':
+      operateMachine(ritual, { type: 'engage-latch' });
+      break;
+    case 'latched':
+      if (machine.program !== 'soft-set') operateMachine(ritual, { type: 'set-program', program: 'soft-set' });
+      else if (machine.stageElapsed > 2) operateMachine(ritual, { type: 'confirm' });
+      break;
+    case 'armed':
+      operateMachine(ritual, { type: 'pull-lever' });
+      break;
+    case 'complete':
+      operateMachine(ritual, { type: 'release-latch' });
+      break;
+    case 'unlatched':
+      operateMachine(ritual, { type: 'open-door' });
+      break;
+    default:
+      break;
+  }
+}
+
+/**
  * Feed a burning fire so it stays burning for the length of the render.
  *
  * `createEstablishedFire` is deliberately sized to fall to coals in two or
@@ -326,8 +383,8 @@ export async function renderScene(scene: Scene): Promise<RenderedScene> {
 
   const warmupFrames = Math.round(scene.warmupSeconds / SIM_DT);
   for (let i = 0; i < warmupFrames; i += 1) {
-    stepRitual(rig.ritual, SIM_DT);
     scene.drive?.(rig, -scene.warmupSeconds + i * SIM_DT);
+    stepRitual(rig.ritual, SIM_DT);
     rig.bridge.update(rig.ritual);
     rig.engine.pump(rig.ctx.currentTime);
     rig.ctx.advance(SIM_DT);
@@ -340,8 +397,10 @@ export async function renderScene(scene: Scene): Promise<RenderedScene> {
   let schedulingMs = 0;
   let eventsScheduled = 0;
   for (let i = 0; i < frames; i += 1) {
-    stepRitual(rig.ritual, SIM_DT);
+    // Before the step, as a hand on the page is. It came after it here, and so every
+    // sound of the machine being touched was in this and not one was in the game.
     scene.drive?.(rig, i * SIM_DT);
+    stepRitual(rig.ritual, SIM_DT);
     const before = performance.now();
     rig.bridge.update(rig.ritual);
     eventsScheduled += rig.engine.pump(rig.ctx.currentTime);
@@ -552,25 +611,18 @@ export const SCENES: readonly Scene[] = [
     id: 'sm01-cycle',
     label: 'SM-01: a full cycle',
     question: 'Does the machine read as a sequence of distinct mechanical events, or as one continuous drone?',
-    seconds: 45,
+    seconds: 58,
     warmupSeconds: 220,
     build: (rig) => {
       prepareFire(rig, 'emberBed');
       holdWeather(rig.ritual, WEATHER_HOLDS['clear']!);
+      bringOneToTheMachine(rig);
     },
     // The cycle is driven through `operateMachine`, the same entry point the
     // UI uses, so every event is one the simulation genuinely emitted.
     drive: (rig, elapsed) => {
       holdWeather(rig.ritual, WEATHER_HOLDS['clear']!);
-      const at = (t: number): boolean => elapsed >= t && elapsed < t + SIM_DT;
-      if (at(0.5)) operateMachine(rig.ritual, { type: 'load' });
-      if (at(1.5)) operateMachine(rig.ritual, { type: 'close-door' });
-      if (at(6)) operateMachine(rig.ritual, { type: 'engage-latch' });
-      if (at(7)) operateMachine(rig.ritual, { type: 'set-program', program: 'soft-set' });
-      if (at(8)) operateMachine(rig.ritual, { type: 'confirm' });
-      if (at(9)) operateMachine(rig.ritual, { type: 'pull-lever' });
-      if (at(40)) operateMachine(rig.ritual, { type: 'release-latch' });
-      if (at(42)) operateMachine(rig.ritual, { type: 'open-door' });
+      workTheMachine(rig, elapsed);
     },
   },
 
@@ -691,17 +743,12 @@ export const SCENES: readonly Scene[] = [
       toggleRadio(rig.ritual, true);
       tuneToStation(rig.ritual.radio, 'kdel');
       setRadioVolume(rig.ritual, 0.9);
+      bringOneToTheMachine(rig);
     },
     drive: (rig, elapsed) => {
       holdWeather(rig.ritual, WEATHER_HOLDS['storm']!);
       feed(rig, elapsed);
-      const at = (t: number): boolean => elapsed >= t && elapsed < t + SIM_DT;
-      if (at(0.5)) operateMachine(rig.ritual, { type: 'load' });
-      if (at(1.5)) operateMachine(rig.ritual, { type: 'close-door' });
-      if (at(3)) operateMachine(rig.ritual, { type: 'engage-latch' });
-      if (at(4)) operateMachine(rig.ritual, { type: 'set-program', program: 'soft-set' });
-      if (at(5)) operateMachine(rig.ritual, { type: 'confirm' });
-      if (at(6)) operateMachine(rig.ritual, { type: 'pull-lever' });
+      workTheMachine(rig, elapsed);
     },
   },
 ];

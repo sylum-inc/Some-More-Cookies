@@ -16,8 +16,9 @@
 
 import { expect, test, type Page } from '@playwright/test';
 import { CARRIED_UP, stackTop } from '../apps/web/src/scene/bench.js';
-import { benchToWorld } from '../apps/web/src/scene/layout.js';
-import { act, advanceUntil, capture, waitForWorld } from './helpers.js';
+import { LAYOUT, benchToWorld } from '../apps/web/src/scene/layout.js';
+import { SHEET, outOfFrame } from '@somemore/sim';
+import { LONG_NIGHT, act, advanceSeconds, advanceUntil, capture, holdWeather, pinNight, waitForWorld } from './helpers.js';
 import { openWorld, waitForCameraStill } from './stages.js';
 
 interface Spot {
@@ -529,6 +530,111 @@ for (const person of PEOPLE) {
       await press('reach');
       await waitForWorld(page, "r.soakEvents.some((e) => e.kind === 'got out')", 'out of it', 20_000);
       await expect.poll(() => page.evaluate(() => window.__someMore!.player!.climb), { timeout: 15_000 }).toBeNull();
+    });
+
+    test('the sheet is hung, lit and looked at by pressing it, and one of the moths gets on their finger', async ({ page }) => {
+      await pinNight(page, LONG_NIGHT);
+      await openWorld(page, 'camp-night', 'pine_hollow');
+      await act(page, 'arrive');
+      await waitForWorld(page, "r.stage === 'at-fire'", 'at the fire', 40_000);
+      await waitForCameraStill(page);
+      await holdWeather(page, 'clear', { precipitation: 0, fog: 0.04, cloudCover: 0.05, windSpeed: 0.6 });
+      const hand = person.touch ? await finger(page) : mouse(page);
+      const press = async (testId: string): Promise<void> => {
+        const box = (await page.getByTestId(testId).boundingBox({ timeout: 15_000 }))!;
+        await tap(page, hand, { x: box.x + box.width / 2, y: box.y + box.height / 2 });
+      };
+      await page.evaluate(([x, , z]) => {
+        const { player } = window.__someMore!;
+        const nearer = 1 - 1 / Math.hypot(x, z);
+        Object.assign(player!.position, { x: x * nearer, z: z * nearer });
+        Object.assign(player!, { facing: Math.atan2(z, x), pitch: -0.8, moveTarget: null });
+      }, LAYOUT.torch);
+      await arrived(page);
+      await tap(page, hand, await onPage(page, 'the torch', 'torch-on-the-log'));
+      await waitForWorld(page, 'r.torch.held && r.torch.on', 'the torch in their hand', 10_000);
+
+      const front = await page.evaluate(() => {
+        const { player, store, three } = window.__someMore!;
+        const { x, z, rotation } = store.state.ritual.mothSheet!;
+        Object.assign(player!.position, { x: x + Math.cos(rotation) * 3.4, z: z + Math.sin(rotation) * 3.4 });
+        Object.assign(player!, { facing: rotation + Math.PI, pitch: -0.15, moveTarget: null });
+        return { x, z, rotation, groundY: three!.scene.getObjectByName('moth-sheet')!.parent!.position.y };
+      });
+      /** Somewhere on the cloth: how far along it, and how far up. */
+      const on = (x: number, up: number): [number, number, number] => {
+        const at = outOfFrame(front, x, SHEET.z);
+        return [at.x, front.groundY + up, at.z];
+      };
+      await arrived(page);
+      // From over there a press on it, where it is folded over the end of the line, is the way over to it.
+      const standing = (await now(page)).standing;
+      await tap(page, hand, await onPage(page, 'the folded sheet', on(-0.7, 1.6)));
+      await expect.poll(async () => { const at = (await now(page)).standing; return Math.hypot(at.x - standing.x, at.y - standing.y); }, { timeout: 15_000 }).toBeGreaterThan(0.8);
+      await arrived(page);
+      expect(await page.evaluate(() => window.__someMore!.store.state.ritual.mothSheet!.up), 'and nothing was done to it from over there').toBe(false);
+
+      const reach = page.getByTestId('reach');
+      await expect(reach).toHaveAttribute('aria-label', 'Look at the clothesline', { timeout: 15_000 });
+      await press('reach');
+      await expect(reach).toHaveAttribute('aria-label', 'Hang the sheet', { timeout: 15_000 });
+      await tap(page, hand, await onPage(page, 'the folded sheet', on(-0.7, 1.6)));
+      await waitForWorld(page, 'r.mothSheet.hung === 1', 'it hung', 15_000);
+      await arrived(page);
+      await tap(page, hand, await onPage(page, 'the cloth', on(0, 1.4)));
+      await waitForWorld(page, 'r.mothSheet.lit', 'a light behind it', 15_000);
+      await advanceSeconds(page, 600);
+      await capture(page, `hands-${person.with.replace(/^an? /, '')}-moth-sheet`);
+      await tap(page, hand, await onPage(page, 'the cloth', on(0, 1.4)));
+      await waitForWorld(page, 'r.mothSheet.close', 'their nose to it', 15_000);
+      await arrived(page);
+      await expect(page.getByTestId('guidance')).toContainText('Hold a finger to one of them', { timeout: 10_000 });
+
+      // One of the two kinds that get on, which is what they have leant in to look at: whichever of them is nearest to the middle of the picture.
+      const moth = (): Promise<{ x: number; up: number }> =>
+        page.evaluate(({ x, z, rotation, groundY, clothZ }) => {
+          const { store, three } = window.__someMore!;
+          const [cos, sin] = [Math.cos(rotation), Math.sin(rotation)];
+          const off = (one: { x: number; up: number }): number => {
+            const at = three!.camera.position.clone().set(x + one.x * sin + clothZ * cos, groundY + one.up, z - one.x * cos + clothZ * sin).project(three!.camera);
+            return Math.hypot(at.x, at.y);
+          };
+          const [one] = store.state.ritual.mothSheet!.visitors.filter(({ kind, doing }) => (kind === 'pandora' || kind === 'polyphemus') && doing === 'sitting').sort((a, b) => off(a) - off(b));
+          return { x: one!.x, up: one!.up };
+        }, { ...front, clothZ: SHEET.z });
+      const looking = (): Promise<number[]> => page.evaluate(() => [window.__someMore!.player!.facing, window.__someMore!.player!.pitch]);
+      const from = await looking();
+      const held = "r.mothSheet.visitors.some((one) => one.doing === 'on the hand')";
+      const it = await moth();
+      const spot = await onPage(page, 'the moth', on(it.x, it.up));
+      await hand.down(spot);
+      await waitForWorld(page, held, 'it walking up on to their finger', 25_000);
+      await expect(page.getByTestId('subtitle')).toContainText('your finger', { timeout: 10_000 });
+      expect(await page.evaluate(() => window.__someMore!.three!.scene.getObjectByName('sheet-hand')?.visible)).toBe(true);
+      await page.waitForTimeout(500);
+      await capture(page, `hands-${person.with.replace(/^an? /, '')}-moth`);
+
+      // Moved, the finger goes, with it on the end, and their head does not.
+      const at = (): Promise<{ x: number; up: number } | null> => page.evaluate(() => { const { finger } = window.__someMore!.store.state.ritual.mothSheet!; return finger && { x: finger.x, up: finger.up }; });
+      const was = (await at())!;
+      for (let i = 1; i <= 6; i++) await hand.move({ x: spot.x - i * 6, y: spot.y - i * 9 });
+      await expect.poll(async () => { const is = await at(); return is ? Math.hypot(is.x - was.x, is.up - was.up) : -1; }, { timeout: 15_000 }).toBeGreaterThan(0.02);
+      expect(await page.evaluate(() => window.__someMore!.store.state.ritual.mothSheet!.visitors.some(({ doing }) => doing === 'on the hand'))).toBe(true);
+      expect(await looking()).toEqual(from);
+      await hand.up();
+      await waitForWorld(page, 'r.mothSheet.finger === null && r.mothSheet.close', 'the finger away, and them still there', 10_000);
+      await waitForWorld(page, `!${held}`, 'it going back to where the light is', 10_000);
+
+      // A tap is as good as holding it: it lasts until something has been done about it.
+      await hand.quickly(await onPage(page, 'the cloth', on(it.x, it.up)));
+      await waitForWorld(page, 'r.mothSheet.finger !== null', 'a finger to it', 10_000);
+      await waitForWorld(page, 'r.mothSheet.finger === null', 'and away again by itself', 25_000);
+
+      await press('reach');
+      await waitForWorld(page, '!r.mothSheet.close', 'back from it', 15_000);
+      await arrived(page);
+      await press('act-torch-back');
+      await waitForWorld(page, 'r.torch.held && !r.mothSheet.lit', 'the torch in their hand again', 10_000);
     });
 
     test('a thing within reach is touched from where they stand, and one that is not is walked to', async ({ page }) => {

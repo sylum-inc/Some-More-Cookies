@@ -1,9 +1,9 @@
 import { getEnvironment } from '@somemore/content';
-import { residentsOf } from '@somemore/sim';
+import { outOfFrame, residentsOf } from '@somemore/sim';
 import { expect, test } from '@playwright/test';
 
 import { TRAIL_BEARING } from '../apps/web/src/scene/wood.js';
-import { act, advanceSeconds, capture, holdWeather, waitForWorld } from './helpers.js';
+import { LONG_NIGHT, act, advanceSeconds, capture, holdWeather, pinNight, waitForWorld } from './helpers.js';
 import { openWorld, waitForCameraStill } from './stages.js';
 
 /**
@@ -637,6 +637,109 @@ test.describe('the hot tub', () => {
     const out = await page.evaluate(() => ({ x: window.__someMore!.player!.position.x, z: window.__someMore!.player!.position.z, seated: window.__someMore!.player!.seated }));
     expect(Math.hypot(out.x - stood.x, out.z - stood.z), 'where they got in from').toBeLessThan(0.6);
     expect(out.seated).toBe(false);
+  });
+});
+
+test.describe('the moth sheet', () => {
+  test('is hung and lit by keys, and within ten minutes it has moths, a lacewing, and a beetle that will not leave', async ({ page }) => {
+    await pinNight(page, LONG_NIGHT);
+    await openWorld(page, 'camp-night', 'pine_hollow');
+    await act(page, 'arrive');
+    await waitForWorld(page, "r.stage === 'at-fire'", 'at the fire', 40_000);
+    await waitForCameraStill(page);
+    await holdWeather(page, 'clear', { precipitation: 0, fog: 0.04, cloudCover: 0.05, windSpeed: 0.6 });
+    await page.keyboard.press('f');
+    await waitForWorld(page, 'r.torch.held && r.torch.on', 'the torch in their hand', 10_000);
+    const front = await page.evaluate(() => {
+      const { x, z, rotation } = window.__someMore!.store.state.ritual.mothSheet!;
+      return { x, z, rotation };
+    });
+    const stand = outOfFrame(front, 0.1, 0.9);
+    await page.evaluate(({ x, z, facing }) => {
+      const { player } = window.__someMore!;
+      Object.assign(player!.position, { x, z });
+      Object.assign(player!, { facing, pitch: -0.2, moveTarget: null });
+    }, { ...stand, facing: front.rotation + Math.PI });
+
+    const reach = page.getByTestId('reach');
+    const guidance = page.getByTestId('guidance');
+    const subtitle = page.getByTestId('subtitle');
+    await expect(reach).toHaveAttribute('aria-label', 'Look at the clothesline', { timeout: 15_000 });
+    await page.keyboard.press('e');
+    await expect(reach).toHaveAttribute('aria-label', 'Hang the sheet', { timeout: 15_000 });
+    await page.keyboard.press('e');
+    await waitForWorld(page, 'r.mothSheet.up', 'it being hung', 10_000);
+    await expect(subtitle).toContainText('smelling of cedar', { timeout: 10_000 });
+    await expect(reach).toHaveAttribute('aria-label', 'Stand the torch behind it', { timeout: 15_000 });
+    await page.keyboard.press('e');
+    await waitForWorld(page, 'r.mothSheet.lit && !r.torch.held', 'a light behind it', 10_000);
+    await expect(guidance).toContainText('Give it a few minutes', { timeout: 10_000 });
+    await expect(page.getByTestId('act-dip'), 'not from back here').toHaveCount(0);
+
+    // "Within ten minutes it has moths, a lacewing, and one beetle that will not leave."
+    await advanceSeconds(page, 600);
+    const here = (): Promise<string[]> =>
+      page.evaluate(() => window.__someMore!.store.state.ritual.mothSheet!.visitors.filter(({ doing }) => doing !== 'away' && doing !== 'leaving').map(({ kind }) => kind));
+    expect(await here()).toEqual(expect.arrayContaining(['carpet', 'dagger', 'underwing', 'pandora', 'lacewing', 'beetle']));
+    await capture(page, 'act-19-moth-sheet');
+
+    await expect(reach).toHaveAttribute('aria-label', 'Look closely at it');
+    await page.keyboard.press('e');
+    await waitForWorld(page, 'r.mothSheet.close', 'their nose to it', 15_000);
+    await expect(reach).toHaveAttribute('aria-label', 'Step back');
+    await expect(guidance).toContainText('Hold H to put a finger to one', { timeout: 10_000 });
+    await waitForCameraStill(page);
+    await capture(page, 'act-20-moth-sheet-close');
+
+    await page.keyboard.down('h');
+    await waitForWorld(page, 'r.mothSheet.finger !== null', 'a finger to it', 15_000);
+    // Whoever they leant in to look at may have walked on by now, and then the arrows go after somebody.
+    const nearest = (): Promise<{ x: number; up: number } | null> =>
+      page.evaluate(() => {
+        const { mothSheet, mothSheetEvents } = window.__someMore!.store.state.ritual;
+        if (mothSheetEvents.some(({ kind }) => kind === 'touched')) return null;
+        const { finger, visitors } = mothSheet!;
+        const [to] = visitors
+          .filter(({ doing }) => doing === 'sitting' || doing === 'walking')
+          .map((one) => ({ x: one.x - finger!.x, up: one.up - finger!.up }))
+          .sort((a, b) => Math.hypot(a.x, a.up) - Math.hypot(b.x, b.up));
+        return to ?? { x: 0, up: 0 };
+      });
+    await expect
+      .poll(
+        async () => {
+          const to = await nearest();
+          if (to && Math.hypot(to.x, to.up) > 0.02) {
+            const key = Math.abs(to.x) > Math.abs(to.up) ? (to.x > 0 ? 'ArrowRight' : 'ArrowLeft') : to.up > 0 ? 'ArrowUp' : 'ArrowDown';
+            await page.keyboard.press(key, { delay: 40 });
+          }
+          return to;
+        },
+        { message: 'somebody minding a finger', timeout: 30_000 },
+      )
+      .toBeNull();
+    const at = (): Promise<{ x: number; up: number }> => page.evaluate(() => ({ ...window.__someMore!.store.state.ritual.mothSheet!.finger! }));
+    const from = await at();
+    await page.keyboard.down('ArrowUp');
+    await expect.poll(async () => (await at()).up, { timeout: 15_000 }).toBeGreaterThan(from.up + 0.05);
+    await page.keyboard.up('ArrowUp');
+    expect(await page.evaluate(() => window.__someMore!.three!.scene.getObjectByName('sheet-hand')?.visible)).toBe(true);
+    await page.keyboard.up('h');
+    await waitForWorld(page, 'r.mothSheet.finger === null', 'the finger away from it', 15_000);
+    // Told once, and it was not a clap.
+    await expect(guidance).toHaveText('');
+    expect(await page.evaluate(() => window.__someMore!.store.state.ritual.callingEvents.length)).toBe(0);
+
+    await page.keyboard.press('e');
+    await waitForWorld(page, '!r.mothSheet.close', 'back from it', 15_000);
+    await waitForCameraStill(page);
+
+    // The light is theirs to take away again, and then there is the one of them.
+    await page.keyboard.press('f');
+    await waitForWorld(page, 'r.torch.held && !r.mothSheet.lit', 'the torch in their hand again', 10_000);
+    await advanceSeconds(page, 240);
+    expect(await here()).toEqual(['beetle']);
+    await expect(reach, 'and it can all be done again').toHaveAttribute('aria-label', 'Stand the torch behind it', { timeout: 15_000 });
   });
 });
 

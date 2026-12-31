@@ -63,10 +63,21 @@ const SWEEP_WINDOW_STEPS = Math.round(SWEEP_WINDOW_SECONDS / SIM_DT);
 /** Seconds of a held beam before it reads as *held* rather than passing over. */
 const STEADY_FULL_SECONDS = 2.4;
 
+/** Somewhere it has been stood, by somebody who wanted their hands: how high off the ground there, and which way it points. */
+export interface StoodTorch {
+  readonly x: number;
+  readonly z: number;
+  readonly up: number;
+  readonly yaw: number;
+  readonly pitch: number;
+}
+
 export interface TorchState {
   /** Whether it has been picked up at all. Nothing works until it has. */
   held: boolean;
   on: boolean;
+  /** Where it is standing, lit, if it is neither in a hand nor on the log. */
+  stood: StoodTorch | null;
   /** Where the beam points, radians. Yaw 0 looks along +X, as elsewhere. */
   yaw: number;
   pitch: number;
@@ -101,6 +112,7 @@ export function createTorch(hasUltraviolet = false): TorchState {
   return {
     held: false,
     on: false,
+    stood: null,
     yaw: 0,
     pitch: -0.1,
     focus: 0.35,
@@ -122,10 +134,21 @@ export function createTorch(hasUltraviolet = false): TorchState {
 /* Intents                                                                    */
 /* -------------------------------------------------------------------------- */
 
-/** Picks it up off the log. It comes on, because nobody picks up a dead torch. */
+/** Picks it up, from the log or wherever it was stood. It comes on, because nobody picks up a dead torch. */
 export function takeTorch(torch: TorchState): void {
   torch.held = true;
   torch.on = true;
+  torch.stood = null;
+}
+
+/** Stands it somewhere, wide and lit. It lights what it is pointed at, and nobody is waving it about. */
+export function standTorch(torch: TorchState, place: StoodTorch): boolean {
+  if (!torch.held) return false;
+  stowTorch(torch);
+  focusTorch(torch, 0);
+  torch.on = true;
+  torch.stood = place;
+  return true;
 }
 
 /** Puts it back down. */

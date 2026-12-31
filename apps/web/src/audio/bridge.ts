@@ -15,16 +15,22 @@ import {
   fireSignals,
   fromTheTub,
   inTheTub,
+  intoFrame,
   isCalling,
   isEmberBed,
+  outOfFrame,
+  SHEET,
   TUB,
   wildlifeSignals,
   type CallingEvent,
   type WildlifeAnimal,
   type MachineEvent,
+  type MothSheetEvent,
+  type MothSheetState,
   type RadioEvent,
   type RitualState,
   type SoakEvent,
+  type Visitor,
   type WildlifeEvent,
 } from '@somemore/sim';
 import { AudioEngine, type AudioEngineOptions } from './engine.js';
@@ -103,6 +109,14 @@ class EventLogReader<T> {
   }
 }
 
+/** Nobody hears a moth from any further off than this. */
+const FLUTTERS_WITHIN_M = 3.2;
+/** A place on the sheet, or that far out from it, in the world. */
+function inTheSheet(sheet: MothSheetState, x: number, up: number, out = 0): readonly [x: number, y: number, z: number] {
+  const at = outOfFrame(sheet, x, SHEET.z + out);
+  return [at.x, up, at.z];
+}
+
 export class AudioBridge {
   private engineValue: AudioEngine | null = null;
   private started = false;
@@ -141,6 +155,12 @@ export class AudioBridge {
   private readonly soakEvents = new EventLogReader<SoakEvent>();
   private readonly soakScratch: SoakEvent[] = [];
   private soakOf: RitualState | null = null;
+
+  // --- the sheet at Pine Hollow --------------------------------------------
+  private readonly sheetEvents = new EventLogReader<MothSheetEvent>();
+  private readonly sheetScratch: MothSheetEvent[] = [];
+  private sheetOf: RitualState | null = null;
+  private torchStood = false;
 
   /**
    * Move the listener.
@@ -358,6 +378,7 @@ export class AudioBridge {
 
     this.updateCalling(ritual);
     this.updateSoak(ritual);
+    this.updateMothSheet(ritual);
 
     // --- Wildlife ---------------------------------------------------------
     const wildlifeCue = this.updateWildlife(ritual);
@@ -424,6 +445,57 @@ export class AudioBridge {
     }
   }
   private readonly heard = { level: 1, plugged: true, stir: 0, metres: 0 };
+
+  /** The cloth, a torch being stood behind it, and whoever is on it and round it. */
+  private updateMothSheet(ritual: RitualState): void {
+    const kit = this.engine?.mothSheet;
+    if (!kit) return;
+    const { mothSheet: sheet, torch, presence, weather } = ritual;
+    const stood = torch.stood !== null;
+    if (this.sheetOf !== ritual) {
+      this.sheetOf = ritual;
+      this.torchStood = stood;
+      kit.place(sheet && inTheSheet(sheet, SHEET.middle.x, SHEET.middle.up));
+    }
+    if (!sheet) return;
+    if (stood !== this.torchStood) kit.stand(stood);
+    this.torchStood = stood;
+
+    const { x, z } = intoFrame(sheet.rotation, presence.position.x - sheet.x, presence.position.z - sheet.z);
+    const { sheetHeard: heard } = this;
+    heard.hung = sheet.hung;
+    heard.wind = weather.windSpeed;
+    heard.metres = Math.hypot(Math.max(0, Math.abs(x) - SHEET.halfM), z - SHEET.z);
+    kit.setState(heard);
+
+    // Whoever is in the air: the nearest two of them, and the beetle.
+    const near: [Visitor | null, Visitor | null] = [null, null];
+    const off = (one: Visitor): number => Math.hypot(one.x - x, one.up - presence.position.y, one.z + SHEET.z - z);
+    let beetle: Visitor | null = null;
+    for (const one of sheet.visitors) {
+      if (one.doing !== 'flying' && one.doing !== 'leaving') continue;
+      if (one.kind === 'beetle') beetle = one;
+      else if (off(one) > FLUTTERS_WITHIN_M) continue;
+      else if (!near[0] || off(one) < off(near[0])) [near[0], near[1]] = [one, near[0]];
+      else if (!near[1] || off(one) < off(near[1])) near[1] = one;
+    }
+    // Whichever of the two each of them was, it still is.
+    if (near[0] === this.flying[1] || near[1] === this.flying[0]) near.reverse();
+    near.forEach((one, i) => {
+      this.flying[i] = one;
+      if (one) kit.fly(i, one.kind, ...inTheSheet(sheet, one.x, one.up, one.z));
+      else kit.fly(i, null);
+    });
+    kit.drone(beetle && inTheSheet(sheet, beetle.x, beetle.up, beetle.z));
+
+    for (const event of this.sheetEvents.take(ritual.mothSheetEvents, this.sheetScratch)) {
+      if (event.kind === 'hung') kit.hang();
+      else if (event.kind === 'landed') kit.land(event.who, inTheSheet(sheet, event.on.x, event.on.up));
+      else if (event.kind === 'touched' && event.did === 'hissed') kit.hiss(inTheSheet(sheet, event.on.x, event.on.up));
+    }
+  }
+  private readonly sheetHeard = { hung: 0, wind: 0, metres: 0 };
+  private readonly flying: (Visitor | null)[] = [null, null];
 
   /** After a flash, by as long as the sound of it takes to get here. */
   thunder(seconds: number, far?: number): void {
@@ -781,5 +853,7 @@ export class AudioBridge {
     this.wildlifeEvents.reset();
     this.soakEvents.reset();
     this.soakOf = null;
+    this.sheetEvents.reset();
+    this.sheetOf = null;
   }
 }

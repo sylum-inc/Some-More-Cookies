@@ -28,12 +28,13 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
-import { eyePosition, vec3, type PlayerState, type TorchState } from '@somemore/sim';
+import { eyePosition, vec3, type PlayerState, type StoodTorch, type TorchState } from '@somemore/sim';
 import { createTorchGripGeometry } from '../render/hand.js';
 import { TORCH_LENS_M, TORCH_RADIUS, createLensGeometry, createTorchGeometry } from '../render/kit.js';
 import type { RenderSettings } from '../render/ps1.js';
 import type { HeldSwing } from './cameraMotion.js';
 import { LitInTheHand, type HandRig } from './HandLights.js';
+import { underAFinger } from './heldFinger.js';
 import { holdPointFor } from './hold.js';
 import { useKitMaterial } from './Rod.js';
 
@@ -50,6 +51,8 @@ export interface TorchProps {
    * cannot tell.
    */
   restPosition: readonly [number, number, number];
+  /** How high the ground is, for wherever else they stand it. */
+  ground: (x: number, z: number) => number;
   swing: React.RefObject<HeldSwing>;
   /** How far the head has gone out over something, and the hand with this in it: metres, and `w` how much of the way. */
   leanRef: React.RefObject<THREE.Vector4>;
@@ -76,6 +79,16 @@ const BEHIND_THE_BEAM: HandRig = [
 const LAMP = { light: 0xffd9a2, glass: 0xffe6b4 };
 const ULTRAVIOLET = { light: 0x5a2cff, glass: 0x8a5cff };
 
+/**
+ * Stood behind something, to light it from the back.
+ *
+ * It is four feet away from what it is lighting and not across a clearing, so
+ * there is a small part of the light in it that there is in the hand, spread as
+ * wide as the glass will let it out. Most of it lands on the sheet; what goes
+ * past the edges of that is on the ground this side of it.
+ */
+const STOOD = { strength: 11, angle: 0.86, penumbra: 1, reachM: 3.6 };
+
 /** Where the arm carries it, and how far out along the view the hand is aiming. */
 const HELD = { reach: 0.4, below: 0.215, aside: -0.2 };
 const AIMS_AT_M = 7;
@@ -87,6 +100,7 @@ export function Torch({
   player,
   settings,
   restPosition,
+  ground,
   swing,
   leanRef,
   handMaterial,
@@ -106,7 +120,7 @@ export function Torch({
   }, []);
 
   useFrame(() => {
-    if (!(torch.held && torch.on) && lightRef.current) lightRef.current.intensity = 0;
+    if (!((torch.held || torch.stood) && torch.on) && lightRef.current) lightRef.current.intensity = 0;
   });
 
   return (
@@ -141,6 +155,8 @@ export function Torch({
           lightRef={lightRef}
           targetRef={targetRef}
         />
+      ) : torch.stood ? (
+        <TorchStanding stood={torch.stood} settings={settings} ground={ground} body={body} material={material} lightRef={lightRef} targetRef={targetRef} onTouch={onTouch} />
       ) : (
         // On the log where somebody left it, along the grain, slide upwards.
         <mesh
@@ -156,6 +172,58 @@ export function Torch({
           }}
         />
       )}
+    </group>
+  );
+}
+
+interface TorchStandingProps {
+  stood: StoodTorch;
+  settings: RenderSettings;
+  ground: (x: number, z: number) => number;
+  body: THREE.BufferGeometry;
+  material: THREE.Material;
+  lightRef: React.RefObject<THREE.SpotLight | null>;
+  targetRef: React.RefObject<THREE.Object3D | null>;
+  onTouch?: ((id: 'torch') => void) | undefined;
+}
+
+/** Where somebody stood it, lit. */
+function TorchStanding({ stood, settings, ground, body, material, lightRef, targetRef, onTouch }: TorchStandingProps): React.ReactElement {
+  const { x, z, up, yaw, pitch } = stood;
+  const y = ground(x, z) + up;
+  const glass = useMemo(() => createLensGeometry(), []);
+  useEffect(() => () => glass.dispose(), [glass]);
+  useFrame(() => {
+    const [light, target] = [lightRef.current, targetRef.current];
+    if (!light || !target) return;
+    const way = [Math.cos(yaw) * Math.cos(pitch), Math.sin(pitch), Math.sin(yaw) * Math.cos(pitch)] as const;
+    light.position.set(x + way[0] * TORCH_LENS_M, y + way[1] * TORCH_LENS_M, z + way[2] * TORCH_LENS_M);
+    target.position.set(light.position.x + way[0], light.position.y + way[1], light.position.z + way[2]);
+    target.updateMatrixWorld();
+    light.color.set(LAMP.light);
+    light.angle = STOOD.angle;
+    light.penumbra = STOOD.penumbra;
+    light.distance = STOOD.reachM;
+    light.intensity = STOOD.strength * settings.fireBrightness;
+  });
+  return (
+    <group name="torch-standing" position={[x, y, z]} rotation={new THREE.Euler(-pitch, Math.PI / 2 - yaw, 0, 'YXZ')}>
+      <mesh name="torch-body" geometry={body} material={material} castShadow={false} />
+      <mesh name="torch-glass" geometry={glass}>
+        <meshBasicMaterial color={LAMP.glass} toneMapped={false} fog={false} />
+      </mesh>
+      {/* It is as thick as a wrist, and a fingertip is thicker. */}
+      <mesh
+        name="torch-to-take"
+        visible={false}
+        {...underAFinger}
+        onClick={(event) => {
+          event.stopPropagation();
+          onTouch?.('torch');
+        }}
+      >
+        <boxGeometry args={[0.16, 0.16, 0.32]} />
+      </mesh>
     </group>
   );
 }

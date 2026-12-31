@@ -177,6 +177,7 @@ import {
   createTorch,
   focusTorch as focusTorchAction,
   illumination,
+  standTorch,
   stepTorch,
   stowTorch,
   switchTorch,
@@ -247,6 +248,7 @@ import { createEvidence, createTrace, type Trace } from './significance.js';
 import { showing } from './swarm.js';
 import { createTidepools, drainTidepoolEvents, isLowWater, stepTidepools, type TidepoolEvent, type TidepoolState } from './tidepools.js';
 import { createSoak, drainSoakEvents, stepSoak, type SoakEvent, type SoakState } from './soak.js';
+import { createMothSheet, drainMothSheetEvents, stepMothSheet, type MothSheetEvent, type MothSheetState } from './mothsheet.js';
 import { rollVariations, type SeededVariationSpec, type VariationSet } from './variation.js';
 import {
   tonightsStillness,
@@ -434,6 +436,8 @@ export interface RitualWorldContent {
   readonly tidepools?: { readonly at: string; readonly resident: string };
   /** Which of them is a box of hot water, and what is said afterwards of having sat in it. */
   readonly soak?: { readonly at: string; readonly kept: string };
+  /** Which of them is a line to hang a sheet on, and what is said afterwards of what came to it. */
+  readonly mothSheet?: { readonly at: string; readonly kept: string };
 }
 
 /** One entry from a campsite's activity list, in the words a player may hear. */
@@ -841,6 +845,8 @@ export interface RitualState {
   tidepools: TidepoolState | null;
   /** The box of hot water, at the one that has that. */
   soak: SoakState | null;
+  /** The sheet on the clothesline, at the one that has that. */
+  mothSheet: MothSheetState | null;
   /** Lying back, binoculars, and the actual sky for the actual date. */
   stargazing: StargazingState;
   /** Sitting down, and settling. */
@@ -873,6 +879,7 @@ export interface RitualState {
   callingEvents: CallingEvent[];
   tidepoolEvents: TidepoolEvent[];
   soakEvents: SoakEvent[];
+  mothSheetEvents: MothSheetEvent[];
   skyEvents: StargazingEvent[];
   /**
    * The weather saying what it is about to do, in words, bounded.
@@ -1117,6 +1124,7 @@ export function createRitual(options: RitualOptions): RitualState {
   });
   const shelf = landmarks.find(({ id }) => id === world.tidepools?.at);
   const box = landmarks.find(({ id }) => id === world.soak?.at);
+  const line = landmarks.find(({ id }) => id === world.mothSheet?.at);
 
   /** Dry, and with nothing already standing there. */
   const free: DryGround = (x, z, room) =>
@@ -1194,6 +1202,7 @@ export function createRitual(options: RitualOptions): RitualState {
     calling: createCalling(world.calling ?? null),
     tidepools: shelf ? createTidepools(shelf, lowWater, { place: new Rng(mixSeeds(seed, hashString('tidepools'))), night: rng.split('tidepools') }) : null,
     soak: box ? createSoak(box, variations.rolled.find(({ role }) => role === 'water-heat')?.value) : null,
+    mothSheet: line ? createMothSheet(line, rng.split('moth-sheet')) : null,
     stargazing: createStargazing({
       /*
        * Wound back to the start of the night, so the session's own arc runs
@@ -1234,6 +1243,7 @@ export function createRitual(options: RitualOptions): RitualState {
     callingEvents: [],
     tidepoolEvents: [],
     soakEvents: [],
+    mothSheetEvents: [],
     skyEvents: [],
     weatherEvents: [],
     observationScratch: createObservation(),
@@ -1420,6 +1430,7 @@ const fishingScratch: { -readonly [K in keyof FishingConditions]: FishingConditi
   disturbance: 0,
 };
 const soakScratch = { airC: 0, within: false };
+const sheetScratch = { lit: false, dark: 0, still: true };
 const callingScratch: CallingConditions = {
   awake: false,
   near: null,
@@ -1675,6 +1686,9 @@ function stepWorld(ritual: RitualState, dt: number): void {
   // --- the box of hot water ------------------------------------------------
   if (ritual.soak) stepTheSoak(ritual, ritual.soak, dt);
 
+  // --- the sheet on the line -----------------------------------------------
+  if (ritual.mothSheet) stepTheSheet(ritual, ritual.mothSheet, dt);
+
   // --- radio ---------------------------------------------------------------
   radioScratch.weather = ritual.weather;
   radioScratch.machineNoise = machineNoise(ritual.machine);
@@ -1826,6 +1840,31 @@ function stepTheSoak(ritual: RitualState, soak: SoakState, dt: number): void {
       createTrace(
         `soaked:${at}`,
         createEvidence('environmental', { rarity: 0.6, isFirst: true, dwellSeconds: soak.soakedS }),
+        ritual.options.now + ritual.elapsed * 1000,
+        { telling: kept },
+      ),
+    );
+  }
+}
+
+/** Rain on anything heavier than this, or a wind, and nothing the weight of a moth is flying. */
+export const flyingWeather = ({ precipitation, windSpeed }: { readonly precipitation: number; readonly windSpeed: number }): boolean =>
+  precipitation <= 0.12 && windSpeed <= 5.5;
+
+function stepTheSheet(ritual: RitualState, sheet: MothSheetState, dt: number): void {
+  const { torch, weather, stargazing } = ritual;
+  sheetScratch.lit = torch.stood === sheet.stand && torch.on;
+  sheetScratch.dark = 1 - stargazing.sky.sun.daylight;
+  sheetScratch.still = flyingWeather(weather);
+  stepMothSheet(sheet, sheetScratch, dt, stream(ritual, 'moth-sheet'));
+  for (const event of drainMothSheetEvents(sheet)) {
+    ritual.mothSheetEvents.push(event);
+    if (event.kind !== 'landed' || event.who !== 'beetle' || !event.first) continue;
+    const { at, kept } = ritual.options.world.mothSheet!;
+    ritual.traces.push(
+      createTrace(
+        `came-to:${at}`,
+        createEvidence('wildlife-encounter', { rarity: 0.7, isFirst: true, dwellSeconds: sheet.litS }),
         ritual.options.now + ritual.elapsed * 1000,
         { telling: kept },
       ),
@@ -2035,6 +2074,7 @@ function harvestWorldEvents(ritual: RitualState): void {
   trimTail(ritual.callingEvents, 64);
   trimTail(ritual.tidepoolEvents, 64);
   trimTail(ritual.soakEvents, 64);
+  trimTail(ritual.mothSheetEvents, 64);
   trimTail(ritual.skyEvents, 64);
 }
 
@@ -2184,7 +2224,8 @@ export function offered(
     const off = Math.cos(Math.atan2(dz, dx) - player.facing);
     return Math.hypot(dx, dz) < LOADS_FROM_M && off > 0.6 ? machine : null;
   }
-  const best = focused(player, world);
+  // A torch that is standing behind a sheet is not on the log.
+  const best = focused(player, world, ritual.torch.stood ? 'torch' : null);
   if (best?.id === 'stones' || best?.id === 'water-edge') {
     // There are always more stones. What this place has to say about its creek
     // it says once, and the stones on the bank were in front of it every time.
@@ -2495,6 +2536,12 @@ export function standFromSeat(ritual: RitualState): void {
 /** Picks the torch up off the log. It comes on with it. */
 export function takeTorchFromLog(ritual: RitualState): void {
   takeTorch(ritual.torch);
+}
+
+/** Stands it on the stump behind the sheet, if there is a sheet in front of that. */
+export function standTorchBehindSheet(ritual: RitualState): boolean {
+  const { mothSheet, torch } = ritual;
+  return mothSheet !== null && mothSheet.up && standTorch(torch, mothSheet.stand);
 }
 
 /** Puts it back. */

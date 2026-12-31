@@ -39,6 +39,9 @@ import {
   climbOut,
   pullPlug,
   type SoakEvent,
+  hangSheet,
+  standTorchBehindSheet,
+  type MothSheetEvent,
   skipStone,
   standFromSeat,
   stowFishingRod,
@@ -112,6 +115,7 @@ import { LAYOUT, hashSeed } from './scene/layout.js';
 import { buildCampground } from './scene/campground.js';
 import { poolNamed, saidOfPool } from './scene/pools.js';
 import { canReachTub, saidOfSoak, seatInTub, tubId, whyNotGetIn } from './scene/soak.js';
+import { canReachSheet, isAtSheet, nextAtSheet, saidOfSheet, sheetId } from './scene/mothsheet.js';
 import { KeyboardMovement, MovementController, marchToGround } from './interaction/movementControl.js';
 import { getEnvironment, inTurns, opening } from '@somemore/content';
 import { campsiteRadiusM, worldContentFor } from './state/worldContent.js';
@@ -864,6 +868,20 @@ export function App({ store }: AppProps): React.ReactElement {
     store.touch();
   }, [ritual, store]);
 
+  /** The torch: off the log, on and off, and back from behind the sheet if that is where they stood it. */
+  const handleTorch = useCallback(() => {
+    const { torch, mothSheet } = ritual;
+    if (torch.stood && !(mothSheet && canReachSheet(mothSheet, player))) store.setSubtitle('[you left it behind the sheet]');
+    else {
+      const [held, stood] = [torch.held, torch.stood !== null];
+      if (held) toggleTorch(ritual);
+      else takeTorchFromLog(ritual);
+      store.setSubtitle(held ? describeTorch(torch) : stood ? '[you take the torch back]' : '[you pick the torch up off the log]');
+      audioRef.current?.playFoley('stick');
+    }
+    store.touch();
+  }, [ritual, player, store]);
+
   /** Acts on one named thing, by id. The world offers; it never menus. */
   const useReach = useCallback((id: string) => {
     /*
@@ -982,6 +1000,31 @@ export function App({ store }: AppProps): React.ReactElement {
       return;
     }
 
+    /*
+     * The sheet, which there is always one more thing to do to: hang it, put a
+     * light behind it, put your nose to it, and step back.
+     */
+    if (id === sheetId(ritual) && ritual.landmarks.some((one) => one.id === id && one.introduced)) {
+      switch (nextAtSheet(ritual, inspectingRef.current === id)) {
+        case 'hang it':
+          hangSheet(ritual.mothSheet!);
+          break;
+        case 'stand the torch':
+          standTorchBehindSheet(ritual);
+          break;
+        case 'look closer':
+          inspectingRef.current = id;
+          store.setSubtitle('[you put your nose to it]');
+          break;
+        case 'step back':
+          inspectingRef.current = null;
+          store.setSubtitle('[you step back from it]');
+          break;
+      }
+      store.touch();
+      return;
+    }
+
     const met = visitLandmark(ritual, id);
     if (met) {
       if (!store.tell(id, met.telling ? inTurns(met.telling) : [])) store.setSubtitle(`[${met.label}]`);
@@ -1092,14 +1135,7 @@ export function App({ store }: AppProps): React.ReactElement {
         else sitOnSeat(ritual, 'log-seat');
         break;
       case 'torch':
-        if (ritual.torch.held) {
-          toggleTorch(ritual);
-          store.setSubtitle(describeTorch(ritual.torch));
-        } else {
-          takeTorchFromLog(ritual);
-          store.setSubtitle('[you pick the torch up off the log]');
-        }
-        audioRef.current?.playFoley('stick');
+        handleTorch();
         break;
       case 'stones': {
         const stone = takeStone(ritual);
@@ -1128,7 +1164,7 @@ export function App({ store }: AppProps): React.ReactElement {
         break;
     }
     store.touch();
-  }, [player, walkable, ritual, state.environmentId, store, throwHeldStone, handleRod]);
+  }, [player, walkable, ritual, state.environmentId, store, throwHeldStone, handleRod, handleTorch]);
 
   /** The plug, by its chain: up and over the side, or back in the hole. */
   const handlePlug = useCallback(() => {
@@ -1608,12 +1644,7 @@ export function App({ store }: AppProps): React.ReactElement {
       // one of them reaches the same intent the gesture does; none of them
       // opens a menu.
       if (!isAnchored(ritual.stage) && ritual.stage !== 'arriving') {
-        if (event.key === 'f') {
-          if (ritual.torch.held) toggleTorch(ritual);
-          else takeTorchFromLog(ritual);
-          store.setSubtitle(describeTorch(ritual.torch));
-          store.touch();
-        }
+        if (event.key === 'f') handleTorch();
         if (event.key === 'g' && ritual.torch.held) {
           // Twisting the head. Flood for close in, spot for the treeline — and
           // the spot is what scares things off from further away.
@@ -1622,9 +1653,9 @@ export function App({ store }: AppProps): React.ReactElement {
           store.touch();
         }
         // Your hands, and your voice if it is held. Up breaks it, as sliding does.
-        // Down beside a rock pool there is nobody to call to, and it is one of them that goes in. Or by a box of hot water.
+        // Down beside a rock pool there is nobody to call to, and it is one of them that goes in. Or by a box of hot water, or up at the sheet.
         if (event.key === 'h' && !event.repeat) {
-          if ((ritual.tidepools?.over ?? null) !== null || (ritual.soak && canReachTub(ritual.soak, player))) handleDip('key');
+          if ((ritual.tidepools?.over ?? null) !== null || (ritual.soak && canReachTub(ritual.soak, player)) || ritual.mothSheet?.close) handleDip('key');
           else handleCall('key');
         }
         // The lever is this one too, but not from here.
@@ -1847,6 +1878,7 @@ export function App({ store }: AppProps): React.ReactElement {
     handleCall,
     handleDip,
     handlePlug,
+    handleTorch,
     handleLeaveSandwich,
     player,
     throwHeldStone,
@@ -1873,6 +1905,8 @@ export function App({ store }: AppProps): React.ReactElement {
   const lastInPool = useRef<TidepoolEvent | null>(null);
   const saidOfPools = useRef(new Map<string, number>());
   const lastInTub = useRef<SoakEvent | null>(null);
+  const lastAtSheet = useRef<MothSheetEvent | null>(null);
+  const saidOfSheets = useRef(new Map<string, number>());
   const offeringsTold = useRef(0);
   /** Whether daybreak and the fire's decline have already been remarked on. */
   const toldDaybreak = useRef(false);
@@ -2034,8 +2068,8 @@ export function App({ store }: AppProps): React.ReactElement {
           store.setNotice(discovery.telling);
           // The look is over: it has been seen. Straightening up here rather
           // than leaving the crouch latched means the next thing you walk to
-          // is offered normally. Unless it is a pool they are down at.
-          if (r.tidepools?.over == null) inspectingRef.current = null;
+          // is offered normally. Unless it is a pool they are down at, or the sheet.
+          if (r.tidepools?.over == null && !isAtSheet(r, inspectingRef.current)) inspectingRef.current = null;
         } else {
           store.setSubtitle('[there is more here than you first thought]');
         }
@@ -2170,12 +2204,18 @@ export function App({ store }: AppProps): React.ReactElement {
         const said = saidOfSoak(event, r.soak!);
         if (said) store.setSubtitle(`[${said}]`);
       }
+      // And whoever has turned up on the sheet, and what they make of a finger.
+      for (const event of since(r.mothSheetEvents, lastAtSheet)) {
+        const said = saidOfSheet(event, r, saidOfSheets.current);
+        if (said) store.setSubtitle(`[${said}]`);
+      }
       // It lives at the water. Gone from there, it has been left there.
       if (fishing.phase !== 'stowed' && walkable.basin && bankDistance(walkable.basin, player.position.x, player.position.z) > 6) {
         handleStowRod();
       }
 
-      const says = `${changesByItself(r, player.seated, throwRef.current)}/${r.soak ? canReachTub(r.soak, player) : ''}`;
+      const beside = (r.soak && canReachTub(r.soak, player)) || (r.mothSheet && canReachSheet(r.mothSheet, player));
+      const says = `${changesByItself(r, player.seated, throwRef.current)}/${beside}`;
       if (says !== lastSaid.current) {
         lastSaid.current = says;
         store.touch();
@@ -2280,11 +2320,11 @@ export function App({ store }: AppProps): React.ReactElement {
       audioRef.current?.playFootstep(footstepMaterial(), weight);
       // Theirs, and not the last of the walk in, which nobody is pressing anything for.
       const { forward = 0, strafe = 0 } = intentRef.current.move ?? {};
-      if (forward === 0 && strafe === 0) return;
+      if (forward === 0 && strafe === 0 && (player.moveTarget === null || ritual.stage === 'arriving')) return;
       steps.current += 1;
       if (steps.current === FOUND_THEIR_FEET) setOnFoot(true);
     },
-    [footstepMaterial],
+    [footstepMaterial, player, ritual],
   );
 
   // A bolt overhead is a second and a bit off, and one over the hills is six.
@@ -2593,6 +2633,8 @@ export function App({ store }: AppProps): React.ReactElement {
         onDip={handleDip}
         tub={ritual.soak && canReachTub(ritual.soak, player) ? ritual.soak : null}
         onPlug={handlePlug}
+        sheet={ritual.mothSheet && canReachSheet(ritual.mothSheet, player) ? ritual.mothSheet : null}
+        onTorch={handleTorch}
         onStowRod={handleStowRod}
         /*
          * Nothing is offered while your hands are full of sandwich.
@@ -2946,7 +2988,7 @@ function since<T>(events: readonly T[], seen: { current: T | null }): readonly T
 const NOTHING_NEW: readonly never[] = [];
 
 /** Steps somebody takes before nobody has to tell them how. */
-const FOUND_THEIR_FEET = 5;
+const FOUND_THEIR_FEET = 3;
 
 /** When what is in front of them is the place, and not something in their hands. */
 const ON_THEIR_FEET: ReadonlySet<RitualStage> = new Set(['arriving', 'at-fire', 'after']);

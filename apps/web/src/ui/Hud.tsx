@@ -12,6 +12,7 @@ import type { RitualStage, RitualState } from '@somemore/sim';
 import { Sprite, type SpriteName } from './Sprite.js';
 import { hudKey } from './hudKey.js';
 import { fireSprite, reachSprite, roastSprite, timeSprite, weatherSprite } from './iconography.js';
+import { hintAtSheet, nextAtSheet, sheetId, type Next } from '../scene/mothsheet.js';
 import { PixelNote } from './PixelPanel.js';
 import {
   canCallOut,
@@ -21,8 +22,8 @@ import {
   heatBand,
   type HeatBand,
   type SoakState,
+  type MothSheetState,
   isBanked,
-  isEmberBed,
   nextTwist,
   patchAt,
   sampleHeat,
@@ -66,6 +67,9 @@ export interface HudProps {
   /** That box, for somebody near enough to do something to it, or in it. */
   tub?: SoakState | null;
   onPlug?: () => void;
+  /** And the sheet at Pine Hollow, for somebody beside it. */
+  sheet?: MothSheetState | null;
+  onTorch?: () => void;
   onUse: () => void;
   exploring: boolean;
   /** Whether they have walked anywhere yet, and so know how. */
@@ -186,6 +190,7 @@ export function reachLabel(id: string, ritual?: RitualState, seated = false, ins
     // what a landmark is: the thing you would point at and call something.
     const landmark = ritual.landmarks.find((l) => l.id === id);
     if (landmark?.introduced && isTub(ritual, id)) return seated ? 'Get out' : 'Get in';
+    if (landmark?.introduced && id === sheetId(ritual)) return AT_THE_SHEET[nextAtSheet(ritual, inspecting === id)].label;
     if (landmark) return landmark.introduced ? landmark.label : `Look at ${landmark.label.toLowerCase()}`;
     /*
      * The way out says where it goes, not that it is an exit: "Follow the
@@ -235,6 +240,14 @@ export function reachLabel(id: string, ritual?: RitualState, seated = false, ins
 
 /** Whether this is something to sit in, which is offered once it has been looked at. */
 const isTub = ({ soak, options }: RitualState, id: string): boolean => soak !== null && options.world.soak?.at === id;
+const isIntroduced = ({ landmarks }: RitualState, id: string): boolean => landmarks.some((landmark) => landmark.id === id && landmark.introduced);
+/** What each thing there is to do to the sheet is called, and what it looks like. */
+const AT_THE_SHEET: Readonly<Record<Next, { readonly label: string; readonly icon: SpriteName }>> = {
+  'hang it': { label: 'Hang the sheet', icon: 'verb-hang' },
+  'stand the torch': { label: 'Stand the torch behind it', icon: 'verb-light-behind' },
+  'look closer': { label: 'Look closely at it', icon: 'verb-look' },
+  'step back': { label: 'Step back', icon: 'verb-stand' },
+};
 /** Whether what this offers is a look at something, and whether they are already down at it. */
 const lookedAt = ({ landmarks }: RitualState, id: string): boolean => landmarks.some((landmark) => landmark.id === id);
 const isDownAt = (id: string, inspecting: string | null = null): boolean => inspecting !== null && (id === inspecting || id === `look:${inspecting}`);
@@ -339,8 +352,7 @@ function machineLine(machine: RitualState['machine'], keys: boolean): string {
 function needsFineFuel(ritual: RitualState): boolean {
   if (ritual.fire.flame > 0.12) return false;
   if (ritual.fire.emberTemp < 150 || ritual.fire.emberMass < 0.03) return false;
-  // A full roasting bed is not a fire in trouble, it is the fire you wanted.
-  // Strictly below `isEmberBed`'s threshold so the two can never both speak.
+  // A full roasting bed is not a fire in trouble, it is the fire you wanted: just above this is where `isEmberBed` starts.
   if (ritual.fire.emberMass >= 0.16) return false;
   const hasFine = ritual.fire.logs.some((log) => log.grade !== 'log' && log.mass > 0.005);
   const hasFineInHand = ritual.gathering.armful.some((piece) => piece.grade !== 'log');
@@ -353,13 +365,14 @@ const HINT_MS = 12_000;
 /** How long the buttons stay where they were once the words below them have gone. */
 const STAYS_PUT_MS = 6000;
 
-function guidanceFor(
+export function guidanceFor(
   ritual: RitualState,
   stage: RitualStage,
   controls: 'pointer' | 'keyboard' = 'pointer',
   withdraw = 0,
   stickHolder: string | null = null,
   tub: SoakState | null = null,
+  sheet: MothSheetState | null = null,
 ): string {
   const keys = controls === 'keyboard';
   switch (stage) {
@@ -370,29 +383,15 @@ function guidanceFor(
       return 'The fire is ahead.';
     case 'at-fire':
       /*
-       * A pit you left banked reads as a dead one, and it is not.
-       *
-       * This is the single line that stands between "there is heat under
-       * there, go and find it" and a player concluding the fire is out and the
-       * campsite is broken. It says what is true and what to do about it, and
-       * then gets out of the way — the next line, once the ash is off, is the
-       * one that explains why the split log they are about to try will not
-       * take.
-       */
-      if (isBanked(ritual.fire)) {
-        return keys
-          ? 'Grey ash, and heat still under it. E rakes it back off the coals.'
-          : 'Grey ash, and heat still under it. Sweep it back off the coals.';
-      }
-      if (needsFineFuel(ritual)) {
-        return 'Those coals are alive but low. They want something finer than a log to catch on.';
-      }
-      if (isEmberBed(ritual.fire)) return 'The fire has burned down to coals.';
-      /*
        * What is in hand changes what the controls do, and the line has to say
        * so. With a stone in hand a drag is the throw and the arrows wind it;
        * "drag to look" was still at the top of the screen through the whole
-       * of it.
+       * of it. So is anything they are right up at, and all of that is before
+       * the fire, which is coals for most of an evening. While that was first,
+       * nobody was told that the float had gone under once it had burned down.
+       *
+       * And that it has burned down is not said here at all. The world says it
+       * as it happens, over what was then the same thing in fewer words.
        */
       if (ritual.skipping.held) {
         return keys
@@ -421,14 +420,40 @@ function guidanceFor(
         if (ritual.soakEvents.some(({ kind }) => kind === 'felt' || kind === 'got in')) return '';
         return keys ? 'Hold H to see how hot it is. P is the plug.' : 'Touch the water to see how hot it is.';
       }
-      // Until they have done it once tonight. It is not a thing anybody forgets.
-      if (!ritual.callingEvents.some(({ kind }) => kind === 'sung')) {
-        if (ritual.calling.heldS !== null) return keys ? 'Hold it. The up arrow breaks it upward.' : 'Hold it, and slide up for the break.';
-        if (canCallOut(ritual)) return keys ? 'H claps your hands. Hold it, and it is your voice.' : 'Tap to clap your hands. Hold, and it is your voice.';
+      // At the sheet, what that is waiting for. And up close, until they have had a finger to something.
+      if (sheet && ritual.landmarks.some(({ id, introduced }) => introduced && id === sheetId(ritual))) {
+        const wants = hintAtSheet(ritual);
+        if (wants !== null) return wants;
+        if (sheet.close) {
+          if (ritual.mothSheetEvents.some(({ kind }) => kind === 'touched')) return '';
+          return keys ? 'Hold H to put a finger to one. The arrows move it.' : 'Hold a finger to one of them.';
+        }
       }
+      // Until they have done it once tonight. It is not a thing anybody forgets.
+      const hasSung = ritual.callingEvents.some(({ kind }) => kind === 'sung');
+      if (!hasSung && ritual.calling.heldS !== null) return keys ? 'Hold it. The up arrow breaks it upward.' : 'Hold it, and slide up for the break.';
       if (ritual.stargazing.posture === 'reclined') {
         return keys ? 'Look up. V raises the binoculars; C sits you up.' : 'Look up, and hold something in view.';
       }
+      /*
+       * A pit you left banked reads as a dead one, and it is not.
+       *
+       * This is the single line that stands between "there is heat under
+       * there, go and find it" and a player concluding the fire is out and the
+       * campsite is broken. It says what is true and what to do about it, and
+       * then gets out of the way — the next line, once the ash is off, is the
+       * one that explains why the split log they are about to try will not
+       * take.
+       */
+      if (isBanked(ritual.fire)) {
+        return keys
+          ? 'Grey ash, and heat still under it. E rakes it back off the coals.'
+          : 'Grey ash, and heat still under it. Sweep it back off the coals.';
+      }
+      if (needsFineFuel(ritual)) {
+        return 'Those coals are alive but low. They want something finer than a log to catch on.';
+      }
+      if (!hasSung && canCallOut(ritual)) return keys ? 'H claps your hands. Hold it, and it is your voice.' : 'Tap to clap your hands. Hold, and it is your voice.';
       if (ritual.torch.held) {
         return keys ? 'Look around to sweep the beam. G twists the head, F puts it out.' : 'Look around to sweep the beam.';
       }
@@ -575,9 +600,10 @@ export function changesByItself(ritual: RitualState, seated: boolean, grip: Thro
   const heat = ritual.stage === 'roasting' ? `${heatAtTheStick(ritual)}/${ritual.marshmallow.burning}` : '';
   const calling = ritual.calling.heldS !== null ? 'calling' : canCallOut(ritual);
   const pools = `${ritual.tidepools?.over ?? ''}${ritual.tidepools?.finger ? 'in' : ''}`;
-  const { soak } = ritual;
+  const { soak, mothSheet } = ritual;
   const box = soak ? `${soak.plugged}${soak.within}${soak.hand ? 'in' : ''}` : '';
-  return `${heat}/${seated}/${ritual.stargazing.posture}/${ritual.fishing.phase}/${calling}/${pools}/${box}/${activityLine(ritual, grip) ?? ''}`;
+  const sheet = mothSheet ? `${mothSheet.up}${mothSheet.close}${mothSheet.finger ? 'on' : ''}${hintAtSheet(ritual)}` : '';
+  return `${heat}/${seated}/${ritual.stargazing.posture}/${ritual.fishing.phase}/${calling}/${pools}/${box}/${sheet}/${activityLine(ritual, grip) ?? ''}`;
 }
 
 export function Hud(props: HudProps): React.ReactElement {
@@ -668,6 +694,10 @@ export function Hud(props: HudProps): React.ReactElement {
       acts.push({ label: within ? 'Move a hand through it' : 'Feel how hot it is', icon: 'verb-dip', onHold: props.onDip, held: hand !== null, testId: 'act-dip' });
       acts.push({ label: plugged ? 'Pull the plug' : 'Put the plug back', icon: plugged ? 'verb-unplug' : 'verb-plug', onClick: props.onPlug, testId: 'act-plug' });
     }
+    if (props.sheet?.close) {
+      acts.push({ label: 'Put a finger to it', icon: 'verb-touch', onHold: props.onDip, held: props.sheet.finger !== null, testId: 'act-dip' });
+    }
+    if (props.sheet && ritual.torch.stood) acts.push({ label: 'Take the torch back', icon: 'obj-torch', onClick: props.onTorch, testId: 'act-torch-back' });
     if (calling || canCallOut(ritual)) acts.push({ label: 'Call out', icon: 'verb-call', onHold: props.onCall, held: calling, testId: 'act-call' });
     acts.push({
       label: props.survey === null ? 'What is around me?' : 'Enough',
@@ -775,7 +805,8 @@ export function Hud(props: HudProps): React.ReactElement {
           name={reachSprite(reach.id, {
             looksAt: lookedAt(ritual, reach.id),
             down: isDownAt(reach.id, props.inspecting) || (props.seated === true && isTub(ritual, reach.id)),
-            soaks: isTub(ritual, reach.id) && ritual.landmarks.some(({ id, introduced }) => introduced && id === reach.id),
+            soaks: isTub(ritual, reach.id) && isIntroduced(ritual, reach.id),
+            ...(reach.id === sheetId(ritual) && isIntroduced(ritual, reach.id) ? { next: AT_THE_SHEET[nextAtSheet(ritual, props.inspecting === reach.id)].icon } : {}),
           })}
           scale={2}
         />
@@ -850,7 +881,7 @@ export function Hud(props: HudProps): React.ReactElement {
    */
   const survey = props.survey !== null && props.survey.length > 0 ? props.survey : null;
   const surveyOpen = survey !== null;
-  const guidance = guidanceFor(ritual, stage, props.controls, props.withdraw, props.stickHolder ?? null, props.tub ?? null);
+  const guidance = guidanceFor(ritual, stage, props.controls, props.withdraw, props.stickHolder ?? null, props.tub ?? null, props.sheet ?? null);
   /*
    * How to walk used to stay up for the whole evening, under everything else.
    *

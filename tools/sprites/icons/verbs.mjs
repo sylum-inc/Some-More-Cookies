@@ -655,6 +655,85 @@ export const SPRITES = [
   },
 
   {
+    // A sheet on a line: pegged at one end, and still being pulled out along it.
+    name: 'verb-hang',
+    draw(pix) {
+      for (const x of [3, 28]) {
+        pix.line(x, 4, x, 29, 'wood3');
+        pix.line(x + 1, 4, x + 1, 29, 'wood1');
+      }
+      pix.line(4, 7, 27, 7, 'wood4');
+      // Down as far as it goes this side, and the last of it on its way across.
+      pix.poly([[5, 8], [15, 8], [17, 12], [14, 17], [15, 25], [5, 26]], 'cream3');
+      pix.poly([[12, 8], [15, 8], [17, 12], [14, 17], [15, 25], [12, 25], [11, 16]], 'cream2');
+      pix.line(8, 11, 9, 25, 'cream2');
+      pix.line(5, 8, 12, 8, 'cream4');
+      pix.line(5, 23, 14, 22, 'sky3');
+      for (const x of [6, 12]) {
+        pix.rect(x, 5, 2, 5, 'wood2');
+        pix.set(x, 5, 'wood4');
+      }
+      arrow(pix, 26, 14, 1, 0, 8);
+      pix.outline();
+    },
+  },
+
+  {
+    // The same sheet from the front with a light behind it, and something that has seen it.
+    name: 'verb-light-behind',
+    draw(pix) {
+      for (const x of [3, 28]) {
+        pix.line(x, 4, x, 29, 'wood3');
+        pix.line(x + 1, 4, x + 1, 29, 'wood1');
+      }
+      pix.line(4, 7, 27, 7, 'wood4');
+      pix.rect(5, 8, 22, 18, 'cream1');
+      pix.disc(15, 17, 10, 8, 'cream2');
+      pix.disc(15, 17, 7.6, 6.2, 'cream3');
+      pix.disc(15, 17, 5, 4.2, 'cream4');
+      pix.disc(15, 17, 2.4, 2, 'ember4');
+      for (const x of [3, 4, 28, 29]) pix.line(x, 8, x, 26, x === 3 || x === 28 ? 'wood3' : 'wood1');
+      for (const x of [7, 23]) pix.rect(x, 5, 2, 5, 'wood2');
+      // Two wings and a body, flat against it.
+      pix.poly([[21, 13], [25, 10], [25, 14], [22, 16]], 'ink');
+      pix.poly([[20, 13], [16, 10], [16, 14], [19, 16]], 'ink');
+      pix.rect(20, 12, 2, 5, 'ink');
+      pix.outline();
+    },
+  },
+
+  {
+    // The same finger that goes in the water, and what has walked up to the end of it.
+    name: 'verb-touch',
+    draw(pix) {
+      // The sleeve, and the cuff of it.
+      pix.poly([[31, 6], [31, 17], [28, 20], [21, 13], [25, 7]], 'ember1');
+      pix.poly([[31, 6], [25, 7], [21, 13], [23, 15], [28, 10], [31, 9]], 'ember2');
+      pix.line(21, 13, 27, 19, 'cream1');
+      pix.line(20, 14, 26, 20, 'cream1');
+      // The hand, shut, and one finger of it not.
+      pix.poly([[20, 14], [26, 20], [24, 24], [20, 25], [16, 21], [16, 16]], 'cream2');
+      pix.poly([[19, 15], [16, 16], [16, 20], [20, 20], [23, 18]], 'cream3');
+      pix.line(19, 25, 21, 22, 'cream1');
+      pix.line(22, 25, 24, 22, 'cream1');
+      pix.poly([[17, 16], [18, 20], [13, 20], [8, 20], [8, 17], [12, 17]], 'cream3');
+      pix.line(9, 17, 16, 17, 'cream4');
+      pix.line(9, 20, 17, 20, 'cream1');
+      // Standing on the end of it with its wings up.
+      pix.poly([[9, 14], [2, 6], [2, 11], [6, 15]], 'choc3');
+      pix.poly([[10, 14], [16, 5], [17, 10], [13, 15]], 'choc3');
+      pix.line(3, 7, 8, 13, 'wood4');
+      pix.line(15, 7, 11, 13, 'wood4');
+      pix.disc(4, 10, 1, 1, 'cream4');
+      pix.disc(14.6, 9.4, 1, 1, 'cream4');
+      pix.rect(9, 11, 2, 6, 'cream2');
+      pix.line(8, 9, 7, 7, 'choc3');
+      pix.line(11, 9, 12, 7, 'choc3');
+      pix.outline();
+    },
+  },
+
+  {
     // The rod going back in the fork it was leaning in, with the line wound on.
     name: 'verb-rod-back',
     draw(pix) {

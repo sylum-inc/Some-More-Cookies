@@ -118,11 +118,11 @@ interface Grid {
   readonly decked: Uint8Array;
 }
 
-/** What stands in a campsite does not move about, so this is gone over once. */
-const grids = new WeakMap<WalkableWorld, Grid>();
+/** What stands in a campsite hardly ever changes, so this is gone over once for each way that it can be. */
+const grids = new WeakMap<WalkableWorld['obstacles'], Grid>();
 
 function gridOf(world: WalkableWorld): Grid {
-  const known = grids.get(world);
+  const known = grids.get(world.obstacles);
   if (known) return known;
   const across = Math.ceil((world.radius * 2) / CELL_M);
   const half = (across * CELL_M) / 2;
@@ -145,7 +145,7 @@ function gridOf(world: WalkableWorld): Grid {
     });
   }
   const made = { across, half, room, decked };
-  grids.set(world, made);
+  grids.set(world.obstacles, made);
   return made;
 }
 

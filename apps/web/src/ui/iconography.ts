@@ -46,7 +46,11 @@ export const REACH_SPRITES: Record<string, SpriteName> = {
  * What is on offer there is a look, or getting down to one or up again, and a
  * hand closing on something was the wrong picture of all of it.
  */
-export function reachSprite(id: string, { looksAt = false, down = false, soaks = false }: { looksAt?: boolean; down?: boolean; soaks?: boolean } = {}): SpriteName {
+export function reachSprite(
+  id: string,
+  { looksAt = false, down = false, soaks = false, next }: { looksAt?: boolean; down?: boolean; soaks?: boolean; next?: SpriteName } = {},
+): SpriteName {
+  if (next) return next;
   if (down) return 'verb-stand';
   if (soaks) return 'obj-tub';
   if (id.startsWith('pool:')) return 'obj-pool';

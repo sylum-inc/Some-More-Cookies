@@ -866,8 +866,8 @@ export function reachable(player: PlayerState, world: WalkableWorld): ReachResul
 }
 
 /** The single best thing to act on, or null. */
-export function focused(player: PlayerState, world: WalkableWorld): Interactable | null {
-  const candidates = reachable(player, world);
+export function focused(player: PlayerState, world: WalkableWorld, but: string | null = null): Interactable | null {
+  const candidates = reachable(player, world).filter(({ interactable }) => interactable.id !== but);
   if (candidates.length === 0) return null;
   // Prefer what the player is actually looking at over what is merely nearest.
   let best = candidates[0] as ReachResult;

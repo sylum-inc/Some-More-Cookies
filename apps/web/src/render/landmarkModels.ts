@@ -1,7 +1,7 @@
 /**
  * The named things at the twelve campsites, each made to its own sentence.
  *
- * The catalogue describes sixty-one of them one at a time, and for a long
+ * The catalogue describes sixty-two of them one at a time, and for a long
  * time each was one of six stand-ins: a post, a box, a lump. This is what the
  * sentences say. Where a sentence is about something on the horizon — the far
  * butte, the island, the windmill up on the prairie — that thing is painted
@@ -9,7 +9,7 @@
  * at it from. Four of them are trees, and those are grown with the wood.
  */
 
-import { ROCK_POOLS, SHELF, TUB } from '@somemore/sim';
+import { ROCK_POOLS, SHEET, SHELF, TUB, cordAt } from '@somemore/sim';
 import { CELLS as C } from './landmarkSheet.js';
 import { Made, type Flat, type Spot } from './landmarkMaker.js';
 import { add, between, sub, type Point } from './tubes.js';
@@ -96,6 +96,41 @@ const creekStones: Build = (m) => {
   }
   const [a, b] = [spot.shore(0.1, 0), spot.shore(-spot.wideM - 0.1, 0)];
   m.tread([a[0], top, a[1]], [b[0], top, b[1]], 0.7);
+};
+
+/** The poles, the cord and the stump. What goes over the cord is `render/mothsheet.ts`, because it moves. */
+const clothesline: Build = (m) => {
+  const { z, cord, lamp } = SHEET;
+  for (const side of [-1, 1]) {
+    const x = side * cord.halfM;
+    // Leaning away from each other a little, which is what a cord does to two poles that were straight.
+    m.post(x, z, { high: 2.02 - m.ground(x, z), thick: 0.046, taper: 0.8, cell: C.silver, end: C.endOld, sides: 7, lean: [side * -0.05, 0] });
+    for (const [a, s] of [[0.4, 0.17], [2.6, 0.14], [4.4, 0.19]] as const) m.rock(x + Math.sin(a) * 0.12, z + Math.cos(a) * 0.12, [s, s * 0.62, s * 0.8]);
+    // Twice round, and the end of it hanging down.
+    m.pole([x, cord.upM - 0.02, z], [x, cord.upM + 0.025, z], 0.05, 0.05, C.rope, 7);
+    m.pole([x + side * 0.05, cord.upM, z + 0.02], [x + side * 0.06, cord.upM - 0.2, z + 0.03], 0.008, 0.008, C.rope, 4);
+    m.stop(x, z, 0.12);
+  }
+  const pieces = 8;
+  const at = (i: number): Point => {
+    const x = cord.halfM * ((i * 2) / pieces - 1);
+    return [x, cordAt(x), z];
+  };
+  for (const i of upTo(pieces)) m.pole(at(i), at(i + 1), 0.0085, 0.0085, C.rope, 4);
+  // Two pegs that nobody has put away.
+  for (const [x, roll] of [[1.02, 0.1], [1.09, -0.16]] as const) m.slab({ at: [x, cordAt(x) - 0.018, z], size: [0.014, 0.085, 0.02], roll, top: C.pole });
+
+  const foot = m.ground(lamp.x, lamp.z);
+  const top = foot + lamp.up - 0.062;
+  m.pole([lamp.x + 0.02, foot - 0.12, lamp.z], [lamp.x, top, lamp.z], 0.2, 0.17, C.bark, 9, C.endGrain, 2);
+  // The groove in the block is under the torch, and there are two of it with a gap between.
+  for (const side of [-1, 1]) m.slab({ at: [lamp.x + side * 0.05, top + 0.028, lamp.z + 0.068], size: [0.066, 0.076, 0.06], top: C.endOld, side: C.boardOld });
+  m.slab({ at: [lamp.x, top + 0.008, lamp.z + 0.068], size: [0.05, 0.03, 0.06], top: C.boardOld });
+  for (const [a, r, s] of [[0.9, 0.31, 0.2], [2.9, 0.27, 0.15], [4.9, 0.33, 0.17]] as const) m.rock(lamp.x + Math.sin(a) * r, lamp.z + Math.cos(a) * r, [s, s * 0.55, s * 0.85]);
+  m.stop(lamp.x, lamp.z, 0.24);
+  // Nothing grows up through the sheet, or between it and the light.
+  m.clear(0, z, 1.1);
+  m.clear(lamp.x, (z + lamp.z) / 2, 0.8);
 };
 
 /* --- Longlight Shore ------------------------------------------------------- */
@@ -1502,7 +1537,7 @@ const islandLookout: Build = (m) =>
 
 /** By the campsite and the thing. What is not here is grown with the wood. */
 export const LANDMARK_MODELS: Readonly<Record<string, Readonly<Record<string, Build>>>> = {
-  pine_hollow: { site_post_11: sitePost, bear_box: bearBox, creek_stones: creekStones },
+  pine_hollow: { site_post_11: sitePost, bear_box: bearBox, creek_stones: creekStones, clothesline },
   longlight_shore: { the_big_log: bigLog, plank_walk: plankWalk, wrack_line: wrackLine, tide_pools: tidePools },
   lantern_mesa: { the_butte: butteLookout, cairn_line: cairnLine, pothole, ring_of_rocks: ringOfRocks, dry_wash: dryWash },
   meltwater_cirque: { headwall: headwallLookout, the_tarn: tarnSlab, shelter_wall: shelterWall, snow_patches: snowPatches, boot_cache: bootCache },

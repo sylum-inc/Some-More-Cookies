@@ -36,6 +36,7 @@ import {
   lookAtSky,
   pointTorch,
   setPresence,
+  SHEET,
   SHELF,
   TUB,
   fromTheTub,
@@ -43,6 +44,7 @@ import {
   standFromSeat,
   climbOut,
   isClimbing,
+  leanIn,
   seatOf,
   type Climb,
   stepPlayer,
@@ -54,6 +56,7 @@ import {
   type PresenceInput,
   type RitualStage,
   type RitualState,
+  type MothSheetState,
   type RockPool,
   type WalkableWorld,
   tonightsUndergrowth,
@@ -94,7 +97,7 @@ import { LAST_LOOK_S } from './carry.js';
 import { Crumbs } from './Crumbs.js';
 import { LeftOut } from './LeftOut.js';
 import { createCrumbs, shed } from './crumbs.js';
-import { STAGE_STANCE, approachFor, focusFor, isAnchored, isAtTheJob, lensFor, nearEnough } from './framing.js';
+import { POOL_FOV, SHEET_FOV, STAGE_STANCE, approachFor, focusFor, isAnchored, isAtTheJob, lensFor, nearEnough } from './framing.js';
 import { HELD_OUT, HELD_TO_EAT, asideFor, holdPointFor } from './hold.js';
 import { HandLights, HandLitContext, type HandLit } from './HandLights.js';
 import { RoastingStick, Sandwich } from './RitualObjects.js';
@@ -125,6 +128,8 @@ import { Soak } from './Soak.js';
 import { besideTub, canReachTub, headOverTub, sitsIn, tubId, upToTub } from './soak.js';
 import { TidePools } from './TidePools.js';
 import { LEFT_IT_M, besidePool, downAt, headOver, poolNamed } from './pools.js';
+import { MothSheet } from './MothSheet.js';
+import { backFromSheet, canReachSheet, hasLeftSheet, headAtSheet, isAtSheet, onSheet, upAtSheet, upToSheet, worthSeeing } from './mothsheet.js';
 import { NightSky } from './NightSky.js';
 import { reclineLift, skyAzimuth } from './skyAim.js';
 import type { Vec3 } from '@somemore/sim';
@@ -591,11 +596,21 @@ export function World({
     const pool = poolNamed(ritual, inspectingRef?.current ?? null);
     return pool === null ? null : ritual.tidepools!.pools[pool]!;
   };
-  /** What there is to bend down over, and how far down they are to be: 0 to 1. */
+  /** The sheet, if it is that they have their nose to. */
+  const sheetBefore = (): MothSheetState | null => (isAtSheet(ritual, inspectingRef?.current ?? null) ? ritual.mothSheet : null);
+  /** Back to where the whole of it can be seen from, and looking at it. */
+  const standBackFrom = (sheet: MothSheetState): void => {
+    const [to, look] = [backFromSheet(sheet, player), onSheet(sheet, SHEET.middle, groundAt(sheet.x, sheet.z))];
+    if (to) intentRef.current.target = { ...vec3(to.x, 0, to.z), at: vec3(...look) };
+    else lookGoal.current = look;
+  };
+  /** What there is to bend down over, or up close to, and how far they are to be: 0 to 1. */
   const bentOver = (doing: RitualStage): { readonly head: () => Vec3; readonly much: number } | null => {
     if (doing === 'roasting' || doing === 'assembling') return null;
     const pool = poolBeside();
     if (pool) return { head: () => headOver(player, pool), much: downAt(player, pool) };
+    const sheet = sheetBefore();
+    if (sheet) return { head: () => headAtSheet(sheet, player, groundAt(sheet.x, sheet.z)), much: upAtSheet(sheet, player) };
     const { soak } = ritual;
     // A hand in it from beside it, and not from in it.
     return soak?.hand && !player.climb ? { head: () => headOverTub(player, soak), much: 1 } : null;
@@ -616,6 +631,7 @@ export function World({
   const lastEyeY = useRef(0);
   /** How the box was last frame, for the same. */
   const lastAtTub = useRef<{ readonly hand: boolean; readonly plugged: boolean } | null>(null);
+  const lastAtSheet = useRef<{ readonly up: boolean; readonly stood: boolean } | null>(null);
   /** The curio being looked at last frame, so the head is aimed once and not every frame. */
   const lastInspected = useRef<string | null>(null);
   /*
@@ -635,6 +651,11 @@ export function World({
   // The environment's own draw distance, capped by the quality tier so a
   // generous site cannot blow the budget on a weak device.
   const drawDistance = Math.min(qualitySettings.drawDistance, environment?.scene.drawDistanceM ?? 30);
+  /** The ground as it is worked out, which is what everything that was built here stands on. */
+  const groundAt = useCallback(
+    (x: number, z: number): number => terrainHeight(x, z, walkable.seed, walkable.amplitude, walkable.basin),
+    [walkable],
+  );
   /** How high a thing lies here: on the ground as it is drawn, or on what is on it. */
   const liesAt = useMemo(() => {
     const grid = terrainGridFor(walkable.seed, Math.max(drawDistance, walkable.radius), walkable.basin);
@@ -713,6 +734,16 @@ export function World({
     const inReach = lastReach.current === id;
     footwork(id, inReach);
     if (inReach) onUse?.(id);
+  };
+
+  /** The torch, wherever it is. Stood behind the sheet, it is taken back from beside that. */
+  const touchTorch = (id: string): void => {
+    const { torch, mothSheet } = ritual;
+    if (!torch.stood || !mothSheet) touchIfInReach(id);
+    else if (canReachSheet(mothSheet, player)) {
+      footwork(id, true);
+      onUse?.(id);
+    } else footwork(ritual.options.world.mothSheet!.at, false);
   };
 
   /**
@@ -891,10 +922,12 @@ export function World({
        * thing by the goal below.
        */
       const inspecting = inspectingRef?.current ?? null;
-      const overACurio = inspecting !== null || atACurio(player, ritual);
-      intentRef.current.kneel = stance === 'kneel' || inspecting !== null;
+      // A sheet on a line is where a head is already.
+      const kneels = inspecting !== null && sheetBefore() === null;
+      const overACurio = kneels || atACurio(player, ritual);
+      intentRef.current.kneel = stance === 'kneel' || kneels;
       intentRef.current.crouch = stance === 'crouch' || atTheFire || overACurio;
-      restingIntent.kneel = stance === 'kneel' || inspecting !== null;
+      restingIntent.kneel = stance === 'kneel' || kneels;
       restingIntent.crouch = stance === 'crouch' || atTheFire || overACurio;
       // Stepping up to the open door is done looking in through it. Turning to
       // face the step put what was in there at the edge of the picture.
@@ -909,6 +942,10 @@ export function World({
        * once and never holds you there.
        */
       if (inspecting !== lastInspected.current) {
+        const from = ritual.mothSheet;
+        if (from && isAtSheet(ritual, lastInspected.current) && player.moveTarget === null && upAtSheet(from, player) > 0.5) {
+          standBackFrom(from);
+        }
         lastInspected.current = inspecting;
         const pool = poolBeside();
         if (pool) {
@@ -916,6 +953,13 @@ export function World({
           setOff(besidePool(player, pool));
           delete intentRef.current.target;
           lookGoal.current = [pool.x, SHELF.waterM - 0.04, pool.z];
+        }
+        const sheet = sheetBefore();
+        if (sheet) {
+          const at = worthSeeing(sheet, player);
+          setOff(upToSheet(sheet, at.x));
+          delete intentRef.current.target;
+          lookGoal.current = onSheet(sheet, at, groundAt(sheet.x, sheet.z));
         }
         const curio = inspecting === null ? undefined : ritual.curios.find((c) => c.secretId === inspecting);
         if (curio) {
@@ -932,6 +976,13 @@ export function World({
         lastClimb.current = player.climb;
         // They sit down in it facing the fire, whichever side they came in over, and with the water in front of them.
         if (player.climb && !player.climb.out) lookGoal.current = [player.climb.to.x / 2, 0.1, player.climb.to.z / 2];
+      }
+      if (ritual.mothSheet) {
+        const { mothSheet: sheet, torch } = ritual;
+        const before = lastAtSheet.current ?? { up: sheet.up, stood: torch.stood !== null };
+        lastAtSheet.current = { up: sheet.up, stood: torch.stood !== null };
+        // What they have just hung, or put a light behind: and it is something to stand back from.
+        if ((sheet.up && !before.up) || (torch.stood && !before.stood)) standBackFrom(sheet);
       }
       if (ritual.soak) {
         // A key does it whichever way they are facing, and then they look round at what it did.
@@ -1059,7 +1110,10 @@ export function World({
        * while crouching does not cancel the look.
        */
       const looking = inspectingRef?.current ?? null;
-      if (looking !== null) {
+      const upTo = sheetBefore();
+      if (upTo) {
+        if (player.seated || hasLeftSheet(upTo, player)) inspectingRef!.current = null;
+      } else if (looking !== null) {
         const pool = poolBeside();
         const thing = pool ?? ritual.curios.find((c) => c.secretId === looking);
         const gone =
@@ -1070,7 +1124,9 @@ export function World({
       }
       const pool = poolNamed(ritual, inspectingRef?.current ?? null);
       if (ritual.tidepools) lookInto(ritual.tidepools, pool);
-      presenceScratch.inspecting = pool === null ? (inspectingRef?.current ?? null) : null;
+      const sheet = sheetBefore();
+      if (ritual.mothSheet) leanIn(ritual.mothSheet, sheet !== null && upAtSheet(sheet, player) > 0.5);
+      presenceScratch.inspecting = pool === null && sheet === null ? (inspectingRef?.current ?? null) : null;
       setPresence(ritual, presenceScratch);
       stepRitual(ritual, dt);
       onSimStep?.(ritual);
@@ -1381,7 +1437,8 @@ export function World({
        * camera stays where it belongs — on the player's eyes — so what is left
        * of that composed shot is the part that never needed to cost agency.
        */
-      const fovTarget = lensFor(doing, size.width / size.height, ritual.stargazing.binoculars, doing !== 'roasting' && doing !== 'assembling' && poolBeside() !== null);
+      const closeTo = poolBeside() ? POOL_FOV : ritual.mothSheet?.close ? SHEET_FOV : undefined;
+      const fovTarget = lensFor(doing, size.width / size.height, ritual.stargazing.binoculars, closeTo);
       camera.lookAt(targetRef.current);
       // Roll last, because `lookAt` rebuilds the whole orientation from world
       // up and would throw away anything applied before it.
@@ -1607,6 +1664,21 @@ export function World({
         />
       )}
 
+      {ritual.mothSheet && (
+        <MothSheet
+          ritual={ritual}
+          player={player}
+          settings={settings}
+          ground={groundAt}
+          handMaterial={handMaterial}
+          onTouch={touchIfInReach}
+          canTouch={() => !anchored && !(showSandwichInHand && arm.current.lowered < 1)}
+          {...(dippingRef ? { dippingRef } : {})}
+          {...(grabbedFuelRef ? { grabbedRef: grabbedFuelRef } : {})}
+          upRef={fingerRef}
+        />
+      )}
+
       {/* The named constellations, at the real altitude and azimuth for the
           session's date, and whatever is streaking across them. */}
       <NightSky ritual={ritual} still={settings.reducedMotion} flicker={settings.flicker} />
@@ -1617,11 +1689,12 @@ export function World({
         player={player}
         settings={settings}
         restPosition={LAYOUT.torch}
+        ground={groundAt}
         swing={heldSwing}
         leanRef={leaningOut}
         handMaterial={handMaterial}
         busy={handsBusy}
-        onTouch={touchIfInReach}
+        onTouch={touchTorch}
       />
       {ritual.calling.place && (
         <CallingHands ritual={ritual} player={player} settings={settings} swing={heldSwing} handMaterial={handMaterial} upRef={callingRef} />

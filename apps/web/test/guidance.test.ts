@@ -1,0 +1,105 @@
+/**
+ * The one line of help at the bottom, and what it is about.
+ *
+ * It says how to do whatever they have in their hands, or are right up at. The
+ * fire has things to say as well, and it has them to say for most of an evening,
+ * so which of the two comes first is most of what this line is worth.
+ */
+
+import { beforeEach, describe, expect, it } from 'vitest';
+import { getEnvironment } from '@somemore/content';
+import { arrive, createRitual, describeFailingFire, hangSheet, isBanked, isEmberBed, leanIn, type RitualState } from '@somemore/sim';
+import { campsiteRadiusM, worldContentFor } from '../src/state/worldContent.js';
+import { guidanceFor } from '../src/ui/Hud.js';
+
+function at(id: string): RitualState {
+  const environment = getEnvironment(id)!;
+  const ritual = createRitual({
+    campsiteSeed: 'camp-night',
+    environmentId: id,
+    now: Date.parse('2026-12-21T22:30:00Z'),
+    weatherProfile: environment.weather,
+    world: worldContentFor(environment),
+    walkableRadiusM: campsiteRadiusM(environment),
+  });
+  arrive(ritual);
+  ritual.stage = 'at-fire';
+  return ritual;
+}
+const COALS = { flame: 0.05, emberMass: 0.4, ashCover: 0, emberTemp: 500 };
+const FIRES: readonly [name: string, over: object, says: RegExp][] = [
+  ['a few coals', { flame: 0, emberMass: 0.08, ashCover: 0, emberTemp: 300, logs: [] }, /something finer than a log/],
+  ['ash', { flame: 0, emberMass: 0.3, ashCover: 0.9, emberTemp: 300 }, /Grey ash/],
+];
+
+describe.each(FIRES)('when the fire is %s', (_, fire, says) => {
+  let ritual: RitualState;
+  const burn = (id: string): RitualState => {
+    ritual = at(id);
+    Object.assign(ritual.fire, fire);
+    return ritual;
+  };
+  beforeEach(() => burn('loonwater_narrows'));
+  const line = (controls: 'pointer' | 'keyboard' = 'pointer'): string => guidanceFor(ritual, 'at-fire', controls, 0, null, ritual.soak, ritual.mothSheet);
+
+  it('says so, to somebody with nothing else to do', () => {
+    expect(line()).toMatch(says);
+    expect(line('keyboard')).toMatch(says);
+    // Which is before being told how to sweep the beam of a torch, or that there is something here to call to.
+    ritual.torch.held = true;
+    expect(line()).toMatch(says);
+  });
+
+  it('does not talk over what they have in their hands', () => {
+    ritual.skipping.held = { massG: 60 } as never;
+    expect(line()).toMatch(/Pull back to wind it up/);
+    ritual.skipping.held = null;
+    ritual.fishing.phase = 'nibble';
+    expect(line(), 'and least of all this').toMatch(/The float is under/);
+    ritual.fishing.phase = 'playing';
+    expect(line('keyboard')).toMatch(/Hold R to wind it in/);
+    ritual.fishing.phase = 'stowed';
+    ritual.calling.heldS = 0.5;
+    expect(line()).toMatch(/slide up for the break/);
+    ritual.calling.heldS = null;
+    ritual.stargazing.posture = 'reclined';
+    expect(line()).toMatch(/Look up/);
+  });
+
+  it('does not talk over what they are right up at', () => {
+    burn('longlight_shore').tidepools!.over = 1;
+    expect(line()).toMatch(/Touch the water/);
+    burn('ashfall_barrens').landmarks.forEach((landmark) => (landmark.introduced = true));
+    expect(line('keyboard')).toMatch(/how hot it is/);
+    burn('pine_hollow').landmarks.forEach((landmark) => (landmark.introduced = true));
+    const sheet = ritual.mothSheet!;
+    hangSheet(sheet);
+    sheet.hung = 1;
+    expect(line()).toMatch(/light behind it/);
+    Object.assign(sheet, { lit: true });
+    ritual.torch.stood = sheet.stand;
+    Object.assign(sheet.visitors[0]!, { doing: 'sitting' });
+    leanIn(sheet, true);
+    expect(line()).toMatch(/Hold a finger to one of them/);
+    // Back from it, with nothing it is waiting for, there is the fire again.
+    leanIn(sheet, false);
+    expect(line()).toMatch(says);
+  });
+});
+
+it('leaves it to the world to say that the fire has burned down', () => {
+  // Which it does as it happens, and this was under that, saying it again.
+  const ritual = at('pine_hollow');
+  Object.assign(ritual.fire, COALS);
+  expect(isEmberBed(ritual.fire)).toBe(true);
+  expect(describeFailingFire(ritual.fire)).toMatch(/bed of coals/);
+  expect(guidanceFor(ritual, 'at-fire')).not.toMatch(/coals|fire/);
+});
+
+it('is a fire with nothing to say about itself while it is burning', () => {
+  const ritual = at('pine_hollow');
+  expect(isEmberBed(ritual.fire) || isBanked(ritual.fire)).toBe(false);
+  expect(guidanceFor(ritual, 'at-fire')).toMatch(/Tap to walk/);
+  ritual.torch.held = true;
+  expect(guidanceFor(ritual, 'at-fire')).toMatch(/sweep the beam/);
+});

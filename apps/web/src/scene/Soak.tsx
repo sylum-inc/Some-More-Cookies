@@ -22,6 +22,7 @@ import { createSteamGeometry, createSteamMaterial } from '../render/steam.js';
 import { createWaterMaterial, showsBeside, type WaterUniforms } from '../render/water.js';
 import { HandInWater, type Dip, type FromTheEye } from './HandInWater.js';
 import type { HandRig } from './HandLights.js';
+import { underAFinger, useHeldFinger } from './heldFinger.js';
 import { canReachTub, roomInTub, seenInTub, sitsIn, toTheSide } from './soak.js';
 
 /** The plug takes this long to come up and over the side, and to go back. */
@@ -116,73 +117,28 @@ export function Soak({ ritual, player, settings, water, groundY, handMaterial, o
   const now = useRef({ out: soak.plugged ? 0 : 1, up: 0, sinceLanded: 0 });
 
   // --- A hand in it ------------------------------------------------------
-  const finger = useRef<number | null>(null);
-  const byKey = useRef(false);
   /** Let go of, and staying in until it has found out what it went in for. */
   const letGo = useRef(false);
-  const ahead = useMemo(() => new THREE.Vector3(), []);
-  const reachIn = (from: THREE.Vector3, along: THREE.Vector3, aimed = true): boolean => {
-    if (!canTouch() || !canReachTub(soak, player)) return false;
-    const at = seenInTub(soak, player, groundY, from, along, aimed);
-    letGo.current = false;
-    return at !== null && putHandIn(soak, at);
-  };
-  const takeOut = (): void => {
-    finger.current = null;
-    if (grabbedRef?.current === id) grabbedRef.current = null;
-    letGo.current = true;
-  };
-  useEffect(
-    () => () => {
-      if (grabbedRef?.current === id) grabbedRef.current = null;
-      putHandIn(soak, null);
+  const finger = useHeldFinger({
+    id: () => id,
+    reach: (from, along, aimed) => {
+      if (!canTouch() || !canReachTub(soak, player)) return false;
+      const at = seenInTub(soak, player, groundY, from, along, aimed);
+      letGo.current = false;
+      return at !== null && putHandIn(soak, at);
     },
-    [soak, id, grabbedRef],
-  );
-  const cursor = {
-    onPointerOver: () => {
-      document.body.style.cursor = 'pointer';
+    letGo: () => {
+      letGo.current = true;
     },
-    onPointerOut: () => {
-      document.body.style.cursor = 'auto';
-    },
-  };
-  const onTheWater: Partial<Record<`on${string}`, (event: ThreeEvent<PointerEvent>) => void>> = {
-    ...cursor,
-    onPointerDown: (event) => {
-      if (finger.current !== null) return;
-      if (!reachIn(event.ray.origin, event.ray.direction)) return;
-      event.stopPropagation();
-      finger.current = event.pointerId;
-      if (grabbedRef) grabbedRef.current = id;
-      try {
-        (event.target as Element | null)?.setPointerCapture(event.pointerId);
-      } catch {
-        /* Older Safari. It still follows while it is over the water. */
-      }
-    },
-    onPointerMove: (event) => {
-      if (finger.current !== event.pointerId) return;
-      event.stopPropagation();
-      // Let go of somewhere this never heard about.
-      if (event.buttons === 0 && event.pointerType === 'mouse') takeOut();
-      else reachIn(event.ray.origin, event.ray.direction);
-    },
-    onPointerUp: (event) => {
-      if (finger.current !== event.pointerId) return;
-      event.stopPropagation();
-      takeOut();
-    },
-    onLostPointerCapture: () => {
-      if (finger.current !== null) takeOut();
-    },
-    onClick: (event) => {
-      event.stopPropagation();
+    press: () => {
       if (!canReachTub(soak, player)) onTouch(id);
     },
-  };
+    dippingRef,
+    grabbedRef,
+  });
+  useEffect(() => () => void putHandIn(soak, null), [soak]);
   const onTheChain = {
-    ...cursor,
+    ...underAFinger,
     onClick: (event: ThreeEvent<MouseEvent>) => {
       event.stopPropagation();
       if (canReachTub(soak, player) && canTouch()) onPlug?.();
@@ -213,15 +169,7 @@ export function Soak({ ritual, player, settings, water, groundY, handMaterial, o
     const dt = Math.min(0.1, delta);
     const { weather, fire } = ritual;
     const still = settings.reducedMotion;
-    if (finger.current === null) {
-      if ((dippingRef?.current ?? null) !== null) {
-        byKey.current = true;
-        reachIn(camera.position, camera.getWorldDirection(ahead), false);
-      } else if (byKey.current) {
-        byKey.current = false;
-        letGo.current = true;
-      }
-    }
+    finger.step(camera);
     if (letGo.current && (soak.hand === null || soak.within || soak.handS > FEELS_FOR_S || !canReachTub(soak, player))) {
       letGo.current = false;
       putHandIn(soak, null);
@@ -264,7 +212,7 @@ export function Soak({ ritual, player, settings, water, groundY, handMaterial, o
     <>
       <group position={[soak.x, groundY, soak.z]} rotation={[0, Math.PI / 2 - soak.rotation, 0]}>
         <group position={[0, 0, -TUB.behindM]}>
-          <mesh name="tub-water" geometry={made.top} material={materials.top} position={[0, TUB.floorM, 0]} renderOrder={1} {...onTheWater} />
+          <mesh name="tub-water" geometry={made.top} material={materials.top} position={[0, TUB.floorM, 0]} renderOrder={1} {...finger.onIt} />
           <mesh name="tub-plumbing" geometry={made.plumbing.geometry} material={materials.metal} receiveShadow />
           <mesh ref={knees} name="tub-knees" geometry={made.knees} material={handMaterial} visible={false} />
           <mesh ref={steam} name="tub-steam" geometry={made.steam} material={materials.steam} frustumCulled={false} renderOrder={3} />

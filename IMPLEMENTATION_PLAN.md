@@ -1629,8 +1629,23 @@ which. Then it is over the side and down, with the fire in front of you, your kn
 under the water and the bent pine overhead, and `C` lies back under that. The pine is
 bowed almost flat at last, as its note says it is.
 
+**You can hang the moth sheet.** There was no sheet at Pine Hollow, nor a line to hang it
+on. There is a cord between two poles now, with a pale sheet folded over one end of it.
+Hang it, stand your torch on the stump behind it, and give it a few minutes. They come
+one at a time and nobody is told what they are called: something small and brown, a
+grey one with a dagger on each wing, one the colour of bark until it opens, one as big as
+a palm, a lacewing, and on some nights one as wide as a hand with an eye on every wing. A
+beetle in a striped coat hits the sheet like a thrown acorn. Put your nose to it and
+hold a finger to one of them, and each makes something else of that. Take the light away
+and they go, and the beetle stays where it is.
+
 What turned up on the way:
 
+- **Once the fire had burned down nobody was told how to do anything.** It has three
+  things to say and they came before what was in anybody's hands, so for most of an
+  evening the line at the bottom said "The fire has burned down to coals" to somebody
+  whose float had just gone under. What they are doing comes first now, and that line is
+  gone, because the world says the same thing as it happens.
 - **One press in twenty never got there.** Every thing at every campsite was pressed
   from eight places, 5,562 walks in all, and 267 ended with somebody's nose against a
   rock or the end of the log and their feet still going. The way is worked out before
@@ -1661,10 +1676,10 @@ method, and what each tool can and cannot prove, is in
 | --- | --- | --- |
 | Simulation step ≤ 1.5 ms | worst stage (roasting) **0.0156 ms mean, 0.093 ms p99** | ~96× inside |
 | Retained heap growth | **0.264 B/step over 115,200 steps** (32 simulated minutes) | flat, no leak |
-| ≤ 120 draw calls | **90 peak**, at arrival | 75 % |
-| ≤ 75,000 triangles | 48,905, at arrival | 65 % |
-| ≤ 24 MB textures | 5.59 MB | 23 % |
-| ≤ 200 draw calls and 88,000 triangles on the `high` setting | 174 at Loonwater Narrows, 84,721 at Cedar Switchback | 87 % and 96 % |
+| ≤ 120 draw calls | **89 peak**, at arrival | 74 % |
+| ≤ 75,000 triangles | 50,483, at arrival | 67 % |
+| ≤ 24 MB textures | 6.48 MB, at the reveal | 27 % |
+| ≤ 200 draw calls and 88,000 triangles on the `high` setting | 170 at Loonwater Narrows, 85,388 at Cedar Switchback | 85 % and 97 % |
 | ≤ 6 dynamic lights in the world, ≤ 10 in the anchored close-ups | 5, and 10 in reveal/eating | accepted, and the budget rewritten to say so |
 | Audio: no clipping | **0 clipped samples across 25 sounds**, largest DC offset 0.0064 | pass |
 
@@ -1673,12 +1688,13 @@ Both breaches are now resolved rather than tolerated.
 Draw calls crossed 120 the moment the campsite became explorable (148 → 175
 objects at arrival) and reached 122 as the secondary activities landed. The
 deviation entry named the fix and the fix was done: the trees, rocks and
-woodpile are instanced, and the peak came down to 83. It is 90 now, with fifteen
+woodpile are instanced, and the peak came down to 83. It is 89 now, with fifteen
 kinds of tree in the catalogue and not one, and everything a campsite is said to
 have standing in it. The woodpile still picks its wood by
 `instanceId`, so reaching for a particular log still means a particular wood.
 
-What is counted is lamps that are lit. All thirteen are always there (Session 20).
+What is counted is lamps that are lit. All thirteen are always there (Session 20),
+and at Pine Hollow a fourteenth, which is the sheet.
 The light count was the finished sandwich's key/fill/rim rig, which exists
 because without it the most important object in the product rendered as a
 silhouette (defect #5). Rather than bake it away, §10's single figure was
@@ -1776,7 +1792,7 @@ Recorded plainly, because a plan that only lists wins is not a plan.
 | S26 | **The sixteen reference pictures forgive too much.** A new floor at every campsite changed 6 to 25 % of each and passed. | It is the check that the picture has not changed. | The weather is not held while they are taken: the same roast was photographed in six kinds of it in twenty-five runs. Hold it and the hour in `e2e/stages.ts`, measure again (`npm run visual:measure`), then bring the limits in `tools/visual/rules.mjs` down to what is left. |
 | S27 | ~~Every animal is the same four boxes.~~ **Closed** (Session 23). Sixty of the sixty-five have a body of their own, each lives where its note says it does, and the water has them in it. Three are clouds of something and are in S28 now. Two are never seen, and are not. | It is what the landmarks were before Session 21, and it is what somebody sits still to see. | — |
 | S28 | ~~There are lights in the words that are not in the sky.~~ **Closed** (Session 24). The aurora, the moonbow, heat lightning and a shower are drawn, and in the water; so are the fireflies, the midges, the brine flies and what comes to the lantern. | Cicada Bottoms is for fishing and for watching fireflies, and there were none to watch. | — |
-| S29 | **Six of the best things the files describe are words only**: the moth sheet at Pine Hollow and the shadow puppets at Lantern Mesa, which those campsites call the reason to come, and the register tin, listening at the wall, the grass whistle and balancing on the rail. (The four campsites that could not do what they are for all can, Session 25.) | It is a promise in the game's own voice. | One at a time, each as something you do with your hands and hear or see the answer to. |
+| S29 | **Five of the best things the files describe are words only**: the shadow puppets at Lantern Mesa, which that campsite calls the reason to come, and the register tin, listening at the wall, the grass whistle and balancing on the rail. (The four campsites that could not do what they are for all can, and so can the moth sheet be hung at Pine Hollow, Session 25.) | It is a promise in the game's own voice. | One at a time, each as something you do with your hands and hear or see the answer to. |
 | S30 | **At night in the rain half of the floor is a grey sheet.** The wet shine of one light over ground made of big triangles, and its far edge is drawn in them. | It hides the floors, which are half of every picture, in weather most campsites have. | `npm run look -- now wet "pine_hollow;night;4,-2,0.6,-0.2;rain;0.6"`. |
 | S31 | **Nobody has looked at some of it.** With reduced motion: the roast, the table, the carry, the reveal and the rod. A shared fire: other people's sticks and table, and a s'more somebody else put down. The lighthouse's beam from close to. | What has not been looked at has had something wrong with it every time. | Look. |
 | S32 | **Small things.** Open water is knee deep and never deeper, so you can wade 32 m out into the lake at Loonwater and 38 m into the sea; and the mirror at Mirror Flats is that deep too, where its file says nowhere deeper than your ankle (`basinFor` in `packages/sim/src/water.ts`). A sliver of the lantern shows above the hint in the first view at the fire. What a place says about itself can be cut off by the answer to something you did. Two hours of the day are too alike in the contact sheet (3.49 steps apart, and 4 is the least it wants; last measured in Session 20). The hill behind Longlight is painted in streaks that run straight down. The oystercatcher never stands on the rock shelf. The part of an arm that is under water is the colour of the part that is not. Nothing draws what a one-time secret leaves behind it (`leavesEvidence`), such as the new vent beside the tub. | Each is small, and they are in every visit. | `npx playwright test --project=gallery` for the hours, `npm run look` for the rest. |

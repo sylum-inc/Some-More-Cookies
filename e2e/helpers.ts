@@ -72,6 +72,8 @@ export function readWorld(page: Page): Promise<{
 /** Two real nights, for suites whose answer depends on the moon. */
 export const MOONLESS = '2026-09-12T21:00:00Z';
 export const FULL_MOON = '2026-09-28T21:00:00Z';
+/** And one that is already dark by the time somebody has walked in, wherever it is they have walked in to. */
+export const LONG_NIGHT = '2026-12-21T22:30:00Z';
 
 /**
  * Starts the page's clock on a given date, and lets it run from there.

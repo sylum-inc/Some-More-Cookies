@@ -142,6 +142,15 @@ curiosity)`, `individualVoice(spec, individualId)`, `MAX_CALL_SECONDS`,
 `callsScheduled`, `dispose`. Also on the **`ambience`** bus; it owns a pool of
 `SpatialEmitter`s because every animal is somewhere different.
 
+### `falling.ts`, `calling.ts`, `soak.ts`, `mothsheet.ts`
+One kit each, on the **`ambience`** bus, and each file starts with a list of what is
+in it. `falling.ts` is rain, snow and thunder. `calling.ts` is a clap, a voice, the
+loon, and what the narrows, the slot and the wash send back, which anything loud asks
+for by also playing into `carries`. `soak.ts` is the hot tub at Ashfall: the pipe, the
+note of the box as it fills, and the hole. `mothsheet.ts` is the sheet at Pine Hollow
+and whoever is on it. The levels in those last two were set against the fire's, which
+is 0.15 rms from the log.
+
 ### `foley.ts` — `FoleyKit`
 `SizzleState`, `SizzleParams`, `sizzleParams(state, out)` (pure),
 `FOOTSTEP_MATERIALS` / `FOOTSTEP_SPECS` / `footstepSpec`, `STICK_ACTIONS`.

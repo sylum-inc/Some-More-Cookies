@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { getEnvironment } from '@somemore/content';
-import type { WeatherState } from '@somemore/sim';
+import { flyingWeather, type WeatherState } from '@somemore/sim';
 import { createPs1Material, releasePs1Material, type RenderSettings } from '../render/ps1.js';
 import { CORNERS, FIRE, LANTERN, drawMoth } from './moths.js';
 
@@ -50,8 +50,7 @@ export function Moths({ environmentId, by, lit, weather, settings }: MothsProps)
     // The size it is to somebody working at the lantern, and larger than life
     // from the log, where the size it is would be one dot.
     const larger = THREE.MathUtils.clamp(mesh.current.getWorldPosition(HERE).distanceTo(camera.position) / 1.3, 1, 1.9);
-    // They do not fly in rain, or in anything of a wind.
-    const kept = weather.precipitation > 0.12 || weather.windSpeed > 5.5;
+    const kept = !flyingWeather(weather);
     let some = false;
     for (let i = 0; i < many; i++) {
       const wanted = !kept && bright > 0.16 + i * 0.03 ? 1 : 0;

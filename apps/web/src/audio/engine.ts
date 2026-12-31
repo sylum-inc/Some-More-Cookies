@@ -37,6 +37,7 @@ import type { MachineKitOptions } from './machine.js';
 import { MachineKit } from './machine.js';
 import type { RadioKitOptions } from './radio.js';
 import { PagesKit } from './pages.js';
+import { MothSheetKit } from './mothsheet.js';
 import { SoakKit } from './soak.js';
 import { RadioKit } from './radio.js';
 import type { ReverbOptions } from './reverb.js';
@@ -101,6 +102,7 @@ export class AudioEngine {
   private wildlifeLayer: WildlifeKit | null = null;
   private fallingLayer: FallingBed | null = null;
   private soakLayer: SoakKit | null = null;
+  private mothSheetLayer: MothSheetKit | null = null;
   private callingLayer: CallingKit | null = null;
   private echoesValue: Echoes | null = null;
   private pagesLayer: PagesKit | null = null;
@@ -173,7 +175,7 @@ export class AudioEngine {
     return this.wildlifeLayer;
   }
 
-  /** Rain, snow and thunder. On the `ambience` bus with the wind they come on. */
+  /** Somebody's own voice, let go of. */
   get calling(): CallingKit | null {
     return this.callingLayer;
   }
@@ -183,6 +185,7 @@ export class AudioEngine {
     return this.echoesValue;
   }
 
+  /** Rain, snow and thunder. On the `ambience` bus with the wind they come on. */
   get falling(): FallingBed | null {
     return this.fallingLayer;
   }
@@ -190,6 +193,11 @@ export class AudioEngine {
   /** The box at Ashfall. The pipe is on the `ambience` bus, and what is done to it on `foley`. */
   get soak(): SoakKit | null {
     return this.soakLayer;
+  }
+
+  /** The sheet at Pine Hollow. Who is on it is on the `ambience` bus, and hanging it is on `foley`. */
+  get mothSheet(): MothSheetKit | null {
+    return this.mothSheetLayer;
   }
 
   /** Paper and keys, and the only thing on the `ui` bus. */
@@ -280,6 +288,7 @@ export class AudioEngine {
     this.wildlifeLayer?.dispose();
     this.fallingLayer?.dispose();
     this.soakLayer?.dispose();
+    this.mothSheetLayer?.dispose();
     this.callingLayer?.dispose();
     this.echoesValue?.dispose();
     for (const emitter of this.emitters) emitter.dispose();
@@ -298,6 +307,7 @@ export class AudioEngine {
     this.wildlifeLayer = null;
     this.fallingLayer = null;
     this.soakLayer = null;
+    this.mothSheetLayer = null;
     this.callingLayer = null;
     this.echoesValue = null;
     this.pagesLayer = null;
@@ -431,7 +441,8 @@ export class AudioEngine {
 
       if (foleyBus) {
         this.soakLayer = new SoakKit(deps(ambienceBus), foleyBus, this.options.spatialQuality ?? 'auto');
-        this.pumpables.push(this.soakLayer);
+        this.mothSheetLayer = new MothSheetKit(deps(ambienceBus), foleyBus, this.options.spatialQuality ?? 'auto');
+        this.pumpables.push(this.soakLayer, this.mothSheetLayer);
       }
     }
     const uiBus = this.busGains.ui;

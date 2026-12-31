@@ -10,7 +10,7 @@
 import { describe, expect, it } from 'vitest';
 import { ENVIRONMENTS, getEnvironment } from '@somemore/content';
 import { LOCOMOTION, createRitual, terrainHeight } from '@somemore/sim';
-import { KIT_SPECIES, SPECIES_SPEC, trunkOf } from '../src/render/floraSpecies.js';
+import { BOWED_PINE, KIT_SPECIES, SPECIES_SPEC, commonShapes, goesAlong, trunkOf } from '../src/render/floraSpecies.js';
 import { buildCampground } from '../src/scene/campground.js';
 import { LAYOUT, isWater } from '../src/scene/layout.js';
 import { CLEARING_M, TRAIL_BEARING, TREE_LANDMARKS, isPlantedAsWood } from '../src/scene/wood.js';
@@ -42,6 +42,17 @@ describe('the wood a campsite is described as having', () => {
       expect(height).toBeGreaterThanOrEqual(kit!.heightRange.min * 0.99);
       expect(height).toBeLessThanOrEqual(kit!.heightRange.max * 1.05);
     }
+  });
+
+  it('has the one pine that is bowed over, and no other that is anything like it', () => {
+    expect(commonShapes('survivor_pine')).toBe(BOWED_PINE);
+    expect(commonShapes('survivor_pine')).toBeLessThan(SPECIES_SPEC.survivor_pine.variants);
+    expect(commonShapes('paper_birch')).toBe(SPECIES_SPEC.paper_birch.variants);
+    for (const seed of SEEDS) {
+      const bowed = trees('ashfall_barrens', seed).filter(goesAlong);
+      expect(bowed.map(({ landmarkId }) => landmarkId), seed).toEqual(['bent_pine']);
+    }
+    for (const [id, seed] of EVERY_CAMP) if (id !== 'ashfall_barrens') expect(trees(id, seed).some(goesAlong), `${id} (${seed})`).toBe(false);
   });
 
   it.each(EVERY_CAMP)('%s (%s) plants every tall kit it lists', (id, seed) => {

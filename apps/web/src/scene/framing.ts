@@ -49,14 +49,19 @@ const STAGE_FOV: Readonly<Partial<Record<RitualStage, readonly [wide: number, up
   // Chosen by looking, not by arithmetic.
   reveal: [17, 26],
 };
-/** Over a rock pool: the whole of one across a wide picture, and as much as there is room for on an upright one. */
-const POOL_FOV = [42, 66] as const;
+/**
+ * Over a rock pool, the whole of one across a wide picture, and as much as there
+ * is room for on an upright one. And up at a sheet with moths on it, some of
+ * which are an inch across: four or five of them.
+ */
+export const POOL_FOV = [42, 66] as const;
+export const SHEET_FOV = [38, 58] as const;
 /** Roughly 7x glasses. Eyes only: the camera does not move. */
 const BINOCULAR_FOV = 22;
 
 /** How wide a lens this is seen through. */
-export function lensFor(stage: RitualStage, aspect: number, binoculars: boolean, overAPool = false): number {
-  const work = STAGE_FOV[stage] ?? (overAPool ? POOL_FOV : undefined);
+export function lensFor(stage: RitualStage, aspect: number, binoculars: boolean, closeTo?: readonly [wide: number, upright: number]): number {
+  const work = STAGE_FOV[stage] ?? closeTo;
   if (work) return work[aspect < 1 ? 1 : 0];
   return binoculars ? BINOCULAR_FOV : EXPLORE_FOV;
 }

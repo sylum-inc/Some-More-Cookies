@@ -8,13 +8,14 @@
  * down there it is the end of a finger, for as long as it is held.
  */
 
-import { useEffect, useMemo, useRef } from 'react';
-import { useFrame, type ThreeEvent } from '@react-three/fiber';
+import { useEffect, useMemo } from 'react';
+import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { Rng, SHELF, mixSeeds, putFingerIn, type RitualState } from '@somemore/sim';
 import { createPs1Material, releasePs1Material, type RenderSettings } from '../render/ps1.js';
 import { PoolSheet, PoolView, makePools, poolSurface } from '../render/tidepools.js';
 import { createWaterMaterial, type WaterUniforms } from '../render/water.js';
+import { useHeldFinger } from './heldFinger.js';
 import { nearestIn, poolId, seenInPool } from './pools.js';
 
 /** Nearer than this and there is something to see in them besides the sky. */
@@ -76,73 +77,27 @@ export function TidePools({ ritual, settings, water, seed, onTouch, canTouch, di
     [material, top],
   );
 
-  /** The finger that is in one of them, and whether it is a key that has it there. */
-  const finger = useRef<number | null>(null);
-  const byKey = useRef(false);
-  const ahead = useMemo(() => new THREE.Vector3(), []);
-  /** To whatever is seen along this line, if that is in the pool they are down beside. */
-  const reachIn = (from: THREE.Vector3, along: THREE.Vector3, aimed = true): boolean => {
-    const pool = pools[tidepools?.over ?? -1];
-    if (!pool || !canTouch()) return false;
-    const at = seenInPool(pool, from, along);
-    if (aimed && !at) return false;
-    return putFingerIn(tidepools!, aimed ? at : nearestIn(pool, at));
-  };
-  const takeOut = (): void => {
-    if (finger.current === null) return;
-    finger.current = null;
-    if (grabbedRef) grabbedRef.current = null;
-    if (tidepools) putFingerIn(tidepools, null);
-  };
-  useEffect(() => takeOut, []);
-  const handlers = (i: number): Partial<Record<`on${string}`, (event: ThreeEvent<PointerEvent>) => void>> => ({
-    onPointerDown: (event) => {
-      if (tidepools?.over !== i || finger.current !== null) return;
-      event.stopPropagation();
-      if (!reachIn(event.ray.origin, event.ray.direction)) return;
-      finger.current = event.pointerId;
-      if (grabbedRef) grabbedRef.current = poolId(i);
-      try {
-        (event.target as Element | null)?.setPointerCapture(event.pointerId);
-      } catch {
-        /* Older Safari. It still follows while it is over the water. */
-      }
+  const finger = useHeldFinger({
+    id: () => poolId(tidepools?.over ?? 0),
+    reach: (from, along, aimed) => {
+      const pool = pools[tidepools?.over ?? -1];
+      if (!pool || !canTouch()) return false;
+      const at = seenInPool(pool, from, along);
+      if (aimed && !at) return false;
+      return putFingerIn(tidepools!, aimed ? at : nearestIn(pool, at));
     },
-    onPointerMove: (event) => {
-      if (finger.current !== event.pointerId) return;
-      event.stopPropagation();
-      // Let go of somewhere this never heard about.
-      if (event.buttons === 0 && event.pointerType === 'mouse') takeOut();
-      else reachIn(event.ray.origin, event.ray.direction);
+    letGo: () => {
+      if (tidepools) putFingerIn(tidepools, null);
     },
-    onPointerUp: (event) => {
-      if (finger.current !== event.pointerId) return;
-      event.stopPropagation();
-      takeOut();
+    press: ({ userData }) => {
+      if (tidepools?.over !== userData['pool']) onTouch(poolId(userData['pool'] as number));
     },
-    onLostPointerCapture: takeOut,
-    onClick: (event) => {
-      event.stopPropagation();
-      if (tidepools?.over !== i) onTouch(poolId(i));
-    },
-    onPointerOver: () => {
-      document.body.style.cursor = 'pointer';
-    },
-    onPointerOut: () => {
-      document.body.style.cursor = 'auto';
-    },
+    dippingRef,
+    grabbedRef,
   });
 
   useFrame(({ camera, clock }) => {
-    if (tidepools && finger.current === null) {
-      if ((dippingRef?.current ?? null) !== null) {
-        byKey.current = true;
-        reachIn(camera.position, camera.getWorldDirection(ahead), false);
-      } else if (byKey.current) {
-        byKey.current = false;
-        putFingerIn(tidepools, null);
-      }
-    }
+    finger.step(camera);
     const { weather } = ritual;
     const seconds = settings.reducedMotion ? 0 : clock.elapsedTime;
     ripple.value.set(0.03 + 0.012 * Math.max(0, weather.windSpeed - 1), 0, Math.floor(seconds * 12) / 12, Math.min(1, weather.precipitation * 1.3));
@@ -160,7 +115,7 @@ export function TidePools({ ritual, settings, water, seed, onTouch, canTouch, di
       {views.map((view, i) => (
         <group key={i} position={[view.pool.x, 0, view.pool.z]} rotation={[0, Math.PI / 2 - tidepools.rotation, 0]}>
           <mesh name={`tide-pool-${i}`} geometry={view.geometry} material={material} receiveShadow />
-          <mesh name={`tide-pool-${i}-water`} geometry={surfaces[i]!} material={top} position={[0, SHELF.waterM, 0]} renderOrder={1} {...handlers(i)} />
+          <mesh name={`tide-pool-${i}-water`} geometry={surfaces[i]!} material={top} position={[0, SHELF.waterM, 0]} renderOrder={1} userData={{ pool: i }} {...finger.onIt} />
         </group>
       ))}
     </>

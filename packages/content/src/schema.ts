@@ -493,7 +493,7 @@ export interface ActivityEntry {
   readonly resident?: string;
   /** And from the fire, on a night when it is off them. */
   readonly uncovered?: string;
-  /** Of a soak: what somebody says afterwards about having had one. */
+  /** Of a soak, or a moth sheet: what somebody says afterwards about having had one. */
   readonly kept?: string;
   /** Of calling out: what answers. */
   readonly answered?: {

@@ -11,7 +11,8 @@
 import { describe, expect, it } from 'vitest';
 import { ENVIRONMENTS } from '@somemore/content';
 import { bankDistance, creekWander, terrainHeight, type WaterKind } from '@somemore/sim';
-import { SPECIES_SPEC } from '../src/render/floraSpecies.js';
+import { createSpeciesGeometries } from '../src/render/flora.js';
+import { SPECIES_SPEC, goesAlong } from '../src/render/floraSpecies.js';
 import { WATER, WATER_GLSL, holdsStars, murkOf, showsBeside, steepness, stirBasin } from '../src/render/water.js';
 import { WOOD_MAP, paintWoodMap } from '../src/render/woodMap.js';
 import { basinOf } from '../src/scene/Landmarks.js';
@@ -176,6 +177,37 @@ describe('the wood, for the water to look up', () => {
       asked += 1;
     }
     expect(asked).toBeGreaterThan(12);
+  });
+
+  it.each(SEEDS)('has the bowed pine going the way that it goes, and nothing on the other side of it: %s', (seed) => {
+    const { wood, world } = camp('ashfall_barrens', seed);
+    const bowed = wood!.trees.find(goesAlong)!;
+    const lone = paintWoodMap({ ...wood!, trees: [bowed] }, world.seed, () => 0);
+    const none = paintWoodMap(undefined, world.seed, () => 0);
+    // Everything that it has put there, from its foot, in its own frame.
+    const painted: { along: number; aside: number }[] = [];
+    for (let row = 0; row < WOOD_MAP.size; row++) {
+      for (let column = 0; column < WOOD_MAP.size; column++) {
+        const o = (row * WOOD_MAP.size + column) * 4;
+        if (lone[o] === none[o]) continue;
+        const [x, z] = [(column + 0.5) * step - WOOD_MAP.halfM - bowed.x, (row + 0.5) * step - WOOD_MAP.halfM - bowed.z];
+        const [cos, sin] = [Math.cos(bowed.rotation), Math.sin(bowed.rotation)];
+        painted.push({ along: x * cos - z * sin, aside: x * sin + z * cos });
+      }
+    }
+    expect(painted.length).toBeGreaterThan(20);
+    const [geometry] = createSpeciesGeometries(bowed.species, world.seed).slice(bowed.variant);
+    geometry!.computeBoundingBox();
+    const { min, max } = geometry!.boundingBox!;
+    // As far as it goes each way, to within a square and a half, and it does not go the same way both ways.
+    const slack = step * 1.5;
+    expect(Math.max(...painted.map(({ along }) => along))).toBeCloseTo(max.x * bowed.scale, -Math.log10(slack * 2));
+    expect(Math.min(...painted.map(({ along }) => along))).toBeCloseTo(min.x * bowed.scale, -Math.log10(slack * 2));
+    expect(Math.abs(max.x + min.x) * bowed.scale, 'or this is a test of nothing').toBeGreaterThan(1.5);
+    for (const { aside } of painted) {
+      expect(aside).toBeLessThan(max.z * bowed.scale + slack);
+      expect(aside).toBeGreaterThan(min.z * bowed.scale - slack);
+    }
   });
 
   it('has nothing in it where there is nothing', () => {

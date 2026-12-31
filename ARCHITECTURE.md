@@ -337,6 +337,11 @@ forty-eight flickers of it are drawn once into one strip, and CSS steps along
 that. It has no `<canvas>`. The only one on the page while the world is up is the
 world's.
 
+**The line at the bottom is about what they are doing** (`guidanceFor`). What is in
+their hands or under their nose comes first, and what the fire wants after that. The
+fire is coals for most of an evening, and while it came first nobody was told that
+the float had gone under, or how to throw a stone, once it had burned down.
+
 **One thing is said at a time.** The title is one sentence, the walk in says one
 of the four written for it, and going up to something gives a sentence to a press
 with a mark when there is another (`state/arrival.ts`, `noticeMore` in the
@@ -833,7 +838,8 @@ it. `LAYOUT.assemblyTable` is the only place that says where it is.
 three.js writes the number of lights into every lit shader. Mounting a lamp with
 the thing it lights therefore rebuilds the whole picture, and the picture stops
 while it does. So the lights never change: nine point lights, two spots and two
-directional, mounted once, mostly out. `scene/HandLights.tsx` carries three of
+directional, mounted once, mostly out, and at Pine Hollow one point light more, which
+is the sheet when it is lit (4.1ac). `scene/HandLights.tsx` carries three of
 them to whatever is in the player's hand. The sun and the moon stay in the scene
 while they are down, and only the drawing of the sun's shadow stops: taking them
 out stopped the picture for three and a half seconds at every sunrise.
@@ -903,7 +909,10 @@ That is 17 kinds where there were 27, and the first picture after 5.0 seconds
 where it was 6.7, on a machine with no graphics card. The landmarks have since
 taken it to eighteen and about a third of a second more. `e2e/invariants.spec.ts`
 holds the first picture to the one that stays, and to those eighteen: the next
-new kind has to take the place of an old one.
+new kind has to take the place of an old one. Or it can wait. The sheet at Pine
+Hollow wants a kind of its own only once somebody has hung it, so it starts out in
+the poles', and its own is got ready three seconds after the picture is up
+(`compileAsync`), which is before anybody could have walked over there.
 
 ### 4.1t The finished s'more
 
@@ -958,9 +967,9 @@ interface, in the clear at night, at midday, and in snow at dusk.
 
 ### 4.1v Landmarks
 
-Sixty-one things are named in the catalogue and described in a sentence each. Four
+Sixty-two things are named in the catalogue and described in a sentence each. Four
 are trees and are grown with the wood, two are lights on the horizon and are
-painted there, and the other fifty-five are modelled, one builder to a sentence,
+painted there, and the other fifty-six are modelled, one builder to a sentence,
 in `render/landmarkModels.ts`. They share one 256-texel sheet
 (`landmarkSheet.ts`) and one material, so each is one draw call, and another if
 it holds water, steams or hangs a wire. `Made` (`landmarkMaker.ts`) is the kit
@@ -1159,6 +1168,44 @@ water and what happens to it, and neither knows about screens or keys.
 - **Being in something is a state of the body** (`PlayerState.climb`) and not a
   camera. They go over the side and sit, and until they get out the walk keys do
   nothing and everything else that can be done sitting down still can.
+
+### 4.1ac A sheet with a light behind it
+
+"A pale sheet over the clothesline and a light behind it. Within ten minutes it has
+moths, a lacewing, and one beetle that will not leave." `mothsheet.ts` in the
+simulation is the cloth, the light and who comes to it, and `render/mothsheet.ts` is
+what all of that looks like.
+
+- **One button, and it is whatever comes next**: hang it, stand their own torch behind
+  it, put their nose to it, step back (`nextAtSheet`). Taking the torch away is another.
+- **They come to a light, and not to a clock.** Each of the dozen has a time to turn up
+  at, and that only runs while there is a light, it is dark, and nothing much is coming
+  down. They fly in round the end of it, land, walk about and go round again. When the
+  light goes so do they, and the beetle does not.
+- **Each kind makes something else of a finger.** The small ones are gone. An underwing
+  shows its red and then is gone. A pandora or a polyphemus walks up on to it, if it is
+  kept there, and flies back to the light when it is taken away. The beetle hisses and
+  stays where it is. A tap is long enough for any of that: the finger stays until it has
+  been answered (`hasAnswered`).
+- **The finger is the one that goes in the water** (`scene/heldFinger.ts`): pressed and
+  held, moved with the thumb or the arrows, and let go of. The pools, the tub and the
+  sheet each say only where it lands and what happens there.
+- **It is all one mesh, written again for every picture**: the cloth, the creases it was
+  folded along, everybody on it and in front of it, and the shadow of whoever is between
+  it and the light. One draw call, some 1,700 triangles on a busy night, and never more
+  than 2,600.
+- **Lit from behind, the front of it faces the light.** Cloth lets it through, so both
+  sides' normals point back at the torch, and a wing's do. A lamp in front of it then
+  does nothing to it, which is what lets a hand be lit there without a white patch on the
+  sheet, so long as the lamp is on the near side of the cloth.
+- **A lit sheet is a lamp as big as a door**, on the ground, the poles and the ferns.
+  Without one of its own it looked pasted on.
+- **They are larger than life**, by a fifth from up close and by nearly twice from
+  further off, because a moth across a clearing is less than a dot of the picture.
+- **Hung, it is in the way.** What is in the way and what there is to walk up to are each
+  two lists and not one that changes (`withSheet` in `campground.ts`), because the ways
+  round everything are remembered by the list they came from. Until it is hung, what
+  there is to walk up to is the end of the line it is folded over.
 
 ### 4.2 The fidelity bump
 

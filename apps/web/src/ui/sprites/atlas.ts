@@ -101,7 +101,9 @@ export type SpriteName =
   | 'verb-blow'
   | 'verb-call'
   | 'verb-dip'
+  | 'verb-hang'
   | 'verb-leave-out'
+  | 'verb-light-behind'
   | 'verb-look'
   | 'verb-photo'
   | 'verb-plug'
@@ -112,6 +114,7 @@ export type SpriteName =
   | 'verb-stand'
   | 'verb-strike'
   | 'verb-take'
+  | 'verb-touch'
   | 'verb-unplug';
 
 export const SPRITES: Record<SpriteName, { readonly x: number; readonly y: number }> = {
@@ -202,16 +205,19 @@ export const SPRITES: Record<SpriteName, { readonly x: number; readonly y: numbe
   'verb-blow': { x: 128, y: 320 },
   'verb-call': { x: 160, y: 320 },
   'verb-dip': { x: 192, y: 320 },
-  'verb-leave-out': { x: 224, y: 320 },
-  'verb-look': { x: 0, y: 352 },
-  'verb-photo': { x: 32, y: 352 },
-  'verb-plug': { x: 64, y: 352 },
-  'verb-poke': { x: 96, y: 352 },
-  'verb-rake': { x: 128, y: 352 },
-  'verb-rod-back': { x: 160, y: 352 },
-  'verb-sit': { x: 192, y: 352 },
-  'verb-stand': { x: 224, y: 352 },
-  'verb-strike': { x: 0, y: 384 },
-  'verb-take': { x: 32, y: 384 },
-  'verb-unplug': { x: 64, y: 384 },
+  'verb-hang': { x: 224, y: 320 },
+  'verb-leave-out': { x: 0, y: 352 },
+  'verb-light-behind': { x: 32, y: 352 },
+  'verb-look': { x: 64, y: 352 },
+  'verb-photo': { x: 96, y: 352 },
+  'verb-plug': { x: 128, y: 352 },
+  'verb-poke': { x: 160, y: 352 },
+  'verb-rake': { x: 192, y: 352 },
+  'verb-rod-back': { x: 224, y: 352 },
+  'verb-sit': { x: 0, y: 384 },
+  'verb-stand': { x: 32, y: 384 },
+  'verb-strike': { x: 64, y: 384 },
+  'verb-take': { x: 96, y: 384 },
+  'verb-touch': { x: 128, y: 384 },
+  'verb-unplug': { x: 160, y: 384 },
 };

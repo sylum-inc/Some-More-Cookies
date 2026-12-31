@@ -98,6 +98,14 @@ export const PINE_HOLLOW: EnvironmentManifest = {
         stands: { from: 'shore', outM: 0.5, asideM: 2.8, roomM: 0.8 },
         note: 'Three flat stones across the narrow point. The middle one wobbles.',
       },
+      {
+        id: 'clothesline',
+        label: 'The clothesline',
+        kind: 'built',
+        handcrafted: true,
+        stands: { from: 'trail', outM: 1, asideM: -5.5, roomM: 1.5, behindM: 0.8 },
+        note: 'A cord between two peeled poles, with a pale sheet folded over one end of it. Behind that is a stump with a block nailed to the top, and a groove worn in the block about as wide as a torch.',
+      },
     ],
     elevation: 'basin',
     elevationNote:
@@ -251,7 +259,14 @@ export const PINE_HOLLOW: EnvironmentManifest = {
     { id: 'flashlight', label: 'Flashlight', prominence: 'available', note: 'The reflector on the site post answers from anywhere in the site.' },
     { id: 'wildlife-watching', label: 'Watch for wildlife', prominence: 'notable', note: 'Sit still for long enough and you stop being the thing they are listening for.' },
     { id: 'foraging', label: 'Gather kindling', prominence: 'available', note: 'Dry twigs under the young firs, always.' },
-    { id: 'moth-sheet', label: 'Hang the moth sheet', prominence: 'signature', note: 'A pale sheet over the clothesline and a light behind it. Within ten minutes it has moths, a lacewing, and one beetle that will not leave.' },
+    {
+      id: 'moth-sheet',
+      label: 'Hang the moth sheet',
+      prominence: 'signature',
+      at: 'clothesline',
+      note: 'A pale sheet over the clothesline and a light behind it. Within ten minutes it has moths, a lacewing, and one beetle that will not leave.',
+      kept: 'You hung a sheet at Pine Hollow and stood your torch behind it. The moths went when the light did. The beetle did not.',
+    },
   ],
   radio: {
     stations: [

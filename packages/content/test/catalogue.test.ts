@@ -27,6 +27,7 @@ import {
   requireEnvironment,
   validateCatalogue,
   validateEnvironment,
+  type LandmarkProp,
 } from '@somemore/content';
 
 describe('catalogue shape', () => {
@@ -193,6 +194,57 @@ describe('validation', () => {
     expect(with_('flashlight', false)).toEqual(['lantern_mesa.activities.ultraviolet']);
     const other = base.activities.find(({ id }) => id !== 'flashlight')!.id;
     expect(with_(other, true)).toEqual(['lantern_mesa.activities.ultraviolet']);
+  });
+
+  /** What is said of a campsite with one of its activities written differently. */
+  const withActivity = (camp: string, id: string, over: Record<string, unknown>): string[] => {
+    const base = requireEnvironment(camp);
+    expect(base.activities.some((entry) => entry.id === id), `${id} at ${camp}`).toBe(true);
+    return validateEnvironment({ ...base, activities: base.activities.map((entry) => (entry.id === id ? { ...entry, ...over } : entry)) }).map(({ path }) => path.replace(/\[\d+\]/, ''));
+  };
+
+  it.each([
+    ['ashfall_barrens', 'hot-spring-soak'],
+    ['pine_hollow', 'moth-sheet'],
+  ])('%s: has %s at something, and something to be said of having done it', (camp, id) => {
+    const { activities, scene } = requireEnvironment(camp);
+    const { at, kept } = activities.find((entry) => entry.id === id) as { at?: string; kept?: string };
+    expect(scene.landmarks.map((landmark) => landmark.id)).toContain(at);
+    expect(kept).toMatch(/\w/);
+    expect(withActivity(camp, id, {})).toEqual([]);
+    expect(withActivity(camp, id, { kept: undefined })).toEqual([`${camp}.activities.kept`]);
+    expect(withActivity(camp, id, { at: undefined })).toEqual([`${camp}.activities.at`]);
+    // And of nothing else.
+    expect(withActivity(camp, 'fire-tending', { kept: 'you kept it in' })).toEqual([`${camp}.activities.kept`]);
+  });
+
+  it('has rock pools in something, with whoever lives there, and a word for the tide being over them', () => {
+    expect(withActivity('longlight_shore', 'tide-pooling', {})).toEqual([]);
+    for (const word of ['covered', 'uncovered', 'resident']) {
+      expect(withActivity('longlight_shore', 'tide-pooling', { [word]: undefined }), word).toEqual([`longlight_shore.activities.${word}`]);
+      expect(withActivity('longlight_shore', 'fire-tending', { [word]: 'yes' }), word).toEqual(['longlight_shore.activities']);
+    }
+    expect(withActivity('longlight_shore', 'tide-pooling', { at: 'water-edge' })).toEqual(['longlight_shore.activities.at']);
+  });
+
+  it('knows how much room a thing with sides to it takes, and what the sea may cover', () => {
+    const withLandmark = (camp: string, id: string, over: Record<string, unknown>, spot: Record<string, unknown> = {}): string[] => {
+      const base = requireEnvironment(camp);
+      const landmarks = base.scene.landmarks.map((entry) => (entry.id === id ? { ...entry, ...over, stands: { ...entry.stands, ...spot } } : entry));
+      return validateEnvironment({ ...base, scene: { ...base.scene, landmarks } }).map(({ path }) => path.replace(/^.*\]\./, ''));
+    };
+    const those = (which: (landmark: LandmarkProp) => boolean): (readonly [camp: string, id: string])[] => ENVIRONMENTS.flatMap(({ id, scene }) => scene.landmarks.filter(which).map((landmark) => [id, landmark.id] as const));
+    const winged = those(({ stands }) => stands?.wings !== undefined);
+    expect(winged.length).toBeGreaterThan(0);
+    for (const [camp, id] of winged) {
+      expect(withLandmark(camp, id, {})).toEqual([]);
+      expect(withLandmark(camp, id, {}, { wings: 2 })).toEqual(['stands.wings']);
+      expect(withLandmark(camp, id, {}, { wings: { asideM: 2 } })).toEqual(['stands.wings.roomM']);
+      expect(withLandmark(camp, id, {}, { wings: { asideM: 40, roomM: 1 } })).toEqual(['stands.wings.asideM']);
+    }
+    const covered = those((landmark) => landmark.covered !== undefined);
+    expect(covered.length).toBeGreaterThan(0);
+    for (const [camp, id] of covered) expect(withLandmark(camp, id, { covered: '' })).toEqual(['covered']);
   });
 
   it('rejects a catalogue with duplicate ids', () => {

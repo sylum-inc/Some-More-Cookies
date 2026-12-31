@@ -97,6 +97,12 @@ function soakAt({ activities }: EnvironmentManifest): RitualWorldContent['soak']
   return at && kept ? { at, kept: alwaysSaid(kept) } : undefined;
 }
 
+/** Which of them is a line with a sheet to go over it, and what is said about that. */
+function mothSheetAt({ activities }: EnvironmentManifest): RitualWorldContent['mothSheet'] {
+  const { at, kept } = activities.find(({ id }) => id === 'moth-sheet') ?? {};
+  return at && kept ? { at, kept: alwaysSaid(kept) } : undefined;
+}
+
 export function worldContentFor(environment: EnvironmentManifest): RitualWorldContent {
   return {
     // The manifest's own types satisfy the simulation's, so most of the
@@ -161,6 +167,7 @@ export function worldContentFor(environment: EnvironmentManifest): RitualWorldCo
     ...pick('calling', callingAt(environment)),
     ...pick('tidepools', tidepoolsAt(environment)),
     ...pick('soak', soakAt(environment)),
+    ...pick('mothSheet', mothSheetAt(environment)),
     // What there is to do here, and which of it this campsite is *for*.
     // `prominence` marks that one, and until the survey read it a player who
     // could not see the screen had no way to learn it.

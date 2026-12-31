@@ -1,11 +1,12 @@
 /**
- * A hand in some water: one of the rock pools, or a box of it by a fire.
+ * A hand on something: in one of the rock pools, or a box of hot water by a
+ * fire, or a finger to a sheet with a light behind it.
  *
  * The end of it is where the simulation has it. The rest of it comes in from
  * beside them, and is turned every frame to lie along whatever line there is
  * from the one to the other: from the elbow and not from the shoulder, because
  * somebody who is looking down their own arm sees a sleeve and no hand. Where
- * it goes through the top of the water there are rings.
+ * there is water, and it goes through the top of that, there are rings.
  */
 
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -29,20 +30,20 @@ const PUT_BY: FromTheEye = { aside: 0.5, below: 0.42, ahead: 0.42 };
 /** How often a hand going through it makes another ring. */
 const RING_EVERY_S = 0.3;
 
-/** What it is going into, and where in it. */
+/** What it is going to, and where on it or in it. */
 export interface Dip {
   /** Where the end of the hand is wanted, in the world, written to `out`. False for not at all. */
   readonly wanted: (out: THREE.Vector3) => boolean;
-  /** How high the top of the water is. */
-  readonly waterY: () => number;
+  /** How high the top of the water is, if this is water. */
+  readonly waterY?: () => number;
   /** How far under where it is the lowest of it is, when that is not the end of a finger. */
   readonly below?: number;
-  /** From there, going that way, how far it is to the edge of whatever holds it. Null for nothing in the way. */
-  readonly toEdge: (x: number, z: number, ax: number, az: number) => number | null;
+  /** From there, going that way, how far it is to the edge of whatever holds it. Null, or not there, for nothing in the way. */
+  readonly toEdge?: (x: number, z: number, ax: number, az: number) => number | null;
   /** How far from there it is to the nearest side, for rings, where they could be seen on the other side of it. */
   readonly room?: (x: number, z: number) => number;
   /** How high an arm has to be by then. */
-  readonly clearY: () => number;
+  readonly clearY?: () => number;
   readonly elbow: () => FromTheEye;
 }
 
@@ -58,7 +59,9 @@ export interface HandInWaterProps {
   /** How far up each of the lamps in that is, when the hand is. */
   lit: (lamp: number) => number;
   /** Where it goes through the water. Whoever has them steps them. */
-  rings: SmallRings;
+  rings?: SmallRings;
+  /** Where the hand is, for whoever wants to stand something on it. */
+  frameRef?: React.RefObject<THREE.Group | null>;
   player: PlayerState;
   settings: RenderSettings;
   material: THREE.Material;
@@ -73,9 +76,10 @@ export function HandInWater(props: HandInWaterProps): React.ReactElement | null 
   return there ? <Hand {...props} /> : null;
 }
 
-function Hand({ name, dip, hands, which, arm: armLies, rig, lit, rings, player, settings, material, upRef }: HandInWaterProps): React.ReactElement {
+function Hand({ name, dip, hands, which, arm: armLies, rig, lit, rings, frameRef, player, settings, material, upRef }: HandInWaterProps): React.ReactElement {
   const camera = useThree((state) => state.camera);
-  const group = useRef<THREE.Group>(null);
+  const own = useRef<THREE.Group>(null);
+  const group = frameRef ?? own;
   const mesh = useRef<THREE.Mesh>(null);
   useEffect(
     () => () => {
@@ -119,9 +123,9 @@ function Hand({ name, dip, hands, which, arm: armLies, rig, lit, rings, player, 
       end.y += Math.sin(Math.PI * k) * 0.1;
       fromEye(dip.elbow(), arm).sub(end);
       const flat = Math.hypot(arm.x, arm.z) || 1e-3;
-      const edge = dip.toEdge(end.x, end.z, arm.x / flat, arm.z / flat);
+      const edge = dip.toEdge?.(end.x, end.z, arm.x / flat, arm.z / flat) ?? null;
       // High enough to be over the edge of it by the time it gets there.
-      if (edge !== null) arm.y = Math.max(arm.y, (flat * (dip.clearY() - end.y)) / Math.max(0.05, edge));
+      if (edge !== null) arm.y = Math.max(arm.y, (flat * ((dip.clearY?.() ?? end.y) - end.y)) / Math.max(0.05, edge));
       arm.normalize();
       hand.position.copy(end);
       hand.rotation.set(0, Math.PI / 2 - player.facing, 0);
@@ -131,6 +135,7 @@ function Hand({ name, dip, hands, which, arm: armLies, rig, lit, rings, player, 
     }
 
     // Where it goes through the top of the water, going in, coming out and being moved.
+    if (!rings || !dip.waterY) return;
     const top = dip.waterY();
     const wet = hand.visible && end.y - (dip.below ?? 0) < top;
     const through = wet && arm.y > 0.05 ? (top - end.y) / arm.y : 0;

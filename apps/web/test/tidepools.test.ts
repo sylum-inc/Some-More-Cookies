@@ -34,7 +34,7 @@ import {
 import { CUT_BACK } from '../src/render/landmarkModels.js';
 import { ARM_FROM_THE_FINGER, createPointingGeometry } from '../src/render/hand.js';
 import { PoolView, makePools, poolSurface, restsAt } from '../src/render/tidepools.js';
-import { lensFor } from '../src/scene/framing.js';
+import { POOL_FOV, lensFor } from '../src/scene/framing.js';
 import { besidePool, downAt, headOver, nearestIn, poolId, poolNamed, saidOfPool, seenInPool } from '../src/scene/pools.js';
 import { campsiteRadiusM, worldContentFor } from '../src/state/worldContent.js';
 import { SEEDS, camp, groundOf, models } from './camp.js';
@@ -167,14 +167,14 @@ describe('getting down to one', () => {
 
   it('shows the whole of one across a wide picture, and as much as there is room for on an upright one', () => {
     for (const aspect of [16 / 9, 4 / 3, 9 / 19.5]) {
-      const lens = lensFor('at-fire', aspect, false, true);
+      const lens = lensFor('at-fire', aspect, false, POOL_FOV);
       expect(lens).toBeLessThan(lensFor('at-fire', aspect, false));
       // At the middle of the water from where their head is: 0.7 along and 0.65 down.
       const across = 2 * Math.hypot(0.7, 0.655) * Math.tan((lens * Math.PI) / 360) * aspect;
       expect(across).toBeGreaterThan(aspect > 1 ? 0.95 : 0.5);
     }
     // Whatever they are looking into, it is not the marshmallow.
-    expect(lensFor('roasting', 1.7, false, true)).toBe(lensFor('roasting', 1.7, false));
+    expect(lensFor('roasting', 1.7, false, POOL_FOV)).toBe(lensFor('roasting', 1.7, false));
   });
 });
 

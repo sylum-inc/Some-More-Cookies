@@ -10,14 +10,18 @@
 
 import { getEnvironment } from '@somemore/content';
 import {
+  SHEET,
   TUB,
   bankDistance,
   basinFor,
   createWorld,
   hashString,
   mixSeeds,
+  outOfFrame,
   terrainHeight,
   type Interactable,
+  type MothSheetState,
+  type Obstacle,
   type RitualState,
   type WalkableWorld,
 } from '@somemore/sim';
@@ -25,6 +29,7 @@ import { campsiteRadiusM } from '../state/worldContent.js';
 import { layTrunks, trunksInTheWay, type Trunk } from './fallen.js';
 import { landmarksCover, landmarksInTheWay, landmarksKeepClear, landmarksUnderfoot, standLandmarks, type StandingLandmark } from './landmarks.js';
 import { BAG_AT, LAYOUT, benchToWorld, campFurniture, hashSeed } from './layout.js';
+import { FOLDED_AT, sheetId } from './mothsheet.js';
 import { poolId } from './pools.js';
 import { BESIDE_IT_M, frontOfTub, tubId } from './soak.js';
 import { layStones, rockOf, stonesInTheWay, type Stone } from './stones.js';
@@ -46,7 +51,7 @@ export interface Campground {
 export function buildCampground(
   environmentId: string,
   campsiteSeed: string,
-  ritual: Pick<RitualState, 'gathering' | 'landmarks' | 'curios' | 'water' | 'tidepools' | 'soak' | 'options'>,
+  ritual: Pick<RitualState, 'gathering' | 'landmarks' | 'curios' | 'water' | 'tidepools' | 'soak' | 'mothSheet' | 'options'>,
 ): Campground {
   const environment = getEnvironment(environmentId);
   const seed = hashSeed(campsiteSeed);
@@ -235,30 +240,46 @@ export function buildCampground(
   };
   const stones = layStones({ seed: mixSeeds(seed, hashString(environmentId)), rock: rockOf(environmentId), ground, free });
   const fallen = layTrunks({ seed, wood, ground, free });
+  const obstacles: readonly Obstacle[] = [
+    { id: 'fire', x: 0, z: 0, radius: 0.62, soft: true },
+    { id: 'machine', x: LAYOUT.machine[0], z: LAYOUT.machine[2], radius: 0.62 },
+    { id: 'stump', x: LAYOUT.assemblyTable[0], z: LAYOUT.assemblyTable[2], radius: 0.3 },
+    { id: 'log', x: -1.5, z: 0.9, radius: 0.4 },
+    { id: 'woodpile', x: 1.7, z: -0.9, radius: 0.35 },
+    ...inTheWay,
+    ...(wood?.obstacles ?? []),
+    ...stonesInTheWay(stones, ground),
+    ...trunksInTheWay(fallen),
+  ];
+  const world = createWorld({ seed, radius, ...(basin ? { basin } : {}), obstacles, interactables, decks: landmarksUnderfoot(standing) });
 
+  return { wood, stones, fallen, standing, keepOut, world: ritual.mothSheet ? withSheet(world, ritual.mothSheet, sheetId(ritual)!) : world };
+}
+
+/**
+ * The sheet at Pine Hollow is in nobody's way until somebody has hung it, and
+ * then it is, like a wall as wide as it is. There are two lists of what is in
+ * the way here and not one that is added to, because the ways round everything
+ * are remembered by the list they were worked out from (`ways.ts`).
+ *
+ * And until then, what there is to walk up to is the end of the line that it is
+ * folded over. Stood in front of the middle of the line, on a telephone, there
+ * was a cord, and the wood, and no sheet to be seen.
+ */
+function withSheet(world: WalkableWorld, sheet: MothSheetState, line: string): WalkableWorld {
+  const { halfM, z } = SHEET;
+  const across = 7;
+  const cloth = Array.from({ length: across }, (_, i): Obstacle => ({ id: `sheet-${i}`, ...outOfFrame(sheet, halfM * ((2 * i) / (across - 1) - 1), z), radius: 0.15 }));
+  const [without, hung] = [world.obstacles, [...world.obstacles, ...cloth]];
+  // From anywhere along the line, all the same.
+  const folded = world.interactables.map((thing) => (thing.id === line ? { ...thing, ...outOfFrame(sheet, FOLDED_AT.x, z), up: FOLDED_AT.up, reach: 2 } : thing));
   return {
-    wood,
-    stones,
-    fallen,
-    standing,
-    keepOut,
-    world: createWorld({
-      seed,
-      radius,
-      ...(basin ? { basin } : {}),
-      obstacles: [
-        { id: 'fire', x: 0, z: 0, radius: 0.62, soft: true },
-        { id: 'machine', x: LAYOUT.machine[0], z: LAYOUT.machine[2], radius: 0.62 },
-        { id: 'stump', x: LAYOUT.assemblyTable[0], z: LAYOUT.assemblyTable[2], radius: 0.3 },
-        { id: 'log', x: -1.5, z: 0.9, radius: 0.4 },
-        { id: 'woodpile', x: 1.7, z: -0.9, radius: 0.35 },
-        ...inTheWay,
-        ...(wood?.obstacles ?? []),
-        ...stonesInTheWay(stones, ground),
-        ...trunksInTheWay(fallen),
-      ],
-      interactables,
-      decks: landmarksUnderfoot(standing),
-    }),
+    ...world,
+    get obstacles() {
+      return sheet.up ? hung : without;
+    },
+    get interactables() {
+      return sheet.up ? world.interactables : folded;
+    },
   };
 }

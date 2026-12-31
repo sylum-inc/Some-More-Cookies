@@ -165,6 +165,7 @@ import { CHAIR, LINE, WAY_OUT, onTheBallast } from './scene/line.js';
 import { howFar, isAway, isFarOut, saidOfRail } from './scene/rail.js';
 import { aimedWhenPressed } from './interaction/aimed.js';
 import { KeyboardMovement, MovementController, marchToGround } from './interaction/movementControl.js';
+import { UntilClick } from './interaction/untilClick.js';
 import { since } from './state/log.js';
 import { getEnvironment, inTurns, opening } from '@somemore/content';
 import { campsiteRadiusM, worldContentFor } from './state/worldContent.js';
@@ -1722,6 +1723,10 @@ export function App({ store }: AppProps): React.ReactElement {
     [ritual, state.accessibility.haptics, store],
   );
 
+  /** What to do about a tap on the world, and one that is waiting for whatever was pressed to hear about it. */
+  const tapOn = useRef<(x: number, y: number, onMachine: boolean) => void>(() => undefined);
+  const tapped = useMemo(() => new UntilClick(), []);
+
   const onPointerUp = useCallback((event: React.PointerEvent) => {
     if (hand.current !== null && hand.current !== event.pointerId) return;
     hand.current = null;
@@ -1758,13 +1763,13 @@ export function App({ store }: AppProps): React.ReactElement {
         if (still && event.type !== 'pointercancel') handleBite(mouthful.side);
         return;
       }
-      if (tap) handleTap(tap.x, tap.y, pressedMachine);
+      if (tap) tapped.keep(() => tapOn.current(tap.x, tap.y, pressedMachine), event.isPrimary);
       return;
     }
     if (!dragging.current) return;
     dragging.current = false;
     roastControl.end();
-  }, [ritual, roastControl, throwHeldStone, bench, setPieceDown, handleBite]);
+  }, [ritual, roastControl, throwHeldStone, bench, setPieceDown, handleBite, tapped]);
 
   /*
    * Setting the s'more down and walking away from it.
@@ -2645,6 +2650,7 @@ export function App({ store }: AppProps): React.ReactElement {
     },
     [walkable, player, ritual, store],
   );
+  tapOn.current = handleTap;
 
   // A finger that comes off the wall as soon as it was on it has pointed at one of the stones, or at somewhere to go instead. One that was still going has sent it along.
   useEffect(() => {
@@ -2933,6 +2939,8 @@ export function App({ store }: AppProps): React.ReactElement {
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
       onPointerCancel={onPointerUp}
+      // Before it gets to the canvas: anything in the world that was pressed has the last word on where they go.
+      onClickCapture={() => tapped.settle()}
     >
       <Canvas
         dpr={dpr}

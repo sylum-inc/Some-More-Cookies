@@ -1079,11 +1079,11 @@ for (const person of PEOPLE) {
 
     /*
      * A browser says that a finger came up, and only then that it was a click,
-     * and there can be a picture between the two. The first has them walking.
-     * The click was aimed from wherever they had got to by then, and what they
-     * had pressed, if it was as thin as the torch is, was not there any more.
+     * and there can be a picture or two between them. They had set off by then,
+     * and the click was aimed from wherever they had got to: what they had
+     * pressed, if it was as thin as the torch is, was not there any more.
      */
-    test('what is pressed is what was under it, however many pictures go by before it counts as a press', async ({ page }) => {
+    test('what is pressed is what was under it, and nobody goes anywhere until it has been, however many pictures that takes', async ({ page }) => {
       await openWorld(page, 'camp-night', 'pine_hollow');
       await act(page, 'arrive');
       await waitForWorld(page, "r.stage === 'at-fire'", 'at the fire', 40_000);
@@ -1094,22 +1094,31 @@ for (const person of PEOPLE) {
         Object.assign(player!, { facing: Math.atan2(z, x), pitch: -0.8, moveTarget: null });
       }, LAYOUT.torch);
       await arrived(page);
+      const stood = (await now(page)).standing;
       const spot = await onPage(page, 'the torch', 'torch-on-the-log');
       const went = await page.evaluate(async ({ x, y, touch }) => {
-        const three = window.__someMore!.three!;
-        const canvas = three.gl.domElement;
+        const { player, three } = window.__someMore!;
+        const canvas = three!.gl.domElement;
         const how = { clientX: x, clientY: y, bubbles: true, cancelable: true, pointerId: 7, isPrimary: true, pointerType: touch ? 'touch' : 'mouse' };
-        const from = three.camera.position.clone();
+        const from = { ...player!.position };
+        const looking = three!.camera.quaternion.clone();
         canvas.dispatchEvent(new PointerEvent('pointerdown', { ...how, buttons: 1 }));
         canvas.dispatchEvent(new PointerEvent('pointerup', { ...how, buttons: 0 }));
-        // Until the view of it is another one.
-        for (let i = 0; i < 90 && three.camera.position.distanceTo(from) < 0.05; i++) await new Promise((resolve) => requestAnimationFrame(resolve));
-        const gone = three.camera.position.distanceTo(from);
+        // Three pictures, and they are looking round for all of them.
+        for (let i = 0; i < 3; i++) {
+          player!.facing += 0.1;
+          await new Promise((resolve) => requestAnimationFrame(resolve));
+        }
+        const done = { walked: Math.hypot(player!.position.x - from.x, player!.position.z - from.z), turned: three!.camera.quaternion.angleTo(looking) };
         canvas.dispatchEvent(new PointerEvent('click', { ...how, buttons: 0 }));
-        return gone;
+        return done;
       }, { ...spot, touch: person.touch });
-      expect(went, 'metres their head had gone by then').toBeGreaterThan(0.04);
+      expect(went.turned, 'how far round they had looked by then').toBeGreaterThan(0.12);
+      expect(went.walked, 'and how far they had gone').toBeLessThan(0.01);
       await waitForWorld(page, 'r.torch.held && r.torch.on', 'the torch in their hand', 10_000);
+      await arrived(page);
+      const { x, y } = (await now(page)).standing;
+      expect(Math.hypot(x - stood.x, y - stood.y), 'and they are standing where they stood').toBeLessThan(0.05);
     });
 
     test('a thing within reach is touched from where they stand, and one that is not is walked to', async ({ page }) => {

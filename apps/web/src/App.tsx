@@ -175,7 +175,7 @@ import { Passport } from './ui/Passport.js';
 import { Settings } from './ui/Settings.js';
 import { Terminal } from './ui/Terminal.js';
 import { RadioDial } from './ui/RadioDial.js';
-import { GLOBAL_CSS, SR_ONLY, TOKENS, plate, type } from './ui/styles.js';
+import { GLOBAL_CSS, SR_ONLY, TOKENS, type } from './ui/styles.js';
 import { Title } from './ui/Title.js';
 import { saidOnTheWay, walkMs } from './state/arrival.js';
 import { Store } from './state/store.js';
@@ -215,6 +215,7 @@ import { Campfire } from './net/campfire.js';
 import { bindCampfire } from './net/shared.js';
 import { parseJoin, realtimeUrl } from './net/join.js';
 import { CampfireScene } from './scene/Campfire.js';
+import { downTheTrail } from './scene/company.js';
 import { CampfirePanel } from './ui/Campfire.js';
 import { PwaNotices } from './pwa/PwaNotices.js';
 import { pwa } from './pwa/register.js';
@@ -571,6 +572,8 @@ export function App({ store }: AppProps): React.ReactElement {
         token,
         sessionId: intent.sessionId,
         ...(intent.join === undefined ? {} : { join: intent.join }),
+        // The service only knows of a bearing, and that would be through the wood, or across the lake.
+        approach: downTheTrail(),
       },
       // Every value here is derived from the session or the environment, so
       // that two clients rebuilding the same world rebuild the same world.
@@ -2992,6 +2995,8 @@ export function App({ store }: AppProps): React.ReactElement {
             settings={state.render}
             player={player}
             walkable={walkable}
+            textScale={state.accessibility.textScale}
+            inspectingRef={inspectingRef}
             audio={audioRef}
             micMuted={campfire.voice.muted}
           />
@@ -3014,6 +3019,15 @@ export function App({ store }: AppProps): React.ReactElement {
       <Hud
         frameInset={bezelInset(viewport.width, showFrame)}
         ritual={ritual}
+        // Reachable with `k` as well, because every social act here needs a path that is not a gesture (spec §12).
+        company={
+          campfire !== null && state.overlay === 'none'
+            ? {
+                text: campfire.roster.visible.length > 0 ? `${headcount(campfire.roster.visible.length + 1)} at the fire` : campfireStatusWord(campfire.status),
+                onOpen: () => store.setOverlay('campfire'),
+              }
+            : null
+        }
         reach={reach}
         grip={throwRef.current}
         seated={player.seated}
@@ -3287,35 +3301,6 @@ export function App({ store }: AppProps): React.ReactElement {
           onAudio={(partial) => store.updateAudio(partial)}
           onClose={() => store.setOverlay('none')}
         />
-      )}
-
-      {/* Who is at the fire, what to say, and how to leave. Reachable with the
-          `k` key or this button, because every social act here needs a path
-          that is not a gesture (spec §12). */}
-      {campfire !== null && state.overlay === 'none' && (
-        <button
-          className="sm-focus"
-          onClick={() => store.setOverlay('campfire')}
-          aria-label="Who is at the fire"
-          style={{
-            position: 'fixed',
-            /*
-             * Under the pictures of the fire, the hour and the sky, in the top
-             * left. Bottom left is the HUD's own action button — "take the
-             * plate" and "at the fire · 2" printed on top of each other during
-             * a roast.
-             */
-            left: `calc(${bezelInset(viewport.width, showFrame) + 12}px + env(safe-area-inset-left, 0px))`,
-            top: `calc(${bezelInset(viewport.width, showFrame) + 56 + Math.round(6 * state.accessibility.textScale)}px + env(safe-area-inset-top, 0px))`,
-            zIndex: 26,
-            ...plate(state.accessibility.textScale, state.accessibility.highContrast),
-            borderWidth: '0 0 0 3px',
-          }}
-        >
-          {campfire.roster.visible.length > 0
-            ? `${headcount(campfire.roster.visible.length + 1)} at the fire`
-            : campfireStatusWord(campfire.status)}
-        </button>
       )}
 
       {campfire !== null && state.overlay === 'campfire' && (

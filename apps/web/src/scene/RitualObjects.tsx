@@ -33,11 +33,11 @@ export interface RoastingStickProps {
   logs: FireState['logs'];
   /** Whose stick it is. Somebody else's comes without our hand on it. */
   ours: boolean;
+  /** How far off the hand is that has it, when that is somebody else's. */
+  reachRef: React.RefObject<number>;
 }
 
 const TONGUES = 9;
-/** What holds a stick that is not ours is over there, so it is a longer one. */
-const THEIR_STICK = 2.6;
 /** Past the far side of the marshmallow, from `createStickGeometry`. */
 const POINT = 0.036;
 
@@ -47,6 +47,7 @@ export function RoastingStick({
   stickRef,
   logs,
   ours,
+  reachRef,
 }: RoastingStickProps): React.ReactElement {
   const onStickRef = useRef<THREE.Group>(null);
   const woodRef = useRef<THREE.Mesh>(null);
@@ -135,7 +136,13 @@ export function RoastingStick({
     mesh.update(marshmallow, still ? 0 : seconds);
 
     const turn = turnOverFire(marshmallow);
-    if (woodRef.current) woodRef.current.rotation.z = turn;
+    if (woodRef.current) {
+      woodRef.current.rotation.z = turn;
+      // Ours is as long as an arm's length of it that can be seen, and theirs is all of it.
+      const long = ours ? 1 : Math.max(1, reachRef.current / STICK_REACH);
+      woodRef.current.scale.z = long;
+      woodRef.current.position.z = POINT - (STICK_REACH + POINT) * long;
+    }
     // Rolling a stick between a thumb and two fingers takes the wrist with it.
     if (handRef.current) handRef.current.rotation.z = Math.sin(turn) * 0.07;
 
@@ -195,7 +202,6 @@ export function RoastingStick({
     alight.current = burning * settings.fireBrightness;
   });
 
-  const long = ours ? 1 : THEIR_STICK;
   return (
     <group ref={stickRef} name="roasting-stick">
       {ours && <mesh ref={handRef} name="hand" geometry={hand} material={handMaterial} position={[0, 0, -STICK_REACH]} />}
@@ -203,8 +209,6 @@ export function RoastingStick({
         ref={woodRef}
         geometry={wood}
         material={handMaterial}
-        position={[0, 0, POINT - (STICK_REACH + POINT) * long]}
-        scale={[1, 1, long]}
       />
       <group ref={onStickRef}>
         <mesh geometry={mesh.geometry} material={marshmallowMaterial} castShadow />

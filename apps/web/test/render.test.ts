@@ -9,6 +9,7 @@ import {
   DEFAULT_RENDER_SETTINGS,
   internalRenderSize,
   LIGHTS_THAT_REACH,
+  noNearer,
   pointSize,
   probeQualityTier,
   QUALITY,
@@ -299,6 +300,26 @@ describe('what the renderer is told', () => {
         const drawn = (pointSize(0.1, camera) * lines) / 2 / away;
         expect(drawn).toBeCloseTo(((top.y - bottom.y) / 2) * lines, 4);
       }
+    }
+  });
+});
+
+describe('a spark on the wind', () => {
+  it('stays where it is in the picture and gets no larger, however near it comes', () => {
+    const camera = new THREE.PerspectiveCamera(68, 1.5, 0.05, 50);
+    camera.position.set(2.4, 1.5, 0.6);
+    camera.lookAt(0, 0.4, 0);
+    camera.updateMatrixWorld(true);
+    const least = 2;
+    for (const [x, y, z] of [[0, 0.4, 0], [1.2, 1, 0.3], [1.9, 1.3, 0.5], [2.3, 1.45, 0.55]] as const) {
+      const was = new THREE.Vector3(x, y, z);
+      const now = noNearer(was.clone(), camera.position, least);
+      expect(now.distanceTo(camera.position)).toBeGreaterThan(least - 1e-6);
+      const [before, after] = [was.clone().project(camera), now.clone().project(camera)];
+      expect(after.x).toBeCloseTo(before.x, 5);
+      expect(after.y).toBeCloseTo(before.y, 5);
+      // And is left alone if it was far enough off already.
+      if (was.distanceTo(camera.position) >= least) expect(now.distanceTo(was)).toBe(0);
     }
   });
 });

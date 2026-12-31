@@ -47,6 +47,14 @@
  * — `stepRoast` overwrites the position from `roastInput` at the top of every
  * step — so the heat model is untouched and the response is immediate.
  *
+ * `roastInput` itself is written by the picture, whoever has the stick: every
+ * client puts its own player's hand there before it steps. So what the wire
+ * last said is kept here and put in for as long as the steps take (`pump`).
+ * Without that, everybody watching somebody else's roast had it dragged to
+ * wherever their own idle hand was, between one message and the next: it
+ * jumped about over the fire, and came out browned in a different way on every
+ * screen.
+ *
  * The trade is real and worth stating: the thermal consequence of a movement
  * lands one round trip after the movement is seen. Browning is a 45-second
  * variable, so 60 ms of lag in the heat integral is invisible; 60 ms of lag in
@@ -96,6 +104,15 @@ export const BULK_CATCH_UP_TICKS = 600;
 /** Ceiling on a single bulk drain, so a pathological backlog cannot lock the tab. */
 export const MAX_BULK_STEPS = 120_000;
 
+/** A hand with a stick in it, as `stepRoast` reads one. */
+type RoastHand = RitualState['roastInput'];
+const handLike = ({ position: { x, y, z }, rotation, blow }: RoastHand): RoastHand => ({ position: { x, y, z }, rotation, blow });
+const writeHand = (to: RoastHand, { position, rotation, blow }: RoastHand): void => {
+  Object.assign(to.position, position);
+  to.rotation = rotation;
+  to.blow = blow;
+};
+
 /** A prediction of where the local player's own hands are, this frame. */
 export interface HandPrediction {
   /** The marshmallow, when the local player is driving it. */
@@ -127,6 +144,9 @@ export class SharedTimeline {
 
   /** The world every client agrees on. Driven only by the replicated stream. */
   ritual: RitualState;
+
+  /** Where the replicated stream last had the hand with the stick in it. See the note at the top. */
+  private hand: RoastHand;
 
   /** Steps taken. Equal to the session tick this world has been advanced to. */
   appliedTick = 0;
@@ -172,6 +192,7 @@ export class SharedTimeline {
   constructor(options: TimelineOptions) {
     this.options = options;
     this.ritual = this.build();
+    this.hand = handLike(this.ritual.roastInput);
   }
 
   private build(): RitualState {
@@ -246,6 +267,7 @@ export class SharedTimeline {
     if (!resuming) {
       this.options = { ...this.options, seed: snapshot.seed, environmentId: snapshot.environmentId };
       this.ritual = this.build();
+      this.hand = handLike(this.ritual.roastInput);
       this.appliedTick = 0;
       this.safeTick = 0;
       this.queue = [];
@@ -284,6 +306,9 @@ export class SharedTimeline {
     const budget = bulk ? Math.min(backlog, MAX_BULK_STEPS) : Math.min(backlog, maxSteps);
     this.catchingUp = backlog > BULK_CATCH_UP_TICKS;
 
+    const { roastInput } = this.ritual;
+    const ours = handLike(roastInput);
+    writeHand(roastInput, this.hand);
     let steps = 0;
     while (steps < budget && this.appliedTick < this.safeTick) {
       while (this.queue.length > 0 && (this.queue[0] as StampedInput).tick <= this.appliedTick) {
@@ -293,6 +318,8 @@ export class SharedTimeline {
       this.appliedTick += 1;
       steps += 1;
     }
+    this.hand = handLike(roastInput);
+    writeHand(roastInput, ours);
     if (this.backlog <= BULK_CATCH_UP_TICKS) this.catchingUp = false;
     return steps;
   }

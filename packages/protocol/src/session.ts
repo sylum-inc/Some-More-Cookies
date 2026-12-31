@@ -64,6 +64,21 @@ export const ConnectionStateValues = ['connecting', 'connected', 'idle', 'discon
 export const ConnectionStateSchema = z.enum(ConnectionStateValues);
 export type ConnectionState = z.infer<typeof ConnectionStateSchema>;
 
+/**
+ * How somebody is holding themselves, as far as anybody across the fire could tell.
+ *
+ * Nobody keeps it: it is out of date as soon as it is written down, and there is
+ * no column for it. A client that says nothing about it is drawn by where it is
+ * and what it is doing.
+ */
+export const PostureValues = ['standing', 'crouching', 'seated', 'lying', 'soaking', 'calling', 'peering'] as const;
+export const PostureSchema = z.enum(PostureValues);
+export type Posture = z.infer<typeof PostureSchema>;
+
+/** What somebody is doing. Said on its own, because with a default to it somebody who left it out of an update had stopped doing it. */
+export const ActivitySchema = z.enum(['idle', 'roasting', 'assembling', 'machine', 'photographing', 'eating', 'browsing_shop']);
+export type Activity = z.infer<typeof ActivitySchema>;
+
 export const PresenceSchema = z.object({
   accountId: IdSchema,
   sessionId: IdSchema,
@@ -74,9 +89,8 @@ export const PresenceSchema = z.object({
   position: Vec3Schema.nullable().default(null),
   facingY: z.number().min(-Math.PI * 2).max(Math.PI * 2).default(0),
   /** What the player is doing right now — drives nameplates and audio ducking. */
-  activity: z
-    .enum(['idle', 'roasting', 'assembling', 'machine', 'photographing', 'eating', 'browsing_shop'])
-    .default('idle'),
+  activity: ActivitySchema.default('idle'),
+  posture: PostureSchema.optional(),
   micMuted: z.boolean().default(true),
 });
 export type Presence = z.infer<typeof PresenceSchema>;
@@ -106,7 +120,8 @@ export const HeartbeatRequestSchema = z.object({
   connection: ConnectionStateSchema.default('connected'),
   position: Vec3Schema.optional(),
   facingY: z.number().min(-Math.PI * 2).max(Math.PI * 2).optional(),
-  activity: PresenceSchema.shape.activity.optional(),
+  activity: ActivitySchema.optional(),
+  posture: PostureSchema.optional(),
   micMuted: z.boolean().optional(),
 });
 export type HeartbeatRequest = z.infer<typeof HeartbeatRequestSchema>;

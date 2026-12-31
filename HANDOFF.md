@@ -21,7 +21,7 @@ to 26 are this stretch of work, and "Known shortfalls" is the list),
   itself once #4's branch is gone. The public site changes only when the Pages
   workflow is run by hand after that, and that is the owner's too.
 - Nothing is half done and nothing is uncommitted. On 31 December the types, the
-  5,391 unit tests and all twenty-one browser suites passed in the container this was
+  5,543 unit tests and all twenty-one browser suites passed in the container this was
   written in.
 - **GitHub has run none of it.** From 17:34 UTC on 30 December it has started no job
   for this repository, so every check since is red without having looked at anything.
@@ -55,7 +55,7 @@ that way and do not start them again:
 | A rich HUD that fits the moment and can be pressed | **Done.** Drawn icons that change with what you are doing. |
 | Sprite sheets, and a much richer world | **Done**, for the woods, the ground, the landmarks and the HUD. |
 | Far more to see when the camera moves | **Done** (Session 22). |
-| Modelled like a big game on a handheld of the early 2000s | **Done.** The animals were the last of the stand-ins (Session 23). |
+| Modelled like a big game on a handheld of the early 2000s | **Done.** The animals (Session 23), and then the other people at a shared fire (Session 26), were the last of the stand-ins. |
 
 Settled, and not to be opened again: the colour of the ground stays as it is.
 Trees are the species the file names, at the heights it gives. The fire throws a
@@ -87,8 +87,8 @@ These are the ideas that found nearly everything worth fixing.
 
 The S numbers are rows in "Known shortfalls".
 
-1. **Look at what nobody has looked at (S31)**, and first of all the other people at a
-   shared fire, who are still the boxes that everything else used to be.
+1. **Look at what nobody has looked at (S31).** Each thing on that list has had something
+   wrong with it when somebody did.
 2. **The small things (S32)**, and the two that are left of S29.
 
 What the campsites are for (S29) is done, all twelve of them. If there is ever another:
@@ -113,10 +113,11 @@ Which branches you may push to is theirs to tell you.
 ```bash
 git checkout claude/landmarks-and-coals && npm install
 npm run typecheck && npx tsc -p e2e --noEmit     # a minute
-npx vitest run                                   # a minute and a half, 5,391 tests
+npx vitest run                                   # two minutes, 5,543 tests
 npm run look:build -- now                        # six seconds
 npm run look -- now sheet "pine_hollow;noon"     # any campsite, hour, weather and place
 npm run look:what -- now "pine_hollow;noon" 0.5,0.8   # what is drawn there
+npm run look:company -- now two "pine_hollow;night;2.4,1,3.5,-0.2;-1.5,0.9,-0.5,seated"   # with friends
 npm run audio:soundscape -- --only night-pine_hollow,far-foghorn   # what is heard there
 npm run e2e:beside -- now 2 hands place          # suites side by side; perf and visual alone
 ```
@@ -133,7 +134,9 @@ run the suites it touches, write a line in the plan, commit, push.
   83,172 of 88,000 at Cedar Switchback, which is not much: something has to
   come out of Cedar before a lot more goes in. Three kinds of animal at once are up
   to eleven more draws and 18,000 more triangles, most at Longlight and Foxglove,
-  which have the room. `invariants` allows it 18 kinds of material and it has 18.
+  which have the room. Three other people are seven more and 3,000 more on the middle
+  setting, and about sixteen and 7,000 on `high`. `invariants` allows it 18 kinds of
+  material and it has 18.
 - **Every piece of work ends in the documents**: what was wrong in the plan, how it
   is done now in ARCHITECTURE, the row in "Known shortfalls".
 - **The repository is public.** Nothing about anybody goes in it.

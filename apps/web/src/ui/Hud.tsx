@@ -132,6 +132,8 @@ export interface HudProps {
    * else at the bottom of the screen.
    */
   stick?: React.ReactNode;
+  /** At a fire that is not only theirs, how many there are at it, and what that opens: who they are, what to say to them, and how to leave. */
+  company?: { readonly text: string; readonly onOpen: () => void } | null;
   onOpenPassport: () => void;
   onOpenSettings: () => void;
   onFinishRoasting: () => void;
@@ -1099,7 +1101,7 @@ export function Hud(props: HudProps): React.ReactElement {
             // And under the chips, on a phone so narrow that one of them with its name on does not fit beside those.
             flexWrap: 'wrap',
             gap: 8,
-            padding: 12,
+            padding: props.company && !surveyOpen ? '12px 12px 8px' : 12,
             // The status cluster sits opposite the two corner affordances, so
             // the top band reads left-to-right as "what the world is doing"
             // then "what you can open".
@@ -1119,6 +1121,22 @@ export function Hud(props: HudProps): React.ReactElement {
           <CornerButton label="Settings" icon="obj-sliders" onClick={props.onOpenSettings} textScale={textScale} highContrast={highContrast} />
           </div>
         </div>
+        {/*
+          Under those, however many rows of them there are. This was a plate of
+          its own at a place somebody had worked out, and with large letters on
+          a phone the place somebody had worked out was on top of "Settings".
+        */}
+        {props.company && !surveyOpen ? (
+          <button
+            className="sm-focus sm-hud-chrome"
+            data-testid="company"
+            onClick={props.company.onOpen}
+            aria-label={`Who is at the fire: ${props.company.text}`}
+            style={{ ...plate(textScale, highContrast), display: 'block', minHeight: 44, margin: '0 12px', borderWidth: '0 0 0 3px', pointerEvents: 'auto' }}
+          >
+            {props.company.text}
+          </button>
+        ) : null}
 
         {/*
           What is around you, when you ask (audit A5).

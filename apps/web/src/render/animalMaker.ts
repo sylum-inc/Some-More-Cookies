@@ -100,6 +100,11 @@ export class Body extends Solid {
     super.triangle(a, b, c, ua, ub, uc, from);
   }
 
+  /** How many corners there are of it so far. */
+  get made(): number {
+    return this.corners.length;
+  }
+
   find(name: string): number {
     const at = this.joints.findIndex((joint) => joint.name === name);
     if (at < 0) throw new Error(`no joint called ${name}`);
@@ -300,7 +305,7 @@ export class Pose {
   readonly move: Float32Array;
   readonly size: Float32Array;
   /** Three rows of four to a joint. */
-  private readonly frames: Float32Array;
+  protected readonly frames: Float32Array;
 
   constructor(readonly hide: Hide) {
     const count = hide.joints.length;

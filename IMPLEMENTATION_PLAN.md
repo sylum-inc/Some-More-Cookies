@@ -1828,8 +1828,36 @@ of the sixteen. Three small faults were put in on purpose to see. A trodden floo
 bear box 30 cm further off and a light 2 % brighter are each caught, and another sentence in the
 box at the bottom is let through, as it should be.
 
+**Somebody else at the fire is somebody** (S31). They were the last of the boxes: one for both
+legs, one for the body, one for both arms and one for the head. Each stood where their feet
+were said to be, so whoever had sat down was standing in the middle of the log. They are
+people now, with a face, hands and a coat of their own, and the same ones every time, because
+who they are is worked out from the number of their account. They come down the trail with a
+rucksack and a light, sit on the log or lie against it, go down on one knee with the stick in
+their hand, eat, wave, clap, lift a camera, sit in the tub, crouch at a rock pool, and get up
+before they go. Three of them are seven more draws and three thousand more triangles on the
+middle setting.
+
 What turned up on the way:
 
+- **Somebody else's marshmallow jumped about.** Every page wrote its own player's idle hand
+  into the shared fire before each step, so while a friend was roasting theirs, it was over the
+  coals on their screen, somewhere else on yours, and browned differently on every one.
+- **Whoever joined came through the trees and over the lake, at a run**, from a direction of
+  their own, because only a page knows where the trail is and none had ever said. And everybody
+  was put down in the same place.
+- **An update that did not say what somebody was doing said that they had stopped.** The
+  service means to keep what is left out.
+- **Who is at the fire was on top of "Settings"** on a phone with large letters. It is a button
+  under those now, and as tall as a finger wants.
+- **A spark that the wind blew at you was an orange square** six dots across, on a blue sky.
+  None is ever more than about two.
+- **The fire threw shadows at noon.** Nobody could have told, and on the high setting at Pine
+  Hollow they were 71 of the 177 things drawn.
+- **Making somebody's shape took twenty milliseconds**, which is longer than a picture lasts. How
+  dark each corner of it is gets worked out with plain numbers now, and not with a new list for
+  every one, and it takes seven. Half a million of those, the landmarks' among them, came out the
+  same as they were.
 - **The dawn waited for something else to happen.** The sky is worked out afresh every twenty
   seconds, and the light was only told when something else had the page drawn again. To somebody
   sitting still that was the save every half a minute, so the morning stood where it was and then
@@ -1978,7 +2006,7 @@ Recorded plainly, because a plan that only lists wins is not a plan.
 | S28 | ~~There are lights in the words that are not in the sky.~~ **Closed** (Session 24). The aurora, the moonbow, heat lightning and a shower are drawn, and in the water; so are the fireflies, the midges, the brine flies and what comes to the lantern. | Cicada Bottoms is for fishing and for watching fireflies, and there were none to watch. | — |
 | S29 | **Two small things the files describe are still words only.** The box at Cedar Switchback has a book in it that nobody can open. And at Copperline Halt you are told that what you left on the platform has been taken and something else put there, without ever having left anything. (Every campsite can do what it is for, and so can the smaller things be done that were only described: Session 25.) | It is a promise in the game's own voice. | The register at Meltwater Cirque is how a book is done. |
 | S30 | ~~At night in the rain half of the floor is a grey sheet.~~ **Closed** (Session 26). What shines is what stands up out of it. | It hid the floors, which are half of every picture, in weather most campsites have. | — |
-| S31 | **Nobody has looked at some of it.** The other people at a shared fire are boxes: two for the legs, one for the body, one for both arms and one for the head, as the animals were (`scene/Campfire.tsx`). With reduced motion: the roast, the table, the carry, the reveal and the rod. Other people's sticks and table, and a s'more somebody else put down. The lighthouse's beam from close to. | What has not been looked at has had something wrong with it every time. | Look. |
+| S31 | **Nobody has looked at some of it.** With reduced motion: the roast, the table, the carry, the reveal and the rod. Other people's table, and a s'more somebody else put down. The lighthouse's beam from close to. (The other people at a shared fire were boxes. They are people now: Session 26.) | What has not been looked at has had something wrong with it every time. | Look. |
 | S32 | **Small things.** Open water is knee deep and never deeper, so you can wade 32 m out into the lake at Loonwater and 38 m into the sea; and the mirror at Mirror Flats is that deep too, where its file says nowhere deeper than your ankle (`basinFor` in `packages/sim/src/water.ts`). A sliver of the lantern shows above the hint in the first view at the fire. What a place says about itself can be cut off by the answer to something you did. Two hours of the day are too alike in the contact sheet (3.49 steps apart, and 4 is the least it wants; last measured in Session 20). The hill behind Longlight is painted in streaks that run straight down. The oystercatcher never stands on the rock shelf. The part of an arm that is under water is the colour of the part that is not. Nothing draws what a one-time secret leaves behind it (`leavesEvidence`), such as the new vent beside the tub. | Each is small, and they are in every visit. | `npx playwright test --project=gallery` for the hours, `npm run look` for the rest. |
 | S33 | ~~Fifty-two sounds are a caption and nothing else~~, and every animal has a voice made out of the letters of its name. **Closed** (Session 26). All fifty-four are heard, from where they are; each animal says what its own note says it says, or nothing; and the wind, the water, whatever sings and what is underfoot are that campsite's. | Somebody who can hear was told that they had just heard something. | Ears (S7). |
 | S7 | **Audio is unheard.** Five hundred and forty tests cover its maths, its loudness, its scheduling and whether it does what the campsites' files say it does; no human has listened to it. | The SM-01's mechanical narrative is carried by sound, and so is most of what a night is like. | Someone with speakers. `npm run audio:soundscape` leaves a WAV of each night and each far-off sound in `artifacts/audio`, and `npm run audio:record` takes them down from the game itself. |

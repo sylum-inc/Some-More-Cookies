@@ -61,8 +61,10 @@ export const onTheChair = ({ seated, position }: PlayerState): boolean => seated
 
 /** How high somebody's eyes are over whatever it is that a kitchen chair is standing on. */
 const SITTING_M = 1.24;
+/** What that is standing on: the bank goes on when the rails do not, and further than anybody walks. */
+export const underChair = (level: Ground): number => bedAt(level, -LINE.halfM) + BALLAST.topM;
 export function headInChair(level: Ground): Vec3 {
-  return { x: CHAIR.x, y: bedAt(level, -LINE.halfM) + BALLAST.topM + SITTING_M, z: CHAIR.z };
+  return { x: CHAIR.x, y: underChair(level) + SITTING_M, z: CHAIR.z };
 }
 
 /** And what it was put there to look at, which is the rest of it. */

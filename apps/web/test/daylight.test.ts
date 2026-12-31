@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { shadowsAgainst } from '../src/render/firelight.js';
 import {
   fogAt,
   lightningStrike,
@@ -116,6 +117,16 @@ describe('the sky at an hour', () => {
       warmth(skyLook(45, PINE).sunColor),
     );
     expect(warmth(skyLook(6, PINE).sunColor)).toBeGreaterThan(60);
+  });
+
+  it('has the fire throw shadows from dusk to dawn, and lets them go before noon', () => {
+    // Whatever there is to be seen of them at sundown is all there still, and by day nothing is, or is drawn.
+    for (const daylight of [0, 0.2, 0.35, 0.45]) expect(shadowsAgainst(daylight)).toBe(1);
+    for (const daylight of [0.86, 1]) expect(shadowsAgainst(daylight)).toBe(0);
+    // Fading and not switched off.
+    const steps = Array.from({ length: 60 }, (_, i) => shadowsAgainst(i / 60) - shadowsAgainst((i + 1) / 60));
+    expect(Math.min(...steps)).toBeGreaterThanOrEqual(0);
+    expect(Math.max(...steps)).toBeLessThan(0.1);
   });
 
   it('puts the moon away as the sky comes up', () => {

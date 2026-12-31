@@ -52,6 +52,7 @@ import {
   type InputIntent,
   type MachineControl,
   type MachineDialProgram,
+  type Posture,
   type Presence,
   type ServerMessage,
   type SessionState,
@@ -887,6 +888,15 @@ export class Campfire {
     this.options.onChange?.();
   }
 
+  /** What somebody last said that way, and how many seconds ago. */
+  gestureOf(accountId: string): { readonly kind: Gesture; readonly since: number } | null {
+    for (let i = this.gestures.length - 1; i >= 0; i--) {
+      const { from, gesture, at } = this.gestures[i]!;
+      if (from === accountId) return { kind: gesture, since: Math.max(0, (this.now() - at) / 1000) };
+    }
+    return null;
+  }
+
   /** Where the torch is, so everyone can see who is carrying it. */
   moveTorch(position: Vec3, rotationY: number): void {
     if (!this.joined) return;
@@ -999,6 +1009,7 @@ export class Campfire {
     position: Vec3;
     facingY: number;
     activity: Presence['activity'];
+    posture: Posture;
     micMuted: boolean;
   }): void {
     if (!this.joined || this.transport === null) return;
@@ -1012,6 +1023,7 @@ export class Campfire {
         position: { x: update.position.x, y: update.position.y, z: update.position.z },
         facingY: clampAngle(update.facingY),
         activity: update.activity,
+        posture: update.posture,
         micMuted: update.micMuted,
       },
     });

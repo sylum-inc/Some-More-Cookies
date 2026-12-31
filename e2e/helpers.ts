@@ -253,6 +253,7 @@ export const HUD_CHANNELS = [
   'subtitle',
   'survey',
   'corner-controls',
+  'company',
   'photo-control',
   'leave-control',
   'stick',
@@ -289,6 +290,23 @@ export async function hudBoxes(page: Page): Promise<HudBox[]> {
     }
     return found;
   }, HUD_CHANNELS);
+}
+
+/** What is wrong with the buttons at a selector: which of them are too small for a finger, not all in the picture, or have something over any of them. */
+export async function outOfReach(page: Page, buttons: string): Promise<{ wrong: string[]; many: number }> {
+  return page.evaluate((buttons) => {
+    const all = [...document.querySelectorAll(buttons)].filter((one) => one.getBoundingClientRect().width > 2);
+    const wrong = all.flatMap((button) => {
+      const { left, top, right, bottom } = button.getBoundingClientRect();
+      const name = button.getAttribute('aria-label') ?? 'a button';
+      if (left < 0 || top < 0 || right > innerWidth || bottom > innerHeight) return [`"${name}" is off the picture`];
+      if (Math.min(right - left, bottom - top) < 43.5) return [`"${name}" is ${Math.round(right - left)} by ${Math.round(bottom - top)}`];
+      // All of it, and not only the middle.
+      const covered = [[0.5, 0.5], [0.06, 0.1], [0.94, 0.1], [0.06, 0.9], [0.94, 0.9]].some(([x, y]) => !button.contains(document.elementFromPoint(left + (right - left) * x!, top + (bottom - top) * y!)));
+      return covered ? [`"${name}" is under something`] : [];
+    });
+    return { wrong, many: all.length };
+  }, buttons);
 }
 
 /** Every pair of visible channels that shares pixels. */

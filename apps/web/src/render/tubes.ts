@@ -296,21 +296,30 @@ export class Solid {
   finish(shade = 0.9, own = 1.35): THREE.BufferGeometry {
     const count = this.corners.length;
     const tones = new Float32Array(count * 3);
-    const x = this.mirrored ? -1 : 1;
+    const flip = this.mirrored ? -1 : 1;
+    // Every corner against everything in its light is a hundred thousand of
+    // these for one person, so there is nothing in here that makes anything.
+    const spheres = Float64Array.from(this.blockers.flatMap(({ at: [x, y, z], radius }) => [x, y, z, radius]));
     for (let i = 0; i < count; i++) {
-      const at = this.corners[i]!;
-      const normal: Point = [this.normals[i * 3]! * x, this.normals[i * 3 + 1]!, this.normals[i * 3 + 2]!];
+      const [x, y, z] = this.corners[i]!;
+      const nx = this.normals[i * 3]! * flip;
+      const ny = this.normals[i * 3 + 1]!;
+      const nz = this.normals[i * 3 + 2]!;
       let shut = 0;
-      for (const { at: middle, radius } of this.blockers) {
-        const to = sub(middle, at);
-        const distance = length(to);
+      for (let k = 0; k < spheres.length; k += 4) {
+        const dx = spheres[k]! - x;
+        const dy = spheres[k + 1]! - y;
+        const dz = spheres[k + 2]! - z;
+        const facing = nx * dx + ny * dy + nz * dz;
+        if (facing <= 0) continue;
+        const radius = spheres[k + 3]!;
+        const distance = Math.sqrt(dx * dx + dy * dy + dz * dz);
         if (distance < radius * own + 0.002) continue;
-        const facing = dot(normal, to) / distance;
-        if (facing > 0) shut += facing * (radius / distance) ** 2;
+        shut += (facing * radius * radius) / (distance * distance * distance);
       }
       const light = 1 / (1 + shut * shade);
       const tint = this.tints[i]!;
-      tones.set([tint[0] * light, tint[1] * light, tint[2] * light], i * 3);
+      for (let c = 0; c < 3; c++) tones[i * 3 + c] = tint[c]! * light;
     }
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position', new THREE.Float32BufferAttribute(this.positions, 3));

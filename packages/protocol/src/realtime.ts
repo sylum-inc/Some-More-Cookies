@@ -10,11 +10,13 @@ import {
   Vec3Schema,
 } from './common.js';
 import {
+  ActivitySchema,
   AuthorityHandoffRequestSchema,
   ConnectionStateSchema,
   AuthorityRecordSchema,
   AuthorityDenialReasonSchema,
   JoinMethodSchema,
+  PostureSchema,
   PresenceSchema,
   SessionSchema,
   authorityHandoffDenial,
@@ -620,7 +622,8 @@ export const RealtimePresenceSchema = z.object({
   connection: ConnectionStateSchema.default('connected'),
   position: Vec3Schema.optional(),
   facingY: z.number().min(-Math.PI * 2).max(Math.PI * 2).optional(),
-  activity: PresenceSchema.shape.activity.optional(),
+  activity: ActivitySchema.optional(),
+  posture: PostureSchema.optional(),
   micMuted: z.boolean().optional(),
 });
 export type RealtimePresenceUpdate = z.infer<typeof RealtimePresenceSchema>;

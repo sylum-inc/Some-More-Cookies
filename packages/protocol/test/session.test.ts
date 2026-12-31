@@ -75,6 +75,10 @@ describe('session lifecycle', () => {
     ).toBe(false);
     expect(HeartbeatRequestSchema.parse({}).connection).toBe('connected');
     expect(HeartbeatRequestSchema.safeParse({ activity: 'juggling' }).success).toBe(false);
+    // How somebody is holding themselves is theirs to say, and nobody's to guess.
+    expect(HeartbeatRequestSchema.parse({}).posture).toBeUndefined();
+    expect(HeartbeatRequestSchema.parse({ posture: 'soaking' }).posture).toBe('soaking');
+    expect(HeartbeatRequestSchema.safeParse({ posture: 'juggling' }).success).toBe(false);
   });
 });
 

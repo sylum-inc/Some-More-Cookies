@@ -66,6 +66,27 @@ export function seatInTub(soak: SoakState, groundY: number): Vec3 {
   return vec3(x, groundY + TUB.seat.eyeM - LOCOMOTION.eyeHeight * LOCOMOTION.seatedStance, z);
 }
 
+/** Where there is room in it: with their back to the back of it, and across from that, on either side of those feet. */
+const PLACES = [
+  { x: TUB.seat.x, z: TUB.seat.z, across: false },
+  { x: -0.42, z: 0.37, across: true },
+  { x: 0.58, z: 0.37, across: true },
+] as const;
+/** The nth of those, and which way somebody who has sat down in it faces. */
+export function placeInTub(soak: SoakState, n: number): { x: number; z: number; facing: number; across: boolean } {
+  const { x, z, across } = PLACES[Math.min(n, PLACES.length - 1)]!;
+  const [at, ahead] = [inTheTub(soak, x, z), inTheTub(soak, x, z + (across ? -1 : 1))];
+  return { ...at, facing: Math.atan2(ahead.z - at.z, ahead.x - at.x), across };
+}
+
+/** How much higher their feet are on the way over the side of it, which is the only way in. */
+export function overTheSide(soak: SoakState, x: number, z: number): number {
+  const middle = inTheTub(soak, 0, 0);
+  const at = intoFrame(soak.rotation, x - middle.x, z - middle.z);
+  const past = at.z - TUB.deepM / 2;
+  return Math.abs(at.x) > TUB.wideM / 2 ? 0 : TUB.highM * clamp(1 - Math.abs(past) / (past > 0 ? 0.42 : 0.19), 0, 1);
+}
+
 /** Where the head goes to put a hand in from beside it: over the edge a little, and down. */
 export function headOverTub(player: PlayerState, soak: SoakState): Vec3 {
   // To whichever part of the edge is nearest, and as far past where they stand as a waist bends.

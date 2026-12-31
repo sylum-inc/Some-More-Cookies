@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { act, advanceUntil, capture, hudBoxes, hudCollisions, readWorld, waitForWorld } from './helpers.js';
+import { act, advanceUntil, capture, hudBoxes, hudCollisions, outOfReach, readWorld, waitForWorld } from './helpers.js';
 import { waitForCameraStill } from './stages.js';
 
 /**
@@ -759,18 +759,7 @@ test.describe('the heads-up display does not cover itself', () => {
       await expect(page.getByTestId('notice')).toHaveCount(1);
       await expect(page.getByTestId('subtitle')).toHaveCount(1);
 
-      const found = await page.evaluate(() => {
-        const buttons = [...document.querySelectorAll('[data-testid="corner-controls"] button, .sm-hud-acts button')].filter((one) => one.getBoundingClientRect().width > 2);
-        const wrong = buttons.flatMap((button) => {
-          const { left, top, right, bottom } = button.getBoundingClientRect();
-          const name = button.getAttribute('aria-label') ?? 'a button';
-          if (left < 0 || top < 0 || right > innerWidth || bottom > innerHeight) return [`"${name}" is off the picture`];
-          // All of it, and not only the middle.
-          const covered = [[0.5, 0.5], [0.06, 0.1], [0.94, 0.1], [0.06, 0.9], [0.94, 0.9]].some(([x, y]) => !button.contains(document.elementFromPoint(left + (right - left) * x!, top + (bottom - top) * y!)));
-          return covered ? [`"${name}" is under something`] : [];
-        });
-        return { wrong, many: buttons.length };
-      });
+      const found = await outOfReach(page, '[data-testid="corner-controls"] button, .sm-hud-acts button');
       expect(found.wrong).toEqual([]);
       expect(found.many, 'the corners, the camera, and what is in reach').toBeGreaterThanOrEqual(4);
       expect(hudCollisions(await hudBoxes(page))).toEqual([]);

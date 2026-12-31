@@ -424,6 +424,51 @@ describe('the two intent mappings', () => {
  * against a safe tick must produce the same world as feeding them in order.
  */
 describe('the shared timeline', () => {
+  /*
+   * Every page writes where its own player's hand is into the roast before it
+   * steps, whoever has the stick, because at a campsite of one that is the
+   * hand. At a shared one it dragged somebody else's marshmallow about between
+   * their messages, and roasted it differently on every screen.
+   */
+  it('roasts where the wire says the stick is, wherever anybody else has their own hands', () => {
+    const seed = 4242;
+    const environmentId = 'pine-hollow';
+    const inputs: StampedInput[] = [
+      stamped(0, 1, { kind: 'tend_fire', action: { action: 'add_log', woodId: 'oak', grade: 'log' } }),
+      stamped(30, 2, { kind: 'begin_roast', objectId: MARSHMALLOW_OBJECT_ID }),
+      ...Array.from({ length: 20 }, (_, i) =>
+        stamped(31 + i * 60, 3 + i, {
+          kind: 'move_marshmallow',
+          objectId: MARSHMALLOW_OBJECT_ID,
+          position: { x: 0.02 * Math.sin(i), y: 0.4, z: 0.2 },
+          rotation: i * 0.7,
+          blow: 0,
+        }),
+      ),
+    ];
+    const watch = (hand: { x: number; y: number; z: number; turned: number } | null): SharedTimeline => {
+      const timeline = new SharedTimeline({ seed, environmentId });
+      timeline.enqueue(...inputs);
+      for (let tick = 4; tick <= 1_600; tick += 4) {
+        if (hand) {
+          Object.assign(timeline.ritual.roastInput.position, { x: hand.x, y: hand.y, z: hand.z });
+          timeline.ritual.roastInput.rotation = hand.turned;
+        }
+        timeline.observe(tick);
+        timeline.pump(4);
+        // It is over there with whoever has it.
+        if (hand && tick > 40) expect(timeline.ritual.marshmallow.position.y, `at tick ${tick}`).toBeCloseTo(0.4, 5);
+      }
+      // And our own hand is still where we had it.
+      if (hand) expect(timeline.ritual.roastInput.position).toEqual({ x: hand.x, y: hand.y, z: hand.z });
+      return timeline;
+    };
+    const nobody = watch(null);
+    expect(nobody.ritual.stage).toBe('roasting');
+    expect(nobody.ritual.marshmallow.patches.some(({ temperatureC }) => temperatureC > 60), 'it was held over the fire for long enough to tell').toBe(true);
+    for (const hand of [{ x: 0.33, y: 0.19, z: -0.02, turned: 0 }, { x: -0.6, y: 0.9, z: 0.5, turned: 2 }]) expect(digest(watch(hand).ritual)).toEqual(digest(nobody.ritual));
+  });
+
   it('is indifferent to the order inputs arrive in', () => {
     const seed = 4242;
     const environmentId = 'pine-hollow';

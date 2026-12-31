@@ -417,6 +417,16 @@ export function pointSize(metres: number, camera: THREE.Camera): number {
   return metres / Math.tan(THREE.MathUtils.degToRad(fov) / 2);
 }
 
+/**
+ * Moves something further off, if it is nearer than `leastM`, along the line
+ * that it is seen on. So it is where it was in the picture and does not get any
+ * larger, which is as much as there is to a spark.
+ */
+export function noNearer(at: THREE.Vector3, eye: THREE.Vector3, leastM: number): THREE.Vector3 {
+  const away = at.distanceTo(eye);
+  return away < leastM && away > 1e-4 ? at.sub(eye).multiplyScalar(leastM / away).add(eye) : at;
+}
+
 const materialRegistry = new Set<{ material: THREE.Material; uniforms: Ps1Uniforms; tier: MaterialTier }>();
 
 /**

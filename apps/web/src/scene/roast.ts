@@ -72,6 +72,18 @@ export function placeStick(
   group.quaternion.setFromRotationMatrix(BASIS.makeBasis(LEFT, UP, AWAY));
 }
 
+/** The same, for a stick in somebody else's hand: it goes from the middle of their fist, wherever that is. Says how far that is. */
+export function layStick(group: THREE.Object3D, marshmallow: Readonly<Vec3>, hand: Readonly<Vec3>): number {
+  AWAY.set(marshmallow.x - hand.x, marshmallow.y - hand.y, marshmallow.z - hand.z);
+  const far = AWAY.length() || 1;
+  AWAY.divideScalar(far);
+  LEFT.set(0, 1, 0).cross(AWAY).normalize();
+  UP.copy(AWAY).cross(LEFT);
+  group.position.set(marshmallow.x, marshmallow.y, marshmallow.z);
+  group.quaternion.setFromRotationMatrix(BASIS.makeBasis(LEFT, UP, AWAY));
+  return far;
+}
+
 /** Which side of the fire a marshmallow is being held from. */
 export function heldFrom(marshmallow: Readonly<Vec3>): number {
   return Math.atan2(marshmallow.z, marshmallow.x);

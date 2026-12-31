@@ -4,7 +4,7 @@ import type { AddressInfo } from 'node:net';
 import { resolve } from 'node:path';
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
 import { sampleRenderer } from './instrument.js';
-import { SHOTS } from './helpers.js';
+import { SHOTS, hudBoxes, hudCollisions, outOfReach } from './helpers.js';
 import { STATIC_BUDGETS } from '../tools/budgets.mjs';
 
 /**
@@ -836,6 +836,28 @@ test.describe('two at the same fire', () => {
     await one.keyboard.press('Escape');
 
     /*
+     * And with a finger, on a phone, whatever size the letters are: how many
+     * are here is what you press. It was a plate at a place that somebody had
+     * worked out, and with the text up that place was on top of "Settings".
+     */
+    const was = one.viewportSize()!;
+    for (const [textScale, highContrast] of [[1, false], [1.6, true]] as const) {
+      await one.setViewportSize({ width: 390, height: 844 });
+      await one.evaluate((how) => window.__someMore!.store.updateAccessibility(how), { textScale, highContrast });
+      await expect(one.getByTestId('company')).toHaveText('Two at the fire');
+      await expect
+        .poll(() => outOfReach(one, '[data-testid="corner-controls"] button, [data-testid="company"], .sm-hud-acts button'), { timeout: 15_000 })
+        .toMatchObject({ wrong: [] });
+      expect(hudCollisions(await hudBoxes(one))).toEqual([]);
+      await one.screenshot({ path: `${SHOTS}/campfire-phone-${highContrast ? 'large' : 'plain'}.png` });
+    }
+    await one.getByTestId('company').click();
+    await expect(one.getByRole('dialog', { name: 'At the fire' })).toBeVisible();
+    await one.keyboard.press('Escape');
+    await one.evaluate(() => window.__someMore!.store.updateAccessibility({ textScale: 1, highContrast: false }));
+    await one.setViewportSize(was);
+
+    /*
      * Leaving is walking off, not vanishing. The guest departs; the host sees
      * them on the trail for a few seconds before the trees take them.
      */
@@ -904,10 +926,10 @@ test.describe('two at the same fire', () => {
     expect(worst.triangles).toBeLessThanOrEqual(STATIC_BUDGETS.triangles);
     /*
      * The one that matters. ARCHITECTURE §10 allows six dynamic lights in the
-     * explorable world and the empty campsite already spends four. A remote
-     * player is drawn with emissive geometry and an additive glow rather than
-     * a light of their own, so four people at a fire cost the budget nothing —
-     * see the note at the top of `scene/Campfire.tsx`.
+     * explorable world and the empty campsite already spends four. What
+     * somebody else's flashlight or the camp's torch lights up is painted on
+     * the ground in front of them, all of them in one draw, so four people at
+     * a fire cost this budget nothing (`scene/lampLights.ts`).
      */
     expect(worst.dynamicLights).toBeLessThanOrEqual(STATIC_BUDGETS.dynamicLights);
 

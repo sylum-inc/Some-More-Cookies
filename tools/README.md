@@ -34,6 +34,10 @@ tools/
 ├── look/
 │   ├── build.mjs          Keeps the game as it is now under a name
 │   ├── models.ts          The animals on one sheet, without starting the game
+│   ├── people.ts          The other people at a fire on one sheet, the same way
+│   ├── plate.ts           The camera and the paper that both of those use
+│   ├── company.mjs        Any campsite with up to three other people at the fire
+│   ├── friends.mjs        Those other people, for anything else
 │   ├── stand.mjs          Any campsite, hour, weather and place to stand, on one sheet
 │   ├── whatis.mjs         What is drawn at a place in the picture
 │   └── world.mjs          One browser held to an hour and a sky, for anything else
@@ -498,6 +502,8 @@ npm run look -- before,after floors "pine_hollow;noon" "ashfall_barrens;night;4,
 npm run look -- after loon "loonwater_narrows;noon;;;;loon@6" "loonwater_narrows;noon;3.2,3.2,0.78,-0.5;;;loon"
 npm run look:what -- after "loonwater_narrows;noon;4,-2,0.6,-0.3" 0.8,0.7
 npm run look:models -- loonwater_narrows shore_fox --brief
+npm run look:people -- sit eat wave
+npm run look:company -- after friends "pine_hollow;night;2.4,1,3.5,-0.2;-1.5,0.9,-0.5,seated;0.4,-1.6,1.8,roasting"
 ```
 
 A place is `campsite;hour;x,z,facing,pitch;weather;rain;animal`, and only the
@@ -513,11 +519,17 @@ front of you wherever you are, which is for its shape and not for its manners.
 `look:models` draws the shapes alone, settled and in a hurry, in the time it takes
 to ask: kinds, campsites or `all`.
 
+`look:people` does the same for the other people at a fire: what they do by name, `--who`
+for who they are from every side, `--close` for hands and faces, and `--moving` for one
+thing from beginning to end. `look:company` is the game itself with up to three of them at
+the fire. It starts no service. Each is given to the page as the service would have given
+them, by where they stand, which way they look and what they say they are doing.
+
 `look:what` hides each thing in the scene in turn and draws the picture again.
 Whatever that changes at that place was drawn there. It settles in fifteen
 seconds what an afternoon of reading the renderer does not.
 
-Neither is a test and neither passes. They are for the question no test here can
+None of these is a test and none of them passes. They are for the question no test here can
 answer, which is what it looks like, and most of what was ever found wrong with
 the picture was found by looking at it. Anything they cannot do is a dozen lines
 on top of `world.mjs`.

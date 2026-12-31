@@ -7,6 +7,7 @@
  */
 
 import * as THREE from 'three';
+import { smoothstep } from '@somemore/sim';
 
 export const FIRELIGHT = {
   /** Its colour, times how strong it is. */
@@ -25,6 +26,13 @@ const SHADOWS_SEEN_M = 40;
  * way to get so far from one, they were half of all that there was to draw.
  */
 export const shadowsSeenFrom = ({ x, z }: { readonly x: number; readonly z: number }): boolean => Math.hypot(x, z) < SHADOWS_SEEN_M;
+
+/**
+ * How much there is to see of the ones the fire throws, against this much
+ * daylight, 0..1. At noon there is no telling whether there are any, and they
+ * are a third of what a campsite costs on the only setting that has them.
+ */
+export const shadowsAgainst = (daylight: number): number => 1 - smoothstep(0.5, 0.85, daylight);
 
 export interface FireReach {
   readonly much: number;

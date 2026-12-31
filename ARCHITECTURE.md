@@ -1500,6 +1500,52 @@ what is under somebody's boots.
   gone by, and that there is no place in anything that goes round where it can be heard to. Whether
   it is any good is for somebody with ears.
 
+### 4.1aj Somebody else at the fire
+
+What comes over the wire about somebody is where their feet are, which way they are looking,
+how they are holding themselves and one word for what they are doing, ten times a second. The
+rest is worked out by whoever is looking at them.
+
+- **Who they are is worked out from the number of their account** (`looksOf` in
+  `render/person.ts`): how tall, their skin and hair, what is on their head, their coat and their
+  trousers. So they are the same person on everybody's screen and the next night, and nobody has
+  had to store it or send it.
+- **A body is one skin over a few joints**, as an animal's is (§4.1x), with hands, a face and
+  one small sheet of their own. `render/limbs.ts` puts a foot or a hand where it is wanted and
+  works out the knee. What they may come to have in their hands is part of the same skin and has no
+  size until they have it. So somebody is one thing to draw, their name is another, and either is
+  the same kind of material as everything else.
+- **Where they are is what they are doing** (`whereabouts` in `scene/company.ts`). Somebody
+  who has sat down says that they are in the middle of the log, where the radio is, and somebody
+  at the machine that they are two metres in front of it. Each of them is given a place: along the
+  log, against it, up to the machine, across the tub, or a step to one side of whoever is there
+  already. It asks the same world that you walk about in what is under their feet.
+- **How they do it is in `scene/poses.ts`.** A `Deed` is everything that there is to know
+  about somebody at one moment, and a `Bearing` takes them from one to the next no faster than
+  anybody could. So they get up first and go afterwards, and `Roster` waits for them to.
+- **They walk in.** The page says which way it came (`downTheTrail`), because the service
+  knows nothing about any campsite and would bring them through the trees and over the lake. They
+  have a rucksack on, which comes off, and a light.
+- **Their lamps light nothing** (`scene/lampLights.ts`). A lamp is a glare where the glass
+  is and a pale patch on the ground in front of them, one draw for all of them, and the six lights
+  that §10 allows are left alone.
+- **The stick is in the hand that is holding it.** Where the marshmallow is comes from the
+  shared fire, where the hand is comes from the pose, and `layStick` in `scene/roast.ts` lays the
+  one between the other two.
+- **A name is in the game's own letters and on whole dots** (`scene/nameplate.ts`), over
+  their hat, and gives way to another name and to the edge of the picture.
+- **With reduced motion** nobody fidgets and no camera flashes. They still walk, and wave.
+
+What is not there: they are not in the water's mirror. The water in the tub is each page's
+own, so somebody who is up to the neck in it on theirs may be sitting in an empty one on
+yours. Everybody has a torch on the log, and it is whoever took the camp's first who is seen
+with it. Which way somebody looks is round and not up or down.
+
+`people.test.ts` asks the same of eight of them in everything that they do: in one piece, on
+top of the ground, on top of what they are sitting on, a hand where the stick is, no foot that
+slides, and nothing that jumps however suddenly they change their mind. `company.test.ts` has them
+at every campsite, and asks if there is a way in and room for four.
+
 ### 4.2 The fidelity bump
 
 Implemented as a **material tier** rather than a separate renderer, so the world stays cohesive:
@@ -1559,6 +1605,16 @@ the step, the marshmallow in your own hand is drawn where your pointer is,
 which the next step overwrites. Input-to-visible stays under the §10 limit; the
 thermal consequence lands one round trip later, which at a 45-second roast is
 invisible.
+
+**The hand over the fire is whoever's has the stick.** `roastInput` in a ritual is where the
+hand is of whoever is looking at the page. While somebody else has the stick, the timeline puts
+theirs there for as long as a step takes and yours back after it (`net/timeline.ts`), so the
+marshmallow browns the same on every page.
+
+**Presence is a picture and not a fact.** Where somebody is, how they are holding themselves
+(`posture`) and what they are doing go round in the clear and into nobody's simulation. `posture`
+can be left out, and somebody who does not say is standing. What is left out of an update is as
+it was.
 
 **Walking in is nobody else's business.** It moves the shared world's stage on
 one client only, so `arrive` does nothing unless the stage is still `arriving`. It
@@ -1739,7 +1795,9 @@ everything that casts is drawn six more times: **76 draw calls on `mid` against
 153 on `high` at the same moment at the same fire**. That is the price of the
 shadow, and it is a price worth paying on hardware that can afford it, which is
 why the fire casts on `high` and nowhere else. `HIGH_TIER_BUDGETS` in
-`tools/budgets.mjs` records it.
+`tools/budgets.mjs` records it. By day nobody could tell whether it casts any, so they
+fade as the sun comes up and are not drawn at all once they have gone (`shadowsAgainst` in
+`render/firelight.ts`): at noon at Pine Hollow that is 106 draws where it was 177.
 
 **Adaptive quality tiers** (`low`, `mid`, `high`) scale internal resolution, shadow map size, particle counts, patch grid resolution, draw distance, post-processing, and environment density. Tier is chosen by a startup probe and then put right by asking the device — never by device string sniffing.
 

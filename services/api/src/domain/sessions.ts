@@ -148,6 +148,7 @@ export function createSessionService(deps: DomainDeps, campsites: CampsiteServic
                 position: request.position ?? p.position,
                 facingY: request.facingY ?? p.facingY,
                 activity: request.activity ?? p.activity,
+                ...(request.posture === undefined ? {} : { posture: request.posture }),
                 micMuted: request.micMuted ?? p.micMuted,
               }
             : p,

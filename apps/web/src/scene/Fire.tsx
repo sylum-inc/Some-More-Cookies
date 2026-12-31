@@ -28,10 +28,10 @@ import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { fireLightIntensity, fuelGrade, PIT, type FireState } from '@somemore/sim';
 import { getTexture } from '../render/textures.js';
-import { createPs1Material, pointSize, releasePs1Material } from '../render/ps1.js';
+import { createPs1Material, noNearer, pointSize, releasePs1Material } from '../render/ps1.js';
 import { createCoalsGeometry, createCoalsTextures, dust, turnOver } from '../render/coals.js';
 import { crackTexture, createFuelGeometry, layWood, woodTexture } from '../render/firewood.js';
-import { FIRELIGHT, LOOKING_IN, reachOf, shadowsSeenFrom } from '../render/firelight.js';
+import { FIRELIGHT, LOOKING_IN, reachOf, shadowsAgainst, shadowsSeenFrom } from '../render/firelight.js';
 import { WOODS } from '../render/woodMap.js';
 import type { RenderSettings } from '../render/ps1.js';
 
@@ -40,6 +40,9 @@ const SPARK_COUNT = 30;
 /** How big a spark is, and how many dots of the picture that may be from up close. */
 const SPARK_M = 0.015;
 const SPARK_DOTS = 2;
+/** One that the wind blows at you is drawn no nearer than this much of the way to the fire, or it is an orange square on the sky. */
+const SPARK_NO_NEARER = 0.8;
+const SPARK_AT = new THREE.Vector3();
 /**
  * How many pieces of fuel can be drawn at once.
  *
@@ -364,6 +367,8 @@ export interface FireProps {
    * a phone that already dropped to 180 lines cannot afford.
    */
   shadows?: boolean;
+  /** How much daylight there is, 0..1. */
+  daylight?: () => number;
   /** 0..1 how far they have got used to having their back to it. See `render/firelight.ts`. */
   outwardRef?: React.RefObject<number>;
   /**
@@ -411,6 +416,7 @@ export function Fire({
   settings,
   maxParticles,
   shadows = false,
+  daylight,
   outwardRef,
   onWorkBed,
   onMoveLog,
@@ -867,18 +873,17 @@ export function Fire({
     const sparks = sparksRef.current;
     if (sparks) {
       const positions = sparkGeometry.getAttribute('position') as THREE.BufferAttribute;
+      const eye = state.camera.position;
+      const nearest = eye.length() * SPARK_NO_NEARER;
       for (let i = 0; i < sparkCount; i++) {
         const p = phases[i] ?? FALLBACK_PHASE;
         const life = (t * p.speed * 0.35 + p.offset) % 1;
         const rise = life * (1.4 + fire.flame * 1.2);
         // Straight up out of the pit, and then the wind has it.
         const drift = rise * rise * wind.windSpeed * 0.24;
-        positions.setXYZ(
-          i,
-          Math.cos(p.angle) * p.radius * (1 + life) + downwindX * drift,
-          0.1 + rise,
-          Math.sin(p.angle) * p.radius * (1 + life) + downwindZ * drift,
-        );
+        SPARK_AT.set(Math.cos(p.angle) * p.radius * (1 + life) + downwindX * drift, 0.1 + rise, Math.sin(p.angle) * p.radius * (1 + life) + downwindZ * drift);
+        noNearer(SPARK_AT, eye, nearest);
+        positions.setXYZ(i, SPARK_AT.x, SPARK_AT.y, SPARK_AT.z);
       }
       positions.needsUpdate = true;
       // A low fire throws fewer of them and not fainter ones, and over the coals
@@ -920,7 +925,9 @@ export function Fire({
       light.decay = reach.falls;
       light.distance = reach.endsM;
       light.position.y = 0.28 + fire.flameHeight * 0.35 + reach.upM;
-      light.shadow.autoUpdate = shadowsSeenFrom(state.camera.position);
+      light.shadow.intensity = shadowsAgainst(daylight?.() ?? 0);
+      // Once in any case, because what is looked up in nothing is anybody's guess.
+      light.shadow.autoUpdate = (light.shadow.intensity > 0 || !light.shadow.map) && shadowsSeenFrom(state.camera.position);
       /*
        * The campsite's own firelight at full flame, reddening as it dies.
        *

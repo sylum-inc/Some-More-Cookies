@@ -127,7 +127,7 @@ import { ON_THE_TRAY } from '../render/chamber.js';
 import { drawnTerrainHeight, terrainGridFor } from '../render/geometry.js';
 import { createHandGeometry, HELD_TURN, handTexture } from '../render/hand.js';
 import { atMouth, createArm, stepArm, wristDrift } from './arm.js';
-import { heldFrom, placeStick, roastEye, stickLie } from './roast.js';
+import { heldFrom, layStick, placeStick, roastEye, stickLie } from './roast.js';
 import { overWood } from '../render/firewood.js';
 import { Radio } from './Radio.js';
 import { Moths } from './Moths.js';
@@ -555,6 +555,8 @@ export function World({
   /** The hand and the s'more in it, moved every frame as the one thing they are. */
   const heldRef = useRef<THREE.Group>(null);
   const stickRef = useRef<THREE.Group>(null);
+  /** How far it is from the marshmallow to the hand it is in, when that is somebody else's. */
+  const theirReach = useRef(0);
   /** How far the head has gone down over the coals, 0 to 1, and over the stump. */
   const lean = useRef(0);
   const bend = useRef(0);
@@ -1574,7 +1576,11 @@ export function World({
         stickAt.y = at.y + (camera.position.y - 0.36 - at.y) * carried;
         stickAt.z = at.z + (camera.position.z + cameraForward.z * 0.56 + cameraRight.z * 0.1 - at.z) * carried;
         stickAt.y = Math.max(stickAt.y, overWood(ritual.fire.logs, stickAt.x, stickAt.z, marshmallow.radius));
-        placeStick(stickRef.current, stickAt, from, stickLie(aspect));
+        // Theirs is in their hand, and there is none of it to see until they are down by the fire with it.
+        const theirs = stickIsOurs ? null : (store.campfire?.roster.get(stickHolder ?? '')?.hand ?? null);
+        stickRef.current.visible = stickIsOurs || theirs !== null;
+        if (theirs) theirReach.current = layStick(stickRef.current, stickAt, theirs);
+        else placeStick(stickRef.current, stickAt, from, stickLie(aspect));
       }
       targetRef.current.set(
         camera.position.x + lookScratch.x,
@@ -1933,6 +1939,7 @@ export function World({
       <Fire
         fire={ritual.fire}
         wind={ritual.weather}
+        daylight={() => ritual.stargazing.sky.sun.daylight}
         settings={settings}
         maxParticles={qualitySettings.maxParticles}
         /*
@@ -2053,6 +2060,7 @@ export function World({
           stickRef={stickRef}
           logs={ritual.fire.logs}
           ours={stickIsOurs}
+          reachRef={theirReach}
         />
       )}
 

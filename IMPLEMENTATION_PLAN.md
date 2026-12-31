@@ -1817,8 +1817,26 @@ heard in any of them. Boards, sand, salt, moss, ballast and snow are different t
 goes by what is under each foot: the platform at Copperline is boards in the middle of all that
 gravel.
 
+**The reference pictures notice** (S26). They are what says that the picture has not changed,
+and a new floor at every campsite had gone through them. The game goes by the clock on the wall,
+so it was never the same evening twice, and what was forgiven had to be wide enough for the flame,
+the weather and whoever came to the lantern. Now the clock is held while they are taken and let go
+a picture at a time, and two runs of the whole ritual are the same to the dot. So one step of
+colour in one dot of a hundred is enough to fail, where it was a quarter of the way from black to
+white in six to twelve. There are twelve more, too: every campsite at noon, since it is dark in all
+of the sixteen. Three small faults were put in on purpose to see. A trodden floor 6 % darker, a
+bear box 30 cm further off and a light 2 % brighter are each caught, and another sentence in the
+box at the bottom is let through, as it should be.
+
 What turned up on the way:
 
+- **The dawn waited for something else to happen.** The sky is worked out afresh every twenty
+  seconds, and the light was only told when something else had the page drawn again. To somebody
+  sitting still that was the save every half a minute, so the morning stood where it was and then
+  caught up. It was hard to catch, because every part of the day has a line of its own, and the line
+  carried the light over with it.
+- **There was a sun in the corner in the middle of the night**, beside the moon, because a clear sky
+  was drawn as one. It is stars after dark, and thin cloud has the moon behind it.
 - **Every campsite had a loon, an owl or a nightjar in it**, one about every forty seconds, drawn
   at random and said by nobody. That included the desert and the salt.
 - **Gusts hissed in the leaves** where there is not a leaf for miles.
@@ -1955,12 +1973,12 @@ Recorded plainly, because a plan that only lists wins is not a plan.
 | S23 | ~~The woods do not answer you.~~ **Closed** (Session 21). A heap goes down as it is carried off, and boulders, fallen trunks and landmarks are in the way. | The campsite stopped being a place the moment you noticed. | — |
 | S24 | ~~Rain, snow and leaves fall within thirteen metres of the fire~~ and nowhere else. **Closed** (Session 21). They fall round whoever is looking. | Walk out to the lake in the rain and it stopped. | — |
 | S25 | ~~A few numbers still reach a player.~~ **Closed** (Session 21). The cycle, the turns of the stick and how far off a shared fire is are all told in words. | §5.3. | — |
-| S26 | **The sixteen reference pictures forgive too much.** A new floor at every campsite changed 6 to 25 % of each and passed. | It is the check that the picture has not changed. | The weather is not held while they are taken: the same roast was photographed in six kinds of it in twenty-five runs. Hold it and the hour in `e2e/stages.ts`, measure again (`npm run visual:measure`), then bring the limits in `tools/visual/rules.mjs` down to what is left. |
+| S26 | ~~The sixteen reference pictures forgive too much.~~ **Closed** (Session 26). The clock is held while they are taken, so they are the same to the dot, and one step of colour in one dot of a hundred fails. There is one of every campsite at noon as well. | It is the check that the picture has not changed. | — |
 | S27 | ~~Every animal is the same four boxes.~~ **Closed** (Session 23). Sixty of the sixty-five have a body of their own, each lives where its note says it does, and the water has them in it. Three are clouds of something and are in S28 now. Two are never seen, and are not. | It is what the landmarks were before Session 21, and it is what somebody sits still to see. | — |
 | S28 | ~~There are lights in the words that are not in the sky.~~ **Closed** (Session 24). The aurora, the moonbow, heat lightning and a shower are drawn, and in the water; so are the fireflies, the midges, the brine flies and what comes to the lantern. | Cicada Bottoms is for fishing and for watching fireflies, and there were none to watch. | — |
 | S29 | **Two small things the files describe are still words only.** The box at Cedar Switchback has a book in it that nobody can open. And at Copperline Halt you are told that what you left on the platform has been taken and something else put there, without ever having left anything. (Every campsite can do what it is for, and so can the smaller things be done that were only described: Session 25.) | It is a promise in the game's own voice. | The register at Meltwater Cirque is how a book is done. |
 | S30 | ~~At night in the rain half of the floor is a grey sheet.~~ **Closed** (Session 26). What shines is what stands up out of it. | It hid the floors, which are half of every picture, in weather most campsites have. | — |
-| S31 | **Nobody has looked at some of it.** With reduced motion: the roast, the table, the carry, the reveal and the rod. A shared fire: other people's sticks and table, and a s'more somebody else put down. The lighthouse's beam from close to. | What has not been looked at has had something wrong with it every time. | Look. |
+| S31 | **Nobody has looked at some of it.** The other people at a shared fire are boxes: two for the legs, one for the body, one for both arms and one for the head, as the animals were (`scene/Campfire.tsx`). With reduced motion: the roast, the table, the carry, the reveal and the rod. Other people's sticks and table, and a s'more somebody else put down. The lighthouse's beam from close to. | What has not been looked at has had something wrong with it every time. | Look. |
 | S32 | **Small things.** Open water is knee deep and never deeper, so you can wade 32 m out into the lake at Loonwater and 38 m into the sea; and the mirror at Mirror Flats is that deep too, where its file says nowhere deeper than your ankle (`basinFor` in `packages/sim/src/water.ts`). A sliver of the lantern shows above the hint in the first view at the fire. What a place says about itself can be cut off by the answer to something you did. Two hours of the day are too alike in the contact sheet (3.49 steps apart, and 4 is the least it wants; last measured in Session 20). The hill behind Longlight is painted in streaks that run straight down. The oystercatcher never stands on the rock shelf. The part of an arm that is under water is the colour of the part that is not. Nothing draws what a one-time secret leaves behind it (`leavesEvidence`), such as the new vent beside the tub. | Each is small, and they are in every visit. | `npx playwright test --project=gallery` for the hours, `npm run look` for the rest. |
 | S33 | ~~Fifty-two sounds are a caption and nothing else~~, and every animal has a voice made out of the letters of its name. **Closed** (Session 26). All fifty-four are heard, from where they are; each animal says what its own note says it says, or nothing; and the wind, the water, whatever sings and what is underfoot are that campsite's. | Somebody who can hear was told that they had just heard something. | Ears (S7). |
 | S7 | **Audio is unheard.** Five hundred and forty tests cover its maths, its loudness, its scheduling and whether it does what the campsites' files say it does; no human has listened to it. | The SM-01's mechanical narrative is carried by sound, and so is most of what a night is like. | Someone with speakers. `npm run audio:soundscape` leaves a WAV of each night and each far-off sound in `artifacts/audio`, and `npm run audio:record` takes them down from the game itself. |

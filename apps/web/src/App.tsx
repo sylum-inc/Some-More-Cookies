@@ -2234,6 +2234,7 @@ export function App({ store }: AppProps): React.ReactElement {
 
   /** What the screen last said of its own accord. See `changesByItself`. */
   const lastSaid = useRef('');
+  const lastSky = useRef<object | null>(null);
 
   const onSimStep = useCallback(
     (r: RitualState) => {
@@ -2581,8 +2582,11 @@ export function App({ store }: AppProps): React.ReactElement {
 
       const beside = (r.soak && canReachTub(r.soak, player)) || (r.mothSheet && canReachSheet(r.mothSheet, player));
       const says = `${changesByItself(r, player.seated, throwRef.current)}/${beside}`;
-      if (says !== lastSaid.current) {
+      // The sun has moved, and the light is only handed on when the page is drawn again. Somebody
+      // sitting still at dawn is not doing anything else that would have it drawn.
+      if (says !== lastSaid.current || r.stargazing.sky !== lastSky.current) {
         lastSaid.current = says;
+        lastSky.current = r.stargazing.sky;
         store.touch();
       }
     },

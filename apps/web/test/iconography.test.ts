@@ -55,8 +55,16 @@ describe('every picture the HUD can ask for exists', () => {
   });
 
   it('has a sprite for every kind of weather', () => {
-    const missing = WEATHER_KINDS.filter((kind) => !inAtlas(weatherSprite(kind)));
+    const missing = WEATHER_KINDS.flatMap((kind) => ACTIVITY_WINDOWS.map((window) => weatherSprite(kind, window))).filter((name) => !inAtlas(name));
     expect(missing).toEqual([]);
+  });
+
+  it('has no sun in the sky at night', () => {
+    // A moon for the hour, and next to it a sun because the sky was clear.
+    for (const window of ACTIVITY_WINDOWS) {
+      const dark = timeSprite(window) === 'state-time-night' || window === 'dusk';
+      for (const kind of ['clear', 'high-cloud']) expect(weatherSprite(kind, window).endsWith('-night'), `${kind} at ${window}`).toBe(dark);
+    }
   });
 
   it('has a sprite for every state the fire can be in', () => {

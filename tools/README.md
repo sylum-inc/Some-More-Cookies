@@ -230,8 +230,14 @@ report says so in the same breath as every number.
 
 ### `npm run visual` — visual regression
 
-`e2e/visual.spec.ts` + `tools/visual/rules.mjs`. Two independent checks at each
-of sixteen ritual stages, because they fail on different things.
+`e2e/visual.spec.ts` + `tools/visual/rules.mjs`. Twenty-eight pictures: sixteen
+stages of the ritual, on one evening at Pine Hollow with everything round them on
+the screen, and every campsite at noon with nothing but the world in it. The
+sixteen are where most of the game happens, and it is dark in all of them. At
+noon a floor, a wood and a landmark can be seen all at once.
+
+Two independent checks at each of the sixteen, because they fail on different
+things, and the first of them at the twelve.
 
 **1. Pixel comparison against a committed baseline.** Playwright's built-in
 snapshot comparison; baselines are in `e2e/__screenshots__/` (set by
@@ -259,7 +265,7 @@ the relationship rather than either number.
 
 ```bash
 npm run visual:update        # rewrite every baseline from the current build
-npm run visual:measure       # re-measure the run-to-run noise floor
+npm run visual:measure       # how far each is from its baseline, without failing
 ```
 
 `visual:update` is the deliberate path, and the diff it produces is meant to be
@@ -268,28 +274,40 @@ rewrites only the pictures that fail, and one that is out of date and still
 passes is the one that needs it. Updating baselines to make a red build green without opening the
 diff is the one way this suite becomes worthless.
 
-#### How the tolerances were chosen
+#### The clock is held, so the same game is the same picture
 
-Not guessed. `npm run visual:measure` re-runs the whole suite against the
-committed baselines with **zero** tolerance and prints the resulting difference
-ratio per stage — the run-to-run noise floor. Measured here: 0–3 % of pixels,
-worst at `eating` (3 %), then `roasting`, `assembling` and `bitten` (2 %),
-everything else at or below 1 %, and `machine-armed` matching pixel-for-pixel.
+The game goes by the clock on the wall, so no two runs of an evening were ever the
+same evening. The flame had got to somewhere else, a cloud had come over, a moth
+was on the other side of the lantern. What the comparison forgave had to be wide
+enough for all of that, which was 6 to 12 % of the dots by as much as a quarter of
+the way from black to white. A new floor at every campsite went through it.
 
-That noise has three sources, and it bounds how tight the tolerances can ever
-be: the ordered 4×4 Bayer dither and 5:5:5 quantisation make flat areas differ
-by a quantisation step; the vertex jitter snaps positions to a virtual raster;
-and — the big one — the render loop advances the simulation by *wall-clock*
-delta, so the flame's flicker phase at the instant of a screenshot is not
-reproducible between runs. Stage *state* is reproducible. The exact pixels of
-the fire are not.
+`e2e/heldClock.ts` stops the page's clock and lets it go a picture at a time. The
+weather is held as well, nobody comes to visit, and nothing happens a long way off.
+What the page asks chance for is the same every time (what the simulation asks it
+for always was). Two runs are the same to the dot, all twenty-eight of them, and
+however busy the machine is with something else.
 
-The configured tolerances sit 4–12× above the measured noise, per stage, with
-the reasoning written next to each in `tools/visual/rules.mjs`.
+So the limits are one step of colour in one dot of a hundred, for every picture, and
+all that is forgiven is another machine. Measured, in dots that count:
 
-**Proves:** every stage renders a lit, structured, coloured picture that matches
-a reviewed baseline, and the machine's amber→blue narrative is really in the
-pixels.
+| | |
+| --- | --- |
+| the same game twice | none |
+| the same game in the browser GitHub uses, eight versions older than the one here | 0.02 to 0.20 % |
+| another sentence in the box at the bottom | 0.2 % |
+| trodden ground 6 % darker, which nobody would see without the two side by side | 4 to 8 % of an evening, 20 to 27 % of a noon |
+| the bear box moved by 30 cm | 1.2 to 3 % of whatever it is in |
+| a light 2 % brighter | 7 to 27 % |
+
+`npm run visual:measure` prints how far each picture is from its baseline and fails
+nothing. On the machine they were taken on it says 0.000 % twenty-eight times; what
+it is for is any other. Which words are on the screen is a check of its own, because
+of the third line.
+
+**Proves:** every stage and every campsite renders the picture that somebody
+reviewed, near enough to the dot; every stage is lit, structured and coloured; and
+the machine's amber→blue narrative is really in the pixels.
 
 **Cannot prove:** that the picture is good-looking, appetising, or well framed.
 Those are human judgements, and a baseline is only ever as good as the person

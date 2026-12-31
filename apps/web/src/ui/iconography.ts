@@ -94,8 +94,9 @@ export function timeSprite(window: string): SpriteName {
   }
 }
 
-/** What the sky is doing. */
-export function weatherSprite(kind: string): SpriteName {
+/** What the sky is doing. The two you can see through show what is up there at that hour. */
+export function weatherSprite(kind: string, window = 'midday'): SpriteName {
+  const sunIsUp = window === 'dawn' || timeSprite(window) === 'state-time-day';
   switch (kind) {
     case 'light-rain':
     case 'rain':
@@ -108,14 +109,14 @@ export function weatherSprite(kind: string): SpriteName {
     case 'fog':
       return 'state-weather-fog';
     case 'high-cloud':
-      return 'state-weather-cloud';
+      return sunIsUp ? 'state-weather-cloud' : 'state-weather-cloud-night';
     case 'overcast':
       return 'state-weather-overcast';
     case 'wind':
       return 'state-weather-wind';
     case 'clear':
     default:
-      return 'state-weather-clear';
+      return sunIsUp ? 'state-weather-clear' : 'state-weather-clear-night';
   }
 }
 

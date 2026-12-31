@@ -21,7 +21,7 @@ to 26 are this stretch of work, and "Known shortfalls" is the list),
   itself once #4's branch is gone. The public site changes only when the Pages
   workflow is run by hand after that, and that is the owner's too.
 - Nothing is half done and nothing is uncommitted. On 31 December the types, the
-  5,390 unit tests and all twenty-one browser suites passed in the container this was
+  5,391 unit tests and all twenty-one browser suites passed in the container this was
   written in.
 - **GitHub has run none of it.** From 17:34 UTC on 30 December it has started no job
   for this repository, so every check since is red without having looked at anything.
@@ -87,10 +87,9 @@ These are the ideas that found nearly everything worth fixing.
 
 The S numbers are rows in "Known shortfalls".
 
-1. **Reference pictures that notice (S26).** Hold the weather and the hour in
-   `e2e/stages.ts`, then tighten. Worth doing before much more art.
-2. **Look at what nobody has looked at (S31).**
-3. **The small things (S32)**, and the two that are left of S29.
+1. **Look at what nobody has looked at (S31)**, and first of all the other people at a
+   shared fire, who are still the boxes that everything else used to be.
+2. **The small things (S32)**, and the two that are left of S29.
 
 What the campsites are for (S29) is done, all twelve of them. If there is ever another:
 each is something that is done with the hands and answered, by a key as well as a finger.
@@ -114,7 +113,7 @@ Which branches you may push to is theirs to tell you.
 ```bash
 git checkout claude/landmarks-and-coals && npm install
 npm run typecheck && npx tsc -p e2e --noEmit     # a minute
-npx vitest run                                   # a minute and a half, 5,390 tests
+npx vitest run                                   # a minute and a half, 5,391 tests
 npm run look:build -- now                        # six seconds
 npm run look -- now sheet "pine_hollow;noon"     # any campsite, hour, weather and place
 npm run look:what -- now "pine_hollow;noon" 0.5,0.8   # what is drawn there
@@ -147,7 +146,12 @@ run the suites it touches, write a line in the plan, commit, push.
   copperline_halt, mirror_flats and cicada_bottoms. `npm run look` says so; a page
   opened by hand does not.
 - **`--update-snapshots` on its own rewrites only pictures that fail.** Use
-  `npm run visual:update`, and look at all sixteen.
+  `npm run visual:update`, and look at all twenty-eight. If they changed and you did
+  not mean them to, they are right and you are wrong: the clock is held while they are
+  taken (`e2e/heldClock.ts`), and nothing in them is left to luck.
+- **With the clock held nothing moves until it is let go**, not even what the page is
+  waiting for. `openHeld` gets a campsite open that way, and `time.pass(ms)` lets some of
+  it go. It is also how to ask what is told to the page and when.
 - **After `act(page, 'arrive')`, wait** for the stage to be `at-fire` and for
   `waitForCameraStill` before moving anybody. Their height is the ground's to
   decide, so set `x` and `z` and leave `y`.

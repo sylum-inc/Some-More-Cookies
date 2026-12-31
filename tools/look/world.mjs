@@ -79,8 +79,8 @@ export async function open(name) {
   const visit = async (env, options = {}) => {
     const { camp = 'camp-night', hour = 'night', quality = 'mid', width = 852, height = 480, scale = 1, touch = false } = options;
     const { kind = 'clear', rain = 0, cover = rain > 0 ? 0.7 : 0.05, fog = 0.04, wind = 0.6 } = options;
-    // Something to do in the page before there is anything else in it.
-    const { before = null } = options;
+    // Something to do in the page before there is anything else in it. And the way in, if it is to somebody's fire.
+    const { before = null, link = null } = options;
     const event = SKY_EVENTS.includes(kind) ? kind : null;
     const at = HOURS[hour] ?? Date.parse(hour);
     if (!Number.isFinite(at)) throw new Error(`"${hour}" is not an hour. ${Object.keys(HOURS).join(', ')}, or a date.`);
@@ -103,8 +103,10 @@ export async function open(name) {
         }
       };
     }, at);
-    await page.goto(`http://127.0.0.1:${server.address().port}/?camp=${camp}&env=${env}&quality=${quality}`);
+    await page.goto(`http://127.0.0.1:${server.address().port}/?${link ?? `camp=${camp}&env=${env}`}&quality=${quality}`);
     await page.waitForFunction(() => Boolean(window.__someMore?.three));
+    // A shared campsite is somebody else's, and until it has come over the wire this is another one.
+    if (link) await page.waitForFunction(() => Boolean(window.__someMore.campfire?.joined && window.__someMore.campfire.timeline), null, { timeout: 90_000 });
     await page.evaluate(() => window.__someMore.actions.arrive());
     // Which is done on the next picture, and puts them by the fire. Anybody
     // stood somewhere else before that was found by the fire after all.
@@ -114,11 +116,31 @@ export async function open(name) {
     if (shown !== env) throw new Error(`There is no campsite called ${env}: this is ${shown}.`);
     await page.evaluate(
       ({ at, weather }) => {
-        const { store } = window.__someMore;
-        const { ritual } = store.state;
+        const { store, three } = window.__someMore;
+        const { stargazing, ...ritual } = store.state.ritual;
+        const evening = stargazing.sky;
         Object.assign(ritual.weather, weather, { nextKind: weather.kind, transition: 1, secondsUntilTransition: 1e6 });
-        Object.assign(ritual.stargazing, { epochMs: at, elapsed: 0, secondsUntilSkyRefresh: 0 });
-        store.touch();
+        Object.assign(stargazing, { epochMs: at, elapsed: 0, secondsUntilSkyRefresh: 0 });
+        /*
+         * The light goes from the evening to that hour over a second or two, and on a
+         * busy machine over a good many. Asked for before it has got there, a noon
+         * came out as anything down to a night.
+         */
+        return new Promise((done) => {
+          let was = null;
+          let still = 0;
+          const look = () => {
+            requestAnimationFrame(still < 3 ? look : () => done());
+            if (stargazing.sky === evening) return;
+            if (was === null) store.touch();
+            const { r, g, b } = three.scene.background;
+            const now = [r, g, b, performance.now() / 1000];
+            // Slower than that and it is within a two hundred and fiftieth of where it is going.
+            still = was && [0, 1, 2].every((i) => Math.abs(now[i] - was[i]) < 0.004 * (now[3] - was[3])) ? still + 1 : 0;
+            was = now;
+          };
+          look();
+        });
       },
       { at, weather: { kind: event ? 'clear' : kind, precipitation: rain, cloudCover: cover, fog, windSpeed: wind } },
     );

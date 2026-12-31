@@ -24,6 +24,7 @@
  *            something different happening under it — except clear, which is
  *            the cloud's absence and so is the sun alone with its rays. That
  *            sun is the same sun the day icon uses: one sun exists in this set.
+ *            After dark a sky you can see is one with stars in it, or the moon.
  *   time     the same shallow ridge of ground along the bottom of all four,
  *            with one body in the sky. Height is the hour. Dawn is a pale
  *            hemisphere cut by the horizon with flat rays lying on the ground;
@@ -236,6 +237,16 @@ function star(pix, x, y, big = false) {
   pix.set(x, y + 1, "cream3");
 }
 
+/** A star near enough to be a shape: four points as long as `r`, drawn in to a waist. */
+function glint(pix, x, y, r) {
+  for (let d = -r; d <= r; d++) {
+    const wide = Math.max(0, Math.round((r - Math.abs(d)) ** 2 / (r * 2.6)));
+    const key = Math.abs(d) > r * 0.6 ? "cream3" : "cream4";
+    pix.line(x - wide, y + d, x + wide, y + d, key);
+    pix.line(x + d, y - wide, x + d, y + wide, key);
+  }
+}
+
 /* -------------------------------------------------------------------------- */
 
 export const SPRITES = [
@@ -380,12 +391,46 @@ export const SPRITES = [
   },
 
   {
+    /*
+     * Clear, at night. Stars and nothing in front of them.
+     *
+     * The sun above stood here at every hour, so in the middle of the night the
+     * corner showed a moon and beside it a sun. No moon in this one either: the
+     * moon is the hour's, and stands next to it.
+     */
+    name: "state-weather-clear-night",
+    draw(pix) {
+      glint(pix, 13, 17, 7);
+      glint(pix, 23, 8, 4);
+      glint(pix, 24, 23, 3);
+      star(pix, 7, 6);
+      star(pix, 5, 26);
+      star(pix, 28, 15);
+      pix.outline();
+    },
+  },
+
+  {
     // High cloud. The family's cloud in the family's place, with the sun still
     // getting past it — this is the sky you can see blue through.
     name: "state-weather-cloud",
     draw(pix) {
-      sun(pix, 21, 11, 5, "ember2", "ember3", "ember4");
-      cloud(pix, CLOUD_Y, "stone2", "stone3", "stone4");
+      // High enough to be behind it only: a row of sun showed underneath the cloud.
+      sun(pix, 22, 9, 5, "ember2", "ember3", "ember4");
+      cloud(pix, CLOUD_Y + 1, "stone2", "stone3", "stone4");
+      pix.outline();
+    },
+  },
+
+  {
+    // High cloud at night: the same, with the moon getting past it.
+    name: "state-weather-cloud-night",
+    draw(pix) {
+      pix.disc(10, 9, 5.4, 5.4, "cream3");
+      pix.disc(9.4, 8.4, 3.2, 3.2, "cream4");
+      pix.disc(13.5, 9.5, 4.8, 4.8, "none");
+      star(pix, 25, 7, true);
+      cloud(pix, CLOUD_Y + 5, "stone2", "stone3", "stone4");
       pix.outline();
     },
   },

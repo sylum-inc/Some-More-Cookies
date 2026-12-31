@@ -928,7 +928,7 @@ export function Hud(props: HudProps): React.ReactElement {
       >
         <Sprite name={fireSprite(ritual.fire)} scale={1} title={`The fire: ${describeFireState(ritual.fire)}`} />
         <Sprite name={timeSprite(ritual.window)} scale={1} title={`Time: ${ritual.window.replace('-', ' ')}`} />
-        <Sprite name={weatherSprite(ritual.weather.kind)} scale={1} title={`Sky: ${ritual.weather.kind.replace('-', ' ')}`} />
+        <Sprite name={weatherSprite(ritual.weather.kind, ritual.window)} scale={1} title={`Sky: ${ritual.weather.kind.replace('-', ' ')}`} />
       </div>
     ) : null;
 

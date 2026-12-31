@@ -2,22 +2,27 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { expect, test } from '@playwright/test';
 
-import { MOONLESS, pinNight } from './helpers.js';
+import { ENVIRONMENTS } from '@somemore/content';
+
+import { openHeld } from './heldClock.js';
+import { MOONLESS, act } from './helpers.js';
 import { sampleFrame, type FrameMetrics } from './instrument.js';
-import { driveRitual, openWorld, type RoastOutcome, type StageId } from './stages.js';
-import { HEALTH, TOLERANCE, checkFrameHealth } from '../tools/visual/rules.mjs';
+import { driveRitual, type RoastOutcome, type StageId } from './stages.js';
+import { HEALTH, SAME, checkFrameHealth } from '../tools/visual/rules.mjs';
 
 /**
- * Visual regression for the ritual.
+ * Visual regression: the ritual from one end to the other on one night, and
+ * every campsite as it is at noon.
  *
  * Two independent checks run at every stage, because they fail on different
  * things:
  *
  *  1. **Pixel comparison against a committed baseline.** Catches "the picture
- *     changed" — geometry moved, a material stopped drawing, the framing
- *     shifted. Tolerances are wide enough for the ordered dither, the vertex
- *     jitter and the fire's per-frame flicker, and are set from measured
- *     run-to-run noise rather than guessed. See `tools/visual/rules.mjs`.
+ *     changed" — a floor painted otherwise, a landmark that has moved, a
+ *     material that stopped drawing. The clock is held while it is taken
+ *     (`heldClock.ts`), so the same game gives the same picture to the dot,
+ *     and it can be told from one that has hardly changed at all. How much is
+ *     let through, and why any is, is in `tools/visual/rules.mjs`.
  *
  *  2. **Frame health, from the luminance distribution.** Catches "the picture
  *     is broken" without needing any baseline at all: an all-black stage, a
@@ -33,25 +38,66 @@ import { HEALTH, TOLERANCE, checkFrameHealth } from '../tools/visual/rules.mjs';
 
 const REPORT = resolve(process.cwd(), 'artifacts/visual/frame-metrics.json');
 
+/** The middle of a short day, at every one of them. */
+const NOON = '2026-12-21T16:52:30Z';
+
 /**
- * `VISUAL_MEASURE=1` turns the suite into a tolerance-calibration run.
+ * `VISUAL_MEASURE=1` says how far each picture is from its baseline, and fails
+ * nothing.
  *
- * Every stage is compared against its baseline with *zero* tolerance and the
- * resulting difference ratio is recorded instead of failing the run. That is
- * the run-to-run noise floor — the number the tolerances in
- * `tools/visual/rules.mjs` have to sit above. Without it, "how tolerant should
- * this be" is a guess, and a guessed tolerance is either flaky or blind.
+ * On the machine the baselines were taken on the answer is no dots at all. So
+ * what it is for is any other machine: `SAME` in `tools/visual/rules.mjs` has
+ * to be wider than what comes out there, and not much wider.
  *
  * `npm run visual:measure` runs it.
  */
 const MEASURING = process.env['VISUAL_MEASURE'] === '1';
 
-/** Parses "123 pixels (ratio 0.05 of all image pixels) are different." */
-function diffRatioFrom(message: string): number | null {
-  const ratio = /ratio ([0-9.]+) of all image pixels/.exec(message);
-  if (ratio) return Number(ratio[1]);
-  return /Screenshot comparison failed/.test(message) ? Number.NaN : null;
+/** By how much of the picture each one was out. Only when measuring. */
+const noise: { picture: string; ratio: number }[] = [];
+
+/**
+ * Compares, or when measuring finds out how far off it is. `dots` is how many there are in it.
+ *
+ * One that is different does not stop the rest from being looked at: which of
+ * them have changed says more about what has happened than any one of them.
+ */
+async function compare(
+  picture: string,
+  dots: number,
+  look: (as: typeof expect | typeof expect.soft, limits: { maxDiffPixelRatio: number; threshold: number }) => Promise<void> | void,
+): Promise<void> {
+  if (!MEASURING) {
+    await look(expect.soft, { maxDiffPixelRatio: SAME.ratio, threshold: SAME.threshold });
+    return;
+  }
+  try {
+    await look(expect, { maxDiffPixelRatio: 0, threshold: SAME.threshold });
+    noise.push({ picture, ratio: 0 });
+  } catch (error) {
+    // "123 pixels (ratio 0.01 of all image pixels) are different." The ratio is rounded up to the next hundredth.
+    const count = /([0-9]+) pixels \(ratio/.exec(String((error as Error).message));
+    noise.push({ picture, ratio: count ? Number(count[1]) / dots : Number.NaN });
+  }
 }
+
+test.afterAll(() => {
+  if (!MEASURING) return;
+  console.log(
+    [
+      '',
+      `How far each picture is from its baseline. ${(SAME.ratio * 100).toFixed(1)}% is let through.`,
+      ...noise.map(({ picture, ratio }) => `  ${picture.padEnd(24)} ${(ratio * 100).toFixed(3)}%`),
+      '',
+    ].join('\n'),
+  );
+  mkdirSync(dirname(REPORT), { recursive: true });
+  writeFileSync(
+    resolve(dirname(REPORT), 'pixel-noise.json'),
+    `${JSON.stringify({ measuredAt: new Date().toISOString(), limits: SAME, noise }, null, 2)}\n`,
+    'utf8',
+  );
+});
 
 test.describe('visual regression', () => {
   test('every ritual stage matches its baseline and is a well-formed picture', async ({ page }) => {
@@ -62,15 +108,12 @@ test.describe('visual regression', () => {
     const failures: string[] = [];
     /** What each stage actually told the player to do. See (3) below. */
     const guidanceByStage: Record<string, string> = {};
-    const noise: { stage: string; ratio: number }[] = [];
     let roast: RoastOutcome | null = null;
     let turns = 0;
     const warnings: string[] = [];
 
     // The moon is tonight's real moon, and a baseline cannot be of every night.
-    await pinNight(page, MOONLESS);
-    // The picture most people get, which is the one worth keeping an eye on.
-    await openWorld(page, 'camp-visual', 'pine_hollow', 'high');
+    const time = await openHeld(page, { camp: 'camp-visual', env: 'pine_hollow', quality: 'high', at: MOONLESS });
 
     await driveRitual(
       page,
@@ -84,20 +127,15 @@ test.describe('visual regression', () => {
         /*
          * --- (3) the words on the screen ---------------------------------
          *
-         * Read as text, not looked for in the picture, because the pixel
-         * comparison cannot see it. Its tolerances are six to twelve per cent
-         * of the frame — measured from the fire's own flicker, and rightly so —
-         * and a line of thirteen-pixel type is about three tenths of one per
-         * cent. The whole guidance line was replaced during this session and
-         * every baseline kept passing; `--update-snapshots` did not even
-         * rewrite the files, because nothing had "changed" by that measure.
+         * Read as text, because the pixel comparison lets them through: another
+         * sentence altogether is a fifth of one per cent of the picture. The
+         * whole guidance line was replaced once and every baseline kept passing.
          *
          * Recorded rather than asserted against a fixed table: the wording is
          * meant to be edited, and a suite that goes red because somebody
          * improved a sentence teaches people to update baselines without
-         * reading them. What it must not do is stay silent, which is what it
-         * did. An empty line at a stage that should have one *is* a failure —
-         * that is the guidance not rendering at all.
+         * reading them. An empty line at a stage that should have one *is* a
+         * failure — that is the guidance not rendering at all.
          */
         const guidance = (await page.getByTestId('guidance').textContent())?.trim() ?? '';
         guidanceByStage[stage] = guidance;
@@ -106,35 +144,19 @@ test.describe('visual regression', () => {
         }
 
         // --- (1) pixel comparison against the committed baseline -----------
-        const options = {
-          maxDiffPixelRatio: MEASURING ? 0 : (TOLERANCE[stage] ?? TOLERANCE.default),
-          // Per-pixel colour distance below which two pixels count as equal.
-          // The ordered 4×4 Bayer dither means neighbouring frames legitimately
-          // differ by one quantisation step over large areas of flat colour.
-          threshold: HEALTH.pixelThreshold,
-          animations: 'disabled' as const,
-          caret: 'hide' as const,
-          ...(MEASURING ? { timeout: 5_000 } : {}),
-        };
-        if (MEASURING) {
-          try {
-            await expect(page).toHaveScreenshot(`${stage}.png`, options);
-            noise.push({ stage, ratio: 0 });
-          } catch (error) {
-            const ratio = diffRatioFrom(String((error as Error).message));
-            noise.push({ stage, ratio: ratio ?? Number.NaN });
-          }
-        } else {
-          await expect(page).toHaveScreenshot(`${stage}.png`, options);
-        }
+        const { width, height } = page.viewportSize()!;
+        await compare(stage, width * height, (as, limits) =>
+          // Nothing moves by itself while it waits, so there is no use in its waiting for long.
+          as(page).toHaveScreenshot(`${stage}.png`, { ...limits, animations: 'disabled', caret: 'hide', timeout: 5_000 }),
+        );
       },
-      // Longer settle than the perf suite: a screenshot of a half-composed
-      // frame is a false positive nobody can debug.
-      1400,
+      // Twenty pictures, for what eases in to have done so.
+      1000,
       (outcome, presses) => {
         roast = outcome;
         turns = presses;
       },
+      time,
     );
 
     /*
@@ -176,32 +198,6 @@ test.describe('visual regression', () => {
       }
     }
 
-    if (MEASURING) {
-      const tolerance = (stage: string) =>
-        (TOLERANCE as Record<string, number>)[stage] ?? TOLERANCE.default;
-      console.log(
-        [
-          '',
-          'Run-to-run pixel noise against the committed baselines (zero tolerance):',
-          ...noise.map(
-            (entry) =>
-              `  ${entry.stage.padEnd(14)} differing pixels ${(entry.ratio * 100).toFixed(2)}%` +
-              `   configured tolerance ${(tolerance(entry.stage) * 100).toFixed(0)}%` +
-              `   headroom x${(tolerance(entry.stage) / Math.max(entry.ratio, 1e-6)).toFixed(1)}`,
-          ),
-          '',
-          '  A tolerance below the measured noise is flaky; far above it is blind.',
-          '',
-        ].join('\n'),
-      );
-      mkdirSync(dirname(REPORT), { recursive: true });
-      writeFileSync(
-        resolve(dirname(REPORT), 'pixel-noise.json'),
-        `${JSON.stringify({ measuredAt: new Date().toISOString(), tolerances: TOLERANCE, noise }, null, 2)}\n`,
-        'utf8',
-      );
-    }
-
     // --- amber gives way to blue ------------------------------------------
     // Not a pixel comparison: a colour-temperature relationship between two
     // stages, which survives any amount of dither noise and is the single most
@@ -223,7 +219,7 @@ test.describe('visual regression', () => {
           what: 'Per-stage frame health measured from the actual pixels of the WebGL canvas.',
           capturedAt: new Date().toISOString(),
           thresholds: HEALTH,
-          pixelTolerances: TOLERANCE,
+          same: SAME,
           amberToBlue: { processingWarmth: processing.warmth, freezingWarmth: freezing.warmth },
           roast,
           warnings,
@@ -268,4 +264,31 @@ test.describe('visual regression', () => {
     expect(failures, `frame health problems:\n${failures.join('\n')}`).toEqual([]);
     expect(errors, `page errors: ${errors.join(' | ')}`).toEqual([]);
   });
+
+  /*
+   * And the other eleven, by day, when there is most to see.
+   *
+   * On the setting everybody gets, from where the walk in leaves you: over the fire at
+   * whatever stands behind it. The game's own dots and nothing on top of them, so a
+   * change to a button is not a change to a campsite.
+   */
+  for (const { id, name } of ENVIRONMENTS) {
+    test(`${name} at noon is as it was`, async ({ page }) => {
+      const errors: string[] = [];
+      page.on('pageerror', (error) => errors.push(error.message));
+      const time = await openHeld(page, { camp: 'camp-visual', env: id, quality: 'mid', at: MOONLESS, sky: NOON });
+      await act(page, 'arrive');
+      await time.pass(1000);
+      await time.untilStill();
+      const drawn = await page.evaluate(() => {
+        const { gl, scene, camera } = window.__someMore!.three!;
+        gl.render(scene, camera);
+        return { url: gl.domElement.toDataURL(), dots: gl.domElement.width * gl.domElement.height };
+      });
+      await compare(`noon-${id}`, drawn.dots, (as, limits) =>
+        as(Buffer.from(drawn.url.split(',')[1]!, 'base64')).toMatchSnapshot(`noon-${id}.png`, limits),
+      );
+      expect(errors, `page errors: ${errors.join(' | ')}`).toEqual([]);
+    });
+  }
 });

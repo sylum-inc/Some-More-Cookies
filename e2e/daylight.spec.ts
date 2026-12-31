@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
-import { act, capture } from './helpers.js';
+import { openHeld } from './heldClock.js';
+import { MOONLESS, act, capture } from './helpers.js';
 
 /**
  * The sun coming up, on screen.
@@ -11,6 +12,45 @@ import { act, capture } from './helpers.js';
  * "does daylight ruin the look" is not a question a number settles.
  */
 test.describe('the sun comes up', () => {
+  /*
+   * The hour is worked out every twenty seconds, and what it does to the light was
+   * only handed on when something else had the page drawn again. Where nothing is
+   * said for a while that is the save every half a minute, so the morning stood
+   * still and then caught up, and a picture taken at noon could be of the night.
+   *
+   * With the clock held, and within the middle of one day. A place has a line for
+   * every part of it, and the line had the page drawn again and the light with it.
+   */
+  test('and does not wait for anybody to do something', async ({ page }) => {
+    const time = await openHeld(page, { camp: 'daylight', env: 'ashfall_barrens', quality: 'mid', at: MOONLESS });
+    await act(page, 'arrive');
+    const hourIs = (iso: string): Promise<void> =>
+      page.evaluate((epochMs) => {
+        Object.assign(window.__someMore!.store.state.ritual.stargazing, { epochMs, elapsed: 0, secondsUntilSkyRefresh: 0 });
+      }, Date.parse(iso));
+    /** How high the sun is, and how high it is drawn, degrees. */
+    const sun = (): Promise<{ is: number; drawn: number }> =>
+      page.evaluate(() => {
+        const { store, three } = window.__someMore!;
+        const DEGREES = 180 / Math.PI;
+        let up = Number.NaN;
+        (three!.scene as unknown as { traverse: (visit: (thing: unknown) => void) => void }).traverse((thing) => {
+          const way = (thing as { material?: { uniforms?: { uSunWay?: { value: { y: number } } } } }).material?.uniforms?.uSunWay;
+          if (way) up = way.value.y;
+        });
+        return { is: store.state.ritual.stargazing.sky.sun.altitude * DEGREES, drawn: Math.asin(up) * DEGREES };
+      });
+    await hourIs('2026-12-21T16:52:30Z');
+    await time.pass(8000);
+    const noon = await sun();
+    expect(noon.drawn).toBeCloseTo(noon.is, 1);
+    await hourIs('2026-12-21T17:40:00Z');
+    await time.pass(1000);
+    const later = await sun();
+    expect(noon.is - later.is, 'it has gone down a little').toBeGreaterThan(0.5);
+    expect(later.drawn, 'it was drawn where it had been fifty minutes before').toBeCloseTo(later.is, 1);
+  });
+
   test('walks a whole cycle and stays legible at every hour', async ({ page }) => {
     await page.goto('/?camp=daylight&env=pine_hollow');
     await page.waitForFunction(() => Boolean(window.__someMore?.three));

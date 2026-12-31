@@ -227,6 +227,12 @@ The sky is **eased in the frame loop, not set from a render**: React re-renders
 when the store says something changed, which is not every frame and is on no
 schedule the sun cares about.
 
+What it is eased *towards* comes from a render all the same, and the sky is worked
+out afresh every twenty seconds. So App says so when it has been. It used to wait
+for something else to have the page drawn again, and to somebody sitting still
+nothing else was happening except the save every half a minute: the dawn stood where
+it was and then caught up.
+
 A later art review found three more, and all three had the same shape — the
 thing had been built, and something one layer down meant it never reached the
 frame:
@@ -1652,7 +1658,7 @@ The second is the instructive one, because **no constant could have been correct
 
 **The rule:** where two HUD channels can be on screen together, either lay them out so the browser keeps them apart, or check the boxes. `hudBoxes`/`hudCollisions` in `e2e/helpers.ts` read the bounding boxes of every visible channel; `access.spec.ts` runs it at desktop width at the moment the notice and the reach prompt collide, and `mobile.spec.ts` runs it at all three device sizes, which is where a wrapped line makes a collision likeliest and where nobody is looking.
 
-A visual baseline cannot stand in for this. It compares whole frames at a six-to-twelve per cent tolerance, measured from the fire's own flicker; one panel moving under another is a fraction of one per cent.
+A visual baseline cannot stand in for this. It lets one dot in a hundred be different, so that another sentence is not another picture, and one panel moving under another is less than that.
 
 ### 9.2 A manifest field can be written in two voices, and only one of them may reach a player
 
@@ -1850,7 +1856,7 @@ observation about this minute rather than a preference.
 | Client logic | Unit tests for pure helpers (materials, input mapping, PS1 math, audio math) |
 | E2E | Playwright drives the full ritual in Chromium and captures screenshots per stage. Most suites call the game's actions, which is quick and goes round the input; `hands` does the whole ritual with a mouse and then a finger, pressing only what can be seen |
 | Geometry | `apps/web/test/raster.ts` draws the real meshes from the real eye with a depth buffer, so a test can ask what is in the picture and what is in front of it, with no browser |
-| Visual | Screenshot capture at each ritual stage for human inspection, plus frame-health metrics, plus the guidance line read back as **text** — a whole-frame pixel ratio cannot see a line of 13px type, so without that the words on the screen were unverified |
+| Visual | A picture of each ritual stage, and of every campsite at noon, against one somebody has looked at. The page's clock is held and let go a picture at a time (`e2e/heldClock.ts`), so the same game is the same picture to the dot and one step of colour in one dot of a hundred is enough to fail. Plus frame-health metrics, plus the guidance line read back as **text** — a whole-frame pixel ratio cannot see a line of 13px type, so without that the words on the screen were unverified |
 | Performance | Frame-time instrumentation with a headless budget assertion |
 
 ---

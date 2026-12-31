@@ -1681,6 +1681,10 @@ What turned up on the way:
   goes towards.
 - **A tap on a phone could put a hand up and straight down again**, because the button
   that came up under the finger got the end of the same tap.
+- **The fire you left could be forgotten.** Whatever the service sent back took the place
+  of all that a campsite remembers, and the service is never told about the coals in the
+  pit or how well the animals know you. Anybody who switched to something else and did not
+  come back that night found a pit that nobody had used.
 
 ## What the tools measured
 

@@ -1254,8 +1254,11 @@ test.describe('a rail to balance on', () => {
     await expect.poll(async () => (await player()).speed, { message: 'striding out', timeout: 20_000 }).toBeGreaterThan(1.8);
     await expect.poll(async () => { const { x, z } = await player(); return Math.hypot(out.x, out.z) - Math.hypot(x, z); }, { message: 'metres nearer to it', timeout: 40_000 }).toBeGreaterThan(5);
     // It is a long way, and any key is enough to have had enough of it.
-    await page.keyboard.press('s');
-    expect(await page.evaluate(() => window.__someMore!.player!.moveTarget)).toBeNull();
+    // Down and up again between one picture and the next, as it is for anybody whose pictures take their time.
+    await page.evaluate(() => {
+      for (const kind of ['keydown', 'keyup']) window.dispatchEvent(new KeyboardEvent(kind, { key: 's', bubbles: true }));
+    });
+    await expect.poll(() => page.evaluate(() => window.__someMore!.player!.moveTarget)).toBeNull();
 
     // The other way there is a chair, and it is for sitting in.
     await onTheLine(page, -399.3, 0.1, 'back');

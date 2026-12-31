@@ -186,6 +186,7 @@ describe('keyboard', () => {
     const keys = new KeyboardMovement();
     keys.down('w');
     expect(keys.intent().forward).toBe(1);
+    keys.moved();
     keys.up('w');
     keys.down('s');
     expect(keys.intent().forward).toBe(-1);
@@ -203,9 +204,11 @@ describe('keyboard', () => {
     keys.down('ArrowLeft');
     expect(keys.intent()).toEqual({ forward: 0, strafe: 0 });
     expect(keys.look().yaw).toBeLessThan(0);
+    keys.moved();
     keys.up('ArrowLeft');
     keys.down('ArrowRight');
     expect(keys.look().yaw).toBeGreaterThan(0);
+    keys.moved();
     keys.up('ArrowRight');
     keys.down('ArrowUp');
     expect(keys.look().pitch).toBeGreaterThan(0);
@@ -244,8 +247,34 @@ describe('keyboard', () => {
   it('stops turning when the key comes up', () => {
     const keys = new KeyboardMovement();
     keys.down('ArrowRight');
+    keys.moved();
     keys.up('ArrowRight');
     expect(keys.look()).toEqual({ yaw: 0, pitch: 0 });
+  });
+
+  // On a slow machine a picture takes longer than a finger. It was pressed, and nothing had been told.
+  it('has been pressed, however soon it was let go of', () => {
+    const keys = new KeyboardMovement();
+    keys.down('s');
+    keys.down('ArrowLeft');
+    keys.up('s');
+    keys.up('ArrowLeft');
+    expect(keys.intent().forward).toBe(-1);
+    expect(keys.look().yaw).toBeLessThan(0);
+    // And for one step of it, and no longer.
+    expect(keys.moved()).toBe(true);
+    expect(keys.intent()).toEqual({ forward: 0, strafe: 0 });
+    expect(keys.look()).toEqual({ yaw: 0, pitch: 0 });
+    // One that is still down goes on for as long as it is.
+    keys.down('w');
+    expect(keys.moved()).toBe(false);
+    expect(keys.intent().forward).toBe(1);
+    keys.up('w');
+    expect(keys.intent().forward).toBe(0);
+    // And nothing is left over from before the page was looked away from.
+    keys.down('w');
+    keys.clear();
+    expect(keys.intent().forward).toBe(0);
   });
 
   it('is case insensitive', () => {
@@ -266,6 +295,7 @@ describe('keyboard', () => {
     const keys = new KeyboardMovement();
     keys.down('w');
     keys.down('d');
+    keys.moved();
     keys.up('d');
     expect(keys.intent()).toEqual({ forward: 1, strafe: 0 });
     expect(keys.active).toBe(true);

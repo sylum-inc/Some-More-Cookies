@@ -235,6 +235,8 @@ export function App({ store }: AppProps): React.ReactElement {
   const movement = useMemo(() => new MovementController(), []);
   const bench = useMemo(() => new BenchController(), []);
   const keyboard = useMemo(() => new KeyboardMovement(), []);
+  /** Goes by whatever is still held down of it. */
+  const settleKeys = useRef<() => void>(() => undefined);
   const intentRef = useRef<MoveIntent>({});
   /*
    * Whether this device has a thumb.
@@ -2128,9 +2130,13 @@ export function App({ store }: AppProps): React.ReactElement {
       if (event.key === 'ArrowUp' && calling.current) bendTheCall(ritual, 0);
       if (event.key === 'ArrowUp' || event.key === 'ArrowDown') pushTheBlade(ritual, 0);
       keyboard.up(event.key);
+      goByTheKeys();
+    };
+    const goByTheKeys = (): void => {
       intentRef.current.move = keyboard.intent();
       intentRef.current.lookRate = ritual.skipping.held || calling.current !== null ? NO_LOOK : lookOrPush();
     };
+    settleKeys.current = goByTheKeys;
     // Losing focus mid-stride must not leave the player walking forever — or,
     // worse, turning forever, which a rate very much would.
     const onBlur = () => {
@@ -2224,6 +2230,7 @@ export function App({ store }: AppProps): React.ReactElement {
 
   const onSimStep = useCallback(
     (r: RitualState) => {
+      if (keyboard.moved()) settleKeys.current();
       const bridge = audioRef.current;
       let cue: AudioCue | null = null;
       if (bridge) {

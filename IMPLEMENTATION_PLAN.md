@@ -1778,6 +1778,10 @@ time the press carries with it now, and so do a stone's flick and the shake that
 a marshmallow out. Found because a browser test missed the torch while the machine was
 busy with something else; there is one now that keeps the page busy on purpose.
 
+**And a key has been pressed however soon it was let go of.** One that went down and up
+between two pictures was gone by the time anything moved: `S` to give up on a long walk
+did nothing, and neither did `W` to get up. It counts for one step at the least now.
+
 ## What the tools measured
 
 Automated verification now produces numbers rather than a tick. The full

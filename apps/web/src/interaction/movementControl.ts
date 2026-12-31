@@ -193,9 +193,15 @@ export class MovementController {
  */
 export class KeyboardMovement {
   private readonly held = new Set<string>();
+  /**
+   * Pressed since anything last moved. A picture can take longer than a finger
+   * does, and a key that went down and up in the middle of one was pressed.
+   */
+  private readonly fresh = new Set<string>();
 
   down(key: string): void {
     this.held.add(normaliseKey(key));
+    this.fresh.add(normaliseKey(key));
   }
 
   up(key: string): void {
@@ -204,6 +210,19 @@ export class KeyboardMovement {
 
   clear(): void {
     this.held.clear();
+    this.fresh.clear();
+  }
+
+  /** Everything has moved on by a step, for whatever was pressed. True if some of that has been let go of already. */
+  moved(): boolean {
+    if (this.fresh.size === 0) return false;
+    const early = [...this.fresh].some((key) => !this.held.has(key));
+    this.fresh.clear();
+    return early;
+  }
+
+  private on(key: string): boolean {
+    return this.held.has(key) || this.fresh.has(key);
   }
 
   get active(): boolean {
@@ -214,10 +233,10 @@ export class KeyboardMovement {
   intent(): { forward: number; strafe: number } {
     let forward = 0;
     let strafe = 0;
-    if (this.held.has('w')) forward += 1;
-    if (this.held.has('s')) forward -= 1;
-    if (this.held.has('d')) strafe += 1;
-    if (this.held.has('a')) strafe -= 1;
+    if (this.on('w')) forward += 1;
+    if (this.on('s')) forward -= 1;
+    if (this.on('d')) strafe += 1;
+    if (this.on('a')) strafe -= 1;
     const magnitude = Math.hypot(forward, strafe);
     if (magnitude > 1) {
       forward /= magnitude;
@@ -251,10 +270,10 @@ export class KeyboardMovement {
   look(): { yaw: number; pitch: number } {
     let yaw = 0;
     let pitch = 0;
-    if (this.held.has('arrowright')) yaw += LOOK_KEY_YAW_RATE;
-    if (this.held.has('arrowleft')) yaw -= LOOK_KEY_YAW_RATE;
-    if (this.held.has('arrowup')) pitch += LOOK_KEY_PITCH_RATE;
-    if (this.held.has('arrowdown')) pitch -= LOOK_KEY_PITCH_RATE;
+    if (this.on('arrowright')) yaw += LOOK_KEY_YAW_RATE;
+    if (this.on('arrowleft')) yaw -= LOOK_KEY_YAW_RATE;
+    if (this.on('arrowup')) pitch += LOOK_KEY_PITCH_RATE;
+    if (this.on('arrowdown')) pitch -= LOOK_KEY_PITCH_RATE;
     return { yaw, pitch };
   }
 }

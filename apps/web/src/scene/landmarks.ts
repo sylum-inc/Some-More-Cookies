@@ -225,7 +225,7 @@ export function landmarksKeepClear(standing: readonly StandingLandmark[]): Round
 /** And what you can stand on. */
 export function landmarksUnderfoot(standing: readonly StandingLandmark[]): Deck[] {
   return standing.flatMap((one) =>
-    one.made.treads.map(({ from, to, wide, round }): Deck => {
+    one.made.treads.map(({ from, to, wide, round, earth, boards }): Deck => {
       const [ax, az] = outOf(one, [from[0], from[2]]);
       const [bx, bz] = outOf(one, [to[0], to[2]]);
       const long = Math.hypot(bx - ax, bz - az);
@@ -238,6 +238,7 @@ export function landmarksUnderfoot(standing: readonly StandingLandmark[]): Deck[
         y: one.y + (from[1] + to[1]) / 2,
         ...(Math.abs(to[1] - from[1]) > 1e-6 ? { rise: (to[1] - from[1]) / long } : {}),
         ...(round === undefined ? {} : { round }),
+        ...(earth ? { of: 'earth' as const } : boards ? { of: 'boards' as const } : {}),
       };
     }),
   );

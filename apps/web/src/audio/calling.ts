@@ -12,6 +12,7 @@
  *             it too, because the campsites say they do
  */
 
+import { WAIL } from './calls.js';
 import { safeDisconnect, safeStop } from './context.js';
 import { safeFrequency } from './envelopes.js';
 import type { LayerDeps } from './layer.js';
@@ -121,19 +122,6 @@ interface Voice {
   readonly out: GainNode;
   readonly nodes: readonly AudioNode[];
 }
-
-/** The parts of a wail: seconds in, hertz, and how loud. */
-const WAIL: readonly (readonly [at: number, hz: number, loud: number])[] = [
-  [0, 372, 0],
-  [0.16, 392, 0.62],
-  [0.62, 408, 0.7],
-  // There is no getting from the one to the other gradually.
-  [0.69, 640, 1],
-  [1.5, 652, 0.95],
-  [1.58, 474, 0.6],
-  [2.15, 452, 0.34],
-  [2.7, 430, 0],
-];
 
 /** How far off one of them has to be before there is nothing left of its top. */
 const OUT_THERE_M = 160;

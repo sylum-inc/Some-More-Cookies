@@ -178,9 +178,9 @@ describe('an evening of it, as the game plays it', () => {
     }
     /** What the crickets and the animals were last told about how quiet it is. */
     const told = { crickets: 0, animals: 0 };
-    const [ambience, wildlife] = [engine.setAmbienceConditions.bind(engine), engine.wildlife!.setAnimals.bind(engine.wildlife!)];
-    engine.setAmbienceConditions = (conditions) => ((told.crickets = conditions.playerLoudness ?? 0), ambience(conditions));
-    engine.wildlife!.setAnimals = (animals, hush) => ((told.animals = hush ?? 0), wildlife(animals, hush));
+    const [insects, wildlife] = [engine.insects!.setState.bind(engine.insects!), engine.wildlife!.setAnimals.bind(engine.wildlife!)];
+    engine.insects!.setState = (evening) => ((told.crickets = evening.loud), insects(evening));
+    engine.wildlife!.setAnimals = (animals, hush, ...where) => ((told.animals = hush ?? 0), wildlife(animals, hush, ...where));
     const run = (seconds: number): void => {
       for (let t = 0; t < seconds; t += SIM_DT) {
         ritual.weather.precipitation = 0;

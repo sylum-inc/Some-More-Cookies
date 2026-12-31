@@ -7,9 +7,10 @@
  */
 
 import { useEffect, useMemo, useRef } from 'react';
-import { useFrame } from '@react-three/fiber';
+import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
-import { clamp01, type SkyState, type WeatherState } from '@somemore/sim';
+import { approach, clamp01, sinceHeard, smoothstep, type PlaceState, type SkyState, type WeatherState } from '@somemore/sim';
+import { WHEEL_TURNS_S } from '../audio/far.js';
 import { AIR, AIR_GLSL, releasePs1Material, type RenderSettings } from '../render/ps1.js';
 import { aroundTheEye } from '../render/sky.js';
 import {
@@ -21,6 +22,7 @@ import {
   paintStrip,
   stripTextures,
 } from '../render/skyline.js';
+import { WATER } from '../render/water.js';
 import type { FarLight, Skyline } from './skylines.js';
 
 export interface HorizonProps {
@@ -30,6 +32,8 @@ export interface HorizonProps {
   weather: WeatherState;
   /** 0..1: how bright the fire is, for wherever it is a light a long way off. */
   fire?: () => { readonly bright: number };
+  /** What has been heard from out there, for whatever there is to see of it. */
+  place?: PlaceState;
 }
 
 /** In front of the painting, and only just. */
@@ -41,7 +45,7 @@ const LAMP = 0.0052;
 
 const EYE_AT = new THREE.Vector3(0, EYE, 0);
 
-export function Horizon({ skyline, settings, sky, weather, fire }: HorizonProps): React.ReactElement {
+export function Horizon({ skyline, settings, sky, weather, fire, place }: HorizonProps): React.ReactElement {
   const geometry = useMemo(() => createSkylineGeometry(), []);
   const material = useMemo(() => createSkylineMaterial(settings), [settings]);
   useEffect(
@@ -80,9 +84,9 @@ export function Horizon({ skyline, settings, sky, weather, fire }: HorizonProps)
         onBeforeRender={aroundTheEye}
       />
       {skyline.lights.length > 0 && (
-        <FarLights lights={skyline.lights} sky={sky} weather={weather} still={settings.reducedMotion} {...(fire ? { fire } : {})} />
+        <FarLights lights={skyline.lights} sky={sky} weather={weather} still={settings.reducedMotion} {...(fire ? { fire } : {})} {...(place ? { place } : {})} />
       )}
-      {skyline.wheel && <Wheel wheel={skyline.wheel} weather={weather} still={settings.reducedMotion} />}
+      {skyline.wheel && <Wheel wheel={skyline.wheel} weather={weather} still={settings.reducedMotion} {...(place ? { place } : {})} />}
     </>
   );
 }
@@ -100,9 +104,15 @@ const UP = new THREE.Vector3();
 const POINT = new THREE.Vector3();
 const TINT = new THREE.Color();
 
+/** How much of the air there is in the way of something that high, for as far off as it is: most of it is under it, and all of the mist. */
+const UP_THERE = 0.3;
+/** How long one that goes on and off is on, seconds. */
+const BLINK_S = 0.16;
+
 /**
  * A lamp is a pixel that is on, a glow round it, and, if it is a lighthouse,
- * the beam going round in whatever is in the air.
+ * the beam going round in whatever is in the air. One that goes by is that as
+ * well, where it has got to.
  */
 function FarLights({
   lights,
@@ -110,12 +120,14 @@ function FarLights({
   weather,
   still,
   fire,
+  place,
 }: {
   lights: readonly FarLight[];
   sky: SkyState;
   weather: WeatherState;
   still: boolean;
   fire?: () => { readonly bright: number };
+  place?: PlaceState;
 }): React.ReactElement {
   const ref = useRef<THREE.Mesh>(null);
   const geometry = useMemo(() => {
@@ -173,11 +185,24 @@ function FarLights({
   useEffect(() => () => geometry.dispose(), [geometry]);
   useEffect(() => () => material.dispose(), [material]);
 
+  const always = lights.some(({ passes }) => !passes);
+  const { gl, scene, camera: eye } = useThree();
+  useEffect(() => {
+    if (always) return undefined;
+    // There may never be one all evening, so it is not in the first picture to be waited for, and it is ready long before there is.
+    const later = window.setTimeout(() => void (ref.current && gl.compileAsync(ref.current, eye, scene).catch(() => undefined)), 3000);
+    return () => window.clearTimeout(later);
+  }, [always, gl, eye, scene]);
+
   useFrame(({ clock, camera }) => {
     if (!ref.current) return;
+    const passing = lights.map(({ passes }) => {
+      const since = passes && place && sinceHeard(place, passes.heard);
+      return since ? passes.at(since.seconds, since.bearing) : null;
+    });
     // Nobody notices a porch light at noon.
     const dark = 1 - THREE.MathUtils.smoothstep(sky.sun.altitude, -0.12, 0.05);
-    ref.current.visible = dark > 0.01;
+    ref.current.visible = dark > 0.01 && (always || passing.some(Boolean));
     if (!ref.current.visible) return;
     const position = geometry.getAttribute('position') as THREE.BufferAttribute;
     const at = geometry.getAttribute('aAt') as THREE.BufferAttribute;
@@ -186,17 +211,23 @@ function FarLights({
 
     lights.forEach((light, i) => {
       const first = i * 8;
+      const now = passing[i];
+      const there = now ?? light;
       // Where it is from the eye, for what is only so far off, and which way it is, for what is further than anybody can go.
-      const [x, up, z] = light.near ? [light.x - camera.position.x, light.up - camera.position.y + EYE, light.z - camera.position.z] : [light.x, light.up, light.z];
+      const [x, up, z] = light.near ? [light.x - camera.position.x, light.up - camera.position.y + EYE, light.z - camera.position.z] : [there.x, there.up, there.z];
       const away = Math.hypot(x, z);
       const out = light.near ? Math.min(IN_FRONT, Math.max(0.5, Math.hypot(away, up - EYE) - 0.4)) : IN_FRONT;
       towards(x, up, z, HERE);
       RIGHT.set(-HERE.z, 0, HERE.x).normalize();
       UP.crossVectors(RIGHT, HERE).normalize().negate();
       // Most of what the air takes from a lamp it gives back as a glow round it.
-      const comes = Math.exp(-away * (haze.x + haze.y * 0.35));
+      const comes = Math.exp(-away * (light.overCloud ? haze.x * UP_THERE : haze.x + haze.y * 0.35));
       let level = dark * Math.sqrt(comes);
       if (light.fireFromM !== undefined) level *= (fire?.().bright ?? 0) * THREE.MathUtils.smoothstep(away, light.fireFromM, light.fireFromM + 25);
+      if (light.passes) level *= now?.much ?? 0;
+      if (light.blinksEvery !== undefined) level *= still ? 0.6 : clock.elapsedTime % light.blinksEvery < BLINK_S ? 1.5 : 0.42;
+      if (light.overCloud) level *= 1 - smoothstep(0.35, 0.8, weather.cloudCover);
+      if (light.inTheWater) level *= 0.6 * (1 - smoothstep(0.012, 0.045, WATER.uRipple.value.x));
       let beam = 0;
 
       if (light.turnsEvery !== undefined && !still) {
@@ -221,7 +252,7 @@ function FarLights({
         }
       }
 
-      TINT.setHex(light.colour);
+      TINT.setHex(now?.colour ?? light.colour);
       const glow = Math.max(LAMP * 1.5, light.spread * (1 + weather.fog));
       for (const [n, u, v] of [[0, -1, -1], [1, 1, -1], [2, 1, 1], [3, -1, 1]] as const) {
         POINT.copy(HERE).addScaledVector(RIGHT, u * glow).addScaledVector(UP, v * glow).multiplyScalar(out);
@@ -241,15 +272,32 @@ function FarLights({
 
 /* --- The windmill --------------------------------------------------------- */
 
+/** Not enough wind to turn it, enough that it has got going, and as hard as it ever blows, metres a second. */
+const WHEEL_WIND = { stands: 1.9, goes: 2.5, most: 11 } as const;
+/** How fast it goes round when it has only just got going, and at its most, turns a second. That is its own plate: "0 to 22 per minute". */
+const WHEEL_TURNS = { slow: 0.05, fast: 22 / 60 } as const;
+
+/** How fast that much wind turns it, turns a second. "At zero it just stands there, which is worse." */
+export function wheelTurns(windMs: number): number {
+  const { stands, goes, most } = WHEEL_WIND;
+  const { slow, fast } = WHEEL_TURNS;
+  return slow * smoothstep(stands, goes, windMs) + (fast - slow) * clamp01((windMs - stands) / (most - stands));
+}
+
+/** "One revolution, then it stops again": how much of that one there has been so many seconds after it was heard. */
+export const turnedOver = (seconds: number): number => smoothstep(0, WHEEL_TURNS_S, seconds);
+
 /** "Blades bent, still turning." */
 function Wheel({
   wheel,
   weather,
   still,
+  place,
 }: {
   wheel: NonNullable<Skyline['wheel']>;
   weather: WeatherState;
   still: boolean;
+  place?: PlaceState;
 }): React.ReactElement {
   const geometry = useMemo(() => {
     const away = Math.hypot(wheel.x, wheel.z);
@@ -325,9 +373,17 @@ function Wheel({
   useEffect(() => () => geometry.dispose(), [geometry]);
   useEffect(() => () => material.dispose(), [material]);
 
+  /** How fast the wind has it going round, and how far it has gone round in all, turns. */
+  const going = useRef({ rate: 0, round: 0 });
   useFrame((_state, delta) => {
     if (still) return;
-    material.uniforms['uTurned']!.value += Math.min(delta, 0.1) * (0.05 + clamp01(weather.windSpeed / 9) * 0.5);
+    const dt = Math.min(delta, 0.1);
+    const wound = going.current;
+    // It is a big heavy thing on a dry bearing: slow to start, and slow to stop.
+    wound.rate = approach(wound.rate, wheelTurns(weather.windSpeed), 0.5, dt);
+    wound.round = (wound.round + wound.rate * dt) % 1;
+    const since = place && sinceHeard(place, 'windmill_squeal');
+    material.uniforms['uTurned']!.value = wound.round + (since ? turnedOver(since.seconds) : 0);
   });
 
   return <mesh name="windmill-wheel" geometry={geometry} material={material} renderOrder={1} frustumCulled={false} onBeforeRender={aroundTheEye} />;

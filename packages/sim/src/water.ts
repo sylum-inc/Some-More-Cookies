@@ -73,6 +73,12 @@ export interface WaterWeather {
   readonly precipitation: number;
   readonly windSpeed: number;
   readonly temperatureC: number;
+  /**
+   * How much of that is a line of wind going over. It is not over all of the water
+   * at once, so it does nothing to all of it: whoever draws the water breaks the
+   * part that it has got to.
+   */
+  readonly gustMs?: number;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -267,7 +273,7 @@ export function stepWater(state: WaterState, dt: number, weather?: WaterWeather)
 
   const character = FLOW[state.spec.flow];
   const fetch = fetchFactor(state.spec.widthM);
-  const wind = weather ? weather.windSpeed : 0;
+  const wind = weather ? weather.windSpeed - (weather.gustMs ?? 0) : 0;
   const rain = weather ? clamp01(weather.precipitation) : 0;
 
   // Wind builds chop over fetch; rain stipples the surface without really

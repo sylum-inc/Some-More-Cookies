@@ -16,6 +16,11 @@
  *
  * Run: `npm run audio:soundscape`
  *      `npm run audio:soundscape -- --only fire-burning,weather-storm`
+ *      `npm run audio:soundscape -- --only night-cicada_bottoms,far-foghorn`
+ *
+ * There is a night for each campsite in the ordinary run, and one scene for each
+ * of the fifty-four things that can be heard from a long way off, which are only
+ * rendered when they are asked for.
  *
  * # What this cannot do
  *
@@ -367,7 +372,7 @@ const write = (name, buffer) => {
   return path;
 };
 
-const selected = scenesModule.SCENES.filter((scene) => !only || only.has(scene.id));
+const selected = scenesModule.SCENES.filter((scene) => (only ? only.has(scene.id) : !scene.onRequest));
 if (selected.length === 0 && !(only && only.has('control-pink-noise'))) {
   throw new Error(`--only matched no scenes. Known ids: ${scenesModule.SCENES.map((s) => s.id).join(', ')}`);
 }

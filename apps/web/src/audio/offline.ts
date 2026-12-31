@@ -298,8 +298,8 @@ function updateBiquad(
 interface NodeState {
   /** Oscillator phase in cycles, 0..1. */
   phase: number;
-  /** Buffer-source read head, in source frames. */
-  position: number;
+  /** Buffer-source read head, in source frames, or nothing until it has begun. */
+  position: number | null;
   biquad: BiquadState | null;
   /** Delay line, one per channel. */
   delay: Float32Array[] | null;
@@ -309,7 +309,7 @@ interface NodeState {
 }
 
 function createNodeState(): NodeState {
-  return { phase: 0, position: 0, biquad: null, delay: null, delayWrite: 0, reductionDb: 0 };
+  return { phase: 0, position: null, biquad: null, delay: null, delayWrite: 0, reductionDb: 0 };
 }
 
 function waveform(type: OscillatorType, phase: number): number {
@@ -387,6 +387,26 @@ export function renderOffline(
     }
   }
 
+  /*
+   * Whatever was over before this began, or does not begin until it has ended,
+   * is left out, and so is everything that only that went through.
+   */
+  const endTime = startTime + frames / sampleRate;
+  const speaking = new Map<FakeAudioNode, boolean>();
+  const speaks = (node: FakeAudioNode): boolean => {
+    const known = speaking.get(node);
+    if (known !== undefined) return known;
+    speaking.set(node, false); // A loop back to itself is not somewhere for it to come from.
+    const does =
+      node instanceof FakeOscillatorNode || node instanceof FakeBufferSourceNode
+        ? node.startedAt !== null && node.startedAt < endTime && (node.stoppedAt === null || node.stoppedAt > startTime)
+        : (inputs.get(node)?.some(speaks) ?? false);
+    speaking.set(node, does);
+    return does;
+  };
+  for (const [node, from] of inputs) inputs.set(node, from.filter(speaks));
+  for (const [param, from] of paramInputs) paramInputs.set(param, from.filter(speaks));
+
   const states = new Map<FakeAudioNode, NodeState>();
   const cursors = new Map<FakeAudioParam, ParamCursor>();
   const buffers = new Map<FakeAudioNode, [Float32Array, Float32Array]>();
@@ -447,6 +467,25 @@ export function renderOffline(
 
   /** Automation value of a param, ignoring any connected modulation. */
   const automation = (param: FakeAudioParam, time: number): number => paramValueAt(cursorOf(param), time);
+
+  /**
+   * How far into its buffer a source has got that began before the render did,
+   * in source frames.
+   *
+   * It used to start from its beginning, and a scene with four minutes of
+   * warm-up opened with every frog of those four minutes at once.
+   */
+  const gotTo = (node: FakeBufferSourceNode, buffer: { sampleRate: number; length: number }, time: number): number => {
+    const { playbackRate, startOffset, startedAt, loop } = node;
+    const began = startedAt ?? time;
+    let position = startOffset * buffer.sampleRate;
+    if (playbackRate.events.length === 0) return position + (time - began) * playbackRate.assignedValue * buffer.sampleRate;
+    const step = blockSize / sampleRate;
+    for (let t = began; t < time && (loop || position < buffer.length); t += step) {
+      position += automation(playbackRate, t) * Math.min(step, time - t) * buffer.sampleRate;
+    }
+    return position;
+  };
 
   /**
    * Signal connected *into* a param, summed into `out`. WebAudio adds connected
@@ -607,7 +646,7 @@ export function renderOffline(
           outR[i] = 0;
           continue;
         }
-        if (state.position === 0) state.position = node.startOffset * buffer.sampleRate;
+        state.position ??= t - started > dt ? gotTo(node, buffer, t) : node.startOffset * buffer.sampleRate;
         let frame = state.position;
         if (node.loop) {
           const loopStartFrame = loopStart * buffer.sampleRate;

@@ -9,58 +9,13 @@
  *              as big as a house and is telling everybody about it on the ground
  */
 
+import { CLIMBS, HOWL, YODELS, yips, type Line } from './calls.js';
 import { safeFrequency } from './envelopes.js';
 import type { LayerDeps } from './layer.js';
 import { SpatialEmitter, type SpatialQuality } from './spatial.js';
 import { Synth } from './synth.js';
 
 type Place = readonly [x: number, y: number, z: number];
-
-/** A voice, as it goes: seconds in, hertz, and how loud. It is a straight line from each to the next. */
-type Line = readonly (readonly [at: number, hz: number, loud: number])[];
-
-/** The one that everybody knows. */
-const HOWL: Line = [
-  [0, 430, 0],
-  [0.14, 560, 0.5],
-  [0.42, 870, 0.9],
-  [0.95, 935, 1],
-  [1.6, 900, 0.95],
-  [2.0, 770, 0.6],
-  [2.35, 560, 0],
-];
-/** Up as far as it will go, and then it breaks. */
-const CLIMBS: Line = [
-  [0, 520, 0],
-  [0.2, 940, 0.8],
-  [0.6, 1330, 1],
-  [0.64, 960, 0.9],
-  [1.2, 1020, 0.9],
-  [1.26, 740, 0.6],
-  [1.7, 640, 0],
-];
-/** Back and forth over the break. It is this that makes two of them sound like six. */
-const YODELS: Line = [
-  [0, 700, 0],
-  [0.07, 820, 0.8],
-  [0.16, 1240, 1],
-  [0.24, 830, 0.8],
-  [0.36, 1310, 1],
-  [0.45, 880, 0.8],
-  [0.58, 1260, 1],
-  [0.68, 820, 0.8],
-  [0.84, 1190, 0.9],
-  [1.0, 780, 0.6],
-  [1.2, 700, 0],
-];
-const YIP: Line = [
-  [0, 760, 0],
-  [0.03, 1130, 1],
-  [0.085, 1480, 0.8],
-  [0.15, 880, 0],
-];
-const yips = (count: number, apart: number): Line =>
-  Array.from({ length: count }, (_, i) => YIP.map(([at, hz, loud]) => [at + i * apart, hz * (1 + (i % 3) * 0.06), loud] as const)).flat();
 
 /** Who comes in, and when: as what, how high a voice, how loud, and from which end of the ridge. */
 const CHORUS: readonly (readonly [at: number, line: Line, pitch: number, loud: number, along: 0 | 1 | 2])[] = [

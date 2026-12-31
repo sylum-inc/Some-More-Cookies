@@ -79,6 +79,8 @@ export async function open(name) {
   const visit = async (env, options = {}) => {
     const { camp = 'camp-night', hour = 'night', quality = 'mid', width = 852, height = 480, scale = 1, touch = false } = options;
     const { kind = 'clear', rain = 0, cover = rain > 0 ? 0.7 : 0.05, fog = 0.04, wind = 0.6 } = options;
+    // Something to do in the page before there is anything else in it.
+    const { before = null } = options;
     const event = SKY_EVENTS.includes(kind) ? kind : null;
     const at = HOURS[hour] ?? Date.parse(hour);
     if (!Number.isFinite(at)) throw new Error(`"${hour}" is not an hour. ${Object.keys(HOURS).join(', ')}, or a date.`);
@@ -87,6 +89,7 @@ export async function open(name) {
     const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: scale, hasTouch: touch, isMobile: touch });
     const page = await context.newPage();
     page.on('pageerror', (error) => errors.push(`${env}: ${error.message}`));
+    if (before) await page.addInitScript(before);
     await page.addInitScript((start) => {
       const Real = Date;
       const ahead = start - Real.now();

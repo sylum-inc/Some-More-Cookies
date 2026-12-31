@@ -579,9 +579,11 @@ modalities, the fault is in the model and not in either renderer.
 
 `tools/audio/soundscape.mjs` renders the game's real audio offline — a real
 `AudioBridge` over a real `RitualState`, the shipping path rather than isolated
-voices — into twenty-one named scenes, each producing a WAV, a log-frequency
-spectrogram, an envelope plot and a JSON of measurements. It needs no browser:
-`apps/web/src/audio/offline.ts` is a pure-TS WebAudio simulator.
+voices — into thirty-three named scenes, each producing a WAV, a log-frequency
+spectrogram, an envelope plot and a JSON of measurements. Twelve of them are a
+night at each campsite, and each far-off sound (§4.1ai) is one more, for whoever
+asks for it. It needs no browser: `apps/web/src/audio/offline.ts` is a pure-TS
+WebAudio simulator.
 
 **What it cannot do is listen**, and that limit has to travel with every number
 it produces. It reads spectra, envelopes, autocorrelations and synthesis
@@ -593,7 +595,10 @@ same category of lie as a screenshot captioned with the wrong weather.
 Two limits are structural and apply to every figure: the simulator renders
 `ConvolverNode` as silence, so **nothing measured has been through a reverb**,
 and it renders HRTF as equal-power panning. Rendered at 24 kHz, so nothing above
-12 kHz is measured at all.
+12 kHz is measured at all. `tools/audio/record.mjs` (`npm run audio:record`) has
+none of the three: it is the game in a browser, with something listening between it
+and the speakers. It takes as long as it lasts, so it is for making sure of a few
+things and not for asking a hundred.
 
 One methodological result is worth more than any single measurement. The loop
 detector scored **0.95 on a single non-looping noise buffer** — a stationary
@@ -1443,6 +1448,52 @@ rail, `scene/Rail.tsx` is two arms held out, `scene/rail.ts` is what is said and
   into the side of it and stood there. It is 12 cm more for somebody who has said where they are
   going, and the same as ever for somebody who is only walking.
 
+### 4.1ai A night to listen to
+
+Every campsite's file says what it sounds like there, what each animal has to say for itself,
+and four or five things that can be heard from it a long way off. The wind is
+`audio/ambience.ts`, the water `audio/water.ts`, whatever sings `audio/insects.ts`, what is far
+off `audio/far.ts` and the animals `audio/creatures.ts`. None of them knows where it is:
+`scene/whence.ts` is what a campsite comes to in bearings and metres, and `scene/underfoot.ts` is
+what is under somebody's boots.
+
+- **What is far off comes from where the file says it does.** Each of the fifty-four has a
+  `from`: over the water, up the line, out past a landmark, underfoot, or anywhere at all, and
+  then the night picks a way, and not the way it picked last time. So the boat goes across from
+  one side to the other, and the foghorn is not where the light is. `windMs` is how much wind one
+  of them takes. A dead tree does not creak on a still night.
+- **How far off it is, is in how it sounds**, and not in how much of it is left. Air takes the top
+  off first, and a place that gives anything back gives these back as well.
+- **Some of them are something happening to a sound that was there already**
+  (`DOES_TO_THE_BEDS`). The stream drops a note and stays there. The hiss goes down a fifth and
+  comes back. Everything that sings stops.
+- **What can be seen as well is worked out once, for both.** A light goes over Lantern Mesa and the
+  sound of it is twenty-eight seconds behind. The truck at Mirror Flats has its lights in the
+  brine. The gate at Foxglove swings when it is heard to, and the windmill turns as often as it
+  clanks. So nobody is ever looking one way and hearing it another.
+- **A line of wind is one thing.** At Meltwater, Ashfall and Mirror Flats it can be heard coming.
+  It is an edge that goes over at nine metres a second (`windAt` in the simulation), and what bends
+  the columns of steam one after another, takes the shine off the mirror and leans on the fire is
+  all that one sum. A shader has to have its own copy of it, and a test reads it back out of the
+  shader and holds the two together.
+- **Everybody who sings is somebody, and is somewhere.** One cricket at forty metres and one that
+  answers it from two hundred; a very loud one under the platform; at three campsites, once it is
+  dark, nobody. When something frightens them they stop at the same moment, and nobody wants to be
+  the first to start again. A creek is a great many bubbles and comes from where the creek is, the
+  sea breathes, a lake laps and never quite in time, and what is still makes no noise at all.
+- **An animal says what its own note says it says**, and a good many are silent in theirs. Those are
+  heard getting about, in whatever it is they are getting about in, or they are not heard. It is
+  only put in brackets if there was something to hear.
+- **Feet go by what is under them**, and only then by the weather. A platform is boards and the top
+  of a wall is stone, whatever the ground is (`Deck.of`).
+- **Whatever goes on is worked out once and goes round.** One turn of anything periodic is a table
+  (`turnOf`), and the rest is read out of it. A night's worth of loops was up to half a second on
+  the thread that draws, and is a tenth of one at the most.
+- **Nobody has listened to it.** What is tested is the sentences: that the foghorn is two notes and
+  low, that the hinge goes twice and then stops, that the lake never becomes a rhythm until a boat has
+  gone by, and that there is no place in anything that goes round where it can be heard to. Whether
+  it is any good is for somebody with ears.
+
 ### 4.2 The fidelity bump
 
 Implemented as a **material tier** rather than a separate renderer, so the world stays cohesive:
@@ -1465,7 +1516,7 @@ The generators are behind a `MaterialSource` interface; a glTF/texture-atlas sou
 
 ## 5. Audio (`apps/web/src/audio`)
 
-Fully synthesised WebAudio (ADR-0002). Buses: `ambience`, `fire`, `machine`, `foley`, `ui`, `voice`, each independently attenuable for accessibility, and each with something on the end of it. Fire and ambience are continuous synths driven by simulation state; machine and foley are event-triggered voices. What falls is a layer of its own on the ambience bus (`falling.ts`: rain in the trees and rain close by, snow on a sleeve, and thunder), and `pages.ts` is the paper and the keys of the interface. The flash and the thunder are one strike: `daylight.ts` decides when, and the engine is told how long after it to sound. Reverb uses procedurally generated impulse responses per space type. Spatialisation goes through `PannerNode`s so multiplayer voice can attach to the same path.
+Fully synthesised WebAudio (ADR-0002). Buses: `ambience`, `fire`, `machine`, `foley`, `ui`, `voice`, each independently attenuable for accessibility, and each with something on the end of it. The fire, the wind, the water and whatever sings go on for as long as anybody is there and are driven by simulation state; machine and foley are event-triggered voices, and so are the animals and what is a long way off (§4.1ai). What falls is a layer of its own on the ambience bus (`falling.ts`: rain in the trees and rain close by, snow on a sleeve, and thunder), and `pages.ts` is the paper and the keys of the interface. The flash and the thunder are one strike: `daylight.ts` decides when, and the engine is told how long after it to sound. Reverb uses procedurally generated impulse responses per space type. Spatialisation goes through `PannerNode`s so multiplayer voice can attach to the same path.
 
 ---
 

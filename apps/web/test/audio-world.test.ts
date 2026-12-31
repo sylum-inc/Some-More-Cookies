@@ -9,6 +9,7 @@
 
 import { describe, expect, it } from 'vitest';
 
+import { getEnvironment } from '@somemore/content';
 import {
   SIM_DT,
   createRitual,
@@ -24,6 +25,7 @@ import {
 
 import { AudioBridge } from '../src/audio/bridge.js';
 import { AudioEngine } from '../src/audio/engine.js';
+import { ambienceFromCampsite } from '../src/audio/ambience.js';
 import { renderOffline, renderPeak, renderRms } from '../src/audio/offline.js';
 import { createFakeAudioContext, type FakeAudioContext } from '../src/audio/testing.js';
 
@@ -233,9 +235,17 @@ describe('the whole mix', () => {
 
     // Everything, at once, at its worst: a roaring fire in a gale, the SM-01
     // compressor and fan at full tilt with frost forming, the radio wide open
-    // between two stations, and a campsite full of animals.
+    // between two stations, a campsite full of animals, and the loudest wind,
+    // creek and chorus that there are, which are at three different campsites,
+    // with a limb coming down behind all of them.
     engine.setFireState({ intensity: 1, emberHeat: 1, fuelLoad: 1, windSpeed: 1, crackleRate: 1 });
-    engine.setAmbienceConditions({ windSpeed: 1, temperatureC: 22, timeOfDay: 0, wetness: 0 });
+    const { ambience: prairie, weather } = getEnvironment('sweetgrass_coulee')!;
+    engine.setAmbienceProfile(ambienceFromCampsite('sweetgrass_coulee', { ...prairie, wind: { ...prairie.wind, usualMs: weather.baseWind } }));
+    engine.ambience?.setWind(20, { from: 1, awayM: 0, x: 0, z: 0 });
+    engine.water?.place({ kind: 'creek', flow: 'rushing', bearing: 0.4, distanceM: 4, widthM: 4, presence: 1 });
+    engine.insects?.place('cicada_bottoms', { turned: 0, lamp: [0, 1, 0] });
+    engine.insects?.setState({ temperatureC: 26, windMs: 0, wetness: 0, dark: 1, sinceSunsetH: 3, x: 0, z: 0, speed: 0, loud: 0 });
+    expect(engine.far?.play('limb_fall', { at: [300, 2, 200] })).toBeGreaterThan(1);
     engine.setSizzleState({ heat: 1, moisture: 1, browning: 1, scorch: 1 });
     engine.machine?.compressorStart();
     engine.machine?.fanRamp(1, 0.2);
@@ -279,10 +289,12 @@ describe('the whole mix', () => {
         phase: 'fleeing',
         alarm: 1,
         interest: 1,
+        on: 'woodDeck',
+        moving: true,
       },
       {
         id: 'b',
-        speciesId: 'red-fox',
+        speciesId: 'barred_owl',
         shyness: 0.4,
         curiosity: 0.9,
         x: -3,
@@ -292,6 +304,8 @@ describe('the whole mix', () => {
         phase: 'investigating',
         alarm: 0.4,
         interest: 1,
+        on: 'bark',
+        moving: false,
       },
     ]);
     engine.wildlife?.setWatched(true, 0, 0, -6);

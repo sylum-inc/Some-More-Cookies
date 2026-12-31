@@ -97,7 +97,7 @@ import {
   type FuelSourceSpec,
   type GatherResult,
 } from './gathering.js';
-import { describeWeather, describeWeatherChange, type WeatherKind, createWeather, skyEventSeen, stepWeather, weatherFireEffect, type WeatherProfile, type WeatherState, DEFAULT_WEATHER_PROFILE } from './weather.js';
+import { bringTheWind, describeWeather, describeWeatherChange, type WeatherKind, createWeather, skyEventSeen, stepWeather, weatherFireEffect, type WeatherProfile, type WeatherState, DEFAULT_WEATHER_PROFILE } from './weather.js';
 import {
   callIn,
   calledIn,
@@ -1695,6 +1695,8 @@ function stepThePlace(ritual: RitualState, dt: number): void {
     ritual.fire.rain > 0.25 || (ritual.fire.windSpeed > 3.4 && ritual.fire.flame > 0.15);
   placeScratch.lowWater = ritual.tidepools?.low ?? false;
   stepPlace(ritual.place, ritual.options.world.place ?? {}, placeScratch, dt, stream(ritual, 'place'));
+  const line = ritual.place.heard?.line;
+  if (line) bringTheWind(ritual.weather, line);
 }
 
 function stepWorld(ritual: RitualState, dt: number): void {

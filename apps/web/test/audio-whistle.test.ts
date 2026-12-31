@@ -216,8 +216,8 @@ describe('an evening of it, as the game plays it', () => {
     const [pick, moo] = [kit.pick.bind(kit), kit.moo.bind(kit)];
     Object.assign(kit, { pick: () => (did.push('picked'), pick()), moo: (bearing: number) => (did.push('moo'), moo(bearing)) });
     const told = { loud: 0 };
-    const ambience = engine.setAmbienceConditions.bind(engine);
-    engine.setAmbienceConditions = (conditions) => ((told.loud = conditions.playerLoudness ?? 0), ambience(conditions));
+    const insects = engine.insects!.setState.bind(engine.insects!);
+    engine.insects!.setState = (evening) => ((told.loud = evening.loud), insects(evening));
     const run = (seconds: number): void => {
       for (let t = 0; t < seconds; t += SIM_DT) {
         stepRitual(ritual);

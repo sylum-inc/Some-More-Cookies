@@ -112,7 +112,7 @@ describe('where you can call out', () => {
     const ritual = evening('loonwater_narrows', SEEDS[0]!);
     const asks = ritual.options.world.place!.distant!.find(({ id }) => id === 'loon_far')!;
     // The next thing heard is the loon.
-    for (const { id } of ritual.options.world.place!.distant!) if (id !== asks.id) ritual.place.lastHeard.set(id, 1e6);
+    for (const { id } of ritual.options.world.place!.distant!) if (id !== asks.id) ritual.place.lastHeard.set(id, { at: 1e6, bearing: 0 });
     ritual.place.untilDistant = 0;
     expect(ritual.callingEvents).toEqual([]);
     wait(ritual, 1);

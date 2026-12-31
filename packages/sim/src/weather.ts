@@ -8,7 +8,7 @@
  * degraded world.
  */
 
-import { approach, clamp01, lerp, smoothstep } from './math.js';
+import { approach, clamp01, lerp, smoothstep, wrapAngle } from './math.js';
 import { fbm1D, hashToUnit, type Rng } from './rng.js';
 
 /**
@@ -68,6 +68,29 @@ export const DEFAULT_WEATHER_PROFILE: WeatherProfile = {
   transitionSeconds: 210,
 };
 
+/**
+ * Wind that comes over all at once, with an edge to it.
+ *
+ * On open ground somebody can watch it on its way: the steam goes over one
+ * column after another, or the mirror breaks further off and then nearer. So it
+ * is somewhere, and gets here when it gets here, and what it does to anything it
+ * does to that when it is there (`windAt`).
+ */
+export interface WindLine {
+  /** Where it is coming from, radians. */
+  readonly from: number;
+  /** How fast, and how much more of it there is behind the edge than in front, metres a second. */
+  readonly paceMs: number;
+  readonly strongMs: number;
+  /** How far the edge of it still has to come to the fire, metres. Less than nothing is past it. */
+  awayM: number;
+}
+
+/** Seconds: how long after the edge of one there is all of it, how long there is, and when there is no more. */
+export const LINE_LASTS = { riseS: 0.7, holdsS: 5, goneS: 17 } as const;
+/** How fast one goes, metres a second. */
+export const LINE_PACE_MS = 9;
+
 export interface WeatherState {
   kind: WeatherKind;
   /** The kind being transitioned toward. */
@@ -77,6 +100,9 @@ export interface WeatherState {
   temperatureC: number;
   windSpeed: number;
   windDirection: number;
+  /** A line of it on its way over, and how much of the wind at the fire is that. */
+  line: WindLine | null;
+  gustMs: number;
   /** Precipitation intensity, 0..1. */
   precipitation: number;
   /** Fog density, 0..1 — shortens draw distance. */
@@ -152,6 +178,8 @@ export function createWeather(profile: WeatherProfile, rng: Rng): WeatherState {
     temperatureC: profile.baseTempC + character.tempOffset,
     windSpeed: profile.baseWind * character.wind,
     windDirection: rng.range(0, Math.PI * 2),
+    line: null,
+    gustMs: 0,
     precipitation: character.precipitation,
     fog: character.fog,
     cloudCover: character.cloud,
@@ -169,6 +197,30 @@ export function createWeather(profile: WeatherProfile, rng: Rng): WeatherState {
     secondsUntilTransition: profile.transitionSeconds * rng.range(0.6, 1.4),
     profile,
   };
+}
+
+/** Sends one over, from where the wind is coming from, to be at the fire in so many seconds. */
+export function bringTheWind(weather: WeatherState, { inS, strongMs }: { readonly inS: number; readonly strongMs: number }): WindLine {
+  return (weather.line = { from: wrapAngle(weather.windDirection + Math.PI), paceMs: LINE_PACE_MS, strongMs, awayM: inS * LINE_PACE_MS });
+}
+
+/** How much of one there is somewhere, metres a second. */
+function gustAt({ from, paceMs, strongMs, awayM }: WindLine, x: number, z: number): number {
+  const since = (x * Math.cos(from) + z * Math.sin(from) - awayM) / paceMs;
+  return strongMs * smoothstep(0, LINE_LASTS.riseS, since) * (1 - smoothstep(LINE_LASTS.holdsS, LINE_LASTS.goneS, since));
+}
+
+/** How hard it is blowing there, metres a second. With no line of it about that is the same everywhere. */
+export const windAt = ({ windSpeed, gustMs, line }: Pick<WeatherState, 'windSpeed' | 'gustMs' | 'line'>, x: number, z: number): number =>
+  windSpeed - gustMs + (line ? gustAt(line, x, z) : 0);
+
+function stepTheLine(weather: WeatherState, dt: number): void {
+  const { line } = weather;
+  if (line) line.awayM -= line.paceMs * dt;
+  weather.gustMs = line ? gustAt(line, 0, 0) : 0;
+  weather.windSpeed += weather.gustMs;
+  // As far past the fire as anybody can walk, and gone from there as well.
+  if (line && line.awayM < -line.paceMs * LINE_LASTS.goneS - 40) weather.line = null;
 }
 
 function pickKind(profile: WeatherProfile, rng: Rng): WeatherKind {
@@ -205,7 +257,8 @@ export function stepWeather(weather: WeatherState, dt: number, rng: Rng): void {
   const targetWind = lerp(from.wind, to.wind, t) * weather.profile.baseWind;
   // Gusts on top of the base, so wind has texture rather than a flat value.
   const gust = fbm1D(0x3d21, weather.elapsed * 0.22, 3);
-  weather.windSpeed = approach(weather.windSpeed, targetWind * lerp(0.55, 1.55, gust), 0.35, dt);
+  weather.windSpeed = approach(weather.windSpeed - weather.gustMs, targetWind * lerp(0.55, 1.55, gust), 0.35, dt);
+  stepTheLine(weather, dt);
   weather.windDirection += (fbm1D(0x9c4a, weather.elapsed * 0.04, 2) - 0.5) * 0.22 * dt;
 
   weather.precipitation = approach(weather.precipitation, lerp(from.precipitation, to.precipitation, t), 0.3, dt);

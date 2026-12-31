@@ -9,12 +9,14 @@
 import { describe, expect, it } from 'vitest';
 import {
   createPlace,
+  sinceHeard,
   stepPlace,
   surveyPlace,
   nightColdness,
   type PlaceConditions,
   type PlaceNotes,
 } from '../src/place.js';
+import { angleDelta } from '../src/math.js';
 import { Rng } from '../src/rng.js';
 import { arrive, createRitual, setPresence, stepRitual } from '../src/ritual.js';
 import { SIM_DT } from '../src/types.js';
@@ -157,6 +159,34 @@ describe('hearing something a long way off', () => {
         expect(times[i]! - times[i - 1]!, `${id} came round too soon`).toBeGreaterThanOrEqual(spec.minGapSeconds);
       }
     }
+  });
+
+  it('is from another way every time, and can be asked about afterwards', () => {
+    const notes: PlaceNotes = { distant: NOTES.distant!.map((sound) => ({ ...sound, minGapSeconds: 1 })) };
+    const place = createPlace();
+    const rng = new Rng(11);
+    const ways: number[] = [];
+    for (let t = 0; t < 8 * 3600; t++) {
+      stepPlace(place, notes, conditions(), 1, rng);
+      if (!place.heard) continue;
+      ways.push(place.bearing);
+      expect(sinceHeard(place, place.heard.id)).toEqual({ seconds: 0, bearing: place.bearing });
+    }
+    expect(ways.length).toBeGreaterThan(60);
+    // Never by only a little, or it would be the same thing over again.
+    const round = ways.slice(1).map((way, i) => Math.abs(angleDelta(ways[i]!, way)));
+    expect(Math.min(...round)).toBeGreaterThan(1.09);
+    // And a truck is still where it was when something else has been heard since.
+    const [first, second] = [...place.lastHeard.entries()].sort(([, a], [, b]) => a.at - b.at);
+    expect(sinceHeard(place, first![0])).toEqual({ seconds: place.elapsed - first![1].at, bearing: first![1].bearing });
+    expect(first![1].bearing).not.toBe(second![1].bearing);
+    expect(sinceHeard(place, 'nothing of the kind')).toBeNull();
+  });
+
+  it('is nothing the wind would have to do, on a night with too little of it', () => {
+    const notes: PlaceNotes = { distant: NOTES.distant!.map((sound) => (sound.id === 'snag_creak' ? { ...sound, windMs: 1.2 } : sound)) };
+    expect(new Set(listen(notes, 3 * 3600, conditions({ windSpeed: 0.6 })).heard)).toEqual(new Set(['far_car']));
+    expect(new Set(listen(notes, 3 * 3600, conditions({ windSpeed: 1.6 })).heard)).toEqual(new Set(['far_car', 'snag_creak']));
   });
 
   it('is the same night at the same campsite twice over', () => {

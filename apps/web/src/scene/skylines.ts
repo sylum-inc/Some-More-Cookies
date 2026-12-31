@@ -14,6 +14,7 @@
 import type { PlacedLandmark, WaterBasin } from '@somemore/sim';
 import { EYE, NO_LAND, lumps, speck, type Country, type Standing, type StandingShape } from '../render/skyline.js';
 import { GLASSES } from './line.js';
+import { PLANE, ROUND_FROM_THE_WATER, TRUCK, planeAt, truckBearing } from './whence.js';
 
 type Rgb = [number, number, number];
 
@@ -33,6 +34,24 @@ export interface FarLight {
   readonly near?: true;
   /** Ours: as bright as the fire is, and only from further off than this, metres, which is where the fire itself is no longer drawn. */
   readonly fireFromM?: number;
+  /** It is not there until it is heard of, and then it goes by: where it has got to so many seconds later, and nothing when it has gone. */
+  readonly passes?: { readonly heard: string; readonly at: (seconds: number, bearing: number) => Passing | null };
+  /** It goes on and off, this often, seconds. */
+  readonly blinksEvery?: number;
+  /** It is higher than the clouds are, if there are any. */
+  readonly overCloud?: true;
+  /** It is another light, in water that is flat enough to have it. */
+  readonly inTheWater?: true;
+}
+
+/** Something going by, now. */
+export interface Passing {
+  readonly x: number;
+  readonly z: number;
+  readonly up: number;
+  /** 0..1: how much of it there is to see. */
+  readonly much: number;
+  readonly colour?: number;
 }
 
 export interface Skyline {
@@ -195,6 +214,60 @@ const at = (bearing: number, distance: number): { x: number; z: number } => ({
   z: Math.sin(bearing) * distance,
 });
 
+/* --- What goes by --------------------------------------------------------- */
+
+/** There and gone: it comes on over this much of the way at the one end, and goes off over as much at the other. */
+const comesAndGoes = (through: number, over: number): number => ease(0, over, through) * (1 - ease(1 - over, 1, through));
+
+/** "A tiny moving light and a sound that arrives long after it has passed." */
+const PLANE_UP_M = 9500;
+const plane: FarLight = {
+  ...at(0, 1),
+  id: 'plane',
+  up: PLANE_UP_M,
+  colour: 0xfff2dc,
+  spread: 0.009,
+  blinksEvery: 1.2,
+  overCloud: true,
+  passes: {
+    heard: 'plane_high',
+    at: (seconds, bearing) => {
+      const through = seconds / PLANE.overS;
+      if (through > 1) return null;
+      const [x, up, z] = planeAt(bearing, through);
+      return { x: x * PLANE_UP_M, up: up * PLANE_UP_M, z: z * PLANE_UP_M, much: comesAndGoes(through, 0.03) };
+    },
+  },
+};
+
+/** How far over the edge of everything it is, metres: a road across a lake bed is on a bank, and the air over one lifts it. */
+const TRUCK_UP_M = 80;
+/** The front of it, the side of it with its row of little lamps, and the back. */
+const TRUCK_SHOWS = [
+  { until: 0.44, colour: 0xffe6b8, much: 1.3 },
+  { until: 0.56, colour: 0xffa850, much: 0.75 },
+  { until: 1, colour: 0xff4a26, much: 1 },
+] as const;
+
+/** "Ten kilometres off, audible for four minutes, gone. You can see its lights the whole time." And in the mirror, as far under the edge of it. */
+const truck = (water: number, inTheWater = false): FarLight => ({
+  ...at(water + TRUCK.aside, TRUCK.awayM),
+  id: inTheWater ? 'truck-in-the-water' : 'truck',
+  up: EYE,
+  colour: TRUCK_SHOWS[0].colour,
+  spread: 0.018,
+  ...(inTheWater ? { inTheWater: true } : {}),
+  passes: {
+    heard: 'distant_truck',
+    at: (seconds, bearing) => {
+      const through = seconds / TRUCK.forS;
+      if (through > 1) return null;
+      const { colour, much } = TRUCK_SHOWS.find(({ until }) => through <= until) ?? TRUCK_SHOWS[2];
+      return { ...at(truckBearing(water, bearing, through), TRUCK.awayM), up: EYE + (inTheWater ? -TRUCK_UP_M : TRUCK_UP_M), much: much * comesAndGoes(through, 0.05), colour };
+    },
+  },
+});
+
 /* --- The twelve ----------------------------------------------------------- */
 
 type Site = (options: SkylineOptions) => Skyline;
@@ -292,7 +365,7 @@ const cicadaBottoms: Site = ({ basin, seed }) => {
   const wet = (x: number, z: number): boolean =>
     water !== null && pastShore(water, x, z) > 0 && pastShore(water, x, z) < bank + 30 * (swell(x, z, 90, seed) - 0.5);
   // "A small yellow light, a long way off through the trunks. It has to be a porch."
-  const porch = at((water?.bearing ?? 0.4) - 0.16, 190);
+  const porch = at((water?.bearing ?? 0.4) + ROUND_FROM_THE_WATER.porch, 190);
   return {
     country: {
       height: (x, z) => (wet(x, z) ? NO_LAND : 0.2 + 1.4 * swell(x, z, 60, seed)),
@@ -483,7 +556,7 @@ const lanternMesa: Site = (options) => {
       }),
     },
     floor: 0x9c6245,
-    lights: [],
+    lights: [plane],
     clearM: 34000,
     mistTop: 6,
     mistM: 6000,
@@ -569,7 +642,7 @@ const longlightShore: Site = ({ basin, seed }) => {
 /** Shield country: water both sides, a low dark shore, and the island everybody looks at. */
 const loonwaterNarrows: Site = ({ basin, seed }) => {
   const lake = basin ?? { bearing: 0, distanceM: 9.5, depthM: 1.6 };
-  const facing = lake.bearing + 0.2;
+  const facing = lake.bearing + ROUND_FROM_THE_WATER.island;
   const island = at(facing, 330);
   const height = (x: number, z: number): number => {
     const past = pastShore(lake, x, z);
@@ -767,7 +840,7 @@ const mirrorFlats: Site = ({ basin, seed }) => {
       standing: [],
     },
     floor: 0xb3aeb5,
-    lights: [],
+    lights: [truck(toward), truck(toward, true)],
     clearM: 30000,
     mistTop: 60,
     mistM: 90000,

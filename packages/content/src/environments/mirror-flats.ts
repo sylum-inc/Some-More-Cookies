@@ -190,10 +190,10 @@ export const MIRROR_FLATS: EnvironmentManifest = {
     reverbNote:
       'Water over flat salt: sound gets one clean specular reflection off the surface and then nothing at all. Voices sound slightly doubled and slightly too close.',
     distantEvents: [
-      { id: 'distant_truck', label: 'A truck on the far highway', weight: 4, minGapSeconds: 380, note: 'Ten kilometres off, audible for four minutes, gone. You can see its lights the whole time.' },
-      { id: 'salt_tick', label: 'The crust ticking as it cools', weight: 5, minGapSeconds: 100, note: 'Very small, very sharp, from a hundred metres in every direction simultaneously.' },
-      { id: 'heron_croak', label: 'A croak, overhead', weight: 3, minGapSeconds: 300, note: 'One note, close, from a bird you never see, and then nothing for an hour.' },
-      { id: 'wind_line_arrives', label: 'A wind line crossing the mirror', weight: 3, minGapSeconds: 420, note: 'Visible for thirty seconds before it is audible, and audible for five seconds before you feel it.' },
+      { id: 'distant_truck', label: 'A truck on the far highway', weight: 4, minGapSeconds: 380, from: 'the-water', note: 'Ten kilometres off, audible for four minutes, gone. You can see its lights the whole time.' },
+      { id: 'salt_tick', label: 'The crust ticking as it cools', weight: 5, minGapSeconds: 100, from: 'all-round', note: 'Very small, very sharp, from a hundred metres in every direction simultaneously.' },
+      { id: 'heron_croak', label: 'A croak, overhead', weight: 3, minGapSeconds: 300, from: 'overhead', note: 'One note, close, from a bird you never see, and then nothing for an hour.' },
+      { id: 'wind_line_arrives', label: 'A wind line crossing the mirror', weight: 3, minGapSeconds: 420, from: 'the-wind', line: { inS: 35, strongMs: 3.6 }, note: 'Visible for thirty seconds before it is audible, and audible for five seconds before you feel it.' },
     ],
     nightFloorDb: -68,
   },

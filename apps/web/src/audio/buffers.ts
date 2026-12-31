@@ -46,6 +46,7 @@ export class NoiseBank {
   private readonly rng: Rng;
   private readonly loops = new Map<NoiseKind, AudioBuffer>();
   private readonly loopEnds = new Map<NoiseKind, number>();
+  private readonly own = new Map<string, AudioBuffer>();
   private readonly velvets = new Map<number, AudioBuffer>();
   private grains: AudioBuffer[] | null = null;
 
@@ -91,6 +92,21 @@ export class NoiseBank {
     const buffer = toAudioBuffer(this.ctx, [data], sampleRate);
     this.loops.set(kind, buffer);
     this.loopEnds.set(kind, loopEndFor(length, fade, sampleRate));
+    return buffer;
+  }
+
+  /**
+   * Something of one's own that goes round with no join in it, made the first time
+   * it is asked for. `fill` sees to the join: whatever runs off the end of it comes
+   * in again at the beginning.
+   */
+  made(name: string, seconds: number, fill: (out: Float32Array, rng: Rng, sampleRate: number) => void, sampleRate = Math.min(this.ctx.sampleRate, 32000)): AudioBuffer {
+    const existing = this.own.get(name);
+    if (existing) return existing;
+    const data = new Float32Array(Math.max(1, Math.round(seconds * sampleRate)));
+    fill(data, this.rng, sampleRate);
+    const buffer = toAudioBuffer(this.ctx, [data], sampleRate);
+    this.own.set(name, buffer);
     return buffer;
   }
 
@@ -155,6 +171,7 @@ export class NoiseBank {
     this.loops.clear();
     this.loopEnds.clear();
     this.velvets.clear();
+    this.own.clear();
     this.grains = null;
   }
 }

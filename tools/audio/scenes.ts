@@ -21,8 +21,10 @@
  * colouring does not.
  */
 
+import { ENVIRONMENTS, getEnvironment } from '@somemore/content';
 import {
   SIM_DT,
+  arrive,
   createEstablishedFire,
   createFire,
   createRitual,
@@ -35,21 +37,22 @@ import {
   type RadioProfileSpec,
   type RitualState,
   type WeatherKind,
-  type WildlifeSpecies,
 } from '@somemore/sim';
 
-import { AMBIENCE_PRESETS } from '../../apps/web/src/audio/ambience.js';
 import { AudioBridge } from '../../apps/web/src/audio/bridge.js';
 import { NoiseBank } from '../../apps/web/src/audio/buffers.js';
-import { BUS_NAMES, type BusName } from '../../apps/web/src/audio/buses.js';
+import { BUS_NAMES, MixerState, type BusName } from '../../apps/web/src/audio/buses.js';
 import type { AudioEngine } from '../../apps/web/src/audio/engine.js';
+import { FAR, FarKit } from '../../apps/web/src/audio/far.js';
 import { renderOffline, renderRms, type RenderedAudio } from '../../apps/web/src/audio/offline.js';
+import { createRng } from '../../apps/web/src/audio/rng.js';
 import { createFakeAudioContext, type FakeAudioContext } from '../../apps/web/src/audio/testing.js';
 import {
   createCameraMotion,
   stepCameraMotion,
   type CameraMotion,
 } from '../../apps/web/src/scene/cameraMotion.js';
+import { campsiteRadiusM, worldContentFor } from '../../apps/web/src/state/worldContent.js';
 
 /**
  * 24 kHz, not 48.
@@ -67,6 +70,10 @@ export interface Scene {
   readonly label: string;
   /** What this scene is supposed to answer. Carried through to the report. */
   readonly question: string;
+  /** Which campsite it is at. Pine Hollow, if it does not say. */
+  readonly campsite?: string;
+  /** Rendered when it is asked for by name and not otherwise, because there are fifty-four of them. */
+  readonly onRequest?: true;
   readonly seconds: number;
   /** Simulated seconds to run before the render starts, so beds have settled. */
   readonly warmupSeconds: number;
@@ -93,42 +100,30 @@ const DIAL: RadioProfileSpec = {
   betweenStations: 'static, and a long way off, a carrier',
 };
 
-const ROSTER: readonly WildlifeSpecies[] = [
-  {
-    id: 'red-fox',
-    label: 'a fox',
-    shyness: 0.45,
-    curiosity: 0.8,
-    window: ['dusk', 'early-night', 'deep-night', 'pre-dawn', 'dawn'],
-    attractedBy: ['stillness', 'food-smell', 'crumbs'],
-    repelledBy: ['sudden-movement'],
-    canPersist: true,
-    investigatesObjects: true,
-    traces: ['prints in the ash'],
-    note: 'comes back',
-  },
-  {
-    id: 'barred-owl',
-    label: 'an owl',
-    shyness: 0.6,
-    curiosity: 0.4,
-    window: ['early-night', 'deep-night', 'pre-dawn'],
-    attractedBy: ['stillness', 'quiet'],
-    repelledBy: ['footsteps'],
-    canPersist: true,
-    investigatesObjects: false,
-    traces: ['a pellet under the pine'],
-    note: 'the one you hear before you see',
-  },
-];
+/** The small hours of a summer night, when whatever sings anywhere is singing. */
+const SMALL_HOURS = Date.parse('2026-06-21T03:30:00Z');
 
-function world(seed = 'pine-hollow/soundscape'): RitualState {
-  return createRitual({
-    campsiteSeed: seed,
-    environmentId: 'pine-hollow',
-    now: 1_700_000_000_000,
-    world: { radio: DIAL, wildlife: ROSTER },
+/**
+ * A real campsite, with everything that is in its own file.
+ *
+ * What a night sounds like comes from there: what the wind is in, what water
+ * there is and how it runs, who sings, who comes by, and what is heard from a
+ * long way off. Only the radio's stations are made up, because two of these
+ * scenes are about the dial and want to know where on it everything is.
+ */
+function world(campsite: string): RitualState {
+  const environment = getEnvironment(campsite)!;
+  const ritual = createRitual({
+    campsiteSeed: 'soundscape',
+    environmentId: campsite,
+    startWindow: 'deep-night',
+    weatherProfile: environment.weather,
+    world: { ...worldContentFor(environment), radio: DIAL },
+    walkableRadiusM: campsiteRadiusM(environment),
   });
+  arrive(ritual);
+  Object.assign(ritual.stargazing, { epochMs: SMALL_HOURS, elapsed: 0, secondsUntilSkyRefresh: 0 });
+  return ritual;
 }
 
 /**
@@ -251,7 +246,7 @@ function feed(rig: Rig, elapsed: number): void {
   tendFire(rig.ritual, { type: 'add-log', woodId: 'oak', moisture: 0.05 });
 }
 
-async function makeRig(options: { profile?: keyof typeof AMBIENCE_PRESETS } = {}): Promise<Rig> {
+async function makeRig(campsite: string): Promise<Rig> {
   const ctx = createFakeAudioContext({ sampleRate: RATE, state: 'running' });
   const bridge = new AudioBridge({
     contextFactory: () => ctx as unknown as AudioContext,
@@ -262,13 +257,19 @@ async function makeRig(options: { profile?: keyof typeof AMBIENCE_PRESETS } = {}
     // `ConvolverNode` renders silence offline, so the wet return would only
     // remove level without adding a tail. Every measurement is the dry mix.
     reverb: { wet: 0 },
-    ...(options.profile ? { ambienceProfile: AMBIENCE_PRESETS[options.profile] } : {}),
+  });
+  // As `App.tsx` does it: what is written in the campsite's file, and how hard it usually blows there.
+  const environment = getEnvironment(campsite)!;
+  bridge.setCampsite(campsite, {
+    ...environment.ambience,
+    wind: { ...environment.ambience.wind, usualMs: environment.weather.baseWind },
+    ground: environment.scene.ground,
   });
   const ok = await bridge.unlock();
   if (!ok) throw new Error('the engine did not start');
   const engine = bridge.engine;
   if (!engine) throw new Error('the engine did not build a graph');
-  return { ctx, bridge, engine, ritual: world() };
+  return { ctx, bridge, engine, ritual: world(campsite) };
 }
 
 export interface RenderedScene {
@@ -320,7 +321,7 @@ function busBreakdown(rig: Rig, startTime: number, seconds: number): Record<BusN
  * nothing had ever checked it.
  */
 export async function renderScene(scene: Scene): Promise<RenderedScene> {
-  const rig = await makeRig();
+  const rig = await makeRig(scene.campsite ?? 'pine_hollow');
   scene.build(rig);
 
   const warmupFrames = Math.round(scene.warmupSeconds / SIM_DT);
@@ -426,7 +427,82 @@ function weatherScene(kind: keyof typeof WEATHER_HOLDS): Scene {
   };
 }
 
+/* --- The nights --- */
+
+/** How far into a night whatever is heard from a long way off is heard, seconds. */
+const HEARD_AT = 8;
+
+/**
+ * A campsite by itself, by a fire that has burned down, with nobody moving.
+ *
+ * On a clear night there, in what wind it usually has. Far-off sounds come when
+ * they come, which could be minutes, so in here one is asked for.
+ */
+function night(campsite: string, heard: string): Pick<Scene, 'campsite' | 'warmupSeconds' | 'build' | 'drive'> {
+  const environment = getEnvironment(campsite)!;
+  const hold: WeatherHold = {
+    ...WEATHER_HOLDS['clear']!,
+    // A clear night has rather less wind than there usually is.
+    windSpeed: environment.weather.baseWind * 0.6,
+    temperatureC: environment.weather.baseTempC,
+  };
+  const still = (rig: Rig): void => {
+    holdWeather(rig.ritual, hold);
+    rig.ritual.presence.speed = 0;
+    rig.ritual.presence.seated = true;
+    // Nothing from far off but what was asked for.
+    rig.ritual.place.untilDistant = 1e6;
+  };
+  return {
+    campsite,
+    warmupSeconds: 220,
+    build: (rig) => {
+      prepareFire(rig, 'emberBed');
+      still(rig);
+    },
+    drive: (rig, elapsed) => {
+      still(rig);
+      const now = elapsed >= HEARD_AT && elapsed < HEARD_AT + SIM_DT;
+      if (now) rig.ritual.place.heard = rig.ritual.options.world.place!.distant!.find(({ id }) => id === heard)!;
+    },
+  };
+}
+
+/** How long that goes on for, seconds, from whoever plays it. */
+function goesOnFor(heard: string): number {
+  if (!(heard in FAR)) return 14; // A loon, a curlew, coyotes, a cow or thunder, which are somebody else's.
+  const ctx = createFakeAudioContext({ sampleRate: RATE, state: 'running' });
+  const deps = { ctx, destination: ctx.destination, bank: new NoiseBank(ctx as unknown as BaseAudioContext, { loopSeconds: 1 }), rng: createRng(1), mixer: new MixerState() };
+  return new FarKit(deps as never, 'equalpower').play(heard, { at: [0, 0, -40] }) ?? 0;
+}
+
+const NIGHTS: readonly Scene[] = ENVIRONMENTS.map(({ id, name, arrival, ambience }) => ({
+  ...night(id, ambience.distantEvents[0]!.id),
+  id: `night-${id}`,
+  label: `A night at ${name}`,
+  question: `Its own file says what is heard there first: "${arrival.firstHeard}" Is it? And would you know it from the other eleven?`,
+  seconds: 30,
+}));
+
+const FAR_OFF: readonly Scene[] = ENVIRONMENTS.flatMap(({ id, name, ambience }) =>
+  ambience.distantEvents.map(
+    (heard): Scene => ({
+      ...night(id, heard.id),
+      id: `far-${heard.id}`,
+      label: `${heard.label}, at ${name}`,
+      question: `"${heard.note}" Can it be heard over the night there, and is it that?`,
+      onRequest: true,
+      get seconds() {
+        return HEARD_AT + goesOnFor(heard.id) + 4;
+      },
+    }),
+  ),
+);
+
 export const SCENES: readonly Scene[] = [
+  ...NIGHTS,
+  ...FAR_OFF,
+
   fireScene(
     'fire-catching',
     'Fire: catching',

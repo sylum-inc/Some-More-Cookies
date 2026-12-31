@@ -18,13 +18,16 @@ import {
   intoFrame,
   isCalling,
   isEmberBed,
+  isRising,
   leavesTurned,
   outOfFrame,
   SHEET,
   TUB,
   wildlifeSignals,
+  windAt,
   WRITTEN_S,
   type CallingEvent,
+  type DistantSoundSpec,
   type ListeningEvent,
   type WhistleEvent,
   type WildlifeAnimal,
@@ -41,14 +44,17 @@ import {
   type WildlifeEvent,
 } from '@somemore/sim';
 import { AudioEngine, type AudioEngineOptions } from './engine.js';
-import { AMBIENCE_PRESETS, ambienceFromCampsite, type CampsiteAmbienceSpec } from './ambience.js';
+import { ambienceFromCampsite, type CampsiteAmbienceSpec } from './ambience.js';
 import { hashSeed } from './rng.js';
 import type { RadioProgramme } from './radio.js';
-import type { WildlifeAnimalAudio } from './wildlife.js';
+import type { GoesOn, WildlifeAnimalAudio } from './wildlife.js';
 import { GANTRY } from '../scene/line.js';
+import { perchesHere, waterHere, whence } from '../scene/whence.js';
 import type { AudioSettings } from '../state/store.js';
 
-import type { FootstepMaterial } from './foley.js';
+import { creatureOf } from './creatures.js';
+import { DOES_TO_THE_BEDS } from './far.js';
+import { floorOf, inWeather, type FootstepMaterial } from './foley.js';
 import type { PageSound } from './pages.js';
 
 export type FoleySound = 'blow-out' | 'graham-snap' | 'chocolate-fracture' | 'squish' | 'bite' | 'stick' | 'drips' | 'flick' | 'bottle-cap';
@@ -58,6 +64,13 @@ const THE_RIDGES = [-0.7, 900] as const;
 const THE_BRUSH = [0.62, 6.5] as const;
 /** How far up the gantry the wind has found a note. */
 const IN_THE_LATTICE_M = 9;
+
+/** The pair at Loonwater Narrows: how far round from the water they are, how far off, and how long they let another one finish. */
+const THE_PAIR = [0.3, 70, 5.4] as const;
+/** And the second curlew: how far round from the first, how far off either of them is, and when it is that one's turn. */
+const THE_SECOND = { round: 0.8, farM: [150, 420], afterS: 7 } as const;
+/** How far the sun goes down in an hour, once it is going, degrees. */
+const DOWN_IN_AN_HOUR = 12;
 
 /** 0..1 how much of the place is holding its tongue. */
 const hushIn = ({ calling, shadowPlay }: RitualState): number => Math.max(calling.hush, shadowPlay?.hush ?? 0);
@@ -126,6 +139,19 @@ class EventLogReader<T> {
   }
 }
 
+/** What one of them is going about on, on this floor. */
+function goesOn({ species: { haunt }, way, aloft }: WildlifeAnimal, floor: FootstepMaterial): GoesOn {
+  if (!haunt || haunt.on === 'unseen' || haunt.swarms) return 'nothing';
+  const by = way?.stretches[0]?.by;
+  if (by === 'wings' || by === 'wheeling' || haunt.on === 'air' || aloft > 0.5) return 'wings';
+  if (by === 'swimming' || by === 'sinking' || (haunt.on === 'water' && by !== 'feet')) return 'swimming';
+  if (by === 'climbing' || (by !== 'feet' && (haunt.on === 'trunk' || haunt.on === 'perch'))) return 'bark';
+  return haunt.on === 'shallows' || haunt.on === 'water' ? 'water' : floor;
+}
+
+/** How long the machine has been finished for before anything says so. */
+const THINKS_ABOUT_IT_S = 2.8;
+
 /** Nobody hears a moth from any further off than this. */
 const FLUTTERS_WITHIN_M = 3.2;
 /** A place on the sheet, or that far out from it, in the world. */
@@ -142,6 +168,11 @@ export class AudioBridge {
   private lastFan = 0;
   private crtOn = false;
   private marshmallowBurning = false;
+
+  // --- the night -----------------------------------------------------------
+  /** Whose water and whose crickets are out there. */
+  private airOf: RitualState | null = null;
+  private wasSeated = false;
 
   // --- radio ---------------------------------------------------------------
   private radioOn = false;
@@ -161,6 +192,8 @@ export class AudioBridge {
   /** Reused between frames so the per-frame sort allocates nothing. */
   private readonly presentScratch: WildlifeAnimal[] = [];
   private watchedNow = false;
+  /** When the machine finished, until somebody has had something to say about it. */
+  private finishedAt: number | null = null;
 
   // --- calling out ---------------------------------------------------------
   private readonly callingEvents = new EventLogReader<CallingEvent>();
@@ -253,9 +286,7 @@ export class AudioBridge {
     if (!this.engineValue) {
       try {
         this.engineValue = new AudioEngine({
-          ambienceProfile: this.campsite
-            ? ambienceFromCampsite(this.campsite.id, this.campsite.spec)
-            : AMBIENCE_PRESETS.pineRidge,
+          ...(this.campsite ? { ambienceProfile: ambienceFromCampsite(this.campsite.id, this.campsite.spec) } : {}),
           ...this.engineOptions,
         });
       } catch {
@@ -313,16 +344,7 @@ export class AudioBridge {
       crackleRate: Math.min(1, ritual.fire.cracklesThisStep * 0.5 + signals.intensity * 0.35),
     });
 
-    // --- Ambience ---------------------------------------------------------
-    // Insects fall quiet when it is cold or wet; the engine handles that from
-    // the conditions alone.
-    engine.setAmbienceConditions({
-      windSpeed: Math.min(1, ritual.weather.windSpeed / 6),
-      temperatureC: ritual.weather.temperatureC,
-      wetness: Math.min(1, ritual.weather.precipitation + ritual.weather.humidity * 0.3),
-      // They stop for a voice, and for anything that is answering one, and for a bird as big as a house.
-      playerLoudness: Math.max(ritual.calling.sang, ritual.whistle?.loud ?? 0, hushIn(ritual)),
-    });
+    this.updateNight(ritual, engine);
 
     const snowing = ritual.weather.kind === 'snow' || ritual.weather.kind === 'snow-squall';
     engine.setFallingState({
@@ -358,6 +380,7 @@ export class AudioBridge {
     const kit = engine.machine;
     if (kit) {
       for (const event of ritual.machine.events) this.playMachineEvent(event);
+      if (ritual.machine.events.includes('completion-tone')) this.finishedAt = engine.context?.currentTime ?? null;
 
       // Continuous machine state.
       const compressor = ritual.machine.compressor;
@@ -421,6 +444,77 @@ export class AudioBridge {
 
     void isEmberBed;
     return cue;
+  }
+
+  /** The wind, the water, whatever sings all night, and once in a while something a long way past all of them. */
+  private updateNight(ritual: RitualState, engine: AudioEngine): void {
+    const { weather, water, presence, place, stargazing, calling, whistle, wildlife } = ritual;
+    const { x, z } = presence.position;
+    if (this.airOf !== ritual) {
+      this.airOf = ritual;
+      this.wasSeated = presence.seated;
+      engine.far?.stop();
+      engine.water?.place(waterHere(ritual, this.campsite?.spec.waterPresence ?? 0.5));
+      engine.insects?.place(ritual.options.environmentId ?? '', perchesHere(ritual));
+    }
+
+    const { line } = weather;
+    const windMs = windAt(weather, x, z);
+    const front = line && { from: line.from, awayM: line.awayM - x * Math.cos(line.from) - z * Math.sin(line.from), x, z };
+    engine.ambience?.setWind(windMs, front);
+    engine.water?.setState(x, z, water?.chop ?? 0);
+
+    const { sun, dark } = stargazing.sky;
+    const gotUp = this.wasSeated && !presence.seated;
+    this.wasSeated = presence.seated;
+    engine.insects?.setState({
+      temperatureC: weather.temperatureC,
+      windMs,
+      wetness: Math.min(1, weather.precipitation + weather.humidity * 0.3),
+      dark,
+      sinceSunsetH: isRising(sun.azimuth) ? DOWN_IN_AN_HOUR : -((sun.altitude * 180) / Math.PI) / DOWN_IN_AN_HOUR,
+      x,
+      z,
+      speed: presence.speed,
+      // They stop for a voice, and for anything that is answering one, and for a
+      // bird as big as a house, and for somebody getting up off a log.
+      loud: Math.max(calling.sang, whistle?.loud ?? 0, hushIn(ritual), wildlife.startlePulse, gotUp ? 1 : 0),
+    });
+
+    if (place.heard) this.hear(place.heard, ritual, engine);
+  }
+
+  /** Something a long way off, from where that is, by whoever has the sound of it, and whatever else it does. */
+  private hear(heard: DistantSoundSpec, ritual: RitualState, engine: AudioEngine): void {
+    const { id } = heard;
+    const where = whence(heard, ritual);
+    const [x, y, z] = where.at;
+    const bearing = Math.atan2(z, x);
+    const now = engine.context?.currentTime ?? 0;
+    if (id === 'loon_far') {
+      engine.calling?.loon({ x, y, z }, Math.hypot(x, z));
+      const [round, metres, after] = THE_PAIR;
+      const off = bearing + round;
+      engine.calling?.loon({ x: Math.cos(off) * metres, y: 0, z: Math.sin(off) * metres }, metres, true, now + after);
+    } else if (id === 'curlew_far') {
+      const { round, farM, afterS } = THE_SECOND;
+      engine.listening?.curlew(bearing, farM[0], false);
+      engine.listening?.curlew(bearing + round, farM[1], true, now + afterS);
+    } else if (id === 'coyote_chorus') engine.shadowPlay?.coyotes(where.at);
+    else if (id === 'cattle_far') engine.whistle?.moo(bearing);
+    // The flash was twelve seconds ago. There is always one.
+    else if (id === 'far_thunder') engine.falling?.thunder(0, 1);
+    else engine.far?.play(id, where);
+
+    const does = DOES_TO_THE_BEDS[id];
+    if (!does) return;
+    if (does.water) engine.water?.turn(does.water.by, does.water.forS);
+    if (does.laps) engine.water?.hurry(does.laps);
+    if (does.hush) engine.insects?.hush(does.hush.forS, does.hush.together);
+    if (does.dead) {
+      engine.ambience?.hold(does.dead);
+      engine.water?.hold(does.dead);
+    }
   }
 
   /** Your own voice, what it comes back as, and whatever says something to it. */
@@ -734,6 +828,7 @@ export class AudioBridge {
 
     // Continuous: where everything is, and what it is doing.
     const animals = animalsPresentInto(ritual, this.presentScratch);
+    const floor = inWeather(floorOf(this.campsite?.spec.ground), ritual.weather);
     this.animalScratch.length = 0;
     for (const animal of animals) {
       this.animalScratch.push({
@@ -748,10 +843,20 @@ export class AudioBridge {
         phase: animal.phase,
         alarm: animal.alarm,
         interest: animal.interest,
+        on: goesOn(animal, floor),
+        moving: (animal.way?.stretches.length ?? 0) > 0,
       });
     }
     // Nobody else has anything to say while one of them is answering.
-    kit.setAnimals(this.animalScratch, hushIn(ritual));
+    kit.setAnimals(this.animalScratch, hushIn(ritual), ritual.presence.position);
+
+    // The machine stopped a moment ago, and somebody up in the pine had been listening.
+    let cue: AudioCue | null = null;
+    if (this.finishedAt !== null && (this.engine?.context?.currentTime ?? 0) > this.finishedAt + THINKS_ABOUT_IT_S) {
+      this.finishedAt = null;
+      const mimic = this.animalScratch.find(({ speciesId, alarm }) => creatureOf(speciesId).afterMachine && alarm < 0.6);
+      if (mimic && kit.call(mimic, undefined, creatureOf(mimic.speciesId).afterMachine) > 0) cue = { kind: 'wildlife', text: '[a tap dripping, where there is no tap]' };
+    }
 
     const signals = wildlifeSignals(ritual.wildlife);
     if (signals.watched !== this.watchedNow || signals.watched) {
@@ -766,46 +871,35 @@ export class AudioBridge {
     }
 
     // Edge-triggered: the log is a rolling readout, so only what is new plays.
-    let cue: AudioCue | null = null;
     for (const event of this.wildlifeEvents.take(ritual.wildlifeEvents, this.wildlifeScratch)) {
       const animal = animals.find((candidate) => candidate.individual.id === event.individualId);
       const x = animal?.position.x ?? event.position.x;
       const y = animal?.position.y ?? event.position.y;
       const z = animal?.position.z ?? event.position.z;
       const distanceM = animal?.distanceM ?? Math.hypot(x, z);
-      const species = animal?.species;
-      const shyness = species?.shyness ?? event.rarity;
-      const curiosity = species?.curiosity ?? 0.5;
+      const it = { id: event.individualId, speciesId: event.speciesId, x, y, z, distanceM, on: animal ? goesOn(animal, floor) : ('nothing' as const), alarm: animal?.alarm ?? 0 };
 
       switch (event.kind) {
-        case 'appeared':
-          // Announcing itself, once, from wherever it came out of the dark.
-          kit.call({
-            id: event.individualId,
-            speciesId: event.speciesId,
-            shyness,
-            curiosity,
-            x,
-            y,
-            z,
-            distanceM,
-            alarm: animal?.alarm ?? 0,
-          });
+        case 'appeared': {
+          // Announcing itself, once, from wherever it came out of the dark, or being heard to come.
+          const said = kit.call(it) > 0;
           /*
            * Not named yet. It appeared twenty metres out in the dark and its
            * eyeshine is a pixel at most; a species subtitle at this moment was
-           * a label on an empty picture. What you get is what you heard.
+           * a label on an empty picture. What you get is what you heard, and
+           * nobody heard a glider land, or the first of the fireflies.
            */
-          cue = { kind: 'wildlife', text: '[something, out past the firelight]' };
+          if (said || kit.move(it, 0.7) > 0) cue = { kind: 'wildlife', text: `[${(said && creatureOf(it.speciesId).heard) || 'something'}, out past the firelight]` };
           break;
+        }
         case 'startled':
-          kit.startle({ speciesId: event.speciesId, shyness, curiosity, x, y, z, distanceM });
+          kit.startle(it);
           break;
         case 'took-object':
-          kit.tookObject(x, y, z, distanceM);
+          kit.tookObject(it, floor);
           break;
         case 'investigated':
-          kit.rustle(x, y, z, distanceM, 0.45);
+          kit.move(it, 0.45);
           break;
         case 'settled':
           // Now it has come in and stayed long enough to be looked at, it
@@ -951,9 +1045,12 @@ export class AudioBridge {
     this.bleedStationId = null;
     this.bleedSegmentIndex = -1;
     this.watchedNow = false;
+    this.finishedAt = null;
     this.radioEvents.reset();
     this.wildlifeEvents.reset();
     this.soakEvents.reset();
+    this.airOf = null;
+    this.wasSeated = false;
     this.soakOf = null;
     this.railOf = null;
     this.sheetEvents.reset();

@@ -32,6 +32,7 @@ import {
   type EnvironmentManifest,
   type LandmarkFrom,
   type SeasonalEventManifest,
+  type SoundsFromAnywhere,
   type StationProgrammingManifest,
 } from './schema.js';
 
@@ -485,6 +486,9 @@ function validateWeather(issues: Issues, path: string, value: unknown, scene: un
   }
 }
 
+/** Where a sound comes from, where that is not one of the landmarks. */
+const SOUNDS_FROM: readonly string[] = ['anywhere', 'overhead', 'underfoot', 'all-round', 'the-water', 'the-trail', 'the-wind', 'the-line', 'the-grove'] satisfies SoundsFromAnywhere[];
+
 /** The ids of a scene's landmarks, for whatever else has to name one. */
 function landmarkIds(scene: unknown): string[] {
   const landmarks = isRecord(scene) && Array.isArray(scene['landmarks']) ? scene['landmarks'] : [];
@@ -661,6 +665,14 @@ function validateAmbience(issues: Issues, path: string, value: unknown, scene: u
     }
     num(issues, `${ePath}.minGapSeconds`, event['minGapSeconds'], 1, 3600);
     str(issues, `${ePath}.note`, event['note']);
+    if (![...SOUNDS_FROM, ...landmarkIds(scene)].includes(event['from'] as string)) issues.add(`${ePath}.from`, `must be one of ${SOUNDS_FROM.join(', ')}, or a landmark here`);
+    if (event['windMs'] !== undefined) num(issues, `${ePath}.windMs`, event['windMs'], 0.5, 9);
+    const line = event['line'];
+    if ((event['from'] === 'the-wind') !== isRecord(line)) issues.add(`${ePath}.line`, 'is what comes from the wind, and only that');
+    if (isRecord(line)) {
+      num(issues, `${ePath}.line.inS`, line['inS'], 1, 60);
+      num(issues, `${ePath}.line.strongMs`, line['strongMs'], 1, 9);
+    }
     const during = event['during'];
     if (during !== undefined && !SKY_EVENTS.includes(during as SkyEvent)) {
       issues.add(`${ePath}.during`, `must be a SkyEvent (one of: ${SKY_EVENTS.join(', ')})`);

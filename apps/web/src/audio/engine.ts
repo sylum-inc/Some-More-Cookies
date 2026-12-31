@@ -17,8 +17,11 @@
  * of simulation state can produce a painful peak.
  */
 
-import type { AmbienceConditions, AmbienceProfile, AmbienceOptions } from './ambience.js';
+import type { AmbienceProfile } from './ambience.js';
 import { DEFAULT_AMBIENCE_PROFILE, NightAmbience } from './ambience.js';
+import { FarKit } from './far.js';
+import { InsectChorus } from './insects.js';
+import { WaterBed } from './water.js';
 import type { NoiseBankOptions } from './buffers.js';
 import { NoiseBank } from './buffers.js';
 import type { BusName, MixerSnapshot } from './buses.js';
@@ -70,7 +73,6 @@ export interface AudioEngineOptions {
   mixer?: Partial<MixerSnapshot>;
   noiseBank?: Partial<NoiseBankOptions>;
   fire?: Partial<FireBedOptions>;
-  ambience?: Partial<AmbienceOptions>;
   machine?: Partial<MachineKitOptions>;
   foley?: Partial<FoleyOptions>;
   radio?: Partial<RadioKitOptions>;
@@ -101,6 +103,9 @@ export class AudioEngine {
   private reverbBus: ReverbBus | null = null;
   private fireLayer: FireBed | null = null;
   private ambienceLayer: NightAmbience | null = null;
+  private waterLayer: WaterBed | null = null;
+  private insectLayer: InsectChorus | null = null;
+  private farLayer: FarKit | null = null;
   private machineLayer: MachineKit | null = null;
   private foleyLayer: FoleyKit | null = null;
   private radioLayer: RadioKit | null = null;
@@ -156,8 +161,24 @@ export class AudioEngine {
     return this.fireLayer;
   }
 
+  /** The wind, and what it is in. */
   get ambience(): NightAmbience | null {
     return this.ambienceLayer;
+  }
+
+  /** The creek, or the sea, or whatever it is, from where that is. */
+  get water(): WaterBed | null {
+    return this.waterLayer;
+  }
+
+  /** Whatever sings all night. */
+  get insects(): InsectChorus | null {
+    return this.insectLayer;
+  }
+
+  /** What is heard a long way off, once in a while. All three of these are on the `ambience` bus with the wind. */
+  get far(): FarKit | null {
+    return this.farLayer;
   }
 
   get machine(): MachineKit | null {
@@ -316,6 +337,9 @@ export class AudioEngine {
     this.unsubscribeMixer = null;
     this.fireLayer?.dispose();
     this.ambienceLayer?.dispose();
+    this.waterLayer?.dispose();
+    this.insectLayer?.dispose();
+    this.farLayer?.dispose();
     this.machineLayer?.dispose();
     this.foleyLayer?.dispose();
     this.radioLayer?.dispose();
@@ -340,6 +364,9 @@ export class AudioEngine {
 
     this.fireLayer = null;
     this.ambienceLayer = null;
+    this.waterLayer = null;
+    this.insectLayer = null;
+    this.farLayer = null;
     this.machineLayer = null;
     this.foleyLayer = null;
     this.radioLayer = null;
@@ -442,8 +469,11 @@ export class AudioEngine {
       this.pumpables.push(this.fireLayer);
     }
     if (ambienceBus) {
-      this.ambienceLayer = new NightAmbience(deps(ambienceBus), this.ambienceProfileValue, this.options.ambience);
-      this.pumpables.push(this.ambienceLayer);
+      this.ambienceLayer = new NightAmbience(deps(ambienceBus), this.ambienceProfileValue);
+      this.waterLayer = new WaterBed(deps(ambienceBus));
+      this.insectLayer = new InsectChorus(deps(ambienceBus));
+      this.farLayer = new FarKit(deps(ambienceBus), this.options.spatialQuality ?? 'auto');
+      this.pumpables.push(this.waterLayer, this.insectLayer);
     }
     if (machineDestination) {
       this.machineLayer = new MachineKit(deps(machineDestination), this.options.machine);
@@ -603,10 +633,6 @@ export class AudioEngine {
     this.fireLayer?.setState(state);
   }
 
-  setAmbienceConditions(conditions: Partial<AmbienceConditions>): void {
-    this.ambienceLayer?.setConditions(conditions);
-  }
-
   setFallingState(state: Partial<FallingState>): void {
     this.fallingLayer?.setState(state);
   }
@@ -626,6 +652,9 @@ export class AudioEngine {
   stopBeds(): void {
     this.fireLayer?.stop();
     this.ambienceLayer?.stop();
+    this.waterLayer?.place(null);
+    this.insectLayer?.stop();
+    this.farLayer?.stop();
     this.fallingLayer?.stop();
   }
 

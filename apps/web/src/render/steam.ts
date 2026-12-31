@@ -9,13 +9,14 @@
 
 import * as THREE from 'three';
 import { puffTexture } from './chamber.js';
+import { GUST, GUST_GLSL } from './gust.js';
 import type { Point } from './tubes.js';
 
 export const STEAM = {
   /** What colour it is this frame, ready for the screen. */
   uSteamTint: { value: new THREE.Color(0.2, 0.22, 0.26) } as THREE.IUniform<THREE.Color>,
   uSteamTime: { value: 0 } as THREE.IUniform<number>,
-  /** Metres a second, as x and z. */
+  /** Metres a second, as x and z, and none of a line of it that is on its way over. */
   uSteamWind: { value: new THREE.Vector2(0, 0) } as THREE.IUniform<THREE.Vector2>,
   /** Where the middle of the flames is, and how much of their light there is to see on anything. */
   uSteamFire: { value: new THREE.Vector4(0, 0.5, 0, 0) } as THREE.IUniform<THREE.Vector4>,
@@ -53,17 +54,18 @@ export function createSteamGeometry(from: readonly { readonly at: Point; readonl
 export function createSteamMaterial(much: THREE.IUniform<number> = { value: 1 }): THREE.MeshBasicMaterial {
   const material = new THREE.MeshBasicMaterial({ map: puffTexture(), transparent: true, depthWrite: false, fog: false, toneMapped: false });
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, STEAM, { uSteamMuch: much });
+    Object.assign(shader.uniforms, STEAM, GUST, { uSteamMuch: much });
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec3 aPuff;\nuniform float uSteamTime;\nuniform vec2 uSteamWind;\nuniform vec4 uSteamFire;\nuniform float uSteamMuch;\nvarying float vThin;\nvarying vec2 vTorn;\nvarying vec4 vFire;')
+      .replace('#include <common>', `#include <common>\nattribute vec3 aPuff;\nuniform float uSteamTime;\nuniform vec2 uSteamWind;\nuniform vec4 uSteamFire;\nuniform float uSteamMuch;\nvarying float vThin;\nvarying vec2 vTorn;\nvarying vec4 vFire;\n${GUST_GLSL}`)
       .replace(
         '#include <project_vertex>',
         `float life = fract(aPuff.x + uSteamTime * (0.13 + 0.05 * aPuff.y));
         float tall = (1.5 + 1.1 * aPuff.y) * aPuff.z * (0.5 + 0.5 * uSteamMuch);
         vec3 mouth = (modelMatrix * vec4(position, 1.0)).xyz;
-        /* Straight up out of the hole, and then the wind has it. */
-        mouth.y += tall * (1.0 - pow(1.0 - life, 1.6));
-        mouth.xz += uSteamWind * life * life * 0.55;
+        /* Straight up out of the hole, and then the wind has it: whatever wind there is there. */
+        vec2 wind = uSteamWind - uGust.xy * gustAt(mouth.xz);
+        mouth.y += tall * (1.0 - pow(1.0 - life, 1.6)) / (1.0 + 0.14 * max(0.0, length(wind) - 3.0));
+        mouth.xz += wind * life * life * 0.55;
         mouth.xz += 0.16 * life * vec2(sin(aPuff.y * 40.0 + uSteamTime * 0.5), cos(aPuff.y * 57.0 + uSteamTime * 0.4));
         float wide = mix(0.17, 0.62, life) * (0.7 + 0.5 * aPuff.y) * aPuff.z;
         vec4 mvPosition = viewMatrix * vec4(mouth, 1.0);

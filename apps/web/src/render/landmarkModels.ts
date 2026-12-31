@@ -32,7 +32,7 @@ const upTo = (n: number): number[] => Array.from({ length: n }, (_, i) => i);
 function lookout(m: Made, [x, z]: Flat, [w, h, d]: Point, turn = 0.4): void {
   m.rock(x, z, [w, h, d], { flat: true, sides: 9, turn, sink: 0.3 });
   const top = m.ground(x, z) + h * 0.7;
-  m.tread([x, top, z - d * 0.48], [x, top, z + d * 0.48], w * 0.94, h * 0.5);
+  m.tread([x, top, z - d * 0.48], [x, top, z + d * 0.48], w * 0.94, { round: h * 0.5 });
 }
 
 /** A board on something, facing out along +Z. */
@@ -212,6 +212,12 @@ const plankWalk: Build = (m) => {
     const [skew, slip] = [rng.range(-0.03, 0.03), rng.range(-0.05, 0.05)];
     const end = (aside: number, by: number): Point => m.on(...spot.trail(out + by, aside + slip), 0.045 + rng.range(-0.012, 0.012));
     m.plank(end(-0.56, -skew), end(0.56, skew), 0.168, 0.036);
+  }
+  // Between the two stretches that are gone it is boards to walk on, a few at a time: they lie as the sand does.
+  for (const [first, last] of [[0, 17], [22, 41], [47, 59]] as const) {
+    const pieces = Math.ceil((last - first) / 5);
+    const at = (k: number): Point => m.on(...spot.trail(6.3 + (first + ((last + 1 - first) * k) / pieces) * 0.205, 0), 0.06);
+    for (const k of upTo(pieces)) m.tread(at(k), at(k + 1), 1.12, { boards: true });
   }
   // "One with a boot heel still stuck between them."
   const [x, z] = spot.trail(6.4 + 9.5 * 0.205, 0.2);
@@ -421,7 +427,7 @@ const tidePools: Build = (m) => {
   // Nobody stands in one of them.
   if (!covered) for (const pool of ROCK_POOLS) m.stop(pool.x, pool.z, pool.radiusM);
   const middle = mid + (deep(1) - deep(-1)) / 2;
-  m.tread([-wide * 0.9, high(SHELF.topM), middle], [wide * 0.9, high(SHELF.topM), middle], (deep(1) + deep(-1)) * 0.9, 0.09);
+  m.tread([-wide * 0.9, high(SHELF.topM), middle], [wide * 0.9, high(SHELF.topM), middle], (deep(1) + deep(-1)) * 0.9, { round: 0.09 });
 };
 
 /* --- Lantern Mesa ---------------------------------------------------------- */
@@ -458,7 +464,7 @@ const pothole: Build = (m) =>
     });
     m.pool([0, 0.11, 0], 0.62);
     // The bed of it is under the ground, so it is round it that you walk.
-    m.tread([0, 0.18, -1.5], [0, 0.18, 1.5], 3, 0.4);
+    m.tread([0, 0.18, -1.5], [0, 0.18, 1.5], 3, { round: 0.4 });
   });
 
 const ringOfRocks: Build = (m) =>
@@ -515,7 +521,7 @@ const tarnSlab: Build = (m) => {
   // One big slab going down into it, and the next one, which you see through the water.
   const top = m.spot.water + 0.16;
   m.rock(0, -0.9, [2.3, 0.7, 2.3], { flat: true, sides: 9, from: top - 0.7, sink: 0, turn: 0.2 });
-  m.tread([0, top, -1.9], [0, top, 0.1], 2, 0.1);
+  m.tread([0, top, -1.9], [0, top, 0.1], 2, { round: 0.1 });
   m.rock(0.5, -2.9, [2, 0.5, 1.6], { flat: true, sides: 8, from: top - 0.72, sink: 0 });
   m.rock(-1.5, -0.6, [0.7, 0.5, 0.6], { sides: 7 });
   m.rock(1.7, -0.5, [0.5, 0.34, 0.5], { sides: 7 });
@@ -719,7 +725,7 @@ const fishingPlatform: Build = (m) => {
   // The top of a post, and the water under the edge of the boards.
   m.perch([-1.62, top + 1.95, far + 0.1]);
   for (const x of [-1, 1]) m.perch([x * (w / 2 + 0.6), spot.water, far + 1.2], { wet: true, faces: [-x, 0, 0.4] });
-  m.tread([0, top, near], [0, top, far], w);
+  m.tread([0, top, near], [0, top, far], w, { boards: true });
 };
 
 const drumFire: Build = (m) =>
@@ -881,7 +887,7 @@ const ashDunes: Build = (m) =>
       );
       for (const i of [1, 3, 5, 7]) {
         const [a, b, mid] = [crest[i]!, crest[i + 2]!, crest[i + 1]!];
-        m.tread(m.on(a.x, a.z + 0.4, high * mid.full), m.on(b.x, b.z + 0.4, high * mid.full), 3.4 * mid.full, high * mid.full);
+        m.tread(m.on(a.x, a.z + 0.4, high * mid.full), m.on(b.x, b.z + 0.4, high * mid.full), 3.4 * mid.full, { round: high * mid.full });
       }
     }
   }));
@@ -1086,7 +1092,7 @@ const peatCutting: Build = (m) => {
   m.earth(() => {
     for (const i of upTo(7)) m.stop(-w / 2 + (i * w) / 6, face - 0.5, 0.45);
     m.tread(m.on(0, face - 0.1, high), m.on(0, face - 1.3, high), 5);
-    m.tread(m.on(0, face + 1.2, high), m.on(0, face - 4.4, high), 9.4, high);
+    m.tread(m.on(0, face + 1.2, high), m.on(0, face - 4.4, high), 9.4, { round: high });
   });
   for (const x of [-3, -1, 1, 3]) m.clear(x, face - 1.8, 2);
 };
@@ -1141,7 +1147,7 @@ const plankBridge: Build = (m) => {
       }
       for (const t of x > 0 ? [0.375, 0.625] : []) m.slab({ at: line(t), size: [0.05, 0.05, 0.08], top: C.steel });
     }
-    m.tread([0, 0.035, -0.1], [0, 0.035, long + 0.1], 0.68);
+    m.tread([0, 0.035, -0.1], [0, 0.035, long + 0.1], 0.68, { boards: true });
   }, { up: y - m.ground(...near) });
 };
 
@@ -1394,7 +1400,7 @@ const thePoint: Build = (m) =>
       C.slabTop,
       [5, 4],
     );
-    m.tread([0, top, mid - long / 2], [0, top, mid + long / 2], w, 1.25);
+    m.tread([0, top, mid - long / 2], [0, top, mid + long / 2], w, { round: 1.25 });
     // "A natural bench where the rock steps down."
     m.rock(-1.25, -1.5, [1.9, 0.86, 1], { flat: true, sides: 8, from: height(0.4, -0.46) - 0.5, sink: 0, turn: 0.3 });
     m.rock(1.7, 0.7, [0.9, 0.5, 0.8], { sides: 8 });
@@ -1453,7 +1459,7 @@ const quartzSeam: Build = (m) => {
     return [x, height(u, (x * 2) / w) + 0.035, mid + (u * long) / 2];
   };
   m.cloth(upTo(13).map((i) => [seam(-0.9 + i * 0.15, -1), seam(-0.9 + i * 0.15, 1)]), C.snow);
-  m.tread([0, top, mid - long / 2], [0, top, mid + long / 2], w, 0.62);
+  m.tread([0, top, mid - long / 2], [0, top, mid + long / 2], w, { round: 0.62 });
 };
 
 /** How far apart the two birches are, and so how long the poles have to be. */

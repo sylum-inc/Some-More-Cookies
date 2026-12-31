@@ -35,6 +35,7 @@ import {
 } from '@somemore/sim';
 import { createPs1Material, releasePs1Material, type QualityTier, type RenderSettings } from '../render/ps1.js';
 import { creekLines } from '../render/geometry.js';
+import { setGust } from '../render/gust.js';
 import { BED } from '../render/outskirts.js';
 import { LAND } from '../render/skyline.js';
 import { createRingsGeometry, createRingsMaterial } from '../render/rings.js';
@@ -344,6 +345,7 @@ export function Shore({
 
     // --- What it is doing ---------------------------------------------------
     stirWater(water, clamp01(ritual.weather.precipitation), settings.reducedMotion);
+    setGust(ritual.weather.line);
     const { uDepths, uFlame, uFireOn } = surfaceMaterial.userData['water'] as WaterUniforms;
     // White where it goes over stones, which is anywhere quick enough to hear.
     uDepths.value.w = clamp01((water.chop - 0.26) * 2.2) * clamp01(Math.abs(water.currentMs) - 0.3);

@@ -73,6 +73,50 @@ describe('offline renderer — sources', () => {
     // still a 100 Hz sine.
     expect(dominantFrequency(audio, 0.05, 0.25)).toBeCloseTo(100, 0);
   });
+
+  /**
+   * A scene is given a while to settle before it is measured. Everything that
+   * had been played in that while used to start over at the first sample, all of
+   * it at once, and a night of frogs opened at five decibels over the top.
+   */
+  it('comes in on whatever is going on, where it has got to, and not on what is over', () => {
+    const rising = (ctx: FakeAudioContext, seconds: number): AudioBuffer => {
+      const buffer = ctx.createBuffer(1, Math.round(24000 * seconds), 24000);
+      const data = buffer.getChannelData(0);
+      for (let i = 0; i < data.length; i += 1) data[i] = i / data.length;
+      return buffer as never;
+    };
+    const play = (loop: boolean, seconds: number, rate?: (param: AudioParam) => void): FakeAudioContext => {
+      const ctx = context();
+      const source = ctx.createBufferSource();
+      source.buffer = rising(ctx, seconds) as never;
+      source.loop = loop;
+      if (loop) source.loopEnd = seconds;
+      rate?.(source.playbackRate as never);
+      source.connect(ctx.destination as never);
+      source.start(0.5);
+      return ctx;
+    };
+    const cases = [
+      play(false, 2),
+      play(true, 0.3),
+      play(false, 2, (rate) => {
+        rate.value = 0.5;
+      }),
+      play(true, 0.31, (rate) => {
+        rate.setValueAtTime(1, 0.5);
+        rate.linearRampToValueAtTime(1.6, 1.4);
+      }),
+    ];
+    for (const [i, ctx] of cases.entries()) {
+      const whole = renderOffline(ctx as never, 2).channels[0];
+      const late = renderOffline(ctx as never, 0.5, { startTime: 1.25 }).channels[0];
+      // Within a couple of samples of where it would have been.
+      for (const at of [0, 0.1, 0.37]) expect(late[Math.round(at * 24000)], `${i}, ${at} s in`).toBeCloseTo(whole[Math.round((1.25 + at) * 24000)]!, 2);
+    }
+    // One that was over before this began, and was never told to stop.
+    expect(renderPeak(renderOffline(play(false, 0.4) as never, 0.5, { startTime: 1.25 }))).toBe(0);
+  });
 });
 
 describe('offline renderer — parameter automation', () => {

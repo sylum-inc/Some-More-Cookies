@@ -10,6 +10,8 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { useFrame, type ThreeEvent } from '@react-three/fiber';
 import * as THREE from 'three';
+import { sinceHeard, smoothstep, type PlaceState, type WindLine } from '@somemore/sim';
+import { setGust } from '../render/gust.js';
 import { landmarkTextures } from '../render/landmarkSheet.js';
 import { createPs1Material, releasePs1Material, setWarp, type RenderSettings } from '../render/ps1.js';
 import { createRailLight } from '../render/railLight.js';
@@ -31,8 +33,10 @@ export interface LandmarksProps {
   readonly water: string;
   /** If there is a lake, or a creek. If there is not, a hole in the rock with rain in it is the water here. */
   readonly lake: boolean;
-  /** Metres a second, and which way it is going, and 0..1 of rain. */
-  readonly wind: { readonly windSpeed: number; readonly windDirection: number; readonly precipitation: number };
+  /** Metres a second, and which way it is going, and 0..1 of rain. And a line of it on its way over, and how much of the first is that. */
+  readonly wind: { readonly windSpeed: number; readonly windDirection: number; readonly precipitation: number; readonly gustMs: number; readonly line: WindLine | null };
+  /** What has been heard from round here, for whatever there is to see of it. */
+  readonly place?: PlaceState;
   /** 0..1: how wet everything is, kept up by the campsite. */
   readonly weathered: { readonly wet: number };
   /** 0..1: how much of the fire there is, for the steam to have the light of. */
@@ -96,7 +100,25 @@ function draw(one: StandingLandmark): Drawn {
   };
 }
 
-export function Landmarks({ standing, settings, water, lake, wind, weathered, fire, lending, onVisit }: LandmarksProps): React.ReactElement {
+/** The other side of the gap it hangs in, and as far as it goes the other way, radians round from how it hangs. */
+const GATE = { shut: 0.62, wide: -0.85 } as const;
+
+/**
+ * How far round a gate is from how it hangs, radians, so many seconds after
+ * somebody heard it: "a rusted hinge, twice, and then stopping". Open, and shut
+ * against the stone, and back off it. It goes with `gate_swing` in `audio/far.ts`,
+ * which is where those seconds are from.
+ */
+export function gateSwung(seconds: number): number {
+  const { shut, wide } = GATE;
+  const open = wide * smoothstep(0, 1.15, seconds);
+  // It falls to, so it is quickest when it gets there.
+  const falls = Math.min(1, Math.max(0, (seconds - 1.75) / 1.2)) ** 2;
+  const rests = 1 - smoothstep(2.95, 9, seconds);
+  return (open + (shut - open) * falls) * rests;
+}
+
+export function Landmarks({ standing, settings, water, lake, wind, place, weathered, fire, lending, onVisit }: LandmarksProps): React.ReactElement {
   const drawn = useMemo(() => standing.map(draw), [standing]);
   const steam = useMemo(() => steamOf(standing), [standing]);
   useEffect(() => () => steam?.dispose(), [steam]);
@@ -177,11 +199,17 @@ export function Landmarks({ standing, settings, water, lake, wind, weathered, fi
     STEAM.uSteamTime.value = time;
     const flames = fire?.();
     STEAM.uSteamFire.value.set(0, 0.2 + (flames?.highM ?? 0) * 0.5, 0, (flames?.bright ?? 0) * showsBeside(LAND));
-    STEAM.uSteamWind.value.set(Math.cos(wind.windDirection) * wind.windSpeed, Math.sin(wind.windDirection) * wind.windSpeed);
+    // Not the line of it that is on its way over, which does to each of them what it does when it is there.
+    setGust(wind.line);
+    const always = wind.windSpeed - wind.gustMs;
+    STEAM.uSteamWind.value.set(Math.cos(wind.windDirection) * always, Math.sin(wind.windDirection) * always);
     if (gateRef.current) {
       // "Still hung, still swinging": more of it in more wind, and never quite none.
       const push = 0.05 + Math.min(0.34, wind.windSpeed * 0.055);
-      gateRef.current.rotation.y = Math.sin(time * 0.9) * push * (0.72 + 0.28 * Math.sin(time * 0.23));
+      const heard = settings.reducedMotion || !place ? null : sinceHeard(place, 'gate_swing');
+      // "Then stopping": it takes the wind a while to have it going again.
+      const idle = heard ? smoothstep(6, 20, heard.seconds) : 1;
+      gateRef.current.rotation.y = Math.sin(time * 0.9) * push * (0.72 + 0.28 * Math.sin(time * 0.23)) * idle + (heard ? gateSwung(heard.seconds) : 0);
     }
   });
 

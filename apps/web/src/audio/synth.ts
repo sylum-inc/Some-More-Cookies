@@ -267,7 +267,7 @@ export class Synth {
   cleanupLater(nodes: readonly (AudioNode | null | undefined)[], delaySeconds: number): void {
     const timer = (globalThis as { setTimeout?: (fn: () => void, ms: number) => unknown }).setTimeout;
     if (typeof timer !== 'function') return;
-    timer(() => {
+    const set = timer(() => {
       for (let i = 0; i < nodes.length; i += 1) {
         const node = nodes[i];
         if (!node) continue;
@@ -278,5 +278,7 @@ export class Synth {
         }
       }
     }, Math.max(delaySeconds, 0) * 1000 + 50);
+    // A tool that has finished does not stay open until a lorry has gone by.
+    (set as { unref?: () => void }).unref?.();
   }
 }

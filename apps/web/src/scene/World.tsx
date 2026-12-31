@@ -1679,6 +1679,7 @@ export function World({
         seed={seedNumber}
         {...(onStrike ? { onStrike } : {})}
         weather={ritual.weather}
+        place={ritual.place}
         flames={() => ({ bright: Math.min(1, ritual.fire.flame) * settings.fireBrightness, highM: ritual.fire.flameHeight })}
         torch={ritual.torch}
         lending={() => (isReading(ritual) ? registerId(ritual) : null)}

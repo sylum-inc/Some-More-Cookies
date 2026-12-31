@@ -220,6 +220,8 @@ export interface Deck {
   readonly rise?: number;
   /** Rounded, like the back of a whale: how much lower its edge is than its middle. */
   readonly round?: number;
+  /** What it is, if it is not stone: boards, or a heap of what the ground here is anyway. */
+  readonly of?: 'boards' | 'earth';
 }
 
 /** The most you can step up. Any higher and it is something in the way. */
@@ -258,6 +260,12 @@ export function footing(world: WalkableWorld, x: number, z: number, from = Infin
     if (top !== null && top > y && top - from <= STEP_UP_M) y = top;
   }
   return y;
+}
+
+/** What somebody is standing on there that is not the ground. Null is the ground. */
+export function standingOn(world: WalkableWorld, x: number, z: number, from = Infinity): Deck | null {
+  const y = footing(world, x, z, from);
+  return world.decks?.find((deck) => deckHeight(deck, x, z) === y) ?? null;
 }
 
 export interface WalkableWorld {

@@ -30,7 +30,7 @@ const PLATE: readonly number[] = [748, 1265, 421, 276, 2110];
 const CLANKS = 2;
 
 /** The note in the gantry. A tube with one end open has every other one of what a string has, which is what makes it hollow. */
-const TUBE_HZ = 331;
+export const TUBE_HZ = 331;
 const TUBE: readonly (readonly [times: number, much: number])[] = [
   [1, 1],
   [3, 0.2],

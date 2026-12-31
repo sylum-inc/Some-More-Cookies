@@ -1594,8 +1594,8 @@ What turned up on the way:
   was a grey disc. Stars were only ever put in lakes.
 - **A photograph of an aurora only had to be aimed at the sky.** It has to have the
   aurora in it now.
-- **Fifty-three far-off sounds are a caption and nothing else** (S33). The thunder was
-  the fifty-fourth.
+- **Fifty-two of the fifty-four far-off sounds were a caption and nothing else** (S33,
+  and put right in Session 26). The thunder and a loon could be heard.
 
 ## Session 25 — What the campsites are for
 
@@ -1790,6 +1790,48 @@ taken a quarter of a step towards what was already within reach. This was the re
 that browser test had found. A click is where the press was, from where it was made, and
 nobody sets off until whatever they pressed has heard about it.
 
+**What is said to be heard can be heard** (S33). Every campsite's file has four or five
+things in it that are a long way off, with a sentence about each, and fifty-two of the
+fifty-four were that sentence in square brackets over the same quiet as before. Now the
+foghorn is two notes, low, and not from where the light is. The dogs at Cicada Bottoms start,
+and are called in. The windmill clanks once round and stops. Each comes from where its file
+says it does, and four of them can be seen as well: the light that goes over Lantern Mesa half
+a minute ahead of its own noise, the truck at Mirror Flats with its lamps in the brine, the gate
+at Foxglove, and the wheel. Three are a line of wind, which is heard coming, and seen to go over
+the steam and the water on its way, before it gets there.
+
+**And the night round them is that campsite's.** There was one low noise for all the wind, one
+for all the water and one field cricket, more or less of each. A creek is a great many bubbles
+now, and is where the creek is; the sea breathes; a lake laps, and never quite in time. Cicada
+Bottoms is louder than the fire, as it says of itself, and at Mirror Flats after dark there is
+the wind and nothing else. At Lantern Mesa there is one cricket forty metres off, and one that
+answers it from two hundred.
+
+**The animals have voices of their own.** Each had been a sum done on its name, so the black
+bear trilled like a bird. Forty-three of them say what their own notes say they say. The others
+are silent in theirs, and are heard getting about in the leaves or not at all, and nobody is told
+that they have heard one when there was nothing of it to hear.
+
+**And so have the floors.** It was the floor of a wood everywhere, and too quiet to have been
+heard in any of them. Boards, sand, salt, moss, ballast and snow are different to walk on, and it
+goes by what is under each foot: the platform at Copperline is boards in the middle of all that
+gravel.
+
+What turned up on the way:
+
+- **Every campsite had a loon, an owl or a nightjar in it**, one about every forty seconds, drawn
+  at random and said by nobody. That included the desert and the salt.
+- **Gusts hissed in the leaves** where there is not a leaf for miles.
+- **Making a night's worth of sound held up the picture for up to half a second.** It is done from
+  a table now, and is a tenth of one at the most.
+- **The dogs came from anywhere.** The light they belong to is on the horizon and was never stood
+  anywhere, so asking where it is had no answer. The test that found it holds every sound at every
+  campsite to where the thing it comes from is drawn.
+- **The tool that renders the sound had never been to a campsite.** It had a night of its own that
+  no campsite has, animals that nobody had put there, and one place spelled in a way that nothing
+  knows. It stands at the real ones now. It had also been starting everything from its beginning
+  however long ago that was, so each render opened with four minutes of frogs in one bang.
+
 ## What the tools measured
 
 Automated verification now produces numbers rather than a tick. The full
@@ -1920,8 +1962,8 @@ Recorded plainly, because a plan that only lists wins is not a plan.
 | S30 | ~~At night in the rain half of the floor is a grey sheet.~~ **Closed** (Session 26). What shines is what stands up out of it. | It hid the floors, which are half of every picture, in weather most campsites have. | — |
 | S31 | **Nobody has looked at some of it.** With reduced motion: the roast, the table, the carry, the reveal and the rod. A shared fire: other people's sticks and table, and a s'more somebody else put down. The lighthouse's beam from close to. | What has not been looked at has had something wrong with it every time. | Look. |
 | S32 | **Small things.** Open water is knee deep and never deeper, so you can wade 32 m out into the lake at Loonwater and 38 m into the sea; and the mirror at Mirror Flats is that deep too, where its file says nowhere deeper than your ankle (`basinFor` in `packages/sim/src/water.ts`). A sliver of the lantern shows above the hint in the first view at the fire. What a place says about itself can be cut off by the answer to something you did. Two hours of the day are too alike in the contact sheet (3.49 steps apart, and 4 is the least it wants; last measured in Session 20). The hill behind Longlight is painted in streaks that run straight down. The oystercatcher never stands on the rock shelf. The part of an arm that is under water is the colour of the part that is not. Nothing draws what a one-time secret leaves behind it (`leavesEvidence`), such as the new vent beside the tub. | Each is small, and they are in every visit. | `npx playwright test --project=gallery` for the hours, `npm run look` for the rest. |
-| S33 | **Fifty-two sounds are a caption and nothing else.** "[Rail tick]" comes up at Copperline and nothing ticks. Every campsite has four or five of them (`ambience.distantEvents`), and only the far thunder at Sweetgrass and the far loon at Loonwater are ever heard. And the voice of each animal is a sum done on its name (`speciesVoice` in `audio/wildlife.ts`), so the black bear trills at 3 kHz. | Somebody who can hear is told that they have just heard something. | `r.place.heard` in `App.tsx` is where it comes up. The parts to make most of them from are in `apps/web/src/audio` already: the loon, the owl, wind, stone, water, wood. |
-| S7 | **Audio is unheard.** 185 tests cover its maths, its loudness and its scheduling; no human has listened to it. | The SM-01's mechanical narrative is carried by sound. | Someone with speakers. |
+| S33 | ~~Fifty-two sounds are a caption and nothing else~~, and every animal has a voice made out of the letters of its name. **Closed** (Session 26). All fifty-four are heard, from where they are; each animal says what its own note says it says, or nothing; and the wind, the water, whatever sings and what is underfoot are that campsite's. | Somebody who can hear was told that they had just heard something. | Ears (S7). |
+| S7 | **Audio is unheard.** Five hundred and forty tests cover its maths, its loudness, its scheduling and whether it does what the campsites' files say it does; no human has listened to it. | The SM-01's mechanical narrative is carried by sound, and so is most of what a night is like. | Someone with speakers. `npm run audio:soundscape` leaves a WAV of each night and each far-off sound in `artifacts/audio`, and `npm run audio:record` takes them down from the game itself. |
 
 ---
 

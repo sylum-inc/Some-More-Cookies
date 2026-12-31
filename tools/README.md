@@ -29,7 +29,8 @@ tools/
 │   ├── analyse.mjs        One sound at a time: build → browser → render → measure
 │   ├── scenes.ts          Whole scenes, driven through the real bridge and simulation
 │   ├── plot.mjs           Spectrograms, envelope plots and WAVs
-│   └── soundscape.mjs     Scene → render → WAV + spectrogram + envelope + JSON
+│   ├── soundscape.mjs     Scene → render → WAV + spectrogram + envelope + JSON
+│   └── record.mjs         The game itself in a browser, taken down on its way to the speakers
 ├── look/
 │   ├── build.mjs          Keeps the game as it is now under a name
 │   ├── models.ts          The animals on one sheet, without starting the game
@@ -402,9 +403,21 @@ the one nothing had ever asked — does each sound reach the output bus at all.
 
 So this renders **scenes**, not sounds. Each one drives a real `AudioBridge`
 over a real `AudioEngine` with a real `RitualState` that `stepRitual` advanced,
-with `bridge.update` doing the mapping exactly as `App.tsx` does it. What comes
-out is what a player would hear, which is why `footsteps-walking` is a scene:
-it renders a player walking, and the foley bus renders digital silence.
+with `bridge.update` doing the mapping exactly as `App.tsx` does it, at one of the
+twelve campsites and with whatever that campsite's file says there is to hear. What
+comes out is what a player would hear, which is why `footsteps-walking` is a scene:
+it renders a player walking, and for a long time the foley bus rendered digital
+silence.
+
+```bash
+npm run audio:soundscape                                          # all of them, a few minutes
+npm run audio:soundscape -- --only night-cicada_bottoms           # half a minute of one night
+npm run audio:soundscape -- --only far-foghorn,far-gate_swing     # and what can be heard a long way off
+```
+
+There is a night for each campsite, by a low fire, with the first of its far-off
+sounds in it. Each of the fifty-four of those is a scene as well, and they are only
+made when they are asked for by name.
 
 For each scene, into `artifacts/audio/`:
 
@@ -441,6 +454,22 @@ this closes, and plus one it adds: `ConvolverNode` renders silence in the
 simulator, so the reverb return is switched off and every level here is the
 **dry** mix. HRTF is equal-power panning, so direction survives and a real
 HRTF's colouring does not. And it still cannot listen.
+
+### `npm run audio:record` — the same, from the game itself
+
+```bash
+npm run look:build -- now
+npm run audio:record -- now cicada_bottoms                       # half a minute of a night there
+npm run audio:record -- now longlight_shore foghorn boat_engine  # and those two, in turn
+npm run audio:record -- now longlight_shore all --no-fire        # all it has, with the fire turned down
+```
+
+The game in a browser, by a fire at half past ten, with something listening between
+it and the speakers. So it has the reverb in it, and the way a browser puts a thing
+behind you, and whatever else the simulator leaves out; and if a browser will not
+have something that the simulator let by, this is where it says so. It takes as long
+as it lasts, so it is for making sure, and `audio:soundscape` is for finding out.
+Each goes to `artifacts/audio/real-<name>.wav`.
 
 ### `npm run look` — go and see
 
@@ -498,6 +527,7 @@ the product's suite and should stay that.
 | `artifacts/audio/report.json` · `report.md` | `npm run audio:analyse` |
 | `artifacts/audio/soundscape.json` · `soundscape.md` | `npm run audio:soundscape` |
 | `artifacts/audio/*.wav` · `*.png` · `<scene>.json` | `npm run audio:soundscape` — renders and plots, gitignored |
+| `artifacts/audio/real-*.wav` | `npm run audio:record`, gitignored |
 | `artifacts/ci/local-run.json` | `npm run ci:local` |
 | `artifacts/look/` | `npm run look` and `npm run e2e:beside`: builds, pictures and logs, gitignored |
 | `e2e/__screenshots__/*.png` | `npm run visual:update` — **committed**, they are the baselines |

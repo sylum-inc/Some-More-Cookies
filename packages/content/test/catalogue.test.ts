@@ -186,6 +186,36 @@ describe('validation', () => {
     expect(withHaunt('pine_hollow', { always: true }, { canPersist: false })).toEqual(['pine_hollow.wildlife[0].haunt.always']);
   });
 
+  /** A campsite with something changed about the first thing it hears from a long way off. */
+  const withSound = (id: string, over: Record<string, unknown>): string[] => {
+    const base = requireEnvironment(id);
+    const [first, ...others] = base.ambience.distantEvents;
+    const { line, windMs, ...plain } = first!;
+    void [line, windMs];
+    return validateEnvironment({ ...base, ambience: { ...base.ambience, distantEvents: [{ ...plain, from: 'anywhere', ...over }, ...others] } }).map(({ path }) => path);
+  };
+
+  it('knows where a sound can be from, and takes nothing else for it', () => {
+    for (const fine of [{}, { from: 'overhead' }, { from: 'leaning_snag', windMs: 1.2 }, { from: 'the-wind', line: { inS: 2, strongMs: 5 } }]) {
+      expect(withSound('pine_hollow', fine), JSON.stringify(fine)).toEqual([]);
+    }
+    for (const [sound, where] of [
+      [{ from: undefined }, 'from'],
+      [{ from: 'over there' }, 'from'],
+      // That is at Copperline Halt.
+      [{ from: 'signal_gantry' }, 'from'],
+      [{ windMs: 0 }, 'windMs'],
+      [{ windMs: 30 }, 'windMs'],
+      // Wind has to come from somewhere, and nothing else comes over in a line.
+      [{ from: 'the-wind' }, 'line'],
+      [{ from: 'overhead', line: { inS: 2, strongMs: 5 } }, 'line'],
+      [{ from: 'the-wind', line: { inS: 0, strongMs: 5 } }, 'line.inS'],
+      [{ from: 'the-wind', line: { inS: 2, strongMs: 50 } }, 'line.strongMs'],
+    ] as const) {
+      expect(withSound('pine_hollow', sound), JSON.stringify(sound)).toEqual([`pine_hollow.ambience.distantEvents[0].${where}`]);
+    }
+  });
+
   it('puts the ultraviolet on a flashlight and on nothing else', () => {
     const base = requireEnvironment('lantern_mesa');
     const with_ = (id: string, ultraviolet: unknown): string[] =>
@@ -425,6 +455,14 @@ describe('audio', () => {
         expect(event.weight).toBeGreaterThan(0);
         expect(event.minGapSeconds).toBeGreaterThan(0);
       }
+    }
+  });
+
+  it('waits for no more wind than there ever is', () => {
+    // Usual, and as hard as it blows on a clear night: a sixth of an evening with
+    // none of it would be a sound that nobody ever hears.
+    for (const { id, weather, ambience } of ENVIRONMENTS) {
+      for (const { id: sound, windMs = 0 } of ambience.distantEvents) expect(windMs, `${sound} at ${id}`).toBeLessThan(weather.baseWind * 1.4);
     }
   });
 });

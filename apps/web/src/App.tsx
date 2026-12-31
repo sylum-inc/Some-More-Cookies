@@ -7,7 +7,6 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Canvas } from '@react-three/fiber';
-import type { FootstepMaterial } from './audio/foley.js';
 import type * as THREE from 'three';
 import { Vector3 as ThreeVector3 } from 'three';
 import {
@@ -161,7 +160,8 @@ import { draggedBy, saidOfShadows } from './scene/shadowplay.js';
 import { BEGINS, placeBook, registerId, saidOfRegister } from './scene/register.js';
 import { foldAt, goesOn, pulledBy, pullsOn, saidOfWall, stoneAt, wallId, type Pull, type SaidOfWall } from './scene/listening.js';
 import { saidOfWhistle } from './scene/whistle.js';
-import { CHAIR, LINE, WAY_OUT, onTheBallast } from './scene/line.js';
+import { CHAIR, LINE, WAY_OUT } from './scene/line.js';
+import { underfoot } from './scene/underfoot.js';
 import { howFar, isAway, isFarOut, saidOfRail } from './scene/rail.js';
 import { aimedWhenPressed } from './interaction/aimed.js';
 import { KeyboardMovement, MovementController, marchToGround } from './interaction/movementControl.js';
@@ -198,6 +198,7 @@ import { onLetGo } from './interaction/letGo.js';
 import { capturePhoto } from './interaction/photo.js';
 import { subjectsInFrame } from './interaction/subjects.js';
 import { AudioBridge, type AudioCue } from './audio/bridge.js';
+import { FELT_MS } from './audio/far.js';
 import { apiBaseUrl } from './net/client.js';
 import { MARSHMALLOW_OBJECT_ID } from './net/authority.js';
 import { SyncEngine } from './net/sync.js';
@@ -430,11 +431,11 @@ export function App({ store }: AppProps): React.ReactElement {
     const environment = getEnvironment(state.environmentId);
     if (!environment) return;
     audioRef.current?.setCampsite(environment.id, {
-      wind: environment.ambience.wind,
-      insectDensity: environment.ambience.insectDensity,
+      wind: { ...environment.ambience.wind, usualMs: environment.weather.baseWind },
       waterPresence: environment.ambience.waterPresence,
       reverb: environment.ambience.reverb,
       nightFloorDb: environment.ambience.nightFloorDb,
+      ground: environment.scene.ground,
     });
   }, [state.environmentId]);
 
@@ -2328,10 +2329,10 @@ export function App({ store }: AppProps): React.ReactElement {
       if (r.place.remark) store.setNotice(opening(r.place.remark.telling));
       if (r.place.heard) {
         const heard = `[${opening(r.place.heard.note)}]`;
-        // The flash was twelve seconds ago. There is always one.
-        if (r.place.heard.during === 'heat-lightning') audioRef.current?.thunder(0, 1);
         lastSubtitle.current = { text: heard, shown: 0 };
         store.setSubtitle(heard);
+        const felt = FELT_MS[r.place.heard.id];
+        if (felt && store.state.accessibility.haptics && typeof navigator.vibrate === 'function') navigator.vibrate(felt);
       }
 
       /*
@@ -2696,39 +2697,20 @@ export function App({ store }: AppProps): React.ReactElement {
     store.touch();
   }, [ritual, store]);
 
-  /*
-   * What the ground under the player is made of.
-   *
-   * Derived from the weather rather than from the terrain, because the terrain
-   * does not carry a material and inventing one per campsite would be a
-   * content change wearing an audio change's clothes. Snow underfoot when
-   * there is snow lying, wet grass when it has been raining, pine needles
-   * otherwise — which is what the manifests describe the floor as anyway.
-   * Except along the line at Copperline Halt, which is gravel in any weather
-   * but snow, for four hundred metres.
-   */
-  const footstepMaterial = useCallback((): FootstepMaterial => {
-    const weather = ritual.weather;
-    if (weather.kind === 'snow' || weather.kind === 'snow-squall') return 'snow';
-    if (ritual.rail && onTheBallast(player.position.x, player.position.z)) return 'gravel';
-    if (weather.precipitation > 0.2) return 'wetGrass';
-    return 'pineNeedles';
-  }, [ritual, player]);
-
   /** Whether they have found their feet, on this visit or an earlier one. */
   const steps = useRef(0);
   const [onFoot, setOnFoot] = useState(ritual.options.visitIndex > 1);
 
   const handleFootfall = useCallback(
     (weight: number) => {
-      audioRef.current?.playFootstep(footstepMaterial(), weight);
+      audioRef.current?.playFootstep(underfoot(getEnvironment(state.environmentId)?.scene.ground, ritual, walkable, player.position), weight);
       // Theirs, and not the last of the walk in, which nobody is pressing anything for.
       const { forward = 0, strafe = 0 } = intentRef.current.move ?? {};
       if (forward === 0 && strafe === 0 && (player.moveTarget === null || ritual.stage === 'arriving')) return;
       steps.current += 1;
       if (steps.current === FOUND_THEIR_FEET) setOnFoot(true);
     },
-    [footstepMaterial, player, ritual],
+    [player, ritual, state.environmentId, walkable],
   );
 
   // A bolt overhead is a second and a bit off, and one over the hills is six.

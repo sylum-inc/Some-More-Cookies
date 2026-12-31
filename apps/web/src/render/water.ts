@@ -16,6 +16,7 @@
 
 import * as THREE from 'three';
 import { CREEK_WANDERS, type WaterKind, type WaterState } from '@somemore/sim';
+import { GUST, GUST_GLSL } from './gust.js';
 import { PS1_FOG, createPs1Material, type RenderSettings } from './ps1.js';
 import { SKY, SKY_GLSL } from './sky.js';
 import { EYE, LAND, LAND_EXPOSURE, LAND_GLSL, LAND_LIGHT_GLSL, LAND_THERE_GLSL } from './skyline.js';
@@ -67,6 +68,15 @@ export function bodyOf(kind: WaterKind, palette: string, out: THREE.Color): THRE
   return out.multiplyScalar((KINDS[kind].scatter * LAND_EXPOSURE) / value);
 }
 
+/** How much steeper the ripples are for every metre a second that a line of wind brings with it. */
+const RUFFLES = 0.011;
+/**
+ * And how much less nearly edge on it is seen, wherever you see it from, because
+ * the side of a wavelet that you can see is the side that is turned to you. That
+ * is what a line of wind on water looks like from a long way off: it is dark.
+ */
+const FACES = 0.034;
+
 /**
  * `waterLean(at, foot)`: which way the surface leans there, as its slope in
  * world x and z, and `overWater(at)`. Needs `skyHash` out of `SKY_GLSL`.
@@ -77,6 +87,7 @@ export function bodyOf(kind: WaterKind, palette: string, out: THREE.Color): THRE
  * what they are up close, which is lines.
  */
 export const WATER_GLSL = /* glsl */ `
+${GUST_GLSL}
 uniform vec4 uShore;
 uniform float uSurface;
 uniform vec4 uRipple;
@@ -111,12 +122,21 @@ vec2 rippleAt(vec2 q, float size) {
   return vec2(one.y * 0.39 + two.y * 0.38, one.z + two.z * 0.7);
 }
 
+/* How steep they are there: a line of wind breaks the part of it that it has got to. */
+float steepAt(vec2 at) {
+  return uRipple.x + ${RUFFLES.toFixed(4)} * gustAt(at);
+}
+/* And what is left of a star in that part of it. */
+float unbroken(vec2 at) {
+  return 1.0 - smoothstep(0.010, 0.032, ${RUFFLES.toFixed(4)} * gustAt(at));
+}
+
 vec2 waterLean(vec2 at, float foot) {
   vec2 q = waterFrame(at);
   float level = max(0.0, log2(max(foot, 1e-4) * 5.0 * uFine));
   float whole = floor(level);
   vec2 lean = mix(rippleAt(q * uFine, exp2(whole)), rippleAt(q * uFine, exp2(whole + 1.0)), level - whole);
-  lean *= uRipple.x / (1.0 + level * 0.22);
+  lean *= steepAt(at) / (1.0 + level * 0.22);
   /* Rain: a ring in every hand's breadth, one after another. */
   if (uRipple.w > 0.0 && foot < 0.5) {
     vec2 cell = floor(q * 2.4);
@@ -221,7 +241,7 @@ export function createWaterMaterial(settings: RenderSettings, kind: WaterKind, c
   const base = material.onBeforeCompile;
   material.onBeforeCompile = (shader, renderer) => {
     base.call(material, shader, renderer);
-    Object.assign(shader.uniforms, SKY, LAND, WOODS, WATER, own, ripple ? { uRipple: ripple, uFine: { value: fine } } : {});
+    Object.assign(shader.uniforms, SKY, LAND, WOODS, WATER, GUST, own, ripple ? { uRipple: ripple, uFine: { value: fine } } : {});
     shader.vertexShader = swap(shader.vertexShader, 'void main() {', 'attribute float aBed;\nvarying vec3 vWaterAt;\nvarying float vBed;\nvoid main() {');
     shader.vertexShader = swap(
       shader.vertexShader,
@@ -291,12 +311,13 @@ const SURFACE = /* glsl */ `{
   along /= off;
   float foot = max(length(dFdx(vWaterAt.xz)), length(dFdy(vWaterAt.xz)));
   vec2 lean = waterLean(vWaterAt.xz, foot);
+  float steep = steepAt(vWaterAt.xz);
   vec3 up = normalize(vec3(-lean.x, 1.0, -lean.y));
   vec3 way = reflect(along, up);
   /* What would have gone on down is the back of a wavelet, and the one in front of it is what you see. */
   way = normalize(vec3(way.x, abs(way.y) + 0.0015, way.z));
   /* A rough surface is never seen quite edge on. */
-  float straight = max(dot(-along, up), uRipple.x * 0.3);
+  float straight = max(dot(-along, up), steep * 0.3 + ${FACES.toFixed(3)} * gustAt(vWaterAt.xz));
   float mirror = max(waterMirror(straight), uGlaze * (1.0 - straight) * (1.0 - straight));
 
   vec2 q = waterFrame(vWaterAt.xz);
@@ -319,9 +340,9 @@ const SURFACE = /* glsl */ `{
     vec3 fire = vec3(0.0, uFlame.x + uFlame.y * 0.45, 0.0) - vWaterAt;
     float range = length(fire);
     fire /= range;
-    float lit = clamp(0.42 - dot(lean, fire.xz) / (uRipple.x * 2.2 + 0.004), 0.0, 1.0);
-    float pool = lit * lit * (1.0 - mirror) * uFireOn.y * smoothstep(0.002, 0.03, uRipple.x + 0.004);
-    float glint = pow(max(dot(way, fire), 0.0), mix(420.0, 40.0, clamp(uRipple.x * 6.0, 0.0, 1.0))) * mirror;
+    float lit = clamp(0.42 - dot(lean, fire.xz) / (steep * 2.2 + 0.004), 0.0, 1.0);
+    float pool = lit * lit * (1.0 - mirror) * uFireOn.y * smoothstep(0.002, 0.03, steep + 0.004);
+    float glint = pow(max(dot(way, fire), 0.0), mix(420.0, 40.0, clamp(steep * 6.0, 0.0, 1.0))) * mirror;
     float level = (pool * 0.62 + glint * 1.6) * uFireOn.x * 36.0 / (36.0 + range * range);
     thick = max(thick, min(1.0, level));
     water += vec3(1.0, 0.50, 0.17) * level / max(thick, 0.12);
@@ -364,7 +385,7 @@ const SURFACE = /* glsl */ `{
  */
 export function drownPoints(material: THREE.PointsMaterial): THREE.PointsMaterial {
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, SKY, LAND, WOODS, WATER);
+    Object.assign(shader.uniforms, SKY, LAND, WOODS, WATER, GUST);
     shader.vertexShader = swap(
       shader.vertexShader,
       'void main() {',
@@ -382,7 +403,7 @@ export function drownPoints(material: THREE.PointsMaterial): THREE.PointsMateria
       inIt.y = uSurface;
       vec4 mvPosition = viewMatrix * vec4(clearOfIt(inIt), 1.0);
       gl_Position = projectionMatrix * mvPosition;
-      vColor.rgb *= starInIt(star.y);
+      vColor.rgb *= starInIt(star.y) * unbroken(inIt.xz);
       float reach = 1e6;
       if (star.y < 0.02 || slant > 160.0 || !overWater(inIt.xz) || landThere(star) || woodSeen(inIt, star, reach).a > 0.5)
         gl_Position = vec4(2.0, 2.0, 2.0, 1.0);`,
@@ -401,7 +422,7 @@ export function drownPoints(material: THREE.PointsMaterial): THREE.PointsMateria
  */
 export function drownWash<Of extends THREE.MeshBasicMaterial | THREE.LineBasicMaterial>(material: Of): Of {
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, SKY, LAND, WOODS, WATER);
+    Object.assign(shader.uniforms, SKY, LAND, WOODS, WATER, GUST);
     shader.vertexShader = swap(shader.vertexShader, 'void main() {', `${SKY_GLSL}\n${WATER_GLSL}\nvarying vec3 vOnIt;\nvoid main() {`);
     shader.vertexShader = swap(
       shader.vertexShader,
@@ -426,7 +447,7 @@ export function drownWash<Of extends THREE.MeshBasicMaterial | THREE.LineBasicMa
       star.y = -star.y;
       float reach = 1e6;
       if (!overWater(inIt.xz) || landThere(star) || woodSeen(inIt, star, reach).a > 0.5) discard;
-      diffuseColor.rgb *= starInIt(star.y);`,
+      diffuseColor.rgb *= starInIt(star.y) * unbroken(inIt.xz);`,
     );
   };
   material.customProgramCacheKey = () => 'milky-way-in-water';

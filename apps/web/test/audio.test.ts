@@ -11,12 +11,10 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  AMBIENCE_PRESETS,
   BEEP_KINDS,
   BEEP_SPECS,
   BUS_NAMES,
   COMPRESSOR_HARMONICS,
-  DEFAULT_AMBIENCE_CONDITIONS,
   DEFAULT_AMBIENCE_PROFILE,
   DEFAULT_BUS_VOLUMES,
   DEFAULT_FIRE_STATE,
@@ -36,7 +34,6 @@ import {
   SPACE_TYPES,
   adsrValueAt,
   applyPercussive,
-  birdCallRate,
   choosePanningModel,
   compressorFrequencies,
   computeDistanceGain,
@@ -57,13 +54,10 @@ import {
   generateNoise,
   hashSeed,
   impulseSampleCount,
-  insectActivity,
   mixingTimeSeconds,
-  insectVoiceCount,
   isBusName,
   loopEndFor,
   mapFireState,
-  nightFactor,
   normalizeVec3,
   orthonormalizeBasis,
   peakOf,
@@ -897,7 +891,7 @@ describe('fire state mapping', () => {
 });
 
 /* -------------------------------------------------------------------------- */
-/* ambience profile and activity curves                                        */
+/* what the wind is like                                                       */
 /* -------------------------------------------------------------------------- */
 
 describe('ambience profiles', () => {
@@ -907,104 +901,60 @@ describe('ambience profiles', () => {
     expect(profile.wind.level).toBe(0.9);
     // Untouched fields keep the default character.
     expect(profile.wind.gustRateHz).toBe(DEFAULT_AMBIENCE_PROFILE.wind.gustRateHz);
-    expect(profile.insects.baseHz).toBe(DEFAULT_AMBIENCE_PROFILE.insects.baseHz);
+    expect(profile.wind.moves).toEqual(DEFAULT_AMBIENCE_PROFILE.wind.moves);
     expect(profile.reverb.space).toBe(DEFAULT_AMBIENCE_PROFILE.reverb.space);
   });
 
   it('clamps hostile manifest values into a safe mix', () => {
     const profile = resolveAmbienceProfile({
-      wind: { level: 40, gustRateHz: 900, cutoffHz: 900000 },
-      insects: { density: -3, pulsesPerChirp: 99.7, chirpsPerMinute: -10 },
+      wind: {
+        level: 40,
+        usualMs: 0,
+        gustiness: 12,
+        gustRateHz: 900,
+        cutoffHz: 900000,
+        moves: [{ hz: -4, q: 0, much: 30 }],
+        finds: [{ hz: 1e7, q: 900, much: -2, between: [0, 1] }],
+      },
       roomTone: { level: 7, cutoffHz: 0 },
-      birds: { callsPerMinute: 9999, kinds: [] },
+      reverb: { wet: 3 },
     });
     expect(profile.wind.level).toBe(1);
     expect(profile.wind.gustRateHz).toBeLessThanOrEqual(2);
     expect(profile.wind.cutoffHz).toBeLessThan(24000);
-    expect(profile.insects.density).toBe(0);
-    expect(profile.insects.pulsesPerChirp).toBe(16);
-    expect(profile.insects.chirpsPerMinute).toBe(0);
+    // Nothing that is divided by is nothing.
+    expect(profile.wind.usualMs).toBeGreaterThan(0);
+    expect(profile.wind.gustiness).toBe(1);
+    const [[moved], [found]] = [profile.wind.moves, profile.wind.finds];
+    expect(moved!.hz).toBeGreaterThanOrEqual(10);
+    expect(moved!.q).toBeGreaterThan(0);
+    expect(moved!.much).toBe(1);
+    expect(found!.hz).toBeLessThan(24000);
+    expect(found!.q).toBeLessThanOrEqual(40);
+    expect(found!.much).toBe(0);
     expect(profile.roomTone.level).toBe(1);
     expect(profile.roomTone.cutoffHz).toBeGreaterThanOrEqual(10);
-    expect(profile.birds.callsPerMinute).toBeLessThanOrEqual(60);
-    // An empty kind list would make bird scheduling meaningless.
-    expect(profile.birds.kinds.length).toBeGreaterThan(0);
-  });
-
-  it('layers presets on top of the defaults', () => {
-    const lakeside = AMBIENCE_PRESETS.lakeside;
-    expect(lakeside).toBeDefined();
-    if (!lakeside) return;
-    expect(lakeside.water.enabled).toBe(true);
-    expect(lakeside.reverb.space).toBe('clearing');
-    expect(AMBIENCE_PRESETS.winterHollow?.reverb.space).toBe('snowfield');
-    expect(AMBIENCE_PRESETS.canyonMouth?.reverb.space).toBe('canyon');
-    // Every preset is a fully resolved, in-range profile.
-    for (const preset of Object.values(AMBIENCE_PRESETS)) {
-      expect(preset.wind.level).toBeLessThanOrEqual(1);
-      expect(preset.insects.density).toBeLessThanOrEqual(1);
-      expect(preset.birds.kinds.length).toBeGreaterThan(0);
-    }
-  });
-
-  it('models night as a smooth 24-hour curve', () => {
-    expect(nightFactor(0)).toBeCloseTo(1);
-    expect(nightFactor(0.5)).toBeCloseTo(0); // midday
-    expect(nightFactor(0.95)).toBeCloseTo(1);
-    expect(nightFactor(0.28)).toBeGreaterThan(0);
-    expect(nightFactor(0.28)).toBeLessThan(1);
-    // Wraps across days.
-    expect(nightFactor(2.5)).toBeCloseTo(nightFactor(0.5));
-  });
-
-  it('silences the insects when it is cold, loud, wet or windy', () => {
-    const profile = resolveAmbienceProfile({ insects: { density: 1, minTemperatureC: 10 } });
-    const warm = { ...DEFAULT_AMBIENCE_CONDITIONS, temperatureC: 22, windSpeed: 0, timeOfDay: 0 };
-
-    const base = insectActivity(profile, warm);
-    expect(base).toBeGreaterThan(0.5);
-
-    // Below the threshold they stop completely, not just quieten.
-    expect(insectActivity(profile, { ...warm, temperatureC: 9 })).toBe(0);
-    expect(insectActivity(profile, { ...warm, temperatureC: 4 })).toBe(0);
-
-    expect(insectActivity(profile, { ...warm, playerLoudness: 1 })).toBe(0);
-    expect(insectActivity(profile, { ...warm, playerLoudness: 0.5 })).toBeLessThan(base);
-    expect(insectActivity(profile, { ...warm, windSpeed: 1 })).toBeLessThan(base * 0.4);
-    expect(insectActivity(profile, { ...warm, wetness: 1 })).toBeLessThan(base * 0.5);
-    expect(insectActivity(profile, { ...warm, timeOfDay: 0.5 })).toBeLessThan(base);
-
-    // Density scales the whole chorus, and zero density means no layer at all.
-    const sparse = resolveAmbienceProfile({ insects: { density: 0.25, minTemperatureC: 10 } });
-    expect(insectActivity(sparse, warm)).toBeCloseTo(base * 0.25, 6);
-    expect(insectActivity(resolveAmbienceProfile({ insects: { density: 0 } }), warm)).toBe(0);
-  });
-
-  it('never runs an insect voice at zero activity', () => {
-    expect(insectVoiceCount(0, 5)).toBe(0);
-    expect(insectVoiceCount(0.01, 5)).toBe(1);
-    expect(insectVoiceCount(1, 5)).toBe(5);
-    expect(insectVoiceCount(2, 5)).toBe(5);
-  });
-
-  it('schedules bird calls only when they make sense', () => {
-    const profile = resolveAmbienceProfile({ birds: { enabled: true, callsPerMinute: 6 } });
-    const night = { ...DEFAULT_AMBIENCE_CONDITIONS, timeOfDay: 0, windSpeed: 0, playerLoudness: 0 };
-    expect(birdCallRate(profile, night)).toBeCloseTo(0.1, 6);
-    expect(birdCallRate(profile, { ...night, timeOfDay: 0.5 })).toBeLessThan(0.1);
-    expect(birdCallRate(profile, { ...night, windSpeed: 1 })).toBeLessThan(0.1);
-    expect(birdCallRate(profile, { ...night, playerLoudness: 1 })).toBe(0);
-    expect(birdCallRate(resolveAmbienceProfile({ birds: { enabled: false } }), night)).toBe(0);
+    expect(profile.reverb.wet).toBe(1);
   });
 
   it('scales the wind bed with the weather', () => {
-    const profile = resolveAmbienceProfile({ wind: { level: 0.5, cutoffHz: 500 } });
-    const calm = { ...DEFAULT_AMBIENCE_CONDITIONS, windSpeed: 0 };
-    const gale = { ...DEFAULT_AMBIENCE_CONDITIONS, windSpeed: 1 };
-    expect(windLevel(profile, gale)).toBeGreaterThan(windLevel(profile, calm));
-    expect(windLevel(profile, gale)).toBeLessThanOrEqual(1);
-    // A stronger wind whistles higher.
-    expect(windCutoff(profile, gale)).toBeGreaterThan(windCutoff(profile, calm));
+    const profile = resolveAmbienceProfile({ wind: { level: 0.5, usualMs: 2, cutoffHz: 500 } });
+    // There is next to nothing of it once it has dropped, and as much as it says when there is as much as there usually is.
+    expect(windLevel(profile, 0)).toBe(0);
+    expect(windLevel(profile, 0.4)).toBeLessThan(0.05);
+    expect(windLevel(profile, 2)).toBeCloseTo(0.5, 6);
+    // The harder it blows the more there is of it and the higher it is, and there is an end to how much.
+    let [level, cutoff] = [0, 0];
+    for (let ms = 0.5; ms < 30; ms += 0.5) {
+      expect(windLevel(profile, ms)).toBeGreaterThan(level);
+      expect(windCutoff(profile, ms)).toBeGreaterThanOrEqual(cutoff);
+      [level, cutoff] = [windLevel(profile, ms), windCutoff(profile, ms)];
+    }
+    expect(level).toBeLessThan(0.5 * 5);
+    expect(cutoff).toBeGreaterThan(windCutoff(profile, 0) * 2);
+    // It is what is usual here that it is measured by: a breeze up on the fell is a gale in the swamp.
+    const swamp = resolveAmbienceProfile({ wind: { level: 0.5, usualMs: 0.4, cutoffHz: 500 } });
+    expect(windLevel(swamp, 2)).toBeGreaterThan(windLevel(profile, 2) * 2);
   });
 });
 
@@ -1283,8 +1233,8 @@ describe('AudioEngine (headless)', () => {
     const looping = ctx.startedSources.filter(
       (s): s is FakeBufferSourceNode => s instanceof FakeBufferSourceNode && s.loop,
     );
-    // Fire: roar, hiss, rumble, embers. Ambience: wind, leaves, water x2, room tone.
-    expect(looping.length).toBeGreaterThanOrEqual(9);
+    // Fire: roar, hiss, rumble, embers. The night: the wind, what it is in, and how quiet it is without.
+    expect(looping.length).toBeGreaterThanOrEqual(7);
     for (const source of looping) {
       expect(source.buffer).not.toBeNull();
       expect(source.loopEnd).toBeGreaterThan(0);
@@ -1650,43 +1600,32 @@ describe('AudioEngine (headless)', () => {
   it('swaps campsite profile and reverb space together', async () => {
     const { engine } = makeEngine();
     await engine.resume();
-    const winter = AMBIENCE_PRESETS.winterHollow;
-    expect(winter).toBeDefined();
-    if (!winter) return;
-
-    engine.setAmbienceProfile(winter);
+    engine.startBeds();
+    const was = engine.ambience?.profile;
+    engine.setAmbienceProfile(resolveAmbienceProfile({ id: 'winterHollow', wind: { moves: [] }, reverb: { space: 'snowfield', wet: 0.18 } }));
     expect(engine.ambienceProfile.id).toBe('winterHollow');
     expect(engine.reverb?.space).toBe('snowfield');
     expect(engine.ambience?.profile.reverb.space).toBe('snowfield');
-
-    // Cold enough that nothing chirps.
-    engine.setAmbienceConditions({ temperatureC: -4, timeOfDay: 0 });
-    expect(engine.ambience?.insectActivityLevel).toBe(0);
-    expect(engine.ambience?.insectVoicesActive).toBe(0);
-
-    engine.setAmbienceConditions({ temperatureC: 24 });
-    expect(engine.ambience?.insectActivityLevel).toBeGreaterThan(0);
-    expect(engine.ambience?.insectVoicesActive).toBeGreaterThan(0);
+    expect(engine.ambience?.profile).not.toEqual(was);
+    // And it goes on: it is another night and not the end of one.
+    expect(engine.ambience?.running).toBe(true);
     await engine.close();
   });
 
-  it('schedules insect chirps and bird calls only while running', async () => {
+  it('has nothing calling out there that nobody has put there', async () => {
     const { engine, ctx } = makeEngine();
     await engine.resume();
     engine.startBeds();
-    engine.setAmbienceConditions({ temperatureC: 25, timeOfDay: 0, windSpeed: 0, playerLoudness: 0, wetness: 0 });
-
-    let events = 0;
-    for (let i = 0; i < 200; i += 1) {
+    // The fire has plenty to say for itself.
+    engine.setFireState({ intensity: 0, emberHeat: 0, fuelLoad: 0, crackleRate: 0, windSpeed: 0 });
+    engine.pump(ctx.currentTime);
+    const before = ctx.startedSources.length;
+    // Ten minutes. There used to be a loon in it, or an owl, or a nightjar, every forty seconds, in a desert and at sea.
+    for (let i = 0; i < 2400; i += 1) {
       ctx.advance(0.25);
-      events += engine.ambience?.pump(ctx.currentTime) ?? 0;
+      engine.pump(ctx.currentTime);
     }
-    expect(events).toBeGreaterThan(20);
-    expect(engine.ambience?.birdCallsScheduled ?? 0).toBeGreaterThan(0);
-
-    // A loud player hushes the chorus.
-    engine.setAmbienceConditions({ playerLoudness: 1 });
-    expect(engine.ambience?.insectActivityLevel).toBe(0);
+    expect(ctx.startedSources.length - before).toBe(0);
     await engine.close();
   });
 
@@ -1746,7 +1685,7 @@ describe('AudioEngine (headless)', () => {
     expect(() => {
       engine.setBusVolume('fire', 0.5);
       engine.setFireState({ intensity: 1 });
-      engine.setAmbienceConditions({ temperatureC: 10 });
+      engine.setAmbienceProfile(resolveAmbienceProfile({ id: 'nowhere' }));
       engine.setSizzleState({ heat: 1 });
       engine.startBeds();
       engine.listenerUpdate({ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: -1 }, { x: 0, y: 1, z: 0 });

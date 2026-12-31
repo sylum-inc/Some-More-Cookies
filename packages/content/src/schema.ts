@@ -386,6 +386,11 @@ export interface WindAmbience {
   readonly material: string;
 }
 
+/** The ways that there are everywhere. `anywhere` is out there somewhere, and never the same way twice running. */
+export type SoundsFromAnywhere = 'anywhere' | 'overhead' | 'underfoot' | 'all-round' | 'the-water' | 'the-trail' | 'the-wind' | 'the-line' | 'the-grove';
+/** One of those, or one of this campsite's own landmarks. */
+export type SoundsFrom = SoundsFromAnywhere | (string & {});
+
 export interface DistantSound {
   readonly id: string;
   readonly label: string;
@@ -393,9 +398,15 @@ export interface DistantSound {
   readonly weight: number;
   /** Minimum seconds between two firings, so it stays rare. */
   readonly minGapSeconds: number;
+  /** Where it comes from. */
+  readonly from: SoundsFrom;
   readonly note: string;
   /** Only while there is one of these in the sky. Thunder needs a storm. */
   readonly during?: SkyEvent;
+  /** The wind does it, and no less wind than this, metres a second. */
+  readonly windMs?: number;
+  /** For what comes from `the-wind`: how long it takes to get here, seconds, and how much more of it there is then. */
+  readonly line?: { readonly inS: number; readonly strongMs: number };
 }
 
 /** One way a sound comes back here, after it has been somewhere. */

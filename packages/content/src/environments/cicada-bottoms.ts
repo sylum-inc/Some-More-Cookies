@@ -205,11 +205,11 @@ export const CICADA_BOTTOMS: EnvironmentManifest = {
     reverbNote:
       'Genuinely small and close. The canopy and the water make a low flat room, and a voice at normal volume sounds like it is indoors — which is why you feel sheltered here, out on a plank over a swamp.',
     distantEvents: [
-      { id: 'insect_dropout', label: 'Everything stops at once', weight: 3, minGapSeconds: 340, note: 'Two seconds of total silence, then it all resumes. Nothing caused it. Nothing follows it.' },
-      { id: 'far_dogs', label: 'Dogs, across the water', weight: 4, minGapSeconds: 260, note: 'Two of them, from the direction of the far light, briefly, and then somebody calls them in.' },
-      { id: 'tree_fall', label: 'Something falls in the water', weight: 4, minGapSeconds: 180, note: 'A single heavy splash out past the sunken boat. A limb. It is a limb.' },
-      { id: 'boat_motor', label: 'A small outboard', weight: 2, minGapSeconds: 500, note: 'Somebody running a channel a long way off, throttling down, then nothing.' },
-      { id: 'train_horn', label: 'A train horn through the humidity', weight: 3, minGapSeconds: 420, note: 'Flattened and stretched by the wet air until it sounds like a held chord.' },
+      { id: 'insect_dropout', label: 'Everything stops at once', weight: 3, minGapSeconds: 340, from: 'all-round', note: 'Two seconds of total silence, then it all resumes. Nothing caused it. Nothing follows it.' },
+      { id: 'far_dogs', label: 'Dogs, across the water', weight: 4, minGapSeconds: 260, from: 'the_far_light', note: 'Two of them, from the direction of the far light, briefly, and then somebody calls them in.' },
+      { id: 'tree_fall', label: 'Something falls in the water', weight: 4, minGapSeconds: 180, from: 'sunken_boat', note: 'A single heavy splash out past the sunken boat. A limb. It is a limb.' },
+      { id: 'boat_motor', label: 'A small outboard', weight: 2, minGapSeconds: 500, from: 'the-water', note: 'Somebody running a channel a long way off, throttling down, then nothing.' },
+      { id: 'train_horn', label: 'A train horn through the humidity', weight: 3, minGapSeconds: 420, from: 'anywhere', note: 'Flattened and stretched by the wet air until it sounds like a held chord.' },
     ],
     nightFloorDb: -30,
   },

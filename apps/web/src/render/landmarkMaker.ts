@@ -66,6 +66,7 @@ export interface Tread {
   readonly wide: number;
   readonly round?: number;
   readonly earth?: true;
+  readonly boards?: true;
 }
 
 /** A part of it that moves: what it is hung from, and the axis it goes round. */
@@ -228,9 +229,9 @@ export class Made extends Solid {
     this.perches.push({ at: this.out(at), wet, ...(faces ? { faces: sub(this.out(add(at, faces)), this.out(at)) } : {}) });
   }
 
-  /** Something to stand on, along the middle of it from `from` to `to`. */
-  tread(from: Point, to: Point, wide: number, round?: number): void {
-    this.treads.push({ from: this.out(from), to: this.out(to), wide, ...(round === undefined ? {} : { round }), ...(this.isEarth ? { earth: true as const } : {}) });
+  /** Something to stand on, along the middle of it from `from` to `to`. It is stone, or earth, unless this says that it is boards. */
+  tread(from: Point, to: Point, wide: number, { round, boards }: { round?: number; boards?: true } = {}): void {
+    this.treads.push({ from: this.out(from), to: this.out(to), wide, ...(round === undefined ? {} : { round }), ...(boards ? { boards } : {}), ...(this.isEarth ? { earth: true as const } : {}) });
   }
 
   steams(at: Point, much = 1): void {

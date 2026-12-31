@@ -189,10 +189,10 @@ export const ASHFALL_BARRENS: EnvironmentManifest = {
     reverbNote:
       'Dead. Coarse ash absorbs like fresh snow and there is nothing to reflect off, so sound simply stops existing about ten metres out. The steam hiss fills the space that reverb would normally occupy.',
     distantEvents: [
-      { id: 'vent_surge', label: 'A vent changes note', weight: 6, minGapSeconds: 80, note: 'The hiss drops a fifth for thirty seconds and comes back. The ground does this on its own schedule.' },
-      { id: 'ground_thump', label: 'A single thump underground', weight: 3, minGapSeconds: 500, note: 'Felt through the boots more than heard. One, never two.' },
-      { id: 'raven_far', label: 'The raven, elsewhere', weight: 4, minGapSeconds: 200, note: 'Three knocks from somewhere across the flats, and then it is back on the pine and you did not see it move.' },
-      { id: 'wind_line', label: 'A wind line crosses the flats', weight: 5, minGapSeconds: 120, note: 'You watch the steam columns bend one after another as it comes, and then it hits.' },
+      { id: 'vent_surge', label: 'A vent changes note', weight: 6, minGapSeconds: 80, from: 'steam_vents', note: 'The hiss drops a fifth for thirty seconds and comes back. The ground does this on its own schedule.' },
+      { id: 'ground_thump', label: 'A single thump underground', weight: 3, minGapSeconds: 500, from: 'underfoot', note: 'Felt through the boots more than heard. One, never two.' },
+      { id: 'raven_far', label: 'The raven, elsewhere', weight: 4, minGapSeconds: 200, from: 'anywhere', note: 'Three knocks from somewhere across the flats, and then it is back on the pine and you did not see it move.' },
+      { id: 'wind_line', label: 'A wind line crosses the flats', weight: 5, minGapSeconds: 120, from: 'the-wind', line: { inS: 6, strongMs: 6 }, note: 'You watch the steam columns bend one after another as it comes, and then it hits.' },
     ],
     nightFloorDb: -56,
   },

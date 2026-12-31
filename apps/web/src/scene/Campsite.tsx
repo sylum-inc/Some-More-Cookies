@@ -20,6 +20,7 @@ import {
   terrainHeight,
   WOOD_TYPES,
   type FuelPatch,
+  type PlaceState,
   type PlacedLandmark,
   type PlacedCurio,
   type SkyState,
@@ -122,6 +123,8 @@ export interface CampsiteProps {
   /** Which fuels this campsite offers, in order of what the pile shows. */
   fuelIds?: readonly string[];
   weather: WeatherState;
+  /** What has been heard from out there, for the few of those that are something to see as well. */
+  place?: PlaceState;
   /** How bright the fire is, 0..1, and how high it goes, for what goes past it and is lit. */
   flames?: () => { readonly bright: number; readonly highM: number };
   /** The torch, for the rails to have the light of. */
@@ -303,6 +306,7 @@ export function Campsite({
   seed,
   onStrike,
   weather,
+  place,
   flames,
   torch,
   lending,
@@ -2035,7 +2039,7 @@ export function Campsite({
       </mesh>
 
       {/* And the country under it, all the way round. */}
-      {skyline && <Horizon skyline={skyline} settings={settings} sky={sky} weather={weather} {...(flames ? { fire: flames } : {})} />}
+      {skyline && <Horizon skyline={skyline} settings={settings} sky={sky} weather={weather} {...(flames ? { fire: flames } : {})} {...(place ? { place } : {})} />}
 
       {/* Ground */}
       <mesh name="ground-terrain" geometry={terrain} material={groundMaterial} receiveShadow />
@@ -2187,6 +2191,7 @@ export function Campsite({
         water={palette.water ?? '#16242c'}
         lake={basin !== undefined && basin !== null}
         wind={weather}
+        {...(place ? { place } : {})}
         weathered={weathered.current}
         {...(flames ? { fire: flames } : {})}
         {...(lending ? { lending } : {})}

@@ -196,11 +196,11 @@ export const COPPERLINE_HALT: EnvironmentManifest = {
     reverbNote:
       'Mostly open, with one hard flat return off the platform face and a completely different, tight, brick-and-plaster room the moment you step inside the hut. Walking in and out of the hut is an audible event.',
     distantEvents: [
-      { id: 'rail_tick', label: 'The rails tick', weight: 6, minGapSeconds: 60, note: 'Steel contracting as it cools, arriving as single sharp taps from a long way up the line and travelling toward you.' },
-      { id: 'gantry_moan', label: 'The gantry finds a note', weight: 5, minGapSeconds: 100, note: 'The lattice whistles a clean pitch when the wind hits the right speed, and holds it, and stops.' },
-      { id: 'iron_sheet', label: 'The loose sheet lifts', weight: 4, minGapSeconds: 200, note: 'A bang and a rattle from the hut roof, twice, and then nothing.' },
-      { id: 'far_horn', label: 'A horn, far up the line', weight: 2, minGapSeconds: 600, note: 'Two long, one short, one long, from a very long way away, on a line that has not carried traffic in decades. The rails do not tick afterwards. Nothing comes.' },
-      { id: 'aspen_rush', label: 'The aspens all at once', weight: 5, minGapSeconds: 90, note: 'A sound exactly like heavy rain arriving, for four seconds, with no rain.' },
+      { id: 'rail_tick', label: 'The rails tick', weight: 6, minGapSeconds: 60, from: 'the-line', note: 'Steel contracting as it cools, arriving as single sharp taps from a long way up the line and travelling toward you.' },
+      { id: 'gantry_moan', label: 'The gantry finds a note', weight: 5, minGapSeconds: 100, from: 'signal_gantry', windMs: 1.4, note: 'The lattice whistles a clean pitch when the wind hits the right speed, and holds it, and stops.' },
+      { id: 'iron_sheet', label: 'The loose sheet lifts', weight: 4, minGapSeconds: 200, from: 'the_hut', windMs: 1.2, note: 'A bang and a rattle from the hut roof, twice, and then nothing.' },
+      { id: 'far_horn', label: 'A horn, far up the line', weight: 2, minGapSeconds: 600, from: 'the-line', note: 'Two long, one short, one long, from a very long way away, on a line that has not carried traffic in decades. The rails do not tick afterwards. Nothing comes.' },
+      { id: 'aspen_rush', label: 'The aspens all at once', weight: 5, minGapSeconds: 90, from: 'the-grove', note: 'A sound exactly like heavy rain arriving, for four seconds, with no rain.' },
     ],
     nightFloorDb: -50,
   },

@@ -39,6 +39,7 @@
     "visual:measure": "node tools/visual/measure.mjs",
     "audio:analyse": "node tools/audio/analyse.mjs",
     "audio:soundscape": "node tools/audio/soundscape.mjs",
+    "audio:record": "node tools/audio/record.mjs",
     "ci:local": "node tools/ci/local.mjs"
   },
   "devDependencies": {

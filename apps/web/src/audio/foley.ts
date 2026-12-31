@@ -99,7 +99,7 @@ export function sizzleParams(state: SizzleState, out: SizzleParams): SizzleParam
 /* Footsteps                                                                   */
 /* -------------------------------------------------------------------------- */
 
-export type FootstepMaterial = 'pineNeedles' | 'gravel' | 'wetGrass' | 'snow' | 'woodDeck';
+export type FootstepMaterial = 'pineNeedles' | 'gravel' | 'wetGrass' | 'snow' | 'woodDeck' | 'moss' | 'peat' | 'dryGrass' | 'dust' | 'ash' | 'sand' | 'rock' | 'salt' | 'water';
 
 export const FOOTSTEP_MATERIALS: readonly FootstepMaterial[] = [
   'pineNeedles',
@@ -107,7 +107,42 @@ export const FOOTSTEP_MATERIALS: readonly FootstepMaterial[] = [
   'wetGrass',
   'snow',
   'woodDeck',
+  'moss',
+  'peat',
+  'dryGrass',
+  'dust',
+  'ash',
+  'sand',
+  'rock',
+  'salt',
+  'water',
 ];
+
+/** What each kind of ground that a campsite can have is to walk on. */
+export const FLOORS: Readonly<Record<string, FootstepMaterial>> = {
+  'pine-duff': 'pineNeedles',
+  'moss-duff': 'moss',
+  'peat-moss': 'peat',
+  'grass-thatch': 'dryGrass',
+  'red-dust': 'dust',
+  'volcanic-ash': 'ash',
+  'fine-sand': 'sand',
+  'granite-slab': 'rock',
+  'shield-rock': 'rock',
+  'salt-crust': 'salt',
+  'gravel-pad': 'gravel',
+  'boardwalk-plank': 'woodDeck',
+};
+export const floorOf = (ground: string | undefined): FootstepMaterial => FLOORS[ground ?? ''] ?? 'pineNeedles';
+
+/** What goes soft and quiet when it rains. Stone, sand, boards and gravel go on being those, and moss and peat were wet to begin with. */
+const SOAKS_IT_UP: ReadonlySet<FootstepMaterial> = new Set<FootstepMaterial>(['pineNeedles', 'dryGrass', 'dust', 'ash']);
+
+/** And what that is in this weather. */
+export function inWeather(floor: FootstepMaterial, { kind, precipitation }: { readonly kind: string; readonly precipitation: number }): FootstepMaterial {
+  if (kind === 'snow' || kind === 'snow-squall') return 'snow';
+  return precipitation > 0.2 && SOAKS_IT_UP.has(floor) ? 'wetGrass' : floor;
+}
 
 export interface FootstepSpec {
   /** Low body of the step. */
@@ -127,36 +162,96 @@ export interface FootstepSpec {
   partials: readonly number[];
 }
 
+/*
+ * What tells one floor from another is what is broken, bent or pushed aside on
+ * it, and there has to be enough of that to hear. With a heel's worth of
+ * thud and a tenth as much of anything else, a beach and a boardwalk were the
+ * same soft knock, twenty decibels under the wind.
+ */
 export const FOOTSTEP_SPECS: Readonly<Record<FootstepMaterial, FootstepSpec>> = Object.freeze({
   // Dry duff: soft body, lots of fine high rustle.
   pineNeedles: {
-    bodyHz: 78, bodyPeak: 0.16, bodyDecay: 0.045,
+    bodyHz: 78, bodyPeak: 0.09, bodyDecay: 0.045,
     grains: 14, spreadSeconds: 0.085, grainCenterHz: 4200, grainQ: 1.6, grainDecay: 0.012,
-    grainPeak: 0.09, brightness: 0.75, partials: [],
+    grainPeak: 0.36, brightness: 0.75, partials: [],
   },
   // Hard, loud, wide-band: individual stones you can almost count.
   gravel: {
-    bodyHz: 62, bodyPeak: 0.26, bodyDecay: 0.05,
+    bodyHz: 62, bodyPeak: 0.14, bodyDecay: 0.05,
     grains: 11, spreadSeconds: 0.075, grainCenterHz: 2600, grainQ: 1.1, grainDecay: 0.02,
-    grainPeak: 0.2, brightness: 0.55, partials: [],
+    grainPeak: 0.6, brightness: 0.55, partials: [],
   },
   // Damp and muted, with a hint of squelch in the body.
   wetGrass: {
-    bodyHz: 88, bodyPeak: 0.2, bodyDecay: 0.07,
+    bodyHz: 88, bodyPeak: 0.12, bodyDecay: 0.07,
     grains: 8, spreadSeconds: 0.1, grainCenterHz: 1500, grainQ: 0.9, grainDecay: 0.03,
-    grainPeak: 0.08, brightness: 0.3, partials: [],
+    grainPeak: 0.3, brightness: 0.3, partials: [],
   },
   // The famous squeak: a narrow, high, compressed crunch with almost no tail.
   snow: {
-    bodyHz: 70, bodyPeak: 0.18, bodyDecay: 0.035,
+    bodyHz: 70, bodyPeak: 0.1, bodyDecay: 0.035,
     grains: 18, spreadSeconds: 0.06, grainCenterHz: 5600, grainQ: 5, grainDecay: 0.006,
-    grainPeak: 0.11, brightness: 0.9, partials: [],
+    grainPeak: 0.62, brightness: 0.9, partials: [],
   },
   // A hollow plank rings: near-harmonic partials and a long-ish body.
   woodDeck: {
-    bodyHz: 96, bodyPeak: 0.3, bodyDecay: 0.09,
+    bodyHz: 96, bodyPeak: 0.16, bodyDecay: 0.09,
     grains: 4, spreadSeconds: 0.03, grainCenterHz: 1900, grainQ: 2, grainDecay: 0.015,
-    grainPeak: 0.09, brightness: 0.5, partials: [186, 402, 741],
+    grainPeak: 0.5, brightness: 0.5, partials: [186, 402, 741],
+  },
+  // Next to nothing. It gives, and comes back up.
+  moss: {
+    bodyHz: 64, bodyPeak: 0.09, bodyDecay: 0.075,
+    grains: 5, spreadSeconds: 0.1, grainCenterHz: 1250, grainQ: 0.8, grainDecay: 0.03,
+    grainPeak: 0.15, brightness: 0.2, partials: [],
+  },
+  // The same with water in it, which is let out slowly.
+  peat: {
+    bodyHz: 58, bodyPeak: 0.12, bodyDecay: 0.085,
+    grains: 8, spreadSeconds: 0.15, grainCenterHz: 880, grainQ: 1.7, grainDecay: 0.042,
+    grainPeak: 0.28, brightness: 0.25, partials: [],
+  },
+  // Every stalk of it separately.
+  dryGrass: {
+    bodyHz: 80, bodyPeak: 0.07, bodyDecay: 0.04,
+    grains: 19, spreadSeconds: 0.14, grainCenterHz: 5100, grainQ: 1.1, grainDecay: 0.018,
+    grainPeak: 0.26, brightness: 0.85, partials: [],
+  },
+  // Hard underneath, with a scuff on top of it.
+  dust: {
+    bodyHz: 76, bodyPeak: 0.11, bodyDecay: 0.034,
+    grains: 9, spreadSeconds: 0.07, grainCenterHz: 2300, grainQ: 0.9, grainDecay: 0.015,
+    grainPeak: 0.28, brightness: 0.4, partials: [],
+  },
+  // It goes in, and what is in it that is not ash turns over.
+  ash: {
+    bodyHz: 57, bodyPeak: 0.12, bodyDecay: 0.06,
+    grains: 10, spreadSeconds: 0.12, grainCenterHz: 1650, grainQ: 0.8, grainDecay: 0.022,
+    grainPeak: 0.28, brightness: 0.35, partials: [],
+  },
+  // One long breath, and no edge to it anywhere.
+  sand: {
+    bodyHz: 64, bodyPeak: 0.09, bodyDecay: 0.06,
+    grains: 17, spreadSeconds: 0.15, grainCenterHz: 2500, grainQ: 0.7, grainDecay: 0.026,
+    grainPeak: 0.17, brightness: 0.4, partials: [],
+  },
+  // A heel on stone, and whatever grit there was under it.
+  rock: {
+    bodyHz: 132, bodyPeak: 0.14, bodyDecay: 0.018,
+    grains: 7, spreadSeconds: 0.05, grainCenterHz: 2900, grainQ: 1.1, grainDecay: 0.012,
+    grainPeak: 0.75, brightness: 0.65, partials: [],
+  },
+  // Thin, and it breaks.
+  salt: {
+    bodyHz: 88, bodyPeak: 0.09, bodyDecay: 0.03,
+    grains: 15, spreadSeconds: 0.075, grainCenterHz: 4500, grainQ: 2.6, grainDecay: 0.01,
+    grainPeak: 0.5, brightness: 0.8, partials: [],
+  },
+  // Up to the shins in it.
+  water: {
+    bodyHz: 120, bodyPeak: 0.09, bodyDecay: 0.09,
+    grains: 13, spreadSeconds: 0.26, grainCenterHz: 820, grainQ: 2.1, grainDecay: 0.055,
+    grainPeak: 0.4, brightness: 0.35, partials: [],
   },
 });
 
@@ -554,7 +649,7 @@ export class FoleyKit implements PumpableLayer {
     );
 
     if (spec.partials.length > 0) {
-      end = Math.max(end, this.synth.modalRing(t, spec.partials, 12, 0.06, 0.12 * weight, this.output, 0.45));
+      end = Math.max(end, this.synth.modalRing(t, spec.partials, 9, 0.07, 0.55 * weight, this.output, 0.75));
     }
 
     const grains = Math.max(1, Math.round(spec.grains * clamp(weight, 0.4, 1.4)));

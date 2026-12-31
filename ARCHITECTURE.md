@@ -775,6 +775,10 @@ shot it was chosen for cannot come apart, which they had.
   round one obstacle at a time, and one press in twenty ended in the corner
   between a log and a freezer with their feet going. An animal still goes round
   one thing at a time (`wayRound`).
+- **It ends with their eyes on the thing** (`Goal.at`, `lookTo`). Somebody who comes
+  at a radio round the end of a log arrives facing the way of their last step, and
+  on a phone what they came for was then under the words at the bottom. What to look
+  at belongs to the place that is being walked to, so it goes when that does.
 - **How near is near enough depends on the lens** (`nearEnough`). The head stops
   turning when it is almost on what it is turning to. A degree short is nothing
   on foot, and at the reveal it is a fifth of the way across a phone.
@@ -954,9 +958,9 @@ interface, in the clear at night, at midday, and in snow at dusk.
 
 ### 4.1v Landmarks
 
-Sixty things are named in the catalogue and described in a sentence each. Four
+Sixty-one things are named in the catalogue and described in a sentence each. Four
 are trees and are grown with the wood, two are lights on the horizon and are
-painted there, and the other fifty-four are modelled, one builder to a sentence,
+painted there, and the other fifty-five are modelled, one builder to a sentence,
 in `render/landmarkModels.ts`. They share one 256-texel sheet
 (`landmarkSheet.ts`) and one material, so each is one draw call, and another if
 it holds water, steams or hangs a wire. `Made` (`landmarkMaker.ts`) is the kit
@@ -975,6 +979,9 @@ they are put together from: a post, a plank, a boulder, a wall, a cloth.
 - **Its feet are on the ground that is drawn**, and yours are on the ground that
   is simulated. Those differ by some centimetres between the corners of the
   terrain, so everything goes a little way in.
+- **Some are two things with a gap between them** (`wings`), and what else is put
+  down keeps off both. Taken for one thing in the gap, the two great cedars had
+  something shut up inside a trunk on one visit in four.
 - **Nothing grows through it.** Earth is the exception. What is built inside
   `m.earth(...)`, which is the peat bank and the dunes, is grown over at its own
   height (`earthOver`).
@@ -1118,8 +1125,40 @@ nothing else.
   on a bird on the water is a dot with an eye in it, and then it goes down.
 - **The button is still there when it comes back.** On a tall screen the words are
   under the buttons, and the line that says what came back moved them 68 pixels up
-  and 44 down again just as somebody pressed. While there is somewhere to call out
-  to, the room for words grows and does not shrink.
+  and 44 down again just as somebody pressed. So the room for words grows at once
+  and shrinks only when nothing has come or gone for six seconds, and while there is
+  somewhere to call out to it does not shrink at all (`--sm-room` in `Hud.tsx`).
+
+### 4.1ab A hand in the water
+
+Two campsites are for putting a hand in: the rock pools at Longlight and the hot
+tub at Ashfall. `tidepools.ts` and `soak.ts` in the simulation know what is in the
+water and what happens to it, and neither knows about screens or keys.
+
+- **The end of the hand goes where it is pressed**, on the water and not on the ground
+  under it, with the arm coming in from the side of whoever it belongs to
+  (`scene/HandInWater.tsx`). On the keys it is `h`, and at a pool the arrows move it. A
+  key is not aimed, so if they are looking past the rim it goes in at the edge.
+- **It is a hand first and a walk second.** From within reach it is a hand, and a step
+  nearer if their arm is not long enough. From further off the first press is the way
+  over. Getting down to a pool puts their head out over it.
+- **What lives there answers.** An anemone shuts on a finger and opens again in its
+  own time, the hermit crab goes into its bottle cap, the fish goes round the other
+  side. All of them shut for a torch, one after another, and get used to one that is
+  kept still.
+- **The tide is a fact about the evening.** Some nights the pools are out, and some
+  nights the sea is over them. That is worked out from the seed, like the water in
+  the tub, which comes off the ground at 41 degrees and is whatever it is when they
+  get there (`tub_temperature`).
+- **The tub is a small machine with one control.** How full it is, how warm, whether the
+  plug is in and how much it has been stirred are all there is to it, and everything
+  seen and heard is made of those: how high the water is and how it moves, how much
+  steam comes off it, the note of the pipe filling a deep box or a shallow one, and the
+  last of it going down the hole. Nobody is told a temperature. They are told what a
+  hand would find.
+- **Being in something is a state of the body** (`PlayerState.climb`) and not a
+  camera. They go over the side and sit, and until they get out the walk keys do
+  nothing and everything else that can be done sitting down still can.
 
 ### 4.2 The fidelity bump
 

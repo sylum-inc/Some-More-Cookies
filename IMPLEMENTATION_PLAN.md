@@ -1615,13 +1615,37 @@ Switchback sends it back twice, hard off the slot at 0.4 seconds and dull off th
 wall at 1.6. Lantern Mesa sends it back two seconds later and a little changed. It is
 the sound itself that comes back, so a stone and the SM-01 do as well.
 
+**You can put a finger in a rock pool.** The shore's file has always said there are
+three at low tide, with an anemone in each and a hermit crab in a bottle cap in the
+third. There was rippled sand. There is a shelf of black rock now with three holes in
+it, on the nights when the tide is out. Get down beside one, press the water, and
+whatever is touched shuts on the finger. Put a torch on them and they all do.
+
+**You can get into the hot tub.** "Pull the plug, let it drain and refill, wait. Sit in
+it in the cold with steam coming off the water and the fire ten feet away." It is
+fed at 41 degrees and it cools, so some nights it is right when you get there and some
+nights it is too hot to get into and wants new water or a few minutes. A hand finds out
+which. Then it is over the side and down, with the fire in front of you, your knees
+under the water and the bent pine overhead, and `C` lies back under that. The pine is
+bowed almost flat at last, as its note says it is.
+
 What turned up on the way:
+
+- **One press in twenty never got there.** Every thing at every campsite was pressed
+  from eight places, 5,562 walks in all, and 267 ended with somebody's nose against a
+  rock or the end of the log and their feet still going. The way is worked out before
+  they set off now, and all of them arrive.
+- **Something was shut up inside a cedar** on eleven visits in forty.
+- **Sitting in the tub was one draw call over the budget.** The litter, the steam and
+  the radio were each several and are one or two now, at every campsite.
 
 - **"The night it comes close" could be found by anybody who sat there** on any night
   with any animal about. It wants a loon that has been called in now.
 - **The buttons moved under the thumb on a phone**, 68 pixels up as the line about the
   echo came and 44 down again as another went. The test that does it with a finger
-  missed the button, which is how it was found.
+  missed the button, which is how it was found. It was then put right only where there
+  is somewhere to call from, and the same test at the tub reached for "Get out" as a
+  line faded and opened the Passport. It is put right everywhere now.
 - **"Twenty metres off the rock, black and white and enormous"** was six pixels. It
   comes in to three metres, and the words say so.
 - **Every animal's voice is a sum done on its name.** The black bear trills and the
@@ -1752,10 +1776,10 @@ Recorded plainly, because a plan that only lists wins is not a plan.
 | S26 | **The sixteen reference pictures forgive too much.** A new floor at every campsite changed 6 to 25 % of each and passed. | It is the check that the picture has not changed. | The weather is not held while they are taken: the same roast was photographed in six kinds of it in twenty-five runs. Hold it and the hour in `e2e/stages.ts`, measure again (`npm run visual:measure`), then bring the limits in `tools/visual/rules.mjs` down to what is left. |
 | S27 | ~~Every animal is the same four boxes.~~ **Closed** (Session 23). Sixty of the sixty-five have a body of their own, each lives where its note says it does, and the water has them in it. Three are clouds of something and are in S28 now. Two are never seen, and are not. | It is what the landmarks were before Session 21, and it is what somebody sits still to see. | — |
 | S28 | ~~There are lights in the words that are not in the sky.~~ **Closed** (Session 24). The aurora, the moonbow, heat lightning and a shower are drawn, and in the water; so are the fireflies, the midges, the brine flies and what comes to the lantern. | Cicada Bottoms is for fishing and for watching fireflies, and there were none to watch. | — |
-| S29 | **At two campsites the thing the place is for cannot be done**: the tide pools at Longlight Shore and the hot tub at Ashfall Barrens. (There were four. Answering the loon and calling into the slot are done, Session 25.) Six more of the best things the files describe are words only: the moth sheet, the register tin, shadow puppets, listening at the wall, the grass whistle and balancing on the rail. | It is a promise in the game's own voice. | One at a time, each as something you do with your hands and hear or see the answer to. |
+| S29 | **Six of the best things the files describe are words only**: the moth sheet at Pine Hollow and the shadow puppets at Lantern Mesa, which those campsites call the reason to come, and the register tin, listening at the wall, the grass whistle and balancing on the rail. (The four campsites that could not do what they are for all can, Session 25.) | It is a promise in the game's own voice. | One at a time, each as something you do with your hands and hear or see the answer to. |
 | S30 | **At night in the rain half of the floor is a grey sheet.** The wet shine of one light over ground made of big triangles, and its far edge is drawn in them. | It hides the floors, which are half of every picture, in weather most campsites have. | `npm run look -- now wet "pine_hollow;night;4,-2,0.6,-0.2;rain;0.6"`. |
 | S31 | **Nobody has looked at some of it.** With reduced motion: the roast, the table, the carry, the reveal and the rod. A shared fire: other people's sticks and table, and a s'more somebody else put down. The lighthouse's beam from close to. | What has not been looked at has had something wrong with it every time. | Look. |
-| S32 | **Small things.** Open water is knee deep and never deeper, so you can wade 32 m out into the lake at Loonwater and 38 m into the sea; and the mirror at Mirror Flats is that deep too, where its file says nowhere deeper than your ankle (`basinFor` in `packages/sim/src/water.ts`). A sliver of the lantern shows above the hint in the first view at the fire. What a place says about itself can be cut off by the answer to something you did. Two hours of the day are too alike in the contact sheet (3.49 steps apart, and 4 is the least it wants; last measured in Session 20). The hill behind Longlight is painted in streaks that run straight down. A tap on the ground behind something solid is walked at for ever. | Each is small, and they are in every visit. | `npx playwright test --project=gallery` for the hours, `npm run look` for the rest. |
+| S32 | **Small things.** Open water is knee deep and never deeper, so you can wade 32 m out into the lake at Loonwater and 38 m into the sea; and the mirror at Mirror Flats is that deep too, where its file says nowhere deeper than your ankle (`basinFor` in `packages/sim/src/water.ts`). A sliver of the lantern shows above the hint in the first view at the fire. What a place says about itself can be cut off by the answer to something you did. Two hours of the day are too alike in the contact sheet (3.49 steps apart, and 4 is the least it wants; last measured in Session 20). The hill behind Longlight is painted in streaks that run straight down. The oystercatcher never stands on the rock shelf. The part of an arm that is under water is the colour of the part that is not. Nothing draws what a one-time secret leaves behind it (`leavesEvidence`), such as the new vent beside the tub. | Each is small, and they are in every visit. | `npx playwright test --project=gallery` for the hours, `npm run look` for the rest. |
 | S33 | **Fifty-two sounds are a caption and nothing else.** "[Rail tick]" comes up at Copperline and nothing ticks. Every campsite has four or five of them (`ambience.distantEvents`), and only the far thunder at Sweetgrass and the far loon at Loonwater are ever heard. And the voice of each animal is a sum done on its name (`speciesVoice` in `audio/wildlife.ts`), so the black bear trills at 3 kHz. | Somebody who can hear is told that they have just heard something. | `r.place.heard` in `App.tsx` is where it comes up. The parts to make most of them from are in `apps/web/src/audio` already: the loon, the owl, wind, stone, water, wood. |
 | S7 | **Audio is unheard.** 185 tests cover its maths, its loudness and its scheduling; no human has listened to it. | The SM-01's mechanical narrative is carried by sound. | Someone with speakers. |
 

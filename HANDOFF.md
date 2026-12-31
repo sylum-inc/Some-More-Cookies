@@ -1,4 +1,4 @@
-# Handoff — 30 December 2026
+# Handoff — 31 December 2026
 
 For whoever picks this up next. It says where the work stands, what it is trying
 to be, what to do next and what will trip you up. It is a note and not a
@@ -20,17 +20,15 @@ to 25 are this stretch of work, and "Known shortfalls" is the list),
 - Merging is the owner's to do: #4, then #5, which GitHub points at `main` by
   itself once #4's branch is gone. The public site changes only when the Pages
   workflow is run by hand after that, and that is the owner's too.
-- Nothing is half done and nothing is uncommitted. On 30 December the types and the
-  4,233 unit tests passed in the container this was written in, and so did every browser
-  suite with the animals, the fireflies, the aurora or the calling in it.
-- **GitHub had run none of it by then.** From 17:34 UTC that day it gave this
-  repository no machine, and its newest run sat at "queued". The last run on this
-  branch that finished was at `96a099a`, with `hands` and `pwa-update` red, and both
-  were put right after it. So look at the newest run before anything else, and at
-  #5's checks before calling it ready. One that says "pending" is behind an older
-  run whose last job never got a machine, and
-  `gh api -X POST repos/sylum-inc/Some-More-Cookies/actions/runs/<id>/force-cancel`
-  on the older one lets it through.
+- Nothing is half done and nothing is uncommitted. On 31 December the types and the
+  4,415 unit tests passed in the container this was written in, and so did the browser
+  suites that touch what had changed.
+- **GitHub has run none of it.** From 17:34 UTC on 30 December it has started no job
+  for this repository, so every check since is red without having looked at anything.
+  Only the owner can change that. The last run on this branch that finished was at
+  `96a099a`, with `hands` and `pwa-update` red, and both were put right after it. So
+  look at the newest run before anything else, and at #5's checks before calling it
+  ready.
 - Nothing here has ever been on a real phone.
 
 ## What it is trying to be
@@ -89,11 +87,11 @@ These are the ideas that found nearly everything worth fixing.
 
 The S numbers are rows in "Known shortfalls".
 
-1. **What the campsites are for (S29).** Answering the loon and calling into the slot
-   are done. Two campsites still promise something you cannot do: the tide pools at
-   Longlight and the hot tub at Ashfall. Then the moth sheet and the shadow puppets,
-   which their campsites also call the reason to come. Each needs a key as well as a
-   finger, and each is something you do with your hands and hear or see the answer to.
+1. **What the campsites are for (S29).** The loon, the slot, the rock pools and the hot
+   tub are done. Next are the moth sheet at Pine Hollow and the shadow puppets at
+   Lantern Mesa, which those campsites call the reason to come, and then four small
+   ones. Each needs a key as well as a finger, and each is something you do with your
+   hands and hear or see the answer to.
 2. **The grey sheet on wet ground at night (S30).**
    `npm run look -- now wet "pine_hollow;night;4,-2,0.6,-0.2;rain;0.6"`
 3. **Sounds that are only a caption (S33).** Fifty-two of them, four or five to a
@@ -117,7 +115,7 @@ Which branches you may push to is theirs to tell you.
 ```bash
 git checkout claude/landmarks-and-coals && npm install
 npm run typecheck && npx tsc -p e2e --noEmit     # a minute
-npx vitest run                                   # a minute and a half, 4,233 tests
+npx vitest run                                   # a minute and a half, 4,415 tests
 npm run look:build -- now                        # six seconds
 npm run look -- now sheet "pine_hollow;noon"     # any campsite, hour, weather and place
 npm run look:what -- now "pine_hollow;noon" 0.5,0.8   # what is drawn there

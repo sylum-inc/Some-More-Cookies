@@ -1,7 +1,7 @@
 /**
  * The named things at the twelve campsites, each made to its own sentence.
  *
- * The catalogue describes fifty-eight of them one at a time, and for a long
+ * The catalogue describes sixty-one of them one at a time, and for a long
  * time each was one of six stand-ins: a post, a box, a lump. This is what the
  * sentences say. Where a sentence is about something on the horizon — the far
  * butte, the island, the windmill up on the prairie — that thing is painted

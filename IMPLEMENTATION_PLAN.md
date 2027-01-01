@@ -2097,6 +2097,10 @@ What turned up on the way:
   somebody with only the keys has no other way to take any.
 - **At a fire with no voice, everybody there was told which of the service's settings were
   missing.**
+- **Whoever had been at Longlight Shore lost the page on the way to a friend's fire.** For one drawing of it the
+  world had the campsite that they were going to on the ground of the one that they had come from, and asked a bear
+  box for the tenth place that there is to keep wood in it. Both come in together now. It came up by chance, because
+  somebody who has not been anywhere yet begins at any of the twelve.
 - **A finished s'more could not be bitten by touching it on a phone held sideways.** The eight
   buttons for somebody with only the keys are not painted until they are in use, and they had an
   empty band across the picture to themselves, which was in front of it. On an upright one the same

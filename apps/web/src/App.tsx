@@ -2985,6 +2985,7 @@ export function App({ store }: AppProps): React.ReactElement {
       >
         <World
           store={store}
+          state={state}
           onUse={useReach}
           roastControl={roastControl}
           onLiftSandwich={handleTakeSandwich}

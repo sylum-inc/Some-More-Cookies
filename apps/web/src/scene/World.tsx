@@ -177,7 +177,7 @@ import { weatherLook } from '../render/daylight.js';
 import { QUALITY, type QualityTier } from '../render/ps1.js';
 import { createPs1Material } from '../render/ps1.js';
 import { sideAt } from '../render/smore.js';
-import type { Store } from '../state/store.js';
+import type { AppState, Store } from '../state/store.js';
 import { applyRoastPose, type RoastController } from '../interaction/roastControl.js';
 
 /**
@@ -381,6 +381,13 @@ function arrivalPose(t: number): CameraPose {
 
 export interface WorldProps {
   store: Store;
+  /**
+   * How things were when whoever asks for this was drawn, and so the state that
+   * `campground` is of. The canvas draws this again by itself when it changes
+   * size, and before it has been given anything new: what it reads in the store
+   * then is the next campsite, on the ground of the last one.
+   */
+  state: AppState;
   roastControl: RoastController;
   quality: QualityTier;
   /**
@@ -477,6 +484,7 @@ export interface WorldProps {
 
 export function World({
   store,
+  state,
   roastControl,
   onLiftSandwich,
   quality,
@@ -502,7 +510,6 @@ export function World({
 }: WorldProps): React.ReactElement {
   const { camera, gl, size } = useThree();
   const clock = useMemo(() => createClock(), []);
-  const state = store.state;
   const ritual = state.ritual;
   const settings = state.render;
   const qualitySettings = QUALITY[quality];

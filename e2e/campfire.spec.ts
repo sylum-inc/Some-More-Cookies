@@ -259,8 +259,8 @@ async function openACampfire(): Promise<{
   };
 }
 
-/** Walk a browser down the link and wait until it is at the fire. */
-async function walkIn(browser: Browser, player: Player, sessionId: string): Promise<Page> {
+/** Walk a browser down the link and wait until it is at the fire. `from` is the campsite of their own that they were at, if it matters which. */
+async function walkIn(browser: Browser, player: Player, sessionId: string, from?: string): Promise<Page> {
   const context = await browser.newContext();
   contexts.push(context);
   const page = await context.newPage();
@@ -277,7 +277,7 @@ async function walkIn(browser: Browser, player: Player, sessionId: string): Prom
   pageFailures.set(page, failures);
   page.on('pageerror', (error) => failures.push(error.message));
   // On `mid`, because the budget this file checks is a mid-tier budget.
-  const url = `${WEB_ORIGIN}/?fire=${encodeURIComponent(sessionId)}&token=${encodeURIComponent(player.token)}&ws=${encodeURIComponent(WS_URL)}&quality=mid`;
+  const url = `${WEB_ORIGIN}/?fire=${encodeURIComponent(sessionId)}&token=${encodeURIComponent(player.token)}&ws=${encodeURIComponent(WS_URL)}&quality=mid${from ? `&env=${from}&camp=camp-night` : ''}`;
   await page.goto(url);
   /*
    * In front *before* it is asked to reach the fire, not after.
@@ -915,6 +915,22 @@ test.describe('two at the same fire', () => {
     expect(after.flame).toBeGreaterThan(0);
     expect(after.joined).toBe(true);
 
+  });
+
+  /*
+   * Whoever opens a link is at a campsite of their own until the other one comes.
+   *
+   * At Longlight there is wood in any of a dozen places along a log, and by the
+   * bear box at this one it is only ever in one. For one drawing in between, the
+   * new campsite had the old one's places: there is no tenth place to put it in,
+   * so the page threw, and all of it was gone. Somebody who has not been anywhere
+   * yet begins at any of the twelve, so the others here only found that by chance.
+   */
+  test('takes the place of whatever campsite somebody was at', async ({ browser }) => {
+    const { host, sessionId } = await openACampfire();
+    const one = await walkIn(browser, host, sessionId, 'longlight_shore');
+    expect(pageFailures.get(one)).toEqual([]);
+    expect(await one.evaluate(() => window.__someMore!.store.state.environmentId)).toBe('pine_hollow');
   });
 
   test('stays inside the render budget with somebody else at the fire', async ({ browser }) => {

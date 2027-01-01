@@ -2092,6 +2092,16 @@ being made goes on without them. Somebody whose page had to be put together agai
 been at the fire already, goes back to what they had in their hands. How much of that is eaten is
 nowhere in the inputs, so `Campfire` carries it over from the world that was there before.
 
+**A friend's fire is another campsite, and all of it comes in at once.** Opening a link takes
+somebody out of their own campsite and puts them in that one (`store.adoptRitual`). The canvas
+draws what is in it again by itself whenever it changes size, and it does that before it has been
+given anything new. `World` was handed the ground and read the ritual in the store, so for that one
+drawing it had the wood of the next campsite and the places to put it of the last. At Longlight
+Shore there are a dozen of those and in a bear box there is one: it was asked for the tenth, and the
+whole page was gone. So what is drawn in the canvas is handed everything out of the one state
+(`WorldProps.state`), and reads nothing in the store for itself while it is being drawn. In a
+frame's callback it may.
+
 **One thing a player leaves behind does travel.** `PresenceInput.objects` is
 each client's own observation and stays local — but a s'more set on the ground
 is not an observation, it is a thing in the world, and it goes into the object

@@ -1190,6 +1190,14 @@ any water, without another line of code for it.
   nothing drew it.
 - **Never more than three flashes in a second**, and none for somebody who has turned
   flicker or motion down: the same cloud swells and fades instead.
+- **Cloud is two things.** One is a deck over the trees (`skyClouds`), which opens and
+  closes. The other is high cloud (`skyWisps`): ice five miles up, combed out by the wind
+  there. All of it lies one way, so it runs together toward two ends of the sky. It has the
+  last of the sun on it when everything under it has lost it, because from up there the sun
+  is three degrees higher (`highSun` and `highShare` in `skyLook`). The weather called high
+  cloud is all of the second sort and none of the first, and a windy sky has half as much of
+  it (`wisps` in `weatherLook`). Which stretch of it is over them goes by the campsite and
+  by which visit it is.
 
 ### 4.1aa Calling out
 

@@ -5,8 +5,8 @@
  * whether it got it.
  */
 
-import { TAU, farLightning, lerp, type RitualState } from '@somemore/sim';
-import { skyDirection } from '../render/sky.js';
+import { TAU, farLightning, hashToUnit, lerp, type RitualState } from '@somemore/sim';
+import { SKY, skyDirection } from '../render/sky.js';
 import { LIGHTS } from '../render/skyLights.js';
 
 const NORTH = -TAU / 4;
@@ -66,6 +66,8 @@ export function showTheSky(ritual: RitualState, { seconds, still, flicker }: { s
   } else LIGHTS.uFarStorm.value.z = 0;
 
   LIGHTS.uBow.value = weather.skyEvent === 'moonbow' ? show * 0.17 : 0;
+  // The high cloud of this evening, and not of the last one. How much there is of it is the weather's.
+  SKY.uWisps.value.y = 50 * hashToUnit(ritual.seed, ritual.options.visitIndex ?? 1);
 }
 
 /** Some of the places it is, as directions, for a camera to have in its picture or not. */

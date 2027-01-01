@@ -83,6 +83,9 @@ export const SKY = {
   uLitFrom: way(0, 1, 0),
   /** 0..1 cover, and a clock for it to drift on. */
   uCover: { value: 0 } as THREE.IUniform<number>,
+  /** The same for the cloud that is a long way above it: how much, and which stretch of it is over them. And what is lighting that. */
+  uWisps: { value: new THREE.Vector2(0, 0) },
+  uWispsLit: colour(0x4a4f58),
   uSkyTime: { value: 0 } as THREE.IUniform<number>,
   /** Full-frame lightning, 0..1. Zero whenever motion is reduced. */
   uFlash: { value: 0 } as THREE.IUniform<number>,
@@ -125,6 +128,8 @@ uniform vec3 uCloud;
 uniform vec3 uCloudLit;
 uniform vec3 uLitFrom;
 uniform float uCover;
+uniform vec2 uWisps;
+uniform vec3 uWispsLit;
 uniform float uSkyTime;
 uniform float uFlash;
 ${MOON_GLSL}
@@ -207,6 +212,25 @@ vec4 skyClouds(vec3 dir) {
 }
 
 /*
+ * Mares' tails: ice, five miles over the rest of it and combed out by the wind
+ * up there. They all lie one way, so they run together toward two ends of the
+ * sky, and each of them bends a little. Thin enough for a star to come through.
+ *
+ * On a shell and not on a plane, or most of them would be in the last degree.
+ */
+float skyWisps(vec3 dir) {
+  if (dir.y < 0.0 || uWisps.x <= 0.0) return 0.0;
+  vec2 p = dir.xz / (dir.y + 0.16);
+  vec2 q = vec2(0.8 * p.x + 0.6 * p.y + uWisps.y + uSkyTime * 0.002, 0.8 * p.y - 0.6 * p.x);
+  q.y += 0.45 * skyNoise(q * vec2(0.55, 0.9));
+  float bank = 0.65 * skyNoise(q * vec2(0.5, 1.1) + 7.0) + 0.35 * skyNoise(q * vec2(1.3, 3.1) + 5.0);
+  // Low down the finest of them are finer than a line of the picture, and only make it paler there.
+  float fine = mix(0.5, skyNoise(q * vec2(1.9, 27.0)), smoothstep(0.06, 0.26, dir.y));
+  float hair = 0.45 * skyNoise(q * vec2(0.7, 6.0)) + 0.3 * skyNoise(q * vec2(1.1, 13.0)) + 0.25 * fine;
+  return uWisps.x * smoothstep(0.34, 0.64, bank) * smoothstep(0.32, 0.80, hair) * smoothstep(0.0, 0.08, dir.y);
+}
+
+/*
  * The sun and the moon, which are behind the cloud and in front of the stars.
  * The sun has a glare round it. Without one, at noon, it is another moon.
  */
@@ -226,6 +250,7 @@ ${SKY_LIGHTS_GLSL}
 vec3 skyBehind(vec3 dir, vec3 discs) {
   vec4 deck = skyClouds(dir);
   vec3 far = skyGradient(dir) + discs + skyCurtain(dir, uCurtain, 0.0) + skyCurtain(dir, uCurtainToo, 2.7) + skyFarStorm(dir);
+  far = mix(far, uWispsLit * (0.6 + 0.4 * skyToward(dir, uLitFrom)), 0.7 * skyWisps(dir));
   return mix(mix(far, deck.rgb, deck.a) + skyBow(dir), vec3(0.86, 0.90, 1.0), uFlash);
 }
 

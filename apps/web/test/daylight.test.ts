@@ -129,6 +129,17 @@ describe('the sky at an hour', () => {
     expect(Math.max(...steps)).toBeLessThan(0.1);
   });
 
+  it('leaves the last of the sun on what is five miles up', () => {
+    // Two degrees under for everybody below, and still over the edge from there.
+    const gone = skyLook(-2, PINE);
+    expect(gone.highShare).toBeGreaterThan(gone.sunShare + 0.1);
+    const [red, , blue] = [16, 8, 0].map((shift) => (gone.highSun >> shift) & 0xff);
+    expect(red! - blue!, 'and it is red').toBeGreaterThan(80);
+    // Nobody has any of it at midnight, or more than anybody else at noon.
+    expect(skyLook(-40, PINE).highShare).toBe(0);
+    expect(skyLook(60, PINE).highShare).toBe(skyLook(60, PINE).sunShare);
+  });
+
   it('puts the moon away as the sky comes up', () => {
     expect(skyLook(-30, PINE).moonDisc).toBeGreaterThan(0.9);
     expect(skyLook(6, PINE).moonDisc, 'the moon was still hanging there at breakfast').toBe(0);
@@ -601,6 +612,13 @@ describe('the nine weather states, on the ground and the props', () => {
       expect(lightningStrike(t)).toBeGreaterThanOrEqual(0);
       expect(lightningStrike(t)).toBeLessThanOrEqual(1);
     }
+  });
+
+  it('keeps the thin cloud a long way up for the kinds that have it, and a lid for the ones that are one', () => {
+    expect(settled('high-cloud').wisps).toBe(1);
+    for (const kind of ['clear', 'overcast', 'light-rain', 'rain', 'storm', 'fog', 'snow', 'snow-squall']) expect(settled(kind).wisps, kind).toBe(0);
+    expect(settled('wind').wisps).toBeGreaterThan(0.2);
+    expect(weatherLook({ kind: 'high-cloud', nextKind: 'overcast', transition: 0.5 }).wisps).toBeCloseTo(0.5);
   });
 
   it('arrives over a transition rather than between two frames', () => {

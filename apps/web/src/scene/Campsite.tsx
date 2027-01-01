@@ -1498,7 +1498,8 @@ export function Campsite({
     SKY.uHazeAway.value.copy(ease.hazeAway);
     SKY.uZenith.value.copy(ease.sky);
     SKY.uGlow.value.copy(ease.glow);
-    SKY.uCover.value = weather.cloudCover;
+    SKY.uCover.value = weather.cloudCover * (1 - surfaces.wisps);
+    SKY.uWisps.value.x = surfaces.wisps;
     SKY.uSkyTime.value = settings.reducedMotion ? 0 : state.clock.elapsedTime;
     SKY.uSunDisc.value.lerp(TMP_COLOR.setHex(look.sunColor).multiplyScalar(look.sunDisc), k);
     // `NightSky.tsx` hangs it. This is only how much sky there is in front of it.
@@ -1581,6 +1582,11 @@ export function Campsite({
       .copy(ease.deck)
       .lerp(TMP_COLOR.setHex(look.sunColor), byDay * 0.6 * (1 - surfaces.gloom))
       .lerp(TMP_COLOR.setHex(0x8fa2bd), byNight * 0.4 * (1 - surfaces.gloom));
+    // The thin sort has the last of the sun on it when everything under it has lost it.
+    SKY.uWispsLit.value
+      .copy(SKY.uCloud.value)
+      .lerp(TMP_COLOR.setHex(look.highSun), look.highShare * 0.9)
+      .lerp(TMP_COLOR.setHex(0x8fa2bd), byNight * 0.2);
     if (byNight > byDay) SKY.uLitFrom.value.copy(SKY.uMoonWay.value);
     else SKY.uLitFrom.value.copy(sunWay);
 
@@ -1924,7 +1930,7 @@ export function Campsite({
       aloft: floraAloft(
         { sky: ease.sky.getHex(), haze: ease.haze.getHex(), fog: ease.fog.getHex() },
         ease.deck.getHex(),
-        weather.cloudCover,
+        SKY.uCover.value,
       ),
     };
     woodScene.update(growing);

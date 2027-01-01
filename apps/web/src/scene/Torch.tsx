@@ -30,7 +30,7 @@ import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { eyePosition, vec3, type PlayerState, type StoodTorch, type TorchState } from '@somemore/sim';
 import { createTorchGripGeometry } from '../render/hand.js';
-import { TORCH_LENS_M, TORCH_RADIUS, createLensGeometry, createTorchGeometry } from '../render/kit.js';
+import { TORCH_HEAD_M, TORCH_LENS_M, TORCH_RADIUS, createLensGeometry, createTorchGeometry } from '../render/kit.js';
 import type { RenderSettings } from '../render/ps1.js';
 import type { HeldSwing } from './cameraMotion.js';
 import { LitInTheHand, type HandRig } from './HandLights.js';
@@ -57,7 +57,7 @@ export interface TorchProps {
   /** How far the head has gone out over something, and the hand with this in it: metres, and `w` how much of the way. */
   leanRef: React.RefObject<THREE.Vector4>;
   /** If what it has gone to is something small: how far off that is, and how much of it there is, metres. */
-  closeTo?: () => { readonly away: number; readonly across: number } | null;
+  closeTo?: () => { readonly away: number; readonly across: number; readonly foot: number } | null;
   handMaterial: THREE.Material;
   /** Whether both hands are wanted for something else just now. */
   busy: () => boolean;
@@ -277,10 +277,13 @@ function TorchInTheHand({
     const aims = close?.away ?? LEANING_AIMS_AT_M;
     // Held back from something small, or it would be through the other side of it.
     const reach = THREE.MathUtils.lerp(HELD.reach, Math.min(HELD.reach, aims * 0.34), lean.w);
+    // And low enough for the head of it not to be over the foot of that, which may be the last line of what it says.
+    const under = close ? (close.foot * (reach + TORCH_LENS_M) + TORCH_HEAD_M) / (1 - TORCH_LENS_M / Math.max(0.2, aims - reach)) : 0;
+    const below = HELD.below * (reach / HELD.reach);
     const point = holdPointFor(
       player,
       lag,
-      { reach, aside: Math.max(HELD.aside, -reach * wide * 0.72), below: HELD.below * (reach / HELD.reach) + raised.current * 0.22 },
+      { reach, aside: Math.max(HELD.aside, -reach * wide * 0.72), below: below + Math.max(0, under - below) * lean.w + raised.current * 0.22 },
       player.pitch,
     );
     const [x, y, z] = [point[0] + lean.x, point[1] + lean.y, point[2] + lean.z];
@@ -292,8 +295,8 @@ function TorchInTheHand({
     const aimZ = eye.z + Math.sin(yaw) * out;
     const bearing = Math.atan2(aimZ - z, aimX - x);
     // Level with the view, until what is looked at is nearer than an arm is long and that would light the near side of it.
-    const under = eyePosition(player, eyeScratch).y + lean.y + Math.sin(torch.pitch) * aims - y;
-    const steep = THREE.MathUtils.lerp(torch.pitch, Math.atan2(under, Math.hypot(aimX - x, aimZ - z)), lean.w);
+    const up = eyePosition(player, eyeScratch).y + lean.y + Math.sin(torch.pitch) * aims - y;
+    const steep = THREE.MathUtils.lerp(torch.pitch, Math.atan2(up, Math.hypot(aimX - x, aimZ - z)), lean.w);
     const pitch = steep + 0.03 + raised.current * 0.5;
     held.position.set(x, y, z);
     held.rotation.set(-pitch, Math.PI / 2 - bearing, Math.max(-0.2, Math.min(0.2, lag.yaw * 0.7)), 'YXZ');

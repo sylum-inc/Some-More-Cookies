@@ -25,6 +25,21 @@ export const CACHE = { down: 0.64 } as const;
 export const TURVES = { down: 0.75 } as const;
 export const BUTTON = { down: 0.74 } as const;
 
+/**
+ * The hut by the line at Copperline, metres: how wide and deep it is, how thick
+ * its walls are and how high, how high the roof comes in the middle and how far
+ * out past them, and the way in. And the shelf in there, over the bench: how
+ * high it is from the floor and how far along, how far over it the middle of what
+ * there is to look at comes, and how far down somebody looks at that and from how
+ * far off.
+ */
+export const HUT = {
+  wide: 2.9, deep: 2.5, thick: 0.2, eaves: 1.98, ridge: 2.72, over: 0.2,
+  door: { at: -0.26, half: 0.5, high: 1.86 },
+  bench: { high: 0.44, deep: 0.36, from: -1.25, to: 0.42 },
+  shelf: { high: 1.36, deep: 0.21, long: 1.04, at: -0.24, over: 0.1, down: 0.28, away: 0.5 },
+} as const;
+
 /** The last one on the line: how much of it there is, and how much of that is in the ground. */
 export const LAST_STAKE = { high: 0.8, deep: 0.22 } as const;
 

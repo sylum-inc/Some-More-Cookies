@@ -51,6 +51,7 @@ reaches the bundle.
 | `setFireState`, `setFallingState`, `setSizzleState` | Hot-path passthroughs. |
 | `startBeds()`, `stopBeds()` | Start/stop the fire and the wind. The water and whatever sings are there once they have been given a place. |
 | `setAmbienceProfile(profile)`, `setSpace(space, wet?)` | Campsite change. |
+| `setIndoors('hut' \| null)` | In under a roof, or out again. What is out there (`ambience`, `fire`, `machine`) goes through a high shelf on its way to the master and to the reverb, the space is `indoorSmall` however often the campsite's own is set meanwhile, and under an iron roof the rain is heard on that as well, by way of `foley`, which is in there with them. |
 | `listenerUpdate(pos, forward, up)` | Listener transform. |
 | `setFirePosition`, `setMachinePosition`, `setRadioPosition` | Move the built-in emitters. |
 | `createEmitter(bus, opts?)`, `releaseEmitter`, `emitterCount` | Ad-hoc positioned sources. |
@@ -220,8 +221,10 @@ Methods: `startSizzle`, `stopSizzle`, `setSizzleState`, `pump`,
 `SPACE_TYPES` (`openForest`, `clearing`, `canyon`, `snowfield`, `indoorSmall`),
 `SPACE_PRESETS`, `ImpulseSpec`, `generateImpulseResponse(spec, sampleRate, seed)`,
 `impulseSampleCount`, `tailEnvelope`, `mixingTimeSeconds`, `ImpulseCache`.
-`ReverbBus` (`input`, `setSpace`, `setWet`, `setDamping`, `createSend`,
-`space`, `wet`, `dispose`) and `DEFAULT_REVERB_SENDS`.
+`ReverbBus` (`input`, `setSpace`, `setWet`, `setDamping`, `createSend`, `tidy`,
+`space`, `wet`, `dispose`) and `DEFAULT_REVERB_SENDS`. `setSpace` puts the new space
+beside the old one and hands over to it in 0.15 s. What was sent to the old one rings
+on there until its tail is over, and then `tidy` takes it down.
 
 ### `noise.ts` / `buffers.ts`
 `fillWhiteNoise`, `fillPinkNoise`, `fillBrownNoise`, `fillBlueNoise`,

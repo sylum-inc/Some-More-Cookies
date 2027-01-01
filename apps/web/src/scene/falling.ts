@@ -11,6 +11,8 @@
  * that was the same every time would visibly repeat.
  */
 
+import { indoorsAt, type Indoors } from '@somemore/sim';
+
 /** How far across the box is, and how high. */
 export const BOX_M = 26;
 export const COLUMN_M = 12;
@@ -36,8 +38,8 @@ export interface Rainfall {
   readonly lean: number;
 }
 
-/** Moves every drop. Two vertices each, where it was and where it has got to. */
-export function rainFalls(positions: Float32Array, eye: Eye, dt: number, how: Rainfall): void {
+/** Moves every drop. Two vertices each, where it was and where it has got to. One that comes down on a roof has landed. */
+export function rainFalls(positions: Float32Array, eye: Eye, dt: number, how: Rainfall, roofs: readonly Indoors[] = []): void {
   const floor = eye.y - HEAD_M;
   const { fall, drift, length, lean } = how;
   for (let i = 0; i < positions.length; i += 6) {
@@ -60,6 +62,10 @@ export function rainFalls(positions: Float32Array, eye: Eye, dt: number, how: Ra
     }
     const z = round(positions[i + 2]!, eye.z);
     x = round(x, eye.x);
+    if (indoorsAt(roofs, x + lean * length, z, y + floor - length)) {
+      y = COLUMN_M - Math.random() * 1.5;
+      x = anywhere(eye.x);
+    }
     positions[i] = x;
     positions[i + 1] = y + floor;
     positions[i + 2] = z;
@@ -72,7 +78,7 @@ export function rainFalls(positions: Float32Array, eye: Eye, dt: number, how: Ra
 }
 
 /** Moves every flake: a squall drives them almost flat and a still night lets them sink. */
-export function snowFalls(positions: Float32Array, eye: Eye, dt: number, shear: number, seconds: number): void {
+export function snowFalls(positions: Float32Array, eye: Eye, dt: number, shear: number, seconds: number, roofs: readonly Indoors[] = []): void {
   const floor = eye.y - HEAD_M;
   for (let i = 0; i < positions.length; i += 3) {
     // Each wanders by itself, so the field does not move as a sheet.
@@ -83,9 +89,15 @@ export function snowFalls(positions: Float32Array, eye: Eye, dt: number, shear: 
       y = COLUMN_M + (Math.min(0, y) % COLUMN_M);
       x = anywhere(eye.x);
     }
-    positions[i] = round(x, eye.x);
+    const z = round(positions[i + 2]!, eye.z);
+    x = round(x, eye.x);
+    if (indoorsAt(roofs, x, z, y + floor)) {
+      y = COLUMN_M;
+      x = anywhere(eye.x);
+    }
+    positions[i] = x;
     positions[i + 1] = y + floor;
-    positions[i + 2] = round(positions[i + 2]!, eye.z);
+    positions[i + 2] = z;
   }
 }
 

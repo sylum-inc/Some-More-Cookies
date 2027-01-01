@@ -30,6 +30,7 @@ import {
   lookInto,
   offered,
   overTo,
+  pointedAt,
   reachesMachine,
   patchAt,
   visitLandmark,
@@ -116,7 +117,7 @@ import { Crumbs } from './Crumbs.js';
 import { LeftOut } from './LeftOut.js';
 import { createCrumbs, shed } from './crumbs.js';
 import { Finds } from './Finds.js';
-import { Seen, aimAt, awayFrom, downTo, findsOn, hasLeftFind, leftOn, lensOn, stanceFor, type Free, type PlacedFind } from './finds.js';
+import { Seen, aimAt, awayFrom, downTo, findsOn, footOf, hasLeftFind, leftOn, lensOn, stanceFor, type Free, type PlacedFind } from './finds.js';
 import { LISTENING_FOV, POOL_FOV, SHADOW_FOV, SHEET_FOV, STAGE_STANCE, approachFor, focusFor, isAnchored, isAtTheJob, lensFor, nearEnough } from './framing.js';
 import { closeEyes, createBlink, holdsStill, standsOnTheWay, stepBlink } from './blink.js';
 import { HELD_OUT, HELD_TO_EAT, asideFor, holdPointFor } from './hold.js';
@@ -1890,6 +1891,10 @@ export function World({
           store.tell(id, met.telling ? inTurns(met.telling) : []);
           store.touch();
         }}
+        onGoIn={(at) => {
+          // The ground behind it, which is what a tap is taken for, is round the back of the wall.
+          if (!handsUp() && !reading() && !isListening(ritual)) Object.assign(intentRef.current, { target: pointedAt(at, player, walkable), sit: false });
+        }}
         onGather={(patchId) => {
           /*
            * Same act as reaching for it on foot — but only if you are on foot
@@ -2047,7 +2052,7 @@ export function World({
         leanRef={leaningOut}
         closeTo={() => {
           const find = findBefore();
-          return find && { away: awayFrom(find), across: Math.max(find.wide, find.high) * 0.62 };
+          return find && { away: awayFrom(find), across: Math.max(find.wide, find.high) * 0.62, foot: footOf(find, size, freeRef?.current ?? null) };
         }}
         handMaterial={handMaterial}
         busy={handsBusy}

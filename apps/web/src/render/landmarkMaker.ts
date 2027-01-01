@@ -8,7 +8,7 @@
  */
 
 import * as THREE from 'three';
-import type { Heap, Rng } from '@somemore/sim';
+import type { Heap, Indoors, Rng } from '@somemore/sim';
 import { CELLS, DRYSTONE, LANDMARK_SHEET } from './landmarkSheet.js';
 import { Solid, add, between, cross, dot, length, sub, unit, type Cell, type Point } from './tubes.js';
 
@@ -64,6 +64,16 @@ export interface Tread {
   readonly wide: number;
   readonly round?: number;
   readonly boards?: true;
+}
+
+/** Somewhere in it with a roof over it and walls round it, to come in out of the rain: the middle of its floor and which way is across it, how wide and how deep it is and how high it goes. */
+export interface Room {
+  readonly at: Flat;
+  readonly across: Flat;
+  readonly wide: number;
+  readonly deep: number;
+  readonly top: number;
+  readonly of: Indoors['of'];
 }
 
 /** A part of it that moves: what it is hung from, and the axis it goes round. */
@@ -182,6 +192,7 @@ export class Made extends Solid {
   readonly steam: { at: Point; much: number }[] = [];
   /** What you can stand on. */
   readonly treads: Tread[] = [];
+  readonly rooms: Room[] = [];
   /** What the floor is, in heaps. Not painted: it is drawn with the floor, and is the same stuff at every hour and in any weather. */
   readonly drifts: { readonly heap: Heap; readonly of: DriftOf; readonly grown: boolean }[] = [];
   /** Where nothing else of any size grows or lies, although nothing stops you walking there. */
@@ -195,6 +206,9 @@ export class Made extends Solid {
   readonly lookouts: Lookout[] = [];
   /** A gate on its hinges. */
   swings: Moving | null = null;
+  /** What of it is in under a roof, where no weather gets to it. It is drawn by itself. */
+  inside: Made | null = null;
+  private sheltering = false;
   /** How many corners of it there are without what can be taken away, which is built last. All of them, if nothing can. */
   left = Infinity;
   private frame: THREE.Matrix4 | null = null;
@@ -221,6 +235,14 @@ export class Made extends Solid {
     build();
   }
 
+  /** Something indoors. */
+  sheltered(build: () => void): void {
+    this.inside ??= new Made(this.spot);
+    this.sheltering = true;
+    build();
+    this.sheltering = false;
+  }
+
   /** Out of the frame something is being built in. */
   private out(p: Point): Point {
     if (!this.frame) return p;
@@ -235,7 +257,9 @@ export class Made extends Solid {
 
   override triangle(a: Point, b: Point, c: Point, ua: Point, ub: Point, uc: Point, from: Point): void {
     if (this.spot.planOnly) return;
-    super.triangle(this.out(a), this.out(b), this.out(c), ua, ub, uc, this.out(from));
+    const into = (this.sheltering && this.inside) || this;
+    into.tint = this.tint;
+    super.triangle.call(into, this.out(a), this.out(b), this.out(c), ua, ub, uc, this.out(from));
   }
 
   /** How high the ground is here. */
@@ -312,6 +336,12 @@ export class Made extends Solid {
   /** Something to stand on, along the middle of it from `from` to `to`. It is stone, unless this says that it is boards. */
   tread(from: Point, to: Point, wide: number, { round, boards }: { round?: number; boards?: true } = {}): void {
     this.treads.push({ from: this.out(from), to: this.out(to), wide, ...(round === undefined ? {} : { round }), ...(boards ? { boards } : {}) });
+  }
+
+  /** So much of it is indoors, whatever there is of it in `sheltered`. */
+  room([x, z]: Flat, [wide, deep]: Flat, top: number, of: Indoors['of']): void {
+    const [at, along] = [this.out([x, top, z]), this.flat(x + 1, z)];
+    this.rooms.push({ at: [at[0], at[2]], across: [along[0] - at[0], along[1] - at[2]], wide, deep, top: at[1], of });
   }
 
   steams(at: Point, much = 1): void {

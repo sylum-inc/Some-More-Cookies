@@ -17,6 +17,7 @@
  * of simulation state can produce a painful peak.
  */
 
+import type { Indoors } from '@somemore/sim';
 import type { AmbienceProfile } from './ambience.js';
 import { DEFAULT_AMBIENCE_PROFILE, NightAmbience } from './ambience.js';
 import { FarKit } from './far.js';
@@ -85,6 +86,18 @@ export interface AudioEngineOptions {
 /** Default RNG seed when the host does not supply one. */
 const DEFAULT_SEED = hashSeed('some-more');
 
+/**
+ * Somewhere with a roof on: how much of its own ring it has, how much is taken
+ * off the top of what comes in from outside, and whether the rain is heard on it.
+ */
+export type Under = Indoors['of'];
+const IN_A: Readonly<Record<Under, { readonly wet: number; readonly doorDb: number; readonly roof: number }>> = {
+  hut: { wet: 0.44, doorDb: -15, roof: 1 },
+};
+const BY_THE_DOOR_HZ = 700;
+/** What is not in there with them. */
+const OUT_THERE: readonly BusName[] = ['ambience', 'fire', 'machine'];
+
 const LIMITER_NORMAL = { threshold: -6, knee: 6, ratio: 12, attack: 0.003, release: 0.25 };
 const LIMITER_REDUCED = { threshold: -16, knee: 12, ratio: 20, attack: 0.001, release: 0.4 };
 
@@ -100,6 +113,9 @@ export class AudioEngine {
   private masterGain: GainNode | null = null;
   private limiter: DynamicsCompressorNode | null = null;
   private busGains: Partial<Record<BusName, GainNode>> = {};
+  /** What each of those out there comes in by. */
+  private doors: Partial<Record<BusName, BiquadFilterNode>> = {};
+  private under: Under | null = null;
   private reverbBus: ReverbBus | null = null;
   private fireLayer: FireBed | null = null;
   private ambienceLayer: NightAmbience | null = null;
@@ -357,7 +373,10 @@ export class AudioEngine {
     for (const emitter of this.emitters) emitter.dispose();
     this.emitters.clear();
     this.reverbBus?.dispose();
-    for (const bus of BUS_NAMES) safeDisconnect(this.busGains[bus]);
+    for (const bus of BUS_NAMES) {
+      safeDisconnect(this.busGains[bus]);
+      safeDisconnect(this.doors[bus]);
+    }
     safeDisconnect(this.masterGain);
     safeDisconnect(this.limiter);
     this.bank?.dispose();
@@ -387,6 +406,7 @@ export class AudioEngine {
     this.radioEmitterValue = null;
     this.reverbBus = null;
     this.busGains = {};
+    this.doors = {};
     this.masterGain = null;
     this.limiter = null;
     this.bank = null;
@@ -419,19 +439,28 @@ export class AudioEngine {
     for (const bus of BUS_NAMES) {
       const gain = ctx.createGain();
       gain.gain.value = this.mixer.busGain(bus);
-      gain.connect(this.masterGain);
       this.busGains[bus] = gain;
+      if (OUT_THERE.includes(bus)) {
+        // Level, this does nothing at all to what goes through it.
+        const door = ctx.createBiquadFilter();
+        door.type = 'highshelf';
+        door.frequency.value = BY_THE_DOOR_HZ;
+        door.gain.value = this.under ? IN_A[this.under].doorDb : 0;
+        gain.connect(door);
+        door.connect(this.masterGain);
+        this.doors[bus] = door;
+      } else gain.connect(this.masterGain);
     }
 
     this.reverbBus = new ReverbBus(
       ctx,
       this.masterGain,
-      { space: this.ambienceProfileValue.reverb.space, wet: this.ambienceProfileValue.reverb.wet, ...this.options.reverb },
+      { ...this.ring, ...this.options.reverb },
       this.impulses,
     );
     for (const bus of BUS_NAMES) {
-      const gain = this.busGains[bus];
-      if (gain) this.reverbBus.createSend(bus, gain, DEFAULT_REVERB_SENDS[bus]);
+      const from = this.doors[bus] ?? this.busGains[bus];
+      if (from) this.reverbBus.createSend(bus, from, DEFAULT_REVERB_SENDS[bus]);
     }
 
     const spatialise = this.options.spatialiseLayers !== false;
@@ -517,7 +546,8 @@ export class AudioEngine {
       this.shadowPlayLayer = new ShadowPlayKit(deps(ambienceBus), this.options.spatialQuality ?? 'auto');
       this.listeningLayer = new ListeningKit(deps(ambienceBus), this.options.spatialQuality ?? 'auto');
 
-      this.fallingLayer = new FallingBed(deps(ambienceBus));
+      this.fallingLayer = new FallingBed(deps(ambienceBus), foleyBus);
+      this.fallingLayer.setState({ roof: this.under ? IN_A[this.under].roof : 0 });
       this.pumpables.push(this.fallingLayer);
 
       if (foleyBus) {
@@ -619,8 +649,32 @@ export class AudioEngine {
   setAmbienceProfile(profile: AmbienceProfile): void {
     this.ambienceProfileValue = profile;
     this.ambienceLayer?.setProfile(profile);
-    this.reverbBus?.setSpace(profile.reverb.space);
-    this.reverbBus?.setWet(profile.reverb.wet);
+    this.rings();
+  }
+
+  /**
+   * In under a roof, or out again. What is out there comes in by the door with
+   * the top taken off it, and what anybody does in here has walls round it.
+   */
+  setIndoors(under: Under | null): void {
+    if (under === this.under) return;
+    this.under = under;
+    const now = this.ctx?.currentTime ?? 0;
+    for (const bus of OUT_THERE) this.doors[bus]?.gain.setTargetAtTime(under ? IN_A[under].doorDb : 0, now, 0.1);
+    this.fallingLayer?.setState({ roof: under ? IN_A[under].roof : 0 });
+    this.rings();
+  }
+
+  /** What is round them, and how much of it there is to be heard. */
+  private get ring(): { readonly space: SpaceType; readonly wet: number } {
+    const { space, wet } = this.ambienceProfileValue.reverb;
+    return this.under ? { space: 'indoorSmall', wet: IN_A[this.under].wet } : { space, wet };
+  }
+
+  private rings(): void {
+    const { space, wet } = this.ring;
+    this.reverbBus?.setSpace(space);
+    this.reverbBus?.setWet(wet);
   }
 
   setSpace(space: SpaceType, wet?: number): void {
@@ -723,6 +777,7 @@ export class AudioEngine {
       const layer = this.pumpables[i];
       if (layer) total += layer.pump(time);
     }
+    this.reverbBus?.tidy(time);
     return total;
   }
 

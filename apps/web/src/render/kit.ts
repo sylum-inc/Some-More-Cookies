@@ -43,6 +43,8 @@ const UP: Point = [0, 1, 0];
 export const TORCH_LENS_M = 0.1228;
 /** How thick it is where the hand is. */
 export const TORCH_RADIUS = 0.0148;
+/** And round the glass. */
+export const TORCH_HEAD_M = 0.0286;
 
 /** Two cells and a bulb: spun aluminium, a fluted barrel, a red slide on the top. */
 export function createTorchGeometry(): THREE.BufferGeometry {
@@ -52,14 +54,14 @@ export function createTorchGeometry(): THREE.BufferGeometry {
   const barrel = [round(-0.068, TORCH_RADIUS), round(0.056, TORCH_RADIUS)];
   const collar = [round(0.055, 0.0148), round(0.058, 0.0176), round(0.07, 0.0176), round(0.073, 0.0162)];
   const head = [round(0.072, 0.0164), round(0.082, 0.0186), round(0.1, 0.0266), round(0.121, 0.0276)];
-  const bezel = [round(0.12, 0.0286), round(0.1235, 0.0286)];
+  const bezel = [round(0.12, TORCH_HEAD_M), round(0.1235, TORCH_HEAD_M)];
   built.tube({ rings: cap, back: UP, sides: 10, cell: KNURL, closedAtStart: true });
   built.tube({ rings: barrel, back: UP, sides: 10, cell: TIN });
   built.tube({ rings: collar, back: UP, sides: 10, cell: KNURL });
   built.tube({ rings: head, back: UP, sides: 12, cell: HEAD });
   built.tube({ rings: bezel, back: UP, sides: 12, cell: STEEL });
   // The rim in front, and the glass set in it.
-  rim(built, 0.1235, 0.0286, 0.0244);
+  rim(built, 0.1235, TORCH_HEAD_M, 0.0244);
   disc(built, TORCH_LENS_M, 0.0246, GLASS);
   // The slide, on a plate of its own.
   built.slab({ at: [0, 0.0154, 0.026], size: [0.0088, 0.0022, 0.034], top: STEEL });

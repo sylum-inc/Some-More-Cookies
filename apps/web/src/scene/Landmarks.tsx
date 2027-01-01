@@ -4,7 +4,8 @@
  *
  * Where they are and what they are is `landmarks.ts` and
  * `render/landmarkModels.ts`. They are all painted from one sheet, so all of
- * them are one material, and each of them is one draw call.
+ * them are one material, and each of them is one draw call: two for one with a
+ * room in it, where nothing gets wet and no snow lies.
  */
 
 import { useEffect, useMemo, useRef } from 'react';
@@ -44,6 +45,8 @@ export interface LandmarksProps {
   /** Which of them has had something taken out of it, if one has. */
   readonly lending?: () => string | null;
   readonly onVisit?: ((id: string) => void) | undefined;
+  /** And where in one of them, for one that can be gone into. */
+  readonly onGoIn?: ((at: { readonly x: number; readonly y: number; readonly z: number }) => void) | undefined;
 }
 
 /** A sheet of water the size of what is holding it. */
@@ -68,6 +71,8 @@ const UP = new THREE.Vector3(0, 1, 0);
 interface Drawn {
   readonly one: StandingLandmark;
   readonly geometry: THREE.BufferGeometry;
+  /** What of it is indoors. */
+  readonly inside: THREE.BufferGeometry | null;
   readonly casts: boolean;
   readonly wires: THREE.BufferGeometry | null;
   readonly pools: readonly { readonly geometry: THREE.BufferGeometry; readonly at: readonly [number, number, number] }[];
@@ -92,6 +97,7 @@ function draw(one: StandingLandmark): Drawn {
   return {
     one,
     geometry,
+    inside: made.inside?.standing() ?? null,
     // Nor does what is laid along it, nor anything past where either light gets to.
     casts: tall > CASTS_FROM_M && !one.long && !one.far,
     wires: made.wires.length > 0 ? new THREE.BufferGeometry().setFromPoints(made.wires.map((at) => new THREE.Vector3(...at))) : null,
@@ -118,25 +124,26 @@ export function gateSwung(seconds: number): number {
   return (open + (shut - open) * falls) * rests;
 }
 
-export function Landmarks({ standing, settings, water, lake, wind, place, weathered, fire, lending, onVisit }: LandmarksProps): React.ReactElement {
+export function Landmarks({ standing, settings, water, lake, wind, place, weathered, fire, lending, onVisit, onGoIn }: LandmarksProps): React.ReactElement {
   const drawn = useMemo(() => standing.map(draw), [standing]);
   const steam = useMemo(() => steamOf(standing), [standing]);
   useEffect(() => () => steam?.dispose(), [steam]);
   useEffect(
     () => () => {
-      for (const { geometry, wires, pools, gate } of drawn) {
-        for (const each of [geometry, wires, gate, ...pools.map((pool) => pool.geometry)]) each?.dispose();
+      for (const { geometry, inside, wires, pools, gate } of drawn) {
+        for (const each of [geometry, inside, wires, gate, ...pools.map((pool) => pool.geometry)]) each?.dispose();
       }
     },
     [drawn],
   );
 
   const anyLong = standing.some(({ long }) => long);
-  const [material, inLengths] = useMemo(() => {
+  const anyInside = standing.some(({ made }) => made.inside);
+  const [material, inLengths, dry] = useMemo(() => {
     const { map, glow } = landmarkTextures();
-    const make = () => createPs1Material({ settings, map, emissiveMap: glow, emissive: 0xffffff, roughness: 1, vertexColors: true, holdsSnow: 1 });
-    return [make(), anyLong ? make() : null];
-  }, [settings, anyLong]);
+    const make = (holdsSnow = 1) => createPs1Material({ settings, map, emissiveMap: glow, emissive: 0xffffff, roughness: 1, vertexColors: true, holdsSnow });
+    return [make(), anyLong ? make() : null, anyInside ? make(0) : null];
+  }, [settings, anyLong, anyInside]);
   const poolMaterial = useMemo(() => createWaterMaterial(settings, 'tarn', 0.72, water), [settings, water]);
   // Nothing shows through it. It is drawn the way the fishing line is, and the two are got ready once.
   const wireMaterial = useMemo(() => new THREE.LineBasicMaterial({ color: 0x8a8f90, transparent: true, fog: false, toneMapped: false }), []);
@@ -153,10 +160,10 @@ export function Landmarks({ standing, settings, water, lake, wind, place, weathe
   );
   useEffect(
     () => () => {
-      for (const own of [material, inLengths, poolMaterial]) if (own) releasePs1Material(own);
-      for (const own of [material, inLengths, poolMaterial, wireMaterial, steamMaterial]) own?.dispose();
+      for (const own of [material, inLengths, dry, poolMaterial]) if (own) releasePs1Material(own);
+      for (const own of [material, inLengths, dry, poolMaterial, wireMaterial, steamMaterial]) own?.dispose();
     },
-    [material, inLengths, poolMaterial, wireMaterial, steamMaterial],
+    [material, inLengths, dry, poolMaterial, wireMaterial, steamMaterial],
   );
 
   const basin = useMemo(() => (lake ? null : basinOf(standing)), [lake, standing]);
@@ -175,7 +182,7 @@ export function Landmarks({ standing, settings, water, lake, wind, place, weathe
       group.visible = away >= past;
     }
     const { wet: damp } = weathered;
-    // Darker and shinier in the rain, by as much as the rocks are.
+    // Darker and shinier in the rain, by as much as the rocks are, where it gets to them.
     for (const own of [material, inLengths]) {
       own?.color.setScalar(1 - 0.34 * damp);
       if (own) own.roughness = 1 - damp * 0.55;
@@ -216,7 +223,7 @@ export function Landmarks({ standing, settings, water, lake, wind, place, weathe
   return (
     <>
       {steam && <mesh name="landmarks-steam" geometry={steam} material={steamMaterial} frustumCulled={false} renderOrder={3} />}
-      {drawn.map(({ one, geometry, casts, wires, pools, gate }) => (
+      {drawn.map(({ one, geometry, inside, casts, wires, pools, gate }) => (
         <group
           key={one.id}
           ref={(group) => {
@@ -231,6 +238,7 @@ export function Landmarks({ standing, settings, water, lake, wind, place, weathe
           {!one.made.empty && (
             <mesh name={one.id} geometry={geometry} material={(one.long && inLengths) || material} castShadow={casts} receiveShadow {...(onVisit ? touch(() => onVisit(one.id)) : {})} />
           )}
+          {inside && dry && <mesh name={`${one.id}-inside`} geometry={inside} material={dry} receiveShadow {...(onGoIn ? { onClick: (event) => void (behindAnother(event) || onGoIn(shortOf(event))) } : {})} />}
           {wires && <lineSegments name={`${one.id}-wire`} geometry={wires} material={(one.far?.bars && ironwork) || wireMaterial} />}
           {pools.map((pool, i) => (
             <mesh key={i} name={`${one.id}-water`} geometry={pool.geometry} material={poolMaterial} position={[...pool.at]} renderOrder={1} />
@@ -248,9 +256,16 @@ export function Landmarks({ standing, settings, water, lake, wind, place, weathe
   );
 }
 
+/** Whether there is something else that can be seen nearer than what this was heard by. What is not drawn is in front of nothing. */
+const behindAnother = ({ intersections, object, distance }: ThreeEvent<MouseEvent>): boolean =>
+  intersections.some((hit) => hit.object !== object && hit.object.visible && hit.distance < distance - 0.01);
+
+/** Where that was pressed, and a little this side of it: what was pressed is a wall. */
+const shortOf = ({ point, ray }: ThreeEvent<MouseEvent>): THREE.Vector3 => point.clone().addScaledVector(ray.direction, -0.15);
+
 /** What a thing you can walk up to does when it is tapped, and what the pointer turns into over it. */
 export function touch(visit: () => void): {
-  onClick: () => void;
+  onClick: (event: ThreeEvent<MouseEvent>) => void;
   onPointerOver: (event: ThreeEvent<PointerEvent>) => void;
   onPointerOut: () => void;
 } {
@@ -260,7 +275,11 @@ export function touch(visit: () => void): {
   return {
     // Not stopped: out of reach this is a tap on a thing across the clearing,
     // which means walk me over there, and the movement layer has to get it.
-    onClick: visit,
+    // What is behind something else hears it too, though, and it was the last of
+    // them that was walked to: the hut, and not the shelf in it.
+    onClick: (event) => {
+      if (!behindAnother(event)) visit();
+    },
     onPointerOver: (event) => {
       event.stopPropagation();
       cursor('pointer');

@@ -8,7 +8,7 @@
 
 import { clamp01 } from './math.js';
 import { safeDisconnect, toAudioBuffer } from './context.js';
-import type { GeneratedImpulse, ImpulseSpec, SpaceType } from './impulse.js';
+import type { ImpulseSpec, SpaceType } from './impulse.js';
 import { ImpulseCache } from './impulse.js';
 import type { BusName } from './buses.js';
 
@@ -36,10 +36,18 @@ export const DEFAULT_REVERB_OPTIONS: Readonly<ReverbOptions> = Object.freeze({
   dampingHz: 7000,
 });
 
+/** One space: how much of what is sent goes into it, and what it does to that. */
+interface Space {
+  readonly gate: GainNode;
+  readonly convolver: ConvolverNode;
+}
+
 export class ReverbBus {
   /** Connect submix sends here. */
   readonly input: GainNode;
-  private readonly convolver: ConvolverNode;
+  private within: Space;
+  /** Wherever they have just come from, and when the last of it will have died away there. */
+  private leaving: (Space & { readonly until: number })[] = [];
   private readonly tone: BiquadFilterNode;
   private readonly output: GainNode;
   private readonly cache: ImpulseCache;
@@ -59,24 +67,27 @@ export class ReverbBus {
 
     this.input = ctx.createGain();
     this.input.gain.value = 1;
-    this.convolver = ctx.createConvolver();
-    this.convolver.normalize = false; // our IRs are already peak-normalised
     this.tone = ctx.createBiquadFilter();
     this.tone.type = 'lowpass';
     this.tone.frequency.value = opts.dampingHz;
     this.output = ctx.createGain();
     this.output.gain.value = this.wetLevel;
 
-    this.input.connect(this.convolver);
-    this.convolver.connect(this.tone);
     this.tone.connect(this.output);
     this.output.connect(destination);
-
-    this.applyImpulse(this.cache.get(this.currentSpace, ctx.sampleRate));
+    this.within = this.make(this.currentSpace);
   }
 
-  private applyImpulse(impulse: GeneratedImpulse): void {
-    this.convolver.buffer = toAudioBuffer(this.ctx, impulse.channels, impulse.sampleRate);
+  private make(space: SpaceType): Space {
+    const impulse = this.cache.get(space, this.ctx.sampleRate);
+    const gate = this.ctx.createGain();
+    const convolver = this.ctx.createConvolver();
+    convolver.normalize = false; // our IRs are already peak-normalised
+    convolver.buffer = toAudioBuffer(this.ctx, impulse.channels, impulse.sampleRate);
+    this.input.connect(gate);
+    gate.connect(convolver);
+    convolver.connect(this.tone);
+    return { gate, convolver };
   }
 
   get space(): SpaceType {
@@ -91,17 +102,35 @@ export class ReverbBus {
     return this.cache.specFor(space);
   }
 
-  /** Swap spaces. Cross-fades the return so a campsite change does not click. */
-  setSpace(space: SpaceType, crossfadeSeconds = 0.35): void {
+  /**
+   * Somewhere else. What has already sounded goes on ringing where it was and
+   * what comes next rings in here, so nothing is cut off on the doorstep.
+   */
+  setSpace(space: SpaceType, overSeconds = 0.15): void {
     if (space === this.currentSpace) return;
-    this.currentSpace = space;
     const now = this.ctx.currentTime;
-    const half = Math.max(crossfadeSeconds, 0.01) / 2;
-    this.output.gain.cancelScheduledValues(now);
-    this.output.gain.setValueAtTime(this.output.gain.value, now);
-    this.output.gain.linearRampToValueAtTime(0, now + half);
-    this.applyImpulse(this.cache.get(space, this.ctx.sampleRate));
-    this.output.gain.linearRampToValueAtTime(this.wetLevel, now + half * 2);
+    const over = Math.max(overSeconds, 0.01);
+    const was = this.within;
+    const { durationSeconds, preDelaySeconds } = this.cache.specFor(this.currentSpace);
+    this.currentSpace = space;
+    this.within = this.make(space);
+    for (const [{ gate }, from, to] of [[was, was.gate.gain.value, 0], [this.within, 0, 1]] as const) {
+      gate.gain.cancelScheduledValues(now);
+      gate.gain.setValueAtTime(from, now);
+      gate.gain.linearRampToValueAtTime(to, now + over);
+    }
+    this.leaving.push({ ...was, until: now + over + preDelaySeconds + durationSeconds });
+  }
+
+  /** Takes down wherever it has gone quiet. */
+  tidy(now: number): void {
+    if (this.leaving.length === 0) return;
+    for (const { gate, convolver, until } of this.leaving) {
+      if (now < until) continue;
+      safeDisconnect(gate);
+      safeDisconnect(convolver);
+    }
+    this.leaving = this.leaving.filter(({ until }) => now < until);
   }
 
   setWet(wet: number, smoothingSeconds = 0.1): void {
@@ -125,7 +154,10 @@ export class ReverbBus {
 
   dispose(): void {
     safeDisconnect(this.input);
-    safeDisconnect(this.convolver);
+    for (const { gate, convolver } of [this.within, ...this.leaving]) {
+      safeDisconnect(gate);
+      safeDisconnect(convolver);
+    }
     safeDisconnect(this.tone);
     safeDisconnect(this.output);
   }

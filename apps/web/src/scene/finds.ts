@@ -161,6 +161,11 @@ export function aimAt(find: PlacedFind, page: Page, free: Free | null): [number,
   return [find.at.x + (z / flat) * right + ((x * y) / flat) * up, find.at.y - flat * up, find.at.z - (x / flat) * right + ((z * y) / flat) * up];
 }
 
+/** How far down from where they are looking the foot of it is, for each metre off: whatever they hold up to it is to be under that. */
+export function footOf(find: PlacedFind, page: Page, free: Free | null): number {
+  return (find.high / 2 - framed(find, page, free).up) / awayFrom(find);
+}
+
 /** How long it takes to be looked at all over, as a share of how long it takes to be found: what is said of it comes when it can all be seen. */
 const ALL_SEEN = 0.85;
 /** And how long it takes to go back how it was, seconds. */

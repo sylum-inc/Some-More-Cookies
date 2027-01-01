@@ -24,6 +24,7 @@ export * from './machine.js';
 export * from './sandwich.js';
 export * from './weather.js';
 export * from './astronomy.js';
+export * from './indoors.js';
 export * from './locomotion.js';
 export * from './ways.js';
 export * from './activity.js';

@@ -13,7 +13,7 @@ import { ROCK_POOLS, SHEET, SHELF, TUB, WALL, cordAt, lerp } from '@somemore/sim
 import { CELLS as C } from './landmarkSheet.js';
 import { Made, type Flat, type Lump, type Spot } from './landmarkMaker.js';
 import { PLATFORM, graded, lineYaw } from './line.js';
-import { BUTTON, CACHE, CAN, LAST_STAKE, LINTEL, POLE_PAINTED, RUB, TABLE_TOP, TRANSOM, TURVES, UNDER_BENCH } from './measures.js';
+import { BUTTON, CACHE, CAN, HUT, LAST_STAKE, LINTEL, POLE_PAINTED, RUB, TABLE_TOP, TRANSOM, TURVES, UNDER_BENCH } from './measures.js';
 import { add, between, cross, length, sub, type Cell, type Point } from './tubes.js';
 
 type Build = (m: Made) => void;
@@ -1530,40 +1530,161 @@ const stockTank: Build = (m) =>
     m.stop(0, 0, r);
   });
 
+/**
+ * "A brick hut the size of a shed with a fireplace, a stove pipe, a bench, and
+ * a door that does not lock." It stands open, and there is room in there for
+ * somebody to come in out of the rain and turn round.
+ */
 const platelayersHut: Build = (m) =>
-  m.within([0, -1.55], 0, () => {
-    const [w, d, eaves, ridge] = [2.5, 2.1, 1.95, 2.62];
+  m.within([0, -1.75], 0, () => {
+    const { wide: w, deep: d, thick: t, eaves, ridge, over, door } = HUT;
     const low = -0.25;
-    const wall = (from: Point, across: Point, n: number): void => m.panel(from, across, [0, low - from[1], 0], C.brick, [n, 2], [0, 0, 0]);
-    const doorHalf = 0.41;
-    wall([-w / 2, eaves, d / 2], [w / 2 - doorHalf - 0.2, 0, 0], 1);
-    wall([doorHalf - 0.2, eaves, d / 2], [w / 2 - doorHalf + 0.2, 0, 0], 1);
-    m.panel([-doorHalf - 0.2, eaves, d / 2], [doorHalf * 2, 0, 0], [0, -0.15, 0], C.stone, [1, 1], [0, 0, 0]);
-    wall([-w / 2, eaves, -d / 2], [w, 0, 0], 2);
-    for (const side of [-1, 1]) {
-      wall([(side * w) / 2, eaves, -d / 2], [0, 0, d], 2);
-      // Its gable, in the same brick.
-      const [a, b, c]: Point[] = [[(side * w) / 2, eaves, -d / 2], [(side * w) / 2, eaves, d / 2], [(side * w) / 2, ridge, 0]];
-      const { x, y, w: cw, h: ch } = C.brick;
-      m.triangle(a!, b!, c!, m.uv(x + 1, y + ch - 1), m.uv(x + cw - 1, y + ch - 1), m.uv(x + cw / 2, y + ch * 0.45), [0, 1, 0]);
-      const [run, rise] = [d / 2 + 0.2, ridge - eaves + 0.1];
-      m.slab({ at: [0, eaves + rise / 2 - 0.05, (side * run) / 2], size: [w + 0.36, 0.05, Math.hypot(run, rise)], pitch: side * Math.atan2(rise, run), top: C.roof, side: C.rust });
+    const [front, side] = [d / 2, w / 2];
+    const [jamb, hinge] = [door.at + door.half, door.at - door.half];
+    // Nobody's floor is under the ground at one end.
+    const floor = Math.max(...[-1, 1].flatMap((x) => [-1, 1].map((z) => m.ground(x * side, z * front))), m.ground(0, 0)) + 0.05;
+    const slope = (ridge - eaves) / front;
+    const under = (z: number): number => ridge - Math.abs(z) * slope;
+    const gable = (x: number, half: number, cell: Cell, from: Point): void =>
+      m.triangle([x, under(half), -half], [x, under(half), half], [x, ridge, 0], m.uv(cell.x + 1, cell.y + cell.h - 1), m.uv(cell.x + cell.w - 1, cell.y + cell.h - 1), m.uv(cell.x + cell.w / 2, cell.y + cell.h * 0.45), from);
+
+    const wall = (a: Flat, b: Flat, n: number): void => m.panel([a[0], eaves, a[1]], [b[0] - a[0], 0, b[1] - a[1]], [0, low - eaves, 0], C.brick, [n, 2], [0, 0, 0]);
+    wall([-side, front], [hinge, front], 1);
+    wall([jamb, front], [side, front], 2);
+    wall([-side, -front], [side, -front], 2);
+    for (const x of [-side, side]) {
+      wall([x, -front], [x, front], 2);
+      gable(x, front, C.brick, [0, 1, 0]);
     }
-    // Dark inside, and "a door that does not lock".
-    m.panel([-doorHalf - 0.2, eaves - 0.15, d / 2 - 0.12], [doorHalf * 2, 0, 0], [0, low - eaves + 0.15, 0], C.black, [1, 1], [0, 0, -9]);
-    m.within([-doorHalf - 0.2, d / 2 + 0.01], -0.95, () => {
-      for (const i of upTo(4)) m.slab({ at: [0.1 + i * 0.2, eaves / 2 - 0.05, 0], size: [0.19, eaves - 0.12, 0.035], top: C.boardOld, side: i % 2 ? C.board : C.boardOld });
-      for (const y of [0.4, 1.4]) m.slab({ at: [0.4, y, 0.03], size: [0.78, 0.11, 0.03], top: C.boardOld });
-    }, { up: m.ground(0, 0) - m.ground(-doorHalf - 0.2, d / 2) });
-    // The stove pipe, and its hat.
-    m.pole([0.78, eaves + 0.2, -0.4], [0.78, ridge + 0.75, -0.4], 0.075, 0.075, C.rust, 8);
-    m.drum(0.78, -0.4, [0.15, ridge + 0.78], [0.02, ridge + 0.92], C.rust, { sides: 8, times: 2 });
-    m.plank([0.42, 0.45, d / 2 + 0.24], [w / 2 + 0.05, 0.45, d / 2 + 0.24], 0.28, 0.05, C.board);
-    for (const x of [0.52, w / 2 - 0.06]) m.slab({ at: [x, 0.2, d / 2 + 0.24], size: [0.07, 0.46, 0.24], top: C.boardOld });
-    for (const x of [-0.75, 0.75]) for (const z of [-0.55, 0.55]) m.stop(x, z, 0.62);
-    m.stop(0, 0, 0.9);
-    m.stop(0.85, d / 2 + 0.2, 0.2);
+    for (const z of [-1, 1]) {
+      const run = front + over;
+      m.slab({ at: [0, ridge - (slope * run) / 2 + 0.03, (z * run) / 2], size: [w + 0.36, 0.05, Math.hypot(run, run * slope)], pitch: z * Math.atan(slope), top: C.roof, side: C.rust });
+    }
+    // The way in: a board all round it, and one across the top.
+    const top = door.high + floor;
+    m.panel([hinge, eaves, front], [door.half * 2, 0, 0], [0, top - eaves, 0], C.boardOld, [1, 1], [0, 0, 0]);
+    for (const [x, from] of [[hinge, -9], [jamb, 9]] as const) m.panel([x, top, front - t], [0, 0, t], [0, floor - top, 0], C.boardOld, [1, 1], [from, 1, front]);
+    m.panel([hinge, top, front - t], [door.half * 2, 0, 0], [0, 0, t], C.boardOld, [1, 1], [door.at, 9, front]);
+    // In the thick of the walls, where nobody sees it, and no sun gets past it at the corners.
+    const [mx, mz] = [side - t / 2, front - t / 2];
+    for (const k of [-1, 1]) {
+      m.panel([k * mx, under(mz), -mz], [0, 0, mz * 2], [0, low - under(mz), 0], C.black, [1, 1], [k * 9, 1, 0]);
+      gable(k * mx, mz, C.black, [k * 9, 1, 0]);
+    }
+    m.panel([-mx, under(mz), -mz], [mx * 2, 0, 0], [0, low - under(mz), 0], C.black, [1, 1], [0, 1, -9]);
+    for (const [from, to] of [[-mx, hinge - 0.02], [jamb + 0.02, mx]] as const) m.panel([from, under(mz), mz], [to - from, 0, 0], [0, low - under(mz), 0], C.black, [1, 1], [0, 1, 9]);
+
+    // "A door that does not lock", and has been standing open.
+    m.within([hinge, front + 0.02], -2.05, () => {
+      const each = (door.half * 2 - 0.02) / 4;
+      for (const i of upTo(4)) m.slab({ at: [each * (i + 0.5), door.high / 2, 0], size: [each - 0.01, door.high - 0.08, 0.035], top: C.boardOld, side: i % 2 ? C.board : C.boardOld });
+      for (const y of [0.4, 1.44]) m.slab({ at: [door.half, y, 0.03], size: [door.half * 2 - 0.06, 0.11, 0.03], top: C.boardOld });
+      for (const x of [0.16, 0.5, 0.84]) m.stop(x, 0, 0.09);
+    }, { up: floor - m.ground(hinge, front) });
+    // And a bench out at the front, for when it is fine.
+    m.plank([jamb + 0.24, 0.45, front + 0.24], [side + 0.02, 0.45, front + 0.24], 0.28, 0.05, C.board);
+    for (const x of [jamb + 0.34, side - 0.1]) m.slab({ at: [x, 0.2, front + 0.24], size: [0.07, 0.46, 0.24], top: C.boardOld });
+    m.stop((jamb + side) / 2 + 0.12, front + 0.24, 0.22);
+
+    const room: Flat = [side - t, front - t];
+    const hearth = { at: room[0] - 0.42, from: -0.72, to: 0.22, high: 0.96, mouth: 0.46 } as const;
+    const flue = (hearth.at + room[0]) / 2 + 0.02;
+    const mid = (hearth.from + hearth.to) / 2;
+    m.pole([flue, floor + hearth.high + 0.05, mid], [flue, ridge + 0.75, mid], 0.075, 0.075, C.rust, 8);
+    m.drum(flue, mid, [0.15, ridge + 0.78], [0.02, ridge + 0.92], C.rust, { sides: 8, times: 2 });
+    m.sheltered(() => inTheHut(m, { floor, room, front, under, gable, hinge, jamb, top, hearth, mid }));
+
+    m.tread([0, floor, -room[1]], [0, floor, front], room[0] * 2);
+    m.room([0, t / 2], [room[0] * 2, room[1] + front], ridge, 'hut');
+    // Round by the door, and not through the walls.
+    const shut = (a: Flat, b: Flat, radius = 0.13): void => {
+      const n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 0.26);
+      for (let i = 0; i <= n; i++) m.stop(a[0] + ((b[0] - a[0]) * i) / n, a[1] + ((b[1] - a[1]) * i) / n, radius);
+    };
+    shut([-mx, -mz], [mx, -mz]);
+    for (const x of [-mx, mx]) shut([x, -mz + 0.26], [x, mz]);
+    shut([-mx + 0.26, mz], [hinge - 0.13, mz]);
+    shut([jamb + 0.13, mz], [mx - 0.26, mz]);
+    shut([HUT.bench.from + 0.1, HUT.bench.deep - room[1] - 0.1], [HUT.bench.to - 0.08, HUT.bench.deep - room[1] - 0.1], 0.1);
+    shut([room[0] - 0.3, hearth.from + 0.1], [room[0] - 0.3, hearth.to - 0.1], 0.14);
+
+    const { shelf } = HUT;
+    const at: Point = [shelf.at, floor + shelf.high + shelf.over, shelf.deep - room[1]];
+    m.find('ch_the_hut_shelf', at, { ...downAt(at, [0, 1], shelf.down, shelf.away), wide: 0.15, high: 0.18 });
   });
+
+interface InTheHut {
+  readonly floor: number;
+  /** Half of it each way, inside the walls, and how far it is to the outside of the front one. */
+  readonly room: Flat;
+  readonly front: number;
+  readonly under: (z: number) => number;
+  readonly gable: (x: number, half: number, cell: Cell, from: Point) => void;
+  readonly hinge: number;
+  readonly jamb: number;
+  readonly top: number;
+  readonly hearth: { readonly at: number; readonly from: number; readonly to: number; readonly high: number; readonly mouth: number };
+  readonly mid: number;
+}
+
+/** And what it is like in there, which is a good deal darker. */
+function inTheHut(m: Made, { floor, room: [x1, z1], front, under, gable, hinge, jamb, top, hearth, mid }: InTheHut): void {
+  const { ridge, bench, shelf } = HUT;
+  // A bit above the boards overhead, which go past it.
+  const high = under(z1);
+  m.tinted([0.6, 0.56, 0.52], () => {
+    /** From one corner to the next, in lengths: whole, or with the plaster off it, which is the other way round in some of them. */
+    const plastered = (a: Flat, b: Flat, lengths: readonly (0 | 1 | -1)[], from: Point): void =>
+      lengths.forEach((off, i) => {
+        const at = (k: number): Flat => [a[0] + ((b[0] - a[0]) * k) / lengths.length, a[1] + ((b[1] - a[1]) * k) / lengths.length];
+        const [l, r] = off < 0 ? [at(i + 1), at(i)] : [at(i), at(i + 1)];
+        m.panel([l[0], high, l[1]], [r[0] - l[0], 0, r[1] - l[1]], [0, floor - high, 0], off === 0 ? C.plaster : C.plasterOff, [1, 1], from);
+      });
+    plastered([-x1, z1], [hinge, z1], [0], [0, 1, 9]);
+    plastered([jamb, z1], [x1, z1], [-1], [0, 1, 9]);
+    plastered([-x1, -z1], [x1, -z1], [0, 1], [0, 1, -9]);
+    plastered([-x1, z1], [-x1, -z1], [-1, 0], [-9, 1, 0]);
+    plastered([x1, -z1], [x1, z1], [0, 0], [9, 1, 0]);
+    m.panel([hinge, high, z1], [jamb - hinge, 0, 0], [0, top - high, 0], C.boardOld, [1, 1], [0, 1, 9]);
+    for (const x of [-x1, x1]) gable(x, z1, C.plaster, [x * 9, 1, 0]);
+    // Bricks laid flat.
+    m.panel([-x1, floor, -z1], [x1 * 2, 0, 0], [0, 0, z1 + front], C.brick, [3, 3], [0, -9, 0]);
+  });
+  // Boards under the iron, black with every fire there has been, and a beam from wall to wall.
+  m.tinted([0.4, 0.36, 0.34], () => {
+    for (const z of [-1, 1]) m.panel([-x1, ridge - 0.05, 0], [x1 * 2, 0, 0], [0, under(z1) - ridge, z * z1], C.boardOld, [8, 1], [0, 9, 0]);
+    for (const x of [-0.72, 0.72]) m.slab({ at: [x, high - 0.02, 0], size: [0.1, 0.14, z1 * 2], top: C.sleeper });
+  });
+
+  // "A real brick fireplace with a stove pipe that draws beautifully", and has not been swept.
+  const { at, from, to, high: breast, mouth } = hearth;
+  const [l, r, over] = [mid - mouth / 2, mid + mouth / 2, mouth + 0.06];
+  m.tinted([0.72, 0.66, 0.6], () => {
+    const brick = (corner: Point, across: Point, down: number, inside: Point): void => m.panel(corner, across, [0, -down, 0], C.brick, [1, 1], inside);
+    brick([at, floor + breast, from], [0, 0, l - from], breast, [9, 1, mid]);
+    brick([at, floor + breast, r], [0, 0, to - r], breast, [9, 1, mid]);
+    brick([at, floor + breast, l], [0, 0, mouth], breast - over, [9, 1, mid]);
+    for (const z of [from, to]) brick([at, floor + breast, z], [x1 - at, 0, 0], breast, [x1, 1, mid]);
+    m.slab({ at: [(at + x1) / 2 - 0.03, floor + breast + 0.03, mid], size: [x1 - at + 0.1, 0.06, to - from + 0.1], top: C.boardOld });
+  });
+  // Black, and with the last of somebody's fire in it.
+  m.panel([x1 - 0.06, floor + over, l], [0, 0, mouth], [0, -over, 0], C.black, [1, 1], [9, 1, mid]);
+  m.tinted([0.3, 0.27, 0.26], () => {
+    for (const [z, out] of [[l, -9], [r, 9]] as const) m.panel([at, floor + over, z], [x1 - at, 0, 0], [0, -over, 0], C.brick, [1, 1], [at, 1, out]);
+    for (const [z, turn] of [[mid - 0.09, 0.5], [mid + 0.07, -0.4]] as const) m.pole([at + 0.06, floor + 0.09, z], [at + 0.3, floor + 0.11, z + turn * 0.25], 0.03, 0.024, C.boardOld, 5, C.endOld);
+  });
+  m.tinted([0.6, 0.6, 0.62], () => m.slab({ at: [(at + x1) / 2, floor + 0.03, mid], size: [x1 - at - 0.06, 0.06, mouth - 0.04], top: C.concrete }));
+
+  // "A bench", along the back of it, and "a plank shelf above the bench, at head height". Both are let into the wall.
+  m.tinted([0.74, 0.7, 0.66], () => {
+    const board = (along: number, long: number, up: number, deep: number, thick: number, cell: Cell, end: Cell): void => m.plank([along - long / 2, floor + up - thick / 2, deep / 2 - z1 - 0.02], [along + long / 2, floor + up - thick / 2, deep / 2 - z1 - 0.02], deep + 0.04, thick, cell, { end });
+    const middle = (bench.from + bench.to) / 2;
+    board(middle, bench.to - bench.from, bench.high, bench.deep, 0.05, C.boardOld, C.endOld);
+    for (const along of [-0.62, 0.66]) m.slab({ at: [middle + along, floor + (bench.high - 0.05) / 2, bench.deep / 2 - z1], size: [0.06, bench.high - 0.05, bench.deep - 0.04], top: C.boardOld });
+    board(shelf.at, shelf.long, shelf.high, shelf.deep, 0.025, C.board, C.endGrain);
+    for (const along of [-0.4, 0.4]) m.slab({ at: [shelf.at + along, floor + shelf.high - 0.085, 0.07 - z1], size: [0.03, 0.12, 0.12], top: C.boardOld });
+  });
+}
 
 /* --- Loonwater Narrows ----------------------------------------------------- */
 

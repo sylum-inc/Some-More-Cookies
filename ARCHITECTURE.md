@@ -1119,7 +1119,7 @@ interface, in the clear at night, at midday, and in snow at dusk.
 Sixty-two things are named in the catalogue and described in a sentence each. Four
 are trees and are grown with the wood, two are lights on the horizon and are
 painted there, and the other fifty-six are modelled, one builder to a sentence,
-in `render/landmarkModels.ts`. They share one 256-texel sheet
+in `render/landmarkModels.ts`. They share one 320-texel sheet
 (`landmarkSheet.ts`) and one material, so each is one draw call, and another if
 it holds water, steams or hangs a wire. `Made` (`landmarkMaker.ts`) is the kit
 they are put together from: a post, a plank, a boulder, a wall, a cloth.
@@ -1788,8 +1788,9 @@ model of the thing that it is on (`Made.find`), or for what is up a tree in
   of the tin and turns to face them, a permit folded in four. They are one mesh, moved by hand,
   and only while somebody is down at it.
 - **The torch is held back and opened out**, or it would be through the other side of a thing
-  that near, and as bright as eyes that close to it would have it. Without one there is the
-  night, or what is left of the day.
+  that near, and as bright as eyes that close to it would have it. It is held below the foot of
+  the thing (`footOf`), because on an upright phone the head of it was over the last line of what
+  there was to read. Without one there is the night, or what is left of the day.
 - **What cannot be seen from there is left out.** Corners are put on the dots of the picture, and
   the underside of a board came through the letters burned into a board a finger's breadth below it.
 - **What lies on something lies on the flat pieces of it that are drawn**, and not on the curve they
@@ -1807,12 +1808,39 @@ lies (`Made.keeps`) unless that is where it was. Nobody can get down to it, and 
 it. The boot heel leaves nothing, because what was in it belongs in the Passport, and that is not
 drawn yet.
 
-Twenty have a place, at eleven of the campsites. The other seven want something built first: a hole
-in the big cedar, an inside to the relay hut, a windmill that can be walked up to, and the bed of a
-lake that can be seen from a rock. Until then they are put down by `placeCurios` somewhere in the
+Twenty-one have a place, at eleven of the campsites. The other six want something built first: a hole
+in the big cedar, a windmill that can be walked up to, and the bed of a lake that can be seen from a
+rock. Until then they are put down by `placeCurios` somewhere in the
 clearing, as a tin, a board, a stake or a slab. A new one wants an entry in its campsite's file, a
 `find` in the model it is on, and a look at it on a phone both ways and on a laptop, at night, in the
 rain and at noon: `finds.test.ts` knows whether it can be seen, and not whether it can be read.
+
+### 4.1an In under a roof
+
+"A completely different, tight, brick-and-plaster room the moment you step inside the hut." The
+hut at Copperline Halt was a front with a black door painted on it. It has a floor of bricks now, a
+hearth, a bench and a shelf, and somebody can walk in. `packages/sim/src/indoors.ts` says where at a
+campsite there is a roof over them (`WalkableWorld.indoors`), a landmark's model says where in it
+that is (`Made.room`), and whatever has to know asks those.
+
+- **What is in there is a mesh of its own** (`Made.sheltered`). It casts no shadow, no snow settles
+  on it and no rain darkens it, and it is one more draw call of a kind there is already.
+- **It is shut all round but for the door.** The thick of each wall is closed with something black at
+  every corner and along the top, and the boards overhead are lower than where the wall ends, or the
+  low sun of a winter noon came in along both. `indoors.test.ts` looks out from the middle of it in
+  nine hundred directions.
+- **No rain or snow falls in it and no leaves blow through it** (`scene/falling.ts`). What comes down
+  on the roof has landed.
+- **Nobody reaches through a wall** (`reachable`). What is in there is offered to somebody who is in
+  there with it, and what is outside to somebody outside.
+- **A tap on the inside of it goes inside.** A tap is taken for the ground behind whatever was
+  tapped, and the ground behind the back wall is round the back. So the inside says where in it
+  it was pressed, and `pointedAt` is what somebody means by that. Of several things one behind another
+  only the nearest that can be seen hears a tap: it used to be all of them, and the last one won.
+- **It sounds like what it is** (`AudioEngine.setIndoors`). The fire, the machine and the night come
+  in by the door with the top taken off them. Feet and hands have four walls round them, and what was
+  done on the doorstep goes on ringing outside until it has died away. In the rain the iron is the
+  loudest thing there is.
 
 ### 4.2 The fidelity bump
 

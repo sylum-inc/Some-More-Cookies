@@ -31,6 +31,7 @@ import {
   lookDirection,
   offered,
   overTo,
+  pointedAt,
   reachesMachine,
   isLeftInIt,
   rainIsComing,
@@ -53,6 +54,7 @@ import {
   whyNoShadows,
   workHands,
   canDrawOn,
+  indoorsAt,
   isReading,
   pagesOf,
   pushPencil,
@@ -2287,6 +2289,7 @@ export function App({ store }: AppProps): React.ReactElement {
         // radio on the log and an animal behind you both depend on it.
         const scratch = listenerScratch.current;
         bridge.listener(eyePosition(player, scratch.eye), lookDirection(player, scratch.look));
+        bridge.indoors(indoorsAt(walkable.indoors, player.position.x, player.position.z)?.of ?? null);
         cue = bridge.update(r);
       }
 
@@ -2655,17 +2658,7 @@ export function App({ store }: AppProps): React.ReactElement {
       }
 
       // Tapping on or beside a thing walks you to it rather than through it.
-      let nearest: Interactable | null = null;
-      let nearestDistance = Infinity;
-      for (const candidate of walkable.interactables) {
-        const distance = Math.hypot(candidate.x - ground.x, candidate.z - ground.z);
-        if (distance < Math.max(0.9, candidate.reach * 0.8) && distance < nearestDistance) {
-          nearest = candidate;
-          nearestDistance = distance;
-        }
-      }
-
-      Object.assign(intentRef.current, { target: nearest ? overTo(nearest, player, walkable) : ground, sit: false });
+      Object.assign(intentRef.current, { target: pointedAt(ground, player, walkable), sit: false });
     },
     [walkable, player, ritual, store],
   );

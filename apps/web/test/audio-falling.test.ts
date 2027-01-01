@@ -11,7 +11,7 @@ import type { LayerDeps } from '../src/audio/layer.js';
 
 const RATE = 24000;
 
-function bench(reduced = false): { deps: LayerDeps; hear: (seconds: number) => RenderedAudio } {
+function bench(reduced = false): { deps: LayerDeps; ctx: ReturnType<typeof createFakeAudioContext>; hear: (seconds: number) => RenderedAudio } {
   const ctx = createFakeAudioContext({ sampleRate: RATE, state: 'running' });
   const mixer = new MixerState();
   mixer.setReducedAudioIntensity(reduced);
@@ -22,7 +22,7 @@ function bench(reduced = false): { deps: LayerDeps; hear: (seconds: number) => R
     rng: createRng(0xfa11),
     mixer,
   };
-  return { deps, hear: (seconds) => renderOffline(ctx as never, seconds) };
+  return { deps, ctx, hear: (seconds) => renderOffline(ctx as never, seconds) };
 }
 
 /** Four seconds of weather, heard from the third on, when it has settled in. */
@@ -55,6 +55,32 @@ describe('rain', () => {
     const audio = weather({ rain: 0.8 });
     const [left, right] = [renderChannelRms(audio, 0, 2, 4), renderChannelRms(audio, 1, 2, 4)];
     expect(Math.abs(left - right) / Math.max(left, right)).toBeLessThan(0.35);
+  });
+});
+
+describe('an iron roof', () => {
+  /** What is heard overhead by somebody who is in under it, or is not, and nothing else. */
+  const overhead = (state: Partial<FallingState>): RenderedAudio => {
+    const { deps, ctx, hear } = bench();
+    const bed = new FallingBed({ ...deps, destination: ctx.createGain() as never }, deps.destination);
+    bed.start();
+    bed.setState(state);
+    for (let t = 0; t < 4; t += 0.05) bed.pump(t);
+    return hear(4);
+  };
+
+  it('is the loudest thing there is for whoever is in under it when it rains, and is not there for anybody else', () => {
+    expect(renderRms(overhead({ rain: 0.95, roof: 0 }), 2, 4)).toBeLessThan(1e-5);
+    expect(renderRms(overhead({ rain: 0, roof: 1 }), 2, 4)).toBeLessThan(1e-5);
+    expect(renderRms(overhead({ snow: 0.9, roof: 1 }), 2, 4)).toBeLessThan(1e-3);
+    for (const rain of [0.3, 0.95]) expect(renderRms(overhead({ rain, roof: 1 }), 2, 4), `rain ${rain}`).toBeGreaterThan(renderRms(weather({ rain }), 2, 4) * 1.2);
+    expect(renderPeak(overhead({ rain: 0.95, roof: 1 }))).toBeLessThan(0.4);
+  });
+
+  it('is struck, and not hissed at', () => {
+    const drum = overhead({ rain: 0.6, roof: 1 });
+    expect(bandFraction(drum, 2, 4, 300, 3000)).toBeGreaterThan(0.75);
+    expect(bandFraction(drum, 2, 4, 300, 3000)).toBeGreaterThan(bandFraction(weather({ rain: 0.6 }), 2, 4, 300, 3000) * 1.3);
   });
 });
 

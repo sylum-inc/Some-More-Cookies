@@ -16,6 +16,7 @@ import {
   shoreSide,
   type Deck,
   type Heap,
+  type Indoors,
   type Obstacle,
   type PlacedLandmark,
   type WaterBasin,
@@ -185,6 +186,16 @@ function deckOf(heap: Heap, of: 'earth' | 'snow' = 'earth'): Deck {
   const [west, east] = [Math.min(...all.map(([x]) => x)), Math.max(...all.map(([x]) => x))];
   const [north, south] = [Math.min(...all.map(([, , z]) => z)), Math.max(...all.map(([, , z]) => z))];
   return { x: (west + east) / 2, z: (north + south) / 2, bearing: 0, halfLong: (east - west) / 2, halfWide: (south - north) / 2, y: Math.max(...all.map(([, y]) => y)), heap, of };
+}
+
+/** What there is of them with a roof on. */
+export function landmarksIndoors(standing: readonly StandingLandmark[]): Indoors[] {
+  return standing.flatMap((one) =>
+    one.made.rooms.map(({ at, across, wide, deep, top, of }) => {
+      const [[x, z], [ax, az]] = [outOf(one, at), outOf(one, [at[0] + across[0], at[1] + across[1]])];
+      return { x, z, bearing: Math.atan2(az - z, ax - x), halfWide: wide / 2, halfDeep: deep / 2, top: one.y + top, of };
+    }),
+  );
 }
 
 /** What you walk into, in the campsite's terms. */

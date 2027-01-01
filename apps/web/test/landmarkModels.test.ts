@@ -33,7 +33,7 @@ function stand(id: string, seed: string, planOnly = false): StandingLandmark[] {
 
 /** What is drawn of it, and what there is of the floor in it, which is drawn with the floor. */
 const triangles = ({ made }: StandingLandmark): number =>
-  [made, ...(made.swings ? [made.swings.made] : [])].reduce((sum, one) => sum + one.finish().getAttribute('position').count / 3, 0) +
+  [made, ...(made.swings ? [made.swings.made] : []), ...(made.inside ? [made.inside] : [])].reduce((sum, one) => sum + one.finish().getAttribute('position').count / 3, 0) +
   made.drifts.reduce((sum, { heap }) => sum + (heap.length - 1) * (heap[0]!.length - 1) * 2, 0);
 
 /** Every corner of that, in its own metres. */

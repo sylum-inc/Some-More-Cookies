@@ -17,6 +17,7 @@ import {
   LOCOMOTION, STEP_UP_M, bankDistance, deckHeight, footing, keptIn, tooDeep, type Goal, type Interactable, type PlayerState,
   type WalkableWorld,
 } from './locomotion.js';
+import { indoorsAt } from './indoors.js';
 import { offLine, onLine } from './rail.js';
 import { vec3, type Vec3 } from './types.js';
 
@@ -119,6 +120,21 @@ export function overTo(target: Interactable, from: PlayerState, world: WalkableW
   const { x, z, reach, up = UP_M, stand } = target;
   if (stand) return { ...vec3(stand.x, 0, stand.z), at: vec3(x, stand.lookAtY, z) };
   return { ...approachPoint(target, from, Math.max(0.7, reach * 0.62), world), at: vec3(x, footing(world, x, z) + up, z) };
+}
+
+/**
+ * Where somebody means who points at the ground there: over to whatever stands
+ * on it, or else the place itself. What is the other side of a wall from there
+ * is not what they mean, however near the wall it is.
+ */
+export function pointedAt(at: Vec3, from: PlayerState, world: WalkableWorld): Goal {
+  const under = indoorsAt(world.indoors, at.x, at.z);
+  let [nearest, off]: [Interactable | null, number] = [null, Infinity];
+  for (const thing of world.interactables) {
+    const far = Math.hypot(thing.x - at.x, thing.z - at.z);
+    if (far < off && far < Math.max(0.9, thing.reach * 0.8) && indoorsAt(world.indoors, thing.x, thing.z) === under) [nearest, off] = [thing, far];
+  }
+  return nearest ? overTo(nearest, from, world) : at;
 }
 
 interface Grid {

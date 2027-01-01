@@ -19,6 +19,7 @@ import {
   mixSeeds,
   terrainHeight,
   WOOD_TYPES,
+  indoorsAt,
   type FuelPatch,
   type PlaceState,
   type PlacedLandmark,
@@ -80,7 +81,7 @@ import {
 } from '../render/geometry.js';
 import { createSplitLogGeometry, createWholeLogGeometry, woodTexture } from '../render/firewood.js';
 import { Landmarks, touch } from './Landmarks.js';
-import { asDrawn, earthOver, landmarksDrifts, standLandmarks } from './landmarks.js';
+import { asDrawn, earthOver, landmarksDrifts, landmarksIndoors, standLandmarks } from './landmarks.js';
 
 /** One empty list, so that a default is not a new one every render. */
 const NOTHING: readonly never[] = [];
@@ -121,6 +122,8 @@ export interface CampsiteProps {
   onLookCloser?: (secretId: string) => void;
   /** Walking up to one. */
   onVisitLandmark?: (id: string) => void;
+  /** And where in one that has an inside. */
+  onGoIn?: (at: { readonly x: number; readonly y: number; readonly z: number }) => void;
   /** Everything low that grows here, once it has been planted, for whoever has to be seen over it. */
   onGrown?: (plantings: readonly Planting[]) => void;
   /** Which fuels this campsite offers, in order of what the pile shows. */
@@ -340,6 +343,7 @@ export function Campsite({
   curios,
   onLookCloser,
   onVisitLandmark,
+  onGoIn,
   onGrown,
   fuelIds = ['oak'],
   basin,
@@ -896,6 +900,9 @@ export function Campsite({
     () => standLandmarks({ environmentId: environmentId ?? '', seed, radius: walkableRadius, basin, ...asDrawn(terrainGrid), ...(hasLine ? { trees: seenFromAfar(wood) } : {}), landmarks: landmarks ?? [] }),
     [environmentId, seed, walkableRadius, basin, hasLine, terrainGrid, wood, landmarks],
   );
+
+  /** Where no rain gets to, and nothing blows through. */
+  const roofs = useMemo(() => landmarksIndoors(standing), [standing]);
 
   /** Some of them are the floor, or have some of it blown up against them. */
   const drifts = useMemo(
@@ -1472,7 +1479,7 @@ export function Campsite({
   }, []);
 
   /** Where leaves blow about: a stride or two out from the bank, and no further. */
-  const overLand = useCallback((x: number, z: number) => !basin || bankDistance(basin, x, z) > -2, [basin]);
+  const overLand = useCallback((x: number, z: number) => (!basin || bankDistance(basin, x, z) > -2) && !indoorsAt(roofs, x, z), [basin, roofs]);
 
   const rainMaterial = useMemo(
     () =>
@@ -2070,7 +2077,7 @@ export function Campsite({
           fall: 9 + strength * 7,
           length: 0.26 + strength * 0.34 + surfaces.shear * 0.3,
           lean: 0.06 + surfaces.shear * 0.62,
-        });
+        }, roofs);
         positions.needsUpdate = true;
       }
     }
@@ -2081,7 +2088,7 @@ export function Campsite({
       snowRef.current.visible = strength > 0.02;
       if (strength > 0.02) {
         const positions = snowGeometry.getAttribute('position') as THREE.BufferAttribute;
-        snowFalls(positions.array as Float32Array, state.camera.position, delta, surfaces.shear, state.clock.elapsedTime);
+        snowFalls(positions.array as Float32Array, state.camera.position, delta, surfaces.shear, state.clock.elapsedTime, roofs);
         positions.needsUpdate = true;
       }
     }
@@ -2267,6 +2274,7 @@ export function Campsite({
         {...(flames ? { fire: flames } : {})}
         {...(lending ? { lending } : {})}
         onVisit={onVisitLandmark}
+        onGoIn={onGoIn}
       />
       {/* The raycaster does not care whether a thing is visible, so a tree can still be tapped. */}
       {onVisitLandmark &&

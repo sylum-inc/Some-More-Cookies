@@ -1,11 +1,13 @@
-/** What there is to find at Copperline Halt: what was left on the platform in place of something else. */
+/** What there is to find at Copperline Halt: what was left on the platform in place of something else, and a book on a shelf. */
 
-import type { FindModel } from '../findMaker.js';
-import { flat, lookingDown, plume, round } from '../findParts.js';
+import type { Rng } from '@somemore/sim';
+import type { FindModel, Stage } from '../findMaker.js';
+import { flat, letters, lookingDown, paper, plume, round } from '../findParts.js';
 import { blitText } from '../bitmapFont.js';
-import { BUTTON } from '../measures.js';
-import { fillCell, mix, type Ink } from '../sheet.js';
-import type { Point } from '../tubes.js';
+import { BUTTON, HUT } from '../measures.js';
+import { write } from '../register.js';
+import { blotches, fillCell, mix, type Ink, type Put } from '../sheet.js';
+import type { Cell, Point } from '../tubes.js';
 
 const BRASS: Ink = [206, 164, 84];
 const DULL: Ink = [122, 90, 46];
@@ -75,6 +77,95 @@ const theTrade: FindModel = {
   },
 };
 
+const PAGE = { dots: [76, 118], size: [0.106, 0.165] } as const;
+/** Whoever it was wrote down the weather, when they came on, what they did and when they went off. */
+const SHIFTS = [
+  ['Mon. Wind.', 'On 6.00', '2 new ties', 'Off 2.10'],
+  ['Tues. Hot.', 'On 5.30', 'Keys in. 14', 'of them.', 'Off 1.15'],
+  ['Wed. Fog.', 'On 6.10', 'Drain clear', 'Off 2.00'],
+  // And it stops there.
+  ['Thurs. Fine.', 'On 5.55', 'Lamp was lit', 'again, so I', 'went to'],
+] as const;
+
+/** Two days to a page, in pencil, with a line ruled under the first. */
+function shifts(put: Put, cell: Cell, rng: Rng, days: readonly (readonly string[])[], from: number): void {
+  paper(put, cell, rng, [218, 210, 184]);
+  for (let y = 11; y < cell.h - 3; y += 10) for (let x = 2; x < cell.w - 2; x++) if (rng.chance(0.8)) put(cell.x + x, cell.y + y, [186, 192, 186]);
+  let y = 3;
+  for (const [i, day] of days.entries()) {
+    for (const [k, line] of day.entries()) write(put, 'pencil', line, cell.x + from + (k === 0 ? 0 : 3), cell.y + y + k * 10, rng);
+    y += day.length * 10;
+    if (i === 0) for (let x = 6; x < cell.w - 12; x++) put(cell.x + x, cell.y + y + 2, [104, 98, 92]);
+    y += 10;
+  }
+}
+
+/** "A tin of tea gone to dust, a candle, a paperback with the cover missing, and a notebook." */
+const hutShelf: FindModel = {
+  cells: {
+    before: [...PAGE.dots, (put, cell, rng) => shifts(put, cell, rng, SHIFTS.slice(0, 2), 5)],
+    last: [...PAGE.dots, (put, cell, rng) => shifts(put, cell, rng, SHIFTS.slice(2), 10)],
+    cover: [44, 66, (put, cell, rng) => {
+      const worn = blotches(rng, 7);
+      fillCell(put, cell, (x, y) => {
+        const edge = Math.min(x, y, cell.w - 1 - x, cell.h - 1 - y);
+        return x < 7 ? mix([58, 40, 36], [36, 28, 28], worn(x, y)) : mix([126, 54, 44], [176, 138, 104], Math.max(0, 0.45 - edge * 0.2) + Math.max(0, worn(x, y) - 0.72) * 1.4);
+      }, () => 0.93 + rng.next() * 0.12);
+      letters(put, cell, 'SHIFT', 11, 15, [46, 28, 28], rng);
+    }],
+    pages: [6, 24, (put, cell, rng) => fillCell(put, cell, (_x, y) => (y % 2 ? [208, 198, 170] : [170, 158, 130]), () => 0.92 + rng.next() * 0.14)],
+    pencil: [6, 30, (put, cell, rng) => fillCell(put, cell, (x, y) => (y < 2 ? [58, 54, 56] : y < 6 ? [206, 170, 124] : x % 3 === 0 ? [104, 34, 34] : [158, 52, 46]), () => 0.94 + rng.next() * 0.1)],
+    tin: [44, 58, (put, cell, rng) => {
+      const worn = blotches(rng, 6);
+      fillCell(put, cell, (x, y) => {
+        const line = y === 8 || y === 10 || y === 47 || y === 49;
+        const own: Ink = line ? [206, 168, 88] : [34, 74, 66];
+        // Worn through at the corners, and wherever it has been picked up by.
+        return mix(own, [150, 116, 88], Math.max(0, 0.9 - Math.min(x, cell.w - 1 - x) * 0.4) * 0.8 + Math.max(0, worn(x, y) - 0.66) * 1.6);
+      }, () => 0.94 + rng.next() * 0.1);
+      for (let y = 18; y < 38; y++) for (let x = 7; x < 37; x++) put(cell.x + x, cell.y + y, [206, 184, 132], 0.95 + rng.next() * 0.1);
+      letters(put, cell, 'TEA', 14, 24, [62, 34, 30], rng);
+    }],
+    lid: [12, 12, flat([46, 84, 74], 0.3)],
+    wax: [10, 22, (put, cell, rng) => fillCell(put, cell, (x, y) => mix([232, 222, 196], [190, 170, 132], y > 17 ? 0.7 : (x * 3) % 7 < 2 ? 0.4 : 0), () => 0.94 + rng.next() * 0.1)],
+    top: [4, 4, flat([240, 230, 204])],
+    jar: [8, 8, flat([150, 146, 138], 0.3)],
+    wick: [4, 4, flat([38, 32, 30])],
+    print: [30, 46, (put, cell, rng) => {
+      paper(put, cell, rng, [196, 176, 136]);
+      for (let y = 8; y < cell.h - 5; y += 2) for (let x = 4; x < cell.w - (y % 12 === 0 ? 12 : 4); x++) if (rng.chance(0.62)) put(cell.x + x, cell.y + y, [122, 106, 84]);
+    }],
+  },
+  build: (f, { before, last, cover, pages, pencil, tin, lid, wax, top, jar, wick, print }) => {
+    const { shelf } = HUT;
+    const { at, level } = lookingDown(shelf.down);
+    const [w, h] = PAGE.size;
+    const stays = (right: number, back: number, turn: number): Stage[] => [0, 1].map((by): Stage => [by, at(right, -shelf.over, back - shelf.deep), [level, turn, 0]]);
+    f.part(stays(-0.165, 0.085, 0.16), () => {
+      f.slab({ at: [0, 0.052, 0], size: [0.078, 0.104, 0.058], top: lid!, side: tin!, end: tin! });
+      f.slab({ at: [0, 0.112, 0], size: [0.081, 0.018, 0.061], top: lid! });
+    });
+    // In the lid of a jar, in what has run down it.
+    f.part(stays(0.145, 0.07, 0), () => {
+      f.pole([0, 0, 0], [0, 0.008, 0], 0.034, 0.035, jar!, 10, jar!);
+      f.pole([0, 0.008, 0], [0, 0.016, 0], 0.024, 0.014, wax!, 8);
+      f.pole([0, 0.012, 0], [0.002, 0.062, 0], 0.0115, 0.0105, wax!, 8, top!);
+      f.pole([0.002, 0.062, 0], [0.005, 0.071, 0], 0.0014, 0.0012, wick!, 4);
+    });
+    f.part(stays(0.265, 0.1, -0.3), () => f.slab({ at: [0, 0.012, 0], size: [0.11, 0.024, 0.172], top: print!, side: pages!, end: pages! }));
+
+    const [fold, flatOn] = [-w / 2, level - Math.PI / 2];
+    f.part([[0.05, at(0.02, 0.0075 - shelf.over, 0.108 - shelf.deep), [flatOn, 0, 0.12]], [0.2, at(0.02, -0.02, -0.06), [level - 1, 0, 0.08]], [0.34, [0.022, 0, 0], [-0.04, 0, 0.01]], [1, [0.022, 0, 0], [-0.04, 0, 0.01]]], () => {
+      f.slab({ at: [0, 0, -0.0065], size: [w, h, 0.013], top: pages!, side: last!, end: pages!, back: cover! });
+      // It does not shut on the pencil that is in it.
+      f.part([[0.32, [fold, 0, 0], [0, Math.PI - 0.16, 0]], [0.68, [fold, 0, 0], [0, 0.14, 0]], [1, [fold, 0, 0], [0, 0.1, 0]]], () =>
+        f.slab({ at: [-w / 2, 0, -0.002], size: [w, h, 0.004], top: pages!, side: before!, end: pages!, back: cover! }));
+      f.pole([fold + 0.0044, 0.066, 0.0034], [fold + 0.0038, -0.052, 0.0034], 0.0034, 0.0034, pencil!, 6, wick!);
+    });
+  },
+};
+
 export const COPPERLINE_HALT: Readonly<Record<string, FindModel>> = {
+  ch_the_hut_shelf: hutShelf,
   ch_the_trade: theTrade,
 };

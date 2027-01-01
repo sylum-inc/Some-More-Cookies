@@ -43,7 +43,7 @@ import {
   type Visitor,
   type WildlifeEvent,
 } from '@somemore/sim';
-import { AudioEngine, type AudioEngineOptions } from './engine.js';
+import { AudioEngine, type AudioEngineOptions, type Under } from './engine.js';
 import { ambienceFromCampsite, type CampsiteAmbienceSpec } from './ambience.js';
 import { hashSeed } from './rng.js';
 import type { RadioProgramme } from './radio.js';
@@ -239,6 +239,11 @@ export class AudioBridge {
       { x: forward.x, y: forward.y, z: forward.z },
       { x: 0, y: 1, z: 0 },
     );
+  }
+
+  /** Whatever they are in under, if they are in under anything. */
+  indoors(under: Under | null): void {
+    this.engine?.setIndoors(under);
   }
 
   /** Place the fixed emitters. The campsite layout lives in the scene, not here. */

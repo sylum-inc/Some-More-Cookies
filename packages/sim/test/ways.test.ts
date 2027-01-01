@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { LOCOMOTION, createPlayer, createWorld, stepPlayer, type Obstacle, type PlayerState, type WalkableWorld } from '../src/locomotion.js';
 import { SIM_DT, vec3 } from '../src/types.js';
-import { approachPoint, overTo, straightTo, wayTo } from '../src/ways.js';
+import { approachPoint, overTo, pointedAt, straightTo, wayTo } from '../src/ways.js';
 
 /** On the flat, so that nothing is in the way but what is put there. */
 const flat = (obstacles: readonly Obstacle[] = [], more: Partial<Parameters<typeof createWorld>[0]> = {}): WalkableWorld =>
@@ -230,5 +230,24 @@ describe('where to stand to use a thing', () => {
   it('is their own side of it still, if there is no room anywhere', () => {
     const world = flat([{ id: 'boulder', x: 0, z: 0, radius: 2 }]);
     expect(approachPoint(radio, across, 0.8, world)).toMatchObject({ x: 0.8, z: 0 });
+  });
+});
+
+describe('pointing at the ground', () => {
+  const shelf = { id: 'shelf', x: 0, z: -1.1, reach: 1.5 };
+  const bench = { id: 'bench', x: 3.2, z: 0, reach: 1.2 };
+  const hut = { x: 0, z: 0, bearing: 0, halfWide: 1.25, halfDeep: 1.25, top: 2.6, of: 'hut' as const };
+  const world = flat([], { interactables: [shelf, bench], indoors: [hut] });
+  const player = createPlayer(vec3(0, 0, 6), -Math.PI / 2);
+
+  it('is on the way over to whatever is there, and otherwise to there', () => {
+    expect(pointedAt(vec3(3, 0, 0.5), player, world)).toEqual(overTo(bench, player, world));
+    expect(pointedAt(vec3(6, 0, 3), player, world)).toEqual(vec3(6, 0, 3));
+  });
+
+  it('means nothing that is the other side of a wall from there', () => {
+    expect(pointedAt(vec3(0.3, 0, -0.9), player, world)).toEqual(overTo(shelf, player, world));
+    // As near to it, and round the back.
+    expect(pointedAt(vec3(0.3, 0, -1.6), player, world)).toEqual(vec3(0.3, 0, -1.6));
   });
 });

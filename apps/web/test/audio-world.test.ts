@@ -26,7 +26,7 @@ import {
 import { AudioBridge } from '../src/audio/bridge.js';
 import { AudioEngine } from '../src/audio/engine.js';
 import { ambienceFromCampsite } from '../src/audio/ambience.js';
-import { renderOffline, renderPeak, renderRms } from '../src/audio/offline.js';
+import { bandFraction, renderOffline, renderPeak, renderRms } from '../src/audio/offline.js';
 import { createFakeAudioContext, type FakeAudioContext } from '../src/audio/testing.js';
 
 const RATE = 24000;
@@ -217,6 +217,73 @@ describe('bridge — wildlife', () => {
       expect(cues.length, 'the bridge was narrating frames').toBeLessThan(30);
       for (let i = 1; i < cues.length; i += 1) expect(cues[i]).not.toBe(cues[i - 1]);
     }
+    await engine.close();
+  });
+});
+
+describe('going in under a roof', () => {
+  const quiet = (): { ctx: FakeAudioContext; engine: AudioEngine } => {
+    const ctx = createFakeAudioContext({ sampleRate: RATE, state: 'running' });
+    return { ctx, engine: new AudioEngine({ contextFactory: () => ctx as unknown as AudioContext, pumpIntervalMs: 0, spatialQuality: 'equalpower', reverb: { wet: 0 } }) };
+  };
+
+  it('leaves the fire outside, and the top of it with it', { timeout: 30_000 }, async () => {
+    const hear = async (under: 'hut' | null): Promise<{ low: number; high: number }> => {
+      const { ctx, engine } = quiet();
+      await engine.resume();
+      engine.fire?.start();
+      engine.setFireState({ intensity: 1, emberHeat: 1, fuelLoad: 1, crackleRate: 1 });
+      engine.setIndoors(under);
+      for (let step = 0; step < 60 * 3; step += 1) {
+        engine.pump(ctx.currentTime);
+        ctx.advance(SIM_DT);
+      }
+      const audio = renderOffline(ctx as never, 3);
+      const loud = renderRms(audio, 1, 3);
+      await engine.close();
+      return { low: loud * Math.sqrt(bandFraction(audio, 1, 3, 40, 350)), high: loud * Math.sqrt(bandFraction(audio, 1, 3, 2500, 9000)) };
+    };
+    const [out, within] = [await hear(null), await hear('hut')];
+    expect(within.high).toBeLessThan(out.high * 0.3);
+    expect(within.low).toBeGreaterThan(out.low * 0.75);
+  });
+
+  it('has walls round whatever is done in there, and a whole wood again when they come out', async () => {
+    const { ctx, engine } = quiet();
+    await engine.resume();
+    const profile = ambienceFromCampsite('copperline_halt', getEnvironment('copperline_halt')!.ambience);
+    engine.setAmbienceProfile(profile);
+    const outside = { space: engine.reverb!.space, wet: engine.reverb!.wet };
+    expect(outside).toEqual({ space: profile.reverb.space, wet: profile.reverb.wet });
+
+    const rings = (): number => ctx.nodes.filter((node) => node.kind === 'convolver' && node.reaches('destination')).length;
+    ctx.advance(12);
+    engine.pump();
+    const before = rings();
+    for (let times = 0; times < 4; times += 1) {
+      engine.setIndoors('hut');
+      expect(engine.reverb!.space).toBe('indoorSmall');
+      expect(engine.reverb!.wet).toBeGreaterThan(outside.wet);
+      // Whatever they did on the doorstep is still dying away out there.
+      expect(rings()).toBeGreaterThan(before);
+      ctx.advance(0.5);
+      engine.setIndoors(null);
+      expect({ space: engine.reverb!.space, wet: engine.reverb!.wet }).toEqual(outside);
+      ctx.advance(0.5);
+      engine.pump();
+    }
+    // And when it has, it is not kept.
+    ctx.advance(12);
+    engine.pump();
+    expect(rings()).toBe(before);
+    await engine.close();
+  });
+
+  it('is in there from the start for whoever is, when the sound comes on', async () => {
+    const { engine } = quiet();
+    engine.setIndoors('hut');
+    await engine.resume();
+    expect(engine.reverb!.space).toBe('indoorSmall');
     await engine.close();
   });
 });

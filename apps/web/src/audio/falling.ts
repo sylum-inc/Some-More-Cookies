@@ -8,6 +8,8 @@
  *  - ground  : the weight under it, which only heavy rain has
  *  - drops   : the near ones, each somewhere, on leaves and on the duff, and
  *              one in seven off the end of a branch, which is lower and louder
+ *  - roof    : and in under an iron one, all of it at once, a hand's breadth over
+ *              somebody's head
  *  - snow    : next to nothing. A soft ticking on a sleeve. What snow mostly does
  *              is take the edge off everything else, and `NightAmbience` has
  *              already stopped the insects.
@@ -27,6 +29,8 @@ export interface FallingState {
   snow: number;
   /** Nought to one, which is how much it comes and goes. */
   wind: number;
+  /** Nought to one: whether they are in under a roof that it can be heard on. */
+  roof: number;
 }
 
 /** Near drops a second in the heaviest rain, and flakes on a sleeve in the heaviest snow. */
@@ -35,11 +39,14 @@ const FLAKES_A_SECOND = 7;
 
 export class FallingBed implements PumpableLayer {
   private readonly output: GainNode;
-  private readonly state: FallingState = { rain: 0, snow: 0, wind: 0 };
+  private readonly state: FallingState = { rain: 0, snow: 0, wind: 0, roof: 0 };
   private readonly scheduler: PoissonScheduler;
   private readonly window = new LookaheadWindow();
   private readonly times = new Float64Array(16);
   private readonly voices: GrainVoicePool;
+  private readonly taps: GrainVoicePool;
+  private readonly overhead: GainNode;
+  private drum: NoiseLoop | null = null;
   private far: NoiseLoop | null = null;
   private ground: NoiseLoop | null = null;
   private hush: NoiseLoop | null = null;
@@ -48,11 +55,15 @@ export class FallingBed implements PumpableLayer {
   private started = false;
   private disposed = false;
 
-  constructor(private readonly deps: LayerDeps) {
+  /** `inside` is where what is heard in here with them goes, when the rest of it is outside. */
+  constructor(private readonly deps: LayerDeps, inside: AudioNode = deps.destination) {
     this.output = deps.ctx.createGain();
     this.output.connect(deps.destination);
+    this.overhead = deps.ctx.createGain();
+    this.overhead.connect(inside);
     this.scheduler = new PoissonScheduler(deps.rng);
     this.voices = new GrainVoicePool(deps.ctx, this.output, 14);
+    this.taps = new GrainVoicePool(deps.ctx, this.overhead, 10);
   }
 
   start(): void {
@@ -61,6 +72,7 @@ export class FallingBed implements PumpableLayer {
     const { ctx } = this.deps;
     this.far = noiseLoop(this.deps, this.output, 'white', [['highpass', 1500, 0.5], ['lowpass', 6800, 0.5]]);
     this.ground = noiseLoop(this.deps, this.output, 'pink', [['bandpass', 520, 0.45]]);
+    this.drum = noiseLoop(this.deps, this.overhead, 'white', [['bandpass', 980, 0.42], ['lowpass', 3600, 0.6]]);
     this.hush = noiseLoop(this.deps, this.output, 'white', [['bandpass', 5400, 0.7]]);
     this.gust = ctx.createOscillator();
     this.gust.frequency.value = 0.13;
@@ -78,13 +90,14 @@ export class FallingBed implements PumpableLayer {
     if (next.rain !== undefined) this.state.rain = clamp01(next.rain);
     if (next.snow !== undefined) this.state.snow = clamp01(next.snow);
     if (next.wind !== undefined) this.state.wind = clamp01(next.wind);
+    if (next.roof !== undefined) this.state.roof = clamp01(next.roof);
     this.apply();
   }
 
   private apply(): void {
     if (!this.started) return;
     const now = this.deps.ctx.currentTime;
-    const { rain, snow, wind } = this.state;
+    const { rain, snow, wind, roof } = this.state;
     // It comes on over a couple of seconds, as it does.
     const over = 0.8;
     const far = Math.pow(rain, 0.85) * 0.085;
@@ -92,7 +105,9 @@ export class FallingBed implements PumpableLayer {
     this.gustDepth?.gain.setTargetAtTime(far * 0.35 * wind, now, over);
     this.ground?.gain.gain.setTargetAtTime(rain * rain * 0.3, now, over);
     this.hush?.gain.gain.setTargetAtTime(snow * 0.012, now, over);
-    this.scheduler.setRate(rain > 0.02 ? 2 + rain * DROPS_A_SECOND : snow * FLAKES_A_SECOND, now);
+    // That is as quick as somebody is in at the door.
+    this.drum?.gain.gain.setTargetAtTime(rain * 0.27 * roof, now, 0.15);
+    this.scheduler.setRate(rain > 0.02 ? (2 + rain * DROPS_A_SECOND) * (1 + roof) : snow * FLAKES_A_SECOND, now);
   }
 
   pump(now: number): number {
@@ -107,6 +122,10 @@ export class FallingBed implements PumpableLayer {
   private drop(time: number): void {
     const { ctx, rng, bank, mixer } = this.deps;
     const flake = this.state.rain <= 0.02;
+    if (!flake && this.state.roof > 0 && rng.next() < 0.8 * this.state.roof) {
+      this.onIron(time);
+      return;
+    }
     const branch = !flake && rng.next() < 0.14;
     const voice = this.voices.acquire(time);
     const source = ctx.createBufferSource();
@@ -131,6 +150,24 @@ export class FallingBed implements PumpableLayer {
         mixer.shaping,
       ),
     );
+    source.connect(voice.filter);
+    source.start(time);
+    source.stop(end + 0.02);
+    voice.busyUntil = end;
+  }
+
+  /** One that has come down on the roof: a small flat knock, and the sheet rings with it. */
+  private onIron(time: number): void {
+    const { ctx, rng, bank, mixer } = this.deps;
+    const voice = this.taps.acquire(time);
+    const source = ctx.createBufferSource();
+    source.buffer = bank.grainForBrightness(rng.range(0.35, 0.7));
+    source.playbackRate.value = rng.range(0.7, 1.3);
+    voice.filter.type = 'bandpass';
+    voice.filter.frequency.value = safeFrequency(rng.range(620, 2300), ctx.sampleRate);
+    voice.filter.Q.value = rng.range(3.5, 9);
+    voice.pan?.pan.setValueAtTime(rng.range(-0.8, 0.8), time);
+    const end = applyPercussive(voice.gain.gain, time, shapePercussive({ attack: 0.001, decay: rng.range(0.016, 0.055), peak: rng.range(0.08, 0.34) }, mixer.shaping));
     source.connect(voice.filter);
     source.start(time);
     source.stop(end + 0.02);
@@ -180,10 +217,12 @@ export class FallingBed implements PumpableLayer {
     this.started = false;
     const now = this.deps.ctx.currentTime;
     const end = now + Math.max(0.01, fadeSeconds);
-    this.output.gain.cancelScheduledValues(now);
-    this.output.gain.setValueAtTime(this.output.gain.value, now);
-    this.output.gain.linearRampToValueAtTime(0, end);
-    for (const layer of [this.far, this.ground, this.hush]) layer?.source.stop(end);
+    for (const { gain } of [this.output, this.overhead]) {
+      gain.cancelScheduledValues(now);
+      gain.setValueAtTime(gain.value, now);
+      gain.linearRampToValueAtTime(0, end);
+    }
+    for (const layer of [this.far, this.ground, this.hush, this.drum]) layer?.source.stop(end);
     this.gust?.stop(end);
     this.scheduler.setRate(0, now);
   }
@@ -193,11 +232,13 @@ export class FallingBed implements PumpableLayer {
     this.stop(0.05);
     this.disposed = true;
     this.voices.dispose();
-    for (const layer of [this.far, this.ground, this.hush]) {
+    this.taps.dispose();
+    for (const layer of [this.far, this.ground, this.hush, this.drum]) {
       layer?.gain.disconnect();
       for (const filter of layer?.filters ?? []) filter.disconnect();
     }
     this.gustDepth?.disconnect();
     this.output.disconnect();
+    this.overhead.disconnect();
   }
 }

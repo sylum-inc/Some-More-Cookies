@@ -29,7 +29,7 @@ import {
 } from '@somemore/sim';
 import { campsiteRadiusM } from '../state/worldContent.js';
 import { layTrunks, trunksInTheWay, type Trunk } from './fallen.js';
-import { landmarksCover, landmarksInTheWay, landmarksKeepClear, landmarksUnderfoot, standLandmarks, type StandingLandmark } from './landmarks.js';
+import { landmarksCover, landmarksInTheWay, landmarksIndoors, landmarksKeepClear, landmarksUnderfoot, standLandmarks, type StandingLandmark } from './landmarks.js';
 import { findsOn, type PlacedFind } from './finds.js';
 import { findsInTheWood, isOnATree } from './findsInTheWood.js';
 import { BAG_AT, LAYOUT, benchToWorld, campFurniture, hashSeed } from './layout.js';
@@ -293,7 +293,7 @@ export function buildCampground(
   // And what is on one of the trees, now that there are some.
   const onTrees = findsInTheWood(ritual.curios, { seed, radius, ...(basin ? { basin } : {}), trees: wood?.trees ?? [], obstacles, ground });
   keepOut.push(...onTrees.map(({ stand }) => ({ ...stand, radius: 0.5 })));
-  const world = createWorld({ seed, radius, ...(basin ? { basin } : {}), obstacles, interactables: [...interactables, ...onTrees.map(lookedAt)], decks: landmarksUnderfoot(standing), ...(ritual.rail ? { line: { ...WAY_OUT, topAt: (along: number, aside: number) => walkedAt(ground, along, aside) } } : {}) });
+  const world = createWorld({ seed, radius, ...(basin ? { basin } : {}), obstacles, interactables: [...interactables, ...onTrees.map(lookedAt)], decks: landmarksUnderfoot(standing), indoors: landmarksIndoors(standing), ...(ritual.rail ? { line: { ...WAY_OUT, topAt: (along: number, aside: number) => walkedAt(ground, along, aside) } } : {}) });
 
   return { wood, stones, fallen, standing, finds: [...finds, ...onTrees], keepOut, world: ritual.mothSheet ? withSheet(world, ritual.mothSheet, sheetId(ritual)!) : world };
 }

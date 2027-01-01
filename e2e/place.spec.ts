@@ -945,6 +945,48 @@ test.describe('the things you find by looking', () => {
     expect(away, 'it is not on the top of the table with the initials under it').toBeLessThan(1);
   });
 
+  test('are indoors, some of them, and somebody who taps on one from outside goes in at the door', async ({ page }) => {
+    await page.goto('/?camp=curio-camp&env=copperline_halt');
+    await walkIn(page);
+    const id = 'ch_the_hut_shelf';
+    // Three metres off in front of the door, which is open, and the shelf is straight in through it.
+    await page.evaluate((id) => {
+      const { finds, player, store } = window.__someMore!;
+      const { at, stand } = finds!.find((one) => one.id === id)!;
+      for (const landmark of store.state.ritual.landmarks) landmark.introduced = true;
+      const out = Math.atan2(stand.z - at.z, stand.x - at.x);
+      Object.assign(player!.position, { x: at.x + Math.cos(out) * 5, z: at.z + Math.sin(out) * 5 });
+      Object.assign(player!, { facing: out + Math.PI, pitch: 0 });
+    }, id);
+    await page.waitForTimeout(600);
+    const { offered, x, y } = await page.evaluate((id) => {
+      const { three, store } = window.__someMore!;
+      const at = three!.scene.getObjectByName(`look:${id}`)!.position.clone().project(three!.camera);
+      return { offered: store.state.ritual.looking, x: ((at.x + 1) / 2) * innerWidth, y: ((1 - at.y) / 2) * innerHeight };
+    }, id);
+    expect(offered).toBeNull();
+    await page.locator('canvas').click({ position: { x, y } });
+
+    // How far past each wall of it they ever are, on the way from out there to in here.
+    const look = page.getByRole('button', { name: /^Look closely at /i });
+    await expect(look).toBeVisible({ timeout: 20_000 });
+    const inside = await page.evaluate(() => {
+      const { player, walkable } = window.__someMore!;
+      const [room] = walkable!.indoors!;
+      return Math.hypot(player!.position.x - room!.x, player!.position.z - room!.z) < Math.min(room!.halfWide, room!.halfDeep);
+    });
+    expect(inside, 'it is offered to somebody who is not in there').toBe(true);
+
+    await look.click();
+    await expect.poll(async () => Math.round((await headOff(page, id)) * 100), { message: 'their head never got to where it is seen from', timeout: 15_000 }).toBeLessThan(6);
+    await page.waitForFunction((id) => window.__someMore!.store.state.ritual.discovery.records.some((one) => one.secretId === id), id, { timeout: 40_000 });
+    for (const [width, height] of [[1280, 720], [390, 844]] as const) {
+      await page.setViewportSize({ width, height });
+      await page.evaluate(() => window.__someMore!.store.setNotice('Somebody has written down everything there is to be said about it.'));
+      await expect.poll(async () => (await onPage(page, id)).over, { message: `over it, at ${width} by ${height}`, timeout: 15_000 }).toEqual([]);
+    }
+  });
+
   test('are left by walking away from them', async ({ page }) => {
     const { label } = await besideFind(page, 'ph_carved_initials');
     await page.getByRole('button', { name: `Look closely at ${label.toLowerCase()}` }).click();

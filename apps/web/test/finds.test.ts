@@ -182,7 +182,7 @@ describe('each of them', () => {
   /** Where not all of it is to be looked at: it is a part of something larger, or something that was over it is put to one side. */
   const SOME_OF_IT = new Set([
     ...['ph_carved_initials', 'mf_the_table_carving', 'mf_the_pole_mark', 'lm_survey_marker', 'lm_sixth_cairn', 'ab_thirty_second_stake', 'ff_lintel_date', 'ln_the_rods'],
-    ...['ls_boot_in_the_planks', 'cb_coffee_can_tackle', 'cs_cache_logbook', 'ff_turves_that_never_dried'],
+    ...['ls_boot_in_the_planks', 'cb_coffee_can_tackle', 'cs_cache_logbook', 'ff_turves_that_never_dried', 'ch_the_hut_shelf'],
   ]);
 
   it.each(PAGES)('can all be seen by the time it has been looked at, with nothing over it and as large as that leaves room for, on %s', (_, page, free) => {

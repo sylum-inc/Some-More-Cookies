@@ -14,6 +14,7 @@
  * everything else: deterministic, fixed timestep, no wall clock.
  */
 
+import { indoorsAt, type Indoors } from './indoors.js';
 import { approach, clamp, clamp01, lerp, smoothstep, TAU, wrapAngle } from './math.js';
 import { offLine, onLine, type RailLine } from './rail.js';
 import { hashToUnit } from './rng.js';
@@ -326,6 +327,8 @@ export interface WalkableWorld {
   readonly basin?: WaterBasin;
   /** What there is to stand on besides the ground. */
   readonly decks?: readonly Deck[];
+  /** And what there is with a roof over it. */
+  readonly indoors?: readonly Indoors[];
   /** A way on out of the campsite, dead straight and no wider than itself: a line of rails, both ways, for as far as they go. */
   readonly line?: WayOut;
 }
@@ -372,6 +375,7 @@ export function createWorld(options: {
   interactables?: readonly Interactable[];
   basin?: WaterBasin;
   decks?: readonly Deck[];
+  indoors?: readonly Indoors[];
   line?: WayOut;
 }): WalkableWorld {
   return {
@@ -382,6 +386,7 @@ export function createWorld(options: {
     interactables: options.interactables ?? [],
     ...(options.basin ? { basin: options.basin } : {}),
     ...(options.decks?.length ? { decks: options.decks } : {}),
+    ...(options.indoors?.length ? { indoors: options.indoors } : {}),
     ...(options.line ? { line: options.line } : {}),
   };
 }
@@ -991,7 +996,10 @@ const STANDING_ON_M = 0.5;
 
 export function reachable(player: PlayerState, world: WalkableWorld): ReachResult[] {
   const results: ReachResult[] = [];
+  const under = indoorsAt(world.indoors, player.position.x, player.position.z);
   for (const interactable of world.interactables) {
+    // Nobody reaches through a wall.
+    if (world.indoors && indoorsAt(world.indoors, interactable.x, interactable.z) !== under) continue;
     const dx = interactable.x - player.position.x;
     const dz = interactable.z - player.position.z;
     const distance = Math.hypot(dx, dz);

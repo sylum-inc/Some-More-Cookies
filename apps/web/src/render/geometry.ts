@@ -52,87 +52,7 @@ function pushTriangle(
 }
 
 /**
- * A box that is a surface rather than a primitive.
- *
- * Everything built out of boxes in this world — the bear box, the site post,
- * the ruined frame, the survey stake, the shelf — used `BoxGeometry` straight,
- * and `BoxGeometry` lays 0..1 UVs across every face whatever size the face is.
- * That is the same defect the ground had, at a smaller scale and with the same
- * result: a metre-wide face carrying a sixty-four pixel tile magnified to a
- * centimetre and a half a texel, which is not a texture, it is a wash. An art
- * review picked exactly one object out of a dusk frame and called it "a plain
- * grey rectangle... an untextured box", and it was untextured in every way
- * that matters.
- *
- * Two things fix it and neither costs a triangle:
- *
- *   - **UVs in metres.** Each face is scaled by its own real dimensions, so
- *     one tile is `tile` metres whichever face it lands on and a big face gets
- *     more texture rather than a bigger texture.
- *   - **A weathering tint.** A vertex colour that darkens the undersides,
- *     lifts the top, and runs a gradient down each side — the dirt line every
- *     object that has stood outdoors has, and the single cheapest thing that
- *     separates a made object from a rendered cuboid.
- */
-export function createBoxGeometry(
-  width: number,
-  height: number,
-  depth: number,
-  options: { tile?: number; seed?: number; index?: number; tone?: number } = {},
-): THREE.BufferGeometry {
-  const geometry = new THREE.BoxGeometry(width, height, depth);
-  const tile = options.tile ?? 0.45;
-  const uv = geometry.getAttribute('uv') as THREE.BufferAttribute;
-  const position = geometry.getAttribute('position') as THREE.BufferAttribute;
-
-  /*
-   * `BoxGeometry` builds its faces in a fixed order — +x, -x, +y, -y, +z, -z —
-   * four vertices each at one segment. Each face's UV runs across two of the
-   * three dimensions, and which two is what this table says.
-   */
-  const spans: readonly [number, number][] = [
-    [depth, height], [depth, height],
-    [width, depth], [width, depth],
-    [width, height], [width, height],
-  ];
-  for (let face = 0; face < 6; face++) {
-    const [su, sv] = spans[face] as [number, number];
-    for (let v = 0; v < 4; v++) {
-      const i = face * 4 + v;
-      if (i >= uv.count) break;
-      uv.setXY(i, uv.getX(i) * (su / tile), uv.getY(i) * (sv / tile));
-    }
-  }
-  uv.needsUpdate = true;
-
-  const seed = options.seed ?? 1;
-  const index = options.index ?? 0;
-  const base = options.tone ?? 1;
-  const colors = new Float32Array(position.count * 3);
-  const half = height / 2;
-  for (let i = 0; i < position.count; i++) {
-    const y = position.getY(i);
-    const ny = geometry.getAttribute('normal')?.getY(i) ?? 0;
-    // Top faces catch the sky, undersides get nothing at all.
-    const facing = ny > 0.5 ? 1.16 : ny < -0.5 ? 0.68 : 1;
-    // And every vertical face is dirtier at the bottom than at the top.
-    const up = half > 0 ? clamp01((y + half) / (height || 1)) : 1;
-    const grime = ny > -0.5 && ny < 0.5 ? 0.8 + up * 0.26 : 1;
-    // A per-part nudge, so a box built out of seven boxes is not seven
-    // identical values.
-    const nudge = 0.94 + latticeValue(index + 1, i >> 2, seed) * 0.12;
-    const value = base * facing * grime * nudge;
-    colors[i * 3] = value * 1.02;
-    colors[i * 3 + 1] = value;
-    colors[i * 3 + 2] = value * 0.96;
-  }
-  geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-  return geometry;
-}
-
-/** An irregular low-poly rock. */
-/**
- * A rock, and the bug that made every one of them a pile of loose triangles.
+ * An irregular low-poly rock, and the bug that made every one of them a pile of loose triangles.
  *
  * `IcosahedronGeometry` is **non-indexed**: twenty faces are stored as sixty
  * separate corners, so the twelve corners of the solid appear five times each.
@@ -143,9 +63,8 @@ export function createBoxGeometry(
  * and about half of them faced away from whatever was lighting the scene and
  * shaded to nothing.
  *
- * That is every rock in the game: the fire ring, the four scatter rocks in the
- * clearing, the curio stones, and the stumps, rootballs and cairn stones in
- * `landmarks.ts`. An art director described the result without seeing any code
+ * That was every rock in the game: the fire ring, the scatter rocks in the
+ * clearing, and the cairns. An art director described the result without seeing any code
  * — "hard-edged angular wedges whose undersides are solid near-black, reading
  * as z-fighting shards or folded card, silhouette all sharp points" — which is
  * exactly what twenty disconnected triangles look like.

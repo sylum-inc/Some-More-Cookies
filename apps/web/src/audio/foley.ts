@@ -100,7 +100,7 @@ export function sizzleParams(state: SizzleState, out: SizzleParams): SizzleParam
 /* Footsteps                                                                   */
 /* -------------------------------------------------------------------------- */
 
-export type FootstepMaterial = 'pineNeedles' | 'gravel' | 'wetGrass' | 'snow' | 'woodDeck' | 'moss' | 'peat' | 'dryGrass' | 'dust' | 'ash' | 'sand' | 'rock' | 'salt' | 'water';
+export type FootstepMaterial = 'pineNeedles' | 'gravel' | 'wetGrass' | 'snow' | 'woodDeck' | 'moss' | 'peat' | 'dryGrass' | 'dust' | 'ash' | 'sand' | 'rock' | 'salt' | 'water' | 'iron';
 
 export const FOOTSTEP_MATERIALS: readonly FootstepMaterial[] = [
   'pineNeedles',
@@ -117,6 +117,7 @@ export const FOOTSTEP_MATERIALS: readonly FootstepMaterial[] = [
   'rock',
   'salt',
   'water',
+  'iron',
 ];
 
 /** So many times a second that it lets go of the nail: faster as more of them is on it, and slower again by itself. */
@@ -167,7 +168,12 @@ export interface FootstepSpec {
   brightness: number;
   /** Resonant partials of the surface itself; empty for soft ground. */
   partials: readonly number[];
+  /** How those go on, if it is longer and louder than a board does: how narrow each is, how long it lasts, seconds, how loud, and how bright whatever set it going is. */
+  ring?: { readonly q: number; readonly decay: number; readonly peak: number; readonly struck: number };
 }
+
+/** A board: a knock, and no more than that. */
+const KNOCK = { q: 9, decay: 0.07, peak: 0.55, struck: 0.75 } as const;
 
 /*
  * What tells one floor from another is what is broken, bent or pushed aside on
@@ -259,6 +265,13 @@ export const FOOTSTEP_SPECS: Readonly<Record<FootstepMaterial, FootstepSpec>> = 
     bodyHz: 120, bodyPeak: 0.09, bodyDecay: 0.09,
     grains: 13, spreadSeconds: 0.26, grainCenterHz: 820, grainQ: 2.1, grainDecay: 0.055,
     grainPeak: 0.4, brightness: 0.35, partials: [],
+  },
+  // A rung, and the whole tower with it: a boot is soft and what it is on is not, so it is mostly the ring of it.
+  iron: {
+    bodyHz: 104, bodyPeak: 0.055, bodyDecay: 0.035,
+    grains: 4, spreadSeconds: 0.03, grainCenterHz: 2900, grainQ: 1.6, grainDecay: 0.01,
+    grainPeak: 0.3, brightness: 0.7, partials: [284, 783, 1535],
+    ring: { q: 28, decay: 0.22, peak: 1.3, struck: 0.4 },
   },
 });
 
@@ -663,7 +676,10 @@ export class FoleyKit implements PumpableLayer {
     );
 
     if (spec.partials.length > 0) {
-      end = Math.max(end, this.synth.modalRing(t, spec.partials, 9, 0.07, 0.55 * weight, this.output, 0.75));
+      const { q, decay, peak, struck } = spec.ring ?? KNOCK;
+      // No two rungs are quite the same length.
+      const tune = spec.ring ? rng.range(0.95, 1.06) : 1;
+      end = Math.max(end, this.synth.modalRing(t, spec.partials.map((hz) => hz * tune), q, decay, peak * weight, this.output, struck));
     }
 
     const grains = Math.max(1, Math.round(spec.grains * clamp(weight, 0.4, 1.4)));

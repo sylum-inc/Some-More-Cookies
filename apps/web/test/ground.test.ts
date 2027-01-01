@@ -26,7 +26,6 @@ describe.each(EVERY_CAMP)('%s / %s', (id, seed) => {
       // One that is at the water is on the edge of it.
       expect(dry(landmark), landmark.id).toBeGreaterThan(landmark.kind === 'water' ? 0 : 0.7);
     }
-    for (const curio of ritual.curios) expect(dry(curio), curio.secretId).toBeGreaterThan(0.7);
     for (const patch of ritual.gathering.patches) expect(dry(patch), patch.id).toBeGreaterThan(1);
     expect(dry(world.interactables.find(({ id: name }) => name === 'trailhead')!)).toBeGreaterThan(1);
   });

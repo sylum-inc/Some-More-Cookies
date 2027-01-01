@@ -202,7 +202,7 @@ export interface VegetationKit {
 export type LandmarkKind = 'natural' | 'built' | 'abandoned' | 'signage' | 'water' | 'sky' | 'camp';
 
 /** What a landmark's distances are measured from. */
-export type LandmarkFrom = 'trail' | 'shore' | 'machine' | 'beside' | 'across' | 'north' | 'anywhere';
+export type LandmarkFrom = 'trail' | 'shore' | 'machine' | 'beside' | 'across' | 'north' | 'west' | 'anywhere';
 
 /**
  * Where a landmark stands, where that is part of what it is.
@@ -230,6 +230,10 @@ export interface LandmarkPlace {
   readonly wings?: { readonly asideM: number; readonly roomM: number };
   /** Nobody gets to it from here. This is where it is looked at from. */
   readonly afar?: true;
+  /** It is to be seen from the fire in outline, so nothing with any height to it stands or grows in front of it, or right behind. */
+  readonly outlined?: true;
+  /** It goes on dead straight to either side of where it is, right across the campsite, so nothing else with a size to it stands on that line. */
+  readonly runs?: true;
 }
 
 export interface LandmarkProp {

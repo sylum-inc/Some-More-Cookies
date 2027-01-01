@@ -8,7 +8,7 @@
  */
 
 import * as THREE from 'three';
-import { angleDelta, bankDistance, vec3, type Obstacle, type PlacedCurio, type WaterBasin } from '@somemore/sim';
+import { angleDelta, bankDistance, vec3, type Curio, type Obstacle, type WaterBasin } from '@somemore/sim';
 import { trunkAt } from '../render/flora.js';
 import { LEDGE } from '../render/measures.js';
 import type { PlacedFind } from './finds.js';
@@ -108,7 +108,7 @@ const ON_A_TREE: Readonly<Record<string, (grown: Grown) => Where | null>> = {
 export const isOnATree = (secretId: string): boolean => secretId in ON_A_TREE;
 
 /** Each of the things there is to find tonight that is on a tree. */
-export function findsInTheWood(curios: readonly Pick<PlacedCurio, 'secretId' | 'label'>[], grown: Grown): PlacedFind[] {
+export function findsInTheWood(curios: readonly Pick<Curio, 'secretId' | 'label'>[], grown: Grown): PlacedFind[] {
   return curios.flatMap(({ secretId, label }): PlacedFind[] => {
     const where = ON_A_TREE[secretId]?.(grown);
     return where ? [{ id: secretId, label, ...where, onATree: true }] : [];

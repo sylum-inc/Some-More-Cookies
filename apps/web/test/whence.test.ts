@@ -10,18 +10,19 @@
 
 import { describe, expect, it } from 'vitest';
 import { ENVIRONMENTS, getEnvironment } from '@somemore/content';
-import { LINE_LASTS, SIM_DT, bringTheWind, createWater, offLine, sinceHeard, stepWater, windAt, type DistantSoundSpec, type RitualState } from '@somemore/sim';
+import { LINE_LASTS, SIM_DT, bringTheWind, createWater, offLine, outOfFrame, sinceHeard, stepWater, windAt, type DistantSoundSpec, type RitualState } from '@somemore/sim';
 
 import { FAR, WHEEL_TURNS_S } from '../src/audio/far.js';
 import { GUST, GUST_GLSL, setGust } from '../src/render/gust.js';
+import { MILL } from '../src/render/measures.js';
 import { WATER_GLSL } from '../src/render/water.js';
-import { turnedOver, wheelTurns } from '../src/scene/Horizon.js';
 import { gateSwung } from '../src/scene/Landmarks.js';
 import { GANTRY, LINE } from '../src/scene/line.js';
 import { skylineFor, type FarLight, type Skyline } from '../src/scene/skylines.js';
 import { PLANE, ROUND_FROM_THE_WATER, TRUCK, perchesHere, planeAt, waterHere, whence } from '../src/scene/whence.js';
+import { turnedOver, wheelTurns } from '../src/scene/Windmill.js';
 import { TRAIL_BEARING } from '../src/scene/wood.js';
-import { EVERY_CAMP, camp } from './camp.js';
+import { EVERY_CAMP, SEEDS, camp } from './camp.js';
 
 /** How far round it is from one way to another, radians. */
 const between = (one: number, other: number): number => Math.abs(Math.atan2(Math.sin(one - other), Math.cos(one - other)));
@@ -39,7 +40,7 @@ const DRAWN: Readonly<Record<string, (id: string, seed: string) => readonly [x: 
     return [porch.x, porch.z];
   },
   windmill: (id, seed) => {
-    const { x, z } = horizonOf(id, seed).wheel!;
+    const { x, z } = outOfFrame(camp(id, seed).landmarks.find((one) => one.id === 'windmill')!, 0, -MILL.back);
     return [x, z];
   },
   far_island: (id, seed) => {
@@ -267,6 +268,19 @@ describe('the windmill', () => {
     expect(turnedOver(WHEEL_TURNS_S)).toBe(1);
     expect(turnedOver(1e4)).toBe(1);
     expect(FAR['windmill_squeal']).toBeDefined();
+  });
+
+  it('is heard from where it turns, up on top of its tower, and the thunder from a long way behind it', () => {
+    for (const seed of SEEDS) {
+      const ritual = here('sweetgrass_coulee', seed);
+      const [x, z] = DRAWN['windmill']!('sweetgrass_coulee', seed);
+      const from = (id: string): readonly [number, number, number] => whence(heardAt('sweetgrass_coulee').find((one) => one.id === id)!, ritual).at;
+      const squeal = from('windmill_squeal');
+      expect(Math.hypot(squeal[0] - x, squeal[1] - MILL.hub, squeal[2] - z)).toBeLessThan(0.01);
+      const thunder = from('far_thunder');
+      expect(Math.hypot(thunder[0], thunder[2])).toBeGreaterThan(100);
+      expect(between(wayTo(thunder), Math.atan2(z, x))).toBeLessThan(0.03);
+    }
   });
 });
 

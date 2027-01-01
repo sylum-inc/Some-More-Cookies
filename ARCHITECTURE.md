@@ -1116,9 +1116,9 @@ interface, in the clear at night, at midday, and in snow at dusk.
 
 ### 4.1v Landmarks
 
-Sixty-two things are named in the catalogue and described in a sentence each. Four
+Sixty-three things are named in the catalogue and described in a sentence each. Four
 are trees and are grown with the wood, two are lights on the horizon and are
-painted there, and the other fifty-six are modelled, one builder to a sentence,
+painted there, and the other fifty-seven are modelled, one builder to a sentence,
 in `render/landmarkModels.ts`. (One of the trees is hollow, and what is inside that
 is modelled too: 4.1an.) They share one 320-texel sheet
 (`landmarkSheet.ts`) and one material, so each is one draw call, and another if
@@ -1156,6 +1156,17 @@ they are put together from: a post, a plank, a boulder, a wall, a cloth.
 - **No dot of it is much bigger than a dot of the ground.** Stretched over a boulder as
   tall as somebody, the sheet's stone was in dots as wide as a hand. Past five
   centimetres each face of a stone gets a piece of the cell to itself (`rock`, `bare`).
+- **What is thinner than a dot is a line.** The windmill at Sweetgrass Coulee is an outline
+  against the sky from the fire, and is climbed with two hands, and is made of bars that are
+  less than a dot wide from twelve metres off. So each of them is there twice (`Made.bar`): with
+  sides to it, which is drawn from as near as that, and as a line a dot wide and darker than any
+  sky, which is all there is of it from further away. Its wheel is turned by the wind there is,
+  and by nothing at all when there is none (`scene/Windmill.tsx`).
+- **What is to be seen against the sky has nothing in front of it** (`stands.outlined`).
+  "Silhouetted against every sunset and every lightning flash": no other landmark is put down
+  between it and the fire, and nothing that grows to three metres or more is planted on that
+  line, on either side of it. A fence that goes on for ever is kept off all the others the same way
+  (`stands.runs`), because it went through the tower at one campsite in seventeen.
 
 `landmarkModels.test.ts` asks of all of them, at every campsite, on three visits:
 is it on the ground, is it within its triangles, and can somebody who starts at
@@ -1686,7 +1697,9 @@ rest is worked out by whoever is looking at them.
 What is not there: they are not in the water's mirror. The water in the tub is each page's
 own, so somebody who is up to the neck in it on theirs may be sitting in an empty one on
 yours. Everybody has a torch on the log, and it is whoever took the camp's first who is seen
-with it. Which way somebody looks is round and not up or down.
+with it. Which way somebody looks is round and not up or down. And whoever is up the ladder is on its
+rungs, hands and feet, by how high they say that they are (`Whereabouts.ladder`): nothing else about it
+is sent.
 
 `people.test.ts` asks the same of eight of them in everything that they do: in one piece, on
 top of the ground, on top of what they are sitting on, a hand where the stick is, no foot that
@@ -1815,6 +1828,12 @@ model of the thing that it is on (`Made.find`), or for what is up a tree in
   anybody's head. The bench by the tub is under it, and who goes to look gets up on that. So the pine, the
   ledge and the bench are all measured from the tub (`LEDGE` and `TUB_BENCH` in `render/measures.ts`), and
   the ground under each of them has no say in it.
+- **What is up a ladder is climbed to** (`PlacedFind.rungs`, `scene/ladder.ts`). The maker's plate on the
+  windmill is eight rungs up. They go to the foot of it, and then up a rung at a time, with their hands
+  on the rungs over them (`scene/Ladder.tsx`), or the one hand if the torch is in the other. What puts their
+  feet there is what puts them on a rail (`MoveIntent.carried`), what is heard is boots on iron, and to go
+  anywhere else they come down it first. Hands that are on a ladder, or busy at anything else there is to
+  find, are not free for a blade of grass or a shout (`areFree`), and nobody goes up with an armful of wood.
 
 **What can only be found once is not there again, and something of it is.** The next evening the
 tin out of the creek is shut, on the picnic table. The arrow is back on its sign with four screws
@@ -1825,13 +1844,11 @@ lies (`Made.keeps`) unless that is where it was. Nobody can get down to it, and 
 it. The boot heel leaves nothing, because what was in it belongs in the Passport, and that is not
 drawn yet.
 
-Twenty-six have a place, one to three to a campsite, and the register in its tin is the twenty-seventh
-(4.1ae). The last is the maker's plate on the windmill at Sweetgrass Coulee, which is a painting a long way
-off, and wants a tower that can be walked up to. Until then it is put down by `placeCurios` somewhere in the
-clearing, as one of four plain shapes. A new one wants an entry in its campsite's file, a name that goes after "look closely at" (`called`, where its
-title is somebody, or what is the matter with it), a `find` in the model it is on, and a look at it on a
-phone both ways and on a laptop, at night, in the rain and at noon: `finds.test.ts` knows whether it can
-be seen, and not whether it can be read.
+All twenty-eight have a place, one to three to a campsite, and the register in its tin is one of them
+(4.1ae). A new one wants an entry in its campsite's file, a name that goes after "look closely at"
+(`called`, where its title is somebody, or what is the matter with it), a `find` in the model it is on, and
+a look at it on a phone both ways and on a laptop, at night, in the rain and at noon: `finds.test.ts` knows
+whether it can be seen, and not whether it can be read.
 
 ### 4.1an In under a roof
 
@@ -2066,7 +2083,7 @@ A manifest field that is neither is prose in a file nobody opens. This project a
 - **`character.treeCover`** decides the treeline (`treesForCover`, `apps/web/src/scene/layout.ts`). The renderer used to sum the density of every vegetation kit over 2.5 m, a rule that contradicted the axis wherever the two disagreed: the cedar switchback is authored `canopy` with sky openness 0.08 and was drawn with half the trees of a `moderate` lake shore, and a mesa graded `none` had two. Kits still decide where inside a cover band a campsite sits, so two dense woods are not the same wood.
 - **`character.eeriness`** decides how often, and how unpredictably, a campsite is heard from a long way off (`packages/sim/src/place.ts`). It cannot do more than that: the schema's own calibration rule says the axis "never reaches *threatening*" and "nothing stalks, chases or endangers the player at any value", so a strange place is one that carries sound further and is less sure what it was — never one where something is out there.
 - **`activities[].prominence`** decides what this campsite is *for* (`packages/sim/src/survey.ts`). Every environment marks exactly one activity `signature`. It comes first on the list of what is around them, however far off it is, and whoever has that read out is told that it is what the campsite is for and what to try there.
-- **`secrets[].channels`** decides how a secret is found — and for `notes`, `strange-objects`, `serial-numbers` and `diagnostics`, `defaultConditions` infers `{ kind: 'inspecting', targetId: secret.id }`, and that is all it takes, whatever else it is about. Twenty-eight of the catalogue's forty-seven carry one of those channels, and until `packages/sim/src/curios.ts` existed **no code anywhere in the product wrote `presence.inspecting`**: the condition was unsatisfiable, so the secrets were authored, validated, shipped and unreachable. The gap was spatial rather than logical. A condition that says *you are inspecting this secret* only means something if the secret is a thing standing somewhere, and a secret has an id, a title and two pieces of prose but no position. `placeCurios` gives it one — from the campsite's own seed, at a fraction of the walkable radius, out of the fire and clear of the landmarks, deterministic across devices and visits — and nothing is authored for it: the label is the secret's `title`, which was already written to be read by a player, and the shape is read from the nouns in that title (`SHAPE_WORDS`) with the channel as a fallback. That was somewhere to be, and never where the file says it is. Those that have been given that are in the model of what they are on, and are looked at as 4.1am says. `stepDiscovery` then treats a deliberate secret differently from a witnessed one: five to twelve seconds of a held look and no rarity roll, against twenty-six seconds and a roll for something you have to be there for. Crouching over a thing is not luck.
+- **`secrets[].channels`** decides how a secret is found — and for `notes`, `strange-objects`, `serial-numbers` and `diagnostics`, `defaultConditions` infers `{ kind: 'inspecting', targetId: secret.id }`, and that is all it takes, whatever else it is about. Twenty-eight of the catalogue's forty-seven carry one of those channels, and until `packages/sim/src/curios.ts` existed **no code anywhere in the product wrote `presence.inspecting`**: the condition was unsatisfiable, so the secrets were authored, validated, shipped and unreachable. The gap was spatial rather than logical. A condition that says *you are inspecting this secret* only means something if the secret is a thing that is somewhere, and a secret has an id, a title and two pieces of prose but no position. For a while each was given one by lot, and one of four plain shapes to go with it. Now each is on, in or under what its file says it is, and is part of the model of that (4.1am). `finds.test.ts` wants one for every secret of this kind, so a new one without a place fails there and does not turn up somewhere out in the clearing. `stepDiscovery` then treats a deliberate secret differently from a witnessed one: five to twelve seconds of a held look and no rarity roll, against twenty-six seconds and a roll for something you have to be there for. Crouching over a thing is not luck.
 
 - **`procedural.variations`** — sixty authored per-visit differences, five per campsite, each with a range, a unit and a note written as an instruction to whoever implemented it ("Drives fog density, star visibility and how the point light reads"). Nothing had ever rolled one, so every visit to a campsite was the identical visit. `packages/sim/src/variation.ts` rolls each on its own named stream — from the campsite's seed **and which visit this is**, because `campsiteSeed` is stored on the device and reused, so rolling from it alone would have produced the same night every night and changed nothing at all; what stays fixed between visits is `invariants`, which is not rolled — and maps the ids onto eleven *roles*; `packages/sim/src/tonight.ts` applies a role by handing a system an adjusted copy of the content it was going to be built from anyway, so no system knows §5.4 exists. Forty-seven of the sixty turn a dial; the other thirteen are recorded in the same table as driving nothing, because the thing they describe — the shape of a restacked cairn, the candle stubs on the shelf — is not modelled. There is deliberately no readout: a variation reaches a player as the thing it changed, never as a line saying what was rolled.
 

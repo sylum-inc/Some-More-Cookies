@@ -17,7 +17,6 @@ import { SIGN_SIZE, signLetters } from './machinePrint.js';
 
 export type TextureKey =
   | 'bark'
-  | 'paintedMetal'
   | 'enamel'
   | 'aluminium'
   | 'smokedPlastic'
@@ -108,46 +107,6 @@ const GENERATORS: Record<TextureKey, (ctx: Ctx2D, size: number, rng: Rng, colors
       ctx.fillRect(x, 0, w, size);
     }
     speckle(ctx, size, rng, ['#2f241b', '#65503c'], 0.25);
-  },
-
-  /**
-   * Painted steel that has been outdoors for thirty years.
-   *
-   * The landmarks wore `aluminium`, which is a brushed grain over a flat mid
-   * grey — at twenty metres that is a uniform rectangle, and an art review
-   * picked out exactly one object in the frame as "an untextured box". Paint
-   * is the difference: it chips, and where it chips it rusts, and it streaks
-   * down from the chip. Those are large marks, which is why they survive being
-   * two pixels wide.
-   */
-  paintedMetal: (ctx, size, rng) => {
-    fill(ctx, size, '#4d5347');
-    // Panel shading, so a face is not one value across its width.
-    for (let y = 0; y < size; y++) {
-      const shade = Math.sin((y / size) * Math.PI * 2) * 5 + rng.range(-3, 3);
-      ctx.fillStyle = `rgba(${shade > 0 ? 255 : 0},${shade > 0 ? 255 : 0},${shade > 0 ? 240 : 0},${(Math.abs(shade) / 90).toFixed(3)})`;
-      ctx.fillRect(0, y, size, 1);
-    }
-    // Chips down to bare metal, and the rust that follows them.
-    for (let i = 0; i < size / 3; i++) {
-      const x = rng.range(0, size);
-      const y = rng.range(0, size);
-      const r = rng.range(0.8, Math.max(1.6, size / 26));
-      ctx.fillStyle = rng.chance(0.45) ? '#6f6a5f' : '#5a3a24';
-      ctx.beginPath();
-      ctx.arc(x, y, r, 0, Math.PI * 2);
-      ctx.fill();
-      if (rng.chance(0.5)) {
-        ctx.strokeStyle = 'rgba(96,58,32,0.5)';
-        ctx.lineWidth = Math.max(1, r * 0.7);
-        ctx.beginPath();
-        ctx.moveTo(x, y);
-        ctx.lineTo(x + rng.range(-1, 1), y + rng.range(2, size / 5));
-        ctx.stroke();
-        ctx.lineWidth = 1;
-      }
-    }
-    speckle(ctx, size, rng, ['#565d50', '#43483e', '#63594a'], 0.14);
   },
 
   enamel: (ctx, size, rng) => {

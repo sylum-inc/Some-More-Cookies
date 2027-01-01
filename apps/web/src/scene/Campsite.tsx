@@ -23,7 +23,6 @@ import {
   type FuelPatch,
   type PlaceState,
   type PlacedLandmark,
-  type PlacedCurio,
   type SkyState,
   type TorchState,
   type WaterBasin,
@@ -68,7 +67,6 @@ import { takesPrints } from '../render/prints.js';
 import { WOODS } from '../render/woodMap.js';
 import { GROUND_TILE_MEAN, TRODDEN_LIFT, createGroundTile, type GroundTile } from '../render/groundTiles.js';
 import { getTexture } from '../render/textures.js';
-import { createCurioGeometry, curioMaterial } from '../render/curios.js';
 import {
   createGroundCoverGeometry,
   createLitterGeometry,
@@ -111,16 +109,6 @@ export interface CampsiteProps {
    * can see across the clearing but cannot reach is worse than no landmark.
    */
   landmarks?: readonly PlacedLandmark[];
-  /**
-   * The campsite's small findable things.
-   *
-   * Placed by the simulation for the same reason the landmarks are: the list
-   * that decides where they are drawn is the list that decides where you can
-   * crouch over them.
-   */
-  curios?: readonly PlacedCurio[];
-  /** Crouching over one, or straightening up. */
-  onLookCloser?: (secretId: string) => void;
   /** Walking up to one. */
   onVisitLandmark?: (id: string) => void;
   /** And where in one that has an inside. */
@@ -345,8 +333,6 @@ export function Campsite({
   fuelPatches,
   onGather,
   landmarks,
-  curios,
-  onLookCloser,
   onVisitLandmark,
   onGoIn,
   onGrown,
@@ -1107,76 +1093,6 @@ export function Campsite({
 
   const grown = useMemo(() => (landmarks ?? []).filter((landmark) => wood?.trees.some((tree) => tree.landmarkId === landmark.id)), [landmarks, wood]);
   const weathered = useRef({ wet: 0 });
-
-  /*
-   * And the small things you find by crouching over them.
-   *
-   * Three materials between all of them, so that they are dressed from one
-   * palette and the draw-call budget pays for three rather than six.
-   */
-  const curioProps = useMemo(() => {
-    if (!curios || curios.length === 0) return [];
-    return curios.map((curio) => ({
-      curio,
-      geometry: createCurioGeometry(curio.shape, curio.seed),
-      y: terrainHeight(curio.x, curio.z, seed, 0.7, basin),
-    }));
-  }, [curios, seed, basin]);
-
-  /**
-   * Weathered wood and painted steel. Nothing here is new.
-   *
-   * The metal was `aluminium` — a brushed grain over a flat mid grey — laid
-   * across box faces whose UVs ran 0..1 whatever their size. At twenty metres
-   * that is a uniform rectangle with a marginally lighter top, and an art
-   * review of the dusk frame picked it out of a whole campsite as the one
-   * thing that reads as an untextured primitive. Both halves of that are now
-   * fixed: `createBoxGeometry` lays UVs in metres and bakes a weathering
-   * gradient, and the tile is paint rather than mill finish, so the marks on
-   * it — chips, rust runs, panel shading — are large enough to survive being
-   * two pixels wide.
-   *
-   * `vertexColors` is what makes the gradient reach the screen, and it is also
-   * why every geometry these materials touch has to carry a colour attribute:
-   * `MeshStandardMaterial` has no default for a missing one. The landmark and
-   * curio boxes and rocks all do; the merge fills anything else with white.
-   */
-  const landmarkMaterials = useMemo(
-    () => ({
-      wood: createPs1Material({
-        settings,
-        map: getTexture('bark', { size: 64, seed: 'landmark' }),
-        color: 0x6f6152,
-        roughness: 1,
-        vertexColors: true,
-      }),
-      metal: createPs1Material({
-        settings,
-        map: getTexture('paintedMetal', { size: 64, seed: 'landmark' }),
-        /*
-          * Near-neutral, because the olive is in the paint now.
-          *
-          * `0x59635a` over `aluminium` was a green tint over a pale grey mill
-          * finish, which lands on a flat sage slab brighter than the treeline
-          * behind it at every hour — the exact thing an art review picked out
-          * of the dusk frame. Multiplying a warm grey into a tile that is
-          * already olive-drab paint gives the catalogue's own "olive-drab bear
-          * box" and leaves the value a little under where it was.
-          */
-        color: 0xb0aca0,
-        roughness: 0.85,
-        vertexColors: true,
-      }),
-      stone: createPs1Material({
-        settings,
-        map: getTexture('stone', { size: 64, seed: 'landmark' }),
-        color: 0x6b6862,
-        roughness: 1,
-        vertexColors: true,
-      }),
-    }),
-    [settings],
-  );
 
   /** One bark material per wood, shared by every place that wood is found. */
   const deadfallMaterials = useMemo(() => {
@@ -2270,39 +2186,6 @@ export function Campsite({
           </mesh>
         ))}
 
-      {/*
-        The small things. Drawn dull and low on purpose: a landmark is what you
-        pick out of the dark from across a clearing, and one of these is what
-        you only notice once you are standing over it. A tap walks you there,
-        the same rule the landmarks and the firewood follow.
-      */}
-      {curioProps.map(({ curio, geometry, y }) => (
-        <mesh
-          key={curio.secretId}
-          name={`look:${curio.secretId}`}
-          geometry={geometry}
-          material={landmarkMaterials[curioMaterial(curio.shape)]}
-          position={[curio.x, y, curio.z]}
-          rotation={[0, curio.rotation, 0]}
-          castShadow
-          receiveShadow
-          {...(onLookCloser
-            ? {
-                onClick: (event: { stopPropagation: () => void }) => {
-                  onLookCloser(curio.secretId);
-                  void event;
-                },
-                onPointerOver: (event: { stopPropagation: () => void }) => {
-                  event.stopPropagation();
-                  if (typeof document !== 'undefined') document.body.style.cursor = 'pointer';
-                },
-                onPointerOut: () => {
-                  if (typeof document !== 'undefined') document.body.style.cursor = 'auto';
-                },
-              }
-            : {})}
-        />
-      ))}
 
       {/*
         The firewood that is not at camp.

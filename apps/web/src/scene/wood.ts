@@ -75,9 +75,12 @@ export interface WoodOptions {
   readonly basin?: WaterBasin;
   /** Things already standing here, and how much room each needs. */
   readonly keepOut?: readonly { readonly x: number; readonly z: number; readonly radius: number }[];
-  /** Named places. The ones that are trees are planted as trees. */
-  readonly landmarks?: readonly { readonly id: string; readonly x: number; readonly z: number; readonly rotation: number }[];
+  /** Named places. The ones that are trees are planted as trees, and nothing tall is planted in front of one that is to be seen in outline. */
+  readonly landmarks?: readonly { readonly id: string; readonly x: number; readonly z: number; readonly rotation: number; readonly outlined?: true }[];
 }
+
+/** What is to be seen from the fire against the sky has that much of it to either side, radians. What grows lower than this does not count, and the longest limb of what does is that many times as long as the rest of them. */
+const OUTLINE = { half: 0.08, lowM: 3, limbs: 1.5 } as const;
 
 /** Nothing with a trunk grows nearer the fire than this. */
 export const CLEARING_M = 6.6;
@@ -172,6 +175,13 @@ export function plantWood(options: WoodOptions): Wood {
     const bearing = Math.atan2(z, x);
     return windows.some((w) => angleBetween(bearing, w.bearing) < w.halfWidth);
   };
+  const outlines = (options.landmarks ?? []).filter(({ outlined }) => outlined).map(({ x, z }) => Math.atan2(z, x));
+  /** Whether any of the head of a tree here would be seen from the fire in front of one of those, or behind it. */
+  const inOutline = (species: SpeciesId, x: number, z: number): boolean => {
+    const { nominalM, crownM } = SPECIES_SPEC[species];
+    if (nominalM < OUTLINE.lowM) return false;
+    return outlines.some((bearing) => angleBetween(Math.atan2(z, x), bearing) < OUTLINE.half + Math.asin(Math.min(1, (crownM * OUTLINE.limbs) / Math.hypot(x, z))));
+  };
 
   /* --- Whether something can stand somewhere ------------------------------- */
 
@@ -200,6 +210,7 @@ export function plantWood(options: WoodOptions): Wood {
       if (Math.hypot(thing.x - x, thing.z - z) < thing.radius + need.trunk + (need.brush ?? 0) * 0.6 + 0.35) return false;
     }
     if (!need.wade && isWater(basin, x, z, ground(x, z))) return false;
+    if (inOutline(species, x, z)) return false;
     if (!need.closesGap && distance < reach * 0.72 && inWindow(x, z)) return false;
     for (let i = 0; i < trees.length; i++) {
       const other = trees[i] as WoodTree;
@@ -292,8 +303,14 @@ export function plantWood(options: WoodOptions): Wood {
     const standing = trees.filter((tree) => tree.species === 'cottonwood').length;
     const sides = [-1, 1, 0].slice(0, 3 - standing);
     for (const side of sides) {
-      scatter(1, 30, () => {
-        const [x, z] = shorePoint(basin, side * rng.range(12, 22), -rng.range(2, 6));
+      // Further along it, if there is something on that side to be seen past, and
+      // on the other side if there is no seeing past it from anywhere on this one.
+      // And then, for want of anywhere else, further back from the water.
+      let tries = 0;
+      scatter(1, 120, () => {
+        const way = tries % 60 < 30 ? side : -side;
+        const [x, z] = shorePoint(basin, way * rng.range(12, Math.min(36, 22 + (tries % 30))), -rng.range(2, tries < 60 ? 6 : 16));
+        tries += 1;
         const height = heightIn(cottonwood, 0.3);
         const trunk = SPECIES_SPEC.cottonwood.trunkM * (height / SPECIES_SPEC.cottonwood.nominalM);
         if (!fits('cottonwood', x, z, { trunk, spacing: 10, closesGap: true })) return false;

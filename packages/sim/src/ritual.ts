@@ -80,7 +80,7 @@ import {
   type PlaceState,
   type PlaceConditions,
 } from './place.js';
-import { placeCurios, curioAt, type PlacedCurio } from './curios.js';
+import { curiosAmong, curioAt, type Curio } from './curios.js';
 import {
   placeLandmarks,
   landmarkAt,
@@ -594,6 +594,8 @@ export interface PresenceInput {
   seated: boolean;
   /** Which seat, when seated. */
   seatId: string | null;
+  /** Whether they have hold of a ladder: on their way up it, at the top of it, or on their way down. */
+  onLadder: boolean;
 }
 
 function createPresence(): PresenceInput {
@@ -612,6 +614,7 @@ function createPresence(): PresenceInput {
     objects: [],
     seated: false,
     seatId: null,
+    onLadder: false,
   };
 }
 
@@ -925,7 +928,7 @@ export interface RitualState {
   /** The named things at this campsite, and where they turned out to be. */
   landmarks: PlacedLandmark[];
   /** Things you find by looking at them (see `curios.ts`), and which of them they are down at, or on their way down to. */
-  curios: PlacedCurio[];
+  curios: Curio[];
   looking: string | null;
   /** What only ever happens once and has: whatever that left here, and how many visits ago it was. It is not there to be found again. */
   readonly leftHere: readonly { readonly secretId: string; readonly ago: number }[];
@@ -1273,24 +1276,6 @@ export function createRitual(options: RitualOptions): RitualState {
   const free: DryGround = (x, z, room) =>
     dry.dry?.(x, z, room) !== false && landmarks.every((l) => [l.room, ...l.wings].every((ground) => Math.hypot(ground.x - x, ground.z - z) > ground.radius + room));
 
-  /*
-   * And the small things you only find by crouching over them.
-   *
-   * After the landmarks, and handed them, because most of these secrets
-   * describe something that sits on or under a thing the manifest already
-   * names — so a curio has to know where those ended up in order to stand
-   * beside one rather than inside it. A book there is to read is where it is
-   * already, and is not another one on a board out in the rocks.
-   */
-  const curios = placeCurios({
-    secrets: (world.secrets ?? []).filter(({ id }) => id !== world.register?.tells),
-    radius: walkableRadiusM,
-    trailBearing: world.trailBearing ?? 0.69,
-    landmarks,
-    ...(world.occupied ? { occupied: world.occupied } : {}),
-    dry: free,
-    rng: rng.split('curios'),
-  });
   const discovery = createDiscovery({
     campsiteSeed: seed,
     secrets: world.secrets ?? [],
@@ -1306,8 +1291,8 @@ export function createRitual(options: RitualOptions): RitualState {
     fire,
     place: createPlace(),
     landmarks,
-    // Put in their places first, so that the rest of them are where they were.
-    curios: curios.filter(({ secretId }) => !leftHere.some((one) => one.secretId === secretId)),
+    // But for a book there is to read, which is taken out and not looked at, and what there was to find only once.
+    curios: curiosAmong((world.secrets ?? []).filter(({ id }) => id !== world.register?.tells && !leftHere.some(({ secretId }) => secretId === id))),
     looking: null,
     leftHere,
     gathering: createGathering({
@@ -2118,8 +2103,10 @@ const lightForShadows = ({ fire, stargazing }: RitualState, which: 0 | 1): { fla
 });
 
 /** Whether both of their hands are, and they are looking where they are going to be. */
-const areFree = ({ stage, skipping, fishing, gathering, calling, stargazing }: RitualState): boolean =>
+const areFree = ({ stage, looking, presence, skipping, fishing, gathering, calling, stargazing }: RitualState): boolean =>
   (stage === 'at-fire' || stage === 'after') &&
+  looking === null &&
+  !presence.onLadder &&
   !skipping.held &&
   fishing.phase === 'stowed' &&
   gathering.armful.length === 0 &&
@@ -2605,7 +2592,10 @@ export function offered(
   // With both feet on a rail, there is stepping off it.
   if (isUp(ritual.rail)) return STEP_OFF;
   // And down at a thing there is to find, there is getting up from it.
-  if (ritual.looking !== null) return { ...STRAIGHTEN_UP, id: LOOK + ritual.looking };
+  if (ritual.looking !== null) {
+    const id = LOOK + ritual.looking;
+    return { ...(world.interactables.some((one) => one.id === id && one.climbs) ? CLIMB_DOWN : STRAIGHTEN_UP), id };
+  }
   // In something with sides to it, there is getting out.
   if (player.climb) return world.interactables.find(({ id }) => id === player.climb!.seat) ?? null;
   if (ritual.gathering.armful.length > 0) {
@@ -2639,8 +2629,9 @@ export function offered(
     const off = Math.cos(Math.atan2(dz, dx) - player.facing);
     return Math.hypot(dx, dz) < LOADS_FROM_M && off > 0.6 ? machine : null;
   }
-  // A torch that is standing behind a sheet is not on the log.
-  const best = focused(player, world, (id) => id !== 'torch' || !ritual.torch.stood);
+  // A torch that is standing behind a sheet is not on the log, and nobody goes up a ladder with their arms full.
+  const isThere = ({ id, climbs }: Interactable): boolean => (id !== 'torch' || !ritual.torch.stood) && (!climbs || canClimb(ritual));
+  const best = focused(player, world, isThere);
   if (best?.id === 'stones' || best?.id === 'water-edge' || best?.id.startsWith(LOOK)) {
     // There are always more stones. What this place has to say about its creek
     // it says once, and the stones on the bank were in front of it every time.
@@ -2653,7 +2644,7 @@ export function offered(
   }
   // Once it has said what it is, and if that is all it is for, there is whatever there is to find on it.
   const done = !best || (ritual.landmarks.some(({ id, introduced }) => id === best.id && introduced) && !isUsed(ritual, best.id));
-  const find = done ? focused(player, world, (id) => id.startsWith(LOOK)) : null;
+  const find = done ? focused(player, world, (one) => one.id.startsWith(LOOK) && isThere(one)) : null;
   if (find && !ritual.curios.some(({ secretId, looked }) => looked && LOOK + secretId === find.id)) return find;
   // A rail goes by a good many things, and is there to be stepped up on beside any of them that has nothing more to say.
   const rail = railInReach(ritual);
@@ -2673,6 +2664,8 @@ export const GET_UP: Interactable = { id: 'shadows', x: 0, z: 0, reach: 0, arc: 
 export const PUT_BACK: Interactable = { id: 'register', x: 0, z: 0, reach: 0, arc: 0, label: 'Put the book back' };
 /** And about having an ear to a wall. */
 export const STRAIGHTEN_UP: Interactable = { id: 'listening', x: 0, z: 0, reach: 0, arc: 0, label: 'Straighten up' };
+/** And from the top of a ladder, it is back down that. */
+const CLIMB_DOWN: Interactable = { ...STRAIGHTEN_UP, climbs: true, label: 'Climb down' };
 /** And about being up on a rail. */
 export const STEP_OFF: Interactable = { id: 'rail', x: 0, z: 0, reach: 0, arc: 0, label: 'Step off' };
 
@@ -2957,6 +2950,7 @@ export function setPresence(ritual: RitualState, update: Partial<PresenceInput>)
   if (update.objects) presence.objects = [...update.objects];
   if (update.seated !== undefined) presence.seated = update.seated;
   if (update.seatId !== undefined) presence.seatId = update.seatId;
+  if (update.onLadder !== undefined) presence.onLadder = update.onLadder;
   if (update.photographed) presence.photographed = [...presence.photographed, ...update.photographed];
 }
 
@@ -2972,13 +2966,17 @@ export function setPresence(ritual: RitualState, update: Partial<PresenceInput>)
  *
  * Returns the curio, so the caller can say its name.
  */
-export function lookCloser(ritual: RitualState, secretId: string): PlacedCurio | null {
+export function lookCloser(ritual: RitualState, secretId: string): Curio | null {
   const curio = curioAt(ritual.curios, secretId);
   if (!curio) return null;
   curio.looked = true;
   ritual.looking = secretId;
   return curio;
 }
+
+/** Whether they have their hands for a ladder, if what they want to look at is up one: no armful of wood, no stone, no rod, and nothing to eat. */
+export const canClimb = ({ stage, skipping, fishing, gathering }: RitualState): boolean =>
+  stage !== 'eating' && !skipping.held && fishing.phase === 'stowed' && gathering.armful.length === 0;
 
 /** Straightens up. Anything held stops being held. */
 export function stopLooking(ritual: RitualState): void {
@@ -3273,6 +3271,7 @@ export function canCallOut(ritual: RitualState): boolean {
   const { place, askedS } = ritual.calling;
   if (!place || (ritual.stage !== 'at-fire' && ritual.stage !== 'after')) return false;
   if (ritual.skipping.held || ritual.fishing.phase !== 'stowed' || ritual.gathering.armful.length > 0 || ritual.shadowPlay?.being || isReading(ritual) || isListening(ritual)) return false;
+  if (ritual.looking !== null || ritual.presence.onLadder) return false;
   // Something has asked you, and you can say so from anywhere.
   if (askedS < ASKED_S) return true;
   if (ritual.presence.places.includes(place.at)) return true;

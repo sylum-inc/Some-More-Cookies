@@ -14,6 +14,7 @@ import { terrainGridFor } from '../src/render/geometry.js';
 import { GAUGE, LEDGE, TUB_BENCH } from '../src/render/measures.js';
 import { murkOf } from '../src/render/water.js';
 import { Seen, aimAt, awayFrom, downTo, findsOn, hasLeftFind, leftOn, lensOn, stanceFor, upIt, type Free, type PlacedFind } from '../src/scene/finds.js';
+import { feetOn, stepLadder, type OnLadder } from '../src/scene/ladder.js';
 import { asDrawn, highWaterBy, standLandmarks, type StandingLandmark } from '../src/scene/landmarks.js';
 import { dugOut } from '../src/scene/line.js';
 import { campsiteRadiusM, worldContentFor } from '../src/state/worldContent.js';
@@ -85,9 +86,8 @@ describe.each(EVERY_CAMP)('what there is to find at %s, seed "%s"', (id, seed) =
   const placed = findsOn(landmarks, ritual.curios);
   const standingIn = meshed(landmarks);
 
-  it('is somewhere, if it has been made, and is in one place', () => {
-    const wanted = ritual.curios.map(({ secretId }) => secretId).filter((one) => FINDS[one]);
-    expect(finds.map((find) => find.id).sort()).toEqual(wanted.sort());
+  it('is somewhere, all of it, and is in one place', () => {
+    expect(finds.map((find) => find.id).sort()).toEqual(ritual.curios.map(({ secretId }) => secretId).sort());
     // The plan of a campsite has them where the one that is drawn does, but for those on a tree, which both have from the one wood.
     expect(finds.filter(({ onATree }) => !onATree).map(({ id: of, at, eye, stand }) => ({ of, at, eye, stand }))).toEqual(placed.map(({ id: of, at, eye, stand }) => ({ of, at, eye, stand })));
   });
@@ -103,6 +103,15 @@ describe.each(EVERY_CAMP)('what there is to find at %s, seed "%s"', (id, seed) =
           for (let t = 0; t < 40 && Math.hypot(target.x - player.position.x, target.z - player.position.z) > 0.12; t += 1 / 60) stepPlayer(player, world, { target: vec3(target.x, 0, target.z) }, 1 / 60);
         }
         expect(Math.hypot(player.position.x - find.stand.x, player.position.z - find.stand.z), `${find.id}: they never got there`).toBeLessThan(0.3);
+        // And up to it, if it is up a ladder.
+        if (find.rungs) {
+          expect(downTo(find, player), find.id).toBe(0);
+          const on: OnLadder = { id: find.id, rungs: find.rungs, from: { ...player.position }, up: 0 };
+          while (on.up < find.rungs.many) {
+            stepLadder(on, true, 1 / 60);
+            stepPlayer(player, world, { carried: feetOn(on) }, 1 / 60);
+          }
+        }
         expect(downTo(find, player), find.id).toBe(1);
         expect(hasLeftFind(find, player)).toBe(false);
       }
@@ -111,11 +120,12 @@ describe.each(EVERY_CAMP)('what there is to find at %s, seed "%s"', (id, seed) =
 
   it('is within reach of somebody leaning over from there, and has their head above the ground', () => {
     for (const find of finds) {
-      const { eye, stand } = find;
+      const { eye } = find;
+      const stand = find.rungs?.top ?? { ...find.stand, y: groundOf(id, seed)(find.stand.x, find.stand.z) };
       // As far as anybody leans with their feet where they are.
       expect(Math.hypot(eye.x - stand.x, eye.z - stand.z), `${find.id}: their head is nowhere near their feet`).toBeLessThan(1.15);
       expect(eye.y - groundOf(id, seed)(eye.x, eye.z), `${find.id}: their head is in the ground`).toBeGreaterThan(0.16);
-      expect(eye.y, `${find.id}: nobody is as tall as that`).toBeLessThan(groundOf(id, seed)(stand.x, stand.z) + LOCOMOTION.eyeHeight + 0.75);
+      expect(eye.y, `${find.id}: nobody is as tall as that`).toBeLessThan(stand.y + LOCOMOTION.eyeHeight + 0.75);
       expect(awayFrom(find), find.id).toBeGreaterThan(0.25);
       // Nobody can get any nearer to the boat than that.
       expect(awayFrom(find), find.id).toBeLessThan(find.id === 'cb_boat_name' ? 12 : 4.5);
@@ -158,9 +168,9 @@ describe.each(EVERY_CAMP)('what there is to find at %s, seed "%s"', (id, seed) =
   it('has nothing to find again of what is only ever found once, and has what that left', () => {
     const once = ENVIRONMENTS.find((one) => one.id === id)!.secrets.filter(({ oneTime }) => oneTime).map((secret) => secret.id);
     const later = camp(id, seed, once);
-    // All the rest of it is where it was.
-    const places = (of: typeof ritual) => of.curios.filter(({ secretId }) => !once.includes(secretId)).map(({ secretId, x, z }) => ({ secretId, x, z }));
-    expect(places(later.ritual)).toEqual(places(ritual));
+    // All the rest of it is where it was, but for how high the water stands on a gauge.
+    const places = (of: typeof finds) => of.filter((find) => !once.includes(find.id)).map(({ id: one, at, eye, stand }) => ({ one, x: at.x, z: at.z, eye, stand }));
+    expect(places(later.finds)).toEqual(places(finds));
     expect(later.ritual.curios.filter(({ secretId }) => once.includes(secretId))).toEqual([]);
     expect(later.world.interactables.filter((one) => once.includes(one.id.replace('look:', '')))).toEqual([]);
     const there = leftOn(landmarks, later.ritual.leftHere).filter((one) => LEFT[one.id]);
@@ -176,9 +186,13 @@ describe.each(EVERY_CAMP)('what there is to find at %s, seed "%s"', (id, seed) =
 });
 
 describe('each of them', () => {
-  it('is one that a campsite has, and that is found by looking at it', () => {
-    const all = ENVIRONMENTS.flatMap(({ secrets }) => secrets.filter(isLookedAt).map((secret) => secret.id));
-    for (const id of Object.keys(FINDS)) expect(all).toContain(id);
+  it('is one that a campsite has, and there is one for each that is found by looking at it', () => {
+    // But for the one that is a book, which is taken out and read.
+    const all = ENVIRONMENTS.flatMap((one) => {
+      const { register } = worldContentFor(one);
+      return one.secrets.filter((secret) => isLookedAt(secret) && secret.id !== register?.tells).map((secret) => secret.id);
+    });
+    expect(Object.keys(FINDS).sort()).toEqual(all.sort());
   });
 
   it('leaves something behind only if that is the one time it is found', () => {
@@ -189,7 +203,7 @@ describe('each of them', () => {
   /** Where not all of it is to be looked at: it is a part of something larger, or something that was over it is put to one side. */
   const SOME_OF_IT = new Set([
     ...['ph_carved_initials', 'mf_the_table_carving', 'mf_the_pole_mark', 'lm_survey_marker', 'lm_sixth_cairn', 'ab_thirty_second_stake', 'ff_lintel_date', 'ln_the_rods'],
-    ...['ls_boot_in_the_planks', 'cb_coffee_can_tackle', 'cb_gauge_reading', 'cs_cache_logbook', 'ff_turves_that_never_dried', 'ch_the_hut_shelf'],
+    ...['ls_boot_in_the_planks', 'cb_coffee_can_tackle', 'cb_gauge_reading', 'cs_cache_logbook', 'ff_turves_that_never_dried', 'ch_the_hut_shelf', 'sg_windmill_plate'],
   ]);
 
   it.each(PAGES)('can all be seen by the time it has been looked at, with nothing over it and as large as that leaves room for, on %s', (_, page, free) => {

@@ -39,7 +39,7 @@ export interface LandmarkPlace {
    * a side of the fire, and somewhere near it with room: `across` is the far
    * side from the way in.
    */
-  readonly from: 'trail' | 'shore' | 'machine' | 'beside' | 'across' | 'north' | 'anywhere';
+  readonly from: 'trail' | 'shore' | 'machine' | 'beside' | 'across' | 'north' | 'west' | 'anywhere';
   readonly beside?: string;
   readonly outM: number;
   /**
@@ -56,6 +56,10 @@ export interface LandmarkPlace {
   readonly wings?: { readonly asideM: number; readonly roomM: number };
   /** Nobody gets to it from here. This is where it is looked at from. */
   readonly afar?: true;
+  /** It is to be seen from the fire in outline, so nothing with any height to it stands or grows in front of it, or right behind. */
+  readonly outlined?: true;
+  /** It goes on dead straight to either side of where it is, right across the campsite, so nothing else with a size to it stands on that line. */
+  readonly runs?: true;
 }
 
 export interface LandmarkSpec {
@@ -91,6 +95,8 @@ export interface PlacedLandmark {
   readonly waterLevel?: number;
   /** Whether this is only where it is looked at from. */
   readonly afar: boolean;
+  /** Whether it is to be seen from the fire with nothing in the way of it. */
+  readonly outlined?: true;
 }
 
 /** Whether there is dry ground here with this much room round it, metres. */
@@ -166,6 +172,17 @@ function offTheWay(x: number, z: number, bearing: number): number {
   return along > 0 ? Math.abs(z * Math.cos(bearing) - x * Math.sin(bearing)) : Infinity;
 }
 
+/** And this much room to either side of one that is to be seen in outline, radians round from the fire. */
+const OUTLINE = 0.06;
+
+/** Whether this would be between the fire and that, as seen from there. */
+function inFrontOf(near: Occupied, far: Occupied): boolean {
+  const [out, past] = [Math.hypot(near.x, near.z), Math.hypot(far.x, far.z)];
+  const round = Math.atan2(near.z, near.x) - Math.atan2(far.z, far.x);
+  const half = ({ radius }: Occupied, off: number): number => Math.asin(Math.min(1, radius / off));
+  return out < past && Math.abs(Math.atan2(Math.sin(round), Math.cos(round))) < half(near, out) + half(far, past) + OUTLINE;
+}
+
 /** The ground something takes up when its front is here, facing the fire. */
 function footprint(x: number, z: number, facing: number, radius: number, behind: number): Occupied {
   return { x: x - Math.cos(facing) * behind, z: z - Math.sin(facing) * behind, radius };
@@ -181,6 +198,8 @@ export function placeLandmarks(options: LandmarkOptions): PlacedLandmark[] {
   const { landmarks, radius, trailBearing, shore, rng } = options;
   const occupied = options.occupied ?? [];
   const placed: PlacedLandmark[] = [];
+  /** And of what goes on right across the place: where it is, which way it faces, and half of how thick it is. */
+  const lines: { readonly room: Occupied; readonly rotation: number }[] = [];
 
   const put = (spec: LandmarkSpec, x: number, z: number, rotation: number, room: Occupied): void => {
     placed.push({
@@ -191,6 +210,7 @@ export function placeLandmarks(options: LandmarkOptions): PlacedLandmark[] {
       covered: options.highWater === true && spec.covered !== undefined,
       ...(options.waterLevel === undefined ? {} : { waterLevel: options.waterLevel }),
       afar: spec.stands?.afar === true,
+      ...(spec.stands?.outlined ? { outlined: true } : {}),
       x,
       z,
       rotation,
@@ -199,6 +219,7 @@ export function placeLandmarks(options: LandmarkOptions): PlacedLandmark[] {
       seed: Math.floor(rng.range(1, 100000)),
       introduced: false,
     });
+    if (spec.stands?.runs) lines.push({ room, rotation });
   };
   const apart = (a: Occupied, b: Occupied, gap: number): boolean => Math.hypot(a.x - b.x, a.z - b.z) >= a.radius + b.radius + gap;
   const wants = landmarks.map((spec, index) => ({ spec, index, roomM: spec.stands?.roomM ?? CLEARANCE[spec.kind] }));
@@ -215,9 +236,10 @@ export function placeLandmarks(options: LandmarkOptions): PlacedLandmark[] {
     Math.hypot(x, z) >= FIRE_CLEARANCE &&
     Math.hypot(room.x, room.z) >= FIRE_CLEARANCE + room.radius * 0.6 &&
     occupied.every((thing) => apart(thing, room, 0)) &&
+    lines.every(({ room: on, rotation }) => Math.abs((x - on.x) * Math.cos(rotation) + (z - on.z) * Math.sin(rotation)) >= STANDS_M && Math.abs((room.x - on.x) * Math.cos(rotation) + (room.z - on.z) * Math.sin(rotation)) >= on.radius + room.radius) &&
     // Or is going to.
     wants.every(({ spec, roomM }) => { const there = beside(spec, roomM); return there === null || apart(there.room, room, 0); }) &&
-    placed.every((other) => [other.room, ...other.wings].every((ground) => apart(ground, room, 0)) && wings.every((wing) => apart({ ...other, radius: STANDS_M }, wing, 0)));
+    placed.every((other) => [other.room, ...other.wings].every((ground) => apart(ground, room, 0)) && wings.every((wing) => apart({ ...other, radius: STANDS_M }, wing, 0)) && !(other.outlined && inFrontOf(room, other.room)));
 
   /*
    * The ones that say exactly where, before the ones that only want room.
@@ -290,6 +312,7 @@ export function placeLandmarks(options: LandmarkOptions): PlacedLandmark[] {
       ? shore.bearing
       : stands?.from === 'across' ? trailBearing + Math.PI
       : stands?.from === 'north' ? -Math.PI / 2
+      : stands?.from === 'west' ? Math.PI
       : spec.kind === 'signage' && !stands ? trailBearing
       : somewhere;
 

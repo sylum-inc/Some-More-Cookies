@@ -21,7 +21,7 @@ to 26 are this stretch of work, and "Known shortfalls" is the list),
   itself once #4's branch is gone. The public site changes only when the Pages
   workflow is run by hand after that, and that is the owner's too.
 - Nothing is half done and nothing is uncommitted. On 1 January the types, the
-  6,136 unit tests and all twenty-one browser suites passed in the container this was
+  6,151 unit tests and all twenty-one browser suites passed in the container this was
   written in.
 - **GitHub has run none of it.** From 17:34 UTC on 30 December it has started no job
   for this repository, so every check since is red without having looked at anything.
@@ -56,7 +56,7 @@ that way and do not start them again:
 | A rich HUD that fits the moment and can be pressed | **Done.** Drawn icons that change with what you are doing. |
 | Sprite sheets, and a much richer world | **Done**, for the woods, the ground, the landmarks and the HUD. |
 | Far more to see when the camera moves | **Done** (Session 22). |
-| Modelled like a big game on a handheld of the early 2000s | **Done.** The animals (Session 23), and then the other people at a shared fire (Session 26). The last of what there is to find is still to do (S37). |
+| Modelled like a big game on a handheld of the early 2000s | **Done.** The animals (Session 23), and then the other people at a shared fire and everything there is to find (Session 26). |
 
 Settled, and not to be opened again: the colour of the ground stays as it is.
 Trees are the species the file names, at the heights it gives. The fire throws a
@@ -88,21 +88,18 @@ These are the ideas that found nearly everything worth fixing.
 
 The S numbers are rows in "Known shortfalls".
 
-1. **What there is to find (S37).** Twenty-eight things are looked at from half a metre away.
-   Twenty-seven of them are where their campsite's file has them. The last is the maker's plate
-   on the windmill at Sweetgrass Coulee, "climb the ladder far enough", and the windmill is a
-   painting a long way off. Once there is one to walk up to, the places drawn by lot and the four
-   plain shapes can go (`placeCurios`, `render/curios.ts`). How a find is made is in ARCHITECTURE
-   4.1am.
-2. **Where the wood is (S39).** Nine campsites say where theirs is kept, and it is lying
-   somewhere else. Cedar Switchback's is where it says, and how is in 4.1an.
-3. **What is told and does not happen (S38).** Eighteen of them.
-4. **What is left of the small things (S32).**
-5. **The frost on each campsite's own machine (S34)**, which twelve files describe and nothing
+1. **Where the wood is (S39).** Nine campsites say where theirs is kept, and it is lying
+   somewhere else. Cedar Switchback's is where it says, and how is in ARCHITECTURE 4.1an.
+2. **What is told and does not happen (S38).** Eighteen of them, and what they leave behind.
+3. **What is left of the small things (S32).**
+4. **The frost on each campsite's own machine (S34)**, which twelve files describe and nothing
    draws.
-6. **Two s'mores at once at a shared fire (S35).** Now each is somebody's, but there is one
+5. **Two s'mores at once at a shared fire (S35).** Now each is somebody's, but there is one
    stick, one stump and one machine. It is the largest thing on the list and changes what the
    place is, so ask the owner first.
+
+What there is to find (S37) is done, all twenty-eight. Another one wants a place in the model of
+what it is on, and a test fails until it has one (ARCHITECTURE 4.1am).
 
 What the campsites are for (S29) is done, all twelve of them. If there is ever another:
 each is something that is done with the hands and answered, by a key as well as a finger.
@@ -126,7 +123,7 @@ Which branches you may push to is theirs to tell you.
 ```bash
 git checkout claude/landmarks-and-coals && npm install
 npm run typecheck && npx tsc -p e2e --noEmit     # a minute
-npx vitest run                                   # two minutes, 6,136 tests
+npx vitest run                                   # two minutes, 6,151 tests
 npm run look:build -- now                        # six seconds
 npm run look -- now sheet "pine_hollow;noon"     # any campsite, hour, weather and place
 npm run look:what -- now "pine_hollow;noon" 0.5,0.8   # what is drawn there

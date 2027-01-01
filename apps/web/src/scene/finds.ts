@@ -8,7 +8,8 @@
  */
 
 import * as THREE from 'three';
-import { clamp, clamp01, lerp, smoothstep, vec3, type PlacedCurio, type PlayerState, type Vec3 } from '@somemore/sim';
+import { clamp, clamp01, lerp, smoothstep, vec3, type Curio, type PlayerState, type Vec3 } from '@somemore/sim';
+import type { Rungs } from '../render/landmarkMaker.js';
 import type { StandingLandmark } from './landmarks.js';
 
 export interface PlacedFind {
@@ -21,6 +22,8 @@ export interface PlacedFind {
   readonly stand: { readonly x: number; readonly z: number };
   /** Where on it they begin, if it is taller than a look at it is, and go up it from. */
   readonly first?: Vec3;
+  /** The ladder they climb to it, from where their feet are, if it is up one. */
+  readonly rungs?: Rungs<Vec3>;
   /** How much of it there is to see, metres. */
   readonly wide: number;
   readonly high: number;
@@ -38,7 +41,7 @@ const through = (frame: THREE.Matrix4, [x, y, z]: readonly [number, number, numb
 };
 
 /** Each of the things there is to find tonight that has a place of its own. */
-export function findsOn(standing: readonly StandingLandmark[], curios: readonly Pick<PlacedCurio, 'secretId' | 'label'>[]): PlacedFind[] {
+export function findsOn(standing: readonly StandingLandmark[], curios: readonly Pick<Curio, 'secretId' | 'label'>[]): PlacedFind[] {
   return standing.flatMap((one) =>
     one.made.finds.flatMap((find): PlacedFind[] => {
       const curio = curios.find(({ secretId }) => secretId === find.id);
@@ -48,7 +51,7 @@ export function findsOn(standing: readonly StandingLandmark[], curios: readonly 
       if (!curio || !eye || !stand) return [];
       const [frame, theirs] = [frameOf(one), frameOf(from)];
       const { x, z } = through(theirs, [stand[0], 0, stand[1]]);
-      return [{ id: find.id, label: curio.label, at: through(frame, find.at), eye: through(theirs, eye), stand: { x, z }, ...(find.first ? { first: through(frame, find.first) } : {}), wide: find.wide, high: find.high, lies: frame.clone().multiply(find.lies) }];
+      return [{ id: find.id, label: curio.label, at: through(frame, find.at), eye: through(theirs, eye), stand: { x, z }, ...(find.first ? { first: through(frame, find.first) } : {}), ...(find.rungs ? { rungs: { ...find.rungs, low: through(frame, find.rungs.low), top: through(frame, find.rungs.top) } } : {}), wide: find.wide, high: find.high, lies: frame.clone().multiply(find.lies) }];
     }),
   );
 }
@@ -78,16 +81,37 @@ export const LEFT_FIND_M = 1.1;
 
 const fromStand = ({ stand }: PlacedFind, { position }: PlayerState): number => Math.hypot(stand.x - position.x, stand.z - position.z);
 
-/** How far down to it they are to be, 0 to 1, for where they have got to. */
-export const downTo = (find: PlacedFind, player: PlayerState): number => clamp01((COMES_TO_IT_M - fromStand(find, player)) / (COMES_TO_IT_M - IS_AT_IT_M));
+/** How near the top of the ladder, metres, their head begins to go over to it. */
+const TOP_RUNG_M = 0.2;
+
+/** How far down to it they are to be, 0 to 1, for where they have got to: and if it is up a ladder, not until they are up that. */
+export const downTo = (find: PlacedFind, player: PlayerState): number =>
+  clamp01((COMES_TO_IT_M - fromStand(find, player)) / (COMES_TO_IT_M - IS_AT_IT_M)) * (find.rungs ? clamp01(1 - (find.rungs.top.y - player.position.y) / TOP_RUNG_M) : 1);
+
+/** Whether they are where their feet are to be for it, or can take hold of the ladder up to it. */
+export const isBelow = (find: PlacedFind, player: PlayerState): boolean => fromStand(find, player) < IS_AT_IT_M;
+
+/** Any further round than this from the thing they have climbed to, radians, and what they are looking at is the view. */
+const AT_THE_VIEW = 0.6;
+
+/** Whether what they have before them is that and not whatever else there is to be seen from there. Down on their knees at something there is nothing else. */
+export function facesIt({ rungs, at, eye }: PlacedFind, { facing, pitch }: PlayerState): boolean {
+  if (!rungs) return true;
+  const [x, y, z] = [at.x - eye.x, at.y - eye.y, at.z - eye.z];
+  const along = (x * Math.cos(facing) + z * Math.sin(facing)) * Math.cos(pitch) + y * Math.sin(pitch);
+  return along > Math.cos(AT_THE_VIEW) * Math.hypot(x, y, z);
+}
 
 export const hasLeftFind = (find: PlacedFind, player: PlayerState): boolean => player.seated || fromStand(find, player) > LEFT_FIND_M;
 
 /** How far off it is, once they are there. */
 export const awayFrom = ({ at, eye }: PlacedFind): number => Math.hypot(at.x - eye.x, at.y - eye.y, at.z - eye.z);
 
-/** How they get down to it, by how high off the ground that has their eyes. */
-export const stanceFor = ({ eye }: PlacedFind, groundY: number): 'stand' | 'crouch' | 'kneel' => (eye.y - groundY < 0.78 ? 'kneel' : eye.y - groundY < 1.25 ? 'crouch' : 'stand');
+/** How they get down to it, by how high off whatever they are standing on that has their eyes. */
+export function stanceFor({ eye, rungs }: PlacedFind, groundY: number): 'stand' | 'crouch' | 'kneel' {
+  const up = eye.y - (rungs?.top.y ?? groundY);
+  return up < 0.78 ? 'kneel' : up < 1.25 ? 'crouch' : 'stand';
+}
 
 /** What there is of the page that nothing lies over, between what is said and what can be pressed, in its own pixels. */
 export interface Free {

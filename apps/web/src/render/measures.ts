@@ -91,6 +91,31 @@ export const SUNKEN_CAIRN = { middle: 0.17, eye: 0.87 } as const;
  */
 export const GAUGE = { from: 0.6, to: 14.4, tonight: [2.1, 3.1], flood: 12.4, looked: 10.9, footM: 0.305, outM: 4.8, backM: 4.1 } as const;
 
+/**
+ * The windmill at Sweetgrass, metres, and everything about it from the middle of
+ * its foot: how far behind its own front that is, half of how wide it is at the
+ * ground and how much less for each metre up, how high up the bars go across it and
+ * where it stops, and the boards somebody stands on to oil it. Then how high the
+ * hub is and how far forward of the middle the wheel, how far out that reaches, how
+ * many blades it was made with, and how far up and down the rod goes. And the ladder
+ * up the front of it: how wide, how far out from the bars, and how high the first rung
+ * is and how far from one to the next.
+ */
+export const MILL = {
+  back: 2.6, foot: 1.15, leans: 0.104,
+  girts: [2.15, 3.9, 5.45, 6.8, 7.95, 8.9], top: 9.75, deck: 8.1,
+  hub: 10.5, front: 0.5, wheel: 2, blades: 14, stroke: 0.14,
+  ladder: { wide: 0.36, out: 0.12, first: 0.35, every: 0.3, thick: 0.011 },
+} as const;
+
+/**
+ * What is bolted to that, from the same middle: where the middle of it is, how big
+ * it is, and where somebody has their eyes who is up the ladder and leans over to it.
+ * They stand that far in front of the thing to begin with, go that many rungs up it,
+ * and have their feet that far out from each.
+ */
+export const MAKERS_PLATE = { at: [0.46, 3.786, 0.783], wide: 0.279, high: 0.3, eye: [0.34, 3.94, 1.32], stand: 1.55, rungs: 8, out: 0.28 } as const;
+
 /** The last one on the line: how much of it there is, and how much of that is in the ground. */
 export const LAST_STAKE = { high: 0.8, deep: 0.22 } as const;
 

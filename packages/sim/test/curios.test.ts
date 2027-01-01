@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   arrive,
   createRitual,
+  curiosAmong,
   lookCloser,
   stopLooking,
   stepRitual,
@@ -21,14 +22,15 @@ import {
 } from '../src/index.js';
 
 /**
- * The twenty-eight secrets that could not be found.
+ * The secrets that are found by looking at something.
  *
  * `defaultConditions` infers `{ kind: 'inspecting', targetId: secret.id }` for
- * every `notes` and `strange-objects` secret, and nothing in the product ever
- * wrote `presence.inspecting` — so a shelf of shift entries stopping
- * mid-sentence, with the pencil still in the fold, was authored, validated,
- * shipped, and impossible to meet. These are about whether crouching over a
- * thing now finds it, and whether brushing past one still does not.
+ * every `notes` and `strange-objects` secret, and for a long while nothing in
+ * the product ever wrote `presence.inspecting`, so a shelf of shift entries
+ * that stop in the middle of a sentence was authored, validated, shipped, and
+ * impossible to meet. These are about whether keeping their head down at a
+ * thing finds it, and whether brushing past one still does not. Where each of
+ * them is belongs to the campsites, and is held by `finds.test.ts`.
  */
 
 const SECRETS: readonly SecretDefinition[] = [
@@ -99,91 +101,28 @@ function crouchFor(ritual: RitualState, seconds: number, secretId: string | null
 }
 
 describe('the things you find by looking', () => {
-  it('gives every looked-at secret somewhere to be, and leaves the others alone', () => {
+  it('are those of its secrets that are looked at, and none of the others', () => {
     const ritual = campsite();
-    const ids = ritual.curios.map((curio) => curio.secretId);
-    expect(ids).toContain('the_tackle_cans');
-    expect(ids).toContain('the_thirty_second_stake');
-    // A secret you witness rather than examine is not a thing standing in the
-    // clearing, and giving it one would be a prop nobody wrote.
-    expect(ids).not.toContain('the_light_on_the_road');
+    // One that is witnessed rather than looked at is not a thing that lies about.
+    expect(ritual.curios.map(({ secretId }) => secretId)).toEqual(['the_tackle_cans', 'the_thirty_second_stake']);
     expect(SECRETS.filter(isLookedAt)).toHaveLength(2);
+    expect(ritual.curios.every(({ looked }) => !looked)).toBe(true);
   });
 
-  it('puts them somewhere you can walk to, out of the fire', () => {
-    const ritual = campsite();
-    for (const curio of ritual.curios) {
-      const distance = Math.hypot(curio.x, curio.z);
-      expect(distance, `${curio.secretId} is in the fire`).toBeGreaterThan(2.2);
-      expect(distance, `${curio.secretId} is outside the campsite`).toBeLessThan(34 - 1.3);
-    }
+  it('go by what there is to look at, where the title does not say that', () => {
+    const stake: SecretDefinition = { ...SECRETS[1]!, title: 'Thirty-two of thirty-one', called: 'the last of the stakes' };
+    expect(curiosAmong([SECRETS[0]!, stake]).map(({ label }) => label)).toEqual(['The tackle cans', 'the last of the stakes']);
   });
 
-  it('puts them in the same place on every device, and a different one at each campsite', () => {
-    const here = campsite().curios.map((c) => `${c.secretId}:${c.x.toFixed(3)}:${c.z.toFixed(3)}`);
-    const again = campsite().curios.map((c) => `${c.secretId}:${c.x.toFixed(3)}:${c.z.toFixed(3)}`);
-    expect(again).toEqual(here);
-
-    const elsewhere = createRitual({
-      campsiteSeed: 'a-different-camp',
-      environmentId: 'pine_hollow',
-      now: 0,
-      walkableRadiusM: 34,
-      world: { secrets: SECRETS, landmarks: [], trailBearing: 0.69 },
-    }).curios.map((c) => `${c.secretId}:${c.x.toFixed(3)}:${c.z.toFixed(3)}`);
-    expect(elsewhere).not.toEqual(here);
-  });
-
-  it('carries the title the catalogue already wrote, so nothing new is authored', () => {
-    const ritual = campsite();
-    expect(ritual.curios.map((c) => c.label)).toContain('The tackle cans');
-  });
-
-  it('looks like the thing its title says it is', () => {
-    /*
-     * A label reading "the tin in the creek" over a plank shelf tells the
-     * player the world is arbitrary. The titles were written with the nouns
-     * in them; the shape reads those rather than guessing from the channel,
-     * which is what put a shelf under the tin in the first place.
-     */
-    const ritual = campsite();
-    const shapeOf = (id: string): string | undefined => ritual.curios.find((c) => c.secretId === id)?.shape;
-    expect(shapeOf('the_tackle_cans')).toBe('tin');
-    expect(shapeOf('the_thirty_second_stake')).toBe('stake');
-  });
-
-  it('does not move one curio because another was renamed', () => {
-    /*
-     * The shape is drawn from the campsite's stream whether or not the title
-     * names one, so a title edit cannot desynchronise the placements that
-     * follow it. Without that, renaming the first secret would silently
-     * relocate every other curio at the campsite.
-     */
-    const renamed = SECRETS.map((secret) =>
-      secret.id === 'the_tackle_cans' ? { ...secret, title: 'The thing on the shelf' } : secret,
-    );
-    const before = campsite().curios.find((c) => c.secretId === 'the_thirty_second_stake');
-    const after = createRitual({
-      campsiteSeed: 'curio-camp',
-      environmentId: 'pine_hollow',
-      now: 0,
-      walkableRadiusM: 34,
-      world: { secrets: renamed, landmarks: [], trailBearing: 0.69, occupied: [{ x: 0, z: 0, radius: 0.62 }] },
-    }).curios.find((c) => c.secretId === 'the_thirty_second_stake');
-    expect(after?.x).toBe(before?.x);
-    expect(after?.z).toBe(before?.z);
-  });
-
-  it('has what is found only once there only until it is, and then what that left, and all the rest where it was', () => {
+  it('has what is found only once there only until it is, and then what that left, and has all the rest', () => {
     const known = (secretId: string, visitIndex: number) => {
       const secret = SECRETS.find(({ id }) => id === secretId)!;
       return { secretId, at: 90, visitIndex, oneTime: secret.oneTime, evidence: secret.oneTime ? secret.leavesEvidence : null };
     };
-    const where = (ritual: RitualState) => ritual.curios.map(({ secretId, x, z }) => ({ secretId, x, z }));
     const first = campsite();
     expect(first.leftHere).toEqual([]);
     const later = campsite({ visitIndex: 5, knownSecrets: [known('the_thirty_second_stake', 3), known('the_tackle_cans', 2)] });
-    expect(where(later)).toEqual(where(first).filter(({ secretId }) => secretId !== 'the_thirty_second_stake'));
+    expect(later.curios).toEqual(first.curios.filter(({ secretId }) => secretId !== 'the_thirty_second_stake'));
     expect(later.leftHere).toEqual([{ secretId: 'the_thirty_second_stake', ago: 2 }]);
   });
 

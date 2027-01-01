@@ -66,8 +66,6 @@ export interface Skyline {
   /** How deep the ground mist lies, metres, and how far you see into it. */
   readonly mistTop: number;
   readonly mistM: number;
-  /** A windmill's wheel, which turns, so it is not in the painting. */
-  readonly wheel?: { readonly x: number; readonly z: number; readonly up: number; readonly radius: number; readonly facing: number };
 }
 
 export interface SkylineOptions {
@@ -893,20 +891,13 @@ const sweetgrassCoulee: Site = (options) => {
       from(9000, 24000, d, () => 260 * swell(x, z, 8000, seed + 3) ** 2.2)
     );
   };
-  const toMill = bearingOf(options, 'windmill', 3.7);
-  const mill = at(toMill, 176);
+  const toMill = bearingOf(options, 'windmill', Math.PI);
   const grass = rgb(0xb09a5c);
   const green = rgb(0x8c8a4c);
   const clay = rgb(0xa98a64);
-  const ground = height(mill.x, mill.z);
-  const footing = ground === NO_LAND ? 0 : ground;
   return {
     country: {
-      height: (x, z) => {
-        const h = height(x, z);
-        // It stands on something, wherever along the river that puts it.
-        return h === NO_LAND && span(x - mill.x, z - mill.z) < 6 ? 0 : h;
-      },
+      height,
       surface: (x, z, _h, steep, o) => {
         mixInto(o, grass, green, ease(0.42, 0.68, swell(x, z, 75, seed + 5)));
         mixInto(o, o, clay, ease(0.12, 0.24, steep));
@@ -926,17 +917,15 @@ const sweetgrassCoulee: Site = (options) => {
           grows: (x, z) => {
             const past = pastShore(river, x, z);
             const near = past > 0 ? past - 66 : -past - 60;
-            // And none in front of the mill, which is to be seen against the sky.
+            // And none behind the mill, which is to be seen against the sky.
             const clear = ease(0.18, 0.3, roundFrom(x, z, toMill));
             return near < 0 ? 0 : clear * 0.8 * (1 - ease(20, 90, near)) * ease(0.4, 0.62, swell(x, z, 110, seed + 6));
           },
         }),
-        { ...mill, tall: 14, shape: 'windmill', colour: rgb(0x4a4f56), seed },
       ],
     },
     floor: 0x97845a,
     lights: [],
-    wheel: { ...mill, up: footing + 14.2, radius: 2.7, facing: Math.atan2(mill.z, mill.x) + 0.5 },
     clearM: 30000,
     mistTop: 5,
     mistM: 2400,

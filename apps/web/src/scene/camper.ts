@@ -17,12 +17,14 @@ import * as THREE from 'three';
 import { angleDelta, approach, clamp, hashString, wrapAngle, type Vec3 } from '@somemore/sim';
 import type { Gesture } from '@somemore/protocol';
 import type { RemotePlayer } from '../net/roster.js';
+import type { Rungs } from '../render/landmarkMaker.js';
 import { Figure } from '../render/limbs.js';
 import { PERSON_SHEET, THINGS, WRITTEN_M, buildPerson, looksOf, paintPerson, type Person } from '../render/person.js';
 import { createPs1Material, releasePs1Material, type RenderSettings } from '../render/ps1.js';
 import { sheetTexture } from '../render/sheet.js';
 import type { Point } from '../render/tubes.js';
 import { lookedAt, type Whereabouts } from './company.js';
+import { rungsUp, seenOn } from './ladder.js';
 import { Nameplate } from './nameplate.js';
 import { Bearing, GESTURE_S, SHUTTER_S, inTheirFrame, stridesAt, type Deed } from './poses.js';
 
@@ -77,6 +79,9 @@ export class Camper {
   private clock = 0;
   private posed = -Infinity;
   private beat = 0;
+  /** How high their feet are, and how long it is since they were on a ladder, seconds. */
+  private high: number;
+  private off = Infinity;
   facing: number;
   private there = false;
   private pack: number;
@@ -96,6 +101,7 @@ export class Camper {
     this.scale = looks.tall / WRITTEN_M;
     this.own = (hashString(`own:${who.accountId}`) % 997) / 997;
     this.was = { x: who.position.x, z: who.position.z };
+    this.high = who.position.y;
     this.facing = who.phase === 'approaching' ? Math.atan2(-who.position.z, -who.position.x) : who.targetFacingY;
     this.pack = who.phase === 'approaching' ? PACK_S : 0;
     this.name = new Nameplate(who.name);
@@ -144,6 +150,10 @@ export class Camper {
     this.there = here && Math.hypot(at.x - position.x, at.z - position.z) < (this.there ? GONE_M : THERE_M);
     const posture = this.there || at.posture === 'calling' || at.posture === 'peering' ? at.posture : 'standing';
     const busy = this.there ? at.busyWith : null;
+    const ladder = this.there ? at.ladder : null;
+    // They are heard from a few times a second, which is no way to go up a ladder, or to step off one.
+    this.off = ladder ? 0 : this.off + dt;
+    this.high = this.off < 0.5 ? approach(this.high, position.y, 11, dt) : position.y;
 
     // Their feet go the way they are going, or the opposite of it, and the rest of the time they come round after their eyes.
     const way = speed > 0.3 ? Math.atan2(going.z, going.x) : null;
@@ -163,7 +173,7 @@ export class Camper {
     this.pack = !here ? PACK_S : posture !== 'standing' || who.activity !== 'idle' ? 0 : Math.max(0, this.pack - dt);
     this.lamp = around.torch || (who.flashlight && around.dark > 0.25);
 
-    this.group.position.set(position.x, position.y, position.z);
+    this.group.position.set(position.x, this.high, position.z);
     this.body.rotation.y = -this.facing;
     this.body.scale.setScalar(this.scale);
     this.body.material.emissiveIntensity = UNLIT * (0.15 + 0.85 * who.legibility);
@@ -171,7 +181,7 @@ export class Camper {
     if (this.clock - this.posed >= HELD_S) {
       const since = Math.min(this.clock - this.posed, 1);
       this.posed = this.clock;
-      this.pose(since, who, { posture, steps, busy, seat: at.seat, looks }, around);
+      this.pose(since, who, { posture, steps, busy, ladder, seat: at.seat, looks }, around);
     }
     // Up first, and then off.
     who.rooted = posture === 'standing' && this.bearing.down;
@@ -184,7 +194,7 @@ export class Camper {
   private pose(
     dt: number,
     who: RemotePlayer,
-    { posture, steps, busy, seat, looks }: { posture: Deed['posture']; steps: number; busy: Readonly<Vec3> | null; seat: number; looks: number },
+    { posture, steps, busy, ladder, seat, looks }: { posture: Deed['posture']; steps: number; busy: Readonly<Vec3> | null; ladder: Rungs<Vec3> | null; seat: number; looks: number },
     { sights, gesture, still }: Around,
   ): void {
     const { position } = who;
@@ -205,6 +215,7 @@ export class Camper {
       look: [clamp(angleDelta(this.facing, round), -NECK[0], NECK[0]), posture === 'lying' ? 0 : clamp(up, -NECK[1], NECK[1])],
       warm: Math.hypot(position.x, position.z) < 2.9 && Math.abs(angleDelta(this.facing, fire)) < 0.8,
       at: busy ? inTheirFrame(busy, position, this.facing, this.scale) : null,
+      rungs: ladder && this.onRungs(ladder),
       fire: inTheirFrame({ x: 0, y: 0.25, z: 0 }, position, this.facing, this.scale),
       lamp: this.lamp,
       pack: this.pack > 0 ? 1 : 0,
@@ -218,6 +229,12 @@ export class Camper {
     // Everything they always have, and then the things, as far as the last of them that is out.
     const { all, things } = this.person;
     this.body.geometry.setDrawRange(0, THINGS.reduce((last, thing) => (this.bearing.has[thing] > 0 ? Math.max(last, things[thing][1]) : last), all));
+  }
+
+  private onRungs(ladder: Rungs<Vec3>): NonNullable<Deed['rungs']> {
+    const { hands, feet } = seenOn(ladder, rungsUp(ladder, this.high));
+    const theirs = (place: Readonly<Vec3>): Point => inTheirFrame(place, this.group.position, this.facing, this.scale);
+    return { hands: [theirs(hands[0]), theirs(hands[1])], feet: [theirs(feet[0]), theirs(feet[1])] };
   }
 
   /** Where somewhere on them has got to, in the world. */

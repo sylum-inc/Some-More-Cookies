@@ -117,7 +117,8 @@ import { Crumbs } from './Crumbs.js';
 import { LeftOut } from './LeftOut.js';
 import { createCrumbs, shed } from './crumbs.js';
 import { Finds } from './Finds.js';
-import { Seen, aimAt, awayFrom, downTo, findsOn, footOf, hasLeftFind, leftOn, lensOn, stanceFor, upIt, type Free, type PlacedFind } from './finds.js';
+import { Seen, aimAt, awayFrom, downTo, facesIt, findsOn, footOf, hasLeftFind, isBelow, leftOn, lensOn, stanceFor, upIt, type Free, type PlacedFind } from './finds.js';
+import { feetOn, footOn, stepLadder, type OnLadder } from './ladder.js';
 import { LISTENING_FOV, POOL_FOV, SHADOW_FOV, SHEET_FOV, STAGE_STANCE, approachFor, focusFor, isAnchored, isAtTheJob, lensFor, nearEnough } from './framing.js';
 import { closeEyes, createBlink, holdsStill, standsOnTheWay, stepBlink } from './blink.js';
 import { HELD_OUT, HELD_TO_EAT, asideFor, holdPointFor } from './hold.js';
@@ -146,6 +147,7 @@ import { RodInTheHand, useKitMaterial } from './Rod.js';
 import { Torch } from './Torch.js';
 import { CallingHands } from './Calling.js';
 import { WhistlingHands } from './Whistle.js';
+import { OnTheRungs } from './Ladder.js';
 import { ArmsOut } from './Rail.js';
 import { ShadowPlay } from './ShadowPlay.js';
 import { hasLeftShadows, headBefore, lookBefore, seatFor, settledAt } from './shadowplay.js';
@@ -219,22 +221,9 @@ function atThePit(player: PlayerState): boolean {
   return Math.hypot(player.position.x, player.position.z) < CROUCH_AT_THE_FIRE;
 }
 
-/**
- * How near you have to be for the body to notice something at your feet.
- *
- * Matches the reach that offers the prompt, so the stoop and the button arrive
- * together — the thing you are being told about comes up into frame at the
- * same moment you are told about it.
- */
-const CURIO_STOOP_M = 1.35;
-
 /** As a cosine: this near to straight in front of them, nobody turns their head to see a thing. */
 const LOOKING_AT_IT = 0.8;
 
-/** True when there is something small enough to miss right beside you. What is where it should be is got down to when it is looked at, and not before. */
-function atACurio(player: PlayerState, ritual: RitualState, finds: readonly PlacedFind[]): boolean {
-  return ritual.curios.some(({ secretId, x, z }) => Math.hypot(x - player.position.x, z - player.position.z) < CURIO_STOOP_M && !finds.some(({ id }) => id === secretId));
-}
 
 /**
  * Whether the player's hands are free to be put in the fire.
@@ -449,7 +438,7 @@ export interface WorldProps {
    * standing still — the footstep synthesiser exists, with five materials, and
    * had never once been called.
    */
-  onFootfall?: (weight: number) => void;
+  onFootfall?: (weight: number, on?: 'iron') => void;
   /** Lightning, and how near. */
   onStrike?: (near: number) => void;
   /** Acting on a thing by touching it, when it is within reach. Same path as the reach button. */
@@ -668,6 +657,19 @@ export function World({
   const seenOf = useRef(new Seen());
   /** Which of them they are down at. */
   const findBefore = (): PlacedFind | null => finds.find(({ id }) => id === (inspectingRef?.current ?? null)) ?? null;
+  /** The ladder they are on, if what they are on is a ladder. */
+  const ladder = useRef<OnLadder | null>(null);
+  const footWasOn = useRef(0);
+  /** Whether there is any of one still to go, up it or down it. */
+  const hasRungsToGo = (): boolean => {
+    const [find, on] = [findBefore(), ladder.current];
+    return find?.rungs ? on?.id !== find.id || on.up < find.rungs.many : on !== null;
+  };
+  /** Which of them is before their eyes. What is up a ladder is not that until they are, and not while they look at the view. */
+  const findAtHand = (): PlacedFind | null => {
+    const find = findBefore();
+    return find && (!find.rungs || (downTo(find, player) > 0 && facesIt(find, player))) ? find : null;
+  };
   /** Up from it. */
   const leaveFind = (): void => {
     if (inspectingRef) inspectingRef.current = null;
@@ -707,7 +709,8 @@ export function World({
   const eyeAt = (doing: RitualStage): Vec3 => {
     if (doing === 'roasting') return roastEye(bearingFromFire(player));
     const over = bentOver(doing);
-    if (over) return over.head();
+    // On the way up a ladder they look up at what is at the top of it, from where they have got to.
+    if (over && (over.much > 0 || !findBefore()?.rungs)) return over.head();
     if (doing !== 'assembling') return eyePosition(player, eyeScratch);
     const [x, y, z] = benchEyeInWorld(size.width / size.height);
     eyeScratch.x = x;
@@ -717,7 +720,7 @@ export function World({
   };
   /** How wide a view they have of whatever they are doing. */
   const lensNow = (doing: RitualStage): number => {
-    const find = bentOver(doing) && findBefore();
+    const find = bentOver(doing) && findAtHand();
     if (find) return lensOn(find, size, freeRef?.current ?? null, seenOf.current.of(find.id), settings.reducedMotion);
     const closeTo = poolBeside() ? POOL_FOV : ritual.mothSheet?.close ? SHEET_FOV : handsUp() ? SHADOW_FOV : isListening(ritual) ? LISTENING_FOV : undefined;
     return lensFor(doing, size.width / size.height, ritual.stargazing.binoculars, closeTo);
@@ -725,6 +728,8 @@ export function World({
   const isSent = (): boolean => player.moveTarget !== null && player.moveTarget === sentTo.current;
   /** Whether all of what is being asked of them comes to more than a glance. */
   const isFar = (doing: RitualStage): boolean => {
+    // Off it or not, it is back down a ladder first.
+    if (hasRungsToGo()) return true;
     // Off somewhere of their own accord, they are not being sent anywhere.
     const { move } = intentRef.current;
     if (!anchored && (move?.forward || move?.strafe || (player.moveTarget && !isSent()))) return false;
@@ -759,7 +764,7 @@ export function World({
     Object.assign(intentRef.current, { move: undefined, look: undefined, lookRate: undefined });
     for (let i = 0; i < LONGEST_WALK; i += 1) {
       moveBody(SIM_DT);
-      if (!lookGoal.current && !player.goingTo && !isSent() && !isClimbing(player) && Math.abs(stanceTarget(player) - player.stance) < 0.002) break;
+      if (!lookGoal.current && !player.goingTo && !isSent() && !isClimbing(player) && !hasRungsToGo() && Math.abs(stanceTarget(player) - player.stance) < 0.002) break;
     }
     Object.assign(intentRef.current, { move, lookRate });
   };
@@ -820,8 +825,6 @@ export function World({
     });
     return [[...findsOn(standing, ritual.curios), ...campground.finds.filter(({ onATree }) => onATree)], leftOn(standing, ritual.leftHere)] as const;
   }, [state.environmentId, walkable, drawnGrid, ritual.landmarks, ritual.curios, ritual.leftHere, campground.finds]);
-  /** And what nobody has found the place of yet. */
-  const unplaced = useMemo(() => ritual.curios.filter(({ secretId }) => !finds.some(({ id }) => id === secretId)), [ritual.curios, finds]);
   /** How high a thing lies here: on the ground as it is drawn, or on what is on it. */
   const liesAt = useCallback(
     (x: number, z: number): number => {
@@ -1092,30 +1095,24 @@ export function World({
        */
       const atTheFire = (ritual.stage === 'at-fire' || ritual.stage === 'after') && atThePit(player);
       /*
-       * And crouching over a curio, which is the fire's problem again and
-       * worse.
+       * And getting down to whatever they are looking at, which is the fire's
+       * problem again and worse.
        *
-       * The eye is at one metre and a half; a tin on its side is sixteen
-       * centimetres tall. From standing, at the range that offers the prompt,
-       * it is not a smudge at the bottom of the frame — it is twenty degrees
-       * *below* the bottom of the frame, off screen entirely. The first build
-       * of this put a button reading "Look closely at the tin in the creek"
-       * over an empty patch of ground, which is the same failure the curios
-       * were written to fix, moved one step later: a thing authored, placed,
-       * and impossible to see.
-       *
-       * So the body goes down to it. Coming within reach is a stoop, the way
-       * the pit is; actually looking is a kneel, and the head is aimed at the
-       * thing by the goal below.
+       * The eye is at a metre and a half, and a tin on its side is sixteen
+       * centimetres tall. From standing it is off the bottom of the picture
+       * altogether, and a button that reads "Look closely at the tackle cans"
+       * over an empty patch of ground is offering something nobody can see.
+       * So the body goes down to it, as far as it is low, and the head is
+       * aimed at it by the goal below.
        */
       const inspecting = inspectingRef?.current ?? null;
       const find = findBefore();
       const how = find && stanceFor(find, footing(walkable, find.stand.x, find.stand.z));
       // A sheet on a line is where a head is already.
       const kneels = find ? how === 'kneel' : inspecting !== null && sheetBefore() === null;
-      const overACurio = find ? how !== 'stand' : kneels || atACurio(player, ritual, finds);
+      const getsDown = find ? how !== 'stand' : kneels;
       const onRail = ritual.rail !== null && ritual.rail.on !== null;
-      const crouches = !onRail && (stance === 'crouch' || atTheFire || overACurio || handsUp() !== null);
+      const crouches = !onRail && (stance === 'crouch' || atTheFire || getsDown || handsUp() !== null);
       intentRef.current.kneel = restingIntent.kneel = stance === 'kneel' || kneels;
       intentRef.current.crouch = restingIntent.crouch = crouches;
       // Stepping up to the open door is done looking in through it. Turning to
@@ -1151,18 +1148,8 @@ export function World({
           lookGoal.current = onSheet(sheet, at, groundAt(sheet.x, sheet.z));
         }
         if (find) {
-          setOff(find.stand);
+          if (ladder.current?.id !== find.id) setOff(find.stand);
           delete intentRef.current.target;
-        }
-        const curio = inspecting === null || find ? undefined : ritual.curios.find((c) => c.secretId === inspecting);
-        if (curio) {
-          lookGoal.current = [
-            curio.x,
-            // The thing itself, a hand's breadth up: a tin on its side is
-            // sixteen centimetres tall and a stake's tag is at thirty-six.
-            terrainHeight(curio.x, curio.z, walkable.seed, walkable.amplitude, walkable.basin) + 0.18,
-            curio.z,
-          ];
         }
       } else if (find) {
         // Anywhere they go now is up and away from there.
@@ -1272,6 +1259,14 @@ export function World({
         if (sat && !lastOnChair.current) lookGoal.current = theRestOfIt(groundAt);
         lastOnChair.current = sat;
       }
+      // What is up a ladder is climbed to, and climbed down from before they are anywhere else.
+      if (find?.rungs && !ladder.current && !player.moveTarget && isBelow(find, player)) ladder.current = { id: find.id, rungs: find.rungs, from: { ...player.position }, up: 0 };
+      if (ladder.current) {
+        delete intentRef.current.sit;
+        stepLadder(ladder.current, ladder.current.id === find?.id, dt);
+        if (ladder.current.up > 0) intentRef.current.carried = feetOn(ladder.current);
+        else ladder.current = null;
+      }
       // Nobody walks off with a stick in the fire, then or when it is done.
       if (anchored) delete intentRef.current.target;
       else if (!player.climb && (player.seated || ritual.stargazing.posture === 'reclined')) {
@@ -1346,7 +1341,7 @@ export function World({
         // And they are there: somebody walking is looking where they are going.
         // A thing with words on it is as large as there is room for, so there is less to spare at the sides of it.
         const near = nearEnough(lensNow(doing), aspect) * (findBefore() ? 0.4 : 1);
-        if (eyeSettled && !player.moveTarget && !isClimbing(player) && Math.abs(turn) < near && Math.abs(wantPitch - player.pitch) < near) {
+        if (eyeSettled && !player.moveTarget && !isClimbing(player) && !hasRungsToGo() && Math.abs(turn) < near && Math.abs(wantPitch - player.pitch) < near) {
           lookGoal.current = null;
         }
       }
@@ -1391,6 +1386,7 @@ export function World({
       presenceScratch.pitch = player.pitch;
       presenceScratch.seated = player.seated;
       presenceScratch.seatId = ritual.rail && onTheChair(player) ? CHAIR.id : seatOf(player);
+      presenceScratch.onLadder = ladder.current !== null;
       presenceScratch.places = placesAt(player, walkable, placesScratch);
       /*
        * What is being crouched over, written every step.
@@ -1411,11 +1407,7 @@ export function World({
         if (hasLeftFind(find, player) && !isSent()) leaveFind();
       } else if (looking !== null) {
         const pool = poolBeside();
-        const thing = pool ?? ritual.curios.find((c) => c.secretId === looking);
-        const gone =
-          thing === undefined ||
-          player.seated ||
-          Math.hypot(thing.x - player.position.x, thing.z - player.position.z) > (pool ? pool.radiusM + LEFT_IT_M : 1.9);
+        const gone = pool === null || player.seated || Math.hypot(pool.x - player.position.x, pool.z - player.position.z) > pool.radiusM + LEFT_IT_M;
         if (gone && inspectingRef) inspectingRef.current = null;
       }
       const pool = poolNamed(ritual, inspectingRef?.current ?? null);
@@ -1639,8 +1631,8 @@ export function World({
       const sway = stepCameraMotion(
         motion,
         {
-          // Up on a rail it is one foot in front of the other, and those are counted there.
-          speed: upOnRail ? 0 : player.speed,
+          // Up on a rail it is one foot in front of the other, and those are counted there; and up a ladder it is one above the other.
+          speed: upOnRail || ladder.current ? 0 : player.speed,
           turnRate: delta > 0 ? turnRate / delta : 0,
           pitchRate,
           strafe,
@@ -1778,6 +1770,9 @@ export function World({
         tracks.step(ME, player.position, player.facing);
         onFootfall?.(Math.min(1, player.speed / 1.4));
       }
+      const rung = footOn(ladder.current);
+      if (rung !== footWasOn.current) onFootfall?.(0.75, rung > 0 ? 'iron' : undefined);
+      footWasOn.current = rung;
       // Handed to next frame's hand placement. See `heldSwing`'s comment for
       // why this is a ref and not a local.
       heldSwing.current = heldSwingOf(sway);
@@ -1840,6 +1835,7 @@ export function World({
     handsBusy() ||
     fingerRef.current ||
     armsOutRef.current ||
+    ladder.current !== null ||
     ritual.stage === 'machine' ||
     ritual.stage === 'reveal' ||
     (showSandwichInHand && arm.current.lowered < 1);
@@ -1870,8 +1866,6 @@ export function World({
         fuelPatches={ritual.gathering.patches}
         landmarks={ritual.landmarks}
         onGrown={setPlantings}
-        curios={unplaced}
-        onLookCloser={(secretId) => touchIfInReach(`look:${secretId}`)}
         onVisitLandmark={(id) => {
           // Reachable only from where you are standing, for the same reason
           // the firewood is: a tap on something across the clearing is a walk.
@@ -2019,7 +2013,7 @@ export function World({
         settings={settings}
         when={whenItIs}
         seen={seenOf.current}
-        looking={() => findBefore()?.id ?? null}
+        looking={() => findAtHand()?.id ?? null}
         torchOn={() => ritual.torch.held && ritual.torch.on}
         daylight={() => ritual.stargazing.sky.sun.daylight}
         damp={() => weatherLook(ritual.weather).wet}
@@ -2056,7 +2050,7 @@ export function World({
         swing={heldSwing}
         leanRef={leaningOut}
         closeTo={() => {
-          const find = findBefore();
+          const find = findAtHand();
           return find && { away: awayFrom(find), across: Math.max(find.wide, find.high) * 0.62, foot: footOf(find, size, freeRef?.current ?? null) };
         }}
         handMaterial={handMaterial}
@@ -2070,6 +2064,9 @@ export function World({
         <WhistlingHands ritual={ritual} player={player} settings={settings} swing={heldSwing} handMaterial={handMaterial} upRef={whistlingRef} />
       )}
       {ritual.rail && <ArmsOut ritual={ritual} player={player} settings={settings} handMaterial={handMaterial} upRef={armsOutRef} />}
+      {finds.some(({ rungs }) => rungs) && (
+        <OnTheRungs ladderRef={ladder} settings={settings} handMaterial={handMaterial} oneHanded={() => ritual.torch.held} isThere={() => findAtHand() !== null} />
+      )}
       {ritual.shadowPlay && (
         <ShadowPlay
           play={ritual.shadowPlay}

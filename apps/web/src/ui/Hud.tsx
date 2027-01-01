@@ -61,7 +61,7 @@ import {
 export interface HudProps {
   ritual: RitualState;
   /** What is within arm's reach right now, if anything. */
-  reach: { id: string } | null;
+  reach: { id: string; readonly climbs?: true } | null;
   /** How the stone is being held, while there is one. */
   grip?: ThrowGrip;
   /** Whether the player is sitting down, so the log can offer the opposite. */
@@ -197,7 +197,7 @@ const REACH_LABELS: Record<string, string> = {
  * up" once you are on it, the torch says "switch it off" once it is in your
  * hand, and the water says "throw it" once there is a stone in the other one.
  */
-export function reachLabel(id: string, ritual?: RitualState, seated = false, inspecting: string | null = null): string {
+export function reachLabel(id: string, ritual?: RitualState, seated = false, inspecting: string | null = null, climbs = false): string {
   if (ritual) {
     /*
      * A pit with nothing in it is not a pit you poke.
@@ -249,6 +249,7 @@ export function reachLabel(id: string, ritual?: RitualState, seated = false, ins
      */
     if (id.startsWith('look:')) {
       const curio = ritual.curios.find((c) => `look:${c.secretId}` === id);
+      if (curio && climbs) return inspecting === curio.secretId ? 'Climb down' : `Climb up to ${midSentence(curio.label)}`;
       if (curio) return inspecting === curio.secretId ? 'Straighten up' : `Look closely at ${midSentence(curio.label)}`;
     }
     if (id.startsWith('pool:')) return inspecting === id ? 'Straighten up' : 'Get down to the pool';
@@ -468,6 +469,8 @@ export function guidanceFor(
         return keys ? '{hold R} wind it in {let go} when the line sings' : '{hold} wind it in {let go} when the line sings';
       }
       if (ritual.fishing.phase === 'landed') return '';
+      // Down at something small they are looking, and on a ladder they are climbing.
+      if (isAtSomething(ritual)) return '';
       // Down beside a pool, until they have had a finger in it. And then nothing: they are looking.
       if ((ritual.tidepools?.over ?? null) !== null) {
         if (ritual.tidepoolEvents.some(({ kind }) => kind === 'dipped')) return '';
@@ -561,12 +564,16 @@ export function guidanceFor(
       if (ritual.bite.bites > 0) return '';
       return keys ? '{Enter} take a bite' : '{tap} take a bite';
     case 'after':
+      if (isAtSomething(ritual)) return '';
       if (hasBlade(ritual)) return hintAtWhistle(ritual, keys) ?? '';
       return hintAtRail(ritual, keys) ?? (ritual.shadowPlay?.being && hintAtShadows(ritual, keys, onFoot)) ?? hintAtRegister(ritual, keys) ?? hintAtWall(ritual, keys) ?? untilTheNext(ritual, stickHolder);
     default:
       return '';
   }
 }
+
+/** Whether what they are doing with both hands is looking at something, or getting up to it or down from it. */
+const isAtSomething = ({ looking, presence }: RitualState): boolean => looking !== null || presence.onLadder;
 
 /** As brown all over as anybody would want one who has not said otherwise. */
 const DONE_BROWN = 0.35;
@@ -733,8 +740,8 @@ export function changesByItself(ritual: RitualState, seated: boolean, grip: Thro
   const { rail } = ritual;
   const line = rail ? `${isUp(rail)}${rail.wants.on > 0}${isFarOut(ritual)}` : '';
   // How far along the one being made is. At a shared fire that is somebody else's doing, or what we did a moment ago.
-  const { making, whose, assembly, machine, looking } = ritual;
-  const one = `${making}${whose}${assembly.heldKind}${assembly.components.length}${machine.stage}/${looking ?? ''}`;
+  const { making, whose, assembly, machine, looking, presence } = ritual;
+  const one = `${making}${whose}${assembly.heldKind}${assembly.components.length}${machine.stage}/${looking ?? ''}${presence.onLadder}`;
   // And one on the ground, which somebody else put there.
   const leftOut = ritual.offering ? `${ritual.offering.x},${ritual.offering.z}` : '';
   return `${one}/${leftOut}/${heat}/${seated}/${ritual.stargazing.posture}/${ritual.fishing.phase}/${calling}/${pools}/${box}/${sheet}/${shadows}/${book}/${wall}/${grass}/${line}/${activityLine(ritual, grip) ?? ''}`;
@@ -961,7 +968,7 @@ export function Hud(props: HudProps): React.ReactElement {
         }}
         onPointerUp={() => setTimeout(() => (wound.current = false), 0)}
         onKeyUp={() => setTimeout(() => (wound.current = false), 0)}
-        aria-label={reachLabel(reach.id, ritual, props.seated ?? false, props.inspecting ?? null)}
+        aria-label={reachLabel(reach.id, ritual, props.seated ?? false, props.inspecting ?? null, reach.climbs)}
         style={{
           display: 'flex',
           alignItems: 'center',
@@ -990,11 +997,12 @@ export function Hud(props: HudProps): React.ReactElement {
             ...(reach.id === registerId(ritual) && isIntroduced(ritual, reach.id) ? { next: 'verb-sign' as const } : {}),
             ...(reach.id === wallId(ritual) && isIntroduced(ritual, reach.id) ? { next: 'verb-listen' as const } : {}),
             ...(reach.id === 'rail' && isUp(ritual.rail) ? { next: 'verb-rail-off' as const } : {}),
+            ...(reach.climbs ? { next: isDownAt(reach.id, props.inspecting) ? ('verb-climb-down' as const) : ('verb-climb' as const) } : {}),
           })}
           scale={2}
         />
         {highContrast ? (
-          <span>{reachLabel(reach.id, ritual, props.seated ?? false, props.inspecting ?? null)}</span>
+          <span>{reachLabel(reach.id, ritual, props.seated ?? false, props.inspecting ?? null, reach.climbs)}</span>
         ) : null}
       </button>
     ) : null;

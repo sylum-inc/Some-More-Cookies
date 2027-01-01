@@ -247,6 +247,40 @@ function around(radius: number): Grip {
 }
 
 /**
+ * Over a bar that goes across in front of them, and round it: a rung.
+ *
+ * Laid out from the middle of the bar. The heel of the hand is against the near
+ * side of it and the knuckles are on top, the fingers go down behind, and the
+ * thumb comes under it to meet them. What there is to see of that from above is
+ * the back of a hand, with the bar going in at one side and out at the other.
+ */
+function over(radius: number): Grip {
+  /** A place this far round it, up the near side and over the top. */
+  const round = (right: number, degrees: number, out: number): Point => {
+    const angle = (degrees * Math.PI) / 180;
+    return [right, Math.sin(angle) * (radius + out), -Math.cos(angle) * (radius + out)];
+  };
+  const wrapped = (thick: number, right: number, out: number): Finger => ({
+    thick,
+    joints: [round(right, 58, 0.0205 + out), round(right * 1.04, 150, 0.0172 + out), round(right, 222, 0.0122), round(right * 0.96, 290, 0.0112)],
+    back: ([, up, away]) => unit([0, up, away]),
+  });
+  return {
+    fingers: [wrapped(0.0107, -0.0335, 0), wrapped(0.0111, -0.0112, 0.0016), wrapped(0.0106, 0.0106, 0.001), wrapped(0.0092, 0.0306, -0.0014)],
+    thumb: {
+      back: unit([-0.3, -0.86, -0.4]),
+      thick: 0.0121,
+      joints: [[-0.03, -0.006, -0.068], [-0.044, -0.019, -0.038], [-0.0365, -0.0255, -0.008], [-0.0205, -0.0235, 0.0105]],
+    },
+    wrist: [0.004, -0.004, -0.099],
+    elbow: [0.06, -0.17, -0.27],
+    back: unit([0, 0.94, -0.35]),
+    holding: Array.from({ length: 7 }, (_, i) => ({ at: [-0.06 + i * 0.02, 0, 0] as Point, radius })),
+    reaching: 0.6,
+  };
+}
+
+/**
  * At one side of the mouth, to call through.
  *
  * Laid out from the mouth. The palm faces across and the fingers go away from
@@ -484,6 +518,11 @@ export function createSettingGeometry(height: number): THREE.BufferGeometry {
 /** The left hand, on a torch. */
 export function createTorchGripGeometry(radius: number): THREE.BufferGeometry {
   return handOf(around(radius), 'left');
+}
+
+/** Either hand, on a rung. */
+export function createRungGripGeometry(radius: number, side: 'right' | 'left'): THREE.BufferGeometry {
+  return handOf(over(radius), side);
 }
 
 /** Either hand, at the mouth. Both are laid out from the same place. */

@@ -20,7 +20,7 @@ export const CELLS = layOut(LANDMARK_SHEET, {
   gravel: [32, 32], ballast: [32, 32], wetRock: [32, 32], corrugated: [48, 32], rust: [32, 32], galvanised: [32, 32], olive: [32, 32], slabTop: [32, 32], peatFace: [64, 32], iron: [16, 32],
   sand: [32, 32], roof: [32, 32], polished: [48, 24], salt: [24, 24], greenPool: [24, 24], turf: [24, 24], char: [24, 24], duckweed: [24, 24], noWake: [32, 24],
   cacheLid: [40, 22], webbing: [16, 16], endGrain: [16, 16], endOld: [16, 16], card: [14, 18], glowHole: [16, 16], snow: [16, 16], soil: [16, 16], rope: [16, 8],
-  plate: [16, 14], halt: [100, 16], trailA: [74, 13], trailB: [74, 13], trailC: [74, 13], edgeLine: [48, 8], yellowLine: [32, 8], rail: [8, 32], can: [16, 12], pages: [12, 12],
+  plate: [16, 14], steadfast: [60, 24], halt: [100, 16], trailA: [74, 13], trailB: [74, 13], trailC: [74, 13], edgeLine: [48, 8], yellowLine: [32, 8], rail: [8, 32], can: [16, 12], pages: [12, 12],
   reflector: [8, 8], sulphur: [16, 16], redGlass: [6, 6], greenGlass: [6, 6], green: [4, 4], white: [4, 4], black: [4, 4], yellow: [4, 4], orange: [4, 4], steel: [4, 4], brass: [4, 4],
 });
 
@@ -439,6 +439,12 @@ export function paintLandmarks(): { readonly paint: Uint8Array; readonly glow: U
 
     sign(put, C.plate, own('plate'), [112, 88, 62], [226, 214, 178], [['11', 3, 3]], 0.04);
     // The ink has gone violet, the way a laminated card's does.
+    // What is on the tail of the mill. The sun has had most of the red of it.
+    metal(put, C.steadfast, own('steadfast'), [178, 176, 166], { rust: 0.3, runs: 3 });
+    const faded = own('steadfast letters');
+    blitText((x, y) => {
+      if (!faded.chance(0.1)) put(C.steadfast.x + x, C.steadfast.y + y, [150, 58, 48], 0.86 + faded.next() * 0.24);
+    }, 4, 8, 'STEADFAST');
     sign(put, C.card, own('card'), [214, 210, 208], [124, 92, 168], [], 0);
     for (let y = 3; y < 15; y += 2) for (let x = 2; x < (y === 13 ? 7 : 12); x++) if (rng.chance(0.82)) put(C.card.x + x, C.card.y + y, [134, 104, 176]);
     // "Matched the lettering carefully and got the spacing slightly wrong."

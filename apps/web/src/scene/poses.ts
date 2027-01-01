@@ -38,6 +38,8 @@ export interface Deed {
   readonly warm: boolean;
   /** The marshmallow on the end of their stick, the top of the stump, or the front of the machine, when they are busy with it. */
   readonly at: Point | null;
+  /** Both hands and both feet on the rungs of a ladder, right and then left, for somebody who is up one. */
+  readonly rungs?: { readonly hands: readonly [Point, Point]; readonly feet: readonly [Point, Point] } | null;
   /** The middle of the fire, for anybody with something to throw on it. */
   readonly fire: Point;
   /** What they have with them. */
@@ -364,6 +366,18 @@ function soaking(hold: Hold, deed: Deed): void {
   for (const side of ['R', 'L'] as const) arm(hold, side, [0.12, deed.seat + 0.52, 0.42], [-0.5, -0.3, 0.8], [0.5, -0.1, 0.4], [0, -1, 0], 0.15);
 }
 
+/** Up a ladder, and close in to it. */
+function climbing(hold: Hold, deed: Deed, { hands, feet }: NonNullable<Deed['rungs']>): void {
+  hold.set('hips', 0.01, 0.93, 0);
+  hold.set('lean', 0, 0, -0.07);
+  hold.set('bend', 0, 0, -0.03 + breath(deed) * 0.012);
+  // On the ball of it, with the heel out behind.
+  const ankle = ([x, y, z]: Point): Point => [x - 0.13, y + ANKLE, z];
+  legs(hold, ankle(feet[0]), ankle(feet[1]), [1, 0, 0.3], [0.08, -0.08]);
+  grasp(hold, 'R', hands[0], [0, 0, -1], [-0.5, -1, 0.45], [0.2, 1, 0]);
+  grasp(hold, 'L', hands[1], [0, 0, 1], [-0.5, -1, 0.45], [0.2, 1, 0]);
+}
+
 /** Two hands at their mouth. */
 function calling(hold: Hold, deed: Deed): void {
   standing(hold, deed);
@@ -451,6 +465,8 @@ function gesturing(hold: Hold, deed: Deed): void {
 /** How quickly each part of them gets to where it is going, and how quickly in the middle of something quick. */
 const SETTLES = 6.5;
 const QUICK = 17;
+/** And for what has hold of something that is going by them as they climb. */
+const HOLDS = 45;
 /** And no more than this, metres or radians a second, however far there is to go: nobody is on their back one moment and on their feet the next. */
 const MOST: Partial<Readonly<Record<Part, number>>> = { hips: 0.85, lean: 2.2, bend: 2.2, footR: 3.4, footL: 3.4, handR: 4.5, handL: 4.5 };
 /** But a foot that is walking goes a good deal faster than whoever it belongs to, and a hand that is waving than one that is not. */
@@ -474,7 +490,9 @@ export class Bearing {
   hold(deed: Deed, dt: number): void {
     const { wanted, now } = this;
     const { posture, activity, gesture } = deed;
-    if (posture === 'soaking') soaking(wanted, deed);
+    const { rungs } = deed;
+    if (rungs) climbing(wanted, deed, rungs);
+    else if (posture === 'soaking') soaking(wanted, deed);
     else if (posture === 'lying') (deed.seat > 0.1 ? leaning : lying)(wanted, deed);
     else if (activity === 'roasting' && deed.at) roasting(wanted, deed);
     else if (activity === 'assembling' && deed.at) building(wanted, deed);
@@ -484,8 +502,8 @@ export class Bearing {
     else if (posture === 'calling') calling(wanted, deed);
     else if (posture === 'peering') peering(wanted, deed);
     else standing(wanted, deed);
-    if (activity === 'eating' && (posture === 'standing' || posture === 'seated')) eating(wanted, deed);
-    const going = clamp(deed.speed / 0.4, 0, 1);
+    if (activity === 'eating' && !rungs && (posture === 'standing' || posture === 'seated')) eating(wanted, deed);
+    const going = rungs ? 0 : clamp(deed.speed / 0.4, 0, 1);
     const pace = (this.pace = this.held ? approach(this.pace, going, 6, dt) : going);
     // Down at the way in front of them.
     if (deed.lamp && posture !== 'lying') grasp(wanted, 'L', [0.24, 1.0, -0.2], [1, -0.4, 0.05], [-1, -0.4, 0.4]);
@@ -503,9 +521,9 @@ export class Bearing {
         }
       }
     };
-    ease(HANDS, gesture || strides ? QUICK : SETTLES, gesture ? WAVES : 1);
+    ease(HANDS, rungs ? HOLDS : gesture || strides ? QUICK : SETTLES, rungs || gesture ? WAVES : 1);
     ease(BODY, strides ? QUICK * 1.3 : SETTLES, 1);
-    ease(FEET, strides ? QUICK * 1.3 : SETTLES, strides ? STRIDES : 1);
+    ease(FEET, rungs ? HOLDS : strides ? QUICK * 1.3 : SETTLES, rungs || strides ? STRIDES : 1);
     ease(['look'], 7, 1);
     this.held = true;
     this.bend(deed);

@@ -12,6 +12,8 @@
 import type { ArrivalPath, Posture, Presence } from '@somemore/protocol';
 import { angleDelta, bankDistance, footing, isCalling, isReading, terrainHeight, type PlayerState, type RitualState, type Vec3, type WalkableWorld } from '@somemore/sim';
 import type { RemotePlayer, Stand } from '../net/roster.js';
+import type { Rungs } from '../render/landmarkMaker.js';
+import { facingIt, ladderAt } from './ladder.js';
 import { LAYOUT, machineToWorld } from './layout.js';
 import { CHAIR } from './line.js';
 import { poolNamed } from './pools.js';
@@ -146,6 +148,8 @@ export interface Whereabouts extends Stand {
   readonly seat: number;
   /** What they have their hands on. */
   readonly busyWith: Readonly<Vec3> | null;
+  /** What they are up. */
+  readonly ladder: Rungs<Vec3> | null;
   /**
    * They are across from where they think they are, so where they say they are
    * looking is the other way about. Everybody in the tub has their back to the
@@ -173,7 +177,7 @@ const againstTheLog = (along: number): Stand & { facing: number } => ({
  * place already, so it is always the same one that gives way. `you` are where
  * you are, and `maker` is whose the one being made is, if the fire knows.
  */
-export function whereabouts(people: readonly RemotePlayer[], ritual: RitualState, you: PlayerState, world: WalkableWorld, maker: string | null = null): Map<string, Whereabouts> {
+export function whereabouts(people: readonly RemotePlayer[], ritual: RitualState, you: PlayerState, world: WalkableWorld, maker: string | null = null, ladders: readonly Rungs<Vec3>[] = []): Map<string, Whereabouts> {
   const places = new Map<string, Whereabouts>();
   const taken: Flat[] = [you.position];
   const logged: number[] = [];
@@ -187,9 +191,11 @@ export function whereabouts(people: readonly RemotePlayer[], ritual: RitualState
     const said = person.posture ?? (person.phase === 'here' && near(target, LOG, 0.5) ? 'seated' : 'standing');
     const posture = said === 'soaking' && !ritual.soak ? 'seated' : said;
     const ground = level(target.x, target.z);
-    let at: Whereabouts = { x: target.x, z: target.z, facing: null, posture, seat: ground, busyWith: null, across: false };
+    let at: Whereabouts = { x: target.x, z: target.z, facing: null, posture, seat: ground, busyWith: null, ladder: null, across: false };
     const down = posture === 'seated' || posture === 'lying';
-    if (down && near(target, LOG, ON_THE_LOG_M)) {
+    const ladder = posture === 'standing' ? ladderAt(ladders, target, ground) : null;
+    if (ladder) at = { ...at, ladder, facing: facingIt(ladder) };
+    else if (down && near(target, LOG, ON_THE_LOG_M)) {
       const wants = alongLog(target);
       const free = LOG.places.filter((place) => !logged.some((other) => Math.abs(place - other) < 0.5)).sort((a, b) => Math.abs(a - wants) - Math.abs(b - wants));
       const along = free[0] ?? LOG.places[0];
@@ -203,7 +209,7 @@ export function whereabouts(people: readonly RemotePlayer[], ritual: RitualState
     else if (activity === 'assembling' && near(target, { x: LAYOUT.assemblyTable[0], z: LAYOUT.assemblyTable[2] }, WITHIN_REACH_M)) {
       at = { ...at, busyWith: { x: LAYOUT.assemblyTable[0], y: LAYOUT.assemblyTable[1], z: LAYOUT.assemblyTable[2] } };
     }
-    if (at.seat === ground) {
+    if (at.seat === ground && !ladder) {
       at = { ...at, ...besideThem(at, taken, world) };
       if (posture === 'lying') at = { ...at, facing: liesTo(at, world) };
     }

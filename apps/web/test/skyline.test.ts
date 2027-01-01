@@ -11,6 +11,7 @@ import { describe, expect, it } from 'vitest';
 import { ENVIRONMENTS } from '@somemore/content';
 import { onLine } from '@somemore/sim';
 import { GANTRY_M } from '../src/render/line.js';
+import { MILL } from '../src/render/measures.js';
 import { EYE, SKYLINE_DISTANCE, STRIP, columnOfBearing, paintStrip, type PaintedStrip } from '../src/render/skyline.js';
 import { skylineFor, type Skyline } from '../src/scene/skylines.js';
 import { DOME, HALO_DISTANCE } from '../src/scene/NightSky.js';
@@ -95,13 +96,15 @@ describe('it is the one that was written down', () => {
     expect(highest('lantern_mesa', butte + 0.06, 0.004)).toBeGreaterThan(tall * 0.8);
   });
 
-  it('Sweetgrass Coulee: the windmill is on the skyline, with its wheel on top of it', () => {
+  it('Sweetgrass Coulee: the wheel of the windmill is against the sky, and so is most of what it stands on', () => {
     const mill = towards('sweetgrass_coulee', 'windmill');
-    const { skyline } = look('sweetgrass_coulee');
-    expect(Math.atan2(skyline.wheel!.z, skyline.wheel!.x)).toBeCloseTo(mill, 1);
-    // Against the sky, that is, and not against the trees. It was behind them.
-    const tower = highest('sweetgrass_coulee', mill, 0.012);
-    for (const off of [-0.09, -0.06, 0.06, 0.09]) expect(tower).toBeGreaterThan(highest('sweetgrass_coulee', mill + off, 0.012) + 2);
+    // As high up as its lowest blade comes, and as the first bar across it, seen from the fire.
+    const over = (up: number): number => (Math.atan2(up - EYE, 26 + MILL.back) * 180) / Math.PI;
+    for (const off of [-0.09, -0.06, -0.03, 0, 0.03, 0.06, 0.09]) {
+      const land = highest('sweetgrass_coulee', mill + off, 0.012);
+      expect(land).toBeLessThan(over(MILL.hub - MILL.wheel) - 4);
+      expect(land).toBeLessThan(over(MILL.girts[2]));
+    }
   });
 
   it('Loonwater Narrows: an island, with water either side of it', () => {

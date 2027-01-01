@@ -10,10 +10,11 @@
  * both, so that nobody is ever looking one way and hearing it another.
  */
 
-import { hashToUnit, offLine, type DistantSoundSpec, type RitualState } from '@somemore/sim';
+import { hashToUnit, offLine, outOfFrame, type DistantSoundSpec, type RitualState } from '@somemore/sim';
 import type { Place, Whence } from '../audio/far.js';
 import type { Perches } from '../audio/insects.js';
 import type { WaterThere } from '../audio/water.js';
+import { MILL } from '../render/measures.js';
 import { benchToWorld, LANTERN_AT } from './layout.js';
 import { GANTRY, LINE } from './line.js';
 import { TRAIL_BEARING } from './wood.js';
@@ -96,11 +97,16 @@ const ITS_OWN: Readonly<Record<string, (here: Here) => Whence>> = {
 
 /** A landmark is somewhere to look at a thing from, and at some of them the thing is a good deal further on. */
 const FURTHER_ON: Readonly<Record<string, (here: Here, landmark: number) => Place>> = {
-  windmill: (_, landmark) => toward(landmark, 176, 9),
   the_far_light: ({ water }) => toward(water + ROUND_FROM_THE_WATER.porch, 190),
   far_island: ({ water }) => toward(water + ROUND_FROM_THE_WATER.island, 330),
   signal_gantry: () => [GANTRY.x, GANTRY.y + 9, GANTRY.z],
 };
+
+/** And what makes the noise at the top of a tall one: how high up it that is, and how far behind the front of it. */
+const UP_ON: Readonly<Record<string, { readonly up: number; readonly behind: number }>> = { windmill: { up: MILL.hub, behind: MILL.back } };
+
+/** What is only the same way as one of them, and a very long way behind it: a storm. */
+const BEHIND: ReadonlySet<string> = new Set(['far_thunder']);
 
 /** Where one of those is heard from, and where it has got to by the end of it. */
 export function whence({ id, from = 'anywhere' }: Pick<DistantSoundSpec, 'id' | 'from'>, { place, water, landmarks, weather, presence }: RitualState): Whence {
@@ -124,9 +130,13 @@ export function whence({ id, from = 'anywhere' }: Pick<DistantSoundSpec, 'id' | 
   }
   // One that is only ever on the horizon is not among what there is to walk up to.
   const landmark = landmarks.find((one) => one.id === from);
+  const way = landmark ? Math.atan2(landmark.z, landmark.x) : here.bearing;
   const further = FURTHER_ON[from];
-  if (further) return { at: further(here, landmark ? Math.atan2(landmark.z, landmark.x) : here.bearing) };
-  return { at: landmark ? [landmark.x, 1, landmark.z] : toward(here.bearing) };
+  if (further) return { at: further(here, way) };
+  if (!landmark || BEHIND.has(id)) return { at: toward(way) };
+  const { up, behind } = UP_ON[from] ?? { up: 1, behind: 0 };
+  const top = outOfFrame(landmark, 0, -behind);
+  return { at: [top.x, up, top.z] };
 }
 
 /* --- What is always there ------------------------------------------------- */

@@ -873,6 +873,67 @@ test.describe('the things you find by looking', () => {
     });
   }
 
+  for (const still of [false, true]) {
+    test(`are climbed to where there is a ladder, and climbed down from${still ? ', and there is no climbing for whoever asked for less motion' : ''}`, async ({ page }) => {
+      await page.goto('/?camp=curio-camp&env=sweetgrass_coulee');
+      await walkIn(page);
+      if (still) await page.evaluate(() => window.__someMore!.store.updateRender({ reducedMotion: true }));
+      const { label } = await besideFind(page, 'sg_windmill_plate');
+      // Everything that is to be seen of how they go, a picture at a time.
+      await page.evaluate(() => {
+        const { player, three } = window.__someMore!;
+        const went: { y: number; hands: number; grass: boolean }[] = ((window as unknown as { went: unknown[] }).went = []) as never;
+        const look = (): void => {
+          const hands = three!.scene.getObjectByName('on-the-rungs')!;
+          went.push({
+            y: player!.position.y,
+            hands: hands.visible ? hands.children.filter((one) => one.visible && (one as unknown as { isMesh?: boolean }).isMesh).length : 0,
+            grass: document.querySelector('[data-testid="act-whistle"]') !== null || /grass/.test(document.querySelector('[data-testid="guidance"]')?.textContent ?? ''),
+          });
+          requestAnimationFrame(look);
+        };
+        look();
+      });
+      const went = (): Promise<{ y: number; hands: number; grass: boolean }[]> =>
+        page.evaluate(() => (window as unknown as { went: { y: number; hands: number; grass: boolean }[] }).went.splice(0));
+      const ground = await page.evaluate(() => window.__someMore!.player!.position.y);
+      // There is grass to be blown on here, and it takes both hands.
+      await expect(page.getByTestId('act-whistle')).toBeVisible();
+
+      await page.getByRole('button', { name: `Climb up to the${label.slice(3)}` }).click();
+      await page.waitForFunction(() => window.__someMore!.store.state.ritual.presence.inspecting === 'sg_windmill_plate', null, { timeout: 30_000 });
+      await expect.poll(async () => Math.round((await headOff(page, 'sg_windmill_plate')) * 100), { message: 'their head never got to where it is seen from', timeout: 15_000 }).toBeLessThan(6);
+      const up = await went();
+      const top = up.at(-1)!.y;
+      expect(top - ground, 'they are looking at it from the ground').toBeGreaterThan(2);
+      // Up it by the rungs, or there at once: how many pictures there were of them on the way.
+      const between = (all: readonly { y: number }[]): number => all.filter(({ y }) => y > ground + 0.3 && y < top - 0.1).length;
+      if (still) expect(between(up)).toBeLessThan(2);
+      else {
+        expect(between(up)).toBeGreaterThan(5);
+        expect(up.some(({ hands }) => hands === 2), 'nobody climbs a ladder with their hands in their pockets').toBe(true);
+      }
+
+      await page.getByRole('button', { name: 'Climb down' }).click();
+      await page.waitForFunction((ground) => Math.abs(window.__someMore!.player!.position.y - ground) < 0.12, ground, { timeout: 20_000 });
+      const down = await went();
+      if (still) expect(between(down)).toBeLessThan(2);
+      else expect(between(down)).toBeGreaterThan(5);
+      expect([...up, ...down].filter(({ y, grass }) => y > ground + 0.3 && grass), 'somebody with both hands on a ladder was offered a blade of grass').toEqual([]);
+      await expect(page.getByTestId('act-whistle')).toBeVisible();
+      await page.waitForFunction(() => window.__someMore!.store.state.ritual.presence.inspecting === null);
+
+      // With their feet on the ground they can walk off, and there is nothing in their hands.
+      const from = await page.evaluate(() => ({ ...window.__someMore!.player!.position }));
+      await page.keyboard.down('s');
+      await expect
+        .poll(() => page.evaluate(({ x, z }) => Math.hypot(window.__someMore!.player!.position.x - x, window.__someMore!.player!.position.z - z), from), { timeout: 15_000 })
+        .toBeGreaterThan(0.8);
+      await page.keyboard.up('s');
+      expect((await went()).at(-1)!.hands).toBe(0);
+    });
+  }
+
   test('tell you what they are when you go on looking, and let you up when you have had enough', async ({ page }) => {
     const { label } = await besideFind(page, 'ph_carved_initials');
     await page.getByRole('button', { name: `Look closely at ${label.toLowerCase()}` }).click();

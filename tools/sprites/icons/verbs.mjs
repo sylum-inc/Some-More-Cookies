@@ -208,6 +208,19 @@ function ground(pix, x, w) {
   pix.dither(x, 25, w, 1, 'stone3');
 }
 
+/** A ladder of iron, straight up. */
+function ladder(pix, x, top, foot) {
+  const half = 6;
+  for (let y = top + 3; y < foot - 1; y += 5) {
+    pix.rect(x - half, y, half * 2, 2, 'steel2');
+    pix.rect(x - half, y, half * 2, 1, 'steel4');
+  }
+  for (const [side, lit, dark] of [[-half - 1, 'steel4', 'steel3'], [half, 'steel3', 'steel1']]) {
+    pix.rect(x + side, top, 1, foot - top + 1, lit);
+    pix.rect(x + side + 1, top, 1, foot - top + 1, dark);
+  }
+}
+
 /** The end of a rail, as anybody sees it who has ever looked: wide at the top, no waist, and wide at the bottom. */
 function railEnd(pix, x, y) {
   pix.rect(x - 4, y, 9, 3, 'steel3');
@@ -946,6 +959,26 @@ export const SPRITES = [
       pix.rect(23, 22, 2, 7, 'sky2');
       head(pix, 22, 10);
       arrow(pix, 8, 18, 0, 1, 10);
+      pix.outline();
+    },
+  },
+
+  {
+    // Up a ladder, as far as it goes.
+    name: 'verb-climb',
+    draw(pix) {
+      ladder(pix, 13, 3, 28);
+      arrow(pix, 25, 5, 0, -1, 12);
+      pix.outline();
+    },
+  },
+
+  {
+    // And back down it.
+    name: 'verb-climb-down',
+    draw(pix) {
+      ladder(pix, 13, 3, 28);
+      arrow(pix, 25, 26, 0, 1, 12);
       pix.outline();
     },
   },

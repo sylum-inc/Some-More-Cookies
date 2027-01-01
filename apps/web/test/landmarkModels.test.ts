@@ -31,10 +31,17 @@ function stand(id: string, seed: string, planOnly = false): StandingLandmark[] {
   });
 }
 
+/** All the solid parts that one is drawn in: what stands, what hangs on it, what is in it, and what goes round on top of it, with the bars that are only drawn from close to. */
+function parts({ made }: StandingLandmark): readonly Made[] {
+  const { swings, inside, bars, mill } = made;
+  const turns = mill ? [mill.head, mill.wheel, mill.rod] : [];
+  return [made, swings?.made, inside, bars, ...turns, ...turns.map((one) => one.bars)].filter((one): one is Made => one !== null && one !== undefined);
+}
+
 /** What is drawn of it, and what there is of the floor in it, which is drawn with the floor. */
-const triangles = ({ made }: StandingLandmark): number =>
-  [made, ...(made.swings ? [made.swings.made] : []), ...(made.inside ? [made.inside] : [])].reduce((sum, one) => sum + one.finish().getAttribute('position').count / 3, 0) +
-  made.drifts.reduce((sum, { heap }) => sum + (heap.length - 1) * (heap[0]!.length - 1) * 2, 0);
+const triangles = (one: StandingLandmark): number =>
+  parts(one).reduce((sum, part) => sum + part.finish().getAttribute('position').count / 3, 0) +
+  one.made.drifts.reduce((sum, { heap }) => sum + (heap.length - 1) * (heap[0]!.length - 1) * 2, 0);
 
 /** Every corner of that, in its own metres. */
 function corners({ made }: StandingLandmark): (readonly [number, number, number])[] {

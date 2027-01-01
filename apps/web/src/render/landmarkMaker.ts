@@ -88,6 +88,14 @@ export interface Moving {
   readonly yaw: number;
 }
 
+/** What goes round on top of a windmill, and how far up: what turns to the wind, the wheel on the front of that, and the rod that goes up and down with it. */
+export interface Mill {
+  readonly at: Point;
+  readonly head: Made;
+  readonly wheel: Made;
+  readonly rod: Made;
+}
+
 const UP: Point = [0, 1, 0];
 const C = CELLS;
 
@@ -153,9 +161,19 @@ export interface Find {
   readonly stand?: Flat;
   /** Where on it their eyes begin, if it is taller than a look at it is. */
   readonly first?: Point;
+  /** And the ladder up to it, if that is where it is. */
+  readonly rungs?: Rungs<Point>;
   /** How much of it there is to see, metres. */
   readonly wide: number;
   readonly high: number;
+}
+
+/** A ladder, as far up it as anybody goes: where their feet are on the lowest rung and on the highest, how many that is, and how far in front of each that has them, metres. */
+export interface Rungs<At> {
+  readonly low: At;
+  readonly top: At;
+  readonly many: number;
+  readonly off: number;
 }
 
 /** Where something on another of them is looked at from, when it is nowhere near that one's own front. */
@@ -213,11 +231,17 @@ export class Made extends Solid {
   readonly lookouts: Lookout[] = [];
   /** A gate on its hinges. */
   swings: Moving | null = null;
+  /** And a windmill's wheel. */
+  mill: Mill | null = null;
+  /** How high up it somebody looks who has come to look at it, metres, if it is a good deal taller than they are. */
+  lookedUpAt: number | null = null;
   /** How high the water once came, by this: and then it is so on everything else that was standing there. */
   highWater: number | null = null;
   /** What of it is in under a roof, where no weather gets to it. It is drawn by itself. */
   inside: Made | null = null;
-  private sheltering = false;
+  /** What of it is thinner than a dot from a little way off. That is drawn by itself as well, and only from near by: the line down the middle of each is there from anywhere. */
+  bars: Made | null = null;
+  private into: Made | null = null;
   private reaches: ((at: Point) => number) | null = null;
   /** How many corners of it there are without what can be taken away, which is built last. All of them, if nothing can. */
   left = Infinity;
@@ -239,6 +263,11 @@ export class Made extends Solid {
     this.frame = before;
   }
 
+  /** What goes round on top of a windmill, this high up. */
+  turns(at: Point, head: Made, wheel: Made, rod: Made): void {
+    this.mill = { at: this.out(at), head, wheel, rod };
+  }
+
   /** The last of it, and what is not there while somebody has it in their hands. */
   lent(build: () => void): void {
     this.left = this.corners.length;
@@ -247,10 +276,17 @@ export class Made extends Solid {
 
   /** Something indoors. */
   sheltered(build: () => void): void {
-    this.inside ??= new Made(this.spot);
-    this.sheltering = true;
+    this.into = this.inside ??= new Made(this.spot);
     build();
-    this.sheltering = false;
+    this.into = null;
+  }
+
+  /** A bar from one place to another, half as thick as that, and the line that it is from any way off. */
+  bar(a: Point, b: Point, thick: number, cell: Cell = C.iron, sides = 4): void {
+    this.into = this.bars ??= new Made(this.spot);
+    this.pole(a, b, thick, thick, cell, sides);
+    this.into = null;
+    this.wire(a, b);
   }
 
   /** Out of the frame something is being built in. */
@@ -267,7 +303,7 @@ export class Made extends Solid {
 
   override triangle(a: Point, b: Point, c: Point, ua: Point, ub: Point, uc: Point, from: Point): void {
     if (this.spot.planOnly) return;
-    const into = (this.sheltering && this.inside) || this;
+    const into = this.into ?? this;
     into.tint = this.tint;
     if (this.reaches) into.light = [this.reaches(a), this.reaches(b), this.reaches(c)];
     super.triangle.call(into, this.out(a), this.out(b), this.out(c), ua, ub, uc, this.out(from));
@@ -278,7 +314,7 @@ export class Made extends Solid {
     this.reaches = reaches;
     build();
     this.reaches = null;
-    for (const each of [this, this.inside]) if (each) each.light = [1, 1, 1];
+    for (const each of [this, this.inside, this.bars]) if (each) each.light = [1, 1, 1];
   }
 
   /** How high the ground is here. */
@@ -335,11 +371,12 @@ export class Made extends Solid {
    * Something to find, here: what it is made of is in `found/`. Looked at
    * from `eye`, by somebody whose feet are at `stand`, where no tree is; or from
    * wherever another landmark says that it is (`lookout`). If that is the top of
-   * something tall, their eyes begin at `first` and go up it.
+   * something tall, their eyes begin at `first` and go up it. If it is at the top
+   * of a ladder they climb that, from where they stand.
    */
-  find(id: string, at: Point, { eye, stand, first, wide, high, ...lies }: Lies & { eye?: Point; stand?: Flat; first?: Point; wide: number; high: number }): void {
+  find(id: string, at: Point, { eye, stand, first, rungs, wide, high, ...lies }: Lies & { eye?: Point; stand?: Flat; first?: Point; rungs?: Rungs<Point>; wide: number; high: number }): void {
     if (stand) this.clear(...stand, 0.5);
-    this.finds.push({ id, lies: this.lies(at, lies), at: this.out(at), wide, high, ...(eye ? { eye: this.out(eye) } : {}), ...(stand ? { stand: this.flat(...stand) } : {}), ...(first ? { first: this.out(first) } : {}) });
+    this.finds.push({ id, lies: this.lies(at, lies), at: this.out(at), wide, high, ...(eye ? { eye: this.out(eye) } : {}), ...(stand ? { stand: this.flat(...stand) } : {}), ...(first ? { first: this.out(first) } : {}), ...(rungs ? { rungs: { ...rungs, low: this.out(rungs.low), top: this.out(rungs.top) } } : {}) });
   }
 
   /** Where that one, which is on another of them, is looked at from. */

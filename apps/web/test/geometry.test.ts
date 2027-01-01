@@ -1,12 +1,11 @@
 /**
- * The shapes of the campsite that are not alive: ground, boxes, litter, and
+ * The shapes of the campsite that are not alive: ground, rocks, litter, and
  * the merge they all go through. The trees have their own file, `flora.test.ts`.
  */
 
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import {
-  createBoxGeometry,
   createGroundCoverGeometry,
   createLitterGeometry,
   createRockGeometry,
@@ -284,43 +283,3 @@ describe('the ground', () => {
   });
 });
 
-/**
- * `BoxGeometry` lays 0..1 UVs across every face whatever size the face is, so
- * a metre-wide bear box magnified a 64-pixel tile to a centimetre and a half a
- * texel. An art review picked exactly one object out of a dusk frame and
- * called it "a plain grey rectangle... an untextured box".
- */
-describe('a box that is a surface', () => {
-  function uvExtent(geometry: THREE.BufferGeometry): number {
-    const uv = geometry.getAttribute('uv') as THREE.BufferAttribute;
-    let max = 0;
-    for (let i = 0; i < uv.count; i++) max = Math.max(max, uv.getX(i), uv.getY(i));
-    return max;
-  }
-
-  it('tiles by the metre rather than by the face', () => {
-    expect(uvExtent(createBoxGeometry(0.1, 0.1, 0.1, { tile: 0.4 }))).toBeCloseTo(0.25, 5);
-    expect(uvExtent(createBoxGeometry(1.6, 1.6, 1.6, { tile: 0.4 }))).toBeCloseTo(4, 5);
-  });
-
-  it('weathers: lit on top, dark underneath, dirtier at the foot', () => {
-    const geometry = createBoxGeometry(1, 1, 1, { seed: 5 });
-    const position = geometry.getAttribute('position') as THREE.BufferAttribute;
-    const normal = geometry.getAttribute('normal') as THREE.BufferAttribute;
-    const color = geometry.getAttribute('color') as THREE.BufferAttribute;
-    let top = 0;
-    let bottom = 0;
-    let sideLow = 0;
-    let sideHigh = 0;
-    for (let i = 0; i < position.count; i++) {
-      const value = color.getY(i);
-      if (normal.getY(i) > 0.5) top = Math.max(top, value);
-      else if (normal.getY(i) < -0.5) bottom = Math.max(bottom, value);
-      else if (position.getY(i) < 0) sideLow = Math.max(sideLow, value);
-      else sideHigh = Math.max(sideHigh, value);
-    }
-    expect(top).toBeGreaterThan(sideHigh);
-    expect(sideHigh).toBeGreaterThan(sideLow);
-    expect(sideLow).toBeGreaterThan(bottom);
-  });
-});

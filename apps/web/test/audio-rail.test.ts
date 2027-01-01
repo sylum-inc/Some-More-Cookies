@@ -1,4 +1,4 @@
-/** A boot on a rail, both of them in the gravel, a board that gives, and the one note that there is in the gantry. */
+/** A boot on a rail, both of them in the gravel, a board that gives, a rung, and the one note that there is in the gantry. */
 
 import { describe, expect, it } from 'vitest';
 import { getEnvironment } from '@somemore/content';
@@ -23,6 +23,7 @@ import { bandFraction, dominantFrequency, largestDiscontinuity, renderOffline, r
 import { RailKit } from '../src/audio/rail.js';
 import { createRng } from '../src/audio/rng.js';
 import { createFakeAudioContext } from '../src/audio/testing.js';
+import { RUNG_S } from '../src/scene/ladder.js';
 import { HALT, LINE } from '../src/scene/line.js';
 import { campsiteRadiusM, worldContentFor } from '../src/state/worldContent.js';
 
@@ -49,13 +50,14 @@ function over(audio: RenderedAudio, seconds: number, quiet = 0.002): number {
 const step = heard(1.5, (kit) => void kit.step(false, 0.5, 0.05));
 const joint = heard(2.5, (kit) => void kit.step(true, 0.5, 0.05));
 
+function played(play: (kit: FoleyKit) => void): RenderedAudio {
+  const ctx = createFakeAudioContext({ sampleRate: RATE, state: 'running' });
+  play(new FoleyKit(depsOf(ctx)));
+  ctx.currentTime = 0;
+  return renderOffline(ctx as never, 1.5);
+}
+
 describe('a board that always creaks', () => {
-  const played = (play: (kit: FoleyKit) => void): RenderedAudio => {
-    const ctx = createFakeAudioContext({ sampleRate: RATE, state: 'running' });
-    play(new FoleyKit(depsOf(ctx)));
-    ctx.currentTime = 0;
-    return renderOffline(ctx as never, 1.5);
-  };
   const [tread, creak] = [played((kit) => void kit.footstep('woodDeck', 0.8, 0.02)), played((kit) => void kit.creak(0.8, 0.02))];
 
   it('can be heard over the step that it is under, and is heard again when they are off it', () => {
@@ -66,6 +68,40 @@ describe('a board that always creaks', () => {
     expect(renderRms(creak, 0.52, 0.68)).toBeGreaterThan(0.004);
     expect(renderRms(creak, 0.36, 0.48)).toBeLessThan(0.001);
     expect(over(creak, 1.5)).toBeLessThan(0.9);
+  });
+});
+
+describe('a rung of an iron ladder', () => {
+  const [rung, board] = (['iron', 'woodDeck'] as const).map((floor) => played((kit) => void kit.footstep(floor, 0.75, 0.02))) as [RenderedAudio, RenderedAudio];
+
+  it('rings, where a board is a knock', () => {
+    // The most of it is a note or two in the middle, and the most of a board is what is under that.
+    const middle = (audio: RenderedAudio): number => bandFraction(audio, 0, 0.6, 200, 1700);
+    expect(middle(rung)).toBeGreaterThan(0.5);
+    expect(middle(rung)).toBeGreaterThan(middle(board) * 1.6);
+    // And a tenth of a second on, where a boot on a board has been and gone, that is still there.
+    const after = (audio: RenderedAudio): number => renderRms(audio, 0.09, 0.15) * Math.sqrt(bandFraction(audio, 0.09, 0.15, 200, 1700));
+    expect(after(rung)).toBeGreaterThan(after(board) * 8);
+  });
+
+  it('is no louder than a boot on anything else, and over before the next one', () => {
+    expect(renderPeak(rung)).toBeGreaterThan(renderPeak(board) * 0.4);
+    expect(renderPeak(rung)).toBeLessThan(renderPeak(board) * 1.2);
+    expect(over(rung, 1.5, 0.004)).toBeLessThan(RUNG_S);
+  });
+
+  it('is not the same note every time, as no two rungs are', () => {
+    const notes = Array.from({ length: 6 }, (_, before) =>
+      dominantFrequency(
+        played((kit) => {
+          for (let n = 0; n < before; n++) kit.footstep('iron', 0.75, 5);
+          kit.footstep('iron', 0.75, 0.02);
+        }),
+        0.03,
+        0.2,
+      ),
+    );
+    expect(Math.max(...notes) / Math.min(...notes)).toBeGreaterThan(1.02);
   });
 });
 

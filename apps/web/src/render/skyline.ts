@@ -75,7 +75,7 @@ export interface Country {
 }
 
 /** How a thing that stands on the land is drawn, a texel at a time. */
-export type StandingShape = 'spruce' | 'pine' | 'cedar' | 'broadleaf' | 'cypress' | 'bush' | 'windmill' | 'lighthouse' | 'cairn';
+export type StandingShape = 'spruce' | 'pine' | 'cedar' | 'broadleaf' | 'cypress' | 'bush' | 'lighthouse' | 'cairn';
 
 export interface Standing {
   x: number;
@@ -280,7 +280,6 @@ const WIDE: Record<StandingShape, number> = {
   broadleaf: 0.85,
   cypress: 0.62,
   bush: 1.4,
-  windmill: 0.5,
   lighthouse: 0.25,
   cairn: 0.62,
 };
@@ -348,21 +347,6 @@ const SHAPES: Record<StandingShape, Texel> = {
   bush: (u, v, seed, column, row) => {
     const round = 1 - v ** 2 - (u / 0.5) ** 2;
     return v >= 0 && round > 0.3 * speck(seed, column, row) ? 0.75 + 0.4 * v : 0;
-  },
-  /*
-   * A farm windmill. The tower only: four legs drawn in and crossed. The wheel
-   * turns, so it is not part of the picture (`Skyline.tsx`).
-   */
-  windmill: (u, v, _seed, _column, row, rows) => {
-    if (v > 1 || v < 0) return 0;
-    const half = 0.34 * (1 - v) + 0.035;
-    const line = 0.55 / Math.max(4, rows * 0.5);
-    if (Math.abs(Math.abs(u) - half) < line) return 1;
-    // Girts, and a brace across each bay.
-    const bay = v * 5;
-    if (Math.abs(u) < half && (bay % 1) * rows * 0.2 < 0.9 && row >= 0) return 0.8;
-    const lean = (bay % 1) * 2 - 1;
-    return Math.abs(u) < half && Math.abs(u - lean * half) < line * 0.8 && rows > 26 ? 0.6 : 0;
   },
   // White, and dark at the top, where the light in it is somebody else's job. Two texels wide: of a thing one wide you see nothing from most places.
   lighthouse: (_u, v) => (v > 1 || v < 0 ? 0 : v > 0.74 ? 0.3 : 1),

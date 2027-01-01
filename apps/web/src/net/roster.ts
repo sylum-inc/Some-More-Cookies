@@ -424,9 +424,11 @@ export class Roster {
    * `tick` is the shared session tick, so the walks are driven by the same
    * clock the arrival was stamped with rather than by local wall time.
    *
-   * `stands` is where somebody is drawn when it is not where they say they are.
+   * `groundAt` is how high their feet are there, if they say that they are that
+   * high, and `stands` is where somebody is drawn when it is not where they say
+   * they are.
    */
-  step(tick: number, dt: number, groundAt: (x: number, z: number) => number, stands: (player: RemotePlayer) => Stand | null = () => null): void {
+  step(tick: number, dt: number, groundAt: (x: number, z: number, said: number) => number, stands: (player: RemotePlayer) => Stand | null = () => null): void {
     for (const player of this.players.values()) {
       const before = { x: player.position.x, z: player.position.z };
       const { rooted } = player;
@@ -478,7 +480,7 @@ export class Roster {
         player.legibility = 1;
       }
 
-      player.position.y = groundAt(player.position.x, player.position.z);
+      player.position.y = groundAt(player.position.x, player.position.z, player.target.y);
 
       const moved = Math.hypot(player.position.x - before.x, player.position.z - before.z);
       player.speed = dt > 0 ? moved / dt : 0;

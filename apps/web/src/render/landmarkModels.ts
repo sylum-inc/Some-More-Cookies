@@ -4,17 +4,18 @@
  * The catalogue describes sixty-two of them one at a time, and for a long
  * time each was one of six stand-ins: a post, a box, a lump. This is what the
  * sentences say. Where a sentence is about something on the horizon — the far
- * butte, the island, the windmill up on the prairie — that thing is painted
- * there already (`skylines.ts`), and what is made here is where you go to look
- * at it from. Four of them are trees, and those are grown with the wood.
+ * butte, the island — that thing is painted there already (`skylines.ts`), and
+ * what is made here is where you go to look at it from. Four of them are trees,
+ * and those are grown with the wood.
  */
 
 import { ROCK_POOLS, SHEET, SHELF, TUB, WALL, cordAt, lerp } from '@somemore/sim';
 import { CELLS as C } from './landmarkSheet.js';
 import { Made, type Flat, type Lump, type Spot } from './landmarkMaker.js';
 import { PLATFORM, graded, lineYaw } from './line.js';
-import { BUTTON, CACHE, CAN, GAUGE, HOLLOW, HUT, LAST_STAKE, LINTEL, PACK, POLE_PAINTED, RUB, SUNKEN_CAIRN, TABLE_TOP, TRANSOM, TUB_BENCH, TURVES, UNDER_BENCH } from './measures.js';
+import { BUTTON, CACHE, CAN, GAUGE, HOLLOW, HUT, LAST_STAKE, LINTEL, MILL, PACK, POLE_PAINTED, RUB, SUNKEN_CAIRN, TABLE_TOP, TRANSOM, TUB_BENCH, TURVES, UNDER_BENCH } from './measures.js';
 import { add, between, cross, length, sub, type Cell, type Point } from './tubes.js';
+import { layMill } from './windmill.js';
 
 type Build = (m: Made) => void;
 
@@ -702,10 +703,11 @@ const lyingSnow = (m: Made, at: Flat, size: Flat, deep: number, turn: number): v
 
 /* --- Sweetgrass Coulee ----------------------------------------------------- */
 
-/** The mill itself turns against the sky a hundred and seventy metres off. This is what it is for. */
-const windmillTrough: Build = (m) =>
-  m.within([0, -0.6], 0, () => {
-    const [w, h, d] = [2.3, 0.56, 0.78];
+/** The mill, and what it was for: a trough to the left of it with rain in it. */
+const windmill: Build = (m) => {
+  m.within([0, -MILL.back], 0, () => layMill(m));
+  m.within([-1.72, -0.5], 0.1, () => {
+    const [w, h, d] = [2, 0.54, 0.74];
     for (const z of [-1, 1]) {
       m.slab({ at: [0, h / 2 + 0.02, (z * d) / 2], size: [w, h, 0.035], top: C.steel, side: C.corrugated });
       m.slab({ at: [0, h + 0.03, (z * d) / 2], size: [w + 0.06, 0.05, 0.07], top: C.galvanised });
@@ -715,16 +717,16 @@ const windmillTrough: Build = (m) =>
       m.slab({ at: [(x * w) / 2, h + 0.03, 0], size: [0.07, 0.05, d], top: C.galvanised });
     }
     m.pool([0, h - 0.1, 0], w / 2 - 0.03, d / 2 - 0.03);
-    // The pipe that comes down to it from up there, and stops short.
-    const top: Point = [0.86, 1.06, -0.62];
-    m.pole([0.86, -0.1, -0.62], top, 0.034, 0.034, C.galvanised, 6);
-    m.pole(top, [0.86, 1.06, -0.16], 0.03, 0.03, C.galvanised, 6);
-    m.pole([0.86, 1.07, -0.16], [0.86, 0.86, -0.13], 0.03, 0.034, C.galvanised, 6);
-    m.pole([0.74, 1.13, -0.5], [0.98, 1.13, -0.5], 0.016, 0.016, C.rust, 4);
-    // What the cattle have done to the ground in front of it.
-    trodden(m, [0, 0.7], [3.3, 1.8], 1.3);
-    for (const x of [-0.8, 0, 0.8]) m.stop(x, 0, 0.42);
+    // The pipe that came to it from the well, over the back of it, and stops short.
+    const top: Point = [0.62, 1.02, -0.56];
+    m.pole([0.62, -0.1, -0.56], top, 0.034, 0.034, C.galvanised, 5);
+    m.pole(top, [0.62, 1.02, -0.16], 0.03, 0.03, C.galvanised, 5);
+    m.pole([0.62, 1.03, -0.16], [0.62, 0.84, -0.13], 0.03, 0.034, C.galvanised, 5);
+    for (const x of [-0.68, 0, 0.68]) m.stop(x, 0, 0.4);
   });
+  // What the cattle have done to the ground in front of it.
+  trodden(m, [-1.5, 0.66], [3.2, 1.5], 1.3);
+};
 
 /** Half the length of it, metres. Dead straight, and past where you can go. */
 const FENCE_HALF_M = 72;
@@ -1952,7 +1954,7 @@ export const LANDMARK_MODELS: Readonly<Record<string, Readonly<Record<string, Bu
   longlight_shore: { the_big_log: bigLog, plank_walk: plankWalk, wrack_line: wrackLine, tide_pools: tidePools },
   lantern_mesa: { the_butte: butteLookout, cairn_line: cairnLine, pothole, ring_of_rocks: ringOfRocks, dry_wash: dryWash },
   meltwater_cirque: { headwall: headwallLookout, the_tarn: tarnSlab, shelter_wall: shelterWall, snow_patches: snowPatches, boot_cache: bootCache },
-  sweetgrass_coulee: { windmill: windmillTrough, fence_line: fenceLine, gravel_bar: gravelBar, buffalo_rub: buffaloRub },
+  sweetgrass_coulee: { windmill, fence_line: fenceLine, gravel_bar: gravelBar, buffalo_rub: buffaloRub },
   cicada_bottoms: { the_platform: fishingPlatform, drum_fire: drumFire, sunken_boat: sunkenBoat, gauge_board: gaugeBoard },
   ashfall_barrens: { the_tub: soakingBox, stake_line: stakeLine, steam_vents: steamVents, ash_dunes: ashDunes },
   mirror_flats: { picnic_table: picnicTable, boat_ramp: boatRamp, the_causeway: causeway, far_range: rangeLookout, the_pole: measuringPole },

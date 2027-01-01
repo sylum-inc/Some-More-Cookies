@@ -112,6 +112,7 @@ import {
   describeFailingFire,
   describeOffering,
   describeHearth,
+  canClimb,
   lookCloser,
   photograph,
   stopLooking,
@@ -292,6 +293,7 @@ export function App({ store }: AppProps): React.ReactElement {
     [state.environmentId, state.campsiteSeed, ritual.gathering.patches, ritual.landmarks, ritual.curios, ritual.water],
   );
   const { world: walkable } = campground;
+  const ladders = useMemo(() => campground.finds.flatMap(({ rungs }) => rungs ?? []), [campground]);
   /** What the ground has kept of everybody's feet. */
   const tracks = useMemo(
     () => new Tracks(getEnvironment(state.environmentId)?.scene.ground, walkable, ritual, store.lastTime()),
@@ -1082,17 +1084,23 @@ export function App({ store }: AppProps): React.ReactElement {
      */
     if (id.startsWith('look:')) {
       const secretId = id.slice(5);
+      const climbs = walkable.interactables.some((one) => one.id === id && one.climbs);
       if (inspectingRef.current === secretId) {
         inspectingRef.current = null;
         stopLooking(ritual);
-        store.report(seen('you straighten up'));
+        store.report(seen(climbs ? 'you climb down' : 'you straighten up'));
+        return;
+      }
+      if (climbs && !canClimb(ritual)) {
+        store.report(seen('your hands are full'));
         return;
       }
       const curio = lookCloser(ritual, secretId);
       if (!curio) return;
       inspectingRef.current = secretId;
-      store.report(seen(`you look closely at ${midSentence(curio.label)}`));
-      audioRef.current?.playFoley('stick');
+      store.report(seen(`you ${climbs ? 'climb up to' : 'look closely at'} ${midSentence(curio.label)}`));
+      // On a ladder it is their boots that are heard.
+      if (!climbs) audioRef.current?.playFoley('stick');
       store.touch();
       return;
     }
@@ -1413,6 +1421,12 @@ export function App({ store }: AppProps): React.ReactElement {
   const satBefore = useRef(false);
   const handleLieBack = useCallback(() => {
     const reclined = ritual.stargazing.posture !== 'reclined';
+    // Nobody lies down on a ladder, and from down at something small they get up first.
+    if (reclined && ritual.presence.onLadder) return;
+    if (reclined && ritual.looking !== null) {
+      inspectingRef.current = null;
+      stopLooking(ritual);
+    }
     lieBack(ritual, reclined);
     // And getting up puts them back the way they were. It used to leave them
     // sitting on the ground, where nothing offers "Stand up".
@@ -2700,10 +2714,10 @@ export function App({ store }: AppProps): React.ReactElement {
   /** Where the last of them was. */
   const lastStep = useRef<Vec3 | null>(null);
   const handleFootfall = useCallback(
-    (weight: number) => {
+    (weight: number, on?: 'iron') => {
       const [from, to] = [lastStep.current, { ...player.position }];
       lastStep.current = to;
-      audioRef.current?.playFootstep(underfoot(getEnvironment(state.environmentId)?.scene.ground, ritual, walkable, to), weight, from !== null && creaksUnder(walkable, from, to));
+      audioRef.current?.playFootstep(on ?? underfoot(getEnvironment(state.environmentId)?.scene.ground, ritual, walkable, to), weight, from !== null && creaksUnder(walkable, from, to));
       // Theirs, and not the last of the walk in, which nobody is pressing anything for.
       const { forward = 0, strafe = 0 } = intentRef.current.move ?? {};
       if (forward === 0 && strafe === 0 && (player.moveTarget === null || ritual.stage === 'arriving')) return;
@@ -2983,6 +2997,7 @@ export function App({ store }: AppProps): React.ReactElement {
             textScale={state.accessibility.textScale}
             tracks={tracks}
             inspectingRef={inspectingRef}
+            ladders={ladders}
             audio={audioRef}
             micMuted={campfire.voice.muted}
           />

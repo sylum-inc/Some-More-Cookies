@@ -1100,10 +1100,12 @@ describe('foley mapping', () => {
       expect(spec.grains).toBeGreaterThan(0);
       expect(spec.bodyPeak).toBeGreaterThan(0);
     }
-    // Snow is the tightest, brightest crunch; wood is the only one that rings.
+    // Snow is the tightest, brightest crunch; of what there is to walk on, wood is the one that rings, and a rung longer than that.
     expect(FOOTSTEP_SPECS.snow.grainQ).toBeGreaterThan(FOOTSTEP_SPECS.gravel.grainQ);
     expect(FOOTSTEP_SPECS.snow.brightness).toBeGreaterThan(FOOTSTEP_SPECS.wetGrass.brightness);
     expect(FOOTSTEP_SPECS.woodDeck.partials.length).toBeGreaterThan(0);
+    expect(FOOTSTEP_SPECS.woodDeck.ring).toBeUndefined();
+    expect(FOOTSTEP_SPECS.iron.ring!.decay).toBeGreaterThan(0.15);
     expect(FOOTSTEP_SPECS.gravel.partials.length).toBe(0);
     // An unknown material must not throw at runtime.
     expect(footstepSpec('quicksand' as never)).toBe(FOOTSTEP_SPECS.pineNeedles);

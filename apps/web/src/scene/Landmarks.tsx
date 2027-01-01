@@ -21,6 +21,7 @@ import { LAND } from '../render/skyline.js';
 import { createWaterMaterial, showsBeside, stirBasin, type Basin, type WaterUniforms } from '../render/water.js';
 import type { Pool } from '../render/landmarkMaker.js';
 import type { StandingLandmark } from './landmarks.js';
+import { Windmill } from './Windmill.js';
 
 /** Something this low lies on the ground, and what lies on the ground casts nothing. */
 const CASTS_FROM_M = 0.34;
@@ -67,12 +68,16 @@ export function basinOf(standing: readonly Pick<StandingLandmark, 'x' | 'y' | 'z
   return null;
 }
 const UP = new THREE.Vector3(0, 1, 0);
+const AT = new THREE.Vector3();
+/** How thick the thickest of the bars there are is, near enough, metres. */
+const A_BAR_M = 0.066;
 
 interface Drawn {
   readonly one: StandingLandmark;
   readonly geometry: THREE.BufferGeometry;
-  /** What of it is indoors. */
+  /** What of it is indoors, and what of it is thinner than a dot from a little way off. */
   readonly inside: THREE.BufferGeometry | null;
+  readonly bars: THREE.BufferGeometry | null;
   readonly casts: boolean;
   readonly wires: THREE.BufferGeometry | null;
   readonly pools: readonly { readonly geometry: THREE.BufferGeometry; readonly at: readonly [number, number, number] }[];
@@ -98,6 +103,7 @@ function draw(one: StandingLandmark): Drawn {
     one,
     geometry,
     inside: made.inside?.standing() ?? null,
+    bars: made.bars?.standing() ?? null,
     // Nor does what is laid along it, nor anything past where either light gets to.
     casts: tall > CASTS_FROM_M && !one.long && !one.far,
     wires: made.wires.length > 0 ? new THREE.BufferGeometry().setFromPoints(made.wires.map((at) => new THREE.Vector3(...at))) : null,
@@ -130,8 +136,8 @@ export function Landmarks({ standing, settings, water, lake, wind, place, weathe
   useEffect(() => () => steam?.dispose(), [steam]);
   useEffect(
     () => () => {
-      for (const { geometry, inside, wires, pools, gate } of drawn) {
-        for (const each of [geometry, inside, wires, gate, ...pools.map((pool) => pool.geometry)]) each?.dispose();
+      for (const { geometry, inside, bars, wires, pools, gate } of drawn) {
+        for (const each of [geometry, inside, bars, wires, gate, ...pools.map((pool) => pool.geometry)]) each?.dispose();
       }
     },
     [drawn],
@@ -151,7 +157,7 @@ export function Landmarks({ standing, settings, water, lake, wind, place, weathe
   const wireMaterial = useMemo(() => new THREE.LineBasicMaterial({ color: 0x8a8f90, transparent: true, fog: false, toneMapped: false }), []);
   const steamMaterial = useMemo(() => createSteamMaterial(), []);
   /** What is made of iron and looked at from a long way off goes into the air between as a thing does, and not as a wire does. */
-  const ironwork = useMemo(() => (standing.some(({ far }) => far?.bars) ? createRailLight(settings, 0, 0).material : null), [standing, settings]);
+  const ironwork = useMemo(() => (standing.some(({ far, made }) => far?.bars || made.bars) ? createRailLight(settings, 0, 0).material : null), [standing, settings]);
   useEffect(
     () => () => {
       if (!ironwork) return;
@@ -171,7 +177,13 @@ export function Landmarks({ standing, settings, water, lake, wind, place, weathe
   const basin = useMemo(() => (lake ? null : basinOf(standing)), [lake, standing]);
   const gateRef = useRef<THREE.Group>(null);
   const farRefs = useRef(new Map<string, THREE.Group>());
-  useFrame(({ clock, scene, camera }) => {
+  const barsRef = useRef<THREE.Mesh>(null);
+  useFrame(({ clock, scene, camera, gl }) => {
+    if (barsRef.current) {
+      // From any further off than one of them is a dot across, they come and go a dot at a time, and the lines do not.
+      const dot = ((2 * Math.tan(THREE.MathUtils.degToRad((camera as THREE.PerspectiveCamera).fov) / 2)) / gl.domElement.height) * camera.position.distanceTo(barsRef.current.getWorldPosition(AT));
+      barsRef.current.visible = dot < A_BAR_M;
+    }
     for (const { one } of drawn) {
       const group = one.far && farRefs.current.get(one.id);
       if (!group) continue;
@@ -225,7 +237,7 @@ export function Landmarks({ standing, settings, water, lake, wind, place, weathe
   return (
     <>
       {steam && <mesh name="landmarks-steam" geometry={steam} material={steamMaterial} frustumCulled={false} renderOrder={3} />}
-      {drawn.map(({ one, geometry, inside, casts, wires, pools, gate }) => (
+      {drawn.map(({ one, geometry, inside, bars, casts, wires, pools, gate }) => (
         <group
           key={one.id}
           ref={(group) => {
@@ -242,7 +254,17 @@ export function Landmarks({ standing, settings, water, lake, wind, place, weathe
           )}
           {/* Inside a tree it has to keep the sun off itself, because no tree does. */}
           {inside && dry && <mesh name={`${one.id}-inside`} geometry={inside} material={dry} castShadow={one.made.empty} receiveShadow {...(onGoIn ? { onClick: (event) => void (behindAnother(event) || onGoIn(shortOf(event))) } : {})} />}
-          {wires && <lineSegments name={`${one.id}-wire`} geometry={wires} material={(one.far?.bars && ironwork) || wireMaterial} />}
+          {bars && <mesh ref={barsRef} name={`${one.id}-bars`} geometry={bars} material={material} castShadow receiveShadow />}
+          {wires && <lineSegments name={`${one.id}-wire`} geometry={wires} material={((one.far?.bars || bars) && ironwork) || wireMaterial} />}
+          {one.made.mill && ironwork && (
+            <Windmill mill={one.made.mill} faces={one.rotation} material={material} lines={ironwork} wind={wind} place={place} still={settings.reducedMotion} near={() => barsRef.current?.visible ?? false} />
+          )}
+          {/* It is mostly air, and somebody who taps that means the thing that it is in. */}
+          {one.made.mill && onVisit && (
+            <mesh name={one.id} visible={false} position={[0, one.made.mill.at[1] / 2, one.made.mill.at[2]]} {...touch(() => onVisit(one.id))}>
+              <cylinderGeometry args={[0.7, 1.3, one.made.mill.at[1], 6]} />
+            </mesh>
+          )}
           {pools.map((pool, i) => (
             <mesh key={i} name={`${one.id}-water`} geometry={pool.geometry} material={poolMaterial} position={[...pool.at]} renderOrder={1} />
           ))}

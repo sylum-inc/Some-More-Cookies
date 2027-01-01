@@ -31,7 +31,7 @@ import { campsiteRadiusM } from '../state/worldContent.js';
 import { layTrunks, trunksInTheWay, type Trunk } from './fallen.js';
 import { landmarksCover, landmarksInTheWay, landmarksIndoors, landmarksKeepClear, landmarksUnderfoot, standLandmarks, type StandingLandmark } from './landmarks.js';
 import { findsOn, type PlacedFind } from './finds.js';
-import { findsInTheWood, isOnATree } from './findsInTheWood.js';
+import { findsInTheWood } from './findsInTheWood.js';
 import { BAG_AT, LAYOUT, benchToWorld, campFurniture, hashSeed } from './layout.js';
 import { foldAt, troddenBeside } from './listening.js';
 import { CHAIR, WAY_OUT, walkedAt } from './line.js';
@@ -61,7 +61,7 @@ export interface Campground {
 }
 
 /** What there is to reach for where a thing to find is. */
-function lookedAt({ id, label, at, eye, stand }: PlacedFind): Interactable {
+function lookedAt({ id, label, at, eye, stand, rungs }: PlacedFind): Interactable {
   // Something a long way off is got to by going to where it can be seen from.
   const away = Math.hypot(at.x - stand.x, at.z - stand.z);
   const near = Math.min(1, NEAR_ENOUGH_M / away);
@@ -73,6 +73,7 @@ function lookedAt({ id, label, at, eye, stand }: PlacedFind): Interactable {
     reach: Math.max(1.5, away * near + 0.5),
     arc: 1.3,
     stand: { ...stand, lookAtY: eye.y + (at.y - eye.y) * near },
+    ...(rungs ? { climbs: true as const } : {}),
     label,
   };
 }
@@ -205,7 +206,7 @@ export function buildCampground(
       reach: landmark.kind === 'natural' ? 2 : 1.5,
       label: landmark.label,
       // Low enough that one on the ground is in the picture as well as a sign is.
-      up: 1,
+      up: standing.find(({ id }) => id === landmark.id)?.made.lookedUpAt ?? 1,
       // One that is got into is got into over the side of it, from right beside it.
       ...(landmark.id === tubId(ritual) ? { ...frontOfTub(ritual.soak!), reach: BESIDE_IT_M, up: TUB.fullM } : {}),
     })),
@@ -220,18 +221,6 @@ export function buildCampground(
      * something you notice with your back to it.
      */
     ...finds.map(lookedAt),
-    // Those that nobody has found the place of yet are out on the ground.
-    ...ritual.curios.filter(({ secretId }) => !isOnATree(secretId) && !finds.some(({ id }) => id === secretId)).map((curio) => ({
-      id: `look:${curio.secretId}`,
-      x: curio.x,
-      z: curio.z,
-      // Matches `CURIO_STOOP_M` in World, which is what makes the prompt
-      // and the stoop that brings the thing into frame arrive together.
-      reach: 1.35,
-      arc: 1.3,
-      up: 0.18,
-      label: curio.label,
-    })),
     // And what somebody has stood where the line stops, four hundred metres off.
     ...(ritual.rail ? [{ id: CHAIR.id, x: CHAIR.x, z: CHAIR.z, reach: 2.7, arc: 1, up: 2, label: 'a kitchen chair' }] : []),
     // And the rock pools, on a night when there are any: from the edge of one, and looking at it.

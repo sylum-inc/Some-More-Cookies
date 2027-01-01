@@ -123,7 +123,7 @@ const GROUND_MATERIALS = [
   'cracked-clay',
 ];
 const ELEVATIONS = ['flat', 'gentle', 'rolling', 'terraced', 'basin', 'bench', 'ridge', 'steep'];
-const LANDMARK_FROM: readonly LandmarkFrom[] = ['trail', 'shore', 'machine', 'beside', 'across', 'north', 'anywhere'];
+const LANDMARK_FROM: readonly LandmarkFrom[] = ['trail', 'shore', 'machine', 'beside', 'across', 'north', 'west', 'anywhere'];
 const LANDMARK_KINDS = ['natural', 'built', 'abandoned', 'signage', 'water', 'sky', 'camp'];
 const WATER_FLOWS = ['still', 'slow', 'lapping', 'running', 'rushing', 'tidal', 'seeping'];
 /* The simulation's own list, not a copy of it. See `ActivityWindow`. */
@@ -443,7 +443,7 @@ function validateScene(issues: Issues, path: string, value: unknown): void {
         if (stands['northward'] !== undefined && (typeof stands['northward'] !== 'boolean' || stands['from'] !== 'shore')) issues.add(`${lmPath}.stands.northward`, 'must be a boolean, along the shore');
         if (stands['roomM'] !== undefined) num(issues, `${lmPath}.stands.roomM`, stands['roomM'], 0.2, 12);
         if (stands['behindM'] !== undefined) num(issues, `${lmPath}.stands.behindM`, stands['behindM'], 0, 12);
-        if (stands['afar'] !== undefined && stands['afar'] !== true) issues.add(`${lmPath}.stands.afar`, 'must be true, or not there');
+        for (const key of ['afar', 'outlined', 'runs']) if (stands[key] !== undefined && stands[key] !== true) issues.add(`${lmPath}.stands.${key}`, 'must be true, or not there');
         if (stands['wings'] !== undefined) {
           const { wings } = stands;
           if (!isRecord(wings)) issues.add(`${lmPath}.stands.wings`, 'must be an object when present');

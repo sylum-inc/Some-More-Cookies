@@ -3,9 +3,10 @@
 import type { Rng } from '@somemore/sim';
 import { blitText } from '../bitmapFont.js';
 import type { FindModel, Stage } from '../findMaker.js';
-import { crayons, flag, letters, lookingDown, paper, round, type Stroke } from '../findParts.js';
+import { crayons, facing, flag, letters, lookingDown, paper, round, scratched, type Stroke } from '../findParts.js';
 import { metal } from '../landmarkSheet.js';
-import { RUB } from '../measures.js';
+import { MAKERS_PLATE, RUB } from '../measures.js';
+import { write } from '../register.js';
 import { blotches, fillCell, mix, type Ink, type Put } from '../sheet.js';
 import { add, type Cell, type Point } from '../tubes.js';
 
@@ -146,8 +147,103 @@ const weighedDown: FindModel = {
   },
 };
 
+/** How many dots of it there are to a metre. */
+const DOTS_M = 1000 / 3;
+/** The sheet of iron it is all on, the plate that is bolted to that, and how far down from the top of the one the other begins, in dots. */
+const [SHEET, PLATE, UNDER] = [
+  [Math.round(MAKERS_PLATE.wide * DOTS_M), Math.round(MAKERS_PLATE.high * DOTS_M)],
+  [84, 62],
+  5,
+] as const;
+
+/** Somebody who was here much later, and had been before: in the hand on the last of the drawings, with a nail. */
+const BY_JODY: readonly (readonly [from: number, strokes: readonly Stroke[]])[] = [
+  [0, [[[0.72, 0], [0.74, 1.14], [0.5, 1.56], [0.16, 1.5], [0.06, 1.2]]]],
+  [1.02, [[[0.46, 0.7], [0.14, 0.9], [0.14, 1.34], [0.44, 1.56], [0.76, 1.36], [0.76, 0.92], [0.46, 0.7]]]],
+  [1.98, [[[0.76, 0.84], [0.42, 0.74], [0.12, 1.02], [0.16, 1.46], [0.46, 1.58], [0.78, 1.36]], [[0.82, 0], [0.8, 1.58]]]],
+  [3.02, [[[0.1, 0.78], [0.16, 1.3], [0.42, 1.48], [0.74, 1.24]], [[0.8, 0.76], [0.76, 1.66], [0.5, 2.1], [0.12, 2.04]]]],
+];
+
+/** Who made it, where and when. It is hung by its two top bolts, and behind it is who put it up. */
+const windmillPlate: FindModel = {
+  cells: {
+    plate: [PLATE[0], PLATE[1], (put, cell, rng) => {
+      const [GREEN, DIM, BARE]: Ink[] = [[48, 68, 58], [34, 46, 42], [190, 180, 148]];
+      const grime = blotches(rng, 8);
+      fillCell(put, cell, (x, y) => {
+        const edge = Math.min(x, y, cell.w - 1 - x, cell.h - 1 - y);
+        // It was cast with a rim to it, which is as bright as the letters are.
+        return edge === 2 ? BARE! : mix(GREEN!, DIM!, grime(x, y) * 0.9 + (edge < 2 ? 0.3 : 0));
+      }, () => 0.94 + rng.next() * 0.12);
+      const raised = (text: string, top: number, tall = 1): void => {
+        const left = Math.round((cell.w - text.length * 6 + 1) / 2);
+        blitText((x, y) => {
+          for (let row = Math.round(y * tall); row < Math.round((y + 1) * tall); row++) {
+            put(cell.x + left + x + 1, cell.y + top + row + 1, DIM!, 0.7);
+            put(cell.x + left + x, cell.y + top + row, rng.chance(0.07) ? mix(BARE!, GREEN!, 0.5) : BARE!, 0.9 + rng.next() * 0.16);
+          }
+        }, 0, 0, text);
+      };
+      raised('STEADFAST', 5, 1.7);
+      raised('WINDMILL CO.', 22);
+      raised('HARROW FORKS', 34);
+      raised('PAT. 1908', 46);
+      // And two holes with nothing in them.
+      for (const side of [0, 1]) {
+        const [x, y] = [side ? cell.w - 8 : 7, cell.h - 9];
+        for (let dy = -2; dy <= 14; dy++) for (let dx = -2; dx <= 2; dx++) {
+          const off = Math.hypot(dx, dy);
+          if (off < 1.6) put(cell.x + x + dx, cell.y + y + dy, [14, 14, 14]);
+          else if (off < 2.9 || (dy > 0 && dy < 6 && Math.abs(dx) < 2)) put(cell.x + x + dx, cell.y + y + dy, [104, 62, 38], 0.9 + rng.next() * 0.2);
+        }
+      }
+    }],
+    back: [32, 24, (put, cell, rng) => metal(put, cell, rng, [88, 80, 72], { rust: 0.5, runs: 3 })],
+    edge: [8, 8, (put, cell, rng) => metal(put, cell, rng, [70, 74, 70], { rust: 0.2, runs: 0 })],
+    bolt: [12, 12, (put, cell, rng) => metal(put, cell, rng, [122, 116, 106], { rust: 0.3, runs: 0 })],
+    sheet: [SHEET[0], SHEET[1], (put, cell, rng) => {
+      const [DULL, DARK, NEW, NEWER, RUST]: Ink[] = [[112, 108, 102], [84, 78, 72], [160, 168, 174], [186, 194, 200], [110, 64, 38]];
+      const [spangle, stain] = [blotches(rng, 5), blotches(rng, 12)];
+      const left = (cell.w - PLATE[0]) / 2;
+      /** How far in under the plate it is, and less than nothing where the weather could get at it. */
+      const under = (x: number, y: number): number => Math.min(x - left, left + PLATE[0] - 1 - x, y - UNDER, UNDER + PLATE[1] - 1 - y);
+      fillCell(put, cell, (x, y) => {
+        const shut = under(x, y);
+        if (shut >= 3) return mix(NEW!, NEWER!, spangle(x, y));
+        if (shut >= 0) return mix(RUST!, NEW!, shut / 4 + 0.2 * stain(x, y));
+        return mix(mix(DULL!, DARK!, spangle(x, y) * 0.8), RUST!, Math.max(0, stain(x, y) - 0.6) * 1.1);
+      }, () => 0.95 + rng.next() * 0.1);
+      // Five of them on the day, by whoever was up here with the nail.
+      const cut: (readonly [number, number])[] = [];
+      ['R. TULLY', 'ED OSTBY', 'W. MARSH', 'CAL TULLY', 'NELS', 'JUNE 1911'].forEach((text, i) => {
+        write((x, y) => cut.push([x, y]), 'capitals', text, cell.x + Math.round(left + 15 + (i === 5 ? 12 : rng.int(-1, 2))), cell.y + UNDER + Math.round(3.6 + i * 9.3 + (i === 5 ? 1 : 0)), rng);
+      });
+      for (const [x, y] of cut) put(x + 1, y + 1, [214, 220, 224]);
+      for (const [x, y] of cut) put(x, y, [58, 50, 48], 0.9 + rng.next() * 0.24);
+      for (const side of [0, 1]) for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) put(cell.x + Math.round(side ? left + PLATE[0] - 8 : left + 7) + dx, cell.y + UNDER + PLATE[1] - 9 + dy, [18, 16, 16]);
+      // And under that, where the weather is, one more.
+      const size = 10.5;
+      scratched(put, cell, BY_JODY.flatMap(([from, strokes]) => strokes.map((stroke) => stroke.map(([x, y]) => [20 + (from + x) * size * 1.15, UNDER + PLATE[1] + 7 + y * size] as const))), { pale: [200, 204, 204], dark: [54, 46, 42], wide: 1, rng });
+    }],
+  },
+  build: (f, { plate, back, edge, bolt, sheet }) => {
+    const [w, h] = [PLATE[0] / DOTS_M, PLATE[1] / DOTS_M];
+    const top = MAKERS_PLATE.high / 2 - UNDER / DOTS_M;
+    const thick = 0.007;
+    f.slab({ at: [0, 0, -0.0015], size: [MAKERS_PLATE.wide, MAKERS_PLATE.high, 0.003], top: edge!, side: sheet!, end: edge!, back: back! });
+    const hung: Point = [0, top, 0.001];
+    f.part([[0, hung], [0.2, hung], [0.26, hung, [-0.09, 0, 0]], [0.34, hung, [-0.03, 0, 0]], [0.56, hung, [-1.62, 0, 0]], [1, hung, [-1.66, 0, 0]]], () => {
+      f.slab({ at: [0, -h / 2, thick / 2], size: [w, h, thick], top: edge!, side: plate!, end: edge!, back: back! });
+    });
+    for (const side of [-1, 1]) {
+      f.part([[0, [side * (w / 2 - 0.022), top - 0.02, thick]], [1, [side * (w / 2 - 0.022), top - 0.02, thick]]], () => facing(f, () => f.turned({ at: [0, 0, 0], profile: [[0.0105, 0], [0.0105, 0.007], [0.0085, 0.009], [0, 0.009]], sides: 6, cell: bolt!, turn: side * 0.4 })));
+    }
+  },
+};
+
 /** By what its file calls them, and then what each leaves that is only ever found once. */
 export const SWEETGRASS_COULEE: Readonly<Record<string, FindModel>> = {
   sg_the_rub_stone: rubStone,
+  sg_windmill_plate: windmillPlate,
 };
 export const LEFT_AT_SWEETGRASS_COULEE: Readonly<Record<string, FindModel>> = { sg_the_rub_stone: weighedDown };

@@ -209,6 +209,8 @@ export interface Interactable {
   readonly up?: number;
   /** Where somebody has to be for it, where it matters which side of it that is, and how high it is there. */
   readonly stand?: { readonly x: number; readonly z: number; readonly lookAtY: number };
+  /** It is at the top of a ladder, and is climbed up to. */
+  readonly climbs?: true;
   /**
    * What this is called out loud.
    *
@@ -560,7 +562,9 @@ function lookTo(player: PlayerState, at: Vec3, dt: number): boolean {
   const most = LOCOMOTION.turnRate * dt;
   player.facing = wrapAngle(player.facing + clamp(turn, -most, most));
   const down = Math.atan2(at.y - (player.position.y + LOCOMOTION.eyeHeight * player.stance), Math.max(0.2, Math.hypot(dx, dz)));
-  const wanted = clamp(player.pitch, Math.max(LOCOMOTION.minPitch, down - NOD), Math.max(LOCOMOTION.minPitch, down + NOD));
+  // As far as a neck goes: something tall is looked up at, and not at the top of.
+  const [least, highest] = [down - NOD, down + NOD].map((pitch) => clamp(pitch, LOCOMOTION.minPitch, LOCOMOTION.maxPitch)) as [number, number];
+  const wanted = clamp(player.pitch, least, highest);
   player.pitch += (wanted - player.pitch) * (1 - Math.exp(-5 * dt));
   return Math.abs(turn) <= most && Math.abs(wanted - player.pitch) < 0.01;
 }
@@ -1022,8 +1026,8 @@ export function reachable(player: PlayerState, world: WalkableWorld): ReachResul
 }
 
 /** The single best thing to act on, or null. Of any that `which` will have, if it says. */
-export function focused(player: PlayerState, world: WalkableWorld, which: (id: string) => boolean = () => true): Interactable | null {
-  const candidates = reachable(player, world).filter(({ interactable }) => which(interactable.id));
+export function focused(player: PlayerState, world: WalkableWorld, which: (one: Interactable) => boolean = () => true): Interactable | null {
+  const candidates = reachable(player, world).filter(({ interactable }) => which(interactable));
   if (candidates.length === 0) return null;
   // Prefer what the player is actually looking at over what is merely nearest.
   let best = candidates[0] as ReachResult;

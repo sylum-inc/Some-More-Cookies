@@ -203,7 +203,8 @@ written down in it already.
 `FOOTSTEP_MATERIALS` / `FOOTSTEP_SPECS` / `footstepSpec`, `STICK_ACTIONS`.
 `floorOf(ground)` is what a campsite's floor is to walk on, and `inWeather(floor, weather)`
 is what that is in the rain or the snow. Which of them anybody is on just now is
-`scene/underfoot.ts`: boards, ballast, stone, water, or the floor.
+`scene/underfoot.ts`: boards, ballast, stone, water, or the floor. On a ladder it is `iron`,
+which rings, and a `ring` in its spec says for how long.
 Methods: `startSizzle`, `stopSizzle`, `setSizzleState`, `pump`,
 `ignitionWhoosh(scale?)`, `blowOut(strength?)`, `grahamSnap()`,
 `chocolateFracture()`, `squish(strength?)`, `stickHandling(action)`,

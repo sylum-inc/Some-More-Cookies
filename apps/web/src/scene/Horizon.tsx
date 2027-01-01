@@ -9,9 +9,8 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
-import { approach, clamp01, sinceHeard, smoothstep, type PlaceState, type SkyState, type WeatherState } from '@somemore/sim';
-import { WHEEL_TURNS_S } from '../audio/far.js';
-import { AIR, AIR_GLSL, QUANTISE_GLSL, followDither, releasePs1Material, type RenderSettings } from '../render/ps1.js';
+import { sinceHeard, smoothstep, type PlaceState, type SkyState, type WeatherState } from '@somemore/sim';
+import { AIR, QUANTISE_GLSL, followDither, releasePs1Material, type RenderSettings } from '../render/ps1.js';
 import { aroundTheEye } from '../render/sky.js';
 import {
   EYE,
@@ -86,7 +85,6 @@ export function Horizon({ skyline, settings, sky, weather, fire, place }: Horizo
       {skyline.lights.length > 0 && (
         <FarLights lights={skyline.lights} sky={sky} weather={weather} settings={settings} {...(fire ? { fire } : {})} {...(place ? { place } : {})} />
       )}
-      {skyline.wheel && <Wheel wheel={skyline.wheel} weather={weather} still={settings.reducedMotion} {...(place ? { place } : {})} />}
     </>
   );
 }
@@ -320,123 +318,4 @@ function FarLights({
 
   // After the water, because some of it is in the air over that.
   return <mesh ref={ref} name="far-lights" geometry={geometry} material={material} renderOrder={3} frustumCulled={false} onBeforeRender={aroundTheEye} />;
-}
-
-/* --- The windmill --------------------------------------------------------- */
-
-/** Not enough wind to turn it, enough that it has got going, and as hard as it ever blows, metres a second. */
-const WHEEL_WIND = { stands: 1.9, goes: 2.5, most: 11 } as const;
-/** How fast it goes round when it has only just got going, and at its most, turns a second. That is its own plate: "0 to 22 per minute". */
-const WHEEL_TURNS = { slow: 0.05, fast: 22 / 60 } as const;
-
-/** How fast that much wind turns it, turns a second. "At zero it just stands there, which is worse." */
-export function wheelTurns(windMs: number): number {
-  const { stands, goes, most } = WHEEL_WIND;
-  const { slow, fast } = WHEEL_TURNS;
-  return slow * smoothstep(stands, goes, windMs) + (fast - slow) * clamp01((windMs - stands) / (most - stands));
-}
-
-/** "One revolution, then it stops again": how much of that one there has been so many seconds after it was heard. */
-export const turnedOver = (seconds: number): number => smoothstep(0, WHEEL_TURNS_S, seconds);
-
-/** "Blades bent, still turning." */
-function Wheel({
-  wheel,
-  weather,
-  still,
-  place,
-}: {
-  wheel: NonNullable<Skyline['wheel']>;
-  weather: WeatherState;
-  still: boolean;
-  place?: PlaceState;
-}): React.ReactElement {
-  const geometry = useMemo(() => {
-    const away = Math.hypot(wheel.x, wheel.z);
-    towards(wheel.x, wheel.up, wheel.z, HERE);
-    // Turned to the wind, so it is seen a little from the side.
-    const seen = Math.max(0.35, Math.abs(Math.cos(wheel.facing - Math.atan2(wheel.z, wheel.x))));
-    const size = wheel.radius / away;
-    RIGHT.set(-HERE.z, 0, HERE.x).normalize();
-    const out = new THREE.BufferGeometry();
-    const position: number[] = [];
-    for (const [u, v] of [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const) {
-      POINT.copy(HERE).addScaledVector(RIGHT, u * size * seen);
-      POINT.y += v * size;
-      POINT.multiplyScalar(IN_FRONT);
-      position.push(POINT.x, POINT.y, POINT.z);
-    }
-    out.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
-    out.setAttribute('uv', new THREE.Float32BufferAttribute([-1, -1, 1, -1, 1, 1, -1, 1], 2));
-    out.setIndex([0, 1, 2, 0, 2, 3]);
-    return out;
-  }, [wheel]);
-  const material = useMemo(
-    () =>
-      new THREE.ShaderMaterial({
-        uniforms: {
-          ...AIR,
-          uLandSun: LAND.uLandSun,
-          uLandFill: LAND.uLandFill,
-          uLandAbove: LAND.uLandAbove,
-          uTurned: { value: 0 },
-          uAway: { value: Math.hypot(wheel.x, wheel.z) },
-        },
-        vertexShader: /* glsl */ `
-          varying vec2 vAt;
-          varying vec3 vDirection;
-          void main() {
-            vAt = uv;
-            vDirection = position;
-            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-          }
-        `,
-        fragmentShader: /* glsl */ `
-          ${AIR_GLSL}
-          uniform vec3 uLandSun;
-          uniform vec3 uLandFill;
-          uniform vec3 uLandAbove;
-          uniform float uTurned;
-          uniform float uAway;
-          varying vec2 vAt;
-          varying vec3 vDirection;
-          void main() {
-            float hubM = length(vAt);
-            float turn = atan(vAt.y, vAt.x) / 6.283185 + uTurned;
-            float blade = fract(turn * 11.0);
-            /* One of them is missing, and that is how you can see it turn. */
-            bool gone = floor(fract(turn) * 11.0) < 1.0;
-            bool hub = hubM < 0.16;
-            bool vane = hubM > 0.3 && hubM < 1.0 && blade < 0.62 && !gone;
-            if (!hub && !vane) discard;
-            vec3 lit = vec3(0.16, 0.18, 0.20) * 0.318310 * (uLandSun * 0.45 + uLandFill + uLandAbove * 0.7) * (0.8 + 0.4 * blade);
-            #ifdef TONE_MAPPING
-              lit = toneMapping(lit);
-            #endif
-            vec3 seen = linearToOutputTexel(vec4(lit, 1.0)).rgb;
-            gl_FragColor = vec4(mix(seen, airToward(vDirection), max(uAirHaze.w, airBetween(uAway, 0.4))), 1.0);
-          }
-        `,
-        side: THREE.DoubleSide,
-        fog: false,
-      }),
-    [wheel],
-  );
-  useEffect(() => () => geometry.dispose(), [geometry]);
-  useEffect(() => () => material.dispose(), [material]);
-
-  /** How fast the wind has it going round, and how far it has gone round in all, turns. */
-  const going = useRef({ rate: 0, round: 0 });
-  useFrame((_state, delta) => {
-    if (still) return;
-    const dt = Math.min(delta, 0.1);
-    const wound = going.current;
-    // It is a big heavy thing on a dry bearing: slow to start, and slow to stop.
-    wound.rate = approach(wound.rate, wheelTurns(weather.windSpeed), 0.5, dt);
-    wound.round = (wound.round + wound.rate * dt) % 1;
-    const since = place && sinceHeard(place, 'windmill_squeal');
-    material.uniforms['uTurned']!.value = wound.round + (since ? turnedOver(since.seconds) : 0);
-  });
-
-  return <mesh name="windmill-wheel" geometry={geometry} material={material} renderOrder={1} frustumCulled={false} onBeforeRender={aroundTheEye} />;
 }

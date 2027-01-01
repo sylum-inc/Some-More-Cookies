@@ -37,9 +37,11 @@ import { clamp, eyePosition, footing, lookDirection, vec3, type PlayerState, typ
 import type { AudioBridge } from '../audio/bridge.js';
 import { TORCH_OBJECT_ID, type Campfire } from '../net/campfire.js';
 import { VOICE_SPATIAL_OPTIONS } from '../net/voice.js';
+import type { Rungs } from '../render/landmarkMaker.js';
 import type { RenderSettings } from '../render/ps1.js';
 import { Camper, type Around } from './camper.js';
 import { activityOf, postureOf, roomAtTheFire, underThem, whereabouts } from './company.js';
+import { ladderAt } from './ladder.js';
 import type { Tracks } from './tracks.js';
 import { LampLights } from './lampLights.js';
 import { LAYOUT, machineToWorld } from './layout.js';
@@ -67,12 +69,14 @@ export interface CampfireSceneProps {
   tracks: Tracks;
   /** What we are down beside, or have picked up to look at. */
   inspectingRef: React.RefObject<string | null>;
+  /** What there is here to go up. */
+  ladders: readonly Rungs<Vec3>[];
   audio?: React.RefObject<AudioBridge | null>;
   /** Whether the local microphone is muted, for the presence heartbeat. */
   micMuted?: boolean;
 }
 
-export function CampfireScene({ fire, ritual, settings, player, walkable, textScale, tracks, inspectingRef, audio, micMuted = true }: CampfireSceneProps): React.ReactElement {
+export function CampfireScene({ fire, ritual, settings, player, walkable, textScale, tracks, inspectingRef, ladders, audio, micMuted = true }: CampfireSceneProps): React.ReactElement {
   const rootRef = useRef<THREE.Group>(null);
   /** The campsite seed the local player has been placed at, once. */
   const placedAtSeed = useRef<number | null>(null);
@@ -156,8 +160,13 @@ export function CampfireScene({ fire, ritual, settings, player, walkable, textSc
     fire.carryTorch(lit ? { x: player.position.x, y: player.position.y + 1.1, z: player.position.z } : null, player.facing);
 
     const people = fire.roster.visible.slice(0, MOST);
-    const places = whereabouts(people, ritual, player, walkable, fire.maker);
-    fire.roster.step(fire.tick, dt, (x, z) => underThem(walkable, ritual, x, z), ({ accountId }) => places.get(accountId) ?? null);
+    const places = whereabouts(people, ritual, player, walkable, fire.maker, ladders);
+    /** As high as they say, for somebody up a ladder, and for anybody else on what there is under them. */
+    const feetAt = (x: number, z: number, y: number): number => {
+      const under = underThem(walkable, ritual, x, z);
+      return ladderAt(ladders, { x, y, z }, under) ? y : under;
+    };
+    fire.roster.step(fire.tick, dt, feetAt, ({ accountId }) => places.get(accountId) ?? null);
 
     for (const [accountId, camper] of campers) {
       if (people.some((person) => person.accountId === accountId)) continue;

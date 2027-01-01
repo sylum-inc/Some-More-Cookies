@@ -22,6 +22,7 @@ import {
   dryBy,
   speciesAppearanceRate,
   stepWildlife,
+  terrainHeight,
   vec3,
   type WildlifeAnimal,
   type WildlifeCountry,
@@ -31,6 +32,7 @@ import {
 import { ANIMALS } from '../src/render/animalModels.js';
 import { Body, Pose, type AnimalModel, type Doing } from '../src/render/animalMaker.js';
 import { AnimalSheet } from '../src/render/animalSheet.js';
+import { WET } from '../src/render/geometry.js';
 import { countryOf } from '../src/scene/country.js';
 import { Party, largerThanLife } from '../src/scene/party.js';
 import { EVERY_CAMP, SEEDS, camp, undergrowth } from './camp.js';
@@ -156,6 +158,8 @@ function place(id: string, seed: string): { country: WildlifeCountry; state: Wil
 }
 
 const STEP = 1 / 30;
+/** How high the ground is over the water there, whatever there is on it, metres. */
+const overTheWater = ({ seed, amplitude, basin }: WildlifeCountry['world'], { x, z }: { x: number; z: number }): number => terrainHeight(x, z, seed, amplitude, basin) - WATER_Y;
 
 /** Has it come, and hands back everywhere it was on the way. */
 function comes(state: WildlifeState, id: string, { seconds = 120, by = NOBODY } = {}, rng = new Rng(5)): { animal: WildlifeAnimal; been: { x: number; y: number; z: number; fast: number }[] } {
@@ -214,9 +218,9 @@ describe('where each of them is to be found', () => {
       expect(Math.min(...near)).toBeLessThan(0.05);
     }
     if (haunt.on === 'shallows') {
-      // At the edge of it, on one side or the other, and no deeper than its legs.
-      expect(dryBy(world, p.x, p.z)).toBeLessThan(4);
+      // In it as deep as it likes, or just clear of it, and never up on the dry ground: the bank is half a metre over the water in places.
       expect(p.y).toBeGreaterThan(-0.17 - (haunt.wadesM ?? 0));
+      if (!haunt.by) for (const spot of been) expect(overTheWater(world, spot), 'high and dry').toBeLessThan((haunt.upM ?? 0) + 0.05);
     }
     if (haunt.on === 'air' && haunt.pace >= 0.3) expect(p.y).toBeGreaterThan(0.6);
     if (onLand && haunt.offM) expect(Math.hypot(p.x, p.z)).toBeGreaterThan(haunt.offM - 2.5);
@@ -339,6 +343,26 @@ const AFLOAT_HERE = BODIES.filter(([, { haunt }]) => (haunt!.on === 'water' || h
 describe('and the water they are in', () => {
   it('is not empty', () => {
     expect(AFLOAT_HERE.length).toBeGreaterThan(4);
+  });
+
+  it.each(SEEDS)('has a whole flock run along the edge of it, and none of them up the beach or out of their depth: %s', (seed) => {
+    const { country, state } = place('longlight_shore', seed);
+    const rng = new Rng(5);
+    const { animal } = comes(state, 'sanderling', {}, rng);
+    const party = new Party(animal, 'sanderling', ANIMALS['sanderling']!, new AnimalSheet(1), new Map(), country);
+    let [low, high, gone] = [Infinity, -Infinity, 0];
+    for (let t = 0; t < 40; t += STEP) {
+      const { x, z } = animal.position;
+      animal.patienceSeconds = Infinity;
+      stepWildlife(state, { ...NOBODY, cues: { ...NOBODY.cues } }, STEP, rng);
+      gone += Math.hypot(animal.position.x - x, animal.position.z - z);
+      party.follow(STEP, { x: 0, y: 1.6, z: 0 });
+      for (const { at } of party.members) [low, high] = [Math.min(low, at.y), Math.max(high, overTheWater(country.world, at))];
+    }
+    expect(gone, 'it runs').toBeGreaterThan(20);
+    expect(low).toBeGreaterThan(WATER_Y - 0.01);
+    // No higher than where the sand is wet.
+    expect(high).toBeLessThan(WET.dryM + 0.01);
   });
 
   it.each(AFLOAT_HERE)('has %s in it, upside down, where it would be seen', (id, _species, at) => {

@@ -1,7 +1,7 @@
 /** Code-authored low-poly geometry (ADR-0002): the ground, and what stands on it. */
 
 import * as THREE from 'three';
-import { clamp01, creekWander, terrainHeight, type Heap, type WaterBasin } from '@somemore/sim';
+import { clamp01, creekWander, terrainHeight, WATER_Y, type Heap, type WaterBasin } from '@somemore/sim';
 
 // --- Campsite props --------------------------------------------------------
 
@@ -545,6 +545,9 @@ export function createDriftGeometry(heaps: readonly Heap[], grid: TerrainGrid, l
   return geometry;
 }
 
+/** How high out of the water the ground is that is as wet as it gets, and how high it is dry, metres, and how far back from the bank any of it is wet. */
+export const WET = { soakedM: 0.03, dryM: 0.15, withinM: 1.5 } as const;
+
 /** Ground is dark where water has been over it: the margin, and the bed you can see through it. */
 function wetTheEdge(geometry: THREE.BufferGeometry, basin: WaterBasin): void {
   const position = geometry.getAttribute('position') as THREE.BufferAttribute;
@@ -552,8 +555,8 @@ function wetTheEdge(geometry: THREE.BufferGeometry, basin: WaterBasin): void {
   for (let i = 0; i < position.count; i++) {
     const { out } = creekFrame(basin, position.getX(i), position.getZ(i));
     // Hollows a long way from any water are dry, however low they are.
-    if ((basin.halfWidthM === undefined ? -out : Math.abs(out) - basin.halfWidthM) > 1.5) continue;
-    const dry = Math.min(1, Math.max(0, (position.getY(i) + 0.13) / 0.12));
+    if ((basin.halfWidthM === undefined ? -out : Math.abs(out) - basin.halfWidthM) > WET.withinM) continue;
+    const dry = Math.min(1, Math.max(0, (position.getY(i) - WATER_Y - WET.soakedM) / (WET.dryM - WET.soakedM)));
     const value = 0.56 + 0.44 * dry;
     color.setXYZ(i, color.getX(i) * value, color.getY(i) * value, color.getZ(i) * value);
   }

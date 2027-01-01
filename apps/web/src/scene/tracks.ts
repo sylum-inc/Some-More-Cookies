@@ -14,6 +14,7 @@ import {
   bankDistance,
   beforeAnybody,
   clamp01,
+  edgeOf,
   footing,
   lerp,
   offShore,
@@ -24,6 +25,7 @@ import {
   type WalkableWorld,
   type WildlifeSpecies,
 } from '@somemore/sim';
+import { WET } from '../render/geometry.js';
 import { Prints, type Foot, type Pressed } from '../render/prints.js';
 import { LAND } from '../render/skyline.js';
 import { LAYOUT } from './layout.js';
@@ -98,8 +100,8 @@ const TAKES_DUST = [0.45, 0.95] as const;
 const MUD: ReadonlySet<string> = new Set(['moss-duff', 'pine-duff', 'peat-moss', 'grass-thatch', 'boardwalk-plank']);
 const MUD_M = 1.1;
 const TAKES_MUD = 0.7;
-/** Nearer to the water than this there is some of it in the ground, metres, and nearer than this it is full of it: one of these fills. */
-const SEEPS_M = [0.8, 0.45] as const;
+/** How high out of the water mud is that is full of it, and how high there is none in it, metres: one of these fills. Sand that is as high as that is dry. */
+const SEEPS_M = [0.22, 0.34] as const;
 /** Less snow than this does not cover the ground. */
 const COVERED = 0.3;
 /** Where everybody goes round and round, it is trodden hard. */
@@ -204,8 +206,10 @@ export class Tracks {
   private fills({ x, z }: Spot): number {
     const { basin } = this.world;
     if (!basin || LAND.uLandSnow.value > COVERED) return 0;
-    const toWater = bankDistance(basin, x, z);
-    return MUD.has(this.ground ?? '') ? (toWater < MUD_M ? 1 : 0) : 1 - smoothstep(SEEPS_M[1], SEEPS_M[0], toWater);
+    const mud = MUD.has(this.ground ?? '');
+    if (bankDistance(basin, x, z) > (mud ? MUD_M : WET.withinM)) return 0;
+    const [full, none] = mud ? SEEPS_M : [WET.soakedM, WET.dryM];
+    return 1 - smoothstep(full, none, this.on({ x, z }).y - WATER_Y);
   }
 
   /** A foot put down by somebody standing there and facing that way. */
@@ -353,13 +357,15 @@ export class Tracks {
     const by = this.ritual.landmarks.find((one) => one.id === haunt?.by);
     const from = by ? by.z * Math.cos(basin.bearing) - by.x * Math.sin(basin.bearing) : 0;
     const side = rng.pick([-1, 1])!;
-    const line = (along: number): Spot[] => [-3, -2, -1, 0].map((past) => offShore(this.world, past, along));
+    // Out from where the water comes up to there, and not from where the bank is said to be.
+    const off = (past: number, along: number): Spot => offShore(this.world, edgeOf(this.world, along) + past, along);
+    const line = (along: number): Spot[] => [-3, -2, -1, 0].map((past) => off(past, along));
     const print = (along: number): Spot[] => {
       // By the water, where the bank is level enough to have stood on.
       let [level, least]: [Spot | null, number] = [null, Infinity];
       for (let past = -0.3; past > -MUD_M; past -= 0.1) {
-        const there = offShore(this.world, past, along);
-        const high = (by: number): number => this.on(offShore(this.world, past + by, along)).y;
+        const there = off(past, along);
+        const high = (by: number): number => this.on(off(past + by, along)).y;
         const steep = Math.abs(high(0.12) - high(-0.12)) / 0.24;
         if (steep < least && this.takes(this.on(there)) > 0) [level, least] = [there, steep];
       }
@@ -367,8 +373,8 @@ export class Tracks {
     };
     // The first place along the water with nothing in the way of it, or the best there is.
     let [along, most] = [from, -Infinity];
-    for (let off = 0.6; off < NEAR_THERE_M && most < IN_THE_OPEN_M; off += 0.3) {
-      for (const there of [from + side * off, from - side * off]) {
+    for (let aside = 0.6; aside < NEAR_THERE_M && most < IN_THE_OPEN_M; aside += 0.3) {
+      for (const there of [from + side * aside, from - side * aside]) {
         const places = sign === 'one' ? print(there) : line(there);
         const room = places.length > 0 ? Math.min(...places.map((place) => this.roomAt(place))) : -Infinity;
         if (room > most && most < IN_THE_OPEN_M) [along, most] = [there, room];
@@ -381,7 +387,7 @@ export class Tracks {
     }
     for (let i = Math.min(TOLD_APART, haunt?.many ?? 1); i > 0; i--) {
       const beside = along + (i - 2) * rng.range(0.25, 0.5);
-      this.walked(id, [offShore(this.world, -rng.range(3, 5), beside), offShore(this.world, 0.5, beside + rng.range(-0.4, 0.4))], rng, how);
+      this.walked(id, [off(-rng.range(3, 5), beside), off(0.5, beside + rng.range(-0.4, 0.4))], rng, how);
     }
   }
 

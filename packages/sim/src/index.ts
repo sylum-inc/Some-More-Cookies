@@ -47,11 +47,15 @@ export * from './tonight.js';
 export * from './variation.js';
 export {
   HAUNTS_ANYWHERE,
+  HOPS_MS,
   animalFooting,
+  besideAtTheEdge,
   clearAt,
   dryBy,
+  edgeOf,
   inSight,
   offShore,
+  offTheWater,
   type Goer,
   type Place,
   type Stretch,

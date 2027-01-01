@@ -1189,6 +1189,10 @@ else that grows there is, because a wren in the ferns is no bird either. An anim
 is then always on its way along a few stretches, each with its own way of going. Without a country, which
 is how the service and most of the unit tests run it, it comes in on a line.
 
+**The edge of the water is where the water comes up to** (`edgeOf`), and not the bank. At a creek
+that is nearly one thing. At the sea the waves break three metres further down, and a flock that
+went along the bank was running along the top of the beach.
+
 **A body is one skin over a few joints** (`render/animalMaker.ts`). There are three
 builders: four legs (`animalQuads`), feathers (`animalBirds`) and neither
 (`animalOthers`). What makes a fox of the first is numbers and a coat. The bending is
@@ -1197,7 +1201,9 @@ kind of material before the first picture (§4.1s) and three animals are nothing
 
 - **One kind is one draw call, however many have come** (`scene/party.ts`), and
   another in the water. The first of a flock goes where the simulation says. The
-  rest do what it did a moment ago, a step to one side, or on another branch.
+  rest do what it did a moment ago, a step to one side, or on another branch. At the edge
+  of the water each keeps as far from it as the first does, and goes up and down over its
+  own ground.
 - **One small sheet to a campsite.** A block is painted when the first of its kind
   comes, and most nights most of them do not.
 - **What is small is drawn larger than life** (`largerThanLife`), up to one and
@@ -1731,8 +1737,9 @@ one and where.
   no hollow can be made of, so those are drawn a dot at a time and turned eight ways.
 - **Ash, sand, salt and dust take one, and so does snow, and so does the mud at the edge of
   water.** Needles, peat, rock, gravel and boards do not (`Tracks.takes`). Dust takes it better
-  on some nights than on others, which is what `dust_drift` is rolled for. By the water they
-  fill, and have some of the sky in them.
+  on some nights than on others, which is what `dust_drift` is rolled for. Where the floor is
+  drawn wet they fill, and have some of the sky in them. That goes by how high it is over the
+  water (`WET` in `render/geometry.ts`) and not by how far off.
 - **Some had been before you.** Each animal there that goes on its feet makes one visit that
   nobody sees, in and about and home again, by the same rules as tonight's (`cameAndWent` in
   `haunts.ts`) and from a stream of its own, so nothing that comes later is changed by it. One

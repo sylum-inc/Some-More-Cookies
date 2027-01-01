@@ -12,14 +12,17 @@
 
 import * as THREE from 'three';
 import {
+  HOPS_MS,
   Rng,
   WATER_Y,
   angleDelta,
   animalFooting,
   approach,
+  besideAtTheEdge,
   clamp,
-  dryBy,
   hashString,
+  moveToward,
+  offTheWater,
   type Vec3,
   type WildlifeAnimal,
   type WildlifeCountry,
@@ -39,7 +42,7 @@ const NECK = [1.35, 0.7] as const;
 const BY_THE_WATER_M = 1.2;
 /** Which corner of a triangle each one is, seen in a mirror. */
 const TURNED = [0, 1, -1] as const;
-/** What a moment has in it: when, where, which way, how steeply, and whether it is in the air. */
+/** What a moment has in it: when, where, which way, how steeply, and whether it is in the air. How high is how far off the ground it was, for anything that goes on that. */
 const MOMENT = 7;
 const MOMENTS = 512;
 /** How many different ones of a kind are made. Any more of them than that and the first comes round again. */
@@ -252,7 +255,10 @@ export class Party {
     this.clock += dt;
     this.head = this.known === 0 ? 0 : (this.head + 1) % MOMENTS;
     this.known = Math.min(MOMENTS, this.known + 1);
-    moments.set([this.clock, p.x, p.y, p.z, animal.facing, animal.steep, animal.aloft], this.head * MOMENT);
+    const offIt = p.y - animalFooting(this.country.world, haunt, p, p.y + 0.05).y;
+    // Halfway up a step is not under the ground. Something that lives in it is.
+    const up = haunt.on === 'perch' || haunt.on === 'air' || haunt.on === 'water' ? p.y : haunt.hides ? offIt : Math.max(0, offIt);
+    moments.set([this.clock, p.x, up, p.z, animal.facing, animal.steep, animal.aloft], this.head * MOMENT);
     if (haunt.on === 'perch' && members.length > 1) this.sitAbout();
     for (const member of members) this.move(member, dt, viewer);
 
@@ -276,8 +282,8 @@ export class Party {
         const rate = now.aloft > 0.5 ? 2.2 : m.hasFlown ? 14 : 0;
         for (const axis of ['x', 'y', 'z'] as const) m.beside[axis] = approach(m.beside[axis], m.seat[axis], rate, dt);
       }
-      m.at.x = now.x + m.beside.x;
-      m.at.z = now.z + m.beside.z;
+      if (haunt.on === 'shallows') Object.assign(m.at, besideAtTheEdge(country.world, haunt, now, m.beside));
+      else Object.assign(m.at, { x: now.x + m.beside.x, z: now.z + m.beside.z });
       if (haunt.on === 'perch' || haunt.on === 'air') m.at.y = now.y + m.beside.y;
       else {
         // Round whatever is standing where it would have been.
@@ -288,7 +294,8 @@ export class Party {
             if (far < room) [m.at.x, m.at.z] = [thing.x + (dx / far) * room, thing.z + (dz / far) * room];
           }
         }
-        m.at.y = haunt.on === 'water' ? now.y : now.y + animalFooting(country.world, haunt, m.at).y - animalFooting(country.world, haunt, now).y;
+        const y = haunt.on === 'water' ? now.y : now.y + animalFooting(country.world, haunt, m.at).y;
+        m.at.y = now.aloft > 0.3 || Math.hypot(m.at.x - was.x, m.at.z - was.z) > 1 ? y : moveToward(was.y, y, Math.max(HOPS_MS, m.speed) * dt);
       }
     }
 
@@ -377,13 +384,13 @@ export class Party {
    */
   mirror(eye: Viewer, seconds: number, ripple: number): THREE.BufferGeometry | null {
     const { world } = this.country;
-    if (!world.basin || !this.members.some(({ at }) => dryBy(world, at.x, at.z) < BY_THE_WATER_M)) return null;
+    if (!world.basin || !this.members.some(({ at }) => offTheWater(world, at.x, at.z) < BY_THE_WATER_M)) return null;
     const mirror = (this.reflection ??= this.turnedOver());
     const [from, to] = [this.corners, mirror.getAttribute('position') as THREE.BufferAttribute];
     const out = to.array as Float32Array;
     const above = Math.max(0.3, eye.y - WATER_Y);
     for (const { at, first, held } of this.members) {
-      const wet = dryBy(world, at.x, at.z) < BY_THE_WATER_M;
+      const wet = offTheWater(world, at.x, at.z) < BY_THE_WATER_M;
       const middle = Math.hypot(at.x - eye.x, eye.y - 2 * WATER_Y + at.y, at.z - eye.z) || 1;
       const [across, along] = [-(at.z - eye.z) / middle, (at.x - eye.x) / middle];
       for (let k = 0; k < held.length / 3; k++) {
@@ -410,7 +417,7 @@ export class Party {
     const { on } = this.haunt;
     if (on !== 'water' && on !== 'shallows') return;
     for (const { at, speed, aloft } of this.members) {
-      if (aloft > 0.3 || at.y < WATER_Y - 0.6 || dryBy(this.country.world, at.x, at.z) > 0) continue;
+      if (aloft > 0.3 || at.y < WATER_Y - 0.6 || offTheWater(this.country.world, at.x, at.z) > 0) continue;
       const strength = on === 'water' ? 0.1 + speed * 0.5 : speed * 0.6;
       if (strength > 0.05) afloat.push({ x: at.x, z: at.z, strength: Math.min(0.7, strength) });
     }

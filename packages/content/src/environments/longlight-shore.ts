@@ -206,7 +206,7 @@ export const LONGLIGHT_SHORE: EnvironmentManifest = {
       investigatesObjects: false,
       traces: ['stitched lines of tiny prints along the wet sand'],
       note: 'A dozen of them running the wave edge as one animal, reversing all at once.',
-      haunt: { on: 'shallows', offM: 9.4, wadesM: 0.02, pace: 2.2, roamsM: 13, many: 12 },
+      haunt: { on: 'shallows', offM: 9.4, upM: 0.07, pace: 2.2, roamsM: 13, many: 12 },
     },
     {
       id: 'shore_fox',

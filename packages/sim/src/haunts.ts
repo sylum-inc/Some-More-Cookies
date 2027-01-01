@@ -18,8 +18,8 @@
  * is only which stretches it is given.
  */
 
-import { WATER_Y, bankDistance, creekWander, footing, wayRound, type WalkableWorld } from './locomotion.js';
-import { angleDelta, approach, clamp, lerp, smoothstep, TAU } from './math.js';
+import { WATER_Y, bankDistance, creekWander, footing, terrainHeight, wayRound, type WalkableWorld } from './locomotion.js';
+import { angleDelta, approach, clamp, lerp, moveToward, smoothstep, TAU } from './math.js';
 import { hashString, type Rng } from './rng.js';
 import { vec3, type Vec3 } from './types.js';
 
@@ -33,7 +33,7 @@ export interface WildlifeHaunt {
   readonly from?: string;
   /** Never nearer the fire than this, metres, however bold it is. */
   readonly offM?: number;
-  /** How high up it sits or flies, metres. */
+  /** How high up it sits or flies, metres, or how far up out of the water it keeps, if it keeps to the edge of that. */
   readonly upM?: number;
   /** How deep the water it stands in is, metres. */
   readonly wadesM?: number;
@@ -152,6 +152,10 @@ const INTO_THE_CROWN_M = 6;
 const CRAWL_MS = 0.3;
 /** How near is there, for something that has walked up to a thing. */
 const AT_IT_M = 0.4;
+/** How fast it gets up a step, or down one, metres a second. */
+export const HOPS_MS = 2.4;
+/** How far it goes along the edge of the water in one line. */
+const ALONG_IT_M = 1.2;
 /** How high up a branch is best, where there is a choice: any higher and nobody looks. */
 const EYE_LEVEL_M = 2.2;
 
@@ -187,6 +191,61 @@ export function offShore({ basin }: WalkableWorld, past: number, along: number):
 }
 
 const alongShore = ({ basin }: WalkableWorld, { x, z }: Spot): number => (basin ? z * Math.cos(basin.bearing) - x * Math.sin(basin.bearing) : 0);
+
+/** How far apart along the bank it is looked for, and from how far out to how far back, metres. */
+const EVERY_M = 0.5;
+const LOOKED_FOR_M = [6, -2] as const;
+const edges = new WeakMap<WalkableWorld, Map<number, number>>();
+
+/**
+ * How far past the bank the water comes up to, along there, or the place where
+ * the ground is still this high over it.
+ *
+ * They are not the same. The bank is as far as the clearing was drawn, and the
+ * ground there is up to half a metre over the water, and goes on going down for
+ * another two or three. A flock that was running the edge of the waves was
+ * running along the top of the beach.
+ */
+export function edgeOf(world: WalkableWorld, along: number, upM = 0): number {
+  const { basin } = world;
+  if (!basin) return 0;
+  let known = edges.get(world);
+  if (!known) edges.set(world, (known = new Map()));
+  const cm = Math.round(upM * 100);
+  const at = (k: number): number => {
+    const key = k * 1000 + cm;
+    let past = known.get(key);
+    if (past !== undefined) return past;
+    // From the water in, and not from the land out: there are hollows behind the bank that are lower than either.
+    for (past = Math.min(LOOKED_FOR_M[0], basin.halfWidthM ?? Infinity); past > LOOKED_FOR_M[1]; past -= 0.05) {
+      const { x, z } = offShore(world, past, k * EVERY_M);
+      if (terrainHeight(x, z, world.seed, world.amplitude, basin) >= WATER_Y + cm / 100) break;
+    }
+    known.set(key, past);
+    return past;
+  };
+  const k = Math.floor(along / EVERY_M);
+  return lerp(at(k), at(k + 1), along / EVERY_M - k);
+}
+
+/** Metres back from where the water comes up to, and negative in it. */
+export const offTheWater = (world: WalkableWorld, x: number, z: number): number => dryBy(world, x, z) + edgeOf(world, alongShore(world, { x, z }));
+
+/** At the edge of the water, along there, or in it as far past the bank as this, if that is further out. */
+function inTheShallows(world: WalkableWorld, haunt: WildlifeHaunt, past: number, along: number): Vec3 {
+  return animalFooting(world, haunt, offShore(world, Math.max(past, edgeOf(world, along, (haunt.upM ?? 0) - (haunt.wadesM ?? 0))), along));
+}
+
+/** One beside another of a flock that is strung out along the edge of the water: as far from that as the other one is. */
+export function besideAtTheEdge(world: WalkableWorld, { upM = 0, wadesM = 0 }: WildlifeHaunt, at: Spot, beside: Spot): { x: number; z: number } {
+  const to = { x: at.x + beside.x, z: at.z + beside.z };
+  if (!world.basin) return to;
+  const [from, along] = [alongShore(world, at), alongShore(world, to)];
+  const edge = edgeOf(world, from, upM - wadesM);
+  // Those that are out in the middle of it have nothing to keep to.
+  if (Math.abs(-dryBy(world, at.x, at.z) - edge) > 1) return to;
+  return offShore(world, -dryBy(world, to.x, to.z) + edgeOf(world, along, upM - wadesM) - edge, along);
+}
 
 /** Whether something could stand here: on dry ground, and not in the middle of anything. */
 export function clearAt(world: WalkableWorld, x: number, z: number, room = ROOM_M): boolean {
@@ -276,9 +335,10 @@ function postFor(arrival: Arrival, country: WildlifeCountry, rng: Rng): Post {
     const past = off - world.basin.distanceM;
     const along = (): number => rng.range(-1, 1) * Math.min(9, 3 + Math.abs(past) * 0.5);
     if (haunt.on === 'ground') return free(animalFooting(world, haunt, inTheOpen(country, 16, () => offShore(world, Math.min(-0.7, past), along()))!));
-    const spot = offShore(world, haunt.on === 'shallows' ? past : Math.max(0.8, past), along());
+    if (haunt.on === 'shallows') return free(inTheShallows(world, haunt, past, along()));
+    const spot = offShore(world, Math.max(0.8, past), along());
     if (haunt.on === 'air') spot.y += haunt.upM ?? 2;
-    return free(haunt.on === 'shallows' ? animalFooting(world, haunt, spot) : spot);
+    return free(spot);
   }
 
   // Out in the open, on the way in from somewhere if it has somewhere to be from.
@@ -293,12 +353,24 @@ function postFor(arrival: Arrival, country: WildlifeCountry, rng: Rng): Post {
   return free(post);
 }
 
+/** How far past the bank it has to be, to be as far from the fire as it ever wants. */
+const pastIt = ({ basin }: WalkableWorld, { offM = 0 }: WildlifeHaunt): number => offM - (basin?.distanceM ?? 0);
+
+/** The way from one place to another for something with feet, which if it is at the edge of the water is along that. */
+function onFoot(world: WalkableWorld, haunt: WildlifeHaunt, from: Spot, to: Vec3, speed: number): Stretch[] {
+  const last: Stretch = { by: 'feet', to, speed };
+  if (haunt.on !== 'shallows' || !world.basin) return [last];
+  const [a, b] = [alongShore(world, from), alongShore(world, to)];
+  const turns = Math.floor(Math.abs(b - a) / ALONG_IT_M);
+  return [...Array.from({ length: turns }, (_, i): Stretch => ({ by: 'feet', to: inTheShallows(world, haunt, pastIt(world, haunt), lerp(a, b, (i + 1) / (turns + 1))), speed })), last];
+}
+
 /** Somewhere out past the trees, about this way, that can be walked to without swimming. */
 function awayOnFoot(from: Vec3, bearing: number, awayM: number, haunt: WildlifeHaunt, { world }: WildlifeCountry, rng: Rng): Vec3 {
   if (haunt.on === 'shallows' && world.basin) {
     // Along the edge of it, whichever way that is more.
     const side = Math.sin(bearing - world.basin.bearing) < 0 ? -1 : 1;
-    return animalFooting(world, haunt, offShore(world, -dryBy(world, from.x, from.z), alongShore(world, from) + side * awayM));
+    return inTheShallows(world, haunt, pastIt(world, haunt), alongShore(world, from) + side * awayM);
   }
   const lean = rng.range(-0.5, 0.5);
   // Further out than it is now, or a coyote that keeps its distance would come and go by way of the fire.
@@ -376,7 +448,9 @@ export function setOut(animal: Goer, arrival: Arrival, country: WildlifeCountry,
     const near = [1.3, 0.8, 0.4].map((back) => ({ x: post.x - Math.cos(along) * back, z: post.z - Math.sin(along) * back }));
     start(animalFooting(world, haunt, near.find(({ x, z }) => clearAt(world, x, z, 0.05)) ?? post), 'feet', along);
   } else {
-    start(awayOnFoot(post, towards(FIRE, post), awayM * rng.range(0.7, 1), haunt, country, rng), 'feet');
+    const from = awayOnFoot(post, towards(FIRE, post), awayM * rng.range(0.7, 1), haunt, country, rng);
+    start(from, 'feet');
+    way.stretches.splice(0, 1, ...onFoot(world, haunt, from, post, pace));
   }
 }
 
@@ -416,8 +490,8 @@ export function follow(animal: Goer, haunt: WildlifeHaunt, { world }: WildlifeCo
     if (swims) p.y = WATER_Y;
     else {
       const ground = animalFooting(world, haunt, p, p.y).y;
-      // Up onto it at the end, if it is up.
-      p.y = to.y > ground + 0.08 ? lerp(to.y, ground, smoothstep(0.05, 0.5, left)) : ground;
+      // Up onto it at the end, if it is up. And up a step in no time, but not in none.
+      p.y = moveToward(p.y, to.y > ground + 0.08 ? lerp(to.y, ground, smoothstep(0.05, 0.5, left)) : ground, Math.max(HOPS_MS, speed) * dt);
     }
     animal.aloft = approach(animal.aloft, 0, 8, dt);
     animal.steep = approach(animal.steep, 0, 8, dt);
@@ -571,9 +645,9 @@ export function potter(animal: Goer, haunt: WildlifeHaunt, country: WildlifeCoun
     redirect(animal, [{ by: 'wheeling', to, speed: haunt.pace }]);
   } else if (haunt.on === 'shallows' || haunt.on === 'water') {
     // Along the edge of it one way, and then the other.
-    const past = -dryBy(world, post.x, post.z) + (haunt.on === 'water' ? rng.range(0, roams * 0.4) : 0);
-    const to = offShore(world, past, alongShore(world, post) + (way.turn % 2 === 0 ? -1 : 1) * roams * rng.range(0.3, 1));
-    redirect(animal, [haunt.on === 'water' ? { by: 'swimming', to, speed: haunt.pace } : { by: 'feet', to: animalFooting(world, haunt, to), speed: haunt.pace }]);
+    const past = haunt.on === 'water' ? -dryBy(world, post.x, post.z) + rng.range(0, roams * 0.4) : pastIt(world, haunt);
+    const along = alongShore(world, post) + (way.turn % 2 === 0 ? -1 : 1) * roams * rng.range(0.3, 1);
+    redirect(animal, haunt.on === 'water' ? [{ by: 'swimming', to: offShore(world, past, along), speed: haunt.pace }] : onFoot(world, haunt, p, inTheShallows(world, haunt, past, along), haunt.pace));
   } else if (haunt.on === 'perch') {
     // On to the next one like it.
     const near = places.filter((place) => place.of === haunt.by && place.trunk === undefined && apart(place, post) < roams && apart(place, p) > 0.4 && fromFire(place) > (haunt.offM ?? 0) - 1);
@@ -699,7 +773,7 @@ export function turnBack(animal: Goer, haunt: WildlifeHaunt, country: WildlifeCo
   } else if (haunt.pace < CRAWL_MS) {
     redirect(animal, [{ by: 'feet', to: ahead(1.4), speed: haunt.pace }]);
   } else {
-    redirect(animal, [{ by: 'feet', to: awayOnFoot(p, away, awayM + 1, haunt, country, rng), speed }]);
+    redirect(animal, onFoot(world, haunt, p, awayOnFoot(p, away, awayM + 1, haunt, country, rng), speed));
   }
 }
 

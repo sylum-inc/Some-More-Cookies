@@ -5,8 +5,9 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ENVIRONMENTS, requireEnvironment } from '@somemore/content';
-import { Rng, bankDistance, beforeAnybody, footing, type Deck } from '@somemore/sim';
+import { Rng, WATER_Y, bankDistance, beforeAnybody, footing, offTheWater, type Deck } from '@somemore/sim';
 import { buildSnapshot } from '../src/net/memory.js';
+import { WET } from '../src/render/geometry.js';
 import type { Print } from '../src/render/prints.js';
 import { LAND } from '../src/render/skyline.js';
 import { countryOf } from '../src/scene/country.js';
@@ -219,6 +220,15 @@ describe('what had been there before them', () => {
     }
   });
 
+  it.each(EVERY_CAMP)('has water in it where the ground is wet, and none where it is high and dry: %s, %s', (id, seed) => {
+    const { world } = camp(id, seed);
+    // Mud holds it further up than sand does.
+    const wet = ['ashfall_barrens', 'longlight_shore', 'mirror_flats'].includes(id) ? WET.dryM : 0.34;
+    for (const { x, z, full = 0 } of asFound(id, seed).prints.all()) {
+      if (full > 0) expect(footing(world, x, z) - WATER_Y, `${id} at ${x.toFixed(1)}, ${z.toFixed(1)}`).toBeLessThan(wet);
+    }
+  });
+
   it.each(SEEDS)('is a hare across the ash in a dead straight line, and larks: %s', (seed) => {
     const tracks = asFound('ashfall_barrens', seed);
     const hare = left(tracks, 'hare');
@@ -244,13 +254,14 @@ describe('what had been there before them', () => {
 
   it.each(SEEDS)('is three avocets that went out into the brine and did not come back, and one large print of a heron: %s', (seed) => {
     const tracks = asFound('mirror_flats', seed);
-    const { basin } = camp('mirror_flats', seed).world;
+    const { world } = camp('mirror_flats', seed);
     const avocets = left(tracks, 'claw', treadOf('avocet')!.longM);
     expect(avocets.length).toBeGreaterThan(20);
-    for (const { heading } of avocets) expect(Math.cos(heading - basin!.bearing)).toBeGreaterThan(0.8);
-    expect(Math.min(...avocets.map(({ x, z }) => bankDistance(basin!, x, z)))).toBeLessThan(0.4);
+    for (const { heading } of avocets) expect(Math.cos(heading - world.basin!.bearing)).toBeGreaterThan(0.8);
+    // Right down to it, which is further out than the bank is.
+    expect(Math.min(...avocets.map(({ x, z }) => offTheWater(world, x, z)))).toBeLessThan(0.9);
     // The nearest to it have filled, and the ones they set out with have not.
-    expect(avocets.some(({ full }) => full === 1)).toBe(true);
+    expect(avocets.some(({ full }) => full! > 0.85)).toBe(true);
     expect(avocets.some(({ full }) => full === 0)).toBe(true);
     expect(left(tracks, 'claw', treadOf('night_heron')!.longM)).toHaveLength(1);
   });
@@ -258,10 +269,11 @@ describe('what had been there before them', () => {
   it('is pairs of them over the snow at Meltwater, and a stitched line along the sand at Longlight', () => {
     expect(SEEDS.map((seed) => left(asFound('meltwater_cirque', seed), 'pair').length).every((many) => many > 5)).toBe(true);
     for (const seed of SEEDS) {
-      const { basin } = camp('longlight_shore', seed).world;
+      const { world } = camp('longlight_shore', seed);
       const dabs = left(asFound('longlight_shore', seed), 'dab').filter(({ x, z }) => Math.hypot(x, z) < 15);
       expect(dabs.length).toBeGreaterThan(100);
-      for (const { x, z } of dabs) expect(bankDistance(basin!, x, z)).toBeLessThan(3.5);
+      // Along the edge of the waves, in the wet of it.
+      for (const { x, z } of dabs) expect(footing(world, x, z) - WATER_Y).toBeLessThan(WET.dryM);
     }
   });
 

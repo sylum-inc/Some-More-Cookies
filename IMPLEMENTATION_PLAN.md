@@ -1929,19 +1929,24 @@ What that brought up:
 
 - **The snow that is left at Meltwater Cirque was grey rags**, in a colour of its own that did not
   change with the hour. It is floor as well now, and it sounds like snow to walk on.
+- **The birds at Longlight Shore ran along the top of the beach.** Whatever lives at the edge of the
+  water was put on the bank, and at the sea the waves are three metres further down than that. Once
+  there were prints, it could be seen: a dashed line across dry sand, every print in it full of sky.
+  They run along the waves now, a print fills where the sand is wet, and the avocets' go down into
+  the brine.
 - **On a phone, the button for touching a moth was over the moth.** The small buttons were in one
   row, and the third of a row comes to the exact middle of an upright picture, which is where
   whatever somebody has leant in to look at is. They go two to a row there now.
-
-**With less to move, nobody is swung about** (S31). Somebody who had asked for that was spared
-the bob of the walk and the shake, which are the small part of it. They were still carried in
-along the trail, down to the coals, over to the stump, over to the machine and half way round
-with what came out of it: nine metres and 330 degrees between the coals and the first bite, all
 - **And the buttons there still moved.** Every line that came put them up, and six seconds after
   it had gone they came down by themselves. The test that takes the torch back from the moth sheet
   pressed just then about one time in two, and the press went into the picture behind and walked
   off with them. There is always room for the longest line now, so none of them moves anything. The
   pad and the buttons are in one row over it, which has both of them lower than they were.
+
+**With less to move, nobody is swung about** (S31). Somebody who had asked for that was spared
+the bob of the walk and the shake, which are the small part of it. They were still carried in
+along the trail, down to the coals, over to the stump, over to the machine and half way round
+with what came out of it: nine metres and 330 degrees between the coals and the first bite, all
 of it done to them. They blink now. Their eyes close where they are and open where they were
 going, once for each step of it, and three times on the way in from the trail. A walk of their
 own is a walk, and a look round is a look round. `access` looks at every picture from the trail to

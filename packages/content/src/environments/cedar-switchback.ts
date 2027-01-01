@@ -148,7 +148,7 @@ export const CEDAR_SWITCHBACK: EnvironmentManifest = {
     sources: [
       { woodId: 'pine', weight: 4, foundAs: 'Hemlock deadfall from the slope, everywhere, and damp all the way through.', moistureBias: 0.22 },
       { woodId: 'birch', weight: 3, foundAs: 'Red alder from the creek bank, straight and easy to break.', moistureBias: 0.16 },
-      { woodId: 'oak', weight: 2, foundAs: 'Split maple from a stack inside the hollow cedar, dry because the tree is a roof.', moistureBias: -0.12 },
+      { woodId: 'oak', called: 'split maple', weight: 2, foundAs: 'Split maple from a stack inside the hollow cedar, dry because the tree is a roof.', moistureBias: -0.12, stacked: { by: 'the_two_cedars', log: [4.76, 1.02, 0.05], kindling: [3.58, 1.42, 0.05] } },
       { woodId: 'driftwood', weight: 2, foundAs: 'Wedged in the slot by high water and dried out by wind funnelling through the gorge.', moistureBias: 0.02 },
     ],
     note:
@@ -289,6 +289,7 @@ export const CEDAR_SWITCHBACK: EnvironmentManifest = {
     {
       id: 'cs_hollow_cedar',
       title: 'Inside the hollow cedar',
+      called: 'The shelf in the hollow cedar',
       discovery: 'The burned-out cavity at the base of the north cedar is big enough to stand in.',
       telling:
         'Dry ground, a stack of split maple, a shelf cut into the living wood, and eleven candle stubs on it in a row. The wood is stacked by somebody who intends to come back and never seems to.',

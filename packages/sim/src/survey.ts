@@ -59,14 +59,14 @@ function nameOf(thing: { readonly id: string; readonly label?: string }): string
    * there is no fixed phrasing here to look up and the fallback would read
    * an identifier aloud. `NAMES` still covers the fixed furniture.
    */
-  if (thing.label !== undefined && thing.label.length > 0) return thing.label.toLowerCase();
+  if (thing.label !== undefined && thing.label.length > 0) return midSentence(thing.label);
   return NAMES[thing.id] ?? thing.id.replace(/-/g, ' ');
 }
 
 /** Where something is, as a sentence. The tide pools are over there, and the bag of marshmallows is. */
 function whereabouts(player: PlayerState, thing: { readonly id: string; readonly label?: string; readonly x: number; readonly z: number }): string {
   const name = nameOf(thing);
-  const [what] = name.split(/ (?:of|on|in|under|where|that|reads) /);
+  const [what] = name.split(/ (?:of|on|in|under|where|that) /);
   const far = Math.hypot(thing.x - player.position.x, thing.z - player.position.z);
   return `${capitalise(name)} ${/[^s]s$/.test(what!) ? 'are' : 'is'} ${relativeBearing(player, thing.x, thing.z)}, ${paces(far)}.`;
 }
@@ -331,6 +331,11 @@ function weatherLine(ritual: RitualState): string {
   if (w.cloudCover > 0.7) return 'The sky is covered over. No stars tonight.';
   if (w.cloudCover < 0.25) return 'The sky is clear, and the stars are out.';
   return 'The night is still.';
+}
+
+/** What something is called, once a sentence has begun. What else is in capitals is painted on it that way. */
+export function midSentence(name: string): string {
+  return `${name.charAt(0).toLowerCase()}${name.slice(1)}`;
 }
 
 function capitalise(text: string): string {

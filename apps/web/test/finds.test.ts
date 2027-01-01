@@ -66,13 +66,15 @@ const box = (one: MadeFind, open: number): THREE.Box3 => {
 };
 /** The named things as they stand, to ask what is where. */
 const meshed = (landmarks: readonly StandingLandmark[]): THREE.Mesh[] =>
-  landmarks.map((one) => {
-    const mesh = new THREE.Mesh(one.made.finish(), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
-    mesh.position.set(one.x, one.y, one.z);
-    mesh.rotation.y = Math.PI / 2 - one.rotation;
-    mesh.updateMatrixWorld();
-    return mesh;
-  });
+  landmarks.flatMap((one) =>
+    [one.made, ...(one.made.inside ? [one.made.inside] : [])].map((made) => {
+      const mesh = new THREE.Mesh(made.finish(), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
+      mesh.position.set(one.x, one.y, one.z);
+      mesh.rotation.y = Math.PI / 2 - one.rotation;
+      mesh.updateMatrixWorld();
+      return mesh;
+    }),
+  );
 
 describe.each(EVERY_CAMP)('what there is to find at %s, seed "%s"', (id, seed) => {
   const { world, ritual, finds } = camp(id, seed);
@@ -131,6 +133,8 @@ describe.each(EVERY_CAMP)('what there is to find at %s, seed "%s"', (id, seed) =
       expect(ray.intersectObjects(standingIn).map(({ distance }) => distance.toFixed(2)), `${find.id} is behind something`).toEqual([]);
       const [dx, dz] = [at!.x - eye!.x, at!.z - eye!.z];
       for (const { x, z, trunk } of standing(id, seed)) {
+        // Inside one is not behind it.
+        if (Math.hypot(at!.x - x, at!.z - z) < trunk) continue;
         const t = Math.max(0, Math.min(1, ((x - eye!.x) * dx + (z - eye!.z) * dz) / (dx * dx + dz * dz)));
         expect(Math.hypot(eye!.x + dx * t - x, eye!.z + dz * t - z), `${find.id} is behind a tree`).toBeGreaterThan(trunk * 0.9);
       }

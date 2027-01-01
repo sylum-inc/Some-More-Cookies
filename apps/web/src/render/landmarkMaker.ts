@@ -48,6 +48,8 @@ export interface Round {
   readonly radius: number;
   /** In the way, and things grow on it all the same. */
   readonly grown?: true;
+  /** Nothing grows there, not even what is low. */
+  readonly bare?: true;
 }
 
 /** Still water somebody has collected. */
@@ -209,6 +211,7 @@ export class Made extends Solid {
   /** What of it is in under a roof, where no weather gets to it. It is drawn by itself. */
   inside: Made | null = null;
   private sheltering = false;
+  private reaches: ((at: Point) => number) | null = null;
   /** How many corners of it there are without what can be taken away, which is built last. All of them, if nothing can. */
   left = Infinity;
   private frame: THREE.Matrix4 | null = null;
@@ -259,7 +262,16 @@ export class Made extends Solid {
     if (this.spot.planOnly) return;
     const into = (this.sheltering && this.inside) || this;
     into.tint = this.tint;
+    if (this.reaches) into.light = [this.reaches(a), this.reaches(b), this.reaches(c)];
     super.triangle.call(into, this.out(a), this.out(b), this.out(c), ua, ub, uc, this.out(from));
+  }
+
+  /** Something that light only gets so far into: how much of it there is at each place in the frame this is being built in, 0..1. */
+  lit(reaches: (at: Point) => number, build: () => void): void {
+    this.reaches = reaches;
+    build();
+    this.reaches = null;
+    for (const each of [this, this.inside]) if (each) each.light = [1, 1, 1];
   }
 
   /** How high the ground is here. */
@@ -288,9 +300,9 @@ export class Made extends Solid {
     this.drifts.push({ heap: rows.map((row) => row.map((p) => this.out(p))), of, grown });
   }
 
-  clear(x: number, z: number, radius: number): void {
+  clear(x: number, z: number, radius: number, trodden?: 'trodden'): void {
     const [ox, oz] = this.flat(x, z);
-    this.clears.push({ x: ox, z: oz, radius });
+    this.clears.push({ x: ox, z: oz, radius, ...(trodden ? { bare: true } : {}) });
   }
 
   pool(at: Point, wide: number, deep = wide): void {

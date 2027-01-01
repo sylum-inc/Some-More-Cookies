@@ -1,14 +1,14 @@
-/** What there is to find at Cedar Switchback: in the box on the stump, and up the wrong side. */
+/** What there is to find at Cedar Switchback: in the box on the stump, up the wrong side, and in the tree that somebody can stand inside. */
 
 import type { Handwriting, Rng } from '@somemore/sim';
 import type { FindModel } from '../findMaker.js';
 import { flag, flat, letters, lookingDown, paper, rim } from '../findParts.js';
 import type { Flat } from '../landmarkMaker.js';
 import { wood } from '../landmarkSheet.js';
-import { CACHE } from '../measures.js';
+import { CACHE, HOLLOW } from '../measures.js';
 import { linesOf, write } from '../register.js';
-import { blotches, fillCell, mix, type Put } from '../sheet.js';
-import type { Cell } from '../tubes.js';
+import { blotches, fillCell, mix, type Ink, type Put } from '../sheet.js';
+import type { Cell, Point } from '../tubes.js';
 
 const PAGE = { dots: [96, 122], size: [0.15, 0.19] } as const;
 
@@ -132,9 +132,85 @@ const arrowPutBack: FindModel = {
   },
 };
 
+/** Eleven of them, each what was left when somebody had seen enough: how far along, how thick, how much there is of it, and of what. */
+const STUBS = [
+  [-0.331, 0.014, 0.034, 'white'], [-0.265, 0.0185, 0.021, 'cream'], [-0.202, 0.0125, 0.061, 'honey'], [-0.135, 0.015, 0.04, 'white'],
+  [-0.07, 0.0135, 0.015, 'red'], [-0.005, 0.0175, 0.05, 'cream'], [0.061, 0.013, 0.029, 'white'], [0.124, 0.0145, 0.073, 'honey'],
+  [0.19, 0.0195, 0.024, 'green'], [0.259, 0.013, 0.043, 'cream'], [0.325, 0.016, 0.012, 'white'],
+] as const;
+
+/** Wax that has run down the outside of itself and stopped. */
+const wax = (ink: Ink) => (put: Put, cell: Cell, rng: Rng): void => {
+  const runs = Array.from({ length: cell.w }, () => rng.range(0.2, 0.9) * cell.h);
+  fillCell(put, cell, (x, y) => mix(ink, [88, 72, 58], y > runs[x >> 1]! ? 0.22 : y < 2 ? 0.12 : 0), () => 0.95 + rng.next() * 0.1);
+};
+
+/**
+ * "A shelf cut into the living wood, and eleven candle stubs on it in a row." The
+ * tree is red a hand's breadth in behind the black, and whoever cut it did not hurry.
+ */
+const hollowShelf: FindModel = {
+  cells: {
+    back: [120, 40, (put, cell, rng) => {
+      wood(put, cell, rng, [188, 116, 80], [128, 72, 52], { cracks: 2, knots: 0 });
+      // Each time the chisel came down there is a hollow, lit along the bottom of it, where the light gets in.
+      const [off, sooty] = [Array.from({ length: 8 }, () => rng.int(0, 9)), blotches(rng, 7)];
+      for (let y = 0; y < cell.h; y++) {
+        for (let x = 0; x < cell.w; x++) {
+          const [row, down] = [Math.floor(y / 6), y % 6];
+          const between = (x + off[row]!) % 10 === 0;
+          // And over each of them it is black, and blacker and wider the further up it is.
+          const over = Math.max(...STUBS.map(([at, , tall]) => {
+            const up = 1 - y / cell.h - (tall + 0.03) / HOLLOW.shelf.tall;
+            return up > 0 ? 1 - Math.abs(x - (at / HOLLOW.shelf.wide + 0.5) * cell.w) / (4 + up * 9) : 0;
+          }));
+          const dark = Math.max(0, Math.min(0.88, over * 0.55 + (1 - y / cell.h) * 0.62 + (sooty(x, y) - 0.5) * 0.7 - 0.16));
+          const own: Ink = down === 5 ? [214, 144, 102] : between ? [120, 68, 50] : mix([188, 116, 80], [140, 80, 58], ((x * 5) % 7) / 7);
+          if (down === 5 || between || dark > 0.08) put(cell.x + x, cell.y + y, mix(own, [40, 31, 29], dark), 0.94 + rng.next() * 0.12);
+        }
+      }
+    }],
+    // Across the grain: the rings of it, from end to end, and what has dripped.
+    floor: [120, 24, (put, cell, rng) => {
+      const worn = blotches(rng, 8);
+      fillCell(put, cell, (x, y) => mix((Math.round(y + worn(x, 4) * 5) % 4 < 2 ? [176, 108, 76] : [146, 86, 62]), [74, 50, 42], Math.max(0, worn(x, y) - 0.55) * 1.1), () => 0.93 + rng.next() * 0.14);
+    }],
+    side: [20, 30, (put, cell, rng) => wood(put, cell, rng, [156, 94, 66], [104, 60, 46], { cracks: 1, knots: 0 })],
+    lip: [120, 5, (put, cell, rng) => fillCell(put, cell, (x, y) => (y === 4 ? [66, 48, 42] : (x * 7) % 11 < 2 ? [178, 112, 80] : [216, 150, 108]), () => 0.94 + rng.next() * 0.12)],
+    white: [14, 18, wax([236, 230, 214])],
+    cream: [14, 18, wax([232, 208, 158])],
+    honey: [14, 18, wax([218, 164, 84])],
+    red: [14, 18, wax([164, 52, 46])],
+    green: [14, 18, wax([92, 124, 88])],
+    wick: [4, 4, flat([34, 28, 27])],
+  },
+  build: (f, { back, floor, side, lip, wick, ...of }) => {
+    const { wide, tall, deep, off, over, down } = HOLLOW.shelf;
+    const [half, low, high] = [wide / 2, -over, tall - over];
+    const upright: Point = [lookingDown(down).level, 0, 0];
+    f.part([[0, [0, 0, 0], upright], [1, [0, 0, 0], upright]], () => {
+      f.panel([-half, high, -deep], [wide, 0, 0], [0, -tall, 0], back!, [1, 1], [0, 0, -1]);
+      f.panel([-half, low, -deep], [wide, 0, 0], [0, 0, deep], floor!, [1, 1], [0, -1, 0]);
+      for (const k of [-1, 1]) {
+        f.panel([half * k, high - off[1], 0], [0, 0, -deep], [0, off[1] - tall, 0], side!, [1, 1], [k, 0, 0]);
+        f.panel([(half - off[0]) * k, high, 0], [0, 0, -deep], [off[0] * k, -off[1], 0], side!, [1, 1], [k, 1, 0]);
+      }
+      // What of it is worn, from all the hands that have been put there.
+      f.panel([-half, low, 0], [wide, 0, 0], [0, -0.016, 0.01], lip!, [1, 1], [0, 0, -1]);
+      for (const [i, [x, r, h, kind]] of STUBS.entries()) {
+        const z = -0.072 + 0.011 * Math.sin(i * 2.4);
+        // In what had run down it by the time it was put out.
+        f.turned({ at: [x, low, z], profile: [[r * 1.7, 0], [r * 1.02, 0.008], [r * 0.96, h], [0, h - 0.002]], sides: 6, cell: of[kind]!, turn: Math.PI });
+        f.panel([x - 0.0018 + 0.003 * Math.sin(i * 3.1), low + h + 0.011, z], [0.0036, 0, 0], [0, -0.013, 0], wick!, [1, 1], [x, low, z - 1]);
+      }
+    });
+  },
+};
+
 /** By what its file calls them, and then what each leaves that is only ever found once. */
 export const CEDAR_SWITCHBACK: Readonly<Record<string, FindModel>> = {
   cs_cache_logbook: cacheLogbook,
+  cs_hollow_cedar: hollowShelf,
   cs_missing_arrow: strayArrow,
 };
 export const LEFT_AT_CEDAR_SWITCHBACK: Readonly<Record<string, FindModel>> = { cs_missing_arrow: arrowPutBack };

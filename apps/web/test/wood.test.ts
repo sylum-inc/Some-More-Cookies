@@ -10,7 +10,7 @@
 import { describe, expect, it } from 'vitest';
 import { ENVIRONMENTS, getEnvironment } from '@somemore/content';
 import { LOCOMOTION, createRitual, terrainHeight } from '@somemore/sim';
-import { BOWED_PINE, KIT_SPECIES, SPECIES_SPEC, commonShapes, goesAlong, trunkOf } from '../src/render/floraSpecies.js';
+import { BOWED_PINE, HOLLOW_CEDAR, KIT_SPECIES, SPECIES_SPEC, commonShapes, goesAlong, trunkOf } from '../src/render/floraSpecies.js';
 import { buildCampground } from '../src/scene/campground.js';
 import { LAYOUT, isWater } from '../src/scene/layout.js';
 import { CLEARING_M, TRAIL_BEARING, TREE_LANDMARKS, isPlantedAsWood } from '../src/scene/wood.js';
@@ -151,6 +151,8 @@ describe('the trees you can bump into', () => {
     for (const tree of wood!.trees) {
       const trunk = trunkOf(tree);
       if (trunk === 0 || tree.species === 'nurse_log' || Math.hypot(tree.x, tree.z) > world.radius) continue;
+      // All but one, which somebody can walk into: see `hollow.test.ts`.
+      if (tree.species === 'redcedar' && tree.variant === HOLLOW_CEDAR) continue;
       const solid = world.obstacles.find((o) => o.x === tree.x && o.z === tree.z);
       expect(solid, `${tree.species} is a hologram`).toBeDefined();
       expect(solid!.radius).toBeCloseTo(trunk, 6);

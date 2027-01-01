@@ -208,4 +208,14 @@ describe('what is underfoot', () => {
     expect(at('pine_hollow', BY, IT, rain)).toBe('wetGrass');
     for (const id of ['loonwater_narrows', 'mirror_flats', 'copperline_halt', 'longlight_shore']) expect(at(id, BY, IT, rain), id).toBe(at(id, BY, IT));
   });
+
+  it('is as dry as ever indoors, and what it is in there', () => {
+    for (const [id, floor] of [['copperline_halt', 'rock'], ['cedar_switchback', 'dust']] as const) {
+      const [room] = camp(id, 'hollow').world.indoors!;
+      const out = Math.hypot(room!.halfWide, room!.halfDeep) + 0.6;
+      for (const weather of [FAIR, { kind: 'rain', precipitation: 0.9 }, { kind: 'snow', precipitation: 0.5 }]) expect(at(id, room!.x, room!.z, weather), `${id}, ${weather.kind}`).toBe(floor);
+      // Out in front of it, it is what it is everywhere.
+      expect(at(id, room!.x + Math.cos(room!.bearing) * out, room!.z + Math.sin(room!.bearing) * out, { kind: 'snow', precipitation: 0.5 }), id).toBe('snow');
+    }
+  });
 });

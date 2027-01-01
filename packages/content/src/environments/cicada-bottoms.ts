@@ -294,6 +294,7 @@ export const CICADA_BOTTOMS: EnvironmentManifest = {
     {
       id: 'cb_gauge_reading',
       title: 'The gauge board reads high',
+      called: 'The gauge board',
       discovery: 'The water gauge nailed to the piling reads a level well above the actual water.',
       telling:
         'There is a dark tide line on every trunk at exactly that height, three metres up. Whatever happened, happened, and the trees are still carrying the mark of it. The boardwalk was rebuilt afterwards; that is why three boards are newer.',

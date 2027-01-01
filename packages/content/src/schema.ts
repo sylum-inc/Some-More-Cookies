@@ -19,7 +19,7 @@
  *    something is not expressible, and the validator rejects any attempt.
  */
 
-import type { ActivityWindow, SkyEvent, WeatherKind, WeatherProfile, WildlifeHaunt } from '@somemore/sim';
+import type { ActivityWindow, SkyEvent, StackedAt, WeatherKind, WeatherProfile, WildlifeHaunt } from '@somemore/sim';
 
 /* -------------------------------------------------------------------------- */
 /* Small shared shapes                                                        */
@@ -321,12 +321,16 @@ export interface WeatherCharacter {
 /** A wood found here. `woodId` must exist in `WOOD_TYPES` from `@somemore/sim`. */
 export interface FuelSource {
   readonly woodId: string;
+  /** What it is called here, where that is not the name of the wood it burns like: "split maple". */
+  readonly called?: string;
   /** Relative availability at this campsite. Positive. */
   readonly weight: number;
   /** How the player finds it — a stack, a drift line, a fallen limb. */
   readonly foundAs: string;
   /** Added to the wood's default moisture. Negative = drier than usual. */
   readonly moistureBias: number;
+  /** Where somebody has stacked it, if they have: by which of the landmarks, and how far to the right of its front, out from that, and off the ground. Anything else lies about. */
+  readonly stacked?: StackedAt;
 }
 
 export interface FuelProfile {
@@ -666,6 +670,8 @@ export type MysteryChannel =
 export interface SecretEntry {
   readonly id: string;
   readonly title: string;
+  /** What there is to look at, when the title does not say: under the table is somewhere to look, and the underside of it is something. */
+  readonly called?: string;
   /** How a player stumbles into it. */
   readonly discovery: string;
   /** What it says, without saying it. */

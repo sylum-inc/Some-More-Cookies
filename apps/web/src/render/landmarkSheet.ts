@@ -15,7 +15,7 @@ import type { Cell } from './tubes.js';
 export const LANDMARK_SHEET = 320;
 
 export const CELLS = layOut(LANDMARK_SHEET, {
-  plaster: [40, 60], plasterOff: [40, 60], board: [16, 64], boardOld: [16, 64], silver: [32, 64], bark: [32, 64], birch: [32, 64], gauge: [14, 64], cedar: [16, 48], pole: [12, 48], sleeper: [16, 48], track: [48, 40],
+  charred: [64, 72], punk: [32, 32], plaster: [40, 60], plasterOff: [40, 60], board: [16, 64], boardOld: [16, 64], silver: [32, 64], bark: [32, 64], birch: [32, 64], gauge: [14, 64], cedar: [16, 48], pole: [12, 48], sleeper: [16, 48], track: [48, 40],
   stripes: [8, 48], kelp: [16, 48], concrete: [48, 48], stone: [48, 48], drystone: [64, 48], brick: [48, 48], cobbles: [48, 48], bearDoor: [64, 44],
   gravel: [32, 32], ballast: [32, 32], wetRock: [32, 32], corrugated: [48, 32], rust: [32, 32], galvanised: [32, 32], olive: [32, 32], slabTop: [32, 32], peatFace: [64, 32], iron: [16, 32],
   sand: [32, 32], roof: [32, 32], polished: [48, 24], salt: [24, 24], greenPool: [24, 24], turf: [24, 24], char: [24, 24], duckweed: [24, 24], noWake: [32, 24],
@@ -84,6 +84,37 @@ export function rock(put: Put, cell: Cell, rng: Rng, face: Ink, dark: Ink, liche
       const now = Math.round(x);
       for (let on = Math.min(was, now); on <= Math.max(was, now); on++) put(cell.x + (((on % cell.w) + cell.w) % cell.w), cell.y + y, mix(dark, INK, on === now ? 0.45 : 0.25));
     }
+  }
+}
+
+/**
+ * What is left of wood that has burned and gone out: in ridges, as it grew, each
+ * cracked across into plates, and here and there a plate that shines. Its two
+ * sides are both the bottom of a crack, so that it goes on from one to the next.
+ */
+function charcoal(put: Put, cell: Cell, rng: Rng): void {
+  const [brown, grey, wander, deep] = [blotches(rng, 17), blotches(rng, 9), blotches(rng, 10), blotches(rng, 4)];
+  const crack: Ink = [25, 22, 21];
+  fillCell(put, cell, () => crack, () => 0.9 + rng.next() * 0.2);
+  for (let x = 1; x < cell.w - 1; ) {
+    const wide = Math.min(cell.w - 1 - x, Math.round(rng.range(3, 6.4)));
+    for (let y = -rng.int(0, 5); y < cell.h; ) {
+      const high = rng.int(3, 11);
+      const tone = rng.range(0.82, 1.2) * (rng.chance(0.12) ? 1.34 : 1);
+      // Not every crack goes all the way through.
+      const whole = rng.chance(0.3);
+      for (let j = 0; j < high; j++) {
+        for (let i = 0; i < wide - 1; i++) {
+          const [px, py] = [Math.max(1, Math.min(cell.w - 2, x + i + Math.round((wander(x * 2, y + j) - 0.5) * 2.4))), y + j];
+          if (py < 0 || py >= cell.h || (j === high - 1 && !whole && deep(px, py) > 0.3)) continue;
+          const own = mix(mix([56, 51, 50], [92, 62, 48], Math.max(0, brown(px, py) - 0.66) * 1.7), [92, 88, 86], Math.max(0, grey(px, py) - 0.68) * 1.1);
+          // Rounded off, so it is paler along one side of it and the top.
+          put(cell.x + px, cell.y + py, own, tone * (i === 0 ? 1.22 : i === wide - 2 && wide > 3 ? 0.76 : 1) * (j === 0 ? 1.12 : 1) * (0.92 + rng.next() * 0.16));
+        }
+      }
+      y += high;
+    }
+    x += wide;
   }
 }
 
@@ -326,6 +357,17 @@ export function paintLandmarks(): { readonly paint: Uint8Array; readonly glow: U
           put(cell.x + x, cell.y + y, mix(damp, [74, 66, 60], Math.max(0, up - 0.5) * 1.1 * soot(x, y)), (gone(x, y + 1) ? 1.16 : 1) * (0.94 + lime.next() * 0.1));
         }
       }
+    }
+    charcoal(put, C.charred, own('charred'));
+    // What has come down off it, and what flew off whatever has been split in there.
+    const dust = own('punk');
+    const [clods, fine] = [blotches(dust, 7), blotches(dust, 2.6)];
+    fillCell(put, C.punk, (x, y) => mix(mix([112, 80, 58], [76, 52, 40], clods(x, y)), [44, 37, 34], Math.max(0, fine(x, y) - 0.6) * 2), () => 0.9 + dust.next() * 0.2);
+    for (let i = 0; i < 9; i++) {
+      const [x, y] = [Math.floor(dust.range(1, 30)), Math.floor(dust.range(1, 30))];
+      const [across, down] = ([[1, 0], [0, 1], [1, 1], [1, -1]] as const)[i % 4]!;
+      put(C.punk.x + x, C.punk.y + y, [150, 118, 86], 0.8 + dust.next() * 0.2);
+      put(C.punk.x + x + across, C.punk.y + y + down, [124, 94, 70], 0.84 + dust.next() * 0.2);
     }
     rock(put, C.concrete, own('concrete'), [164, 160, 150], [134, 130, 122], [118, 116, 100], 0.78);
     for (let y = 0; y < 48; y += 24) for (let x = 0; x < 48; x++) put(C.concrete.x + x, C.concrete.y + y, [92, 90, 84]);

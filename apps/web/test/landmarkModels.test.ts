@@ -100,17 +100,19 @@ function walkEverywhere(world: WalkableWorld): (x: number, z: number, within: nu
 
 /** All there is of this is something to look at, so it is made with those (`found/`), and is in `finds.test.ts`. */
 const IS_A_FIND = new Set(['portage_sign']);
+/** Two trees, and what is made of them is the inside of one: that is in `hollow.test.ts`. */
+const IS_IN_A_TREE = new Set(['the_two_cedars']);
 
 describe.each(EVERY_CAMP)('the models at %s, seed "%s"', (id, seed) => {
   const standing = stand(id, seed);
   const { world, landmarks } = camp(id, seed);
 
   it('makes everything the catalogue names that does not grow and is not in the sky', () => {
-    const wanted = getEnvironment(id)!.scene.landmarks.filter((one) => one.kind !== 'sky' && !TREE_LANDMARKS.has(one.id));
+    const wanted = getEnvironment(id)!.scene.landmarks.filter((one) => one.kind !== 'sky' && (!TREE_LANDMARKS.has(one.id) || IS_IN_A_TREE.has(one.id)));
     expect(standing.filter((one) => !isTheLine(one.id)).map((one) => one.id)).toEqual(wanted.map((one) => one.id));
     expect(standing.filter((one) => isTheLine(one.id)).map((one) => one.id)).toEqual(id === 'copperline_halt' ? [BY_THE_PLATFORM, ...FURTHER_OUT] : []);
     for (const one of standing) {
-      if (IS_A_FIND.has(one.id)) expect(one.made.finds, one.id).toHaveLength(1);
+      if (IS_A_FIND.has(one.id) || IS_IN_A_TREE.has(one.id)) expect(one.made.finds, one.id).toHaveLength(1);
       else expect(triangles(one), one.id).toBeGreaterThan(10);
     }
   });
@@ -127,7 +129,7 @@ describe.each(EVERY_CAMP)('the models at %s, seed "%s"', (id, seed) => {
       const { along, aside } = onLine(LINE, x, z);
       return groundBeside(level, along, aside);
     };
-    for (const one of standing.filter((it) => !IS_A_FIND.has(it.id))) {
+    for (const one of standing.filter((it) => !IS_A_FIND.has(it.id) && !IS_IN_A_TREE.has(it.id))) {
       let clearance = Infinity;
       let nearest = Infinity;
       for (const [across, up, out] of corners(one)) {

@@ -202,7 +202,7 @@ export function placeCurios(options: CurioOptions): PlacedCurio[] {
       if (!isClear(x, z, occupied, landmarks, placed) || options.dry?.(x, z, 0.8) === false) continue;
       placed.push({
         secretId: secret.id,
-        label: secret.title,
+        label: secret.called ?? secret.title,
         shape,
         x,
         z,

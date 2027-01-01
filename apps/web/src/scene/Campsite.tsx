@@ -82,6 +82,7 @@ import {
 import { createSplitLogGeometry, createWholeLogGeometry, woodTexture } from '../render/firewood.js';
 import { Landmarks, touch } from './Landmarks.js';
 import { asDrawn, earthOver, landmarksDrifts, landmarksIndoors, standLandmarks } from './landmarks.js';
+import { STACKED_M, stackOf, stacked } from './stacks.js';
 
 /** One empty list, so that a default is not a new one every render. */
 const NOTHING: readonly never[] = [];
@@ -213,8 +214,12 @@ const MOON_FLOOR = 12;
 const SWEEP_COLOUR = 0xfff3d6;
 const SWEEP_ON_THE_CAMP = 3;
 
-/** Scratch, so easing the sky every frame allocates nothing. */
 const PALE = new THREE.Color(0xffffff);
+/** A wood that has been split. Half its bark's colour: the split faces are on the same sheet, and the whole of it would paint the pale half of a pile dark brown. */
+const ofSplit = (woodId: string, settings: RenderSettings): THREE.MeshStandardMaterial =>
+  createPs1Material({ settings, map: woodTexture(), color: new THREE.Color(WOOD_TYPES[woodId]?.bark ?? 0x5a4632).lerp(PALE, 0.5), roughness: 1 });
+
+/** Scratch, so easing the sky every frame allocates nothing. */
 const TMP_COLOR = new THREE.Color();
 /** A second one: the hour now moves four albedos, not one. */
 const TMP_COLOR_B = new THREE.Color();
@@ -1073,32 +1078,8 @@ export function Campsite({
     return out;
   }, [rocks, fallen]);
 
-  /**
-   * The woodpile, as one instanced stack.
-   *
-   * Side by side in rows, each row in the dips of the one under it, with the
-   * ends towards the fire. It used to be eight logs put down in the same three
-   * places along their own length, so they were mostly inside each other.
-   */
-  const woodpileItems = useMemo<ScatterItem[]>(() => {
-    const items: ScatterItem[] = [];
-    [5, 4, 3].forEach((across, row) => {
-      for (let i = 0; i < across; i++) {
-        const n = items.length;
-        const wobble = Math.sin(n * 12.9) * 0.5;
-        items.push({
-          x: 1.7 + wobble * 0.07,
-          y: 0.062 + row * 0.112,
-          z: -0.9 + (i - (across - 1) / 2) * 0.142 + wobble * 0.012,
-          rotationY: wobble * 0.11,
-          // Rolled, because about X is along it: on a split face, or bark up.
-          tilt: [0.7, -0.74, 2.5, -0.68, 0.76, -2.45][n % 6]!,
-          scale: 0.96 + wobble * 0.08,
-        });
-      }
-    });
-    return items;
-  }, []);
+  /** The woodpile, as one instanced stack, with the ends of it towards the fire. */
+  const woodpileItems = useMemo(() => stacked({ x: 1.7, y: 0, z: -0.9, rotation: 0 }, 'log', 12), []);
 
   /**
    * The pile, split into one instanced group per species it holds.
@@ -1116,18 +1097,7 @@ export function Campsite({
       if (bucket) bucket.push(item);
       else groups.set(woodId, [item]);
     });
-    return [...groups].map(([woodId, items]) => ({
-      woodId,
-      items,
-      material: createPs1Material({
-        settings,
-        map: woodTexture(),
-        // Half its bark's colour: the split faces are on the same sheet, and
-        // the whole of it would paint the pale half of the pile dark brown.
-        color: new THREE.Color(WOOD_TYPES[woodId]?.bark ?? 0x5a4632).lerp(PALE, 0.5),
-        roughness: 1,
-      }),
-    }));
+    return [...groups].map(([woodId, items]) => ({ woodId, items, material: ofSplit(woodId, settings) }));
   }, [woodpileItems, fuelIds, settings]);
 
   const grown = useMemo(() => (landmarks ?? []).filter((landmark) => wood?.trees.some((tree) => tree.landmarkId === landmark.id)), [landmarks, wood]);
@@ -1227,6 +1197,10 @@ export function Campsite({
     }
     return byWood;
   }, [fuelPatches, settings]);
+  const stackedMaterials = useMemo(
+    () => Object.fromEntries((fuelPatches ?? []).filter((patch) => patch.stacked).map(({ woodId }) => [woodId, ofSplit(woodId, settings)])),
+    [fuelPatches, settings],
+  );
 
   const litterMaterial = useMemo(
     () => createPs1Material({ settings, map: getTexture('bark', { size: 64, seed }), color: 0xb9a98a, roughness: 1 }),
@@ -1293,6 +1267,11 @@ export function Campsite({
     }),
     [],
   );
+  /** What somebody has split and stacked. */
+  const stackedGeometries = useMemo(
+    () => ({ log: woodpileGeometry, kindling: createSplitLogGeometry(...STACKED_M.kindling), tinder: createSplitLogGeometry(...STACKED_M.tinder) }),
+    [woodpileGeometry],
+  );
 
   // The simulation takes from the patches where they lie, so the list is the
   // same list however much has gone from it, and a heap somebody had carried
@@ -1306,7 +1285,7 @@ export function Campsite({
   const litterHeaps = useMemo(() => {
     const cone = new THREE.ConeGeometry(0.8, 0.07, 7);
     const heaps = (fuelPatches ?? [])
-      .filter(({ grade }) => grade !== 'log')
+      .filter(({ grade, stacked: put }) => grade !== 'log' && !put)
       .map(({ grade, x, z }) => {
         const across = grade === 'kindling' ? 0.55 : 0.4;
         return { geometry: cone, position: [x, terrainHeight(x, z, seed, 0.7, basin) + 0.01, z] as const, scale: [across, 1, across] as const };
@@ -1320,6 +1299,8 @@ export function Campsite({
   const deadfallGroups = useMemo(() => {
     if (!fuelPatches || fuelPatches.length === 0) return [];
     return fuelPatches.map((patch) => {
+      // All of it that there is, and not some to show that there is some.
+      if (patch.stacked) return { patch, items: stackOf(patch, terrainHeight(patch.x, patch.z, seed, 0.7, basin)) };
       const rng = mulberry(seed ^ hashPatchId(patch.id));
       const drawn = patch.grade === 'log' ? 4 : patch.grade === 'kindling' ? 9 : 13;
       const left = patch.stock > 0 ? patch.remaining / patch.stock : 0;
@@ -2330,13 +2311,11 @@ export function Campsite({
         <Scatter
           key={patch.id}
           name={patch.id}
-          geometry={deadfallGeometries[patch.grade]}
-          material={
-            deadfallMaterials[patch.woodId] ?? (deadfallMaterials['__fallback'] as THREE.Material)
-          }
+          geometry={(patch.stacked ? stackedGeometries : deadfallGeometries)[patch.grade]}
+          material={(patch.stacked ? stackedMaterials : deadfallMaterials)[patch.woodId] ?? (deadfallMaterials['__fallback'] as THREE.Material)}
           items={items}
-          // A stick is thinner than one dot of either shadow map, from as far off as these lie.
-          castShadow={patch.grade === 'log'}
+          // A stick is thinner than one dot of either shadow map, from as far off as these lie. And what is stacked is under something.
+          castShadow={patch.grade === 'log' && !patch.stacked}
           receiveShadow
           {...(onGather ? { onPick: () => onGather(patch.id) } : {})}
         />
@@ -2741,7 +2720,8 @@ function Scatter({
     for (let i = 0; i < items.length; i++) {
       const item = items[i] as ScatterItem;
       dummy.position.set(item.x, item.y, item.z);
-      dummy.rotation.set(item.tilt ?? 0, item.rotationY, 0);
+      // Rolled about its own length, and then turned.
+      dummy.rotation.set(item.tilt ?? 0, item.rotationY, 0, 'YXZ');
       dummy.scale.setScalar(item.scale);
       dummy.updateMatrix();
       mesh.setMatrixAt(i, dummy.matrix);

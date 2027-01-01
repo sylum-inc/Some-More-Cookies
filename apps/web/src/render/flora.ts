@@ -20,7 +20,8 @@
 import * as THREE from 'three';
 import { Rng } from '@somemore/sim';
 import { ATLAS_SIZE, BARK_WIDTH, cellRect, type CellRect, type FloraCell } from './floraAtlas.js';
-import { BOWED_PINE, LONE_BIRCH, SPECIES, SPECIES_SPEC, type SpeciesId, type SpeciesSpec, type Tone } from './floraSpecies.js';
+import { BOWED_PINE, HOLLOW_CEDAR, LONE_BIRCH, SPECIES, SPECIES_SPEC, type SpeciesId, type SpeciesSpec, type Tone } from './floraSpecies.js';
+import { HOLLOW } from './measures.js';
 
 export type V3 = readonly [number, number, number];
 
@@ -68,6 +69,8 @@ interface TubeOptions {
   whip?: number;
   /** What it bends round, for one that starts upright and does not finish that way. */
   bends?: V3;
+  /** Leaves that piece of it out, for whoever says so to put what there is of it there: `at` is a corner so far across and so far up it, 0..1. */
+  open?: (side: number, ring: number, at: (across: number, up: number, shade?: number) => number) => boolean;
 }
 
 /** A cell of a tree's tile by name, or a rectangle of anybody's. */
@@ -182,11 +185,27 @@ export class FloraSurfaces {
           return this.vertex(add(path[j] as V3, n, r), n, k === 0 ? u0 : u1, v, tone, 1, 0, (options.whip ?? 0) * t * t, 0);
         }) as [number, number];
         if (last) {
-          this.index.push(last[0], pair[0], last[1], last[1], pair[0], pair[1]);
+          const corners = [...last, ...pair];
+          if (!options.open?.(i, j, (across, up, shade) => this.between(corners, [(1 - across) * (1 - up), across * (1 - up), (1 - across) * up, across * up], shade))) {
+            this.index.push(last[0], pair[0], last[1], last[1], pair[0], pair[1]);
+          }
         }
         last = pair;
       }
     }
+  }
+
+  /** Another corner, among some there are, with so much of each of them in it. */
+  private between(corners: readonly number[], much: readonly number[], shade = 1): number {
+    const some = (of: readonly number[], size: number, c: number): number => corners.reduce((sum, corner, k) => sum + (of[corner * size + c] as number) * (much[k] as number), 0);
+    const three = (of: readonly number[]): V3 => [some(of, 3, 0), some(of, 3, 1), some(of, 3, 2)];
+    const [leaf, whip, flutter] = three(this.flora);
+    return this.vertex(three(this.positions), unit(three(this.normals)), some(this.uvs, 2, 0), some(this.uvs, 2, 1), three(this.colors), shade, leaf, whip, flutter);
+  }
+
+  /** Where one of them is. */
+  placed(corner: number): V3 {
+    return [this.positions[corner * 3] as number, this.positions[corner * 3 + 1] as number, this.positions[corner * 3 + 2] as number];
   }
 
   /** One painted quad. */
@@ -514,6 +533,66 @@ function bowedPine(s: FloraSurfaces, rng: Rng, spec: SpeciesSpec): void {
   }
 }
 
+/** Which sides of it there are to each side of +X, for a trunk of twelve. */
+const [LEFT_OF_IT, RIGHT_OF_IT] = [8, 9];
+
+/**
+ * "One is hollow at the base: a burned-out cavity a person can stand inside." The
+ * hole in the bark of it, the thickness of the wood it goes through, and the back
+ * of that, which shuts what is made in `landmarkModels.ts` against it. `k` is how
+ * much of a metre a metre of it is made as.
+ */
+function wayIntoTheCedar(s: FloraSurfaces, k: number): NonNullable<TubeOptions['open']> {
+  const { mouth, root, thick, groove } = HOLLOW;
+  const top = mouth.findIndex(([aside]) => aside === 0);
+  const edge: V3[] = [];
+  // Black, off a tile that is red.
+  const burned: Tone = [0.065, 0.085, 0.11];
+  return (side, ring, at) => {
+    if (ring !== 1 || (side !== LEFT_OF_IT && side !== RIGHT_OF_IT)) return false;
+    const left = side === LEFT_OF_IT;
+    // So far round from the middle of the groove to the top of the next buttress.
+    const from = (out: number, up: number, shade?: number): number => at(left ? 1 - out : out, up, shade);
+    const [foot, crest] = [s.placed(from(1, 0)), s.placed(from(1, 1))];
+    const tall = crest[1] - foot[1];
+    const points = left ? mouth.slice(0, top + 1) : mouth.slice(top);
+    const ids = points.map(([aside, up]) => {
+      const t = Math.max(0, ((up + root) * k) / tall);
+      return from((Math.abs(aside) * k) / Math.abs(lerp(foot[2], crest[2], t)), t, 0.07);
+    });
+    // All of it that is left: round the hole from the foot of the buttress, and then from the top of it.
+    const round = left ? ids : [...ids].reverse();
+    const [low, high, over] = [from(1, 0), from(1, 1), from(0, 1)];
+    const turn = (round.length - 1) >> 1;
+    round.slice(1).forEach((id, i) => s.index.push(i < turn ? low : high, round[i] as number, id));
+    s.index.push(low, round[turn] as number, high, high, round[round.length - 1] as number, over);
+    for (const id of left ? ids : ids.slice(1)) edge.push(s.placed(id));
+    if (left) return true;
+
+    const [inner, outer]: [V3[], V3[]] = [[], []];
+    edge.forEach(([, y, z], i) => {
+      const x = (groove.at - thick) * k - groove.leans * y;
+      const [aside, up] = [z, y - 1.1 * k];
+      const long = Math.hypot(aside, up) || 1;
+      inner.push([x + 0.05 * k * Math.sin(i * 2.3), y, z * 0.97]);
+      outer.push([x, y + (i === 0 || i === edge.length - 1 ? 0 : (up / long) * 0.4 * k), z + (aside / long) * 0.4 * k]);
+    });
+    const strip = (near: readonly V3[], far: readonly V3[], shades: readonly [number, number], facing: (i: number) => V3): void => {
+      for (let i = 1; i < near.length; i++) {
+        const n = facing(i);
+        const quad = [near[i - 1], near[i], far[i - 1], far[i]].map((p, c) => s.vertex(p as V3, n, ((c >> 1) * 9 + 1) / ATLAS_SIZE, ((p as V3)[1] * BARK_DENSITY) / ATLAS_SIZE, burned, shades[c >> 1] as number, 0, 0, 0)) as [number, number, number, number];
+        s.index.push(quad[0], quad[1], quad[2], quad[2], quad[1], quad[3]);
+      }
+    };
+    strip(edge, inner, [1, 0.55], (i) => {
+      const [a, b] = [edge[i - 1] as V3, edge[i] as V3];
+      return unit([0.25, b[2] - a[2], -(b[1] - a[1])]);
+    });
+    strip(inner, outer, [0.55, 0.4], () => [-1, 0, 0]);
+    return true;
+  };
+}
+
 const BUILDERS: Record<SpeciesId, Builder> = {
   /**
    * "Straight, branchless for the first four metres. Reads as columns, which
@@ -611,16 +690,25 @@ const BUILDERS: Record<SpeciesId, Builder> = {
   redcedar: (s, rng, spec, variant) => {
     const h = spec.nominalM;
     const path = stem(rng, h, 7, 0.006, 0.004);
-    const r = rng.range(2.15, 2.75);
-    // The hollow one is regular, so that there is a groove between two
-    // buttresses exactly on +X for the hollow to be in, and whoever plants it
-    // knows which way it faces.
-    const hollow = variant === 1;
-    const lobes = hollow ? 6 : rng.int(5, 7);
-    const turn = hollow ? 0 : rng.range(0, Math.PI * 2);
+    const [hollow, across] = [variant === HOLLOW_CEDAR, rng.range(2.15, 2.75)];
+    const r = hollow ? HOLLOW.round : across;
+    // A regular one has a groove between two buttresses exactly on +X. The hole
+    // in the hollow one is in that, so whoever plants it knows which way it faces.
+    const regular = variant > 0;
+    const lobes = regular ? 6 : rng.int(5, 7);
+    const turn = regular ? 0 : rng.range(0, Math.PI * 2);
     const mossy = rng.range(0, Math.PI * 2);
-    s.tube(path, [r * 1.16, r * 0.72, r * 0.56, r * 0.46, r * 0.34, r * 0.2, r * 0.05], {
-      sides: hollow ? 12 : 14,
+    let foot = r * 1.16;
+    if (hollow) {
+      // Plumb for as far up as anybody can see into it, and with its foot in the ground:
+      // it stands at the height of its own floor, and the ground goes down from there.
+      const deep = (HOLLOW.root * h) / HOLLOW.tallM;
+      const up = (path[1] as V3)[1];
+      foot += ((foot - r * 0.72) * deep) / up;
+      path.splice(0, 2, [0, -deep, 0], [0, up, 0]);
+    }
+    s.tube(path, [foot, r * 0.72, r * 0.56, r * 0.46, r * 0.34, r * 0.2, r * 0.05], {
+      sides: regular ? 12 : 14,
       // Buttresses at the foot that run up into the trunk and are gone by ten metres.
       flute: (bearing, t) => 1 + Math.cos(bearing * lobes + turn) * 0.17 * Math.max(0.18, 1 - t * 4.2),
       tone: (t, bearing) => {
@@ -629,21 +717,8 @@ const BUILDERS: Record<SpeciesId, Builder> = {
         const moss = Math.max(0, Math.cos(bearing - mossy)) ** 1.3 * Math.max(0, 1 - t * 3.4);
         return [groove * lerp(1, 0.13, moss), groove * lerp(1, 0.72, moss), groove * lerp(1, 0.24, moss)];
       },
+      ...(hollow ? { open: wayIntoTheCedar(s, h / HOLLOW.tallM) } : {}),
     }, rng);
-    if (hollow) {
-      // Burned out at the base, tall enough to stand in. A shadow, not a hole:
-      // soot laid across the groove, just clear of the wood at every height.
-      const soot: Tone = [0.05, 0.045, 0.045];
-      const points: V3[] = [
-        [r * 1.085, -0.06, -0.75],
-        [r * 1.085, -0.06, 0.75],
-        [r * 0.985, 1.7, 0.5],
-        [r * 0.975, 1.9, -0.42],
-        [r * 0.895, 2.9, 0.06],
-      ];
-      const ids = points.map((p) => s.vertex(p, [1, 0, 0], 0.02, 0.02, soot, 1, 0, 0, 0)) as [number, number, number, number, number];
-      s.index.push(ids[0], ids[2], ids[1], ids[0], ids[3], ids[2], ids[3], ids[4], ids[2]);
-    }
     // Great drooping limbs, the lowest already higher than a house.
     const limbs = 17;
     for (let i = 0; i < limbs; i++) {

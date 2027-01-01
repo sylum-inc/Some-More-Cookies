@@ -31,7 +31,7 @@ it('is somewhere', () => {
 describe.each(WITH_ROOFS)('under a roof at %s, seed "%s"', (id, seed) => {
   const { world, finds } = camp(id, seed);
   const rooms = world.indoors!;
-  const within = (room: Indoors): THREE.Mesh[] => models(id, seed).filter((one) => Math.hypot(one.x - room.x, one.z - room.z) < 4).flatMap(solid);
+  const within = (room: Indoors): THREE.Mesh[] => models(id, seed).filter((one) => one.made.rooms.length > 0 && Math.hypot(one.x - room.x, one.z - room.z) < 6).flatMap(solid);
 
   it('is got into by the door, and by nowhere else', () => {
     for (const room of rooms) {

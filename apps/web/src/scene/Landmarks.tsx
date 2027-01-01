@@ -139,11 +139,13 @@ export function Landmarks({ standing, settings, water, lake, wind, place, weathe
 
   const anyLong = standing.some(({ long }) => long);
   const anyInside = standing.some(({ made }) => made.inside);
+  // Charcoal has no shine on it but its own, and what is this dark is all shine with any other.
+  const burned = standing.some(({ made }) => made.rooms.some(({ of }) => of === 'tree'));
   const [material, inLengths, dry] = useMemo(() => {
     const { map, glow } = landmarkTextures();
-    const make = (holdsSnow = 1) => createPs1Material({ settings, map, emissiveMap: glow, emissive: 0xffffff, roughness: 1, vertexColors: true, holdsSnow });
-    return [make(), anyLong ? make() : null, anyInside ? make(0) : null];
-  }, [settings, anyLong, anyInside]);
+    const make = (holdsSnow = 1, sheen = 1) => createPs1Material({ settings, map, emissiveMap: glow, emissive: 0xffffff, roughness: 1, vertexColors: true, holdsSnow, sheen });
+    return [make(), anyLong ? make() : null, anyInside ? make(0, burned ? 0.3 : 1) : null];
+  }, [settings, anyLong, anyInside, burned]);
   const poolMaterial = useMemo(() => createWaterMaterial(settings, 'tarn', 0.72, water), [settings, water]);
   // Nothing shows through it. It is drawn the way the fishing line is, and the two are got ready once.
   const wireMaterial = useMemo(() => new THREE.LineBasicMaterial({ color: 0x8a8f90, transparent: true, fog: false, toneMapped: false }), []);
@@ -238,7 +240,8 @@ export function Landmarks({ standing, settings, water, lake, wind, place, weathe
           {!one.made.empty && (
             <mesh name={one.id} geometry={geometry} material={(one.long && inLengths) || material} castShadow={casts} receiveShadow {...(onVisit ? touch(() => onVisit(one.id)) : {})} />
           )}
-          {inside && dry && <mesh name={`${one.id}-inside`} geometry={inside} material={dry} receiveShadow {...(onGoIn ? { onClick: (event) => void (behindAnother(event) || onGoIn(shortOf(event))) } : {})} />}
+          {/* Inside a tree it has to keep the sun off itself, because no tree does. */}
+          {inside && dry && <mesh name={`${one.id}-inside`} geometry={inside} material={dry} castShadow={one.made.empty} receiveShadow {...(onGoIn ? { onClick: (event) => void (behindAnother(event) || onGoIn(shortOf(event))) } : {})} />}
           {wires && <lineSegments name={`${one.id}-wire`} geometry={wires} material={(one.far?.bars && ironwork) || wireMaterial} />}
           {pools.map((pool, i) => (
             <mesh key={i} name={`${one.id}-water`} geometry={pool.geometry} material={poolMaterial} position={[...pool.at]} renderOrder={1} />

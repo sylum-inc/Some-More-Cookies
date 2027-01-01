@@ -13,7 +13,7 @@ import { ROCK_POOLS, SHEET, SHELF, TUB, WALL, cordAt, lerp } from '@somemore/sim
 import { CELLS as C } from './landmarkSheet.js';
 import { Made, type Flat, type Lump, type Spot } from './landmarkMaker.js';
 import { PLATFORM, graded, lineYaw } from './line.js';
-import { BUTTON, CACHE, CAN, HUT, LAST_STAKE, LINTEL, POLE_PAINTED, RUB, TABLE_TOP, TRANSOM, TURVES, UNDER_BENCH } from './measures.js';
+import { BUTTON, CACHE, CAN, HOLLOW, HUT, LAST_STAKE, LINTEL, POLE_PAINTED, RUB, TABLE_TOP, TRANSOM, TURVES, UNDER_BENCH } from './measures.js';
 import { add, between, cross, length, sub, type Cell, type Point } from './tubes.js';
 
 type Build = (m: Made) => void;
@@ -1390,6 +1390,100 @@ const cacheBox: Build = (m) =>
     m.stop(0, 0, 0.4);
   });
 
+/**
+ * "One is hollow at the base: a burned-out cavity a person can stand inside, dry in
+ * any weather." The trees are grown with the wood, and the hole through the bark of the
+ * north one with it (`flora.ts`). What is in there is this, from a bit behind that.
+ */
+const theTwoCedars: Build = (m) => {
+  const { aside, middle, mouth, thick, groove, back, shelf } = HOLLOW;
+  // It stands at the height of its own floor.
+  m.within([aside, 0], 0, () => m.sheltered(() => inTheCedar(m)), { up: m.ground(aside, middle) - m.ground(aside, 0) });
+  const floor = m.ground(aside, middle);
+  m.room([aside, middle], [2, 2.5], floor + 3.4, 'tree');
+
+  const at: Point = [aside, floor + shelf.high + shelf.over, back];
+  m.find('cs_hollow_cedar', at, { ...downAt(at, [0, 1], shelf.down, shelf.away), wide: shelf.wide + 0.02, high: 0.3 });
+
+  // Round what there is of it, a buttress at a time, and not through the middle.
+  for (const [x, z, radius] of [[0, -1.2, 1.3], [1.9, 0.45, 0.94], [1.62, 1.35, 0.68], [1.5, 2.5, 0.52], [1, 2.06, 0.34], [0.86, 0.06, 0.32], [2.84, 0, 0.6], [1.42, -2.46, 0.6], [1.5, -0.88, 0.84]] as const) {
+    for (const side of x === 0 ? [1] : [-1, 1]) m.stop(aside + x * side, z, radius);
+  }
+  // And what is stacked in it, which has the one side to itself.
+  m.stop(aside + 0.46, 0.96, 0.4);
+  // Nothing grows in there, nor where whoever keeps it full has gone in and out.
+  m.clear(aside, middle, 1.1, 'trodden');
+  const out = groove.at - thick + mouth[0][1];
+  for (const [x, z, radius] of [[0, out + 0.6, 0.7], [-0.1, out + 1.5, 0.75], [-0.35, out + 2.5, 0.6]] as const) m.clear(aside + x, z, radius, 'trodden');
+};
+
+/** Round each of these from the floor to the top and down again, across and up, and how far out of the tree it is. */
+const ROUND_THE_HOLLOW = [
+  [1.5, [-0.98, -0.4], [-1.02, 0.85], [-0.94, 1.6], [-0.66, 2.5], [-0.3, 3.2], [0.03, 3.8], [0.34, 3.05], [0.68, 2.3], [0.96, 1.2], [0.96, -0.4]],
+  [0.82, [-0.9, -0.4], [-0.95, 0.95], [-0.86, 1.65], [-0.58, 2.5], [-0.26, 3.2], [0.02, 3.8], [0.3, 3.1], [0.6, 2.35], [0.9, 1.2], [0.9, -0.4]],
+  [HOLLOW.back, [-0.62, -0.4], [-0.64, HOLLOW.shelf.high], [-0.6, 1.85], [-0.42, 2.4], [-0.18, 2.8], [0, 3.1], [0.2, 2.75], [0.44, 2.35], [0.63, HOLLOW.shelf.high], [0.62, -0.4]],
+] as const;
+
+const IN_THE_WOOD: readonly Flat[] = [[-1.2, -0.4], [-1.22, 1.3], [-0.86, 2.9], [0, 4.2], [0.86, 2.9], [1.2, 1.3], [1.18, -0.4]];
+
+/** All of it black but the floor, which is dust: a sack of a place, higher than anybody can see, and a wall at the back. */
+function inTheCedar(m: Made): void {
+  const { groove, thick, mouth, back, shelf } = HOLLOW;
+  const { charred } = C;
+  const on = (along: number, up: number): Point => m.uv(charred.x + 0.5 + along * (charred.w - 1), charred.y + 0.5 + (1 - up) * (charred.h - 1));
+  // The grain runs up it, and each piece has the whole of it: the one over it the other way up.
+  const middle: Point = [0, 1.3, 1.2];
+  const piece = ([a, b, c, e]: readonly [Point, Point, Point, Point], k: number): void => {
+    const centre = between(between(a, c, 0.5), between(b, e, 0.5), 0.5);
+    const from = add(centre, sub(centre, middle), 2);
+    const [low, high] = [k % 2, 1 - (k % 2)];
+    m.triangle(a, b, c, on(0, low), on(1, low), on(1, high), from);
+    m.triangle(a, c, e, on(0, low), on(1, high), on(0, high), from);
+  };
+  // From just this side of the back of the wood that the way in goes through, and out past the edge of that.
+  const first = mouth.map(([x, y]): Point => [x * 1.22, y < 0 ? y : y * 1.06, groove.at - thick + 0.04 - groove.leans * y]);
+  const rounds = [first, ...ROUND_THE_HOLLOW.map(([z, ...all]) => all.map(([x, y]): Point => [x, y, z]))];
+  // Less of any light the further in and the further up it is, and least where the back of it meets the sides.
+  const reaches = ([x, y, z]: Point): number => {
+    const far = 0.3 + 0.38 * Math.min(1, Math.max(0, (z - back) / 1.6));
+    return far * Math.max(0.3, 1 - Math.max(0, y - 1.4) * 0.42) * (z < back + 0.01 && Math.abs(x) > shelf.wide / 2 + 0.01 ? 0.55 : 1);
+  };
+  m.lit(reaches, () => {
+    for (let j = 0; j + 1 < rounds.length; j++) {
+      for (let k = 0; k + 1 < first.length; k++) piece([rounds[j]![k]!, rounds[j + 1]![k]!, rounds[j + 1]![k + 1]!, rounds[j]![k + 1]!], k);
+    }
+    // And once more, in the thick of the wood, where nobody sees it: what the sun is kept out
+    // by has to be a hand's breadth off, or there is a line of it down every corner.
+    for (let k = 0; k + 1 < IN_THE_WOOD.length; k++) {
+      const [[ax, ay], [bx, by]] = [IN_THE_WOOD[k]!, IN_THE_WOOD[k + 1]!];
+      piece([[ax, ay, 1.75], [ax, ay, -0.2], [bx, by, -0.2], [bx, by, 1.75]], k);
+    }
+    // And the back of it, but for where a shelf has been cut into that.
+    const end = rounds.at(-1)!.map(([x, y]): Flat => [x, y]);
+    const wall = (points: readonly Flat[]): void => {
+      const [a, ...rest] = points.map(([x, y]): Point => [x, y, back]);
+      const [left, right, low, high] = [Math.min(...points.map(([x]) => x)), Math.max(...points.map(([x]) => x)), Math.min(...points.map(([, y]) => y)), Math.max(...points.map(([, y]) => y))];
+      const at = ([x, y]: Point): Point => on(Math.min(1, (x - left) / Math.max(0.7, right - left)), Math.min(1, (y - low) / Math.max(0.9, high - low)));
+      rest.slice(1).forEach((c, i) => m.triangle(a!, rest[i]!, c, at(a!), at(rest[i]!), at(c), [0, 1.3, -9]));
+    };
+    const [half, low, high, [off, down]] = [shelf.wide / 2, shelf.high, shelf.high + shelf.tall, shelf.off];
+    const [left, right] = [end[1]![0], end[8]![0]];
+    wall([end[0]!, end[1]!, [-half, low], [0, low], [0, -0.4]]);
+    wall([[0, -0.4], [0, low], [half, low], end[8]!, end[9]!]);
+    wall([[left, high], [-half + off, high], [-half, high - down], [-half, low], end[1]!]);
+    wall([[right, high], [half - off, high], [half, high - down], [half, low], end[8]!]);
+    wall([end[2]!, [left, high], [-half + off, high], [0, high], [0, 2.4], end[3]!]);
+    wall([end[7]!, [right, high], [half - off, high], [0, high], [0, 2.4], end[6]!]);
+    wall([[0, 2.4], end[3]!, end[4]!, end[5]!, end[6]!]);
+    // What has come down off all of that for as long as it has stood there, over whatever the ground is.
+    const rows = [[groove.at + 0.16, 0.012], [groove.at - 0.35, 0.035], [1.45, 0.045], [0.8, 0.045], [0.15, 0.05]] as const;
+    m.tinted([1.5, 1.5, 1.5], () => m.bare(rows.map(([z, up], j) => [-1.08, -0.36, 0.34, 1.08].map((x, k): Point => {
+      const out = j === 0 ? z + 0.1 * Math.abs(x) + 0.05 * Math.sin(k * 2.6) : z;
+      return [x, m.ground(x, out) + up, out];
+    })), C.punk));
+  });
+}
+
 /* --- Copperline Halt ------------------------------------------------------- */
 
 const nameBoard: Build = (m) =>
@@ -1819,7 +1913,7 @@ export const LANDMARK_MODELS: Readonly<Record<string, Readonly<Record<string, Bu
   ashfall_barrens: { the_tub: soakingBox, stake_line: stakeLine, steam_vents: steamVents, ash_dunes: ashDunes },
   mirror_flats: { picnic_table: picnicTable, boat_ramp: boatRamp, the_causeway: causeway, far_range: rangeLookout, the_pole: measuringPole },
   foxglove_fells: { the_fold: sheepfold, the_beck: beck, the_cairn: waymarkCairn, peat_cutting: peatCutting, the_gate: gateToNowhere },
-  cedar_switchback: { plank_bridge: plankBridge, the_slot: slot, trail_sign: trailSign, the_cache_box: cacheBox },
+  cedar_switchback: { the_two_cedars: theTwoCedars, plank_bridge: plankBridge, the_slot: slot, trail_sign: trailSign, the_cache_box: cacheBox },
   copperline_halt: { name_board: nameBoard, the_platform: platform, lamp_post: lampPost, signal_gantry: groundFrame, stock_tank: stockTank, the_hut: platelayersHut },
   loonwater_narrows: { the_point: thePoint, iron_grate: fireGrate, portage_sign: portageSign, the_quartz_seam: quartzSeam, canoe_rest: canoeRest, far_island: islandLookout },
 };

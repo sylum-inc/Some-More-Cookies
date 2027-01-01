@@ -306,6 +306,7 @@ export const COPPERLINE_HALT: EnvironmentManifest = {
     {
       id: 'ch_the_trade',
       title: 'The trade',
+      called: 'What is on the platform edge',
       discovery: 'Leave something small and shiny on the platform edge and go and do something else for a while.',
       telling:
         'It is gone, and something else is there. A brass button. A ring pull. Once, a rail spike with a date stamped in the head that is older than the line.',

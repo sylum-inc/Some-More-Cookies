@@ -269,7 +269,9 @@ describe.each(SEEDS)('the line, on the visit called %s', (seed) => {
 function isIn({ x, y, w, h }: { readonly x: number; readonly y: number; readonly w: number; readonly h: number }, u: number, v: number): boolean {
   const [px, py] = [u * LANDMARK_SHEET, v * LANDMARK_SHEET];
   const row = LANDMARK_SHEET - py;
-  return px >= x && px <= x + w && ((py >= y && py <= y + h) || (row >= y && row <= y + h));
+  // By a hair more than it is: the corners are kept as halves of the numbers they were worked out in.
+  const within = (at: number, from: number, long: number): boolean => at > from - 1e-3 && at < from + long + 1e-3;
+  return within(px, x, w) && (within(py, y, h) || within(row, y, h));
 }
 
 describe('what grows along it', () => {

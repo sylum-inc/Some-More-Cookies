@@ -51,7 +51,7 @@ reaches the bundle.
 | `setFireState`, `setFallingState`, `setSizzleState` | Hot-path passthroughs. |
 | `startBeds()`, `stopBeds()` | Start/stop the fire and the wind. The water and whatever sings are there once they have been given a place. |
 | `setAmbienceProfile(profile)`, `setSpace(space, wet?)` | Campsite change. |
-| `setIndoors('hut' \| null)` | In under a roof, or out again. What is out there (`ambience`, `fire`, `machine`) goes through a high shelf on its way to the master and to the reverb, the space is `indoorSmall` however often the campsite's own is set meanwhile, and under an iron roof the rain is heard on that as well, by way of `foley`, which is in there with them. |
+| `setIndoors('hut' \| 'tree' \| null)` | In under a roof, or out again. What is out there (`ambience`, `fire`, `machine`) goes through a high shelf on its way to the master and to the reverb, the space is `indoorSmall` however often the campsite's own is set meanwhile, and under an iron roof the rain is heard on that as well, by way of `foley`, which is in there with them. Inside a tree it is all but dead, and there is no roof to hear. |
 | `listenerUpdate(pos, forward, up)` | Listener transform. |
 | `setFirePosition`, `setMachinePosition`, `setRadioPosition` | Move the built-in emitters. |
 | `createEmitter(bus, opts?)`, `releaseEmitter`, `emitterCount` | Ad-hoc positioned sources. |

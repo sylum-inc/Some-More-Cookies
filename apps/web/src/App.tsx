@@ -29,6 +29,7 @@ import {
   visitLandmark,
   lieBack,
   lookDirection,
+  midSentence,
   offered,
   overTo,
   pointedAt,
@@ -1089,7 +1090,7 @@ export function App({ store }: AppProps): React.ReactElement {
       const curio = lookCloser(ritual, secretId);
       if (!curio) return;
       inspectingRef.current = secretId;
-      store.report(seen(`you look closely at ${curio.label.toLowerCase()}`));
+      store.report(seen(`you look closely at ${midSentence(curio.label)}`));
       audioRef.current?.playFoley('stick');
       store.touch();
       return;

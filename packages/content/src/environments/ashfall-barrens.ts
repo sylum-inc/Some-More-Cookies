@@ -272,6 +272,7 @@ export const ASHFALL_BARRENS: EnvironmentManifest = {
     {
       id: 'ab_who_keeps_the_tub',
       title: 'Whoever keeps the tub',
+      called: 'The note under the bench',
       discovery: 'The broom is in a different position than you left it. So is the plug chain. The tarp stack has been restocked.',
       telling:
         'A pencilled note under the bench lists dates and one-word conditions — CLEAN, ALGAE, CLEAN, FROZEN, CLEAN — going back years, in one handwriting, with no name.',

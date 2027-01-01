@@ -277,6 +277,7 @@ export const MIRROR_FLATS: EnvironmentManifest = {
     {
       id: 'mf_the_table_carving',
       title: 'Under the table',
+      called: 'The underside of the table',
       discovery: 'The underside of the picnic table top, with a flashlight.',
       telling:
         'A single line burned into the wood with a hot wire: a list of eleven dates in one hand, decades apart, the last one recent. No names. Someone comes back here.',
@@ -303,6 +304,7 @@ export const MIRROR_FLATS: EnvironmentManifest = {
     {
       id: 'mf_the_ramp_sign',
       title: 'Behind the NO WAKE sign',
+      called: 'The back of the NO WAKE sign',
       discovery: 'The sign is bolted through into a steel post, and something is wedged behind the plate.',
       telling:
         'A laminated photograph of this ramp with a boat on it and water to the top of the concrete, and on the back, in ballpoint: "it was like this. I know."',

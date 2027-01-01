@@ -5,7 +5,7 @@
  * a salt flat and a railway platform were all the floor of the same wood.
  */
 
-import { bankDistance, standingOn, WATER_Y, type RitualState, type WalkableWorld } from '@somemore/sim';
+import { bankDistance, indoorsAt, standingOn, WATER_Y, type RitualState, type WalkableWorld } from '@somemore/sim';
 import { floorOf, inWeather, type FootstepMaterial } from '../audio/foley.js';
 import { onTheBallast } from './line.js';
 
@@ -16,6 +16,8 @@ export function underfoot(ground: string | undefined, { weather, rail }: Pick<Ri
   const { basin } = world;
   if (basin && y < WATER_Y - IN_IT_M && bankDistance(basin, x, z) < 0.4) return 'water';
   const deck = standingOn(world, x, z, y + 0.05);
-  const floor = deck?.of === 'boards' ? 'woodDeck' : deck?.of === 'snow' ? 'snow' : deck && deck.of !== 'earth' ? 'rock' : rail && onTheBallast(x, z) ? 'gravel' : floorOf(ground);
-  return inWeather(floor, weather);
+  const under = indoorsAt(world.indoors, x, z, y);
+  // What has crumbled off the inside of a tree is dust, whatever there is outside it.
+  const floor = deck?.of === 'boards' ? 'woodDeck' : deck?.of === 'snow' ? 'snow' : deck && deck.of !== 'earth' ? 'rock' : under?.of === 'tree' ? 'dust' : rail && onTheBallast(x, z) ? 'gravel' : floorOf(ground);
+  return under ? floor : inWeather(floor, weather);
 }

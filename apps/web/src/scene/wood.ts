@@ -15,9 +15,10 @@
  */
 
 import * as THREE from 'three';
-import { Rng, mixSeeds, terrainHeight, type Obstacle, type WaterBasin } from '@somemore/sim';
+import { Rng, mixSeeds, outOfFrame, terrainHeight, type Obstacle, type WaterBasin } from '@somemore/sim';
 import { CANOE_REST_M } from '../render/landmarkModels.js';
-import { BOWED_PINE, KITS_WITHIN_TREES, KIT_SPECIES, LONE_BIRCH, SPECIES_SPEC, commonShapes, trunkOf, type SpeciesId } from '../render/floraSpecies.js';
+import { BOWED_PINE, HOLLOW_CEDAR, KITS_WITHIN_TREES, KIT_SPECIES, LONE_BIRCH, SPECIES_SPEC, commonShapes, trunkOf, type SpeciesId } from '../render/floraSpecies.js';
+import { HOLLOW } from '../render/measures.js';
 import { LAYOUT, isWater, treesForCover, type TreeCover } from './layout.js';
 
 /** One of the manifest's vegetation kits, as much of it as planting needs. */
@@ -220,14 +221,14 @@ export function plantWood(options: WoodOptions): Wood {
     x: number,
     z: number,
     heightM: number,
-    extra: { variant?: number; rotation?: number; tilt?: number; landmarkId?: string; trunk?: number } = {},
+    extra: Extra = {},
   ): void => {
     const spec = SPECIES_SPEC[species];
     const scale = heightM / spec.nominalM;
     const variant = extra.variant ?? rng.int(0, commonShapes(species) - 1);
     const trunk = extra.trunk ?? trunkOf({ species, variant, scale });
-    let y = ground(x, z);
-    if (trunk > 0.3) {
+    let y = extra.floor ?? ground(x, z);
+    if (trunk > 0.3 && extra.floor === undefined) {
       for (let i = 0; i < 4; i++) {
         const a = (i / 4) * TAU;
         y = Math.min(y, ground(x + Math.cos(a) * trunk, z + Math.sin(a) * trunk));
@@ -237,7 +238,7 @@ export function plantWood(options: WoodOptions): Wood {
       species,
       variant,
       x,
-      y: y - 0.06,
+      y: extra.floor ?? y - 0.06,
       z,
       rotation: extra.rotation ?? rng.range(0, TAU),
       tilt: extra.tilt ?? rng.range(-0.03, 0.03),
@@ -532,6 +533,8 @@ export function plantWood(options: WoodOptions): Wood {
       }
       return;
     }
+    // What there is to walk into of the hollow one is in `landmarkModels.ts`, with what there is not.
+    if (tree.species === 'redcedar' && tree.variant === HOLLOW_CEDAR) return;
     const trunk = trunks[i] as number;
     if (trunk > 0) obstacles.push({ id: `trunk-${i}`, x: tree.x, z: tree.z, radius: trunk });
   });
@@ -547,15 +550,20 @@ function shorePoint(basin: WaterBasin, across: number, out: number): [number, nu
   return [c * along - s * across, s * along + c * across];
 }
 
+/** Whatever there is to say about one of them that is not as the rest of its kind are. */
+interface Extra {
+  readonly variant?: number;
+  readonly rotation?: number;
+  readonly tilt?: number;
+  readonly landmarkId?: string;
+  readonly trunk?: number;
+  /** How high it stands, for one that is not sunk to the lowest ground there is under it. */
+  readonly floor?: number;
+}
+
 interface LandmarkTools {
   rng: Rng;
-  stand: (
-    species: SpeciesId,
-    x: number,
-    z: number,
-    heightM: number,
-    extra?: { variant?: number; rotation?: number; tilt?: number; landmarkId?: string; trunk?: number },
-  ) => void;
+  stand: (species: SpeciesId, x: number, z: number, heightM: number, extra?: Extra) => void;
   ground: (x: number, z: number) => number;
   wanted: ReadonlyMap<SpeciesId, WoodKit>;
 }
@@ -563,7 +571,7 @@ interface LandmarkTools {
 /** The trees the catalogue gives names to. */
 function plantLandmark(
   landmark: { readonly id: string; readonly x: number; readonly z: number; readonly rotation: number },
-  { stand, wanted }: LandmarkTools,
+  { stand, ground, wanted }: LandmarkTools,
 ): void {
   const { id, x, z } = landmark;
   // The landmark faces the fire. In a shape's own terms that is a yaw that
@@ -588,9 +596,11 @@ function plantLandmark(
       // "The bench sits between them. One is hollow at the base."
       const kit = wanted.get('redcedar');
       const across = landmark.rotation + Math.PI / 2;
-      const apart = 4.3;
+      const apart = HOLLOW.aside;
       stand('redcedar', x + Math.cos(across) * apart, z + Math.sin(across) * apart, kit?.maxHeight ?? 58, { variant: 0, rotation: towardFire, tilt: 0, landmarkId: id });
-      stand('redcedar', x - Math.cos(across) * apart, z - Math.sin(across) * apart, (kit?.maxHeight ?? 58) * 0.9, { variant: 1, rotation: towardFire, tilt: 0, landmarkId: id });
+      const north = outOfFrame(landmark, apart, 0);
+      const inIt = outOfFrame(landmark, apart, HOLLOW.middle);
+      stand('redcedar', north.x, north.z, HOLLOW.tallM, { variant: HOLLOW_CEDAR, rotation: towardFire, tilt: 0, landmarkId: id, floor: ground(inIt.x, inIt.z) });
       return;
     }
     case 'the_cottonwood':

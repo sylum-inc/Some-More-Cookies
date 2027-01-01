@@ -40,6 +40,29 @@ export const HUT = {
   shelf: { high: 1.36, deep: 0.21, long: 1.04, at: -0.24, over: 0.1, down: 0.28, away: 0.5 },
 } as const;
 
+/**
+ * The north one of the two cedars at Cedar Switchback, which has burned out at the
+ * bottom, metres: how far it is to the right of between the two of them, how tall it
+ * is and how big round, which is as its species is drawn and has to be made `tallM`
+ * of it. The way in is in a groove between two of its buttresses: how far out from
+ * the middle of the tree the bark is there, at the ground and less for each metre
+ * up, the outline of the hole from the ground up the left of it and down the right,
+ * across and up, and how thick the wood is. Then how far out the middle of the floor
+ * is, and the back wall, and what somebody has cut into that: how high it is from the
+ * floor, how wide, tall and deep it is and how much is off each of its top corners,
+ * how far over it the middle of what there is to look at comes, and how far down
+ * somebody looks at that and from how far off.
+ */
+export const HOLLOW = {
+  aside: 4.3, tallM: 54, round: 2.15, root: 0.9,
+  groove: { at: 2.43, leans: 0.078 },
+  mouth: [[-0.69, -0.5], [-0.66, 0.75], [-0.52, 1.5], [-0.27, 2.15], [-0.09, 2.7], [0, 3.35], [0.1, 2.5], [0.33, 1.9], [0.58, 1], [0.67, -0.5]],
+  thick: 0.36,
+  middle: 1.2,
+  back: 0.3,
+  shelf: { high: 1.17, wide: 0.77, tall: 0.27, deep: 0.17, off: [0.1, 0.075], over: 0.1, down: 0.24, away: 1.03 },
+} as const;
+
 /** The last one on the line: how much of it there is, and how much of that is in the ground. */
 export const LAST_STAKE = { high: 0.8, deep: 0.22 } as const;
 

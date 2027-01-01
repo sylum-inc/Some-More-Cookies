@@ -37,6 +37,7 @@ import {
   describeStrain,
   describeSeat,
   heatBand,
+  midSentence,
   type HeatBand,
   type SoakState,
   type MothSheetState,
@@ -226,7 +227,7 @@ export function reachLabel(id: string, ritual?: RitualState, seated = false, ins
         ? 'Gather tinder'
         : patch.grade === 'kindling'
           ? 'Gather kindling'
-          : `Take ${woodType(patch.woodId).label.toLowerCase()}`;
+          : `Take ${patch.called ?? woodType(patch.woodId).label.toLowerCase()}`;
     }
     // A named thing at this campsite offers its own name, because that is
     // what a landmark is: the thing you would point at and call something.
@@ -248,7 +249,7 @@ export function reachLabel(id: string, ritual?: RitualState, seated = false, ins
      */
     if (id.startsWith('look:')) {
       const curio = ritual.curios.find((c) => `look:${c.secretId}` === id);
-      if (curio) return inspecting === curio.secretId ? 'Straighten up' : `Look closely at ${curio.label.toLowerCase()}`;
+      if (curio) return inspecting === curio.secretId ? 'Straighten up' : `Look closely at ${midSentence(curio.label)}`;
     }
     if (id.startsWith('pool:')) return inspecting === id ? 'Straighten up' : 'Get down to the pool';
     if (id === 'trailhead') return 'Follow the trail out';

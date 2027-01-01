@@ -1119,7 +1119,8 @@ interface, in the clear at night, at midday, and in snow at dusk.
 Sixty-two things are named in the catalogue and described in a sentence each. Four
 are trees and are grown with the wood, two are lights on the horizon and are
 painted there, and the other fifty-six are modelled, one builder to a sentence,
-in `render/landmarkModels.ts`. They share one 320-texel sheet
+in `render/landmarkModels.ts`. (One of the trees is hollow, and what is inside that
+is modelled too: 4.1an.) They share one 320-texel sheet
 (`landmarkSheet.ts`) and one material, so each is one draw call, and another if
 it holds water, steams or hangs a wire. `Made` (`landmarkMaker.ts`) is the kit
 they are put together from: a post, a plank, a boulder, a wall, a cloth.
@@ -1808,12 +1809,13 @@ lies (`Made.keeps`) unless that is where it was. Nobody can get down to it, and 
 it. The boot heel leaves nothing, because what was in it belongs in the Passport, and that is not
 drawn yet.
 
-Twenty-one have a place, at eleven of the campsites. The other six want something built first: a hole
-in the big cedar, a windmill that can be walked up to, and the bed of a lake that can be seen from a
-rock. Until then they are put down by `placeCurios` somewhere in the
-clearing, as a tin, a board, a stake or a slab. A new one wants an entry in its campsite's file, a
-`find` in the model it is on, and a look at it on a phone both ways and on a laptop, at night, in the
-rain and at noon: `finds.test.ts` knows whether it can be seen, and not whether it can be read.
+Twenty-two have a place, at eleven of the campsites. The other five want something built first, such as
+a windmill that can be walked up to, or the bed of a lake that can be seen from a rock. Until then they
+are put down by `placeCurios` somewhere in the clearing, as a tin, a board, a stake or a slab. A new one
+wants an entry in its campsite's file, a name that goes after "look closely at" (`called`, where its
+title is somebody, or what is the matter with it), a `find` in the model it is on, and a look at it on a
+phone both ways and on a laptop, at night, in the rain and at noon: `finds.test.ts` knows whether it can
+be seen, and not whether it can be read.
 
 ### 4.1an In under a roof
 
@@ -1840,7 +1842,30 @@ that is (`Made.room`), and whatever has to know asks those.
 - **It sounds like what it is** (`AudioEngine.setIndoors`). The fire, the machine and the night come
   in by the door with the top taken off them. Feet and hands have four walls round them, and what was
   done on the doorstep goes on ringing outside until it has died away. In the rain the iron is the
-  loudest thing there is.
+  loudest thing there is. A step in there is a dry one.
+
+**The other is inside a tree.** "One is hollow at the base: a burned-out cavity a person can stand
+inside, dry in any weather." At Cedar Switchback that was soot painted on a trunk, and the maple that is
+kept in there lay out in the rain. The northern of the two great cedars has a hole in it now that is
+taller than anybody, and behind that is a room of charcoal with a shelf cut into the back of it.
+
+- **The hole is in the tree, and the room is in the landmark.** The cedar is a shape of its species that
+  is planted nowhere else (`HOLLOW_CEDAR`). Its sides are left out where the hole is
+  (`TubeOptions.open`), and what goes round the edge is bark that has burned. What is inside begins
+  where that ends, and both go by `HOLLOW` in `render/measures.ts`.
+- **A tree casts no shadow here, so the room casts its own.** It has a second skin a hand's breadth
+  further into the wood, which is there for nothing else: where two walls meet the sun got between them
+  as a pale line.
+- **How dark it is in there is said corner by corner** (`Made.lit`), because nothing in the lighting
+  knows how far the day gets into a hole. And charcoal has a third of the shine that everything else
+  has, or it is grey.
+- **What stops anybody is the tree as it is drawn.** It has buttresses a metre deep, and with one circle
+  round all of it somebody either stood well away from the bark or had their head in it.
+  `hollow.test.ts` walks at it from all round.
+- **What burns is where it is said to be kept.** `fuel.sources[].stacked` in the campsite's file says by
+  which landmark, and where in that. Wood that is stacked lies in rows with its split ends to whoever
+  comes for it (`scene/stacks.ts`), one fewer for each that is taken, and so does the pile at camp. What
+  nobody has said that about is still wherever the lot put it.
 
 ### 4.2 The fidelity bump
 

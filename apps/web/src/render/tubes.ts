@@ -107,6 +107,8 @@ export class Solid {
   private readonly tints: Point[] = [];
   /** What the sheet is multiplied by on whatever is added from here on. */
   tint: Point = [1, 1, 1];
+  /** And how much of that there is at each of the next three corners. */
+  protected light: Point = [1, 1, 1];
 
   /**
    * @param sheet The size of the square sheet its cells are on, in texels.
@@ -133,14 +135,15 @@ export class Solid {
     const flip = dot(normal, sub(middle, from)) < 0;
     if (flip) normal = [-normal[0], -normal[1], -normal[2]];
     const swap = flip !== this.mirrored;
-    const order: [Point, Point][] = swap ? [[a, ua], [c, uc], [b, ub]] : [[a, ua], [b, ub], [c, uc]];
+    const [la, lb, lc] = this.light;
+    const order: [Point, Point, number][] = swap ? [[a, ua, la], [c, uc, lc], [b, ub, lb]] : [[a, ua, la], [b, ub, lb], [c, uc, lc]];
     const x = this.mirrored ? -1 : 1;
-    for (const [point, uv] of order) {
+    for (const [point, uv, light] of order) {
       this.positions.push(point[0] * x, point[1], point[2]);
       this.normals.push(normal[0] * x, normal[1], normal[2]);
       this.uvs.push(uv[0], uv[1]);
       this.corners.push(point);
-      this.tints.push(this.tint);
+      this.tints.push(light === 1 ? this.tint : [this.tint[0] * light, this.tint[1] * light, this.tint[2] * light]);
     }
   }
 

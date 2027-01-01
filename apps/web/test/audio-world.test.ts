@@ -228,7 +228,7 @@ describe('going in under a roof', () => {
   };
 
   it('leaves the fire outside, and the top of it with it', { timeout: 30_000 }, async () => {
-    const hear = async (under: 'hut' | null): Promise<{ low: number; high: number }> => {
+    const hear = async (under: 'hut' | 'tree' | null): Promise<{ low: number; high: number }> => {
       const { ctx, engine } = quiet();
       await engine.resume();
       engine.fire?.start();
@@ -243,9 +243,12 @@ describe('going in under a roof', () => {
       await engine.close();
       return { low: loud * Math.sqrt(bandFraction(audio, 1, 3, 40, 350)), high: loud * Math.sqrt(bandFraction(audio, 1, 3, 2500, 9000)) };
     };
-    const [out, within] = [await hear(null), await hear('hut')];
+    const [out, within, hollow] = [await hear(null), await hear('hut'), await hear('tree')];
     expect(within.high).toBeLessThan(out.high * 0.3);
     expect(within.low).toBeGreaterThan(out.low * 0.75);
+    // A hole as tall as they are is more of a way in than a door is.
+    expect(hollow.high).toBeLessThan(out.high * 0.5);
+    expect(hollow.high).toBeGreaterThan(within.high * 1.3);
   });
 
   it('has walls round whatever is done in there, and a whole wood again when they come out', async () => {

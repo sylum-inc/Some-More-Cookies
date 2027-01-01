@@ -1315,6 +1315,7 @@ export function createRitual(options: RitualOptions): RitualState {
       humidity: weather.humidity,
       variations,
       dry: free,
+      landmarks,
       rng: rng.split('gathering'),
     }),
     weather,

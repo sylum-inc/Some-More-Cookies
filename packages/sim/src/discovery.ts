@@ -63,6 +63,8 @@ export type MysteryChannel =
 export interface SecretDefinition {
   readonly id: string;
   readonly title: string;
+  /** What there is to look at, when the title does not say: under the table is somewhere to look, and the underside of it is something. */
+  readonly called?: string;
   /** How a player stumbles into it. */
   readonly discovery: string;
   /** What it says, without saying it. */

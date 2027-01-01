@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { QUIRK_POOL, VARIATION_ROLES, WOOD_TYPES, programmeSegment } from '@somemore/sim';
+import { QUIRK_POOL, VARIATION_ROLES, WOOD_TYPES, isLookedAt, programmeSegment } from '@somemore/sim';
 import {
   DEFAULT_ENVIRONMENT_ID,
   DYNAMIC_LIGHT_BUDGET,
@@ -125,6 +125,17 @@ describe('validation', () => {
     };
     const issues = validateEnvironment(broken);
     expect(issues.some((issue) => issue.path.endsWith('secrets[0].leavesEvidence'))).toBe(true);
+  });
+
+  it('has a name for everything there is to get down to and look at that goes after "look closely at"', () => {
+    for (const { id, secrets } of ENVIRONMENTS) {
+      for (const secret of secrets.filter(isLookedAt)) {
+        const name = secret.called ?? secret.title;
+        // Something, and not somewhere ("under the table"), nor what is the matter with it ("the gauge board reads high").
+        expect(name, `${id}: ${secret.id}`).toMatch(/^(The|What|A|An) /);
+        expect(name, `${id}: ${secret.id}`).not.toMatch(/ (reads|has|goes) /);
+      }
+    }
   });
 
   it('rejects an unknown wood id', () => {
@@ -366,6 +377,22 @@ describe('fuels', () => {
         expect(Number.isFinite(source.weight)).toBe(true);
       }
     }
+  });
+
+  it('is stacked by something that is there, or not at all', () => {
+    const base = requireEnvironment('cedar_switchback');
+    const wrong = (over: Record<string, unknown>): string[] => {
+      const sources = base.fuel.sources.map((source) => (source.stacked ? { ...source, ...over } : source));
+      return validateEnvironment({ ...base, fuel: { ...base.fuel, sources } } as EnvironmentManifest).map(({ path }) => path.replace(/^.*sources\[\d\]\./, ''));
+    };
+    const by = 'the_two_cedars';
+    expect(wrong({ stacked: { by, log: [4.3, 0.7, 0.05] } })).toEqual([]);
+    expect(wrong({ stacked: { by: 'the_third_cedar', log: [4.3, 0.7, 0.05] } })).toEqual(['stacked.by']);
+    expect(wrong({ stacked: { by } })).toEqual(['stacked']);
+    expect(wrong({ stacked: { by, planks: [1, 1, 0] } })).toEqual(['stacked.planks']);
+    expect(wrong({ stacked: { by, log: [4.3, 0.7] } })).toContain('stacked.log');
+    expect(wrong({ stacked: { by, log: [40, 0.7, 0.05] } })).toEqual(['stacked.log[0]']);
+    expect(wrong({ called: 'the good split maple that somebody left' })).toEqual(['called']);
   });
 
   it('never lists the same wood twice at one campsite', () => {

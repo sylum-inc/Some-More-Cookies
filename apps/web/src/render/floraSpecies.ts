@@ -58,8 +58,10 @@ export interface SpeciesSpec {
 export const LONE_BIRCH = 2;
 /** And which of the survivor pines has a name. There is one of it, and none of the others are it. */
 export const BOWED_PINE = 3;
+/** And which of the cedars somebody can walk into. */
+export const HOLLOW_CEDAR = 2;
 /** The shapes of a species that may turn up anywhere it grows. */
-export const commonShapes = (species: SpeciesId): number => (species === 'survivor_pine' ? BOWED_PINE : SPECIES_SPEC[species].variants);
+export const commonShapes = (species: SpeciesId): number => (species === 'survivor_pine' ? BOWED_PINE : species === 'redcedar' ? HOLLOW_CEDAR : SPECIES_SPEC[species].variants);
 
 /** Whether it goes off to one side of where it stands, and is not much the same all the way round it. */
 export const goesAlong = (tree: { readonly species: SpeciesId; readonly variant: number }): boolean => tree.species === 'survivor_pine' && tree.variant === BOWED_PINE;
@@ -99,7 +101,7 @@ export const SPECIES_SPEC: Readonly<Record<SpeciesId, SpeciesSpec>> = {
   lodgepole: { nominalM: 15, variants: 4, bark: 'plated', leaf: 'tuft', leafTint: [1.05, 1.02, 0.82], barkTint: [1, 1, 1], trunkM: 0.2, crownM: 1.5, quake: 0 },
   young_fir: { nominalM: 2.2, variants: 2, bark: 'flaky', leaf: 'spray', leafTint: [1.02, 1.12, 0.92], barkTint: [1, 1, 1], trunkM: 0, crownM: 0.85, quake: 0 },
   hemlock: { nominalM: 20, variants: 3, bark: 'flaky', leaf: 'spray', leafTint: [0.9, 1, 0.94], barkTint: [1, 0.94, 0.88], trunkM: 0.34, crownM: 3.4, quake: 0 },
-  redcedar: { nominalM: 46, variants: 2, bark: 'fibrous', leaf: 'fringe', leafTint: [1, 1.06, 0.84], barkTint: [1, 1, 1], trunkM: 2.6, crownM: 6.5, quake: 0 },
+  redcedar: { nominalM: 46, variants: 3, bark: 'fibrous', leaf: 'fringe', leafTint: [1, 1.06, 0.84], barkTint: [1, 1, 1], trunkM: 2.6, crownM: 6.5, quake: 0 },
   nurse_log: { nominalM: 1.5, variants: 1, bark: 'fibrous', leaf: 'spray', leafTint: [1, 1.12, 0.92], barkTint: [0.78, 0.84, 0.72], trunkM: 0.8, crownM: 1, quake: 0 },
   paper_birch: { nominalM: 13, variants: 3, bark: 'birch', leaf: 'leaf', leafTint: [1.5, 1.55, 0.86], barkTint: [1, 1, 1], trunkM: 0.42, crownM: 2.6, quake: 0.3 },
   black_spruce: { nominalM: 10, variants: 3, bark: 'flaky', leaf: 'spray', leafTint: DARK_CONIFER, barkTint: [0.9, 0.9, 0.9], trunkM: 0.13, crownM: 0.8, quake: 0 },

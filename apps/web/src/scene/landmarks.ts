@@ -243,12 +243,12 @@ const heapRounds = ({ drifts }: Made): Round[] =>
 const landmarksFill = (standing: readonly StandingLandmark[]): Round[] => roundsOf(standing, (made) => [...made.stops, ...deckRounds(made)]);
 
 /**
- * Where nothing at all may grow: in anything you walk into, and up through the
- * boards and the concrete. On the peat and the dunes it may, on top of them:
- * see `earthOver`.
+ * Where nothing at all may grow: in anything you walk into, up through the
+ * boards and the concrete, and where somebody comes and goes. On the peat and the
+ * dunes it may, on top of them: see `earthOver`.
  */
 export function landmarksCover(standing: readonly StandingLandmark[]): Round[] {
-  return landmarksFill(standing).filter((round) => !round.grown);
+  return [...landmarksFill(standing).filter((round) => !round.grown), ...roundsOf(standing, ({ clears }) => clears.filter(({ bare }) => bare))];
 }
 
 /** The ground, and over it whatever there is of it in the landmarks that anything grows on. */

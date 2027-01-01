@@ -945,11 +945,10 @@ test.describe('the things you find by looking', () => {
     expect(away, 'it is not on the top of the table with the initials under it').toBeLessThan(1);
   });
 
-  test('are indoors, some of them, and somebody who taps on one from outside goes in at the door', async ({ page }) => {
-    await page.goto('/?camp=curio-camp&env=copperline_halt');
+  for (const [env, id] of [['copperline_halt', 'ch_the_hut_shelf'], ['cedar_switchback', 'cs_hollow_cedar']] as const) test(`are indoors, some of them, and somebody who taps on one from outside goes in at the door: ${id}`, async ({ page }) => {
+    await page.goto(`/?camp=curio-camp&env=${env}`);
     await walkIn(page);
-    const id = 'ch_the_hut_shelf';
-    // Three metres off in front of the door, which is open, and the shelf is straight in through it.
+    // Some metres off in front of the door, which is open, and the shelf is straight in through it.
     await page.evaluate((id) => {
       const { finds, player, store } = window.__someMore!;
       const { at, stand } = finds!.find((one) => one.id === id)!;

@@ -93,6 +93,8 @@ const DEFAULT_SEED = hashSeed('some-more');
 export type Under = Indoors['of'];
 const IN_A: Readonly<Record<Under, { readonly wet: number; readonly doorDb: number; readonly roof: number }>> = {
   hut: { wet: 0.44, doorDb: -15, roof: 1 },
+  // Charcoal and rot, which ring about as much as a coat does, and a hundred and fifty feet of roof.
+  tree: { wet: 0.2, doorDb: -10, roof: 0 },
 };
 const BY_THE_DOOR_HZ = 700;
 /** What is not in there with them. */

@@ -17,6 +17,7 @@ import {
   HAUNTS_ANYWHERE,
   QUIRK_POOL,
   WOOD_TYPES,
+  type FuelGrade,
   type SkyEvent,
   type WeatherKind,
   type WildlifeHaunt,
@@ -554,7 +555,28 @@ function landmarkIds(scene: unknown): string[] {
   return landmarks.flatMap((landmark) => (isRecord(landmark) && typeof landmark['id'] === 'string' ? [landmark['id']] : []));
 }
 
-function validateFuel(issues: Issues, path: string, value: unknown): void {
+const FUEL_SORTS = keysOf<FuelGrade>({ tinder: true, kindling: true, log: true });
+
+/** How far each way from the front of a landmark there can be a stack of anything, and how far up. */
+const STACKED_WITHIN = [[-12, 12], [-12, 12], [0, 1]] as const;
+
+/** Where a wood is stacked: by something there is here, and somewhere by it for each sort. */
+function validateStack(issues: Issues, path: string, value: unknown, scene: unknown): void {
+  if (!isRecord(value)) {
+    issues.add(path, 'must be an object');
+    return;
+  }
+  const { by, ...sorts } = value;
+  oneOf(issues, `${path}.by`, by, landmarkIds(scene));
+  if (Object.keys(sorts).length === 0) issues.add(path, 'must say where at least one sort of it is');
+  for (const [sort, at] of Object.entries(sorts)) {
+    oneOf(issues, `${path}.${sort}`, sort, FUEL_SORTS);
+    const numbers = arrayOf(issues, `${path}.${sort}`, at, STACKED_WITHIN.length, STACKED_WITHIN.length);
+    if (numbers) for (const [i, [least, most]] of STACKED_WITHIN.entries()) num(issues, `${path}.${sort}[${i}]`, numbers[i], least, most);
+  }
+}
+
+function validateFuel(issues: Issues, path: string, value: unknown, scene: unknown): void {
   if (!isRecord(value)) {
     issues.add(path, 'must be an object');
     return;
@@ -580,6 +602,8 @@ function validateFuel(issues: Issues, path: string, value: unknown): void {
     }
     str(issues, `${sPath}.foundAs`, source['foundAs']);
     num(issues, `${sPath}.moistureBias`, source['moistureBias'], -1, 1);
+    if (source['called'] !== undefined) str(issues, `${sPath}.called`, source['called'], 24);
+    if (source['stacked'] !== undefined) validateStack(issues, `${sPath}.stacked`, source['stacked'], scene);
   });
 }
 
@@ -903,6 +927,7 @@ function validateSecrets(issues: Issues, path: string, value: unknown, activitie
       seen.add(id);
     }
     str(issues, `${ePath}.title`, entry['title']);
+    if (entry['called'] !== undefined) str(issues, `${ePath}.called`, entry['called'], 40);
     str(issues, `${ePath}.discovery`, entry['discovery']);
     str(issues, `${ePath}.telling`, entry['telling']);
     stringsFrom(issues, `${ePath}.channels`, entry['channels'], MYSTERY_CHANNELS, 1);
@@ -1095,7 +1120,7 @@ export function validateEnvironment(value: unknown, pathPrefix?: string): readon
   if (isRecord(value['weatherCharacter'])) {
     range(issues, `${path}.weatherCharacter.nightRangeC`, value['weatherCharacter']['nightRangeC'], -60, 55);
   }
-  validateFuel(issues, `${path}.fuel`, value['fuel']);
+  validateFuel(issues, `${path}.fuel`, value['fuel'], value['scene']);
   validateWildlife(issues, `${path}.wildlife`, value['wildlife'], value['scene']);
   validateAmbience(issues, `${path}.ambience`, value['ambience'], value['scene']);
   validateActivities(issues, `${path}.activities`, value['activities'], value);

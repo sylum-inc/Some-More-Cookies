@@ -408,6 +408,12 @@ second row sooner than off the edge, and a name too long for where it is has a s
 written there (`word`), which is always a part of the one that is read out. `access` presses
 all of them on a picture 360 across with the text at 1.6.
 
+**And nothing to press is in the middle of an upright picture.** That is where whatever they
+have leant in to look at is. The small buttons go two to a row there and not in one long one
+(`.sm-hud-pairs`): the third of a row was in the middle exactly, over the moth that it was the
+button for touching. With high contrast on they keep their row, because each has its name on
+it and two of those are as wide as the picture.
+
 **What nobody can see takes no room and no presses.** The eight sides of a s'more are eight
 buttons for whoever has only the keys. They are painted when somebody tabs to them, and
 until then they had an empty band across the picture to themselves, which stood the buttons

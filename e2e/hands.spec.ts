@@ -743,15 +743,21 @@ for (const person of PEOPLE) {
       };
       await leanIn();
       await expect(page.getByTestId('guidance')).toContainText('Hold a finger to one of them', { timeout: 10_000 });
+      // What they have leant in to is in the middle of the picture, and on a telephone there was a button over that, which was the one for touching it.
+      const over = await page.evaluate(() => [-24, 0, 24].flatMap((x) => [-24, 0, 24].map((y) => document.elementFromPoint(innerWidth / 2 + x, innerHeight / 2 + y)?.closest('[data-testid], canvas')?.getAttribute('data-testid') ?? null)));
+      expect(over.filter(Boolean), 'what is over the middle of the picture').toEqual([]);
 
-      // One of the two kinds that get on, which is what they have leant in to look at: whichever of them is nearest to the middle of the picture, if it is in it.
+      // One of the two kinds that get on, which is what they have leant in to look at: whichever of them is nearest to the middle of the picture, if it is in it and not behind a button.
       const moth = (): Promise<{ x: number; up: number } | null> =>
         page.evaluate(({ x, z, rotation, groundY, clothZ }) => {
           const { store, three } = window.__someMore!;
           const [cos, sin] = [Math.cos(rotation), Math.sin(rotation)];
+          const canvas = three!.gl.domElement;
+          const { left, top, width, height } = canvas.getBoundingClientRect();
           const off = (one: { x: number; up: number }): number => {
             const at = three!.camera.position.clone().set(x + one.x * sin + clothZ * cos, groundY + one.up, z - one.x * cos + clothZ * sin).project(three!.camera);
-            return Math.hypot(at.x, at.y);
+            const free = document.elementFromPoint(left + ((at.x + 1) / 2) * width, top + ((1 - at.y) / 2) * height) === canvas;
+            return free ? Math.hypot(at.x, at.y) : Infinity;
           };
           const [one] = store.state.ritual.mothSheet!.visitors.filter((visitor) => (visitor.kind === 'pandora' || visitor.kind === 'polyphemus') && visitor.doing === 'sitting' && off(visitor) < 0.7).sort((a, b) => off(a) - off(b));
           return one ? { x: one.x, up: one.up } : null;

@@ -874,15 +874,7 @@ export function Hud(props: HudProps): React.ReactElement {
   }
   const actsRow =
     acts.length > 0 ? (
-      <div
-        style={{
-          display: 'flex',
-          justifyContent: 'flex-end',
-          gap: scale(8),
-          flexWrap: 'wrap',
-          pointerEvents: 'auto',
-        }}
-      >
+      <div className="sm-hud-row" style={{ gap: scale(8), pointerEvents: 'auto' }}>
         {acts.map((act) => (
           <CornerButton
             key={act.testId}
@@ -1586,24 +1578,18 @@ export function Hud(props: HudProps): React.ReactElement {
           pointerEvents: 'none',
         }}
       >
+        {/* With their names on they are as wide as they have to be. */}
+        <div className={highContrast ? 'sm-hud-small' : 'sm-hud-small sm-hud-pairs'} style={{ gap: scale(8), '--sm-button': `${36 + 2 * Math.round(8 * textScale)}px` } as React.CSSProperties}>
         {actsRow}
         {(stage === 'reveal' || stage === 'eating' || stage === 'after' || stage === 'at-fire') && !(highContrast && isReading(ritual)) && (
-          <div
-            data-testid="photo-control"
-            style={{
-              display: 'flex',
-              gap: 8,
-              flexWrap: 'wrap',
-              justifyContent: 'flex-end',
-              pointerEvents: 'auto',
-            }}
-          >
+          <div data-testid="photo-control" className="sm-hud-row" style={{ gap: 8, pointerEvents: 'auto' }}>
             {(stage === 'eating' || stage === 'after') && ritual.sandwich && (
               <CornerButton label="Make this real" icon="obj-sandwich" onClick={props.onOpenTerminal} textScale={textScale} highContrast={highContrast} accent />
             )}
             <CornerButton label="Photo" icon="verb-photo" onClick={props.onPhoto} textScale={textScale} highContrast={highContrast} />
           </div>
         )}
+        </div>
         {/* These two are done by hand, and are buttons to whoever has their
             hands on the keys. Always in the page, whichever it is: a virtual
             cursor that never presses a key would otherwise be looking at one

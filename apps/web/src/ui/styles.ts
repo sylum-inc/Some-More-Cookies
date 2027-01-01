@@ -324,6 +324,16 @@ export const GLOBAL_CSS = `
   .sm-hud-bite:focus-within { z-index: 1; }
   @media (max-width: 500px) { .sm-hud-bite { left: 12px; transform: none; } }
   .sm-hud-acts { grid-area: acts; }
+  .sm-hud-small { display: contents; }
+  .sm-hud-row { display: flex; flex-wrap: wrap; justify-content: flex-end; }
+  /* Two to a row on a telephone held upright, and the camera is one of them. A
+     third in a row was in the middle of the picture, which is where whatever
+     they have just bent down to is: the moth that said it could be touched was
+     under the button for touching it. */
+  @media (max-aspect-ratio: 1/1) {
+    .sm-hud-pairs { display: flex; flex-wrap: wrap; justify-content: flex-end; max-width: max(36vw, calc(2 * var(--sm-button) + 16px)); }
+    .sm-hud-pairs > .sm-hud-row:not([data-testid]) { display: contents; }
+  }
   @media (min-aspect-ratio: 1/1) {
     .sm-hud-bottom {
       grid-template-columns: minmax(0, 1fr) auto;

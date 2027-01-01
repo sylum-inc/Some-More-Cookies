@@ -80,7 +80,7 @@ import {
   type PlaceState,
   type PlaceConditions,
 } from './place.js';
-import { curiosAmong, curioAt, type Curio } from './curios.js';
+import { curiosAmong, curioAt, curiosLeft, type Curio } from './curios.js';
 import {
   placeLandmarks,
   landmarkAt,
@@ -386,6 +386,8 @@ export interface RitualOptions {
   familiarity?: Familiarity;
   /** What this player already found here, restored from the Passport. */
   knownSecrets?: readonly DiscoveryRecord[];
+  /** Several people have a copy of this night each. */
+  together?: boolean;
   /** Whatever they have the knack of, wherever they were when they got it: the ids of activities. */
   knacks?: readonly string[];
 /**
@@ -596,6 +598,10 @@ export interface PresenceInput {
   seatId: string | null;
   /** Whether they have hold of a ladder: on their way up it, at the top of it, or on their way down. */
   onLadder: boolean;
+  /** Which of what is taking place they have in sight: the ids of secrets. Null where nobody is drawing any of it. */
+  inSight: readonly string[] | null;
+  /** And which of it their torch is on. */
+  lit: readonly string[];
 }
 
 function createPresence(): PresenceInput {
@@ -615,6 +621,8 @@ function createPresence(): PresenceInput {
     seated: false,
     seatId: null,
     onLadder: false,
+    inSight: null,
+    lit: [],
   };
 }
 
@@ -1090,6 +1098,8 @@ export interface RitualState {
       // Restored input too: what it becomes lives on `wildlife.familiarity`,
       // which grows over the evening, and two copies would disagree by dawn.
       | 'familiarity'
+      // What that changes is when each thing happens tonight. See `discovery`.
+      | 'together'
     >
   > & {
     weatherProfile: WeatherProfile;
@@ -1281,6 +1291,7 @@ export function createRitual(options: RitualOptions): RitualState {
     secrets: world.secrets ?? [],
     visitIndex: options.visitIndex ?? 1,
     known: options.knownSecrets,
+    ...(options.together ? { together: true } : {}),
   });
   const leftHere = permanentEvidence(discovery).map(({ secretId, visitIndex }) => ({ secretId, ago: Math.max(1, discovery.visitIndex - visitIndex) }));
 
@@ -1292,7 +1303,10 @@ export function createRitual(options: RitualOptions): RitualState {
     place: createPlace(),
     landmarks,
     // But for a book there is to read, which is taken out and not looked at, and what there was to find only once.
-    curios: curiosAmong((world.secrets ?? []).filter(({ id }) => id !== world.register?.tells && !leftHere.some(({ secretId }) => secretId === id))),
+    curios: [
+      ...curiosAmong((world.secrets ?? []).filter(({ id }) => id !== world.register?.tells && !leftHere.some(({ secretId }) => secretId === id))),
+      ...curiosLeft(world.secrets ?? [], leftHere),
+    ],
     looking: null,
     leftHere,
     gathering: createGathering({
@@ -2017,6 +2031,9 @@ function stepWorld(ritual: RitualState, dt: number): void {
   observation.calledIn = calledIn(ritual.wildlife)?.species.id ?? null;
   observation.window = ritual.window;
   observation.fireIntensity = clamp01(ritual.fire.flame);
+  observation.inSight = presence.inSight;
+  observation.lit = presence.lit;
+  observation.clock = ritual.elapsed;
   // And nobody finds anything before they are: a page left open at its title is not somebody who sat and listened.
   if (ritual.stage !== 'arriving') stepDiscovery(ritual.discovery, observation, dt, stream(ritual, 'discovery'));
 
@@ -2954,6 +2971,8 @@ export function setPresence(ritual: RitualState, update: Partial<PresenceInput>)
   if (update.seated !== undefined) presence.seated = update.seated;
   if (update.seatId !== undefined) presence.seatId = update.seatId;
   if (update.onLadder !== undefined) presence.onLadder = update.onLadder;
+  if (update.inSight !== undefined) presence.inSight = update.inSight;
+  if (update.lit) presence.lit = update.lit;
   if (update.photographed) presence.photographed = [...presence.photographed, ...update.photographed];
 }
 

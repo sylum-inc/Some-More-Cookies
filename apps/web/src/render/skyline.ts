@@ -103,6 +103,21 @@ const elevationOfRow = (row: number): number => STRIP.low + (row + 0.5) * PER_RO
 /** The nearest way to this one that falls between two columns, so that what stands there is as wide to the left of it as to the right. */
 export const betweenColumns = (bearing: number): number => Math.round(bearing / PER_COLUMN) * PER_COLUMN;
 
+/** How high the land comes that way, radians over the level, without the steps that it is drawn in. */
+export function topOfLand({ skyline }: Pick<PaintedStrip, 'skyline'>, bearing: number): number {
+  const across = (((bearing / PER_COLUMN - 0.5) % STRIP.width) + STRIP.width) % STRIP.width;
+  const left = Math.floor(across);
+  const [a, b] = [skyline[left]!, skyline[(left + 1) % STRIP.width]!];
+  return a + (b - a) * (across - left);
+}
+
+/** How far off what is painted there is, metres: the same as `landAway` in the shaders. Of the sky, as far as anything goes. */
+export function awayAt({ what, where }: Pick<PaintedStrip, 'what' | 'where'>, bearing: number, up: number): number {
+  const row = Math.max(0, Math.floor((up - STRIP.low) / PER_ROW));
+  const o = (row * STRIP.width + columnOfBearing(bearing)) * 4;
+  return row >= STRIP.height || what[o + 3]! < 128 ? 1e5 : NEAREST * 2 ** ((where[o + 2]! / 255) * DOUBLINGS);
+}
+
 const clamp01 = (v: number): number => (v < 0 ? 0 : v > 1 ? 1 : v);
 
 /** The world falls away: a hundred metres of it at forty kilometres. */

@@ -318,6 +318,8 @@ export const LONGLIGHT_SHORE: EnvironmentManifest = {
       channels: ['campsite-changes', 'distant-sounds'],
       oneTime: true,
       leavesEvidence: 'Afterwards, a hand-lettered card appears in the plank walk gap: OUTAGE LOGGED — 40 SEC — NO CAUSE FOUND.',
+      leaves: { called: 'The card between the planks', reads: 'Outage logged. 40 sec. No cause found.' },
+      happens: { forS: 50, toldAtS: 47, shows: 'The light on the point has gone out' },
       rarity: 0.12,
       optional: true,
       gatesNothing: true,

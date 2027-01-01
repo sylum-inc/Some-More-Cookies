@@ -314,6 +314,7 @@ export const CICADA_BOTTOMS: EnvironmentManifest = {
       channels: ['recurring-figures', 'campsite-changes'],
       oneTime: false,
       leavesEvidence: null,
+      happens: { begins: 'in-sight', forS: 118, toldAtS: 5, seenS: 4, shows: 'The light across the water has gone out' },
       rarity: 0.18,
       optional: true,
       gatesNothing: true,

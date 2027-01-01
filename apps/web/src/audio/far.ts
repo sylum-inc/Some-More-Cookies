@@ -59,6 +59,8 @@ export const DOES_TO_THE_BEDS: Readonly<Record<string, ToTheBeds>> = {
   insect_dropout: { hush: { forS: 2, together: true }, dead: 2 },
   // "A flat crack across the water and then complete silence for a long time."
   beaver_slap: { hush: { forS: 26 } },
+  // And what takes place, by its secret's id. "It passes and the crickets pick up again immediately."
+  ph_lantern_on_the_road: { hush: { forS: 100, together: true } },
 };
 
 /** "Felt through the boots more than heard", and "you feel through the sand before you hear it": for how long, milliseconds. */

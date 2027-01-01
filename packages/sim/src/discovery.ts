@@ -30,6 +30,7 @@
  * significance model comes out through {@link discoveryEvidence}.
  */
 
+import { begin, begunAgo, canBeTold, isOver, stepHappening, type Happening, type HappeningSpec } from './happening.js';
 import { clamp01, lerp } from './math.js';
 import { Rng, hashString, mixSeeds } from './rng.js';
 import { createEvidence, type SignificanceEvidence } from './significance.js';
@@ -72,10 +73,14 @@ export interface SecretDefinition {
   readonly channels: readonly MysteryChannel[];
   /** An animal that has to be called to until it comes, and it is found by nothing else. */
   readonly calledIn?: string;
+  /** What takes place, for one that is there to be witnessed. What it says is said when they have had that to see, and not before. */
+  readonly happens?: HappeningSpec;
   /** Fires at most once per campsite per player. */
   readonly oneTime: boolean;
   /** Required when `oneTime`: what remains afterward for everyone else. */
   readonly leavesEvidence: string | null;
+  /** When that is something to get down to and read: what it is called, and what is on it. */
+  readonly leaves?: { readonly called: string; readonly reads: string };
   /** 0..1 how often it surfaces at all. Higher surfaces more readily. */
   readonly rarity: number;
   readonly optional: true;
@@ -210,7 +215,9 @@ export function defaultConditions(secret: SecretDefinition): readonly DiscoveryC
     }
   }
   const look = conditions.find(({ kind }) => kind === 'inspecting');
-  return look ? [look] : conditions;
+  if (look) return [look];
+  if (secret.happens?.inWeather) conditions.push({ kind: 'weather', kinds: secret.happens.inWeather });
+  return conditions;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -238,6 +245,12 @@ export interface DiscoveryObservation {
   window: ActivityWindow;
   /** 0..1. */
   fireIntensity: number;
+  /** Which of what is taking place they have in sight. Null where nobody is drawing it, and then it waits for nobody. */
+  inSight: readonly string[] | null;
+  /** And which of it their torch is on. */
+  lit: readonly string[];
+  /** Seconds since the night began, which at a shared fire is the one thing that is the same for everybody. */
+  clock: number;
 }
 
 export function createObservation(overrides: Partial<DiscoveryObservation> = {}): DiscoveryObservation {
@@ -253,6 +266,9 @@ export function createObservation(overrides: Partial<DiscoveryObservation> = {})
     calledIn: null,
     window: 'early-night',
     fireIntensity: 0.5,
+    inSight: null,
+    lit: [],
+    clock: 0,
     ...overrides,
   };
 }
@@ -286,7 +302,7 @@ export interface EvidenceMark {
   readonly visitIndex: number;
 }
 
-export type DiscoveryEventKind = 'discovered' | 'noticing';
+export type DiscoveryEventKind = 'discovered' | 'noticing' | 'began';
 
 export interface DiscoveryEvent {
   readonly kind: DiscoveryEventKind;
@@ -300,6 +316,11 @@ export interface DiscoveryEvent {
   readonly evidence: string | null;
   /** 0..1 how unusual this is — the inverse of the content's surfacing rate. */
   readonly unusualness: number;
+  /** It is something that happens, and they were told what it was on an earlier visit. */
+  readonly again: boolean;
+  /** What there is to hear of it as it begins, and to see. */
+  readonly heard: string | null;
+  readonly shows: string | null;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -318,6 +339,10 @@ interface SecretRuntime {
   /** True once the player is close enough that the world starts to hint. */
   noticing: boolean;
   discovered: boolean;
+  /** Found on a visit before this one. */
+  readonly before: boolean;
+  /** When tonight it begins, at a shared fire, by the clock. Null where it is somebody sitting still that has it begin. */
+  readonly startsAt: number | null;
 }
 
 export interface DiscoveryConfig {
@@ -331,6 +356,8 @@ export interface DiscoveryConfig {
   readonly known?: readonly DiscoveryRecord[];
   /** Subjects already photographed, if the caller is restoring a session. */
   readonly photographed?: readonly string[];
+  /** Several people are there, each with a copy of this night, and what takes place has to be the same for all of them. */
+  readonly together?: boolean;
 }
 
 export interface DiscoveryState {
@@ -341,12 +368,22 @@ export interface DiscoveryState {
   readonly records: DiscoveryRecord[];
   /** Subjects photographed this session, latched. */
   readonly photographed: string[];
+  /** What is taking place, or is only waiting for them to look that way. What goes on all night is in here all night. */
+  happenings: Happening[];
+  /** Nothing else begins before this, seconds. */
+  quietUntil: number;
   elapsed: number;
   events: DiscoveryEvent[];
 }
 
 /** Base chance per second once the conditions have been held long enough. */
 const SURFACE_RATE = 0.22;
+/** And for something they have seen happen on another visit, this much of that. */
+const AGAIN = 0.35;
+/** How long there is between one thing that happens and the next, seconds. */
+const REST_S = 150;
+/** At a shared fire: no earlier than this in the evening, and no later, seconds. */
+const TOGETHER_S = [240, 1200] as const;
 
 export function createDiscovery(config: DiscoveryConfig): DiscoveryState {
   assertNoGating(config.secrets);
@@ -377,6 +414,12 @@ export function createDiscovery(config: DiscoveryConfig): DiscoveryState {
      * rarity decides how long you have to look, not whether looking works.
      */
     const deliberate = conditions.some((condition) => condition.kind === 'inspecting' || condition.kind === 'called-in');
+    /*
+     * Everybody at a fire has a copy of the same night, and a light on the road
+     * that only one of them could see would be a different night. So there it
+     * goes by the clock, which they have in common, and not by who sat still.
+     */
+    const byTheClock = config.together === true && secret.happens !== undefined && conditions.every(({ kind }) => kind === 'quiet' || kind === 'weather');
     return {
       secret,
       conditions,
@@ -389,6 +432,8 @@ export function createDiscovery(config: DiscoveryConfig): DiscoveryState {
       noticing: false,
       // A one-time secret that has already happened never happens again.
       discovered: alreadyFound && secret.oneTime,
+      before: alreadyFound,
+      startsAt: byTheClock ? new Rng(mixSeeds(seed, hashString(`when:${secret.id}`))).range(...TOGETHER_S) : null,
     };
   });
 
@@ -398,6 +443,8 @@ export function createDiscovery(config: DiscoveryConfig): DiscoveryState {
     secrets,
     records: [...known],
     photographed: [...(config.photographed ?? [])],
+    happenings: [],
+    quietUntil: 0,
     elapsed: 0,
     events: [],
   };
@@ -472,6 +519,73 @@ export function conditionsHold(
 /* Stepping                                                                   */
 /* -------------------------------------------------------------------------- */
 
+/** What there is to say about one of them now, and it goes down as found. */
+function find(state: DiscoveryState, runtime: SecretRuntime): void {
+  runtime.discovered = true;
+  state.records.push({
+    secretId: runtime.secret.id,
+    at: state.elapsed,
+    visitIndex: state.visitIndex,
+    oneTime: runtime.secret.oneTime,
+    evidence: runtime.secret.oneTime ? runtime.secret.leavesEvidence : null,
+  });
+  state.events.push(buildEvent('discovered', runtime, state));
+}
+
+/** One of them begins, or is at least ready to. */
+function start(state: DiscoveryState, runtime: SecretRuntime, one: Happening): void {
+  state.happenings.push(one);
+  if (!one.waits) state.events.push(buildEvent('began', runtime, state));
+}
+
+/** And whatever is taking place has got a step further. */
+function goOn(state: DiscoveryState, observation: DiscoveryObservation, dt: number): void {
+  for (const runtime of state.secrets) {
+    const { startsAt, secret } = runtime;
+    if (startsAt === null || runtime.discovered || state.happenings.some(({ secretId }) => secretId === secret.id)) continue;
+    // Somebody may have come when it was half over.
+    const since = observation.clock - startsAt;
+    if (since < 0) continue;
+    const one = begunAgo(secret.id, secret.happens!, since);
+    if (!isOver(one)) start(state, runtime, one);
+  }
+  if (state.happenings.length === 0) return;
+  // One that is only waiting to be looked at goes on waiting for as long as there is something else to see.
+  const taken = state.elapsed < state.quietUntil || state.happenings.some(hasAnEnd);
+  for (const one of state.happenings) {
+    const { waits } = one;
+    if (waits && taken) continue;
+    stepHappening(one, observation, dt);
+    const runtime = state.secrets.find(({ secret }) => secret.id === one.secretId)!;
+    if (waits && !one.waits) state.events.push(buildEvent('began', runtime, state));
+    if (!one.told && canBeTold(one)) {
+      one.told = true;
+      find(state, runtime);
+    }
+  }
+  const over = state.happenings.filter(isOver);
+  if (over.length === 0) return;
+  state.quietUntil = state.elapsed + REST_S;
+  state.happenings = state.happenings.filter((one) => !isOver(one));
+  for (const { secretId, told } of over) {
+    // It happened, and nobody was looking. So there is nothing to say about it, and it may happen again.
+    const runtime = state.secrets.find(({ secret }) => secret.id === secretId)!;
+    if (!told) runtime.heldSeconds = 0;
+    runtime.noticing = false;
+  }
+}
+
+/** It has begun, and it will be over. What goes on all night is part of the night. */
+const hasAnEnd = ({ waits, spec }: Happening): boolean => !waits && spec.forS !== undefined;
+
+/**
+ * Whether the evening has enough in it for now. One that has an end has the
+ * night to itself until it gets there, and so has one that begins as soon as
+ * they look away. One that only begins if they look that way may never do.
+ */
+const isBusy = ({ elapsed, quietUntil, happenings }: DiscoveryState): boolean =>
+  elapsed < quietUntil || happenings.some((one) => hasAnEnd(one) || (one.waits && one.spec.begins === 'out-of-sight'));
+
 /**
  * Advances the discovery model by one fixed timestep.
  *
@@ -479,6 +593,9 @@ export function conditionsHold(
  * roll against its surfacing rate comes up. Nothing is ever forced on the
  * player, and nothing is ever withheld from them either: a secret that never
  * surfaces costs a player nothing at all.
+ *
+ * For one that is there to be witnessed, that is when it begins to happen, and
+ * it has surfaced once they have seen it.
  */
 export function stepDiscovery(
   state: DiscoveryState,
@@ -492,8 +609,12 @@ export function stepDiscovery(
     if (!state.photographed.includes(subject)) state.photographed.push(subject);
   }
 
+  goOn(state, observation, dt);
+
   for (const runtime of state.secrets) {
     if (runtime.discovered) continue;
+    const { happens } = runtime.secret;
+    if (happens && (runtime.startsAt !== null || isBusy(state) || state.happenings.some(({ secretId }) => secretId === runtime.secret.id))) continue;
     // A secret with no conditions at all never surfaces: an environment that
     // forgot to say how something is found should stay quiet, not fire at
     // random. Every content channel maps to a default, so this is only ever
@@ -513,8 +634,8 @@ export function stepDiscovery(
     runtime.heldSeconds += dt;
     if (!runtime.noticing && runtime.heldSeconds >= runtime.requiredSeconds * 0.6) {
       runtime.noticing = true;
-      // The world leans in slightly. Sound design, not a marker.
-      state.events.push(buildEvent('noticing', runtime, state));
+      // The world leans in slightly. Sound design, not a marker. Somebody who has seen it happen knows what staying does.
+      if (!happens || !runtime.before) state.events.push(buildEvent('noticing', runtime, state));
     }
     if (runtime.heldSeconds < runtime.requiredSeconds) continue;
 
@@ -524,21 +645,22 @@ export function stepDiscovery(
      * to protect when the player is already crouched over the thing.
      */
     if (!runtime.deliberate) {
-      const chance = SURFACE_RATE * clamp01(runtime.secret.rarity) * dt;
+      const chance = SURFACE_RATE * clamp01(runtime.secret.rarity) * (happens && runtime.before ? AGAIN : 1) * dt;
       if (!rng.chance(chance)) continue;
     }
 
-    runtime.discovered = true;
-    const evidence = runtime.secret.oneTime ? runtime.secret.leavesEvidence : null;
-    state.records.push({
-      secretId: runtime.secret.id,
-      at: state.elapsed,
-      visitIndex: state.visitIndex,
-      oneTime: runtime.secret.oneTime,
-      evidence,
-    });
-    state.events.push(buildEvent('discovered', runtime, state));
+    if (happens) start(state, runtime, begin(runtime.secret.id, happens));
+    else find(state, runtime);
   }
+}
+
+/**
+ * How far into it something that takes place has got, seconds, and nothing if
+ * it is not taking place. For whoever draws it, or makes the noise of it.
+ */
+export function sinceBegan({ happenings }: DiscoveryState, secretId: string): number | null {
+  const one = happenings.find((happening) => happening.secretId === secretId);
+  return one && !one.waits ? one.seconds : null;
 }
 
 function buildEvent(kind: DiscoveryEventKind, runtime: SecretRuntime, state: DiscoveryState): DiscoveryEvent {
@@ -552,6 +674,9 @@ function buildEvent(kind: DiscoveryEventKind, runtime: SecretRuntime, state: Dis
     oneTime: runtime.secret.oneTime,
     evidence: runtime.secret.oneTime ? runtime.secret.leavesEvidence : null,
     unusualness: clamp01(1 - runtime.secret.rarity),
+    again: runtime.before && runtime.secret.happens !== undefined,
+    heard: runtime.secret.happens?.heard ?? null,
+    shows: runtime.secret.happens?.shows ?? null,
   };
 }
 

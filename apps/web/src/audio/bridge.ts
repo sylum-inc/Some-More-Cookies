@@ -28,6 +28,7 @@ import {
   WRITTEN_S,
   type CallingEvent,
   type DistantSoundSpec,
+  type Happening,
   type ListeningEvent,
   type WhistleEvent,
   type WildlifeAnimal,
@@ -489,7 +490,14 @@ export class AudioBridge {
     });
 
     if (place.heard) this.hear(place.heard, ritual, engine);
+    // And what anything that is taking place has to do with any of them, from when it begins, or from when they came.
+    const now = ritual.discovery.happenings.find(({ waits }) => !waits) ?? null;
+    if (now !== this.takingPlace) {
+      this.takingPlace = now;
+      if (now) this.doTo(now.secretId, engine, now.seconds);
+    }
   }
+  private takingPlace: Happening | null = null;
 
   /** Something a long way off, from where that is, by whoever has the sound of it, and whatever else it does. */
   private hear(heard: DistantSoundSpec, ritual: RitualState, engine: AudioEngine): void {
@@ -513,11 +521,16 @@ export class AudioBridge {
     else if (id === 'far_thunder') engine.falling?.thunder(0, 1);
     else engine.far?.play(id, where);
 
+    this.doTo(id, engine);
+  }
+
+  /** What that does to whatever was going already, so many seconds into it. */
+  private doTo(id: string, engine: AudioEngine, since = 0): void {
     const does = DOES_TO_THE_BEDS[id];
     if (!does) return;
     if (does.water) engine.water?.turn(does.water.by, does.water.forS);
     if (does.laps) engine.water?.hurry(does.laps);
-    if (does.hush) engine.insects?.hush(does.hush.forS, does.hush.together);
+    if (does.hush && does.hush.forS > since) engine.insects?.hush(does.hush.forS - since, does.hush.together);
     if (does.dead) {
       engine.ambience?.hold(does.dead);
       engine.water?.hold(does.dead);

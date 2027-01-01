@@ -153,6 +153,19 @@ describe('what a campsite says by itself', () => {
     expect(evening(asides, 10).map(([, words]) => words)).not.toContain('It is going to rain.');
   });
 
+  it('is not about something that has already come, or has gone', () => {
+    const asides = new Asides();
+    asides.add({ what: 'noticing', words: 'Stay a while.', soon: true });
+    asides.add({ what: 'wind', words: 'wind' });
+    expect(evening(asides, 2)).toEqual([]);
+    asides.drop('noticing');
+    expect(evening(asides, 90).map(([, words]) => words)).toEqual(['wind']);
+    // And what was never waiting is not missed.
+    asides.drop('noticing');
+    asides.add({ what: 'noticing', words: 'Stay a while.', soon: true });
+    expect(evening(asides, 20).map(([, words]) => words)).toEqual(['Stay a while.']);
+  });
+
   it('is not the same thing twice over, or nothing', () => {
     const asides = new Asides();
     asides.add({ what: 'wind', words: 'wind' });

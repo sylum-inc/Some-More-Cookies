@@ -13,7 +13,7 @@ import { FINDS, LEFT } from '../src/render/findModels.js';
 import { terrainGridFor } from '../src/render/geometry.js';
 import { GAUGE, LEDGE, TUB_BENCH } from '../src/render/measures.js';
 import { murkOf } from '../src/render/water.js';
-import { Seen, aimAt, awayFrom, downTo, findsOn, hasLeftFind, leftOn, lensOn, stanceFor, upIt, type Free, type PlacedFind } from '../src/scene/finds.js';
+import { Seen, aimAt, awayFrom, downTo, findsOn, hasLeftFind, leftOn, lensOn, stanceFor, takes, upIt, type Free, type PlacedFind } from '../src/scene/finds.js';
 import { feetOn, stepLadder, type OnLadder } from '../src/scene/ladder.js';
 import { asDrawn, highWaterBy, standLandmarks, type StandingLandmark } from '../src/scene/landmarks.js';
 import { dugOut } from '../src/scene/line.js';
@@ -80,8 +80,16 @@ const meshed = (landmarks: readonly StandingLandmark[]): THREE.Mesh[] =>
     }),
   );
 
+/** What is only ever found once, at each of them, and which of those leave something behind to be read. */
+const ONCE = new Map(ENVIRONMENTS.map(({ id, secrets }) => [id, secrets.filter(({ oneTime }) => oneTime)]));
+const once = (id: string): string[] => ONCE.get(id)!.map((secret) => secret.id);
+const toRead = (id: string): string[] => ONCE.get(id)!.filter(({ leaves }) => leaves).map((secret) => secret.id);
+/** And those, as they are on another evening. */
+const readLater = (id: string, seed: string): readonly PlacedFind[] => (toRead(id).length > 0 ? camp(id, seed, once(id)).finds.filter((find) => toRead(id).includes(find.id)) : []);
+
 describe.each(EVERY_CAMP)('what there is to find at %s, seed "%s"', (id, seed) => {
   const { world, ritual, finds } = camp(id, seed);
+  const all = [...finds.map((find) => [find, world] as const), ...readLater(id, seed).map((find) => [find, camp(id, seed, once(id)).world] as const)];
   const landmarks = models(id, seed);
   const placed = findsOn(landmarks, ritual.curios);
   const standingIn = meshed(landmarks);
@@ -93,7 +101,7 @@ describe.each(EVERY_CAMP)('what there is to find at %s, seed "%s"', (id, seed) =
   });
 
   it('can be got to, and is looked at from there', () => {
-    for (const find of finds) {
+    for (const [find, world] of all) {
       const thing = world.interactables.find((one) => one.id === `look:${find.id}`)!;
       for (const bearing of [0, 2.1, 4.2]) {
         const player = createPlayer(vec3(Math.cos(bearing) * 3, 0, Math.sin(bearing) * 3), bearing);
@@ -119,7 +127,7 @@ describe.each(EVERY_CAMP)('what there is to find at %s, seed "%s"', (id, seed) =
   });
 
   it('is within reach of somebody leaning over from there, and has their head above the ground', () => {
-    for (const find of finds) {
+    for (const [find] of all) {
       const { eye } = find;
       const stand = find.rungs?.top ?? { ...find.stand, y: groundOf(id, seed)(find.stand.x, find.stand.z) };
       // As far as anybody leans with their feet where they are.
@@ -140,7 +148,7 @@ describe.each(EVERY_CAMP)('what there is to find at %s, seed "%s"', (id, seed) =
   });
 
   it('has nothing in front of it', () => {
-    for (const find of finds) {
+    for (const [find] of all) {
       const [at, eye] = shots(find);
       const ray = new THREE.Raycaster(eye, at!.clone().sub(eye!).normalize(), 0.01, at!.distanceTo(eye!) - 0.03);
       expect(ray.intersectObjects(standingIn).map(({ distance }) => distance.toFixed(2)), `${find.id} is behind something`).toEqual([]);
@@ -166,15 +174,19 @@ describe.each(EVERY_CAMP)('what there is to find at %s, seed "%s"', (id, seed) =
   });
 
   it('has nothing to find again of what is only ever found once, and has what that left', () => {
-    const once = ENVIRONMENTS.find((one) => one.id === id)!.secrets.filter(({ oneTime }) => oneTime).map((secret) => secret.id);
-    const later = camp(id, seed, once);
+    const [found, read] = [once(id), toRead(id)];
+    const later = camp(id, seed, found);
     // All the rest of it is where it was, but for how high the water stands on a gauge.
-    const places = (of: typeof finds) => of.filter((find) => !once.includes(find.id)).map(({ id: one, at, eye, stand }) => ({ one, x: at.x, z: at.z, eye, stand }));
+    const places = (of: typeof finds) => of.filter((find) => !found.includes(find.id)).map(({ id: one, at, eye, stand }) => ({ one, x: at.x, z: at.z, eye, stand }));
     expect(places(later.finds)).toEqual(places(finds));
-    expect(later.ritual.curios.filter(({ secretId }) => once.includes(secretId))).toEqual([]);
-    expect(later.world.interactables.filter((one) => once.includes(one.id.replace('look:', '')))).toEqual([]);
-    const there = leftOn(landmarks, later.ritual.leftHere).filter((one) => LEFT[one.id]);
-    expect(there.map((one) => one.id).sort()).toEqual(Object.keys(LEFT).filter((one) => once.includes(one.split('/')[0]!)).sort());
+    // But for what is written on what it left.
+    expect(later.ritual.curios.filter(({ secretId }) => found.includes(secretId)).map(({ secretId, reads }) => [secretId, reads !== undefined])).toEqual(read.map((one) => [one, true]));
+    expect(later.world.interactables.filter((one) => found.includes(one.id.replace('look:', ''))).map((one) => one.id)).toEqual(read.map((one) => `look:${one}`));
+    expect(finds.filter((find) => read.includes(find.id))).toEqual([]);
+    const there = leftOn(landmarks, later.ritual).filter((one) => LEFT[one.id]);
+    expect(there.map((one) => one.id).sort()).toEqual(Object.keys(LEFT).filter((one) => found.includes(one.split('/')[0]!)).sort());
+    // It was drawn as well as what was left behind, which nobody can pick up, and so was put back for as long as they looked at it.
+    expect(leftOn(landmarks, later.ritual).filter((one) => read.includes(one.id))).toEqual([]);
     expect(later.ritual.leftHere.every(({ ago }) => ago === 2)).toBe(true);
     // What lies on something lies on it, and not over it or in it.
     for (const one of there.filter((each) => LEFT_ON_IT.has(each.id))) {
@@ -192,12 +204,13 @@ describe('each of them', () => {
       const { register } = worldContentFor(one);
       return one.secrets.filter((secret) => isLookedAt(secret) && secret.id !== register?.tells).map((secret) => secret.id);
     });
-    expect(Object.keys(FINDS).sort()).toEqual(all.sort());
+    // And one for each that leaves something to be read.
+    expect(Object.keys(FINDS).sort()).toEqual([...all, ...ENVIRONMENTS.flatMap((one) => toRead(one.id))].sort());
   });
 
   it('leaves something behind only if that is the one time it is found', () => {
-    const once = ENVIRONMENTS.flatMap(({ secrets }) => secrets.filter(({ oneTime }) => oneTime).map((secret) => secret.id));
-    for (const id of Object.keys(LEFT)) expect(once).toContain(id.split('/')[0]);
+    const every = ENVIRONMENTS.flatMap(({ id }) => once(id));
+    for (const id of Object.keys(LEFT)) expect(every).toContain(id.split('/')[0]);
   });
 
   /** Where not all of it is to be looked at: it is a part of something larger, or something that was over it is put to one side. */
@@ -207,7 +220,7 @@ describe('each of them', () => {
   ]);
 
   it.each(PAGES)('can all be seen by the time it has been looked at, with nothing over it and as large as that leaves room for, on %s', (_, page, free) => {
-    for (const find of EVERY_CAMP.filter(([, seed]) => seed === SEEDS[0]).flatMap(([id, seed]) => camp(id, seed).finds)) {
+    for (const find of EVERY_CAMP.filter(([, seed]) => seed === SEEDS[0]).flatMap(([id, seed]) => [...camp(id, seed).finds, ...readLater(id, seed)])) {
       const one = made.get(find.id)!;
       one.pose(1);
       const corners = one.geometry.getAttribute('position') as THREE.BufferAttribute;
@@ -458,18 +471,26 @@ describe('looking at one', () => {
 
   it('opens it in as long as it takes to find, and puts it back when they have gone', () => {
     const seen = new Seen();
-    const takes = 9;
-    for (let t = 0; t < takes * 0.5; t += 1 / 60) seen.step(1 / 60, 'x', takes);
+    const long = 9;
+    for (let t = 0; t < long * 0.5; t += 1 / 60) seen.step(1 / 60, 'x', long);
     expect(seen.of('x')).toBeGreaterThan(0.5);
     expect(seen.of('x')).toBeLessThan(0.7);
-    for (let t = 0; t < takes * 0.4; t += 1 / 60) seen.step(1 / 60, 'x', takes);
+    for (let t = 0; t < long * 0.4; t += 1 / 60) seen.step(1 / 60, 'x', long);
     // All there is to see of it is there to be seen before anything is said about it.
     expect(seen.of('x')).toBe(1);
-    for (let t = 0; t < 1; t += 1 / 60) seen.step(1 / 60, null, takes);
+    for (let t = 0; t < 1; t += 1 / 60) seen.step(1 / 60, null, long);
     expect(seen.of('x')).toBeGreaterThan(0);
     expect(seen.of('x')).toBeLessThan(0.5);
-    for (let t = 0; t < 1; t += 1 / 60) seen.step(1 / 60, 'y', takes);
+    for (let t = 0; t < 1; t += 1 / 60) seen.step(1 / 60, 'y', long);
     expect(seen.of('x')).toBe(0);
+  });
+
+  it('has what there is only to read up in front of them in a few seconds, and not in as long as it takes to sit and wait for it to happen', () => {
+    const { ritual } = camp('longlight_shore', SEEDS[0]!, once('longlight_shore'));
+    expect(takes(ritual, 'ls_light_stutters')).toBeLessThan(8);
+    expect(ritual.discovery.secrets.find(({ secret }) => secret.id === 'ls_light_stutters')!.requiredSeconds).toBeGreaterThan(15);
+    const float = ritual.discovery.secrets.find(({ secret }) => secret.id === 'ls_float_with_a_name')!;
+    expect(takes(ritual, 'ls_float_with_a_name')).toBe(float.requiredSeconds);
   });
 
   it.each(PAGES)('closes in on it, until it is as large as there is room for with nothing over it, on %s', (_, page, free) => {

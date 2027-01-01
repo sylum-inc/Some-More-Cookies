@@ -127,8 +127,43 @@ describe('validation', () => {
     expect(issues.some((issue) => issue.path.endsWith('secrets[0].leavesEvidence'))).toBe(true);
   });
 
+  it('wants whatever there is to read afterwards to have been left by something that happens once, and to say something', () => {
+    const base = ENVIRONMENTS[0]!;
+    const [secret, ...rest] = base.secrets;
+    const paths = (changed: Record<string, unknown>): string[] => validateEnvironment({ ...base, secrets: [{ ...secret!, ...changed }, ...rest] }).map(({ path }) => path.replace(/^.*secrets\[0\]\.?/, ''));
+    const once = { oneTime: true, leavesEvidence: 'A card.' };
+    expect(paths({ ...once, leaves: { called: 'The card', reads: 'No cause found.' } })).toEqual([]);
+    expect(paths({ oneTime: false, leavesEvidence: null, leaves: { called: 'The card', reads: 'No cause found.' } })).toEqual(['leaves']);
+    expect(paths({ ...once, leaves: 'The card' })).toEqual(['leaves']);
+    expect(paths({ ...once, leaves: { called: 'The card' } })).toEqual(['leaves.reads']);
+    expect(paths({ ...once, leaves: { called: 'The card that somebody has left standing in the gap', reads: 'No cause found.' } })).toEqual(['leaves.called']);
+  });
+
+  it('turns away something that happens and would never be told, or is not something that happens', () => {
+    const base = ENVIRONMENTS.find(({ id }) => id === 'pine_hollow')!;
+    const at = base.secrets.findIndex(({ id }) => id === 'ph_lantern_on_the_road');
+    const wrong = (happens: unknown, more: Record<string, unknown> = {}): string[] =>
+      validateEnvironment({ ...base, secrets: base.secrets.map((secret, i) => (i === at ? { ...secret, ...more, happens } : secret)) }).map(({ path }) => path.replace(/^.*\]\./, ''));
+    expect(wrong({ toldAtS: 5 })).toEqual([]);
+    expect(wrong({ toldAtS: 5, forS: 60, seenS: 4, begins: 'in-sight', stopsFor: 'torch', inWeather: ['clear'], heard: 'It stops', shows: 'A light' })).toEqual([]);
+    // Nobody says what it was.
+    expect(wrong({})).toEqual(['happens.toldAtS']);
+    // That is after it is over.
+    expect(wrong({ toldAtS: 70, forS: 60 })).toEqual(['happens.toldAtS']);
+    // It would stay there for ever, or be told before it has come to that.
+    expect(wrong({ toldAtS: 30, staysAtS: 20 })).toEqual(['happens.seenS']);
+    expect(wrong({ toldAtS: 10, staysAtS: 20, seenS: 3 })).toEqual(['happens.staysAtS']);
+    expect(wrong({ toldAtS: 5, begins: 'at-dawn' })).toEqual(['happens.begins']);
+    expect(wrong({ toldAtS: 5, stopsFor: 'nobody' })).toEqual(['happens.stopsFor']);
+    expect(wrong({ toldAtS: 5, inWeather: ['drizzle'] })[0]).toContain('happens.inWeather');
+    expect(wrong('a light goes by')).toEqual(['happens']);
+    // And what there is to look at is there already.
+    expect(wrong({ toldAtS: 5 }, { channels: ['notes'] })).toEqual(['happens']);
+  });
+
   it('has a name for everything there is to get down to and look at that goes after "look closely at"', () => {
     for (const { id, secrets } of ENVIRONMENTS) {
+      for (const { leaves } of secrets) if (leaves) expect(leaves.called, id).toMatch(/^(The|What|A|An) /);
       for (const secret of secrets.filter(isLookedAt)) {
         const name = secret.called ?? secret.title;
         // Something, and not somewhere ("under the table"), nor what is the matter with it ("the gauge board reads high").

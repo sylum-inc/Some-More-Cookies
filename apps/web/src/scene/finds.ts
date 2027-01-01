@@ -8,7 +8,7 @@
  */
 
 import * as THREE from 'three';
-import { clamp, clamp01, lerp, smoothstep, vec3, type Curio, type PlayerState, type Vec3 } from '@somemore/sim';
+import { clamp, clamp01, curioAt, lerp, smoothstep, vec3, type Curio, type PlayerState, type RitualState, type Vec3 } from '@somemore/sim';
 import type { Rungs } from '../render/landmarkMaker.js';
 import type { StandingLandmark } from './landmarks.js';
 
@@ -63,11 +63,12 @@ export interface LeftBehind {
   readonly lies: THREE.Matrix4;
 }
 
-/** All there is of that here: wherever it was taken to, or else where it was. */
-export function leftOn(standing: readonly StandingLandmark[], left: readonly { readonly secretId: string }[]): LeftBehind[] {
+/** All there is of that here: wherever it was taken to, or else where it was. What there is to read of it is not in this, and is looked at like anything there is to find. */
+export function leftOn(standing: readonly StandingLandmark[], { leftHere, curios }: Pick<RitualState, 'leftHere' | 'curios'>): LeftBehind[] {
   const where = (of: 'kept' | 'finds', secretId: string): LeftBehind[] =>
     standing.flatMap((one) => one.made[of].filter(({ id }) => id === secretId || id.startsWith(`${secretId}/`)).map(({ id, lies }) => ({ id, lies: frameOf(one).multiply(lies) })));
-  return left.flatMap(({ secretId }) => {
+  return leftHere.flatMap(({ secretId }) => {
+    if (curioAt(curios, secretId)) return [];
     const kept = where('kept', secretId);
     return kept.length > 0 ? kept : where('finds', secretId);
   });
@@ -203,6 +204,12 @@ export function footOf(find: PlacedFind, page: Page, free: Free | null): number 
 const ALL_SEEN = 0.85;
 /** And how long it takes to go back how it was, seconds. */
 const PUT_BACK_S = 1.6;
+/** Where there is nothing to be found, and only something to read: as long as it takes to pick it up, seconds. */
+const TO_READ_S = 6;
+
+/** How long it takes to find that one, seconds, for whoever keeps looking at it. */
+export const takes = ({ curios, discovery }: Pick<RitualState, 'curios' | 'discovery'>, id: string): number =>
+  curioAt(curios, id)?.reads ? TO_READ_S : (discovery.secrets.find(({ secret }) => secret.id === id)?.requiredSeconds ?? 8);
 
 /** How much of each of them has been seen: what is shut is open by the end, and what is wedged is out. */
 export class Seen {

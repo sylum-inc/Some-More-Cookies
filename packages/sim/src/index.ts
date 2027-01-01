@@ -68,6 +68,7 @@ export { glow, showing, type Swarm } from './swarm.js';
 export * from './wildlife.js';
 export * from './radio.js';
 export * from './discovery.js';
+export { type Happening, type HappeningSpec, type Onlooker } from './happening.js';
 export * from './ritual.js';
 
 // Significance is exported deliberately narrowly: the internal score must

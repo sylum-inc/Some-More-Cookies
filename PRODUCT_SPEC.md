@@ -399,6 +399,7 @@ Environmental storytelling, never traditional quests.
 **Rules:**
 - All mystery is optional. A player who never engages loses nothing functional.
 - Some events occur **once** for a specific campsite/player and leave evidence afterward.
+- **It happens first, and is told after.** A light goes out on the far bank, or a lantern goes by on the road, and somebody who was looking is then told in one sentence what there was to it. Nobody is told of anything that was not there to be seen, or that went by behind them.
 - **Essential functionality and major rewards must remain reachable by other paths.** A missed one-time event never strands anyone.
 - The SM-01 is not part of the mystery (§3.5).
 

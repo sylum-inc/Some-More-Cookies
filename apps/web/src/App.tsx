@@ -119,6 +119,7 @@ import {
   SIM_DT,
   type FishingEvent,
   type CallingEvent,
+  type DiscoveryEvent,
   type WhistleEvent,
   type RailEvent,
   type TidepoolEvent,
@@ -161,6 +162,7 @@ import { isAnchored } from './scene/framing.js';
 import { Swing } from './scene/Swing.js';
 import { World } from './scene/World.js';
 import type { Free } from './scene/finds.js';
+import { isWorthTurningFor, turnFor } from './scene/happenings.js';
 import { CARRIED_UP, LOWERED, atTheStump, onBench, setDown, stackTop, stepOnBench } from './scene/bench.js';
 import { LAYOUT, hashSeed } from './scene/layout.js';
 import { buildCampground } from './scene/campground.js';
@@ -1098,7 +1100,7 @@ export function App({ store }: AppProps): React.ReactElement {
       const curio = lookCloser(ritual, secretId);
       if (!curio) return;
       inspectingRef.current = secretId;
-      store.report(seen(`you ${climbs ? 'climb up to' : 'look closely at'} ${midSentence(curio.label)}`));
+      store.report(seen(`you ${climbs ? 'climb up to' : 'look closely at'} ${midSentence(curio.label)}${curio.reads ? `: ${curio.reads}` : ''}`));
       // On a ladder it is their boots that are heard.
       if (!climbs) audioRef.current?.playFoley('stick');
       store.touch();
@@ -2263,7 +2265,9 @@ export function App({ store }: AppProps): React.ReactElement {
   const listenerScratch = useRef({ eye: vec3(), look: vec3() });
   /** The last weather change already announced, so it is said once. */
   const lastWeatherAt = useRef(-1);
-  const lastDiscoveryAt = useRef(-1);
+  const lastDiscovery = useRef<DiscoveryEvent | null>(null);
+  /** What has begun, and nobody has seen any of it yet. */
+  const begun = useRef<DiscoveryEvent | null>(null);
   const lastSkip = useRef<SkipEvent | null>(null);
   const lastFish = useRef<FishingEvent | null>(null);
   const lastCall = useRef<CallingEvent | null>(null);
@@ -2430,17 +2434,32 @@ export function App({ store }: AppProps): React.ReactElement {
        * hold, which is the player's only sign that staying put is working. It
        * is three words, not a marker and not a meter (§5.3).
        */
-      const discovery = r.discoveryEvents[r.discoveryEvents.length - 1];
-      if (discovery && discovery.at !== lastDiscoveryAt.current) {
-        lastDiscoveryAt.current = discovery.at;
-        if (discovery.kind === 'discovered') {
-          // And they go on looking at it for as long as they like.
-          store.recount(inTurns(discovery.telling));
-        } else {
+      for (const event of since(r.discoveryEvents, lastDiscovery)) {
+        // What they were to stay for is here.
+        if (event.kind !== 'noticing') asides.current.drop('noticing');
+        if (event.kind === 'discovered') {
+          // And they go on looking at it for as long as they like. What they have seen happen before needs nobody to tell them what it is.
+          if (!event.again) store.recount(inTurns(event.telling));
+        } else if (event.kind === 'began') {
+          begun.current = event;
+          if (event.heard) store.report(`${event.heard.charAt(0).toLowerCase()}${event.heard.slice(1)}`);
+          const where = turnFor(event.secretId, player);
+          if (event.shows) store.report(seen(where ? `${event.shows}, ${where}` : event.shows));
+        } else if (inspectingRef.current !== null) {
           // Down at a thing, it can be seen to be opening. Anywhere else there is nothing yet to see, and it is going on being there that does it.
-          if (inspectingRef.current !== null) store.report(seen('keep looking'));
-          else asides.current.add({ what: 'noticing', words: 'Stay a while.', soon: true });
-        }
+          store.report(seen('keep looking'));
+        } else asides.current.add({ what: 'noticing', words: 'Stay a while.', soon: true });
+      }
+      /*
+       * Something is going on that there is to see, and they have had their back
+       * to it since it began. It would be a pity. Once, and never about one that
+       * they have seen before.
+       */
+      if (begun.current) {
+        const { secretId, at, again } = begun.current;
+        const one = r.discovery.happenings.find((happening) => happening.secretId === secretId);
+        if (!one || again || one.seenS > 0 || one.spec.seenS === undefined) begun.current = null;
+        else if (r.discovery.elapsed - at > HAD_THEIR_BACK_TO_IT_S && isWorthTurningFor(secretId, player)) asides.current.add({ what: LOOK, words: secretId, soon: true });
       }
       /*
        * And what the pit looks like tonight, said once, when you are over it.
@@ -2518,7 +2537,13 @@ export function App({ store }: AppProps): React.ReactElement {
       // And then the campsite, if it has something to say and there is nothing else to listen to.
       const free = here && (r.stage === 'at-fire' || r.stage === 'after') && inspectingRef.current === null && store.state.survey === null && store.state.overlay === 'none';
       const aside = asides.current.next(SIM_DT, !free || speaking.current, r.wildlife.stillnessSeconds);
-      if (aside) {
+      if (aside?.what === LOOK) {
+        // Which way that is by now. Once they have turned to it nobody has to say so.
+        if (begun.current && isWorthTurningFor(aside.words, player)) {
+          store.setNotice(`Look ${turnFor(aside.words, player)}.`);
+          begun.current = null;
+        }
+      } else if (aside) {
         store.setNotice(aside.words);
         // About tonight, those, and there is another tonight tomorrow.
         if (!['weather', 'hearth', 'noticing'].includes(aside.what)) store.tellOnce(aside.what);
@@ -3371,6 +3396,10 @@ const PULLED_ALL_THE_WAY_PX = 130;
 const LEANT_ALL_THE_WAY_PX = 60;
 /** Somebody who comes off a rail sooner after getting to the end of it than this has not read yet what is there. */
 const TOLD_BY_S = 10;
+
+/** Something has been going on behind somebody's back for this long, seconds, before they are told which way to look. */
+const HAD_THEIR_BACK_TO_IT_S = 25;
+const LOOK = 'look';
 /** A tap this near to the middle of a rail is on it, metres, and one from any further off than that is a walk. */
 const ON_THE_RAIL_M = 0.22;
 const STEPS_UP_FROM_M = 2.2;

@@ -1841,8 +1841,10 @@ that do not match, the boat has had its name scraped clean, and the spade is sto
 with the oilcloth folded on the stack. `RitualState.leftHere` is which of them there are and how
 many visits ago that was, `LEFT` is what each is now, and the model of what it is on says where it
 lies (`Made.keeps`) unless that is where it was. Nobody can get down to it, and nothing is said about
-it. The boot heel leaves nothing, because what was in it belongs in the Passport, and that is not
-drawn yet.
+it. The one that is there to be read is the exception (`leaves` in the campsite's file, `Curio.reads`): a
+card between two planks at Longlight Shore, which is got down to like anything there is to find, and says
+what is written on it and no more. The boot heel leaves nothing, because what was in it belongs in the
+Passport, and that is not drawn yet.
 
 All twenty-eight have a place, one to three to a campsite, and the register in its tin is one of them
 (4.1ae). A new one wants an entry in its campsite's file, a name that goes after "look closely at"
@@ -1939,6 +1941,48 @@ see, but for the maple in that cedar, was one brown log strewn about wherever th
 `fuel.test.ts` asks of every lot, at every campsite, on three visits: is it on what is there, is it in
 nobody's way, can somebody walk up to it and be offered it, are there as many pieces as its sentence says,
 and is it kept by what its file says, and nothing else by anything.
+
+### 4.1ap What takes place
+
+"The light across the water goes out. Nothing else changes. It comes back on about twenty minutes later and
+nobody is different." Eighteen of the forty-seven secrets are something that happens, and are for somebody who
+is sitting still. They were told that it had, and the light was on. Now that is the other way about: what used
+to have them told has it begin, and they are told when they have had it to see.
+
+- **The file says how it goes** (`secrets[].happens`): how long there is of it, when there has been enough of it
+  to say what it was, and how much of it they have to have had in sight by then. `packages/sim/src/happening.ts`
+  is how far one of them has got and nothing else. What it looks like is for whoever draws it, who asks
+  `sinceBegan`.
+- **What somebody has in sight is asked of the picture** (`scene/happenings.ts`): whether it is in it, and not at
+  its very edge, and whether there is a trunk in front of it. It goes back with what the player is doing
+  (`PresenceInput.inSight`), because how long they have seen of it is a rule like any other. Where nobody draws
+  anything it waits for nobody.
+- **Some of it waits.** A light does not go out behind somebody's back (`begins: 'in-sight'`), and nobody sees a
+  window light up in a cliff (`'out-of-sight'`) unless they have looked at nothing else for a minute. Some of it
+  stays where it is until it has been seen (`staysAtS`), so that the window does not go out before they look up.
+- **It happened, whether they saw it or not.** What goes by behind somebody is over when it is over, and nothing
+  is said about it, and it may come again. After twenty-five seconds with their back to it they are told which way
+  to look, once. Somebody who has the picture read to them hears what there is to see and which way it is as it
+  begins.
+- **There is one at a time**, and two and a half minutes of nothing between one and the next. What goes on all
+  night, such as the other fire out on Mirror Flats, is part of the night and holds nothing up.
+- **It comes again on another visit**, less often, and then nobody is told what it is: they know. One that only
+  ever happens once has left something behind instead.
+- **At a shared fire it goes by the clock**, which is the one thing that everybody there has in common
+  (`together`). Only what wants nothing but quiet and the right weather comes there, which is three of the seven.
+  What they have in sight, and what they have a torch on, is each person's own, so the light on the ridge stops
+  for whoever has theirs on it and for nobody else.
+- **What it does to what can be heard** is in `DOES_TO_THE_BEDS`, beside what the far-off sounds do: whatever
+  sings at Pine Hollow stops as the lantern comes round, and starts again as one.
+
+The seven that are lights a long way off are in `scene/skylines.ts` with all the rest of those: `happens` is where
+one is at so many seconds into it, and `outFor` is how much is left of one that goes out. One that is carried
+along is on the ground there, or on top of the land as it is painted (`topOfLand`), and goes behind whatever
+painted tree is nearer than it is (`awayAt`), as well as behind the real ones. Through the binoculars every far lamp
+is larger by the root of what everything else is, or a porch two hundred metres off is a disc.
+
+`happenings.test.ts` wants something drawn for everything that a file says happens, and has the list of the eleven
+that are still only told. Nothing is ever to go on to that list.
 
 ### 4.2 The fidelity bump
 
@@ -2063,7 +2107,9 @@ marshmallow, assembly, machine — is exact. The world systems (wildlife,
 discovery, radio reception, the sky) are driven by `PresenceInput`, each
 client's own observation of its own player, which is deliberately not on the
 input wire: a 60 Hz position stream per player is the bandwidth ADR-0006 exists
-to avoid. Those are yours, not the campsite's. Blocking somebody is the other
+to avoid. Those are yours, not the campsite's, but for the few far lights that want
+nothing of anybody but a clear night: those go by the clock, which is everybody's
+(§4.1ap). Blocking somebody is the other
 honest divergence: the server stops relaying their inputs in both directions,
 so the two of you are genuinely no longer watching the same fire, and the
 client says so.

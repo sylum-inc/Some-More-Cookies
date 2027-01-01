@@ -306,6 +306,7 @@ export const LANTERN_MESA: EnvironmentManifest = {
       channels: ['recurring-figures'],
       oneTime: false,
       leavesEvidence: null,
+      happens: { begins: 'out-of-sight', staysAtS: 4, seenS: 4, toldAtS: 31, forS: 34, shows: 'A light near the top of the far butte' },
       rarity: 0.08,
       optional: true,
       gatesNothing: true,

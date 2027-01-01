@@ -297,6 +297,7 @@ export const MIRROR_FLATS: EnvironmentManifest = {
       channels: ['recurring-figures', 'campsite-changes'],
       oneTime: false,
       leavesEvidence: null,
+      happens: { begins: 'out-of-sight', toldAtS: 8, seenS: 6, shows: 'A small orange light, far out on the flats' },
       rarity: 0.12,
       optional: true,
       gatesNothing: true,

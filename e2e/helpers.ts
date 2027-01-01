@@ -180,6 +180,21 @@ export async function advanceSeconds(page: Page, seconds: number): Promise<void>
   await page.waitForTimeout(500);
 }
 
+/**
+ * Somebody has sat still for as long as that one takes, and nothing else is
+ * about to happen. What brings each of them on is for the unit tests: this is
+ * for what somebody sees of it.
+ */
+export async function bringOn(page: Page, secretId: string): Promise<void> {
+  await page.evaluate((id) => {
+    const { discovery } = window.__someMore!.store.state.ritual as unknown as { discovery: { secrets: { secret: { id: string } }[] } };
+    for (const one of discovery.secrets) {
+      if (one.secret.id !== id) Object.assign(one, { discovered: true });
+      else Object.assign(one, { conditions: [{ kind: 'quiet', seconds: 1 }], requiredSeconds: 1, secret: { ...one.secret, rarity: 1 } });
+    }
+  }, secretId);
+}
+
 /** Fast-forwards in small slices until a condition holds. */
 export async function advanceUntil(
   page: Page,

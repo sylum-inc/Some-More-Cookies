@@ -339,6 +339,7 @@ export const MELTWATER_CIRQUE: EnvironmentManifest = {
       channels: ['recurring-figures'],
       oneTime: false,
       leavesEvidence: null,
+      happens: { forS: 216, toldAtS: 12, seenS: 10, stopsFor: 'torch', shows: 'A small light on the ridge, moving' },
       rarity: 0.14,
       optional: true,
       gatesNothing: true,

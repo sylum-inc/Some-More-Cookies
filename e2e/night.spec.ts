@@ -21,7 +21,7 @@
 import { expect, test } from '@playwright/test';
 import { openHeld } from './heldClock.js';
 import { openWorld, waitForCameraStill } from './stages.js';
-import { FULL_MOON, LONG_NIGHT, MOONLESS, act, advanceSeconds, capture, holdWeather, pinNight, waitForWorld } from './helpers.js';
+import { FULL_MOON, LONG_NIGHT, MOONLESS, act, advanceSeconds, bringOn, capture, holdWeather, pinNight, waitForWorld } from './helpers.js';
 
 /** Mean luminance and the fraction of pixels above the quantisation floor. */
 async function measure(page: import('@playwright/test').Page): Promise<{
@@ -609,5 +609,110 @@ test.describe('a picture that is swung round', () => {
     expect(under.lake, 'in the lake').toBeGreaterThan(before.lake + 0.8);
     expect(after.sky).toBeLessThan(before.sky + 1);
     expect(after.lake).toBeLessThan(before.lake + 1);
+  });
+});
+
+/*
+ * "The light across the water goes out. Nothing else changes." It was said, to
+ * somebody who had sat still for long enough, with the light still on. There were
+ * eighteen of those. Now it goes out, and then it is said.
+ */
+test.describe('what takes place', () => {
+  type Seen = {
+    three: {
+      gl: { domElement: HTMLCanvasElement; render: (scene: unknown, camera: unknown) => void };
+      scene: { getObjectByName: (name: string) => { visible: boolean; geometry: { getAttribute: (name: string) => Record<'getX' | 'getY' | 'getZ', (i: number) => number> } } };
+      camera: unknown;
+    };
+    player: { position: { x: number; z: number }; facing: number; pitch: number; moveTarget: unknown };
+  };
+  /** How many dots of the picture are there because of a light a long way off. */
+  const dotsFarOff = (page: import('@playwright/test').Page): Promise<number> =>
+    page.evaluate(() => {
+      const { gl, scene, camera } = (window.__someMore as unknown as Seen).three;
+      const far = scene.getObjectByName('far-lights');
+      const { width, height } = gl.domElement;
+      const flat = document.createElement('canvas');
+      Object.assign(flat, { width, height });
+      const context = flat.getContext('2d', { willReadFrequently: true })!;
+      const shown = far.visible;
+      // The same picture with and without.
+      const [on, off] = [shown, false].map((visible) => {
+        far.visible = visible;
+        gl.render(scene, camera);
+        context.drawImage(gl.domElement, 0, 0);
+        return context.getImageData(0, 0, width, height).data;
+      });
+      far.visible = shown;
+      let dots = 0;
+      for (let i = 0; i < on!.length; i += 4) if (on![i]! - off![i]! > 60) dots += 1;
+      return dots;
+    });
+  /** By the fire, and so far round from where the first of them is, or is going to be. */
+  const turnedFromIt = async (page: import('@playwright/test').Page, by: number): Promise<void> => {
+    await page.evaluate((by) => {
+      const { three, player } = window.__someMore as unknown as Seen;
+      const corners = three.scene.getObjectByName('far-lights').geometry.getAttribute('position');
+      const [x, y, z] = (['getX', 'getY', 'getZ'] as const).map((of) => [0, 1, 2, 3].reduce((sum, i) => sum + corners[of](i), 0));
+      Object.assign(player.position, { x: 1.2, z: 2.2 });
+      Object.assign(player, { facing: Math.atan2(z!, x!) + by, pitch: by === 0 ? Math.atan2(y!, Math.hypot(x!, z!)) : 0, moveTarget: null });
+    }, by);
+    await page.waitForTimeout(600);
+  };
+  const byTheFire = async (page: import('@playwright/test').Page, campsite: string): Promise<void> => {
+    await pinNight(page, MOONLESS);
+    await openWorld(page, 'camp-night', campsite);
+    await act(page, 'arrive');
+    await waitForWorld(page, "r.stage === 'at-fire'", 'at the fire');
+    await holdWeather(page, 'clear', CLEAR);
+  };
+
+  test('a light goes out while somebody is looking at it, and then they are told', async ({ page }) => {
+    await byTheFire(page, 'cicada_bottoms');
+    const notice = page.getByTestId('notice');
+    await turnedFromIt(page, Math.PI);
+    await bringOn(page, 'cb_the_far_light_goes_out');
+    await waitForWorld(page, 'r.discovery.happenings.length > 0', 'it to be about to');
+    // It does not go out for nobody.
+    await page.waitForTimeout(3000);
+    expect(await page.evaluate(() => window.__someMore!.store.state.ritual.discovery.happenings[0]!.waits)).toBe(true);
+
+    await turnedFromIt(page, 0);
+    expect(await dotsFarOff(page), 'dots of it, to begin with').toBeGreaterThan(0);
+    await waitForWorld(page, 'r.discovery.happenings[0].seconds > 0.2', 'it to go out');
+    expect(await dotsFarOff(page), 'dots of it once it is out').toBe(0);
+    await capture(page, 'night-the-far-light-is-out');
+    await expect(notice).toContainText('The light across the water goes out.');
+
+    // "It comes back on about twenty minutes later."
+    await advanceSeconds(page, 118);
+    await waitForWorld(page, 'r.discovery.happenings.length === 0', 'it to be over');
+    await page.waitForTimeout(400);
+    expect(await dotsFarOff(page), 'dots of it afterwards').toBeGreaterThan(0);
+  });
+
+  test('somebody with their back to it is told which way to look, once, and what it was when they have seen it', async ({ page }) => {
+    await byTheFire(page, 'loonwater_narrows');
+    const notice = page.getByTestId('notice');
+    await turnedFromIt(page, Math.PI);
+    await bringOn(page, 'ln_the_island_light');
+    await waitForWorld(page, 'r.discovery.happenings.length > 0 && !r.discovery.happenings[0].waits', 'it to begin');
+    await expect(page.getByTestId('seen')).toContainText('A small orange light on the island, behind you');
+    // It gets as far as burning well, and stays there.
+    await advanceSeconds(page, 60);
+    expect(await dotsFarOff(page), 'dots of it, behind them').toBe(0);
+    await expect(notice).toContainText('Look behind you.');
+    const said = (): Promise<string> => page.evaluate(() => JSON.stringify(window.__someMore!.store.state.notice));
+    expect(await said()).not.toContain('campfire');
+
+    await turnedFromIt(page, 0);
+    expect(await dotsFarOff(page), 'dots of it, in front of them').toBeGreaterThan(0);
+    await capture(page, 'night-a-fire-on-the-island');
+    await waitForWorld(page, 'r.discovery.happenings[0].seenS > 5', 'them to have seen it');
+    await advanceSeconds(page, 85);
+    await expect(notice).toContainText('It behaves exactly like a campfire, including going out.');
+    await waitForWorld(page, 'r.discovery.happenings.length === 0', 'it to be over');
+    await page.waitForTimeout(400);
+    expect(await dotsFarOff(page), 'dots of it once it is out').toBe(0);
   });
 });

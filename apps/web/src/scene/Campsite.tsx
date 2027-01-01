@@ -19,6 +19,7 @@ import {
   mixSeeds,
   terrainHeight,
   indoorsAt,
+  type DiscoveryState,
   type FuelPatch,
   type PlaceState,
   type PlacedLandmark,
@@ -121,6 +122,8 @@ export interface CampsiteProps {
   weather: WeatherState;
   /** What has been heard from out there, for the few of those that are something to see as well. */
   place?: PlaceState;
+  /** What is taking place out there, for the same. */
+  discovery?: DiscoveryState;
   /** How bright the fire is, 0..1, and how high it goes, for what goes past it and is lit. */
   flames?: () => { readonly bright: number; readonly highM: number };
   /** The torch, for the rails to have the light of. */
@@ -313,6 +316,7 @@ export function Campsite({
   onStrike,
   weather,
   place,
+  discovery,
   flames,
   torch,
   lending,
@@ -1873,7 +1877,7 @@ export function Campsite({
       </mesh>
 
       {/* And the country under it, all the way round. */}
-      {skyline && <Horizon skyline={skyline} settings={settings} sky={sky} weather={weather} {...(flames ? { fire: flames } : {})} {...(place ? { place } : {})} />}
+      {skyline && <Horizon skyline={skyline} settings={settings} sky={sky} weather={weather} {...(flames ? { fire: flames } : {})} {...(place ? { place } : {})} {...(discovery ? { discovery } : {})} />}
 
       {/* Ground */}
       <mesh name="ground-terrain" geometry={terrain} material={groundMaterial} receiveShadow />

@@ -2038,6 +2038,18 @@ Narrows has the marks of teeth in it. What came down off a tree is under one of 
 up is at the edge of the water. The pile by the fire is that campsite's own wood as well. The last piece that
 was put down is the first to be taken, and none of the others moves.
 
+**And seven of the things that are told happen first** (S38, seven of eighteen). Somebody who sat still for long
+enough was told that a lantern had gone by on the loop road, or that the light across the water was out, and had
+the same picture in front of them as before. Now the same two minutes are what has it begin. A lantern comes round
+behind the trees at Pine Hollow and does not stop, and nothing sings until it has gone. The light on the point at
+Longlight Shore misses four turns, and the beach is as dark as the sentence about it says. There is a window alight
+near the top of the butte at Lantern Mesa, until somebody has seen it and for half a minute after that. There is a
+fire on the island at Loonwater Narrows that burns down, and another far out on Mirror Flats that burns as theirs
+does. A torch on the small light on the ridge at Meltwater Cirque stops it, and it goes on when the torch is off. The
+porch across the slough at Cicada Bottoms goes dark when somebody is looking at it, and not before. Then they are
+told what it was, if they saw it. Somebody who had their back to it is told which way to look, once. And where the
+light stuttered there is a card between two planks the next time, in capitals: OUTAGE LOGGED, 40 SEC, NO CAUSE FOUND.
+
 **With less to move, nobody is swung about** (S31). Somebody who had asked for that was spared
 the bob of the walk and the shake, which are the small part of it. They were still carried in
 along the trail, down to the coals, over to the stump, over to the machine and half way round
@@ -2072,6 +2084,8 @@ looks at every picture for two of them.
 
 What turned up on the way:
 
+- **Through the binoculars every lamp a long way off was a disc**, three and a half times as wide as it is without
+  them.
 - **What had been found was in the Passport under the name its file has for it**,
   `ph_carved_initials`. It goes by its title.
 - **Twigs were under the needles.** What lies on the floor is a centimetre and a half over the ground out to
@@ -2329,7 +2343,7 @@ Recorded plainly, because a plan that only lists wins is not a plan.
 | S35 | **At a shared fire one s'more is made at a time.** There is one stick, one stump and one machine, so the second person waits until the first has theirs off the tray, and somebody who has wandered off with the page still open in front of them keeps it. (A page that nobody is looking at lets go after five minutes.) One torch is on the wire, so only one person's light is seen by the others. When a page's world has to be put together again after a lost connection, its own small things begin again: the torch in the hand, the rod, the seat, what the landmarks have said. And a page that is opened again half-way through eating has nothing in its hand; it is in the Passport. | Two to four people are meant to be there, and most of them watch. | More than one needs intents that say which (`hold_component` and `place_component` name nothing), and a ritual that has several. |
 | S36 | ~~There is still too much to read.~~ **Closed** (Session 26). One plate of words at a time, two short rows at the most, nothing said that can be seen, each hint and each remark once ever, and lines of its own in each campsite's file (`says`). | Up to four of them were up at once, over what they were about. | — |
 | S37 | ~~Most of what there is to find is four plain shapes, and in the wrong places.~~ **Closed** (Session 26). All twenty-eight of the things that are found by getting down to them and looking are where their campsite's file says, and are what it says. What somebody finds only once leaves something behind. | They were the last of the stand-ins, and they are looked at from half a metre away. | — |
-| S38 | **Nineteen things are told as if they had just happened, and one of them happens.** A lantern goes by on the loop road, the light on the point misses a turn, all three vents stop, a lamp is burning on a post that has had none for decades: somebody who sits still for long enough is told so, and is looking at the same picture as before. Only the loon comes in. What they leave behind them is not drawn either, such as the new vent beside the tub, nor are the two things that belong in the Passport: the permit out of the boot, and the fog's own station. | It is a promise in the game's own voice, as S29 was, and it is the eerie half of what the place is. | The far lights (`scene/skylines.ts`), the vents, the lamp post and the radio are all there to do it with. It has to happen first, and be told after. |
+| S38 | **Eleven things are told as if they had just happened, and have not.** All three vents stop, a lamp is burning on a post that has had none for decades, something lets go high up on the headwall, the fox leaves a bottle cap on the log: somebody who sits still for long enough is told so, and is looking at the same picture as before. ~~So were seven more, which are lights a long way off.~~ (Done, Session 26: they happen, and are told after.) Most of what these leave behind them is not drawn either, such as the new vent beside the tub, nor are the two things that belong in the Passport: the permit out of the boot, and the fog's own station. | It is a promise in the game's own voice, as S29 was, and it is the eerie half of what the place is. | A file says how one goes (`secrets[].happens`), and the rest is drawing it (ARCHITECTURE 4.1ap). The list of them is in `happenings.test.ts`. |
 | S39 | ~~The wood is not where the campsite says it is kept.~~ **Closed** (Session 26). All thirty-nine woods are kept by what their campsite's file says, each of them looks like that wood, and there are as many pieces as it says there are. | It is the same as S37, and everybody who feeds the fire sees it. | — |
 | S7 | **Audio is unheard.** Five hundred and forty tests cover its maths, its loudness, its scheduling and whether it does what the campsites' files say it does; no human has listened to it. | The SM-01's mechanical narrative is carried by sound, and so is most of what a night is like. | Someone with speakers. `npm run audio:soundscape` leaves a WAV of each night and each far-off sound in `artifacts/audio`, and `npm run audio:record` takes them down from the game itself. |
 

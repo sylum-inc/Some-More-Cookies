@@ -116,9 +116,10 @@ import { Crumbs } from './Crumbs.js';
 import { LeftOut } from './LeftOut.js';
 import { createCrumbs, shed } from './crumbs.js';
 import { Finds } from './Finds.js';
-import { Seen, aimAt, awayFrom, downTo, facesIt, findsOn, footOf, hasLeftFind, isBelow, leftOn, lensOn, stanceFor, upIt, type Free, type PlacedFind } from './finds.js';
+import { Seen, aimAt, awayFrom, downTo, facesIt, findsOn, footOf, hasLeftFind, isBelow, leftOn, lensOn, stanceFor, takes, upIt, type Free, type PlacedFind } from './finds.js';
 import { feetOn, footOn, stepLadder, type OnLadder } from './ladder.js';
 import { LISTENING_FOV, POOL_FOV, SHADOW_FOV, SHEET_FOV, STAGE_STANCE, approachFor, focusFor, isAnchored, isAtTheJob, lensFor, nearEnough } from './framing.js';
+import { isBehindATrunk, litBy, seenBy } from './happenings.js';
 import { closeEyes, createBlink, holdsStill, standsOnTheWay, stepBlink } from './blink.js';
 import { HELD_OUT, HELD_TO_EAT, asideFor, holdPointFor } from './hold.js';
 import { HandLights, HandLitContext, type HandLit } from './HandLights.js';
@@ -323,6 +324,9 @@ const LONGEST_WALK = 15 / SIM_DT;
  */
 const presenceScratch: Partial<PresenceInput> = {};
 const placesScratch: string[] = [];
+const inSightScratch: string[] = [];
+const litScratch: string[] = [];
+const NOTHING: readonly string[] = [];
 
 /** How close to the water counts as being at the water's edge. */
 const SHORE_REACH_M = 2.2;
@@ -822,7 +826,7 @@ export function World({
       landmarks: ritual.landmarks,
       planOnly: true,
     });
-    return [[...findsOn(standing, ritual.curios), ...campground.finds.filter(({ onATree }) => onATree)], leftOn(standing, ritual.leftHere)] as const;
+    return [[...findsOn(standing, ritual.curios), ...campground.finds.filter(({ onATree }) => onATree)], leftOn(standing, ritual)] as const;
   }, [state.environmentId, walkable, drawnGrid, ritual.landmarks, ritual.curios, ritual.leftHere, campground.finds]);
   /** How high a thing lies here: on the ground as it is drawn, or on what is on it. */
   const liesAt = useCallback(
@@ -1346,6 +1350,11 @@ export function World({
       }
     };
     if (there) putThere(moveBody);
+    // What of all that is going on they can see, in the picture that is in front of them. It is not told to somebody who has a page over it.
+    const isBehind = (way: THREE.Vector3): boolean => isBehindATrunk(wood?.obstacles ?? [], camera.position, way);
+    presenceScratch.inSight = store.state.overlay === 'none' ? seenBy(camera as THREE.PerspectiveCamera, isBehind, inSightScratch) : NOTHING;
+    presenceScratch.lit = ritual.torch.held && ritual.torch.on && !ritual.torch.ultraviolet ? litBy(ritual.torch, litScratch) : NOTHING;
+
     advance(clock, delta, (dt) => {
       if (!holdsStill(blink.current)) moveBody(dt);
 
@@ -1418,7 +1427,7 @@ export function World({
       const at = findBefore();
       const isThere = at !== null && down.current > 0.9 && lastOver.current !== null;
       if (at && !isThere) presenceScratch.inspecting = null;
-      seenOf.current.step(dt, at && isThere ? at.id : null, ritual.discovery.secrets.find(({ secret }) => secret.id === at?.id)?.requiredSeconds ?? 8);
+      seenOf.current.step(dt, at && isThere ? at.id : null, at ? takes(ritual, at.id) : 1);
       if (ritual.looking !== null && ritual.looking !== (inspectingRef?.current ?? null)) stopLooking(ritual);
       setPresence(ritual, presenceScratch);
       // At a shared fire this can be two steps of the world, or none, and there
@@ -1851,6 +1860,7 @@ export function World({
         {...(onStrike ? { onStrike } : {})}
         weather={ritual.weather}
         place={ritual.place}
+        discovery={ritual.discovery}
         flames={() => ({ bright: Math.min(1, ritual.fire.flame) * settings.fireBrightness, highM: ritual.fire.flameHeight })}
         torch={ritual.torch}
         lending={() => (isReading(ritual) ? registerId(ritual) : null)}

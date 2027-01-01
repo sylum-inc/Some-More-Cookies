@@ -74,7 +74,7 @@ const SECRETS: readonly SecretDefinition[] = [
 ];
 
 /** Somebody who is there: nothing is found by anybody who is still on the way in. */
-function campsite(before: Pick<Parameters<typeof createRitual>[0], 'visitIndex' | 'knownSecrets'> = {}): RitualState {
+function campsite(before: Pick<Parameters<typeof createRitual>[0], 'visitIndex' | 'knownSecrets'> = {}, secrets = SECRETS): RitualState {
   const ritual = createRitual({
     ...before,
     campsiteSeed: 'curio-camp',
@@ -82,7 +82,7 @@ function campsite(before: Pick<Parameters<typeof createRitual>[0], 'visitIndex' 
     now: 0,
     walkableRadiusM: 34,
     world: {
-      secrets: SECRETS,
+      secrets,
       landmarks: [],
       trailBearing: 0.69,
       occupied: [{ x: 0, z: 0, radius: 0.62 }],
@@ -125,6 +125,17 @@ describe('the things you find by looking', () => {
     const later = campsite({ visitIndex: 5, knownSecrets: [known('the_thirty_second_stake', 3), known('the_tackle_cans', 2)] });
     expect(later.curios).toEqual(first.curios.filter(({ secretId }) => secretId !== 'the_thirty_second_stake'));
     expect(later.leftHere).toEqual([{ secretId: 'the_thirty_second_stake', ago: 2 }]);
+  });
+
+  it('has what one of them left to be read, on any evening after that one, and nothing more to find in it', () => {
+    const light: SecretDefinition = { ...SECRETS[2]!, oneTime: true, leavesEvidence: 'A card on the post.', leaves: { called: 'The card on the post', reads: 'Lantern seen. Nobody with it.' } };
+    const secrets = [...SECRETS.slice(0, 2), light];
+    expect(campsite({}, secrets).curios.map(({ secretId }) => secretId)).not.toContain(light.id);
+    const later = campsite({ visitIndex: 3, knownSecrets: [{ secretId: light.id, at: 200, visitIndex: 1, oneTime: true, evidence: light.leavesEvidence }] }, secrets);
+    expect(later.curios.at(-1)).toEqual({ secretId: light.id, label: 'The card on the post', looked: false, reads: 'Lantern seen. Nobody with it.' });
+    crouchFor(later, 30, light.id);
+    expect(later.curios.at(-1)!.looked).toBe(true);
+    expect(later.discoveryEvents).toEqual([]);
   });
 
   it('finds it when you crouch over it and keep looking', () => {

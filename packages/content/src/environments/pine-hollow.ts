@@ -353,6 +353,7 @@ export const PINE_HOLLOW: EnvironmentManifest = {
       channels: ['recurring-figures', 'distant-sounds'],
       oneTime: false,
       leavesEvidence: null,
+      happens: { inWeather: ['clear', 'high-cloud', 'overcast', 'wind', 'fog'], forS: 102, toldAtS: 100.5, seenS: 4, heard: 'The crickets stop', shows: 'A light on the loop road, moving' },
       rarity: 0.18,
       optional: true,
       gatesNothing: true,

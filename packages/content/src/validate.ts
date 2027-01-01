@@ -915,6 +915,39 @@ function validateRadio(issues: Issues, path: string, value: unknown): void {
   });
 }
 
+/** How they are found that there is something to look at, and nothing that has to happen first. */
+const LOOKED_AT: readonly string[] = ['notes', 'strange-objects', 'serial-numbers', 'diagnostics'];
+
+/**
+ * How one that is witnessed goes. What would never be said is an error, because
+ * it looks exactly like one that only has not happened yet: to be told after the
+ * end of it, or to wait for them to have seen some of it and not say how much.
+ */
+function validateHappens(issues: Issues, path: string, value: unknown, channels: unknown): void {
+  if (!isRecord(value)) {
+    issues.add(path, 'must be an object');
+    return;
+  }
+  if (Array.isArray(channels) && channels.some((channel) => LOOKED_AT.includes(channel as string))) issues.add(path, 'is for what takes place, and this is something to look at');
+  const told = num(issues, `${path}.toldAtS`, value['toldAtS'], 0, 1200);
+  const { inWeather, forS, seenS, staysAtS, begins, stopsFor, heard, shows } = value;
+  if (inWeather !== undefined) stringsFrom(issues, `${path}.inWeather`, inWeather, WEATHER_KINDS, 1);
+  if (forS !== undefined) {
+    const long = num(issues, `${path}.forS`, forS, 1, 1200);
+    if (long !== null && told !== null && told > long) issues.add(`${path}.toldAtS`, 'must not be after the end of it');
+  }
+  if (seenS !== undefined) num(issues, `${path}.seenS`, seenS, 0.5, 60);
+  if (staysAtS !== undefined) {
+    const stays = num(issues, `${path}.staysAtS`, staysAtS, 0, 1200);
+    if (stays !== null && told !== null && stays > told) issues.add(`${path}.staysAtS`, 'must be before it is told');
+    if (seenS === undefined) issues.add(`${path}.seenS`, 'must say how much of it they have to see, if it waits for that');
+  }
+  if (begins !== undefined) oneOf(issues, `${path}.begins`, begins, ['in-sight', 'out-of-sight']);
+  if (stopsFor !== undefined) oneOf(issues, `${path}.stopsFor`, stopsFor, ['torch']);
+  if (heard !== undefined) str(issues, `${path}.heard`, heard, 40);
+  if (shows !== undefined) str(issues, `${path}.shows`, shows, 60);
+}
+
 function validateSecrets(issues: Issues, path: string, value: unknown, activities: unknown): void {
   // Spec §8: two to four optional discoveries per environment.
   const list = arrayOf(issues, path, value, 2, 4);
@@ -943,6 +976,7 @@ function validateSecrets(issues: Issues, path: string, value: unknown, activitie
     if (called !== undefined && !(Array.isArray(activities) && activities.some(answers))) {
       issues.add(`${ePath}.calledIn`, 'must be the species that answers one of the activities here');
     }
+    if (entry['happens'] !== undefined) validateHappens(issues, `${ePath}.happens`, entry['happens'], entry['channels']);
 
     // The two rules that are not negotiable (spec §8).
     if (entry['optional'] !== true) {
@@ -971,6 +1005,14 @@ function validateSecrets(issues: Issues, path: string, value: unknown, activitie
     } else if (evidence !== null) {
       issues.add(`${ePath}.leavesEvidence`, 'must be null for a repeatable discovery');
     }
+    const leaves = entry['leaves'];
+    if (leaves === undefined) return;
+    if (!oneTime || !isRecord(leaves)) {
+      issues.add(`${ePath}.leaves`, 'must be something to read, left behind by a one-time discovery');
+      return;
+    }
+    str(issues, `${ePath}.leaves.called`, leaves['called'], 40);
+    str(issues, `${ePath}.leaves.reads`, leaves['reads'], 80);
   });
 }
 

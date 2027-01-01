@@ -303,6 +303,7 @@ export const LOONWATER_NARROWS: EnvironmentManifest = {
       channels: ['recurring-figures', 'campsite-changes'],
       oneTime: false,
       leavesEvidence: null,
+      happens: { begins: 'out-of-sight', staysAtS: 40, seenS: 5, toldAtS: 120, forS: 130, shows: 'A small orange light on the island' },
       rarity: 0.14,
       optional: true,
       gatesNothing: true,

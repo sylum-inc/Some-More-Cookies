@@ -2,7 +2,7 @@
 
 import { blitText } from '../bitmapFont.js';
 import type { FindModel } from '../findMaker.js';
-import { facing, flat, letters, paper, round } from '../findParts.js';
+import { card, facing, flat, letters, paper, penned, round } from '../findParts.js';
 import { blotches, fillCell, mix, type Ink } from '../sheet.js';
 import type { Point } from '../tubes.js';
 
@@ -105,8 +105,27 @@ const bootHeel: FindModel = {
   },
 };
 
+/** Somebody's job, done by hand on an index card, and stood up where it would be seen. */
+const outage: FindModel = {
+  cells: {
+    front: [92, 54, (put, cell, rng) => {
+      paper(put, cell, rng, [226, 220, 198]);
+      // Ruled, one red and the rest of them blue, and the damp has got into the blue.
+      for (const [row, ink] of [[15, [186, 92, 84]], [29, [132, 158, 176]], [43, [132, 158, 176]]] as const) for (let x = 1; x < cell.w - 1; x++) if (!rng.chance(0.12)) put(cell.x + x, cell.y + row, ink, 0.92 + rng.next() * 0.14);
+      penned(put, cell, 'capitals', ['Outage logged', '40 sec', 'No cause found'], 5, rng, 14);
+    }],
+    back: [24, 16, (put, cell, rng) => paper(put, cell, rng, [214, 208, 186])],
+    edge: [4, 4, flat([196, 188, 164])],
+  },
+  build: (f, { front, back, edge }) => {
+    // Down between the two of them and leaning on the one behind, and then up and square to whoever has come to read it.
+    f.part([[0.04, [0, -0.032, -0.012], [-0.2, 0.06, 0.07]], [0.4, [0, 0, 0.004], [0, 0, 0.012]], [1, [0, 0, 0.004], [0, 0, 0.012]]], () => card(f, front!, back!, edge!, [0.184, 0.108], 0.0016));
+  },
+};
+
 /** By what its file calls them. */
 export const LONGLIGHT_SHORE: Readonly<Record<string, FindModel>> = {
   ls_float_with_a_name: glassFloat,
   ls_boot_in_the_planks: bootHeel,
+  ls_light_stutters: outage,
 };

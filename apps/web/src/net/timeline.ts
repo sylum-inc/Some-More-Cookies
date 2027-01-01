@@ -69,6 +69,10 @@
  * radio reception, the sky — are driven by `PresenceInput`, which is each
  * client's own observation of its own player and is deliberately not on the
  * input wire. Those are yours, not the campsite's.
+ *
+ * All but a few lights a long way off, which want nothing of anybody but a clear
+ * night. At a shared fire those go by the clock (`together`), and the clock is
+ * everybody's, so what one of you points at is there for the other.
  */
 
 import {
@@ -262,6 +266,7 @@ export class SharedTimeline {
       // to get them from the wire instead. See `replication.ts`.
       assemblyAssist: 0.5,
       autoRotate: 0,
+      together: true,
     });
   }
 

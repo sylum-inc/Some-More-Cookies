@@ -145,6 +145,11 @@ export class Asides {
     if (aside.words !== '' && !this.waiting.some(({ aside: { what } }) => what === aside.what)) this.waiting.push({ aside, waitedS: 0 });
   }
 
+  /** What that was about has come or gone, and it is too late to say it. */
+  drop(what: string): void {
+    this.waiting = this.waiting.filter(({ aside }) => aside.what !== what);
+  }
+
   /** A step later. What there is to say, if this is the moment for it. */
   next(dt: number, speaking: boolean, stillS: number): Aside | null {
     this.quietS = speaking ? 0 : this.quietS + dt;

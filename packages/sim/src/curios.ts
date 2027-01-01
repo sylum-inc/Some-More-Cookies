@@ -17,6 +17,8 @@ export interface Curio {
   readonly label: string;
   /** Whether they have been down at this one tonight. */
   looked: boolean;
+  /** What is on it, where that is all there is to it: it was left here by something that they have been told about already. */
+  readonly reads?: string;
 }
 
 /** Channels whose default condition is `inspecting`, and so need a thing. */
@@ -30,6 +32,11 @@ export function isLookedAt(secret: SecretDefinition): boolean {
 /** Those of a campsite's secrets that are, and none of them looked at yet. */
 export function curiosAmong(secrets: readonly SecretDefinition[]): Curio[] {
   return secrets.filter(isLookedAt).map(({ id, title, called }) => ({ secretId: id, label: called ?? title, looked: false }));
+}
+
+/** And whatever there is to read that was left behind by one that only ever happens once. */
+export function curiosLeft(secrets: readonly SecretDefinition[], leftHere: readonly { readonly secretId: string }[]): Curio[] {
+  return secrets.flatMap(({ id, leaves }) => (leaves && leftHere.some(({ secretId }) => secretId === id) ? [{ secretId: id, label: leaves.called, looked: false, reads: leaves.reads }] : []));
 }
 
 export function curioAt(curios: readonly Curio[], secretId: string): Curio | null {

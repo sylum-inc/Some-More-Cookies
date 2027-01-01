@@ -1,0 +1,123 @@
+/**
+ * What takes place at a campsite, for whoever is there.
+ *
+ * A light goes by on the road above Pine Hollow. The vents at Ashfall stop, all
+ * three of them at once. The light on the point misses four turns. Each of these
+ * used to be told and had not happened: somebody sat still for two minutes, and
+ * was given a sentence about a road with nothing on it. Now the same two minutes
+ * are what has it begin, and the sentence comes when they have had it to see.
+ *
+ * All there is in here is how far one of them has got. What it looks like, and
+ * who is looking that way, is for whoever draws it to say.
+ */
+
+import type { WeatherKind } from './weather.js';
+
+/** How one of them goes. A campsite's file has this beside what it says of it. */
+export interface HappeningSpec {
+  /** It is only in weather like one of these. Left out, in any. */
+  readonly inWeather?: readonly WeatherKind[];
+  /** How long there is of it, seconds. Left out, it goes on for the rest of the night. */
+  readonly forS?: number;
+  /** How far into it there has been enough of it to say what it was, seconds. */
+  readonly toldAtS: number;
+  /** And for how long they have to have had it in sight by then, seconds. Left out for what goes on all round them. */
+  readonly seenS?: number;
+  /** It waits for them before it begins: to be looking that way, for what they have to see stop, or not to be, for what nobody sees arrive. */
+  readonly begins?: 'in-sight' | 'out-of-sight';
+  /** It gets this far, seconds, and stays there until they have seen that much of it: a light that is on when they look up, and goes out while they are looking. */
+  readonly staysAtS?: number;
+  /** It goes no further for as long as a torch is on it. */
+  readonly stopsFor?: 'torch';
+  /** What there is to hear of it as it begins, for somebody who cannot. */
+  readonly heard?: string;
+  /** And what there is to see of it, for somebody who cannot do that. It is read out, with which way it is, and not drawn. */
+  readonly shows?: string;
+}
+
+/** One of them, as far as it has got. */
+export interface Happening {
+  readonly secretId: string;
+  readonly spec: HappeningSpec;
+  /** It is waiting for them to look that way, or away, and there is nothing of it yet. */
+  waits: boolean;
+  /** For how long it has waited, seconds. */
+  waitedS: number;
+  /** How far into it it is, seconds. Not how long ago it began: some of them stop for people. */
+  seconds: number;
+  /** How much longer it stays where it is when it has got to where it stays, seconds. Without an end, it is until they have seen enough of it. */
+  staysS: number;
+  /** For how long they have had it in sight, all told. While it is waiting, for how long they have been looking the way it is waiting for. */
+  seenS: number;
+  /** What it was has been said. */
+  told: boolean;
+}
+
+/** What whoever draws the place has to say about somebody who is looking at it. */
+export interface Onlooker {
+  /** Which of what is taking place they have in sight. Null where nobody draws it, and then there is nothing to wait for. */
+  readonly inSight: readonly string[] | null;
+  /** And which of it their torch is on. */
+  readonly lit: readonly string[];
+}
+
+/** They have been looking that way, or not, for this long before it begins, seconds: it does not go out the moment they turn round to it. */
+const READY_S = 1.5;
+/** Somebody who never looks away sees it begin, after this long, seconds. They are the one who is most likely to see anything. */
+const PATIENCE_S = 60;
+/** Where there are several of them it cannot wait for one, so it stays this long instead, seconds, and somebody will have looked. */
+const STAYS_S = 240;
+
+/** One of them, about to begin. */
+export const begin = (secretId: string, spec: HappeningSpec): Happening => ({
+  secretId,
+  spec,
+  waits: spec.begins !== undefined,
+  waitedS: 0,
+  seconds: 0,
+  staysS: Infinity,
+  seenS: 0,
+  told: false,
+});
+
+/**
+ * One that began so many seconds ago, for several people at once, who are all
+ * at different places and have to see one thing. So it waits for nobody, and
+ * somebody who comes late comes in the middle of it.
+ */
+export function begunAgo(secretId: string, spec: HappeningSpec, since: number): Happening {
+  const stayed = spec.staysAtS === undefined ? 0 : Math.min(STAYS_S, Math.max(0, since - spec.staysAtS));
+  return { secretId, spec, waits: false, waitedS: 0, seconds: since - stayed, staysS: STAYS_S - stayed, seenS: 0, told: false };
+}
+
+/** A step later. */
+export function stepHappening(one: Happening, { inSight, lit }: Onlooker, dt: number): void {
+  const { secretId, spec } = one;
+  const sees = inSight === null || inSight.includes(secretId);
+  if (one.waits) {
+    const ready = inSight === null || sees === (spec.begins === 'in-sight');
+    one.seenS = ready ? one.seenS + dt : 0;
+    one.waitedS += dt;
+    const tired = spec.begins === 'out-of-sight' && one.waitedS >= PATIENCE_S;
+    if (one.seenS < READY_S && inSight !== null && !tired) return;
+    one.waits = false;
+    one.seenS = 0;
+    return;
+  }
+  if (sees) one.seenS += dt;
+  if (spec.stopsFor === 'torch' && lit.includes(secretId)) return;
+  if (spec.staysAtS !== undefined && one.seconds >= spec.staysAtS) {
+    if (one.staysS === Infinity && one.seenS >= (spec.seenS ?? 0)) one.staysS = 0;
+    if (one.staysS > 0) {
+      one.staysS -= dt;
+      return;
+    }
+  }
+  one.seconds += dt;
+}
+
+/** There has been enough of it, and they have seen enough of that, to say what it was. */
+export const canBeTold = ({ spec, seconds, seenS, waits }: Happening): boolean => !waits && seconds >= spec.toldAtS && seenS >= (spec.seenS ?? 0);
+
+/** There is no more of it. */
+export const isOver = ({ spec, seconds }: Happening): boolean => spec.forS !== undefined && seconds >= spec.forS;

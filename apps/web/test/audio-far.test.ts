@@ -10,7 +10,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { ENVIRONMENTS, getEnvironment } from '@somemore/content';
-import { SIM_DT, arrive, createRitual, stepRitual, type DistantSoundSpec, type RitualState } from '@somemore/sim';
+import { SIM_DT, arrive, createRitual, setPresence, stepRitual, type DistantSoundSpec, type RitualState } from '@somemore/sim';
 
 import { AudioBridge } from '../src/audio/bridge.js';
 import { NoiseBank } from '../src/audio/buffers.js';
@@ -143,9 +143,30 @@ describe('something a long way off', () => {
   });
 
   it('is somewhere: there is nothing here that no campsite has', () => {
-    const ids = new Set(EVERY.map(([id]) => id));
+    const happens = ENVIRONMENTS.flatMap(({ secrets }) => secrets.filter((secret) => secret.happens).map(({ id }) => id));
+    const ids = new Set([...EVERY.map(([id]) => id), ...happens]);
     for (const id of [...Object.keys(FAR), ...Object.keys(DOES_TO_THE_BEDS), ...Object.keys(FELT_MS)]) expect(ids, id).toContain(id);
     expect(hasSound('nothing_of_the_kind')).toBe(false);
+  });
+
+  it('is done to whatever sings here by what takes place as well, once, from when that began', async () => {
+    // "The wrong way for a car, and too steady for a person. It passes, and the crickets pick up again."
+    const lantern = getEnvironment('pine_hollow')!.secrets.find(({ id }) => id === 'ph_lantern_on_the_road')!;
+    for (const seconds of [0, 60]) {
+      const { ritual, asked, hear } = await evening('pine_hollow');
+      // Waiting for somebody to look that way, who does not.
+      setPresence(ritual, { inSight: [] });
+      const one = { secretId: lantern.id, spec: { ...lantern.happens!, begins: 'in-sight' as const }, waits: true, waitedS: 0, seconds, staysS: Infinity, seenS: 0, told: false };
+      ritual.discovery.happenings.push(one);
+      hear(null as never);
+      expect(asked).toEqual([]);
+      one.waits = false;
+      for (let i = 0; i < 30; i++) hear(null as never);
+      expect(asked.map(({ what }) => what)).toEqual(['insects.hush']);
+      const [forS, together] = asked[0]!.with as [number, boolean];
+      expect(forS).toBeCloseTo(100 - seconds, 1);
+      expect(together).toBe(true);
+    }
   });
 
   it('is not there twice for one time that it was heard', async () => {

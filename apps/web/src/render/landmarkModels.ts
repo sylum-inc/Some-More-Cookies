@@ -297,6 +297,9 @@ const plankWalk: Build = (m) => {
   const [bx, bz] = spot.trail(6.4 + 9.5 * 0.205 - 1, 0.2);
   const back: Flat = [bx - x, bz - z];
   m.find('ls_boot_in_the_planks', m.on(x, z, 0.085), { faces: [back[0], 1.35, back[1]], eye: m.on(x + back[0] * 0.56, z + back[1] * 0.56, 0.58), stand: [x + back[0] * 0.66, z + back[1] * 0.66], wide: 0.2, high: 0.14 });
+  // And what somebody has stood in the other end of that gap, on any evening after the light went out.
+  const [cx, cz] = spot.trail(6.4 + 9.5 * 0.205, -0.2);
+  m.find('ls_light_stutters', m.on(cx, cz, 0.118), { faces: [back[0], 0.62, back[1]], eye: m.on(cx + back[0] * 0.5, cz + back[1] * 0.5, 0.47), stand: [cx + back[0] * 0.62, cz + back[1] * 0.62], wide: 0.19, high: 0.115 });
 };
 
 const wrackLine: Build = (m) => {

@@ -15,6 +15,7 @@ import type { PlacedLandmark, WaterBasin } from '@somemore/sim';
 import { EYE, NO_LAND, betweenColumns, lumps, speck, type Country, type Standing, type StandingShape } from '../render/skyline.js';
 import { GLASSES } from './line.js';
 import { PLANE, ROUND_FROM_THE_WATER, TRUCK, planeAt, truckBearing } from './whence.js';
+import { TRAIL_BEARING } from './wood.js';
 
 type Rgb = [number, number, number];
 
@@ -42,7 +43,24 @@ export interface FarLight {
   readonly overCloud?: true;
   /** It is another light, in water that is flat enough to have it. */
   readonly inTheWater?: true;
+  /** There is open water between here and there, which has it as well, and this much of it, 0..1. There is one of these at a campsite, or none. */
+  readonly overWater?: number;
+  /** What is painted nearer than it is stands in front of it: trees. */
+  readonly amongTrees?: true;
+  /** 0..1: how much it goes up and down, as a flame does. */
+  readonly flickers?: number;
+  /** It is as bright as the fire here is, or was a moment ago. */
+  readonly asOurs?: true;
+  /** It is too faint for anybody to notice who is not looking straight at it, or as far to one side of it as this, radians. Through the binoculars they do. */
+  readonly noticedWithin?: number;
+  /** It is not there until that happens, and then: where it has got to, so many seconds into it. Nothing when it has gone. */
+  readonly happens?: { readonly secret: string; readonly at: (seconds: number, top: TopOfLand) => Passing | null };
+  /** It is there all night but for when that happens: 0..1, how much there is of it so many seconds into that. */
+  readonly outFor?: { readonly secret: string; readonly left: (seconds: number) => number };
 }
+
+/** How high the land comes up in that direction, as it is painted, radians over the level. */
+type TopOfLand = (bearing: number) => number;
 
 /** Something going by, now. */
 export interface Passing {
@@ -266,6 +284,88 @@ const truck = (water: number, inTheWater = false): FarLight => ({
   },
 });
 
+/* --- What happens once in a while ------------------------------------------ */
+
+const between = (a: number, b: number, t: number): number => a + (b - a) * t;
+
+/**
+ * "A single warm light moves slowly along the loop road above the site and does
+ * not stop." So far round from the way in at the one end and at the other.
+ *
+ * From behind whoever is on the log, and it goes out of sight in front of them:
+ * the crickets have stopped for the best part of a minute by the time that
+ * there is anything to see. It is as quick as somebody running, and it does not
+ * go up and down.
+ */
+const LANTERN = { overS: 100, from: 1.2, to: -1.75, awayM: 107, upM: 1.1 } as const;
+const lantern = (height: Country['height']): FarLight => {
+  const along = (through: number): { x: number; z: number; up: number } => {
+    const { x, z } = at(TRAIL_BEARING + between(LANTERN.from, LANTERN.to, through), LANTERN.awayM + 11 * Math.sin(through * 7));
+    return { x, z, up: height(x, z) + LANTERN.upM };
+  };
+  return {
+    ...along(0),
+    id: 'the-lantern',
+    colour: 0xffb057,
+    // It lights up what it goes by: without that it was one more spark off the fire.
+    spread: 0.05,
+    flickers: 0.12,
+    amongTrees: true,
+    happens: {
+      secret: 'ph_lantern_on_the_road',
+      at: (seconds) => {
+        const through = seconds / LANTERN.overS;
+        return through > 1 ? null : { ...along(through), much: comesAndGoes(through, 0.05) };
+      },
+    },
+  };
+};
+
+/** "A small white light works its way along the ridgeline, stops for a while, and goes on." So far round from the tarn. */
+const HEADLAMP = { from: -0.44, to: 0.36, walksS: 95, standsS: 25, awayM: 800 } as const;
+const headlamp = (tarn: number): FarLight => ({
+  ...at(tarn, HEADLAMP.awayM),
+  id: 'the-headlamp',
+  up: EYE,
+  colour: 0xe8f0ff,
+  spread: 0.0085,
+  happens: {
+    secret: 'mc_the_light_on_the_ridge',
+    at: (seconds, top) => {
+      const { from: one, to: other, walksS, standsS, awayM } = HEADLAMP;
+      const walked = seconds - Math.min(standsS, Math.max(0, seconds - walksS));
+      const through = walked / (2 * walksS);
+      if (through > 1) return null;
+      const bearing = tarn + between(one, other, through);
+      // On somebody's head, and they are on the top of it.
+      return { ...at(bearing, awayM), up: EYE + awayM * Math.tan(top(bearing) + 0.0022), much: comesAndGoes(through, 0.02) };
+    },
+  },
+});
+
+/**
+ * "It behaves exactly like a campfire, including going out." Somebody puts a
+ * match to it and it comes up, and after that it burns down: lower, and redder.
+ */
+const islandFire = (spot: { readonly x: number; readonly z: number; readonly up: number }): FarLight => ({
+  ...spot,
+  id: 'the-island-fire',
+  colour: 0xff8f3e,
+  // On the undersides of three spruce.
+  spread: 0.027,
+  flickers: 0.4,
+  overWater: 0.6,
+  happens: {
+    secret: 'ln_the_island_light',
+    at: (seconds) => {
+      if (seconds > 124) return null;
+      const down = ease(58, 118, seconds);
+      const colour = [0xff8f3e, 0xff7a30, 0xf05a22, 0xc8401a][Math.min(3, Math.floor(down * 4))]!;
+      return { ...spot, much: ease(0, 12, seconds) * (1 - 0.86 * down) * (1 - ease(119, 124, seconds)), colour };
+    },
+  },
+});
+
 /* --- The twelve ----------------------------------------------------------- */
 
 type Site = (options: SkylineOptions) => Skyline;
@@ -306,7 +406,7 @@ const pineHollow: Site = ({ basin, seed }) => {
     },
     floor: 0x5b4837,
     bed: 0x7a7060,
-    lights: [],
+    lights: [lantern(height)],
     clearM: 4200,
     mistTop: 9,
     mistM: 240,
@@ -382,7 +482,13 @@ const cicadaBottoms: Site = ({ basin, seed }) => {
       }),
     },
     floor: 0x58523f,
-    lights: [{ id: 'the_far_light', ...porch, up: 3.4, colour: 0xffc766, spread: 0.012 }],
+    lights: [
+      {
+        id: 'the_far_light', ...porch, up: 3.4, colour: 0xffc766, spread: 0.012, overWater: 1,
+        // "It comes back on about twenty minutes later." By the sky's clock, which is what minutes are here.
+        outFor: { secret: 'cb_the_far_light_goes_out', left: (seconds) => (seconds < 116 ? 0 : 1) },
+      },
+    ],
     clearM: 1100,
     mistTop: 26,
     mistM: 170,
@@ -519,6 +625,16 @@ const lanternMesa: Site = (options) => {
     for (const [i, o] of others.entries()) h = Math.max(h, butte(x, z, o.x, o.z, o.radius, o.tall, seed + i) - 20);
     return Math.max(h, from(12000, 21000, d, () => 520 * swell(x, z, 9000, seed + 8) ** 1.6));
   };
+  // "A single warm light near the top of the far butte", on the side of it that is towards you.
+  const window = { ...at(toward + 0.045, 1000), up: 143 };
+  const litWindow: FarLight = {
+    ...window,
+    id: 'lit-window',
+    colour: 0xffbf73,
+    spread: 0.006,
+    noticedWithin: 0.24,
+    happens: { secret: 'lm_lit_window', at: (seconds) => (seconds < 30 ? { ...window, much: 0.6 } : null) },
+  };
   const sand = rgb(0xa86a48);
   const slick = rgb(0xb5714d);
   const wall = rgb(0xa24d33);
@@ -554,7 +670,7 @@ const lanternMesa: Site = (options) => {
       }),
     },
     floor: 0x9c6245,
-    lights: [plane],
+    lights: [plane, litWindow],
     clearM: 34000,
     mistTop: 6,
     mistM: 6000,
@@ -654,7 +770,13 @@ const longlightShore: Site = ({ basin, seed }) => {
       ],
     },
     floor: 0x8b8169,
-    lights: [{ id: 'point_light', ...point, up: height(point.x, point.z) + LIGHTHOUSE.lampAt, colour: 0xfff0c8, spread: 0.05, turnsEvery: 9 }],
+    lights: [
+      {
+        id: 'point_light', ...point, up: height(point.x, point.z) + LIGHTHOUSE.lampAt, colour: 0xfff0c8, spread: 0.05, turnsEvery: 9, overWater: 1,
+        // It goes on turning in the dark. So when it is there again it is on the beat.
+        outFor: { secret: 'ls_light_stutters', left: (seconds) => 1 - ease(0, 0.3, seconds) + ease(40, 40.3, seconds) },
+      },
+    ],
     clearM: 9000,
     mistTop: 14,
     mistM: 900,
@@ -681,6 +803,8 @@ const loonwaterNarrows: Site = ({ basin, seed }) => {
       from(200, 2600, inland, () => 92 * swell(x, z, 1300, seed + 3))
     );
   };
+  // "At the base of the three spruce", on the side that is towards the camp.
+  const hearth = { x: island.x - Math.sin(facing) * 10 - Math.cos(facing) * 9, z: island.z + Math.cos(facing) * 10 - Math.sin(facing) * 9 };
   const granite = rgb(0x9c8378);
   const floor = rgb(0x3f4a33);
   const wood = rgb(0x2b3c2e);
@@ -728,7 +852,7 @@ const loonwaterNarrows: Site = ({ basin, seed }) => {
       ],
     },
     floor: 0x85776d,
-    lights: [],
+    lights: [islandFire({ ...hearth, up: height(hearth.x, hearth.z) + 0.7 })],
     clearM: 9000,
     mistTop: 5,
     mistM: 1500,
@@ -825,7 +949,7 @@ const meltwaterCirque: Site = ({ basin, seed }) => {
       }),
     },
     floor: 0x7d7e80,
-    lights: [],
+    lights: [headlamp(tarn)],
     clearM: 21000,
     mistTop: 10,
     mistM: 5200,
@@ -843,6 +967,18 @@ const mirrorFlats: Site = ({ basin, seed }) => {
     const line = 0.3 + 0.7 * Math.exp(-((off / 0.85) ** 2));
     const up = ease(30000, 41000, d) * (460 + 1500 * line * (0.35 + 0.85 * crags(x, z, 9000, seed)));
     return up * (0.62 + 0.38 * ease(0.16, 0.5, swell(x, z, 30000, seed + 2, 2)));
+  };
+  // "Far out on the flats, in the direction of nothing." It is the right colour and the right size, and when you put a log on yours it is brighter.
+  const nothing = { ...at(toward - 0.75, 2600), up: 1.1 };
+  const otherFire: FarLight = {
+    ...nothing,
+    id: 'the-other-fire',
+    colour: 0xff8a3a,
+    spread: 0.0085,
+    flickers: 0.25,
+    asOurs: true,
+    overWater: 0.6,
+    happens: { secret: 'mf_your_own_light', at: (seconds) => ({ ...nothing, much: ease(0, 5, seconds) }) },
   };
   const salt = rgb(0xb7b2ba);
   const dry = rgb(0xd0ccd0);
@@ -862,7 +998,7 @@ const mirrorFlats: Site = ({ basin, seed }) => {
       standing: [],
     },
     floor: 0xb3aeb5,
-    lights: [truck(toward), truck(toward, true)],
+    lights: [truck(toward), truck(toward, true), otherFire],
     clearM: 30000,
     mistTop: 60,
     mistM: 90000,

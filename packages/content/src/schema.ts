@@ -19,7 +19,7 @@
  *    something is not expressible, and the validator rejects any attempt.
  */
 
-import type { ActivityWindow, SkyEvent, SortsOfWood, WeatherKind, WeatherProfile, WildlifeHaunt } from '@somemore/sim';
+import type { ActivityWindow, HappeningSpec, SkyEvent, SortsOfWood, WeatherKind, WeatherProfile, WildlifeHaunt } from '@somemore/sim';
 
 /* -------------------------------------------------------------------------- */
 /* Small shared shapes                                                        */
@@ -685,10 +685,20 @@ export interface SecretEntry {
   readonly channels: readonly MysteryChannel[];
   /** An animal that has to be called to until it comes. Nothing else finds this. */
   readonly calledIn?: string;
+  /**
+   * How it goes, for something that takes place while they are there: a light
+   * that crosses, or goes out, or the vents all stopping at once. What it says
+   * is said when they have had that to see, and not before. One of these that
+   * is drawn by nobody is a sentence about something that did not happen, so
+   * there is a test that wants each of them drawn.
+   */
+  readonly happens?: HappeningSpec;
   /** Fires at most once per campsite per player. */
   readonly oneTime: boolean;
   /** Required when `oneTime`: what remains afterward for everyone else. */
   readonly leavesEvidence: string | null;
+  /** When that is something to get down to and read: what it is called, and what is on it, for somebody who cannot see that. */
+  readonly leaves?: { readonly called: string; readonly reads: string };
   /** 0..1 how often it surfaces at all. */
   readonly rarity: number;
   readonly optional: true;

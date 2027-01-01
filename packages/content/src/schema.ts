@@ -687,6 +687,8 @@ export interface SecretEntry {
   readonly channels: readonly MysteryChannel[];
   /** An animal that has to be called to until it comes. Nothing else finds this. */
   readonly calledIn?: string;
+  /** The landmark that has water in it with the sky in that, where the sky is what there is to look at. It is found by getting down to it, and is only there when there are stars in it: by night, with no cloud over it and no wind on it, and not on a visit when it is dry. */
+  readonly mirroredIn?: string;
   /**
    * How it goes, for something that takes place while they are there: a light
    * that crosses, or goes out, or the vents all stopping at once. What it says

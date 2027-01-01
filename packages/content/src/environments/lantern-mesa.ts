@@ -277,6 +277,8 @@ export const LANTERN_MESA: EnvironmentManifest = {
     {
       id: 'lm_pothole_sky',
       title: 'The pothole full of sky',
+      called: 'The sky in the pothole',
+      mirroredIn: 'pothole',
       discovery: 'When the pothole holds water and the air is still, it takes the entire sky in one dish.',
       telling: 'Kneel over it and there are stars underneath you. A meteor crossing while you are looking down into it goes by under your hands.',
       channels: ['campsite-changes'],

@@ -17,6 +17,10 @@ export interface Curio {
   readonly label: string;
   /** Whether they have been down at this one tonight. */
   looked: boolean;
+  /** Whether it is there to be looked at just now. Most of them always are, and there are only stars in the water when there are stars. */
+  there: boolean;
+  /** Which of the landmarks has the water in it that it is in, if it is the sky. */
+  readonly mirroredIn?: string;
   /** What is on it, where that is all there is to it: it was left here by something that they have been told about already. */
   readonly reads?: string;
 }
@@ -25,20 +29,23 @@ export interface Curio {
 const LOOKED_AT: readonly MysteryChannel[] = ['notes', 'strange-objects', 'serial-numbers', 'diagnostics'];
 
 /** Whether this secret is one you find by looking at something. */
-export function isLookedAt(secret: SecretDefinition): boolean {
-  return secret.channels.some((channel) => LOOKED_AT.includes(channel));
+export function isLookedAt({ channels, mirroredIn }: SecretDefinition): boolean {
+  return mirroredIn !== undefined || channels.some((channel) => LOOKED_AT.includes(channel));
 }
 
 /** Those of a campsite's secrets that are, and none of them looked at yet. */
 export function curiosAmong(secrets: readonly SecretDefinition[]): Curio[] {
-  return secrets.filter(isLookedAt).map(({ id, title, called }) => ({ secretId: id, label: called ?? title, looked: false }));
+  return secrets.filter(isLookedAt).map(({ id, title, called, mirroredIn }) => ({ secretId: id, label: called ?? title, looked: false, there: mirroredIn === undefined, ...(mirroredIn === undefined ? {} : { mirroredIn }) }));
 }
 
 /** And whatever there is to read that was left behind by one that only ever happens once. */
 export function curiosLeft(secrets: readonly SecretDefinition[], leftHere: readonly { readonly secretId: string }[]): Curio[] {
-  return secrets.flatMap(({ id, leaves }) => (leaves && leftHere.some(({ secretId }) => secretId === id) ? [{ secretId: id, label: leaves.called, looked: false, reads: leaves.reads }] : []));
+  return secrets.flatMap(({ id, leaves }) => (leaves && leftHere.some(({ secretId }) => secretId === id) ? [{ secretId: id, label: leaves.called, looked: false, there: true, reads: leaves.reads }] : []));
 }
 
 export function curioAt(curios: readonly Curio[], secretId: string): Curio | null {
   return curios.find((curio) => curio.secretId === secretId) ?? null;
 }
+
+/** Whether that is one of them, and not there at the moment. */
+export const isAway = (curios: readonly Curio[], secretId: string | null): boolean => curios.some((curio) => curio.secretId === secretId && !curio.there);

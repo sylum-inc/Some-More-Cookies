@@ -224,7 +224,7 @@ describe('the wood, for the water to look up', () => {
 
 describe('a hole in the rock, where there is no lake', () => {
   // "Kneel over it and there are stars underneath you."
-  it.each(SEEDS)('is where the pothole at the mesa is, and has the stars in it: %s', (seed) => {
+  it.each(['camp-night', 'a third place'])('is where the pothole at the mesa is, and has the stars in it: %s', (seed) => {
     const standing = models('lantern_mesa', seed);
     const pothole = standing.find(({ id }) => id === 'pothole')!;
     const basin = basinOf(standing)!;
@@ -242,8 +242,9 @@ describe('a hole in the rock, where there is no lake', () => {
     expect(holdsStars(null, over)).toBeLessThan(0.1);
   });
 
-  it('is nothing at a campsite that has neither', () => {
+  it('is nothing at a campsite that has neither, and on a visit when it is dry', () => {
     expect(basinOf(models('copperline_halt', 'hollow'))).toBeNull();
+    expect(basinOf(models('lantern_mesa', 'hollow'))).toBeNull();
     stirBasin(null, { windSpeed: 0, rain: 0, seconds: 0 });
     expect(WATER.uBasin.value.z).toBe(0);
     expect(holdsStars(null, { x: 0, z: 0 })).toBe(0);

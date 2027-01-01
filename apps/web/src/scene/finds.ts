@@ -27,6 +27,8 @@ export interface PlacedFind {
   /** How much of it there is to see, metres. */
   readonly wide: number;
   readonly high: number;
+  /** From how far off it is to be had, metres, if that is not as it is for the rest of them. */
+  readonly reach?: number;
   /** The frame it is made in, in the world. */
   readonly lies: THREE.Matrix4;
   /** It is on one of the trees, and those stand where they were planted, whatever the ground under them is drawn like. */
@@ -51,7 +53,7 @@ export function findsOn(standing: readonly StandingLandmark[], curios: readonly 
       if (!curio || !eye || !stand) return [];
       const [frame, theirs] = [frameOf(one), frameOf(from)];
       const { x, z } = through(theirs, [stand[0], 0, stand[1]]);
-      return [{ id: find.id, label: curio.label, at: through(frame, find.at), eye: through(theirs, eye), stand: { x, z }, ...(find.first ? { first: through(frame, find.first) } : {}), ...(find.rungs ? { rungs: { ...find.rungs, low: through(frame, find.rungs.low), top: through(frame, find.rungs.top) } } : {}), wide: find.wide, high: find.high, lies: frame.clone().multiply(find.lies) }];
+      return [{ id: find.id, label: curio.label, at: through(frame, find.at), eye: through(theirs, eye), stand: { x, z }, ...(find.first ? { first: through(frame, find.first) } : {}), ...(find.rungs ? { rungs: { ...find.rungs, low: through(frame, find.rungs.low), top: through(frame, find.rungs.top) } } : {}), wide: find.wide, high: find.high, ...(find.reach ? { reach: find.reach } : {}), lies: frame.clone().multiply(find.lies) }];
     }),
   );
 }

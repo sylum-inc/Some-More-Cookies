@@ -34,7 +34,7 @@ const specOf = (secretId: string): HappeningSpec => HAPPENS.find(([id]) => id ==
 
 /** What there is still only a sentence of. Each of these is to come off this list, and nothing is ever to go on to it. */
 const ONLY_TOLD = [
-  'ph_squirrel_hoard', 'ls_fox_brings_something', 'lm_pothole_sky',
+  'ph_squirrel_hoard', 'ls_fox_brings_something',
   'ff_the_fog_takes_the_cairn', 'ff_the_dance_band', 'cs_bridge_signal', 'ch_the_carrier_delay',
 ];
 /** And what goes on all round them, and is no light a long way off. */

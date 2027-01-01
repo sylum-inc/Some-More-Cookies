@@ -9,6 +9,7 @@ import {
   stepRitual,
   hasDiscovered,
   isLookedAt,
+  standsInTheRock,
   createPlayer,
   createWorld,
   offered,
@@ -132,7 +133,7 @@ describe('the things you find by looking', () => {
     const secrets = [...SECRETS.slice(0, 2), light];
     expect(campsite({}, secrets).curios.map(({ secretId }) => secretId)).not.toContain(light.id);
     const later = campsite({ visitIndex: 3, knownSecrets: [{ secretId: light.id, at: 200, visitIndex: 1, oneTime: true, evidence: light.leavesEvidence }] }, secrets);
-    expect(later.curios.at(-1)).toEqual({ secretId: light.id, label: 'The card on the post', looked: false, reads: 'Lantern seen. Nobody with it.' });
+    expect(later.curios.at(-1)).toEqual({ secretId: light.id, label: 'The card on the post', looked: false, there: true, reads: 'Lantern seen. Nobody with it.' });
     crouchFor(later, 30, light.id);
     expect(later.curios.at(-1)!.looked).toBe(true);
     expect(later.discoveryEvents).toEqual([]);
@@ -272,5 +273,131 @@ describe('what is offered where there is something to find', () => {
     const goal = overTo({ id: 'look:x', x: 6, z: 0, reach: 1.5, stand: { x: 5.2, z: 0.4, lookAtY: 0.7 } }, createPlayer(vec3(0, 0, 0), 0), world);
     expect([goal.x, goal.z]).toEqual([5.2, 0.4]);
     expect(goal.at).toMatchObject({ x: 6, y: 0.7, z: 0 });
+  });
+});
+
+describe('the sky, in the water that there is in a hole in the rock', () => {
+  const SKY: SecretDefinition = { ...SECRETS[2]!, id: 'the_sky_in_it', title: 'The pothole full of sky', called: 'The sky in the pothole', mirroredIn: 'pothole', telling: 'There are stars underneath you.', channels: ['campsite-changes'], rarity: 0.4 };
+  const STILL = { cloudCover: 0.05, windSpeed: 1.2, precipitation: 0, fog: 0 };
+  const LOOK = `look:${SKY.id}`;
+
+  /** Somebody beside it, late on a night without a moon, and for the first time. */
+  function beside(waterLevel = 0.8) {
+    const ritual = createRitual({
+      campsiteSeed: 'curio-camp',
+      environmentId: 'lantern_mesa',
+      now: Date.parse('2026-09-13T04:30:00Z'),
+      walkableRadiusM: 34,
+      world: { secrets: [SECRETS[0]!, SKY], trailBearing: 0.69, landmarks: [{ id: 'pothole', label: 'The pothole', kind: 'water', note: 'A basin in the rock.', stands: { from: 'across', outM: 8, roomM: 1.5 } }] },
+    });
+    arrive(ritual);
+    Object.assign(ritual.stargazing, { epochMs: Date.parse('2026-09-13T04:30:00Z'), elapsed: 0, secondsUntilSkyRefresh: 0 });
+    Object.assign(ritual.landmarks[0]!, { waterLevel });
+    visitLandmark(ritual, 'pothole');
+    const interactables: Interactable[] = [{ id: 'pothole', x: 6, z: 0, reach: 1.5, label: 'The pothole' }, { id: LOOK, x: 6, z: 0, reach: 1.5, label: SKY.called! }];
+    const world = createWorld({ seed: 1, radius: 34, obstacles: [], interactables });
+    const player = createPlayer(vec3(5, 0, 0), 0);
+    const curio = ritual.curios.find(({ secretId }) => secretId === SKY.id)!;
+    return {
+      ritual,
+      curio,
+      offer: () => offered(ritual, player, world)?.id ?? null,
+      /** So long of that weather, with their head over it if they have got down to it. */
+      goOn(seconds: number, weather: Partial<typeof STILL> = {}) {
+        for (let step = 0; step < Math.round(seconds / SIM_DT); step++) {
+          Object.assign(ritual.weather, { ...STILL, ...weather });
+          setPresence(ritual, { inspecting: ritual.looking, facing: 1.1, pitch: -0.7 });
+          stepRitual(ritual, SIM_DT);
+        }
+      },
+    };
+  }
+
+  it('stands as high in it as there has been rain for: none, a dish of it, or up to the brim', () => {
+    expect([0, 0.1, 0.2].map(standsInTheRock)).toEqual([null, null, null]);
+    expect([0.75, 0.9, 1].map(standsInTheRock)).toEqual([1, 1, 1]);
+    const dish = standsInTheRock(0.25)!;
+    expect(dish).toBeGreaterThan(0);
+    expect(dish).toBeLessThan(0.15);
+    expect(standsInTheRock(0.5)!).toBeGreaterThan(dish);
+  });
+
+  it('is there when it is dark and clear and nothing stirs it, and there is water to have it in, and at no other time', () => {
+    for (const [what, weather, level, is] of [
+      ['full', {}, 0.9, true],
+      ['a dish of it', {}, 0.25, true],
+      ['dry', {}, 0.1, false],
+      ['clouded over', { cloudCover: 0.97 }, 0.9, false],
+      ['raining', { precipitation: 0.3 }, 0.9, false],
+      ['blowing', { windSpeed: 9 }, 0.9, false],
+    ] as const) {
+      const { curio, goOn } = beside(level);
+      expect(curio.there, 'before anybody has looked at the sky at all').toBe(false);
+      goOn(0.5, weather);
+      expect(curio.there, what).toBe(is);
+    }
+    const { ritual, curio, goOn } = beside();
+    Object.assign(ritual.stargazing, { epochMs: Date.parse('2026-09-12T19:00:00Z') });
+    goOn(0.5);
+    expect(curio.there, 'in the afternoon').toBe(false);
+    // What lies about is there whatever the weather.
+    expect(ritual.curios.find(({ secretId }) => secretId === 'the_tackle_cans')!.there).toBe(true);
+  });
+
+  it('does not come and go with every breath of wind', () => {
+    const { curio, goOn } = beside();
+    goOn(0.2, { windSpeed: 6 });
+    expect(curio.there).toBe(false);
+    goOn(0.2, { windSpeed: 5 });
+    expect(curio.there).toBe(true);
+    goOn(0.2, { windSpeed: 6 });
+    expect(curio.there).toBe(true);
+    goOn(0.2, { windSpeed: 7 });
+    expect(curio.there).toBe(false);
+  });
+
+  it('is offered while it is there, and when it is not there is only the pothole', () => {
+    const { ritual, offer, goOn } = beside();
+    goOn(0.2, { cloudCover: 0.97 });
+    expect(offer()).toBe('pothole');
+    expect(lookCloser(ritual, SKY.id)).toBeNull();
+    expect(ritual.looking).toBeNull();
+    goOn(0.2);
+    expect(offer()).toBe(LOOK);
+    expect(lookCloser(ritual, SKY.id)?.label).toBe('The sky in the pothole');
+    expect(ritual.looking).toBe(SKY.id);
+  });
+
+  it('is found on the first night, by looking into it, and one meteor goes by under them before it is', () => {
+    const { ritual, goOn } = beside();
+    goOn(0.2);
+    lookCloser(ritual, SKY.id);
+    let over = 0;
+    let nearest = Infinity;
+    for (let s = 0; s < 30 && !hasDiscovered(ritual.discovery, SKY.id); s += 0.05) {
+      goOn(0.05);
+      // It is where they look, and as far over the horizon as they are looking under it: that is what is in the water there.
+      const mine = ritual.stargazing.meteors.find(({ seen, brightness }) => seen && brightness === 1);
+      if (!mine) continue;
+      over += 0.05;
+      nearest = Math.min(nearest, Math.hypot(mine.altitude - 0.7, Math.cos(0.7) * Math.sin(mine.azimuth - (1.1 - Math.PI / 2))));
+    }
+    expect(ritual.discoveryEvents.filter(({ kind }) => kind === 'discovered').map(({ telling }) => telling)).toEqual(['There are stars underneath you.']);
+    expect(nearest).toBeLessThan(0.05);
+    expect(over).toBeGreaterThan(0.5);
+    expect(over, 'one of them').toBeLessThan(1.1);
+  });
+
+  it('is not found by going on looking once a cloud has covered them', () => {
+    const { ritual, goOn } = beside();
+    goOn(0.2);
+    lookCloser(ritual, SKY.id);
+    goOn(2);
+    goOn(60, { cloudCover: 0.97 });
+    expect(hasDiscovered(ritual.discovery, SKY.id)).toBe(false);
+    // They are down there all the same, and can get up again.
+    expect(ritual.looking).toBe(SKY.id);
+    goOn(15);
+    expect(hasDiscovered(ritual.discovery, SKY.id)).toBe(true);
   });
 });

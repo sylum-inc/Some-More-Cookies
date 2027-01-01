@@ -73,6 +73,8 @@ export interface SecretDefinition {
   readonly channels: readonly MysteryChannel[];
   /** An animal that has to be called to until it comes, and it is found by nothing else. */
   readonly calledIn?: string;
+  /** What there is to look at is the sky, in the water that this landmark has in it: so it is only there by night, when that is clear and still, and with any water to have it in. */
+  readonly mirroredIn?: string;
   /** What takes place, for one that is there to be witnessed. What it says is said when they have had that to see, and not before. */
   readonly happens?: HappeningSpec;
   /** Fires at most once per campsite per player. */
@@ -186,6 +188,7 @@ export interface SecretConditions {
  */
 export function defaultConditions(secret: SecretDefinition): readonly DiscoveryCondition[] {
   if (secret.calledIn !== undefined) return [{ kind: 'called-in', speciesId: secret.calledIn }];
+  if (secret.mirroredIn !== undefined) return [{ kind: 'inspecting', targetId: secret.id }];
   const conditions: DiscoveryCondition[] = [];
   for (const channel of secret.channels) {
     switch (channel) {

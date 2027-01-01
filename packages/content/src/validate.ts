@@ -32,6 +32,7 @@ import {
   SEASONAL_EVENT_KINDS,
   type EnvironmentManifest,
   type LandmarkFrom,
+  type LandmarkProp,
   type SeasonalEventManifest,
   type SoundsFromAnywhere,
   type StationProgrammingManifest,
@@ -553,10 +554,10 @@ function validateWeather(issues: Issues, path: string, value: unknown, scene: un
 /** Where a sound comes from, where that is not one of the landmarks. */
 const SOUNDS_FROM: readonly string[] = ['anywhere', 'overhead', 'underfoot', 'all-round', 'the-water', 'the-trail', 'the-wind', 'the-line', 'the-grove'] satisfies SoundsFromAnywhere[];
 
-/** The ids of a scene's landmarks, for whatever else has to name one. */
-function landmarkIds(scene: unknown): string[] {
+/** The ids of a scene's landmarks, for whatever else has to name one; or of those of them that are of that kind. */
+function landmarkIds(scene: unknown, kind?: LandmarkProp['kind']): string[] {
   const landmarks = isRecord(scene) && Array.isArray(scene['landmarks']) ? scene['landmarks'] : [];
-  return landmarks.flatMap((landmark) => (isRecord(landmark) && typeof landmark['id'] === 'string' ? [landmark['id']] : []));
+  return landmarks.flatMap((landmark) => (isRecord(landmark) && typeof landmark['id'] === 'string' && (kind === undefined || landmark['kind'] === kind) ? [landmark['id']] : []));
 }
 
 const FUEL_SORTS = keysOf<FuelGrade>({ tinder: true, kindling: true, log: true });
@@ -1005,6 +1006,10 @@ function validateSecrets(issues: Issues, path: string, value: unknown, activitie
     const answers = (activity: unknown): boolean => isRecord(activity) && isRecord(activity['answered']) && activity['answered']['by'] === called;
     if (called !== undefined && !(Array.isArray(activities) && activities.some(answers))) {
       issues.add(`${ePath}.calledIn`, 'must be the species that answers one of the activities here');
+    }
+    const mirror = entry['mirroredIn'];
+    if (mirror !== undefined && !landmarkIds(scene, 'water').includes(mirror as string)) {
+      issues.add(`${ePath}.mirroredIn`, 'must be one of the landmarks here that is water');
     }
     if (entry['happens'] !== undefined) validateHappens(issues, `${ePath}.happens`, entry['happens'], entry['channels'], scene);
 

@@ -20,7 +20,7 @@
  */
 
 import { creekWander } from './locomotion.js';
-import { clamp } from './math.js';
+import { clamp, clamp01 } from './math.js';
 import type { Rng } from './rng.js';
 
 export type LandmarkKind = 'natural' | 'built' | 'abandoned' | 'signage' | 'water' | 'sky' | 'camp';
@@ -102,6 +102,12 @@ export interface PlacedLandmark {
   /** Whether it is to be seen from the fire with nothing in the way of it. */
   readonly outlined?: true;
 }
+
+/** How much water there has to be for there to be any in a hole in the rock, and how much is as much as it holds. "Dry, dish, or full mirror." */
+const HOLDS = { some: 0.22, full: 0.7 } as const;
+
+/** How high it stands in one, from a dish of it, 0, to the brim of it, 1. Or not at all. */
+export const standsInTheRock = (level: number): number | null => (level < HOLDS.some ? null : clamp01((level - HOLDS.some) / (HOLDS.full - HOLDS.some)));
 
 /** Whether there is dry ground here with this much room round it, metres. */
 export type DryGround = (x: number, z: number, room: number) => boolean;

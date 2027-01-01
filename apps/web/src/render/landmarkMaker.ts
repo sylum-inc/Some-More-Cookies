@@ -169,6 +169,8 @@ export interface Find {
   /** How much of it there is to see, metres. */
   readonly wide: number;
   readonly high: number;
+  /** From how far off it is to be had, metres, where that is further than it is for most of them: whoever has gone up to what it is on, and been told about that, is to have it in front of them. */
+  readonly reach?: number;
 }
 
 /** A ladder, as far up it as anybody goes: where their feet are on the lowest rung and on the highest, how many that is, and how far in front of each that has them, metres. */
@@ -411,9 +413,9 @@ export class Made extends Solid {
    * something tall, their eyes begin at `first` and go up it. If it is at the top
    * of a ladder they climb that, from where they stand.
    */
-  find(id: string, at: Point, { eye, stand, first, rungs, wide, high, ...lies }: Lies & { eye?: Point; stand?: Flat; first?: Point; rungs?: Rungs<Point>; wide: number; high: number }): void {
+  find(id: string, at: Point, { eye, stand, first, rungs, wide, high, reach, ...lies }: Lies & { eye?: Point; stand?: Flat; first?: Point; rungs?: Rungs<Point>; wide: number; high: number; reach?: number }): void {
     if (stand) this.clear(...stand, 0.5);
-    this.finds.push({ id, lies: this.lies(at, lies), at: this.out(at), wide, high, ...(eye ? { eye: this.out(eye) } : {}), ...(stand ? { stand: this.flat(...stand) } : {}), ...(first ? { first: this.out(first) } : {}), ...(rungs ? { rungs: { ...rungs, low: this.out(rungs.low), top: this.out(rungs.top) } } : {}) });
+    this.finds.push({ id, lies: this.lies(at, lies), at: this.out(at), wide, high, ...(reach ? { reach } : {}), ...(eye ? { eye: this.out(eye) } : {}), ...(stand ? { stand: this.flat(...stand) } : {}), ...(first ? { first: this.out(first) } : {}), ...(rungs ? { rungs: { ...rungs, low: this.out(rungs.low), top: this.out(rungs.top) } } : {}) });
   }
 
   /** Where that one, which is on another of them, is looked at from. */

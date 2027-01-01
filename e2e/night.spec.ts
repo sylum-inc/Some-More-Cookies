@@ -924,6 +924,35 @@ test.describe('what takes place', () => {
     expect(Math.abs((await tower()) - sky), 'what there is of it then').toBeLessThan(3);
   });
 
+  // "Kneel over it and there are stars underneath you. A meteor crossing while you are looking down into it goes by under your hands."
+  test('the sky is in the pothole for as long as it is clear, and one of them falls under whoever is looking into it', async ({ page }) => {
+    await byTheFire(page, 'lantern_mesa');
+    await page.evaluate(() => Object.assign(window.__someMore!.store.state.ritual.stargazing, { epochMs: Date.parse('2026-09-13T04:30:00Z'), elapsed: 0, secondsUntilSkyRefresh: 0 }));
+    const reach = page.getByTestId('reach');
+    const stars = (): Promise<number> => dotsOf(page, 'drowned-stars', 20);
+
+    // There is nothing in it but cloud, and nothing is said of any stars.
+    await holdWeather(page, 'overcast', { ...CLEAR, cloudCover: 0.97 });
+    await standBeside(page, 'pothole');
+    await expect(reach).toHaveAccessibleName('The pothole');
+
+    await holdWeather(page, 'clear', CLEAR);
+    await expect(reach).toHaveAccessibleName('Look closely at the sky in the pothole');
+    await reach.click();
+    await expect(reach).toHaveAccessibleName('Straighten up');
+    await expect.poll(() => dotsOf(page, 'drowned-lines', 50), { message: 'dots of one that falls', timeout: 30_000, intervals: [30] }).toBeGreaterThan(8);
+    await expect(page.getByTestId('notice')).toContainText('There are stars underneath you.');
+    expect(await stars(), 'dots of stars, right under them').toBeGreaterThan(80);
+    await capture(page, 'night-the-sky-in-the-pothole');
+
+    // And they go when a cloud comes, and it is only a hole in the rock again when they get up from it.
+    await holdWeather(page, 'overcast', { ...CLEAR, cloudCover: 0.97 });
+    await expect.poll(stars, { message: 'dots of stars under a cloud' }).toBeLessThan(5);
+    await reach.click();
+    await waitForWorld(page, 'r.looking === null', 'them to be up again');
+    await expect(reach).toHaveAccessibleName('The pothole');
+  });
+
   test('somebody with their back to it is told which way to look, once, and what it was when they have seen it', async ({ page }) => {
     await byTheFire(page, 'loonwater_narrows');
     const notice = page.getByTestId('notice');

@@ -9,9 +9,9 @@
  * and those are grown with the wood.
  */
 
-import { ROCK_POOLS, SHEET, SHELF, TUB, WALL, cordAt, lerp } from '@somemore/sim';
+import { ROCK_POOLS, SHEET, SHELF, TUB, WALL, cordAt, lerp, standsInTheRock } from '@somemore/sim';
 import { bundled, crosswise, inRows, onEnd, piled } from './laid.js';
-import { CELLS as C } from './landmarkSheet.js';
+import { BEDS, CELLS as C } from './landmarkSheet.js';
 import { Made, type Flat, type Lump, type Spot } from './landmarkMaker.js';
 import { PLATFORM, graded, lineYaw } from './line.js';
 import { BRACKET, BUTTON, CACHE, CAN, GAUGE, HOLLOW, HUT, LAST_STAKE, LINTEL, MILL, NEW_VENT, PACK, POLE_PAINTED, RUB, SUNKEN_CAIRN, TABLE_TOP, TRANSOM, TUB_BENCH, TURVES, UNDER_BENCH } from './measures.js';
@@ -21,8 +21,7 @@ import { layMill } from './windmill.js';
 type Build = (m: Made) => void;
 
 const TAU = Math.PI * 2;
-const SANDSTONE: Point = [1.2, 0.8, 0.56];
-const BLACKENED: Point = [0.5, 0.42, 0.38];
+const SANDSTONE: Point = [1.25, 0.54, 0.29];
 const WET: Point = [0.62, 0.66, 0.6];
 const GRITSTONE: Point = [0.84, 0.82, 0.78];
 const PINK_GRANITE: Point = [1.08, 0.94, 0.88];
@@ -558,7 +557,8 @@ function pointsAt(m: Made, [x, up, z]: Point, [sx, sz]: Flat): void {
 }
 
 const cairnLine: Build = (m) =>
-  m.tinted(SANDSTONE, () => {
+  // Of the palest stones there were, because the whole of a cairn is to be seen.
+  m.tinted([1.3, 0.8, 0.55], () => {
     for (const i of upTo(7)) {
       const [x, z] = m.spot.trail(7.85 + i * 3.4, 1.45 + 0.3 * Math.sin(i * 1.9));
       // "One has fallen over and been rebuilt slightly wrong."
@@ -574,18 +574,94 @@ const cairnLine: Build = (m) =>
     }
   });
 
+/** How much of the way up it is, for so much of the way in from the edge of it to the lip of the hole, where it is worn round: and on the side where a bed of it still stands out. */
+const WORN = [[0.05, 0.16, 0.12], [0.2, 0.42, 0.3], [0.29, 0.56, 0.68], [0.54, 0.81, 0.84], [0.8, 0.96, 0.96], [1, 1, 1]] as const;
+/** How high the rock is over the floor of the hole, how far up from there the bottom is, and how high the water has ever been and is at the least. */
+const HOLE = { up: 0.31, floor: 0.035, full: 0.235, dish: 0.08 } as const;
+
+/**
+ * "Cross-bedded sandstone", worn round, and "a basin in the rock, a metre across"
+ * in the top of it. Its beds go round it as it has been worn and across it as
+ * they were laid. On the wall of the basin is how high the water has been, and
+ * there is as much in it as there is tonight, or none, and what that leaves.
+ */
 const pothole: Build = (m) =>
   m.within([0, -0.95], 0, () => {
-    m.tinted(SANDSTONE, () => {
-      m.drum(0, 0, [1.7, -0.22], [1.24, 0.13], C.slabTop, { sides: 13, times: 5, rough: 0.05 });
-      m.drum(0, 0, [1.24, 0.13], [0.6, 0.18], C.slabTop, { sides: 13, times: 4, rough: 0.05 });
-      m.tinted([0.7, 0.7, 0.72], () => m.drum(0, 0, [0.5, -0.12], [0.6, 0.18], C.stone, { sides: 13, times: 3, inside: true, rough: 0.05 }));
-      m.disc([0, -0.12, 0], 0.55, 0.55, C.stone, 13);
-      m.rock(1.5, 0.5, [0.5, 0.24, 0.4], { flat: true });
-    });
-    m.pool([0, 0.11, 0], 0.62);
-    // The bed of it is under the ground, so it is round it that you walk.
-    m.tread([0, 0.18, -1.5], [0, 0.18, 1.5], 3, { round: 0.4 });
+    const { rng } = m.spot;
+    const sides = 16;
+    const turn = upTo(6).map(() => rng.range(0, TAU));
+    const bent = (a: number, i: number, two: number, three: number): number => 1 + two * Math.sin(2 * a + turn[i]!) + three * Math.sin(3 * a + turn[i + 1]!);
+    // The hole is not in the middle of it: there is least of it on the side that you come up to.
+    const edge = (a: number): number => 1.42 * (bent(a, 0, 0.08, 0.06) - 0.13 * Math.cos(a + 0.5 * Math.sin(turn[5]!)));
+    const hole = (a: number): number => 0.6 * bent(a, 2, 0.05, 0.035);
+    const ring = (out: (a: number) => number, up: (x: number, z: number, a: number) => number): Point[] =>
+      upTo(sides + 1).map((k) => {
+        const a = ((k % sides) / sides) * TAU;
+        const [x, z] = [Math.sin(a) * out(a), Math.cos(a) * out(a)];
+        return [x, up(x, z, a), z];
+      });
+    // The ground comes up through anything that is lower than it is, so the bottom is over the highest of what there is under it.
+    const floor = Math.max(m.ground(0, 0), ...ring(hole, (x, z) => m.ground(x, z)).map(([, y]) => y));
+    const top = floor + HOLE.up;
+
+    /** What goes between two rings, with how far down its cell each place is. Every four pieces round are the cell once across. */
+    const band = (from: readonly Point[], to: readonly Point[], cell: Cell, down: (at: Point, far: 0 | 1) => number, inside: (at: Point) => Point, again = Infinity): void => {
+      for (const k of upTo(sides)) {
+        const [a, b, c, e] = [from[k]!, from[k + 1]!, to[k + 1]!, to[k]!];
+        const [va, vb, vc, ve] = [down(a, 0), down(b, 0), down(c, 1), down(e, 1)];
+        const less = again === Infinity ? 0 : Math.floor(Math.min(va, vb, vc, ve) / again) * again;
+        const [l, r] = [cell.x + 0.5 + ((k % 4) / 4) * (cell.w - 1), cell.x + 0.5 + (((k % 4) + 1) / 4) * (cell.w - 1)];
+        const uv = (u: number, v: number): Point => m.uv(u, cell.y + 0.5 + v - less);
+        m.triangle(a, b, c, uv(l, va), uv(r, vb), uv(r, vc), inside(a));
+        m.triangle(a, c, e, uv(l, va), uv(r, vc), uv(l, ve), inside(a));
+      }
+    };
+
+    const laid = rng.range(0, TAU);
+    const beds = ([x, , z]: Point): number => 120 - Math.hypot(x, z) * 42 + (x * Math.cos(laid) + z * Math.sin(laid)) * 20;
+    const under = ([x, y, z]: Point): Point => [x * 0.8, y - 4, z * 0.8];
+    const rows = [
+      ring((a) => edge(a) * 1.06, (x, z) => m.ground(x, z) - 0.1),
+      ...WORN.map(([way, smooth, stepped]) =>
+        ring((a) => edge(a) + (hole(a) + 0.07 - edge(a)) * way, (x, z, a) => {
+          const high = lerp(smooth, stepped, 0.5 + 0.5 * Math.sin(a + turn[5]!));
+          return lerp(m.ground(x, z), top, high) + 0.02 * high * Math.sin(3 * a + way * 5 + turn[4]!);
+        }),
+      ),
+    ];
+    for (let i = 0; i + 1 < rows.length; i++) band(rows[i]!, rows[i + 1]!, C.slickrock, beds, under, BEDS);
+
+    const wall = [
+      rows.at(-1)!,
+      ring(hole, () => top - 0.025),
+      ring((a) => hole(a) - 0.05, () => top - 0.13),
+      ring((a) => hole(a) - 0.075, () => floor + HOLE.floor + 0.03),
+      ring((a) => hole(a) * 0.76, () => floor + HOLE.floor),
+    ];
+    band(wall[0]!, wall[1]!, C.slickrock, beds, under, BEDS);
+    // The white mark on it is as high as the water has ever been.
+    const down = ([, y]: Point): number => Math.max(0, Math.min(1, (top - 0.025 - y) / (HOLE.up - 0.025 - HOLE.floor))) * (C.bathRing.h - 1);
+    const level = standsInTheRock(m.spot.tonight);
+    const water = floor + (level === null ? HOLE.floor : lerp(HOLE.dish, HOLE.full, level));
+    // What there is to see in the water is the sky, and not what is under it.
+    const drowned = (build: () => void): void => m.tinted([0.13, 0.1, 0.085], build);
+    for (let i = 1; i + 1 < wall.length; i++) {
+      const piece = (): void => band(wall[i]!, wall[i + 1]!, C.bathRing, down, ([x, y, z]) => [x * 3, y - 0.4, z * 3]);
+      if (wall[i]![0]![1] < water) drowned(piece);
+      else piece();
+    }
+    if (level === null) m.disc([0, water, 0], 0.5, 0.5, C.driedMud, sides);
+    else {
+      drowned(() => m.disc([0, floor + HOLE.floor, 0], 0.5, 0.5, C.sand, sides));
+      m.pool([0, water, 0], 0.62);
+    }
+    // Over the near side of it and looking at the middle, in the same place however much there is in it.
+    const middle: Point = [0, floor + (HOLE.dish + HOLE.full) / 2, 0];
+    m.find('lm_pothole_sky', middle, { ...downAt(middle, [0, 1], 0.715, 0.74), wide: 1, high: 0.68, reach: 2.3 });
+    m.rock(1.6, 0.5, [0.5, 0.2, 0.4], { flat: true, cell: C.slickrock, top: C.slickrock });
+    m.tread([0, top + 0.04, -1.75], [0, top + 0.04, 1.75], 3.5, { round: 0.3 });
+    // It is round it that you walk.
+    m.stop(0, 0, 0.42);
   });
 
 const ringOfRocks: Build = (m) =>
@@ -596,7 +672,7 @@ const ringOfRocks: Build = (m) =>
       const a = (i / 9) * TAU + 0.2;
       const size: Point = [rng.range(0.32, 0.46), rng.range(0.2, 0.32), rng.range(0.12, 0.18)];
       const by = (off: number, x = 0): void =>
-        m.tinted(i % 3 === 1 ? [0.72, 0.54, 0.42] : BLACKENED, () =>
+        m.tinted(i % 3 === 1 ? [0.8, 0.37, 0.21] : [0.5, 0.31, 0.24], () =>
           m.slab({ at: [Math.sin(a + off) * 0.64, m.ground(0, 0) + size[1] * 0.42, Math.cos(a + off) * 0.64], size: [size[0] * (x || 1), size[1], size[2]], yaw: a + off + rng.range(-0.1, 0.1), pitch: -rng.range(0.05, 0.3), roll: x ? (off < 0 ? 0.14 : -0.1) : 0, top: C.slabTop, side: C.stone }),
         );
       // "One cracked clean through by heat."
@@ -820,7 +896,7 @@ const buffaloRub: Build = (m) =>
       const x = 0.24;
       const low = m.ground(x, 1) + 0.03;
       const at: Point = [x, low + 0.146, stone.front(x, low + 0.05) + 0.25];
-      m.find('sg_the_rub_stone', at, { ...downAt(at, [0, 1], RUB.down, 0.68), wide: 0.255, high: 0.26 });
+      m.find('sg_the_rub_stone', at, { ...downAt(at, [0, 1], RUB.down, 0.68), wide: 0.255, high: 0.26, reach: 1.8 });
       // "On the flat top of the stone", which is a hand higher than somebody's eyes, and so at the edge of it.
       const edge = stone.front(-0.12, stone.peak[1] - 0.03) - 0.08;
       m.keeps('sg_the_rub_stone', [-0.12, stone.top(-0.12, edge), edge], { faces: [-0.2, 0, 1] });
@@ -1527,7 +1603,7 @@ const cacheBox: Build = (m) =>
     // Open, because somebody has always just been.
     m.slab({ at: [0, top + h + 0.09, -d / 2 - 0.035], size: [w, d + 0.01, 0.014], pitch: -0.42, top: C.olive });
     const over: Point = [-0.02, top + h + 0.15, 0.1];
-    m.find('cs_cache_logbook', over, { ...downAt(over, [0, 1], CACHE.down, 0.52, 0.22), wide: 0.165, high: 0.2 });
+    m.find('cs_cache_logbook', over, { ...downAt(over, [0, 1], CACHE.down, 0.52, 0.22), wide: 0.165, high: 0.2, reach: 1.8 });
     for (const [i, cell] of (['orange', 'yellow', 'green'] as const).entries()) m.slab({ at: [0.075 + i * 0.03, top + h - 0.03, 0.06], size: [0.022, 0.075, 0.014], roll: 0.2, top: C[cell] });
     // "And a small ceramic bird."
     m.rock(0.16, -0.02, [0.06, 0.05, 0.09], { from: top + h - 0.03, sink: 0, cell: C.white, top: C.white, sides: 6, turn: 0 });

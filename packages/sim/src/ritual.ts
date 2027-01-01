@@ -80,11 +80,12 @@ import {
   type PlaceState,
   type PlaceConditions,
 } from './place.js';
-import { curiosAmong, curioAt, curiosLeft, type Curio } from './curios.js';
+import { curiosAmong, curioAt, curiosLeft, isAway, type Curio } from './curios.js';
 import {
   isChangedBy,
   placeLandmarks,
   landmarkAt,
+  standsInTheRock,
   type DryGround,
   type LandmarkSpec,
   type PlacedLandmark,
@@ -144,6 +145,7 @@ import {
   discoverySignals,
   drainDiscoveryEvents,
   permanentEvidence,
+  secretStream,
   stepDiscovery,
   type DiscoveryEvent,
   type DiscoveryObservation,
@@ -204,8 +206,10 @@ import {
   aimSky as aimSkyAction,
   createStargazing,
   drainStargazingEvents,
+  meteorAcross,
   setBinoculars as setBinocularsAction,
   setPosture,
+  starsShow,
   stargazingEvidence,
   stepStargazing,
   describeSkyMoment,
@@ -329,7 +333,7 @@ import {
   varyWeatherProfile,
 } from './tonight.js';
 import { Rng, hashString, mixSeeds } from './rng.js';
-import { clamp, clamp01, smoothstep } from './math.js';
+import { clamp, clamp01, smoothstep, wrapAngle } from './math.js';
 import { vec3, type Vec3, SIM_DT } from './types.js';
 
 export type RitualStage =
@@ -2016,6 +2020,8 @@ function stepWorld(ritual: RitualState, dt: number): void {
     }
   }
 
+  for (const curio of ritual.curios) if (curio.mirroredIn !== undefined) curio.there = holdsTheSky(ritual, curio.mirroredIn, curio.there);
+
   // --- discovery -----------------------------------------------------------
   const observation = ritual.observationScratch;
   observation.places = presence.places;
@@ -2036,7 +2042,8 @@ function stepWorld(ritual: RitualState, dt: number): void {
     ...ritual.wildlife.animals.map((animal) => ({ speciesId: animal.species.id, persistent: animal.individual.persistent })),
     ...ritual.wildlife.swarms.flatMap((swarm) => (showing(swarm) > 0.1 ? [{ speciesId: swarm.speciesId, persistent: false }] : [])),
   ];
-  observation.inspecting = presence.inspecting ?? recognised(ritual);
+  // Somebody with their head over a hole in the rock that a cloud has just taken the stars out of is not looking at any.
+  observation.inspecting = isAway(ritual.curios, presence.inspecting) ? null : (presence.inspecting ?? recognised(ritual));
   observation.calledIn = calledIn(ritual.wildlife)?.species.id ?? null;
   observation.window = ritual.window;
   observation.fireIntensity = clamp01(ritual.fire.flame);
@@ -2051,6 +2058,16 @@ function stepWorld(ritual: RitualState, dt: number): void {
   // One-step inputs are consumed, not latched: a camera flash startles once.
   presence.startle = 0;
   if (presence.photographed.length > 0) presence.photographed = [];
+}
+
+/** How much of a wind there may be for what lies in a hole in the rock to lie flat, metres a second, and how well the stars have to show for there to be any in it. A little more of the one and less of the other does not take them out of it again. */
+const FLAT = { windMs: [5.5, 6.5], stars: [0.2, 0.14] } as const;
+
+/** Whether the sky is in the water of that one: it is dark, and clear, and still, and there is water. */
+function holdsTheSky({ landmarks, weather, stargazing }: RitualState, id: string, already: boolean): boolean {
+  const level = landmarks.find((landmark) => landmark.id === id)?.waterLevel ?? 0;
+  const which = already ? 1 : 0;
+  return standsInTheRock(level) !== null && weather.precipitation < 0.02 && weather.windSpeed < FLAT.windMs[which] && starsShow(stargazing, weather.cloudCover) > FLAT.stars[which];
 }
 
 /** By day a torch is not much to something that lives in the sun. */
@@ -2399,6 +2416,11 @@ function harvestWorldEvents(ritual: RitualState): void {
     // What sends any is a storm, and it comes from wherever that has got to.
     const { wind, atS = 0 } = event.later ?? {};
     if (wind) bringTheWind(ritual.weather, wind, farStorm(stormWay(ritual), atS).way);
+    // "A meteor crossing while you are looking down into it goes by under your hands." Whoever has looked for long enough has one: where they are looking, and the other way up.
+    if (event.kind === 'noticing' && curioAt(ritual.curios, event.secretId)?.mirroredIn !== undefined) {
+      const { facing, pitch } = ritual.presence;
+      meteorAcross(ritual.stargazing, { azimuth: wrapAngle(facing - Math.PI / 2), altitude: -pitch }, secretStream(ritual.discovery, event.secretId));
+    }
     if (event.kind !== 'discovered') continue;
     ritual.traces.push(
       createTrace(`secret:${event.secretId}`, discoveryEvidence(event), now, {
@@ -2660,7 +2682,8 @@ export function offered(
     return Math.hypot(dx, dz) < LOADS_FROM_M && off > 0.6 ? machine : null;
   }
   // A torch that is standing behind a sheet is not on the log, and nobody goes up a ladder with their arms full.
-  const isThere = ({ id, climbs }: Interactable): boolean => (id !== 'torch' || !ritual.torch.stood) && (!climbs || canClimb(ritual));
+  const isThere = ({ id, climbs }: Interactable): boolean =>
+    (id !== 'torch' || !ritual.torch.stood) && (!climbs || canClimb(ritual)) && !(id.startsWith(LOOK) && isAway(ritual.curios, id.slice(LOOK.length)));
   const best = focused(player, world, isThere);
   if (best?.id === 'stones' || best?.id === 'water-edge' || best?.id.startsWith(LOOK)) {
     // There are always more stones. What this place has to say about its creek
@@ -3003,7 +3026,7 @@ export function setPresence(ritual: RitualState, update: Partial<PresenceInput>)
  */
 export function lookCloser(ritual: RitualState, secretId: string): Curio | null {
   const curio = curioAt(ritual.curios, secretId);
-  if (!curio) return null;
+  if (!curio?.there) return null;
   curio.looked = true;
   ritual.looking = secretId;
   return curio;

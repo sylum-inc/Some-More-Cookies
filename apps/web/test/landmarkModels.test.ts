@@ -7,7 +7,7 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { ENVIRONMENTS, getEnvironment } from '@somemore/content';
-import { LOCOMOTION, Rng, STEP_UP_M, TUB, WALL, deckHeight, footing, onLine, terrainHeight, type WalkableWorld } from '@somemore/sim';
+import { LOCOMOTION, Rng, STEP_UP_M, TUB, WALL, deckHeight, footing, onLine, standsInTheRock, terrainHeight, type WalkableWorld } from '@somemore/sim';
 import { createDriftGeometry, terrainGridFor } from '../src/render/geometry.js';
 import { Made, type Flat, type Spot } from '../src/render/landmarkMaker.js';
 import { CELLS, LANDMARK_SHEET, paintLandmarks } from '../src/render/landmarkSheet.js';
@@ -422,7 +422,6 @@ describe('what the catalogue counts out', () => {
   it('steams, holds water, hangs and swings where it says it does', () => {
     expect(one('ashfall_barrens', 'steam_vents').steam.length).toBeGreaterThan(2);
     expect(one('ashfall_barrens', 'the_tub').steam.length).toBeGreaterThan(0);
-    expect(one('lantern_mesa', 'pothole').pools).toHaveLength(1);
     // What is in the tub goes up and down, so it is not part of the tub.
     expect(one('ashfall_barrens', 'the_tub').pools).toHaveLength(0);
     for (const [id, name] of [['sweetgrass_coulee', 'fence_line'], ['copperline_halt', 'signal_gantry']] as const) expect(one(id, name).wires.length, name).toBeGreaterThan(10);
@@ -447,5 +446,60 @@ describe('what the catalogue counts out', () => {
     // Everything else about the tub is as it was.
     expect(after.stops).toEqual(before.stops);
     expect(after.finds.map(({ id }) => id)).toEqual(before.finds.map(({ id }) => id));
+  });
+});
+
+describe.each(SEEDS)('the pothole at Lantern Mesa, seed "%s"', (seed) => {
+  const { world, landmarks } = camp('lantern_mesa', seed);
+  const ground = (x: number, z: number): number => terrainHeight(x, z, world.seed, world.amplitude, world.basin);
+  /** As it is with that much water about, and how high the rock is over its own front at a place in its own metres. */
+  function after(waterLevel: number): { readonly one: StandingLandmark; readonly water: number | null; readonly top: (x: number, z: number) => number } {
+    const one = standLandmarks({ environmentId: 'lantern_mesa', seed: world.seed, radius: world.radius, basin: world.basin, ground, landmarks: landmarks.map((each) => ({ ...each, waterLevel })), leftHere: [] }).find(({ id }) => id === 'pothole')!;
+    const rock = new THREE.Mesh(one.made.finish(), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
+    rock.updateMatrixWorld();
+    const [x, z] = one.made.pools[0] ? [one.made.pools[0].at[0], one.made.pools[0].at[2]] : MIDDLE;
+    return {
+      one,
+      water: one.made.pools[0]?.at[1] ?? null,
+      top: (dx, dz) => new THREE.Raycaster(new THREE.Vector3(x + dx, 5, z + dz), new THREE.Vector3(0, -1, 0)).intersectObject(rock)[0]!.point.y,
+    };
+  }
+  const MIDDLE = ((): Flat => {
+    const [x, , z] = stand('lantern_mesa', seed).find(({ id }) => id === 'pothole')!.made.finds.find(({ id }) => id === 'lm_pothole_sky')!.at;
+    return [x, z];
+  })();
+  const round = Array.from({ length: 24 }, (_, i) => [Math.cos((i / 24) * Math.PI * 2), Math.sin((i / 24) * Math.PI * 2)] as const);
+
+  it('is dry, or has a dish of water in it, or is full, by how much there has been', () => {
+    expect(standsInTheRock(0.1)).toBeNull();
+    expect(after(0.1).water).toBeNull();
+    const levels = [0.25, 0.45, 0.7, 1].map((much) => after(much).water!);
+    const lip = Math.min(...round.map(([x, z]) => after(0.1).top(x * 0.66, z * 0.66)));
+    const bottom = after(0.1).top(0, 0);
+    // Deeper by a hand's breadth or more, and never over the edge of it.
+    expect(levels[0]! - bottom).toBeGreaterThan(0.03);
+    expect(levels[1]!).toBeGreaterThan(levels[0]! + 0.04);
+    expect(levels[2]!).toBeGreaterThan(levels[1]! + 0.04);
+    expect(levels[3]!).toBe(levels[2]!);
+    expect(lip - levels[3]!).toBeGreaterThan(0.03);
+  });
+
+  it('holds it: the rock is higher than the water all the way round, and goes down under it in the middle', () => {
+    for (const much of [0.25, 0.7]) {
+      const { one, water, top } = after(much);
+      const [pool] = one.made.pools;
+      for (const [x, z] of round) {
+        // The water is drawn as a square, and its corners are inside the rock.
+        expect(top(x * 0.69, z * 0.69), `at ${much}`).toBeGreaterThan(water! + 0.03);
+        expect(top(x * 0.4, z * 0.4), `at ${much}`).toBeLessThan(water! - 0.02);
+      }
+      for (const [x, z] of [[1, 1], [1, -1], [-1, 1], [-1, -1]] as const) expect(top(x * pool!.wide, z * pool!.deep), 'a corner of the water sticks out').toBeGreaterThan(water! + 0.01);
+    }
+  });
+
+  it('has a bottom of its own, over the desert and not under it', () => {
+    // It was under it, and there was red sand in the water.
+    const { one, top } = after(0.1);
+    for (const r of [0, 0.25, 0.48]) for (const [x, z] of round) expect(top(x * r, z * r) + one.y).toBeGreaterThan(ground(...(outOf(one, [MIDDLE[0] + x * r, MIDDLE[1] + z * r]) as [number, number])) + 0.005);
   });
 });

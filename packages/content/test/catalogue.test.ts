@@ -139,6 +139,14 @@ describe('validation', () => {
     expect(paths({ ...once, leaves: { called: 'The card that somebody has left standing in the gap', reads: 'No cause found.' } })).toEqual(['leaves.called']);
   });
 
+  it('wants the sky to be in something here that has water in it, if it is what there is to look at', () => {
+    const base = ENVIRONMENTS.find(({ id }) => id === 'lantern_mesa')!;
+    const wrong = (mirroredIn: unknown): string[] =>
+      validateEnvironment({ ...base, secrets: base.secrets.map((secret) => (secret.id === 'lm_pothole_sky' ? { ...secret, mirroredIn } : secret)) }).map(({ path }) => path.replace(/^.*\]\./, ''));
+    expect(wrong('pothole')).toEqual([]);
+    for (const no of ['the_butte', 'the_tarn', 7]) expect(wrong(no)).toEqual(['mirroredIn']);
+  });
+
   it('turns away something that happens and would never be told, or is not something that happens', () => {
     const base = ENVIRONMENTS.find(({ id }) => id === 'pine_hollow')!;
     const at = base.secrets.findIndex(({ id }) => id === 'ph_lantern_on_the_road');

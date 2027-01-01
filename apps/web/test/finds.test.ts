@@ -7,7 +7,7 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { ENVIRONMENTS } from '@somemore/content';
-import { LOCOMOTION, WATER_Y, createPlayer, createRitual, footing, intoFrame, isLookedAt, lerp, outOfFrame, overTo, standingOn, stepPlayer, vec3, wayTo } from '@somemore/sim';
+import { LOCOMOTION, WATER_Y, createPlayer, createRitual, footing, intoFrame, isLookedAt, lerp, offered, outOfFrame, overTo, standingOn, stepPlayer, vec3, wayTo } from '@somemore/sim';
 import { makeFinds, type MadeFind } from '../src/render/findMaker.js';
 import { FINDS, LEFT } from '../src/render/findModels.js';
 import { terrainGridFor } from '../src/render/geometry.js';
@@ -80,6 +80,8 @@ const meshed = (landmarks: readonly StandingLandmark[]): THREE.Mesh[] =>
     }),
   );
 
+/** What is no thing at all, but the sky in some water. Nobody has made a model of it, and there cannot be too much of it. */
+const SKY = new Set(ENVIRONMENTS.flatMap(({ secrets }) => secrets.filter(({ mirroredIn }) => mirroredIn !== undefined).map(({ id }) => id)));
 /** What is only ever found once, at each of them, and which of those leave something behind to be read. */
 const ONCE = new Map(ENVIRONMENTS.map(({ id, secrets }) => [id, secrets.filter(({ oneTime }) => oneTime)]));
 const once = (id: string): string[] => ONCE.get(id)!.map((secret) => secret.id);
@@ -199,11 +201,12 @@ describe.each(EVERY_CAMP)('what there is to find at %s, seed "%s"', (id, seed) =
 
 describe('each of them', () => {
   it('is one that a campsite has, and there is one for each that is found by looking at it', () => {
-    // But for the one that is a book, which is taken out and read.
+    // But for the one that is a book, which is taken out and read, and the one that is the sky.
     const all = ENVIRONMENTS.flatMap((one) => {
       const { register } = worldContentFor(one);
-      return one.secrets.filter((secret) => isLookedAt(secret) && secret.id !== register?.tells).map((secret) => secret.id);
+      return one.secrets.filter((secret) => isLookedAt(secret) && !SKY.has(secret.id) && secret.id !== register?.tells).map((secret) => secret.id);
     });
+    expect([...SKY]).toEqual(['lm_pothole_sky']);
     // And one for each that leaves something to be read.
     expect(Object.keys(FINDS).sort()).toEqual([...all, ...ENVIRONMENTS.flatMap((one) => toRead(one.id))].sort());
   });
@@ -221,6 +224,7 @@ describe('each of them', () => {
 
   it.each(PAGES)('can all be seen by the time it has been looked at, with nothing over it and as large as that leaves room for, on %s', (_, page, free) => {
     for (const find of EVERY_CAMP.filter(([, seed]) => seed === SEEDS[0]).flatMap(([id, seed]) => [...camp(id, seed).finds, ...readLater(id, seed)])) {
+      if (SKY.has(find.id)) continue;
       const one = made.get(find.id)!;
       one.pose(1);
       const corners = one.geometry.getAttribute('position') as THREE.BufferAttribute;
@@ -242,6 +246,7 @@ describe('each of them', () => {
     // A small phone with every button's name on it, the text at its largest and a torch in the hand, measured.
     const [page, free] = [{ width: 320, height: 568 }, { left: 0, right: 320, top: 232, bottom: 228 }];
     for (const find of EVERY_CAMP.filter(([, seed]) => seed === SEEDS[0]).flatMap(([id, seed]) => camp(id, seed).finds)) {
+      if (SKY.has(find.id)) continue;
       const high = page.height * (find.high / (2 * Math.tan((lensOn(find, page, free, 1, false) * Math.PI) / 360) * awayFrom(find)));
       expect(high, `${find.id} is right up against their eye`).toBeLessThan(page.height * 0.31);
       expect(Math.max(high / (page.height * 0.3), ((high / find.high) * find.wide) / page.width), `${find.id} is a speck`).toBeGreaterThan(0.6);
@@ -462,6 +467,36 @@ describe('the ledge in the bent pine at Ashfall', () => {
       });
       expect(over, seed).toHaveLength(0);
       expect(LEDGE.out, 'it is on the trunk, and not in it').toBeGreaterThan(LEDGE.thick);
+    }
+  });
+});
+
+describe('going up to what one of them is on', () => {
+  // Two of these were a hand's breadth out of reach from there, or were not, by how the last step of the way came out.
+  it.each([
+    ['lantern_mesa', 'pothole', 'lm_pothole_sky'],
+    ['sweetgrass_coulee', 'buffalo_rub', 'sg_the_rub_stone'],
+    ['cedar_switchback', 'the_cache_box', 'cs_cache_logbook'],
+  ] as const)('has it there to be looked at as soon as that has said what it is: at %s, %s', (id, landmark, secret) => {
+    for (const seed of SEEDS) {
+      const { world, ritual, landmarks } = camp(id, seed);
+      const [thing, curio] = [world.interactables.find((one) => one.id === landmark)!, ritual.curios.find(({ secretId }) => secretId === secret)!];
+      const was = { there: curio.there, introduced: landmarks.map(({ introduced }) => introduced) };
+      // From the fire, or near it.
+      for (const by of [-0.2, 0, 0.2]) {
+        const from = Math.atan2(thing.z, thing.x) + by;
+        const player = createPlayer(vec3(Math.cos(from) * 3, 0, Math.sin(from) * 3), from);
+        for (const target of wayTo(world, player.position, overTo(thing, player, world))) {
+          for (let t = 0; t < 40 && Math.hypot(target.x - player.position.x, target.z - player.position.z) > 0.19; t += 1 / 60) stepPlayer(player, world, { target: vec3(target.x, 0, target.z) }, 1 / 60);
+        }
+        player.facing = Math.atan2(thing.z - player.position.z, thing.x - player.position.x);
+        curio.there = true;
+        expect(offered(ritual, player, world)?.id, `${seed}: what it is comes first`).toBe(landmark);
+        for (const one of landmarks) one.introduced = true;
+        expect(offered(ritual, player, world)?.id, seed).toBe(`look:${secret}`);
+        landmarks.forEach((one, i) => (one.introduced = was.introduced[i]!));
+      }
+      curio.there = was.there;
     }
   });
 });

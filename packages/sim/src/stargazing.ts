@@ -444,15 +444,27 @@ function awayFrom(from: number, azimuth: number, altitude: number): number {
   return Math.atan2(-up, -across);
 }
 
+/** 0..1: how well the stars show, with whatever there is of dusk and moon and cloud taken off it, and as much of the sky as there is here. */
+export const starsShow = ({ sky, skyOpenness }: Pick<StargazingState, 'sky' | 'skyOpenness'>, cloudCover: number): number =>
+  clamp01(sky.starVisibility * (1 - clamp01(cloudCover) * 0.95) * skyOpenness);
+
+/** How fast one goes that somebody is there to see, radians a second, and for how long. */
+const ACROSS = { speed: 0.95, forS: 0.85 } as const;
+
+/** One that goes right across where somebody is looking, one way or the other, and a little downhill. */
+export function meteorAcross(state: StargazingState, { azimuth, altitude }: Pick<Meteor, 'azimuth' | 'altitude'>, rng: Rng): void {
+  const heading = rng.range(-0.5, -0.2);
+  const way = { azimuth, altitude, heading: rng.chance(0.5) ? heading : -Math.PI - heading };
+  state.meteors.push({ ...alongMeteor(way, (-ACROSS.speed * ACROSS.forS) / 2), speed: ACROSS.speed, age: 0, lifeSeconds: ACROSS.forS, brightness: 1, seen: true });
+}
+
 function stepMeteors(
   state: StargazingState,
   dt: number,
   input: { cloudCover: number; meteorShowerBoost?: number },
   rng: Rng,
 ): void {
-  const clarity = clamp01(
-    state.sky.starVisibility * (1 - clamp01(input.cloudCover) * 0.95) * state.skyOpenness,
-  );
+  const clarity = starsShow(state, input.cloudCover);
   const shower = state.sky.meteorShower;
   const tonight = clamp01(input.meteorShowerBoost ?? 0);
   // `meteorRate` is per minute in the astronomy model, and has the moon in it.

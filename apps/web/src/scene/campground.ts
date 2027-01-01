@@ -45,6 +45,8 @@ import { TRAIL_BEARING, namedTrunks, plantWood, type Wood } from './wood.js';
 
 /** As far as anybody leans, or looks down at anything from, metres. What is any further off than that is across the water. */
 const NEAR_ENOUGH_M = 3;
+/** How far off most of them are to be had from, metres. */
+const HAD_FROM_M = 1.5;
 
 export interface Campground {
   readonly world: WalkableWorld;
@@ -72,7 +74,7 @@ function woodAt({ id, x, z, up }: FuelPlace, label: string): Interactable {
 }
 
 /** What there is to reach for where a thing to find is. */
-function lookedAt({ id, label, at, eye, stand, rungs }: PlacedFind): Interactable {
+function lookedAt({ id, label, at, eye, stand, rungs, reach = HAD_FROM_M }: PlacedFind): Interactable {
   // Something a long way off is got to by going to where it can be seen from.
   const away = Math.hypot(at.x - stand.x, at.z - stand.z);
   const near = Math.min(1, NEAR_ENOUGH_M / away);
@@ -80,8 +82,8 @@ function lookedAt({ id, label, at, eye, stand, rungs }: PlacedFind): Interactabl
     id: `look:${id}`,
     x: stand.x + (at.x - stand.x) * near,
     z: stand.z + (at.z - stand.z) * near,
-    // From wherever it is got down to, and from a step further off than that.
-    reach: Math.max(1.5, away * near + 0.5),
+    // And from a step further off than it is got down to, if that is more.
+    reach: Math.max(reach, away * near + 0.5),
     arc: 1.3,
     stand: { ...stand, lookAtY: eye.y + (at.y - eye.y) * near },
     ...(rungs ? { climbs: true as const } : {}),

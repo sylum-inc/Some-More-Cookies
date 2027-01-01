@@ -21,10 +21,14 @@ export const CELLS = layOut(LANDMARK_SHEET, {
   sand: [32, 32], roof: [32, 32], polished: [48, 24], salt: [24, 24], greenPool: [24, 24], turf: [24, 24], char: [24, 24], duckweed: [24, 24], noWake: [32, 24],
   cacheLid: [40, 22], webbing: [16, 16], endGrain: [16, 16], endOld: [16, 16], card: [14, 18], glowHole: [16, 16], snow: [16, 16], soil: [16, 16], rope: [16, 8],
   plate: [16, 14], steadfast: [60, 24], halt: [100, 16], trailA: [74, 13], trailB: [74, 13], trailC: [74, 13], edgeLine: [48, 8], yellowLine: [32, 8], rail: [8, 32], can: [16, 12], pages: [12, 12],
+  slickrock: [64, 64], bathRing: [64, 24], driedMud: [32, 32],
   reflector: [8, 8], sulphur: [16, 16], redGlass: [6, 6], greenGlass: [6, 6], green: [4, 4], white: [4, 4], black: [4, 4], yellow: [4, 4], orange: [4, 4], steel: [4, 4], brass: [4, 4],
 });
 
 const INK: Ink = [26, 24, 24];
+
+/** The red sandstone at the mesa: its pale beds, most of it, its red ones, and where one dune has cut off another. */
+const SLICKROCK: readonly [Ink, Ink, Ink, Ink] = [[190, 112, 72], [166, 88, 52], [136, 66, 40], [88, 46, 32]];
 
 /** Long grain with cracks in it, and a knot or two. */
 export function wood(put: Put, cell: Cell, rng: Rng, pale: Ink, dark: Ink, { cracks = 3, knots = 1, joins = 0 } = {}): void {
@@ -116,6 +120,102 @@ function charcoal(put: Put, cell: Cell, rng: Rng): void {
     }
     x += wide;
   }
+}
+
+/** How many dots down its cell the beds of it go before they come round again. They go round twice on it, so that any piece as deep as that can begin wherever in them it has to. */
+export const BEDS = 32;
+
+/**
+ * Sandstone that was dunes, one blown in across another. Thin beds, redder and
+ * paler, all leaning one way, until whatever came over next has cut them off and
+ * the ones on top of that lean some other way. It comes round again at its sides.
+ *
+ * With nothing going across its beds it was a plank. So it is cracked down
+ * through each set of them, never through two in the same place, and the wind
+ * has got a hole or two started in it.
+ */
+function beds(put: Put, cell: Cell, rng: Rng, [pale, face, red, dark]: readonly [Ink, Ink, Ink, Ink]): void {
+  // Each set of them: how deep it is, how far over its beds have gone by the other side of the cell, how red, and where it is cracked and which way that leans.
+  const sets = [
+    { deep: 14, over: 12, redder: 0.05, cracks: [[13, 0.5]] },
+    { deep: 6, over: -4, redder: 0.55, cracks: [[46, -0.7]] },
+    { deep: 12, over: 16, redder: 0.2, cracks: [[30, -0.4], [57, 0.3]] },
+  ] as const;
+  const [a, b] = [rng.range(0, 6), rng.range(0, 6)];
+  const [fine, worn] = [blotches(rng, 5), blotches(rng, 9)];
+  const thick = [1.5, 0.35, 0.1, 0.7] as const;
+  const wide = (x: number): number => ((((x + 32) % cell.w) + cell.w) % cell.w) - 32;
+  fillCell(put, cell, (x, y) => {
+    const round = (x / cell.w) * Math.PI * 2;
+    let down = (((y + 1.5 * Math.sin(round + a) + 0.7 * Math.sin(2 * round + b)) % BEDS) + BEDS) % BEDS;
+    for (const { deep, over, redder, cracks } of sets) {
+      if (down >= deep) {
+        down -= deep;
+        continue;
+      }
+      // One in four of them is a red one.
+      const how = thick[Math.floor((((down * 0.9 + (over * x) / cell.w) % 4) + 4) % 4)]!;
+      const own = how > 1 ? mix(face, red, 0.95) : mix(pale, face, how);
+      const as = mix(mix(own, face, 0.1 + 0.4 * fine(x, y)), red, redder * 0.55 + 0.3 * Math.max(0, worn(x, y) - 0.45));
+      // Where one of them ends it has gone back a little, under the edge of the next.
+      if (down < 1) return mix(dark, as, 0.3 + 0.5 * worn(y, x));
+      if (down < 2) return mix(as, pale, 0.5);
+      for (const [at, lean] of cracks) {
+        const off = wide(x - at - lean * down - 0.7 * Math.sin(down * 0.8 + at));
+        if (Math.abs(off) < 0.5) return mix(dark, as, 0.15 + 0.5 * fine(y, x));
+        if (off >= 0.5 && off < 1.5) return mix(as, pale, 0.5);
+      }
+      return as;
+    }
+    return face;
+  }, () => 0.93 + rng.next() * 0.14);
+  // Each of its holes twice, once in each half of the cell.
+  for (let i = 0; i < 6; i++) {
+    const [x, y] = [rng.int(1, cell.w - 3), rng.int(1, BEDS - 3)];
+    for (const half of [0, BEDS]) {
+      put(cell.x + x, cell.y + y + half, mix(dark, face, 0.15));
+      if (i % 2) put(cell.x + x + 1, cell.y + y + half, mix(dark, face, 0.3));
+      put(cell.x + x, cell.y + y + half + 1, mix(pale, face, 0.3));
+    }
+  }
+}
+
+/**
+ * The wall of a hole that water stands in and dries out of again, from the lip of
+ * it down: bare, and then the white that is left where the top of it has been,
+ * and under that what grows in it, which is black, and has run.
+ */
+function highMarks(put: Put, cell: Cell, rng: Rng, face: Ink): void {
+  const [white, black, silt]: readonly [Ink, Ink, Ink] = [[208, 180, 152], [52, 44, 40], [120, 88, 66]];
+  const turn = Array.from({ length: 4 }, () => rng.range(0, 6));
+  const wave = (x: number, at: number): number => 0.6 * Math.sin((x / cell.w) * Math.PI * 4 + turn[at]!) + 0.4 * Math.sin((x / cell.w) * Math.PI * 10 + turn[at + 1]!);
+  const ran = Array.from({ length: cell.w }, () => rng.range(0, 1) ** 2 * 7);
+  const gaps = blotches(rng, 4);
+  fillCell(put, cell, (x, y) => {
+    const mark = 4.6 + 0.9 * wave(x, 0);
+    const foot = 15 + 1.6 * wave(x, 2) + ran[x]! * 0.5;
+    if (y < mark) return mix(face, white, y > mark - 1.7 && gaps(x, y) > 0.42 ? 0.8 : 0.1);
+    if (y < foot) return mix(black, face, y < mark + 1.4 ? 0.42 : 0.1 + 0.2 * gaps(x + 9, y));
+    return mix(silt, black, Math.max(0, 0.55 - (y - foot) * 0.14));
+  }, () => 0.9 + rng.next() * 0.18);
+}
+
+/** What is at the bottom of it when it is dry: in plates, with their edges curling up. */
+function plates(put: Put, cell: Cell, rng: Rng, face: Ink, edge: Ink, crack: Ink): void {
+  const many = 4;
+  const each = cell.w / many;
+  const middles = Array.from({ length: (many + 2) ** 2 }, (_, i) => [((i % (many + 2)) - 0.5 + rng.range(-0.34, 0.34)) * each, (Math.floor(i / (many + 2)) - 0.5 + rng.range(-0.34, 0.34)) * each, rng.range(0.86, 1.1)] as const);
+  fillCell(put, cell, (x, y) => {
+    let [near, next, tone] = [Infinity, Infinity, 1];
+    for (const [mx, my, own] of middles) {
+      const off = Math.hypot(x + 0.5 - mx, y + 0.5 - my);
+      if (off < near) [near, next, tone] = [off, near, own];
+      else if (off < next) next = off;
+    }
+    const gap = next - near;
+    const ink = gap < 0.95 ? crack : gap < 2.2 ? edge : face;
+    return [ink[0] * tone, ink[1] * tone, ink[2] * tone];
+  }, () => 0.94 + rng.next() * 0.12);
 }
 
 /** Bricks in rows, each its own tone, lit along the top. */
@@ -304,6 +404,9 @@ export function paintLandmarks(): { readonly paint: Uint8Array; readonly glow: U
 
     rock(put, C.stone, own('stone'), [158, 154, 148], [104, 102, 100], [150, 152, 122]);
     rock(put, C.slabTop, own('slab'), [168, 162, 152], [122, 118, 112], [176, 172, 136], 0.6);
+    beds(put, C.slickrock, own('slickrock'), SLICKROCK);
+    highMarks(put, C.bathRing, own('bath ring'), SLICKROCK[1]);
+    plates(put, C.driedMud, own('dried mud'), [168, 122, 92], [200, 156, 120], [70, 48, 38]);
     // What the sea is over twice a day: black, cracked, and
     // paler where the barnacles are.
     const wet = own('wet-rock');

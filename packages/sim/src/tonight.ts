@@ -98,8 +98,12 @@ export function varyRadioProfile(spec: RadioProfileSpec, set: VariationSet): Rad
 export function varyWater(spec: WaterFeatureSpec, set: VariationSet): WaterFeatureSpec {
   const level = set.role('water-level');
   if (level === null) return spec;
-  return { ...spec, widthM: Math.max(0.6, spec.widthM * lerp(0.72, 1.28, level)) };
+  const wide = (share: number): number => Math.max(0.6, spec.widthM * share);
+  return { ...spec, widthM: wide(lerp(0.72, IN_SPATE, level)), widestM: wide(IN_SPATE) };
 }
+
+/** How wide it is when there is most water in it, against how wide its file says that it is, which is how it mostly is. */
+export const IN_SPATE = 1.28;
 
 /**
  * How much else is out tonight.

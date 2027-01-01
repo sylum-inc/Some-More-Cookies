@@ -36,9 +36,9 @@ export interface Camp extends Campground {
 
 const camps = new Map<string, Camp>();
 
-/** One of them, for the first time, or two visits after each of these was found. */
-export function camp(id: string, seed: string, found: readonly string[] = []): Camp {
-  const key = [id, seed, ...found].join('/');
+/** One of them: for the first time, or two visits after each of these was found, or on whichever visit that is said to be. */
+export function camp(id: string, seed: string, found: readonly string[] = [], visitIndex = found.length > 0 ? 4 : 1): Camp {
+  const key = [id, seed, visitIndex, ...found].join('/');
   const known = camps.get(key);
   if (known) return known;
   const environment = getEnvironment(id)!;
@@ -53,7 +53,7 @@ export function camp(id: string, seed: string, found: readonly string[] = []): C
     // The size it really is. Left out, everything was put where it would go in
     // a clearing thirteen metres across, and that was the campsite tested.
     walkableRadiusM: campsiteRadiusM(environment),
-    ...(knownSecrets.length > 0 ? { visitIndex: 4, knownSecrets } : {}),
+    ...(visitIndex > 1 ? { visitIndex, knownSecrets } : {}),
   });
   const made = { ...buildCampground(id, seed, ritual), ritual, landmarks: ritual.landmarks };
   camps.set(key, made);
@@ -71,9 +71,9 @@ export function undergrowth(id: string, seed: string): Planting[] {
   return made;
 }
 
-/** The same, planted again rather than remembered. */
-export function growUndergrowth(id: string, seed: string): Planting[] {
-  const { world, wood, keepOut, landmarks } = camp(id, seed);
+/** The same, planted again rather than remembered, or as it is on that visit if there is as much of it. */
+export function growUndergrowth(id: string, seed: string, visitIndex = 1): Planting[] {
+  const { world, wood, keepOut, landmarks } = camp(id, seed, [], visitIndex);
   return plantUndergrowth({
     seed: world.seed,
     radius: world.radius,

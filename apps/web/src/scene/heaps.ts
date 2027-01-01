@@ -25,6 +25,8 @@ export interface FuelPlace {
   readonly up: number;
   /** Which of the places it might have been in, if whatever keeps it has more than one. */
   readonly which?: number;
+  /** Where it is kept, if something keeps it: within a stride of the middle of it, and the same however much of it there is this evening. */
+  readonly kept?: { readonly x: number; readonly z: number };
 }
 
 /** What it lies on, and what there is for it to be kept by. */
@@ -153,7 +155,8 @@ export function placedBefore(patches: readonly FuelPatch[], site: FuelSite, { ta
       const [fx, fz] = [x + e[8]! * out, z + e[10]! * out];
       if (!clear(fx, fz, 0.3) || raised(fx, fz) > 0.45) return false;
     }
-    return taken.every((thing) => Math.hypot(thing.x - x, thing.z - z) > thing.radius + room) && placed.every((other) => Math.hypot(other.x - x, other.z - z) > APART_M);
+    // By where the others are kept, and not by the middle of what there is of them tonight, or a stick more of one would put the next somewhere else.
+    return taken.every((thing) => Math.hypot(thing.x - x, thing.z - z) > thing.radius + room) && placed.every(({ kept, ...other }) => Math.hypot((kept ?? other).x - x, (kept ?? other).z - z) > APART_M);
   };
   for (const patch of [...patches].sort((a, b) => FIRST.indexOf(a.grade) - FIRST.indexOf(b.grade))) {
     const keeper = keeperOf(patch.id, standing);
@@ -163,7 +166,8 @@ export function placedBefore(patches: readonly FuelPatch[], site: FuelSite, { ta
     }
     const which = keeper.places.length > 1 ? Math.max(0, keeper.places.findIndex((place) => isFree(place, LOT_M[patch.grade]))) : 0;
     const middle = middleOf(patch.id, heapOf(patch, { x: patch.x, z: patch.z, which }, site), ground);
-    if (middle) placed.push({ ...middle, ...(which > 0 ? { which } : {}) });
+    const { elements: e } = keeper.places[which]!.lies;
+    if (middle) placed.push({ ...middle, ...(which > 0 ? { which } : {}), kept: { x: e[12]!, z: e[14]! } });
   }
   return placed;
 }

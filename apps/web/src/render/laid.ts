@@ -134,6 +134,9 @@ export const these = (...each: readonly { readonly x?: number; readonly z?: numb
     return { ...rests(x, z, yaw, lump, [], ground, sunkM), roll: roll ?? rolled(lump, i) };
   });
 
+/** How much worse a place is for every half of it that is in a rock: more than anything there is ever lies over the ground. */
+const IN_ROCK = 5;
+
 /**
  * Anyhow, as it came down: each on the ground, or across whatever is there
  * already, and the lowest of the few places that were tried, if that is not
@@ -146,12 +149,13 @@ export const fallen = (spreadM: number, { one = Math.PI, tries = 3, sunkM = 0, f
   const down: (Laid & Lump)[] = [];
   for (let i = 0; i < many; i++) {
     let best: (Laid & { readonly worse: number }) | null = null;
-    for (let k = 0; k < tries; k++) {
+    // And on from there, if it has come down on a rock every time.
+    for (let k = 0; k < tries || (best!.worse > IN_ROCK && k < tries * 6); k++) {
       const [a, r, yaw] = [rng.range(0, TAU), Math.sqrt(rng.next()) * spreadM, rng.range(-one, one)];
       const [x, z] = [Math.cos(a) * r, Math.sin(a) * r * flat];
       const inRock = solid ? [-1, -0.5, 0, 0.5, 1].filter((t) => solid(x + (Math.cos(yaw) * t * lump.longM) / 2, z - (Math.sin(yaw) * t * lump.longM) / 2)).length : 0;
       const lies = rests(x, z, yaw, lump, down, ground, sunkM);
-      const worse = inRock * 10 + lies.at[1] - ground(x, z);
+      const worse = inRock * 2 * IN_ROCK + lies.at[1] - ground(x, z);
       if (!best || worse < best.worse) best = { ...lies, roll: rolled(lump, i), worse };
     }
     down.push({ ...best!, ...lump });

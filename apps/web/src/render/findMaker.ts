@@ -43,6 +43,7 @@ const NOWHERE: Omit<Spot, 'rng'> = {
   ground: () => -10,
   water: -10,
   wideM: 1,
+  widestM: 1,
   trail: (out, aside) => [out, aside],
   offTheWay: () => Infinity,
   shore: (back, along) => [back, along],

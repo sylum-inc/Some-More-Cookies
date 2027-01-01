@@ -9,7 +9,7 @@
  * and those are grown with the wood.
  */
 
-import { ROCK_POOLS, SHEET, SHELF, TUB, WALL, cordAt, lerp, standsInTheRock } from '@somemore/sim';
+import { IN_SPATE, ROCK_POOLS, SHEET, SHELF, TUB, WALL, cordAt, lerp, standsInTheRock } from '@somemore/sim';
 import { bundled, crosswise, inRows, onEnd, piled } from './laid.js';
 import { BEDS, CELLS as C } from './landmarkSheet.js';
 import { Made, type Flat, type Lump, type Spot } from './landmarkMaker.js';
@@ -33,6 +33,9 @@ const upTo = (n: number): number[] => Array.from({ length: n }, (_, i) => i);
 /** From there by steps to the one side and the other, for what is to lie in the first of them that has room: no further than `most` either way, metres. */
 const about = (first: number, most: number, step = 0.7): number[] =>
   upTo(Math.ceil((most * 4) / step)).map((i) => first + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * step).filter((along) => Math.abs(along) <= most);
+
+/** How wide a creek mostly is, which is how far apart the stones in it were put. On the evening when there is most water they stand out in it, and when there is least the last of them is up on the gravel. */
+const mostly = ({ widestM }: Spot): number => widestM / IN_SPATE;
 
 /** A flat stone big enough to stand on and look out from. */
 function lookout(m: Made, [x, z]: Flat, [w, h, d]: Point, turn = 0.4): Lump {
@@ -157,7 +160,8 @@ const timberTable: Build = (m) =>
 const creekStones: Build = (m) => {
   const { spot } = m;
   const top = spot.water + 0.1;
-  const [near, mid, far] = [spot.shore(-spot.wideM * 0.2, -0.05), spot.shore(-spot.wideM * 0.5, 0.1), spot.shore(-spot.wideM * 0.8, -0.05)];
+  const wide = mostly(spot);
+  const [near, mid, far] = [spot.shore(-wide * 0.15, -0.05), spot.shore(-wide * 0.5, 0.1), spot.shore(-wide * 0.85, -0.05)];
   for (const [x, z] of [near, far]) m.rock(x, z, [0.86, 0.5, 0.7], { flat: true, sides: 8, from: top - 0.5, sink: 0 });
   // "The middle one wobbles": it is a flat one on the top of another, and there is something between them.
   m.rock(...mid, [0.9, 0.48, 0.74], { flat: true, sides: 8, from: spot.water - 0.5, sink: 0 });
@@ -167,7 +171,7 @@ const creekStones: Build = (m) => {
   const gap = Math.hypot(dx, dz);
   const edge: Point = [mid[0] + (dx / gap) * 0.4, top - 0.05, mid[1] + (dz / gap) * 0.4];
   m.find('ph_creek_tin', edge, { faces: [dx / gap, 0.72, dz / gap], eye: [edge[0] + (dx / gap) * 0.52, top + 0.44, edge[2] + (dz / gap) * 0.52], stand: near, wide: 0.36, high: 0.28 });
-  const [a, b] = [spot.shore(0.1, 0), spot.shore(-spot.wideM - 0.1, 0)];
+  const [a, b] = [spot.shore(0.1, 0), spot.shore(-spot.widestM - 0.1, 0)];
   m.tread([a[0], top, a[1]], [b[0], top, b[1]], 0.7);
 };
 
@@ -1401,12 +1405,13 @@ const beck: Build = (m) => {
   m.tinted([0.7, 0.66, 0.6], () => {
     const top = spot.water;
     // A sill it comes down over.
+    const wide = mostly(spot);
     for (const i of upTo(4)) {
-      const [x, z] = spot.shore(-0.35 - i * (spot.wideM / 3.6), 0.3 + 0.2 * Math.sin(i * 2));
+      const [x, z] = spot.shore(-0.35 - i * (wide / 3.6), 0.3 + 0.2 * Math.sin(i * 2));
       m.rock(x, z, [1, 0.5, 0.9], { flat: true, sides: 7, from: top - 0.4 + (i % 2) * 0.06, sink: 0 });
     }
     for (const i of upTo(9)) {
-      const [x, z] = spot.shore(i % 2 ? rng.range(-0.3, 0.5) : -spot.wideM + rng.range(-0.5, 0.3), -2.6 + i * 0.62);
+      const [x, z] = spot.shore(i % 2 ? rng.range(-0.3, 0.5) : -wide + rng.range(-0.5, 0.3), -2.6 + i * 0.62);
       const s = rng.range(0.4, 0.95);
       m.rock(x, z, [s * 1.2, s * 0.8, s], { sides: 7 });
       if (s > 0.7) m.stop(x, z, s * 0.42);
@@ -1524,7 +1529,7 @@ const gateToNowhere: Build = (m) => {
 
 const plankBridge: Build = (m) => {
   const { spot } = m;
-  const [near, far] = [spot.shore(0.75, 0), spot.shore(-spot.wideM - 0.75, 0)];
+  const [near, far] = [spot.shore(0.75, 0), spot.shore(-spot.widestM - 0.75, 0)];
   const y = Math.max(m.ground(...near), m.ground(...far)) + 0.07;
   const run: Flat = [far[0] - near[0], far[1] - near[1]];
   const long = Math.hypot(...run);
@@ -1557,7 +1562,7 @@ const slot: Build = (m) => {
   m.tinted(WET, () => {
     // Carved in bands on the far side, where it has gone on cutting.
     for (const i of upTo(5)) {
-      const [x, z] = spot.shore(-spot.wideM - 0.5 - 0.25 * Math.sin(i * 1.7), -3.4 + i * 1.7);
+      const [x, z] = spot.shore(-mostly(spot) - 0.5 - 0.25 * Math.sin(i * 1.7), -3.4 + i * 1.7);
       const [w, h, d] = [rng.range(2, 2.6), rng.range(1.7, 2.6), rng.range(1.2, 1.7)];
       m.rock(x, z, [w, h * 0.45, d * 1.15], { sides: 9, flat: true });
       m.rock(x + 0.1, z, [w * 0.82, h * 0.3, d * 0.86], { sides: 9, flat: true, from: m.ground(x, z) + h * 0.3 });

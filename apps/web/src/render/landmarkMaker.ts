@@ -24,6 +24,8 @@ export interface Spot {
   /** How high the water lies, the same way, and how far it is to the other bank. */
   readonly water: number;
   readonly wideM: number;
+  /** And how wide it is when there is most in it. Nothing that stands in a creek or goes over it has moved since the last evening. */
+  readonly widestM: number;
   /** So far out from the fire along the way in, and so far to the right of it. */
   trail(out: number, aside: number): Flat;
   /** How far this is off the way in. */

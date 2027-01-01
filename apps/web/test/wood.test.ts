@@ -25,7 +25,8 @@ const turn = (a: number, b: number): number => {
 };
 
 describe('the wood a campsite is described as having', () => {
-  it('is the same wood on every visit', () => {
+  // And on another evening, with more water in the creek or less: `campground.test.ts`.
+  it('is the same wood however often it is planted', () => {
     const environment = getEnvironment('pine_hollow')!;
     const again = () =>
       buildCampground('pine_hollow', 'x', createRitual({ campsiteSeed: 'x', environmentId: 'pine_hollow', world: worldContentFor(environment) })).wood;

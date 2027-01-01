@@ -107,6 +107,9 @@ const ON_A_TREE: Readonly<Record<string, (grown: Grown) => Where | null>> = {
 
 export const isOnATree = (secretId: string): boolean => secretId in ON_A_TREE;
 
+/** All of those there are, at any campsite. */
+export const ON_TREES: readonly Pick<Curio, 'secretId' | 'label'>[] = Object.keys(ON_A_TREE).map((secretId) => ({ secretId, label: '' }));
+
 /** Each of the things there is to find tonight that is on a tree. */
 export function findsInTheWood(curios: readonly Pick<Curio, 'secretId' | 'label'>[], grown: Grown): PlacedFind[] {
   return curios.flatMap(({ secretId, label }): PlacedFind[] => {

@@ -101,6 +101,20 @@ export interface WaterBasin {
    * water, where everything past the shore line is water.
    */
   readonly halfWidthM?: number;
+  /** And on the evening when there is most water in it, where that changes. */
+  readonly fullHalfWidthM?: number;
+}
+
+/**
+ * The same water when there is as much in it as there ever is.
+ *
+ * What is here every evening goes by this and not by how wide the creek is
+ * tonight: the trees, the stones, and the places with names. Put clear of how
+ * wide it happened to be, half the wood at Pine Hollow stood somewhere else
+ * each time that they came back to it.
+ */
+export function inSpate(basin: WaterBasin): WaterBasin {
+  return basin.fullHalfWidthM === undefined ? basin : { ...basin, halfWidthM: basin.fullHalfWidthM };
 }
 
 /** Metres back from the water's edge, on either bank. Negative in the water. */

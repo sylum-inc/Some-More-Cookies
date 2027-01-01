@@ -12,6 +12,7 @@ import {
   WATER_Y,
   creekWander,
   deckHeight,
+  inSpate,
   mixSeeds,
   shoreSide,
   type Deck,
@@ -100,6 +101,7 @@ function spotOf(front: Front & { readonly covered?: boolean; readonly waterLevel
     ...(level ? { level: (x: number, z: number) => level(...outOf(front, [x, z])) - y } : {}),
     water: WATER_Y - y,
     wideM: basin?.halfWidthM === undefined ? 6 : basin.halfWidthM * 2,
+    widestM: basin?.halfWidthM === undefined ? 6 : inSpate(basin).halfWidthM! * 2,
     trail: (out, aside) => local(tc * out - ts * aside, ts * out + tc * aside),
     offTheWay: (x, z) => {
       const [wx, wz] = outOf(front, [x, z]);

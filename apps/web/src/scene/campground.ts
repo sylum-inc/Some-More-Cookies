@@ -17,7 +17,9 @@ import {
   basinFor,
   besideWall,
   createWorld,
+  curioAt,
   hashString,
+  inSpate,
   mixSeeds,
   outOfFrame,
   terrainHeight,
@@ -31,7 +33,7 @@ import { campsiteRadiusM } from '../state/worldContent.js';
 import { layTrunks, trunksInTheWay, type Trunk } from './fallen.js';
 import { landmarksCover, landmarksInTheWay, landmarksIndoors, landmarksKeepClear, landmarksUnderfoot, standLandmarks, type StandingLandmark } from './landmarks.js';
 import { findsOn, type PlacedFind } from './finds.js';
-import { findsInTheWood } from './findsInTheWood.js';
+import { ON_TREES, findsInTheWood } from './findsInTheWood.js';
 import { placedBefore, placedUnderTrees, type FuelPlace } from './heaps.js';
 import { BAG_AT, LAYOUT, benchToWorld, campFurniture, hashSeed } from './layout.js';
 import { foldAt, troddenBeside } from './listening.js';
@@ -107,6 +109,11 @@ export function buildCampground(
   // written down on the other.
   const { spec, shore } = ritual.water ?? {};
   const basin = spec && shore ? basinFor(spec, shore) : null;
+  // And a creek at its fullest. What grows here, and what lies about, is where
+  // it is every evening, and goes by nothing that is only so tonight: how wide
+  // the creek is, how much firewood there is, what has been found already. By
+  // those, half the wood was somewhere else each time that they came back.
+  const spate = basin && inSpate(basin);
   const shoreX = shore ? Math.cos(shore.bearing) * (shore.distanceM - 0.7) : 0;
   const shoreZ = shore ? Math.sin(shore.bearing) * (shore.distanceM - 0.7) : 0;
 
@@ -117,6 +124,8 @@ export function buildCampground(
   // What was built here, or fell here with a name, was here before the wood was.
   const standing = standLandmarks({ environmentId, seed, radius, basin: basin ?? undefined, ground, landmarks: ritual.landmarks, leftHere: ritual.leftHere, planOnly: true });
   const finds = findsOn(standing, ritual.curios);
+  /** And everything there ever is to find on them. */
+  const ever = findsOn(standing, standing.flatMap(({ made }) => made.finds.map(({ id }) => ({ secretId: id, label: '' }))));
   const { patches } = ritual.gathering;
   // Everything at the water only exists where there is water.
   const atTheWater: readonly Interactable[] = shore && spec
@@ -151,7 +160,7 @@ export function buildCampground(
   const taken = [
     ...namedTrunks({ seed, kits, landmarks: ritual.landmarks, ...(basin ? { basin } : {}) }),
     ...atTheWater.map(({ x, z }) => ({ x, z, radius: 0.6 })),
-    ...finds.flatMap(({ at, stand }) => [{ x: at.x, z: at.z, radius: 0.4 }, { ...stand, radius: 0.5 }]),
+    ...ever.flatMap(({ at, stand }) => [{ x: at.x, z: at.z, radius: 0.4 }, { ...stand, radius: 0.5 }]),
     ...(ritual.tidepools?.pools ?? []).map(({ x, z, radiusM }) => ({ x, z, radius: radiusM + 0.4 })),
   ];
   const fuel = placedBefore(patches, { environmentId, seed, standing, ground }, { taken, radius });
@@ -246,7 +255,11 @@ export function buildCampground(
    * a trunk is planted round the firewood and the bear box, not through
    * them. The scene draws this same list.
    */
-  const reachables = interactables.map((thing) => ({ x: thing.x, z: thing.z, radius: 0.9 }));
+  const reachables = [
+    ...interactables.filter(({ id }) => !named.has(id) && !id.startsWith('look:')),
+    ...fuel.map(({ x, z, kept }) => kept ?? { x, z }),
+    ...ever.map(lookedAt),
+  ].map(({ x, z }) => ({ x, z, radius: 0.9 }));
   const inTheWay = landmarksInTheWay(standing);
   const clear = [...reachables, ...landmarksKeepClear(standing)];
   const wood = environment
@@ -267,7 +280,7 @@ export function buildCampground(
   const inUse = [...clear, ...keepOut];
   /** Whether something this wide could lie there: not in the water, not on the way in, not in the machine. */
   const free = (x: number, z: number, room: number): boolean => {
-    if (basin && bankDistance(basin, x, z) < room) return false;
+    if (spate && bankDistance(spate, x, z) < room) return false;
     const along = x * Math.cos(TRAIL_BEARING) + z * Math.sin(TRAIL_BEARING);
     if (along > 0 && Math.abs(z * Math.cos(TRAIL_BEARING) - x * Math.sin(TRAIL_BEARING)) < room + 0.7) return false;
     return inUse.every((thing) => Math.hypot(thing.x - x, thing.z - z) > thing.radius + room);
@@ -291,8 +304,12 @@ export function buildCampground(
     ...trunksInTheWay(fallen),
   ];
   // And what is on one of the trees, now that there are some.
-  const onTrees = findsInTheWood(ritual.curios, { seed, radius, ...(basin ? { basin } : {}), trees: wood?.trees ?? [], obstacles, ground });
-  keepOut.push(...onTrees.map(({ stand }) => ({ ...stand, radius: 0.5 })));
+  const onAnyTree = findsInTheWood(ON_TREES, { seed, radius, ...(spate ? { basin: spate } : {}), trees: wood?.trees ?? [], obstacles, ground });
+  keepOut.push(...onAnyTree.map(({ stand }) => ({ ...stand, radius: 0.5 })));
+  const onTrees = onAnyTree.flatMap((find): PlacedFind[] => {
+    const curio = curioAt(ritual.curios, find.id);
+    return curio ? [{ ...find, label: curio.label }] : [];
+  });
   const world = createWorld({ seed, radius, ...(basin ? { basin } : {}), obstacles, interactables: [...interactables, ...toGather(offTrees), ...onTrees.map(lookedAt)], decks: landmarksUnderfoot(standing), indoors: landmarksIndoors(standing), ...(ritual.rail ? { line: { ...WAY_OUT, topAt: (along: number, aside: number) => walkedAt(ground, along, aside) } } : {}) });
 
   return { wood, stones, fallen, standing, fuel, finds: [...finds, ...onTrees], keepOut, world: ritual.mothSheet ? withSheet(world, ritual.mothSheet, sheetId(ritual)!) : world };

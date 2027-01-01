@@ -11,10 +11,10 @@
  * Pure, like `wood.ts`, so that a test can say whether the moss is in rings.
  */
 
-import { Rng, bankDistance, clamp01, hashString, mixSeeds, smoothstep, type WaterBasin } from '@somemore/sim';
+import { Rng, bankDistance, clamp01, hashString, inSpate, mixSeeds, smoothstep, type WaterBasin } from '@somemore/sim';
 import { BRUSH_SPEC, BRUSH_VARIANTS, KIT_BRUSH } from '../render/brush.js';
 import type { BrushKind } from '../render/brushAtlas.js';
-import { WATERLINE, isWater } from './layout.js';
+import { WATERLINE, floods } from './layout.js';
 import { TRAIL_BEARING } from './wood.js';
 
 export interface BrushKit {
@@ -226,6 +226,8 @@ const AGES = [
 
 export function plantUndergrowth(options: UndergrowthOptions): Planting[] {
   const { basin, ground } = options;
+  // What grows beside a creek grows beside the whole of its bed, whatever there is in it tonight.
+  const spate = basin && inSpate(basin);
   const reach = options.radius + BEYOND_FENCE_M;
   const keepOut = options.keepOut ?? [];
   const trees = options.trees ?? [];
@@ -240,7 +242,7 @@ export function plantUndergrowth(options: UndergrowthOptions): Planting[] {
     out: Math.hypot(x, z),
     along: x * cosT + z * sinT,
     aside: Math.abs(-x * sinT + z * cosT),
-    bank: basin ? bankDistance(basin, x, z) : 1e3,
+    bank: spate ? bankDistance(spate, x, z) : 1e3,
     fringe: fringe(x, z),
   });
 
@@ -276,7 +278,7 @@ export function plantUndergrowth(options: UndergrowthOptions): Planting[] {
     const stand: SpecialTools['stand'] = (x, z, o = {}) => {
       const floor = ground(x, z);
       // On the water or beside it. Nothing here does both.
-      if (isWater(basin, x, z, floor) !== (habit?.floats === true)) return false;
+      if (floods(basin, x, z, floor) !== (habit?.floats === true)) return false;
       let roll = rng.next();
       let age: (typeof AGES)[number] = AGES[2];
       for (const each of AGES) {

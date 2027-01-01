@@ -72,6 +72,7 @@ import {
   type PlayerState,
   type WalkableWorld,
   bankDistance,
+  inSpate,
 } from './locomotion.js';
 import {
   createPlace,
@@ -1266,7 +1267,9 @@ export function createRitual(options: RitualOptions): RitualState {
       })
     : null;
   const basin = water && basinFor(water.spec, water.shore);
-  const dry: { dry?: DryGround } = basin ? { dry: (x, z, room) => bankDistance(basin, x, z) > room } : {};
+  // Dry on every evening there is, or what has a name would be somewhere else on the next.
+  const spate = basin && inSpate(basin);
+  const dry: { dry?: DryGround } = spate ? { dry: (x, z, room) => bankDistance(spate, x, z) > room } : {};
 
   const lowWater = isLowWater(variations.role('water-level'));
   const landmarks = placeLandmarks({

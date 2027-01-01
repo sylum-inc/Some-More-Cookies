@@ -9,7 +9,7 @@
  * be impossible without importing the renderer into the state layer.
  */
 
-import { bankDistance, type WaterBasin } from '@somemore/sim';
+import { bankDistance, inSpate, type WaterBasin } from '@somemore/sim';
 
 /** Where everything stands. The fire pit is the origin of the world. */
 export const LAYOUT = {
@@ -52,6 +52,18 @@ export function isWater(basin: WaterBasin | undefined, x: number, z: number, gro
   if (!basin || ground >= WATERLINE) return false;
   // As far up its own bank as the surface is drawn: `plan` in `Shore.tsx`.
   return bankDistance(basin, x, z) < (basin.halfWidthM === undefined ? 1.5 : 0.45);
+}
+
+/**
+ * And whether there ever is, which is what anything that grows there goes by.
+ *
+ * A creek is wider on some evenings than on others, and what stands beside it
+ * has been there through all of them: so it is out of the whole of its bed,
+ * wherever the edge of the water happens to be tonight.
+ */
+export function floods(basin: WaterBasin | undefined, x: number, z: number, ground: number): boolean {
+  if (basin?.fullHalfWidthM === undefined) return isWater(basin, x, z, ground);
+  return bankDistance(inSpate(basin), x, z) < 0.05;
 }
 
 /** Transforms a point in the machine's local frame into world space. */

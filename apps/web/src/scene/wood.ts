@@ -19,7 +19,7 @@ import { Rng, mixSeeds, outOfFrame, terrainHeight, type Obstacle, type WaterBasi
 import { CANOE_REST_M } from '../render/landmarkModels.js';
 import { BOWED_PINE, HOLLOW_CEDAR, KITS_WITHIN_TREES, KIT_SPECIES, LONE_BIRCH, SPECIES_SPEC, commonShapes, trunkOf, type SpeciesId } from '../render/floraSpecies.js';
 import { GAUGE, HOLLOW, LEDGE } from '../render/measures.js';
-import { LAYOUT, isWater, treesForCover, type TreeCover } from './layout.js';
+import { LAYOUT, floods, treesForCover, type TreeCover } from './layout.js';
 
 /** One of the manifest's vegetation kits, as much of it as planting needs. */
 export interface WoodKit {
@@ -230,7 +230,7 @@ export function plantWood(options: WoodOptions): Wood {
     for (const thing of keepOut) {
       if (Math.hypot(thing.x - x, thing.z - z) < thing.radius + need.trunk + (need.brush ?? 0) * 0.6 + 0.35) return false;
     }
-    if (!need.wade && isWater(basin, x, z, ground(x, z))) return false;
+    if (!need.wade && floods(basin, x, z, ground(x, z))) return false;
     if (inOutline(species, x, z)) return false;
     if (!need.closesGap && distance < reach * 0.72 && inWindow(x, z)) return false;
     for (let i = 0; i < trees.length; i++) {
@@ -351,7 +351,7 @@ export function plantWood(options: WoodOptions): Wood {
       const x = Math.cos(bearing) * at;
       const z = Math.sin(bearing) * at;
       // In the water as readily as out of it: "going straight into the water".
-      if (!fits('cypress', x, z, { trunk, spacing: 4, wade: true, closesGap: isWater(basin, x, z, ground(x, z)) && at > 13 })) return false;
+      if (!fits('cypress', x, z, { trunk, spacing: 4, wade: true, closesGap: floods(basin, x, z, ground(x, z)) && at > 13 })) return false;
       stand('cypress', x, z, height, { tilt: rng.range(-0.02, 0.02) });
       return true;
     });

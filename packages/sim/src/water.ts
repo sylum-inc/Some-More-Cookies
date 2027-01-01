@@ -57,6 +57,8 @@ export interface WaterFeatureSpec {
   readonly label: string;
   /** Approximate width/extent in metres. */
   readonly widthM: number;
+  /** And how wide it is when there is most in it. No file says so: it is worked out with how wide it is tonight (`varyWater`). */
+  readonly widestM?: number;
   readonly flow: WaterFlow;
   /** 0 = opaque, 1 = glass. */
   readonly clarity: number;
@@ -224,7 +226,8 @@ function clearOfTheTrail(bearing: number, trail: number, distanceM: number, radi
  */
 export function basinFor(spec: WaterFeatureSpec, shore: Shore): WaterBasin {
   const { bearing, distanceM } = shore;
-  if (spec.widthM < 8) return { bearing, distanceM, depthM: 0.42, halfWidthM: Math.max(0.8, spec.widthM / 2) };
+  const half = (widthM: number): number => Math.max(0.8, widthM / 2);
+  if (spec.widthM < 8) return { bearing, distanceM, depthM: 0.42, halfWidthM: half(spec.widthM), ...(spec.widestM === undefined ? {} : { fullHalfWidthM: half(spec.widestM) }) };
   return { bearing, distanceM, ...(BEDS[spec.kind] ?? { depthM: KNEES_M }) };
 }
 

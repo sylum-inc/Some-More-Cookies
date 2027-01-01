@@ -401,8 +401,10 @@ prose over a quarter of the picture, to find out which way the clothesline was. 
 still what is read out (`surveySurroundings`).
 
 **It is what is said that gives way, and not what there is to press.** The words are in a
-box no taller than there is room for. On an upright picture they are under the buttons, so
-room is kept for more of them (`--sm-room`) and nothing moves under a thumb. With high
+box no taller than there is room for. On an upright picture they are under the buttons, and
+the longest there is is always there where nobody can see it (`.sm-hud-longest`), so that no
+line that comes or goes moves a button under a thumb. Over that are the pad and the buttons,
+one to a thumb, in a row that goes on to a second where they are too wide for it. With high
 contrast on, every button has its name beside the picture on it, the corner goes on to a
 second row sooner than off the edge, and a name too long for where it is has a shorter one
 written there (`word`), which is always a part of the one that is read out. `access` presses
@@ -1299,9 +1301,8 @@ nothing else.
   on a bird on the water is a dot with an eye in it, and then it goes down.
 - **The button is still there when it comes back.** On a tall screen the words are
   under the buttons, and the line that says what came back moved them 68 pixels up
-  and 44 down again just as somebody pressed. So the room for words grows at once
-  and shrinks only when nothing has come or gone for six seconds, and while there is
-  somewhere to call out to it does not shrink at all (`--sm-room` in `Hud.tsx`).
+  and 44 down again just as somebody pressed. There is always room for the longest
+  one now (4.1b).
 
 ### 4.1ab A hand in the water
 

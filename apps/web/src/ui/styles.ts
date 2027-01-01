@@ -278,9 +278,11 @@ export const GLOBAL_CSS = `
     there is more room across or down:
 
       TALL   the words dock to the bottom edge, in one full-width band, and
-             everything you can press stacks above them. This is the shape a
-             dialogue box has had since 1989 and it is the shape that leaves
-             the middle of the picture alone.
+             everything you can press is over them: the pad under one thumb
+             and the acts under the other, or over it where they are too wide
+             to be beside it. This is the shape a dialogue box has had since
+             1989 and it is the shape that leaves the middle of the picture
+             alone.
       WIDE   the words and the acts share one row, so the bottom of the screen
              is as tall as the taller of them rather than as tall as both, and
              the pad sits under the words on the left where a thumb is.
@@ -301,8 +303,8 @@ export const GLOBAL_CSS = `
     display: grid;
     align-content: end;
     grid-template-columns: 1fr;
-    grid-template-rows: auto auto minmax(0, 1fr);
-    grid-template-areas: "acts" "stick" "words";
+    grid-template-rows: auto minmax(0, 1fr);
+    grid-template-areas: "thumbs" "words";
     /* No further up than the corners come down, and it is what is said that
        gives way: with every channel talking at once at 1.8x text the oldest
        line goes, and not whatever is over it. That was the buttons, on a small
@@ -312,10 +314,11 @@ export const GLOBAL_CSS = `
     max-height: 100%;
     overflow: hidden;
   }
-  /* No taller than what is said: stretched to the row, it would measure the
-     buttons beside it. The room kept for more of it (\`Hud.tsx\`) is behind it. */
   .sm-hud-words { grid-area: words; align-self: end; min-height: 0; max-height: 100%; overflow: hidden; }
-  .sm-hud-bottom::after { content: ''; grid-area: words; height: var(--sm-room, 0); }
+  /* Upright the buttons are over it, and this is the room that is kept for the longest line of it. */
+  .sm-hud-longest { visibility: hidden; }
+  /* Upwards, so that it is the pad that stays at the bottom if they are one over the other. */
+  .sm-hud-thumbs { grid-area: thumbs; display: flex; flex-wrap: wrap-reverse; align-items: flex-start; }
   .sm-hud-stick { grid-area: stick; }
   /* Over the picture and out of everybody's way: there is no telling that it
      is there until somebody has tabbed to it, and it used to take the room for
@@ -323,7 +326,7 @@ export const GLOBAL_CSS = `
   .sm-hud-bite { position: absolute; top: 0; left: 50%; transform: translateX(-50%); pointer-events: none; }
   .sm-hud-bite:focus-within { z-index: 1; }
   @media (max-width: 500px) { .sm-hud-bite { left: 12px; transform: none; } }
-  .sm-hud-acts { grid-area: acts; }
+  .sm-hud-acts { grid-area: acts; margin-left: auto; }
   .sm-hud-small { display: contents; }
   .sm-hud-row { display: flex; flex-wrap: wrap; justify-content: flex-end; }
   /* Two to a row on a telephone held upright, and the camera is one of them. A
@@ -335,12 +338,13 @@ export const GLOBAL_CSS = `
     .sm-hud-pairs > .sm-hud-row:not([data-testid]) { display: contents; }
   }
   @media (min-aspect-ratio: 1/1) {
+    /* What the acts are taller by is over the words, and not shared out with a pad that may not be there. */
     .sm-hud-bottom {
       grid-template-columns: minmax(0, 1fr) auto;
-      grid-template-rows: none;
+      grid-template-rows: minmax(0, 1fr) auto;
       grid-template-areas: "words acts" "stick acts";
     }
-    .sm-hud-bottom::after { content: none; }
+    .sm-hud-thumbs { display: contents; }
     /* No further in from the side than a book that is open in front of them,
        and no more buttons than there is to the other side of it. */
     .sm-reading { --sm-words: max(24vw, var(--sm-clear, 0px)); }
@@ -350,18 +354,17 @@ export const GLOBAL_CSS = `
   @media (max-aspect-ratio: 1/1) {
     .sm-reading {
       height: 100%;
-      grid-template-rows: minmax(0, 1fr) auto auto;
-      grid-template-areas: "words" "stick" "acts";
+      grid-template-rows: minmax(0, 1fr) auto;
+      grid-template-areas: "words" "thumbs";
     }
-    .sm-reading::after { content: none; }
     .sm-reading .sm-hud-words { align-self: start; }
     /* Or at the top of it, where there is no room for it any lower: then beside what a thumb can do, as it is in a wide one. */
     .sm-reading.sm-overhead {
       height: auto;
       grid-template-columns: minmax(0, 1fr) auto;
-      grid-template-rows: none;
       grid-template-areas: "words acts" "stick acts";
     }
+    .sm-overhead .sm-hud-thumbs { display: contents; }
     .sm-overhead .sm-hud-words { align-self: end; }
   }
   /*

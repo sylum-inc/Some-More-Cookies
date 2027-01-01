@@ -7,7 +7,7 @@
  * and the two corner affordances (Passport, settings).
  */
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { RitualStage, RitualState, WayTo } from '@somemore/sim';
 import { Sprite, type SpriteName } from './Sprite.js';
 import { hudKey } from './hudKey.js';
@@ -413,8 +413,9 @@ export function waysPage(ways: readonly WayTo[]): readonly PanelBlock[] {
   const far = (way: WayTo): string => (way.paces === null ? '' : `${String(way.paces)}${way === first ? (way.paces === 1 ? ' pace' : ' paces') : ''}`);
   return [{ kind: 'ways', id: 'ways', rows: ways.map((way) => ({ arrow: ARROWS[way.eighth]!, what: way.name, far: far(way) })) }];
 }
-/** How long the buttons stay where they were once the words below them have gone. */
-const STAYS_PUT_MS = 6000;
+
+/** As long as a line of theirs ever is, for the room that takes. Nobody sees it. */
+const LONGEST = 'words '.repeat(10).trimEnd();
 
 export function guidanceFor(
   ritual: RitualState,
@@ -1114,37 +1115,21 @@ export function Hud(props: HudProps): React.ReactElement {
   // A hint that is kept up says nothing new, and a campsite would wait for the end of it all night.
   const isBusy = speaks !== null && !(speaks === 'hint' && props.keepHints);
   useEffect(() => onSpeaking?.(isBusy), [isBusy, onSpeaking]);
-  /*
-   * A button stays under the thumb.
-   *
-   * On a tall screen the words are below the buttons, and every line that came
-   * moved the lot by the height of it and every line that went moved it back:
-   * somebody reaching for "Get out" as the last one faded took a photograph. So
-   * the room there is for words grows as soon as it has to, and shrinks once
-   * nothing has come or gone for a while, or the evening has moved on and the
-   * buttons are other buttons. And where there is somewhere to call out to it
-   * does not shrink at all, since that one is held, and wanted again as soon as
-   * something comes back. On a wide screen the words are beside the buttons and
-   * move nothing: `.sm-hud-words` in `styles.ts` takes no notice of it there.
-   */
-  const words = useRef<HTMLDivElement>(null);
-  const [propped, setPropped] = useState({ on: '', px: 0 });
-  const calls = ritual.calling.heldS !== null || canCallOut(ritual) || hasBlade(ritual);
-  const page = [textScale, stage, surveyOpen].join('/');
-  const said = [speaks, props.notice, props.subtitle, hint, speaks === 'doing'].join('/');
-  const room = propped.on === page ? propped.px : 0;
-  useLayoutEffect(() => {
-    const now = words.current?.offsetHeight ?? 0;
-    setPropped((was) => {
-      const px = was.on === page ? Math.max(was.px, now) : now;
-      return was.on === page && was.px === px ? was : { on: page, px };
-    });
-  }, [page, said, room]);
-  useEffect(() => {
-    if (calls) return undefined;
-    const timer = setTimeout(() => setPropped({ on: '', px: 0 }), STAYS_PUT_MS);
-    return () => clearTimeout(timer);
-  }, [calls, page, said]);
+  /** What everything that is said is in: no wider than it can be read across, and no nearer the buttons than they are. */
+  const saidIn: React.CSSProperties = {
+    padding: scale(12),
+    display: 'flex',
+    flexDirection: 'column',
+    alignItems: 'flex-start',
+    justifyContent: 'flex-end',
+    gap: scale(6),
+    // Shrinks to whatever the two ends leave it, and never past zero:
+    // without `minWidth`, a flex item refuses to go below its longest
+    // word and pushes the thumb column off the screen instead.
+    maxWidth: 'min(34ch, var(--sm-words, 100%))',
+    minWidth: 0,
+    pointerEvents: 'none',
+  };
   /*
    * A row to each way, memoised on the ways themselves.
    *
@@ -1374,7 +1359,6 @@ export function Hud(props: HudProps): React.ReactElement {
       <div
         className={`sm-hud-bottom sm-hud-chrome${isReading(ritual) ? ` sm-reading${props.book?.overhead ? ' sm-overhead' : ''}${highContrast ? ' sm-named' : ''}` : ''}`}
         style={{
-          ['--sm-room' as string]: `${String(room)}px`,
           ['--sm-clear' as string]: `${String(Math.max(0, (props.book?.clearPx ?? 0) - (props.frameInset ?? 0)))}px`,
         }}
       >
@@ -1386,24 +1370,7 @@ export function Hud(props: HudProps): React.ReactElement {
         width so it cannot reach the thumb column on the far side — the two
         never share a row by construction rather than by measurement.
       */}
-      <div
-        className="sm-hud-words"
-        ref={words}
-        style={{
-          padding: scale(12),
-          display: 'flex',
-          flexDirection: 'column',
-          alignItems: 'flex-start',
-          justifyContent: 'flex-end',
-          gap: scale(6),
-          // Shrinks to whatever the two ends leave it, and never past zero:
-          // without `minWidth`, a flex item refuses to go below its longest
-          // word and pushes the thumb column off the screen instead.
-          maxWidth: 'min(34ch, var(--sm-words, 100%))',
-          minWidth: 0,
-          pointerEvents: 'none',
-        }}
-      >
+      <div className="sm-hud-words" style={saidIn}>
         {noticeBox}
         {props.subtitlesEnabled && props.subtitle && (
           <div
@@ -1527,25 +1494,39 @@ export function Hud(props: HudProps): React.ReactElement {
           <Signs hint={guidance} />
         </span>
       </div>
+      {/*
+        A button stays under the thumb.
+
+        On a tall screen the words are below the buttons, and every line that
+        came moved the lot up by the height of it, and every one that went let
+        it down again: somebody reaching for "Get out" as the last one faded took
+        a photograph. Letting them down later only made it a matter of luck. So
+        there is always room there for the longest there is, and the rest of
+        them go where it would. On a wide screen the words are beside the buttons
+        and move nothing.
+      */}
+      <div className="sm-hud-words sm-hud-longest" aria-hidden="true" style={saidIn}>
+        <div style={plate(textScale, highContrast)}>{LONGEST}</div>
+      </div>
 
       {/*
-        The pad, in its own area rather than sharing a row with the acts.
+        The pad, and what can be done, under a thumb each.
 
-        It was one flex row of [pad, acts] with `space-between`, which meant
-        the pad and the acts were one object as far as the layout went and the
-        words could only ever be above or below *both* of them. Separating them
-        is what lets the wide arrangement put the words and the pad down the
-        left and the acts up the right — which is the doctrine at the top of
-        this file, finally expressed as boxes.
+        Upright they are one row, or two where what can be done is too wide to
+        be beside the pad. On a wide screen the two of them are not together at
+        all: the words and the pad are down the left and the acts up the right,
+        which is the doctrine at the top of this file expressed as boxes.
 
         Always rendered, and padded only when there is something in it: an
         empty grid area costs nothing, but an empty *padded* one is twelve
         pixels of gap under the words on every device that has no thumb.
       */}
+      <div className="sm-hud-thumbs">
       <div
         className="sm-hud-stick"
         style={{
-          padding: props.stick === undefined ? 0 : `0 ${scale(12)} ${scale(12)}`,
+          // What is to the right of it has as much to the left of itself.
+          padding: props.stick === undefined ? 0 : `0 0 ${scale(12)} ${scale(12)}`,
           pointerEvents: 'none',
         }}
       >
@@ -1623,6 +1604,7 @@ export function Hud(props: HudProps): React.ReactElement {
             menu (spec: contextual direct manipulation), so this appears only
             when the player has actually walked up to something. */}
         {reachButton}
+      </div>
       </div>
       </div>
       </div>

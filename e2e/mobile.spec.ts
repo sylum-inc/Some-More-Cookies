@@ -19,7 +19,7 @@
  */
 
 import { expect, test, type Page } from '@playwright/test';
-import { SHOTS, act, capture, hudBoxes, hudCollisions } from './helpers.js';
+import { SHOTS, act, capture, hudBoxes, hudCollisions, speaking } from './helpers.js';
 import { advanceUntil } from './helpers.js';
 import { waitForCameraStill } from './stages.js';
 
@@ -782,6 +782,43 @@ test.describe('and no pad where there is no thumb', () => {
  * first of those with three sticks in it pushed one of the two buttons down
  * under the other, on the width of phone that most people have.
  */
+test.describe('a line under the buttons', () => {
+  test.use({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, hasTouch: true, isMobile: true });
+
+  /*
+   * Held upright the words are below them. They went up to make room for a line
+   * and came down again some time after it, and whoever pressed one just then
+   * pressed the picture that was behind it, and walked off.
+   */
+  test('moves none of them, coming or going', async ({ page }) => {
+    await page.goto('/?camp=camp-arms&env=pine_hollow');
+    await page.waitForFunction(() => Boolean(window.__someMore?.three));
+    await act(page, 'arrive');
+    await waitForCameraStill(page);
+    const buttons = (): Promise<(number | string)[][]> =>
+      page.evaluate(() =>
+        [...document.querySelectorAll('.sm-hud-bottom button, [data-testid="stick"]')].map((button) => {
+          const { left, top, width, height } = button.getBoundingClientRect();
+          return [button.getAttribute('aria-label') ?? 'the pad', ...[left, top, width, height].map(Math.round)];
+        }),
+      );
+    // With nobody else saying anything first.
+    await expect.poll(() => speaking(page), { timeout: 40_000 }).toEqual([]);
+    for (const textScale of [1, 1.8]) {
+      await page.evaluate((textScale) => window.__someMore!.store.updateAccessibility({ textScale }), textScale);
+      await page.waitForTimeout(300);
+      const before = await buttons();
+      expect(before.length, 'nothing to be moved').toBeGreaterThanOrEqual(3);
+      // As long as any line there is, and one row of it.
+      for (const line of ['Under it is a permit for a campsite a long way from here.', null, 'The date is next year.', null]) {
+        await page.evaluate((line) => window.__someMore!.store.setNotice(line), line);
+        await expect(page.getByTestId('notice')).toHaveCount(line ? 1 : 0);
+        expect(await buttons(), `text at ${textScale}, and ${line ? `"${line}"` : 'that gone again'}`).toEqual(before);
+      }
+    }
+  });
+});
+
 test.describe('an armful of wood', () => {
   test.use({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, hasTouch: true, isMobile: true });
 

@@ -38,7 +38,7 @@ import {
   rememberPhotograph,
   type Familiarity,
 } from './familiarity.js';
-import { comeNearer, comeToLook, follow, potter, setOut, turnBack, visit, wouldGoTo, type Goer, type WildlifeCountry, type WildlifeHaunt } from './haunts.js';
+import { cameAndWent, comeNearer, comeToLook, follow, potter, setOut, turnBack, visit, wouldGoTo, type Goer, type WildlifeCountry, type WildlifeHaunt } from './haunts.js';
 import { Rng, hashString, mixSeeds } from './rng.js';
 import { createEvidence, type SignificanceEvidence } from './significance.js';
 import { createSwarm, lotsOf, showing, stepSwarm, type Swarm } from './swarm.js';
@@ -789,6 +789,13 @@ function comeFromSomewhere(state: WildlifeState, country: WildlifeCountry, anima
   const comfortM = comfortOf(effectiveShyness(animal, state.familiarity));
   setOut(animal, { haunt: species.haunt ?? ANY_HAUNT, individual, comfortM, awayM: state.config.departureRadiusM }, country, rng);
   measure(animal);
+}
+
+/** One of these that had been and gone before anybody came tonight, and everywhere it went while it was here. */
+export function beforeAnybody({ country, config }: WildlifeState, species: WildlifeSpecies, staysS: number, dt: number, rng: Rng, at: (animal: Goer) => void): void {
+  if (!country || !species.haunt) return;
+  const arrival = { haunt: species.haunt, individual: { id: species.id, persistent: true }, comfortM: comfortOf(species.shyness), awayM: config.departureRadiusM };
+  cameAndWent(arrival, country, staysS, dt, rng, at);
 }
 
 /** The one of these that lives here and nowhere else, whatever the hour and whoever else has come. */

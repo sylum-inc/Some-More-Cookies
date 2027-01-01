@@ -18,7 +18,7 @@
  * is only which stretches it is given.
  */
 
-import { bankDistance, creekWander, footing, wayRound, type WalkableWorld } from './locomotion.js';
+import { WATER_Y, bankDistance, creekWander, footing, wayRound, type WalkableWorld } from './locomotion.js';
 import { angleDelta, approach, clamp, lerp, smoothstep, TAU } from './math.js';
 import { hashString, type Rng } from './rng.js';
 import { vec3, type Vec3 } from './types.js';
@@ -140,8 +140,6 @@ export interface Arrival {
 
 /** Anything lower than this can be seen over, however small it is that is standing in it. */
 const LOW_M = 0.12;
-/** How high the water is, which is the same at every campsite that has any. */
-export const WATER_Y = -0.16;
 /** How far down something goes that goes down. */
 const UNDER_M = 0.42;
 /** What it leaves between itself and whatever is standing there. */
@@ -156,6 +154,9 @@ const CRAWL_MS = 0.3;
 const AT_IT_M = 0.4;
 /** How high up a branch is best, where there is a choice: any higher and nobody looks. */
 const EYE_LEVEL_M = 2.2;
+
+/** Nothing takes longer than this to get here, seconds. */
+const LONGEST_WAY_S = 120;
 
 type Spot = { readonly x: number; readonly z: number };
 
@@ -700,4 +701,25 @@ export function turnBack(animal: Goer, haunt: WildlifeHaunt, country: WildlifeCo
   } else {
     redirect(animal, [{ by: 'feet', to: awayOnFoot(p, away, awayM + 1, haunt, country, rng), speed }]);
   }
+}
+
+/**
+ * The whole of a visit that nobody was there for: in from wherever it comes
+ * from, about for so many seconds, and home again. `at` is told of every step,
+ * which is how there come to be prints of something that has gone.
+ */
+export function cameAndWent(arrival: Arrival, country: WildlifeCountry, staysS: number, dt: number, rng: Rng, at: (animal: Goer) => void): void {
+  const { haunt, awayM } = arrival;
+  const animal: Goer = { position: vec3(), facing: 0, steep: 0, aloft: 0, way: null };
+  const goes = (): void => {
+    for (let s = 0; s < LONGEST_WAY_S && !follow(animal, haunt, country, dt); s += dt) at(animal);
+  };
+  setOut(animal, arrival, country, rng);
+  goes();
+  for (let s = 0; s < staysS; s += dt) {
+    potter(animal, haunt, country, FIRE, dt, rng);
+    at(animal);
+  }
+  turnBack(animal, haunt, country, FIRE, awayM, haunt.pace, rng);
+  goes();
 }

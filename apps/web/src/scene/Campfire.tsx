@@ -40,6 +40,7 @@ import { VOICE_SPATIAL_OPTIONS } from '../net/voice.js';
 import type { RenderSettings } from '../render/ps1.js';
 import { Camper, type Around } from './camper.js';
 import { activityOf, postureOf, roomAtTheFire, underThem, whereabouts } from './company.js';
+import type { Tracks } from './tracks.js';
 import { LampLights } from './lampLights.js';
 import { LAYOUT, machineToWorld } from './layout.js';
 import type { Patch } from './nameplate.js';
@@ -62,6 +63,8 @@ export interface CampfireSceneProps {
   player: PlayerState;
   walkable: WalkableWorld;
   textScale: number;
+  /** Where their feet have been. */
+  tracks: Tracks;
   /** What we are down beside, or have picked up to look at. */
   inspectingRef: React.RefObject<string | null>;
   audio?: React.RefObject<AudioBridge | null>;
@@ -69,7 +72,7 @@ export interface CampfireSceneProps {
   micMuted?: boolean;
 }
 
-export function CampfireScene({ fire, ritual, settings, player, walkable, textScale, inspectingRef, audio, micMuted = true }: CampfireSceneProps): React.ReactElement {
+export function CampfireScene({ fire, ritual, settings, player, walkable, textScale, tracks, inspectingRef, audio, micMuted = true }: CampfireSceneProps): React.ReactElement {
   const rootRef = useRef<THREE.Group>(null);
   /** The campsite seed the local player has been placed at, once. */
   const placedAtSeed = useRef<number | null>(null);
@@ -178,6 +181,7 @@ export function CampfireScene({ fire, ritual, settings, player, walkable, textSc
         camper = new Camper(person, settings);
         campers.set(person.accountId, camper);
         root.add(camper.group);
+        tracks.arrives(person.accountId, at);
       }
       const around: Around = {
         sights,
@@ -187,6 +191,7 @@ export function CampfireScene({ fire, ritual, settings, player, walkable, textSc
         still: settings.reducedMotion,
       };
       camper.follow(dt, person, at, around);
+      tracks.goes(person.accountId, camper.group.position, camper.facing);
       if (camper.lamp) lamps.shine(camper.light, dark, (x, z) => footing(walkable, x, z));
       const flash = settings.reducedMotion || settings.flicker < 0.5 ? null : camper.flash(around);
       if (flash) lamps.flash(flash);

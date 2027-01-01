@@ -156,6 +156,11 @@ export interface CampsiteMemory {
    */
   register?: RegisterMemory;
   /**
+   * Where their own feet went, where the ground keeps that from one visit to the
+   * next: see `Tracks.kept`. Only on this device, and only where it shows.
+   */
+  trodden?: readonly number[];
+  /**
    * How well the animals that live here know this player.
    *
    * Per individual, and it stays with the campsite: the fox at Pine Hollow
@@ -493,6 +498,12 @@ export class Store {
    */
   campfire: import('../net/campfire.js').Campfire | null = null;
 
+  /** Where their feet have been tonight that will show next time. The page knows, and says so here. */
+  trodden: (() => readonly number[]) | null = null;
+  /** The campsite they walked in to, as they had left it. */
+  private readonly asItWas: CampsiteMemory;
+  private readonly walkedInAt: number;
+
   constructor(options: {
     environmentId: string;
     campsiteSeed: string;
@@ -519,6 +530,8 @@ export class Store {
     const remembered =
       passport.campsites[options.campsiteSeed] ??
       createCampsiteMemory(options.campsiteSeed, options.environmentId);
+    this.asItWas = remembered;
+    this.walkedInAt = now;
     const memory: CampsiteMemory = {
       ...createCampsiteMemory(options.campsiteSeed, options.environmentId),
       ...remembered,
@@ -911,6 +924,8 @@ export class Store {
       if (!constellations.includes(id)) constellations.push(id);
     }
 
+    const trodden = this.trodden?.() ?? previous.trodden ?? [];
+
     const memory: CampsiteMemory = {
       campsiteSeed: seed,
       environmentId: this.state.environmentId,
@@ -928,6 +943,7 @@ export class Store {
        */
       hearth: bankHearth(ritual.fire, ritual.hearth),
       ...(ritual.register ? { register: bankRegister(ritual.register) } : {}),
+      ...(trodden.length > 0 ? { trodden } : {}),
       /*
        * And what the animals here learned tonight, merged rather than
        * replaced — this runs on a timer, so an evening must not be worth more
@@ -958,6 +974,13 @@ export class Store {
     this.set({ passport });
     this.persistPassport();
     return memory;
+  }
+
+  /** Where their feet had been when they were last here, and how long ago that is. Nothing at somebody else's fire. */
+  lastTime(): { readonly trodden: readonly number[]; readonly hoursAway: number } | null {
+    const { campsiteSeed, lastVisitAt, trodden } = this.asItWas;
+    if (lastVisitAt <= 0 || campsiteSeed !== this.state.campsiteSeed) return null;
+    return { trodden: Array.isArray(trodden) ? trodden : [], hoursAway: Math.max(0, (this.walkedInAt - lastVisitAt) / 3_600_000) };
   }
 
   /** This campsite's memory, for the Passport's campsite page. */

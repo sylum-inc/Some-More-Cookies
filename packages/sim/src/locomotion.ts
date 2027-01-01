@@ -58,11 +58,16 @@ export function terrainHeight(
   // The land rolls lower than the water lies in places, and beside the water it
   // may not: a creek ran along the top of its own ground there.
   const bank = lerp(base, Math.max(base, BANK_M), 1 - smoothstep(0.5, 5, back));
-  return lerp(bank, -basin.depthM, basinDepth(basin, back));
+  return lerp(bank, -basin.depthM, basinDepth(basin, back)) - Math.min(DEEPEST_M, (basin.deepensM ?? 0) * Math.max(0, -back - DEEPENS_FROM_M));
 }
 
-/** The least the ground stands at beside water, which lies at -0.16. */
+/** How high all the water there is lies. */
+export const WATER_Y = -0.16;
+/** The least the ground stands at beside it. */
 const BANK_M = -0.03;
+/** How far out it starts going down for good, and when it stops, because by then nobody can see that it has, metres. */
+const DEEPENS_FROM_M = 2.5;
+const DEEPEST_M = 6;
 
 /**
  * Where the ground goes down to meet the water.
@@ -74,9 +79,10 @@ const BANK_M = -0.03;
  * the simulation and the renderer both use, for exactly the reason
  * `terrainHeight` is analytic in the first place.
  *
- * It is deliberately shallow. The campsite bound stops a player well before
- * the middle of a lake, so the only water anyone can stand in is the margin,
- * and the margin is ankle-deep.
+ * All of it was knee deep for as far as it went, and a campsite goes on for
+ * thirty metres into the lake, so that was how far out you could stand. Open
+ * water goes on getting deeper, and somebody stops where it is up to their
+ * thighs (`tooDeep`).
  */
 export interface WaterBasin {
   /** Direction from the fire toward the water, radians. */
@@ -85,6 +91,10 @@ export interface WaterBasin {
   readonly distanceM: number;
   /** How far below the clearing's datum the bed settles. */
   readonly depthM: number;
+  /** How far out from the edge that is, metres, for open water. */
+  readonly shelfM?: number;
+  /** And how much lower it is for every metre after the first few, where it goes on going down. */
+  readonly deepensM?: number;
   /**
    * Half-width of a channel, metres, for a creek or a beck. Omitted for open
    * water, where everything past the shore line is water.
@@ -121,14 +131,14 @@ export const CREEK_WANDERS = [
 /**
  * 0 on dry land, 1 where the bed is as deep as it goes.
  *
- * A lake shelves over six metres and a creek is cut. This took the lesser of
+ * A lake shelves over some metres and a creek is cut. This took the lesser of
  * the two for a creek, so a channel two metres across had shelved a third of
  * the way to its own bed by the time it reached the far bank, and where the
  * ground was high there was no creek at all.
  */
 function basinDepth(basin: WaterBasin, back: number): number {
   const half = basin.halfWidthM;
-  if (half === undefined) return smoothstep(-0.6, 6, -back);
+  if (half === undefined) return smoothstep(-0.6, basin.shelfM ?? 6, -back);
   return 1 - smoothstep(half * 0.55, half * 1.25, back + half);
 }
 
@@ -227,7 +237,7 @@ export interface Deck {
   /** No shape that has a name. Then `y` is the highest of it, and the size is the size of what it all goes into. */
   readonly heap?: Heap;
   /** What it is, if it is not stone: boards, or a heap of what the ground here is anyway. */
-  readonly of?: 'boards' | 'earth';
+  readonly of?: 'boards' | 'earth' | 'snow';
 }
 
 /** The most you can step up. Any higher and it is something in the way. */
@@ -289,6 +299,13 @@ export function footing(world: WalkableWorld, x: number, z: number, from = Infin
   }
   return y;
 }
+
+/** As deep as anybody goes in, metres: about the top of their legs. */
+export const WADES_M = 0.78;
+
+/** Whether the water there is over that, for somebody with their feet at that height. Boards over it are not in it. */
+export const tooDeep = (world: WalkableWorld, x: number, z: number, from = Infinity): boolean =>
+  world.basin?.deepensM !== undefined && bankDistance(world.basin, x, z) < -DEEPENS_FROM_M && footing(world, x, z, from) < WATER_Y - WADES_M;
 
 /** What somebody is standing on there that is not the ground. Null is the ground. */
 export function standingOn(world: WalkableWorld, x: number, z: number, from = Infinity): Deck | null {
@@ -867,6 +884,18 @@ export function stepPlayer(player: PlayerState, world: WalkableWorld, intent: Mo
     if (deckHeight(deck, nextX, player.position.z) === null) nextZ = player.position.z;
     else if (deckHeight(deck, player.position.x, nextZ) === null) nextX = player.position.x;
     else [nextX, nextZ] = [player.position.x, player.position.z];
+  }
+
+  // --- Water too deep to stand in -----------------------------------------
+  if (tooDeep(world, nextX, nextZ, feet)) {
+    // No further out than they are, and as far along it as they like.
+    const [cos, sin] = [Math.cos(world.basin!.bearing), Math.sin(world.basin!.bearing)];
+    const out = Math.max(0, (nextX - player.position.x) * cos + (nextZ - player.position.z) * sin);
+    nextX -= cos * out;
+    nextZ -= sin * out;
+    const going = Math.max(0, player.velocity.x * cos + player.velocity.z * sin);
+    player.velocity.x -= cos * going;
+    player.velocity.z -= sin * going;
   }
 
   // --- Campsite bounds ---------------------------------------------------

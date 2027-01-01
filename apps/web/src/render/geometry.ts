@@ -507,14 +507,17 @@ export function createTerrainGeometry(
  *
  * They have the ground's own picture on them, where that would be if it were
  * flat, and the ground's own tint: what there is to see of a heap is how it is
- * lit.
+ * lit. `light` is how light each of its rows is, for one that is thin enough at
+ * its edge for what is under it to come through.
  */
-export function createDriftGeometry(heaps: readonly Heap[], grid: TerrainGrid): THREE.BufferGeometry {
+export function createDriftGeometry(heaps: readonly Heap[], grid: TerrainGrid, light: readonly number[] = []): THREE.BufferGeometry {
   const at: number[] = [];
   const uv: number[] = [];
   const index: number[] = [];
+  const lit: number[] = [];
   for (const rows of heaps) {
     const wide = rows[0]!.length;
+    for (let j = 0; j < rows.length; j++) lit.push(...Array.from({ length: wide }, () => light[j] ?? 1));
     const first = at.length / 3;
     for (const [x, y, z] of rows.flat()) {
       at.push(x, y, z);
@@ -537,6 +540,8 @@ export function createDriftGeometry(heaps: readonly Heap[], grid: TerrainGrid): 
   geometry.computeVertexNormals();
   geometry.setAttribute('color', groundTint(geometry.getAttribute('position') as THREE.BufferAttribute, grid.seed));
   if (grid.basin) wetTheEdge(geometry, grid.basin);
+  const color = geometry.getAttribute('color') as THREE.BufferAttribute;
+  lit.forEach((value, i) => color.setXYZ(i, color.getX(i) * value, color.getY(i) * value, color.getZ(i) * value));
   return geometry;
 }
 

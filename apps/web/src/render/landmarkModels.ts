@@ -585,11 +585,7 @@ const trodden = (m: Made, at: Flat, size: Flat, turn: number): void => {
 
 /** What is left of a drift: thin and ragged at its edge, and nowhere as deep as a boot. */
 const lyingSnow = (m: Made, at: Flat, size: Flat, deep: number, turn: number): void => {
-  const ring = (share: number, up: number): Point[] => ragged(m, at, size, turn, share, up);
-  // Grey with whatever has blown onto it where it is thinnest, and wettest.
-  m.tinted([0.6, 0.63, 0.68], () => m.cloth([ring(1, 0.004), ring(0.92, deep * 0.2)], C.snow, [4, 1]));
-  m.tinted([0.82, 0.86, 0.92], () => m.cloth([ring(0.92, deep * 0.2), ring(0.74, deep * 0.62)], C.snow, [4, 1]));
-  m.cloth([ring(0.74, deep * 0.62), ring(0.36, deep), ring(0.01, deep * 0.94)], C.snow, [4, 1]);
+  m.drift([[1, 0.004], [0.92, deep * 0.2], [0.74, deep * 0.62], [0.36, deep], [0.01, deep * 0.94]].map(([share, up]) => ragged(m, at, size, turn, share!, up!)), { of: 'snow' });
 };
 
 /* --- Sweetgrass Coulee ----------------------------------------------------- */
@@ -893,7 +889,7 @@ const ashDunes: Build = (m) => {
           at(along + rng.range(-0.1, 0.1), across - (1.15 + rng.range(-0.12, 0.16)) * full, -0.06),
         ];
       }),
-      { blown: true, grown: true },
+      { of: 'blown', grown: true },
     );
   }
 };

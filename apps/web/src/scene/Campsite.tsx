@@ -63,6 +63,7 @@ import { shadowsSeenFrom } from '../render/firelight.js';
 import { LAND, LAND_EXPOSURE, lightLand } from '../render/skyline.js';
 import { showsBeside } from '../render/water.js';
 import { OUTSKIRTS, TILE_MEAN, goOverToCountry, paintOutskirts, thinLitter } from '../render/outskirts.js';
+import { takesPrints } from '../render/prints.js';
 import { WOODS } from '../render/woodMap.js';
 import { GROUND_TILE_MEAN, TRODDEN_LIFT, createGroundTile, type GroundTile } from '../render/groundTiles.js';
 import { getTexture } from '../render/textures.js';
@@ -230,6 +231,9 @@ const GROUND_CHILL = new THREE.Color(0x6a7686);
  * frame rather than a surface.
  */
 const SNOW_LYING = new THREE.Color(0xd2dae4);
+const SNOW_UNDONE = new THREE.Color();
+/** How light a patch of it is, from its edge in. At the edge it is thin, and wet, and grey with what has blown onto it. */
+const SNOW_THINS = [0.6, 0.82, 1, 1, 1];
 
 /**
  * How shiny dry ground is, as a share of three's fixed 4% reflection.
@@ -501,6 +505,13 @@ export function Campsite({
     return tile;
   }, [seed, groundTexture]);
   useEffect(() => () => blownTile.texture.dispose(), [blownTile]);
+  /** And where there is snow left on it from before. */
+  const snowTile = useMemo(() => {
+    const tile = createGroundTile('snow', seed);
+    tile.texture.repeat.copy(groundTexture.repeat);
+    return tile;
+  }, [seed, groundTexture]);
+  useEffect(() => () => snowTile.texture.dispose(), [snowTile]);
   /*
    * Eighty-five centimetres for the trodden ring, against two metres for the
    * litter, which is exactly the terrain's, so the mat has no outer edge at
@@ -523,7 +534,7 @@ export function Campsite({
     return { terrain: undo(EARTH.terrain, groundTile), blown: undo(EARTH.terrain, blownTile), duff: undo(EARTH.duff, groundTile), worn: undo(EARTH.worn, troddenTile) };
   }, [groundTile, blownTile, troddenTile]);
 
-  const [groundMaterial, blownMaterial] = useMemo(() => {
+  const floors = useMemo(() => {
     const floor = (map: THREE.Texture) => {
       const material = createPs1Material({
         settings,
@@ -537,6 +548,7 @@ export function Campsite({
         glints: { mean: GROUND_TILE_MEAN, evenly: DRY_GROUND_SHEEN },
       });
       goOverToCountry(material, hasLine);
+      takesPrints(material, 'vGroundAt');
       // Everything that lies on it is a centimetre or two above it, which is less
       // than its corners are moved by being snapped to the picture.
       material.polygonOffset = true;
@@ -544,8 +556,9 @@ export function Campsite({
       material.polygonOffsetUnits = 1;
       return material;
     };
-    return [floor(groundTexture), floor(blownTile.texture)] as const;
-  }, [settings, groundTexture, blownTile, palette.ground, hasLine]);
+    return { ground: floor(groundTexture), blown: floor(blownTile.texture), snow: floor(snowTile.texture) };
+  }, [settings, groundTexture, blownTile, snowTile, palette.ground, hasLine]);
+  const groundMaterial = floors.ground;
 
   /**
    * The ground's two colours: the one the manifest asked for, and a daylight
@@ -703,6 +716,7 @@ export function Campsite({
       glints: { mean: GROUND_TILE_MEAN, evenly: DRY_GROUND_SHEEN },
     });
     thinLitter(material, 'litter', groundCover.edge);
+    takesPrints(material, 'vLitterAt');
     return material;
   }, [settings, groundTile, palette.ground, groundCover]);
 
@@ -729,6 +743,7 @@ export function Campsite({
       glints: { mean: GROUND_TILE_MEAN * TRODDEN_LIFT * 0.85, evenly: 0.22 },
     });
     thinLitter(material, 'bare', groundCover.edge);
+    takesPrints(material, 'vLitterAt');
     return material;
   }, [settings, troddenTile, palette.ground, groundCover]);
 
@@ -886,7 +901,7 @@ export function Campsite({
   const drifts = useMemo(
     () =>
       landmarksDrifts(standing).map(({ heaps, ...drift }) => {
-        const geometry = createDriftGeometry(heaps, terrainGrid);
+        const geometry = createDriftGeometry(heaps, terrainGrid, drift.of === 'snow' ? SNOW_THINS : []);
         paintOutskirts(geometry, skyline?.country.surface, (x, z) => openWater(basin, x, z));
         return { ...drift, geometry };
       }),
@@ -1926,7 +1941,9 @@ export function Campsite({
     paint(wornMaterial, 'worn', 1.06);
     paint(duffMaterial, 'duff', 1);
     paint(groundMaterial, 'terrain', CANOPY_SHADE);
-    paint(blownMaterial, 'blown', CANOPY_SHADE);
+    paint(floors.blown, 'blown', CANOPY_SHADE);
+    // What is left of the snow is snow, at whatever hour it is.
+    floors.snow.color.copy(SNOW_LYING).multiplyScalar(1 / GROUND_TILE_MEAN).multiply(SNOW_UNDONE.setRGB(...snowTile.undone)).multiplyScalar(1 - surfaces.wet * 0.2);
     WOODS.uWoodsFloor.value.copy(groundMaterial.color).multiplyScalar(TILE_MEAN);
     /*
      * And what a wet surface does that a dark one does not: come back at you.
@@ -1941,7 +1958,7 @@ export function Campsite({
     // Roughness only shapes a reflection; `sheen` is whether there is one. Dry
     // litter has next to none.
     const sheen = DRY_GROUND_SHEEN + (WET_GROUND_SHEEN - DRY_GROUND_SHEEN) * surfaces.wet;
-    for (const m of [groundMaterial, blownMaterial, wornMaterial, duffMaterial]) {
+    for (const m of [floors.ground, floors.blown, floors.snow, wornMaterial, duffMaterial]) {
       m.roughness = wetRoughness;
       setSheen(m, sheen);
     }
@@ -2086,13 +2103,13 @@ export function Campsite({
 
       {/* Ground */}
       <mesh name="ground-terrain" geometry={terrain} material={groundMaterial} receiveShadow />
-      {drifts.map(({ id, blown, alone, geometry }) => (
+      {drifts.map(({ id, of, alone, geometry }) => (
         <mesh
-          key={`${id}-${blown}`}
+          key={`${id}-${of}`}
           name={`${id}-drift`}
           geometry={geometry}
-          material={blown ? blownMaterial : groundMaterial}
-          castShadow={blown}
+          material={floors[of]}
+          castShadow={of === 'blown'}
           receiveShadow
           {...(alone && onVisitLandmark ? touch(() => onVisitLandmark(id)) : {})}
         />

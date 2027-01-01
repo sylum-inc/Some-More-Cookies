@@ -72,15 +72,17 @@ describe('there is water in it', () => {
     }
   });
 
-  it.each(LAKES)('%s (%s): the lake begins where the shore is, and gets deeper', (id, seed) => {
+  it.each(LAKES)('%s (%s): the lake begins where the shore is, and gets deeper if it is one that does', (id, seed) => {
     const ground = groundOf(id, seed);
+    const deepens = camp(id, seed).world.basin!.deepensM !== undefined;
     const { surfaceY } = waterOf(id, seed).shore;
     for (let along = -20; along <= 20; along += 2) {
       expect(ground(...by(id, seed, along, -1.6)) - surfaceY, `${along} m along, on the beach`).toBeGreaterThan(0);
       let last = -Infinity;
-      for (const out of [3.5, 4.5, 6]) {
+      for (const out of [3.5, 4.5, 6, 12]) {
         const under = surfaceY - ground(...by(id, seed, along, out));
-        expect(under, `${along} m along, ${out} m out`).toBeGreaterThan(Math.max(0, last));
+        expect(under, `${along} m along, ${out} m out`).toBeGreaterThan(0.05);
+        expect(under, `${along} m along, ${out} m out`).toBeGreaterThan(last + (deepens ? 0.05 : -1e-6));
         last = under;
       }
     }
@@ -131,13 +133,13 @@ describe('what it does with light', () => {
 
   it('shows the bed through clear water and nothing at all through black water', () => {
     /** What gets back up from this deep, looking down at it. */
-    const through = (kind: WaterKind, clarity: number, metres: number): number => Math.exp(-metres * murkOf(kind, clarity) * 1.8);
-    expect(through('creek', 0.85, 0.35), 'the creek at Pine Hollow').toBeGreaterThan(0.7);
-    expect(through('tarn', 0.97, 0.6), 'the tarn').toBeGreaterThan(0.6);
-    expect(through('blackwater', 0.05, 0.35), 'the bottoms').toBeLessThan(0.01);
-    expect(through('river', 0.15, 0.35), 'silt').toBeLessThan(0.02);
+    const through = (clarity: number, metres: number): number => Math.exp(-metres * murkOf(clarity) * 1.8);
+    expect(through(0.85, 0.35), 'the creek at Pine Hollow').toBeGreaterThan(0.7);
+    expect(through(0.97, 0.6), 'the tarn').toBeGreaterThan(0.6);
+    expect(through(0.05, 0.35), 'the bottoms').toBeLessThan(0.01);
+    expect(through(0.15, 0.35), 'silt').toBeLessThan(0.02);
     // "A mirror with a floor."
-    expect(through('ephemeral-sheet', 0.5, 0.6), 'the salt').toBeGreaterThan(0.6);
+    expect(through(0.5, 0.1), 'the salt').toBeGreaterThan(0.6);
   });
 
   it('is a mirror on a still night and is not in a wind', () => {

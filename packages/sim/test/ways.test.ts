@@ -83,6 +83,23 @@ describe('a way there', () => {
     expect(off(over.player, { x: 10.5, z: 0 })).toBeLessThan(0.25);
   });
 
+  it('goes as far as it can toward somewhere out in deep water, and is there', () => {
+    const lake = flat([], { radius: 30, basin: { bearing: 0, distanceM: 6, depthM: 0.62, deepensM: 0.3 } });
+    for (const to of [{ x: 20, z: 0 }, { x: 18, z: 9 }, { x: 9.9, z: -4 }]) {
+      const { player, seconds } = walk(lake, { x: -2, z: 1 }, to, 60);
+      expect(player.moveTarget, 'gave up, or got there').toBeNull();
+      expect(seconds).toBeLessThan(13);
+      expect(player.position.x).toBeGreaterThan(8);
+      expect(player.position.x).toBeLessThan(11);
+      // On the way to it, and not wherever is nearest to it.
+      const way = Math.atan2(to.z - 1, to.x + 2);
+      expect(Math.atan2(player.position.z - 1, player.position.x + 2)).toBeCloseTo(way, 1);
+    }
+    // From one place on the bank to another is not by way of the middle.
+    const turns = wayTo(flat(row(0, -2, 9.5, -2), { radius: 30, basin: { bearing: 0, distanceM: 6, depthM: 0.62, deepensM: 0.3 } }), { x: 5, z: -4 }, { x: 5, z: 1 });
+    for (const { x } of turns) expect(x).toBeLessThan(10.5);
+  });
+
   it('goes round what is too high to step onto, and over what is not', () => {
     const slab = (y: number): WalkableWorld => flat([], { decks: [{ x: 0, z: 0, bearing: 0, halfLong: 1, halfWide: 3, y }] });
     expect(straightTo(slab(0.3), { x: -4, z: 0 }, { x: 4, z: 0 })).toBe(true);

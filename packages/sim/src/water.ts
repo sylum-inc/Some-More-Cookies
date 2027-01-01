@@ -223,16 +223,23 @@ function clearOfTheTrail(bearing: number, trail: number, distanceM: number, radi
  * everything past the shore line.
  */
 export function basinFor(spec: WaterFeatureSpec, shore: Shore): WaterBasin {
-  const narrow = spec.widthM < 8;
-  return {
-    bearing: shore.bearing,
-    distanceM: shore.distanceM,
-    // Shallow on purpose: the campsite bound stops anyone well short of open
-    // water, so the only water a player can stand in is the margin.
-    depthM: narrow ? 0.42 : 0.62,
-    ...(narrow ? { halfWidthM: Math.max(0.8, spec.widthM / 2) } : {}),
-  };
+  const { bearing, distanceM } = shore;
+  if (spec.widthM < 8) return { bearing, distanceM, depthM: 0.42, halfWidthM: Math.max(0.8, spec.widthM / 2) };
+  return { bearing, distanceM, ...(BEDS[spec.kind] ?? { depthM: KNEES_M }) };
 }
+
+/** Deep enough, a few metres out, for somebody to be up to their knees in it. */
+const KNEES_M = 0.62;
+
+/** And how open water goes on from there. What is not in here is as deep as that wherever you go: the bottoms at Cicada are, with trees standing in them. */
+const BEDS: Partial<Readonly<Record<WaterKind, Pick<WaterBasin, 'depthM' | 'shelfM' | 'deepensM'>>>> = {
+  lake: { depthM: KNEES_M, deepensM: 0.3 },
+  river: { depthM: KNEES_M, deepensM: 0.3 },
+  sea: { depthM: KNEES_M, deepensM: 0.3 },
+  tarn: { depthM: KNEES_M, deepensM: 0.22 },
+  // "Ankle-deep at most." The edge of it is where the edge of the rest of them is.
+  'ephemeral-sheet': { depthM: 0.26, shelfM: 3 },
+};
 
 export function createWater(
   spec: WaterFeatureSpec,

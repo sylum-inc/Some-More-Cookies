@@ -158,6 +158,7 @@ import { World } from './scene/World.js';
 import { CARRIED_UP, LOWERED, atTheStump, onBench, setDown, stackTop, stepOnBench } from './scene/bench.js';
 import { LAYOUT, hashSeed } from './scene/layout.js';
 import { buildCampground } from './scene/campground.js';
+import { Tracks } from './scene/tracks.js';
 import { poolNamed, saidOfPool } from './scene/pools.js';
 import { canReachTub, saidOfSoak, seatInTub, tubId, whyNotGetIn } from './scene/soak.js';
 import { canReachSheet, isAtSheet, nextAtSheet, saidOfSheet, sheetId } from './scene/mothsheet.js';
@@ -286,6 +287,15 @@ export function App({ store }: AppProps): React.ReactElement {
     [state.environmentId, state.campsiteSeed, ritual.gathering.patches, ritual.landmarks, ritual.curios, ritual.water],
   );
   const { world: walkable } = campground;
+  /** What the ground has kept of everybody's feet. */
+  const tracks = useMemo(
+    () => new Tracks(getEnvironment(state.environmentId)?.scene.ground, walkable, ritual, store.lastTime()),
+    [store, state.environmentId, walkable, ritual],
+  );
+  useEffect(() => {
+    store.trodden = () => tracks.kept();
+    return () => tracks.prints.dispose();
+  }, [store, tracks]);
 
   const player = useMemo(() => {
     // Starts out on the trail, walking in.
@@ -399,10 +409,11 @@ export function App({ store }: AppProps): React.ReactElement {
     if (handle) {
       handle.player = player;
       handle.walkable = walkable;
+      handle.tracks = tracks;
       handle.describeHearth = describeHearth;
       handle.describeOffering = describeOffering;
     }
-  }, [player, walkable]);
+  }, [player, walkable, tracks]);
 
   // Inject the global stylesheet once.
   useEffect(() => {
@@ -2947,6 +2958,7 @@ export function App({ store }: AppProps): React.ReactElement {
           player={player}
           intentRef={intentRef}
           campground={campground}
+          tracks={tracks}
           onReachChange={setReach}
           grabbedFuelRef={grabbedFuel}
           onTheMachineRef={onTheMachine}
@@ -2964,6 +2976,7 @@ export function App({ store }: AppProps): React.ReactElement {
             player={player}
             walkable={walkable}
             textScale={state.accessibility.textScale}
+            tracks={tracks}
             inspectingRef={inspectingRef}
             audio={audioRef}
             micMuted={campfire.voice.muted}

@@ -16,6 +16,6 @@ export function underfoot(ground: string | undefined, { weather, rail }: Pick<Ri
   const { basin } = world;
   if (basin && y < WATER_Y - IN_IT_M && bankDistance(basin, x, z) < 0.4) return 'water';
   const deck = standingOn(world, x, z, y + 0.05);
-  const floor = deck?.of === 'boards' ? 'woodDeck' : deck && deck.of !== 'earth' ? 'rock' : rail && onTheBallast(x, z) ? 'gravel' : floorOf(ground);
+  const floor = deck?.of === 'boards' ? 'woodDeck' : deck?.of === 'snow' ? 'snow' : deck && deck.of !== 'earth' ? 'rock' : rail && onTheBallast(x, z) ? 'gravel' : floorOf(ground);
   return inWeather(floor, weather);
 }

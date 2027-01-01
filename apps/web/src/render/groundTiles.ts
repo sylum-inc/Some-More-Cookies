@@ -316,6 +316,12 @@ function blown(t: Tile): void {
   });
 }
 
+/** What is left of the snow: soft, and not quite level, with the blue of the sky in the low of it. */
+function snow(t: Tile): void {
+  const lies = t.cloud(5);
+  t.each((x, y) => (lies(x, y) < -0.22 ? t.one([0xc3ced9, 0xbfcad6]) : t.one([0xdbe1e6, 0xd7dee4])));
+}
+
 /** "Cross-bedded sandstone with drifts of red dust in the hollows." */
 function redDust(t: Tile): void {
   const [drift, bed] = [t.ripples(6, 1), t.ripples(15, 4)];
@@ -443,8 +449,8 @@ export interface PaintedGround {
 
 const light = ([r, g, b]: readonly [number, number, number]): number => 0.2126 * r + 0.7152 * g + 0.0722 * b;
 
-/** What one of the twelve is made of, or what it turns into: where people walk, and where the wind has heaped the fine of it. */
-export type GroundPicture = GroundMaterial | 'trodden' | 'blown';
+/** What one of the twelve is made of, or what it turns into: where people walk, where the wind has heaped the fine of it, and where there is snow on it. */
+export type GroundPicture = GroundMaterial | 'trodden' | 'blown' | 'snow';
 
 /** Paints it. No canvas, so that it can be looked at from a test. */
 export function paintGround(kind: GroundPicture, seed: number | string): PaintedGround {
@@ -452,7 +458,7 @@ export function paintGround(kind: GroundPicture, seed: number | string): Painted
   // before it repeats: it is in the middle of every picture.
   const worn = kind === 'trodden';
   const tile = new Tile(new Rng(seed), worn ? 128 : 64);
-  (kind === 'trodden' ? trodden : kind === 'blown' ? blown : LIES[kind])(tile);
+  (kind === 'trodden' ? trodden : kind === 'blown' ? blown : kind === 'snow' ? snow : LIES[kind])(tile);
   const { data, size } = tile;
   const mean = (): [number, number, number] => {
     const sum: [number, number, number] = [0, 0, 0];

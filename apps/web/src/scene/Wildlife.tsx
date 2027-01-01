@@ -27,6 +27,7 @@ import { countryOf } from './country.js';
 import { WATER, waterMirror } from '../render/water.js';
 import { AFLOAT, Party, type Hides } from './party.js';
 import { Swarms } from './Swarms.js';
+import { treadOf, type Tracks } from './tracks.js';
 import type { Planting } from './undergrowth.js';
 
 /** How many eyes there can be to see at once. */
@@ -53,6 +54,8 @@ export interface WildlifeProps {
   campground: Campground;
   /** What is growing there, which small ones have to be seen over. */
   plantings: readonly Planting[];
+  /** Where what they leave behind them on the ground goes. */
+  tracks: Tracks;
   /** The most there may be of anything that comes in its hundreds. */
   most: number;
 }
@@ -81,16 +84,18 @@ function takeDown({ party, mesh, inWater }: Shown): void {
   material.dispose();
 }
 
-export function Wildlife({ ritual, settings, campground, plantings, most }: WildlifeProps): React.ReactElement {
+export function Wildlife({ ritual, settings, campground, plantings, tracks, most }: WildlifeProps): React.ReactElement {
   const rootRef = useRef<THREE.Group>(null);
   const country = useCountry(campground, ritual.landmarks, plantings);
 
   useEffect(() => {
     ritual.wildlife.country = country;
+    // Some of them have been already.
+    tracks.before(plantings);
     return () => {
       ritual.wildlife.country = null;
     };
-  }, [ritual, country]);
+  }, [ritual, country, plantings, tracks]);
 
   const { sheet, material, glowing } = useMemo(() => {
     const models = ritual.wildlife.roster.flatMap(({ id }) => ANIMALS[id] ?? []);
@@ -203,6 +208,14 @@ export function Wildlife({ ritual, settings, campground, plantings, most }: Wild
       party.follow(dt, camera.position);
       mesh.visible = party.shows;
       if (mesh.visible) party.stir(AFLOAT);
+      const tread = treadOf(party.animal.species.id);
+      if (tread) {
+        party.members.forEach(({ at, facing, aloft }, n) => {
+          const who = `${party.animal.individual.id}/${n}`;
+          if (aloft > 0.3) tracks.lifts(who);
+          else tracks.goes(who, at, facing, tread);
+        });
+      }
       const { x, y, z } = party.animal.position;
       const inFront = (x - camera.position.x) * aim.x + (y - camera.position.y) * aim.y + (z - camera.position.z) * aim.z > -party.model.longM;
       const { x: steep, z: seconds } = WATER.uRipple.value;

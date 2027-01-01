@@ -836,11 +836,18 @@ bed shows through from above, by how clear the file says the water is.
   water that is lying still enough.
 - **An animal in it is drawn twice** (§4.1x). The water works out what is in it
   from what it knows, and nobody has told it about a loon.
-- **A creek is cut.** `bankDistance` in the simulation is the only account of
-  where water is, and the terrain, the mesh, the shader and the planting all
-  use it. The channel used to be cut to a fifth of its depth, so the four
-  creeks were under the ground. `water.test.ts` asks at every campsite whether
-  there is water in it.
+- **The sun and the moon lay a road on it.** Still water is one mirror and shows one of
+  them. Any other is a great many, and each that is turned to you shows you all of it, so
+  what you get is a road from under the light to your feet, longer and wider the rougher it
+  is (`glitter`). It is no brighter than what is at the other end of it, and less by as much
+  cloud as there is in front of that (`roadOf`). The hills and the wood get in its way.
+- **A creek is cut, and a lake goes on getting deeper.** `bankDistance` in the simulation is
+  the only account of where water is and `basinFor` of how deep, and the terrain, the mesh,
+  the shader, the planting and whoever is standing in it all go by them. The shader had a
+  depth of its own once, so a lake looked deep that was up to your knees wherever you went.
+  Nobody goes in further than the top of their legs (`tooDeep`), and there they go along it.
+  The channel used to be cut to a fifth of its depth, so the four creeks were under the
+  ground. `water.test.ts` asks at every campsite whether there is water in it.
 
 ### 4.1l Stones
 
@@ -1703,6 +1710,42 @@ sea are each told.
 `sweep.test.ts` holds the numbers, `skyline.test.ts` asks whether it stands on the land
 with nothing in front of it, and `night` watches the beach in front of somebody with their
 back to it get lighter once in nine seconds.
+
+### 4.1al Ground that has been walked on
+
+"Every footprint stays perfect." "Firelight makes a crater of every footprint." "A footprint
+counts as a hill." `render/prints.ts` is what a print is, and `scene/tracks.ts` is who leaves
+one and where.
+
+- **It is a lean in the floor and not a thing that lies on it.** One texture says of each dot
+  of the ground, for eight metres round whoever is looking, which way it leans, how trodden it
+  is and how dry. It has the ground's own thirty-two dots to the metre, in the same places. The
+  floor's two programs look it up (`takesPrints`), so there is nothing more to draw, and the
+  light does the rest: by the fire it is bright on the far side and black on the near one, a low
+  sun finds all of them, and at noon there is not much to see.
+- **They are kept by the square metre**, and drawn into the texture when that square comes
+  within reach of somebody. More than twenty-six to one and it is trampled, and the oldest go.
+- **A large one has a shape and a small one has dots.** A boot, a hoof and a paw are round
+  hollows with a rim thrown up. Anything under sixteen centimetres is four or five dots, which
+  no hollow can be made of, so those are drawn a dot at a time and turned eight ways.
+- **Ash, sand, salt and dust take one, and so does snow, and so does the mud at the edge of
+  water.** Needles, peat, rock, gravel and boards do not (`Tracks.takes`). Dust takes it better
+  on some nights than on others, which is what `dust_drift` is rolled for. By the water they
+  fill, and have some of the sky in them.
+- **Some had been before you.** Each animal there that goes on its feet makes one visit that
+  nobody sees, in and about and home again, by the same rules as tonight's (`cameAndWent` in
+  `haunts.ts`) and from a stream of its own, so nothing that comes later is changed by it. One
+  of them is laid to a picture, so nobody waits for that. What is hardly ever seen leaves one
+  print by the water, or a line that goes out and does not come back (`SIGN`).
+- **Weather takes them**: the heaviest rain or snow in four minutes, a hard wind in eighteen
+  where there is something for it to move, a thaw as soon as it has been.
+- **Salt keeps yours until you come back**, and so does the black crust that grows in the dust at
+  Lantern Mesa, and old snow for three days. That is `CampsiteMemory.trodden`, which never
+  leaves the device.
+
+An animal that goes on its feet wants a line in `ON_FOOT`: `tracks.test.ts` asks that of every one
+whose file says it leaves a print. A new kind of floor is made by one of the two functions that
+make the others, and told `takesPrints`.
 
 ### 4.2 The fidelity bump
 

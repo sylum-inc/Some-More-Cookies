@@ -332,12 +332,13 @@ describe('what they are painted with', () => {
 describe('what of them is the floor', () => {
   const drifts = (id: string, seed: string) => landmarksDrifts(stand(id, seed));
 
-  it('is the sand against the big log, the ash dunes and the moor over the peat', () => {
-    const found = EVERY_CAMP.filter(([, seed]) => seed === SEEDS[0]).flatMap(([id, seed]) => drifts(id, seed).map((one) => [one.id, one.blown, one.alone]));
+  it('is the sand against the big log, the ash dunes, the moor over the peat and the last of the snow', () => {
+    const found = EVERY_CAMP.filter(([, seed]) => seed === SEEDS[0]).flatMap(([id, seed]) => drifts(id, seed).map((one) => [one.id, one.of, one.alone]));
     expect(found.sort()).toEqual([
-      ['ash_dunes', true, true],
-      ['peat_cutting', false, false],
-      ['the_big_log', false, false],
+      ['ash_dunes', 'blown', true],
+      ['peat_cutting', 'ground', false],
+      ['snow_patches', 'snow', false],
+      ['the_big_log', 'ground', false],
     ]);
   });
 

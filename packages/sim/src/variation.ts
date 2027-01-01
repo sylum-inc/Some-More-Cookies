@@ -44,7 +44,7 @@
  * Passport's own rule is that a fact about a night is a sentence and a number
  * in a box is a statistic.
  *
- * Twelve of the sixty carry no role, because the thing they describe does
+ * Eleven of the sixty carry no role, because the thing they describe does
  * not exist to be varied — the shape of a restacked cairn, what the pack rat
  * left, the candle stubs on the shelf. They are rolled anyway and reported by
  * {@link readout}, so a variation that later acquires a dial is one line of
@@ -97,6 +97,8 @@ export type VariationRole =
   | 'company'
   /** How many people have been here since they were last here themselves. Read as the number it says, and not as a share. */
   | 'visitors'
+  /** How well the ground takes a foot, where that is not the same every night. */
+  | 'footprints'
   /** How far off tonight's weather is. */
   | 'storm-distance';
 
@@ -137,7 +139,7 @@ export const VARIATION_ROLES: Readonly<Record<string, RoleMapping | null>> = {
 
   /* lantern_mesa */
   pothole_level: { role: 'water-level', because: 'dry, dish, or full mirror' },
-  dust_drift: null, // Footprints in the hollows. Nothing records footprints.
+  dust_drift: { role: 'footprints', because: 'how visibly your footprints record the night' },
   mesquite_stack: { role: 'fuel-stock', because: 'pieces left on the stack' },
   cairn_state: null, // Which way the cairn was restacked, by nobody.
   inversion_strength: { role: 'reception', because: 'drives FM reception' },

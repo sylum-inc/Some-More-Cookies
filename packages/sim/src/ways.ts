@@ -14,7 +14,7 @@
  */
 
 import {
-  LOCOMOTION, STEP_UP_M, bankDistance, deckHeight, footing, keptIn, type Goal, type Interactable, type PlayerState,
+  LOCOMOTION, STEP_UP_M, bankDistance, deckHeight, footing, keptIn, tooDeep, type Goal, type Interactable, type PlayerState,
   type WalkableWorld,
 } from './locomotion.js';
 import { offLine, onLine } from './rail.js';
@@ -78,7 +78,7 @@ export function straightTo(world: WalkableWorld, from: At, to: At): boolean {
   const steps = Math.ceil(far / LOOK_M);
   for (let i = 1; i <= steps; i++) {
     const [x, z] = [from.x + (dx * i) / steps, from.z + (dz * i) / steps];
-    if (minds && wetAt(world, x, z)) return false;
+    if ((minds && wetAt(world, x, z)) || tooDeep(world, x, z, feet)) return false;
     if (!world.decks?.length) continue;
     if (tooHigh(world, x, z, feet)) return false;
     feet = footing(world, x, z, feet);
@@ -155,6 +155,7 @@ function gridOf(world: WalkableWorld): Grid {
       if (deckHeight(deck, cx, cz) !== null) decked[cell] = 1;
     });
   }
+  if (world.basin?.deepensM !== undefined) over(0, 0, world.radius, (cell, cx, cz) => void (tooDeep(world, cx, cz) && (room[cell] = -Infinity)));
   const made = { across, half, room, decked };
   grids.set(world.obstacles, made);
   return made;
@@ -202,8 +203,19 @@ class Nearest {
 
 const NEXT_TO = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]] as const;
 
+/** That, or as far that way as they can go for the water. */
+function asFarAs(world: WalkableWorld, from: At, to: At): { x: number; z: number } {
+  const far = Math.hypot(to.x - from.x, to.z - from.z);
+  for (let short = 0; short < far; short += CELL_M) {
+    const [x, z] = [to.x + ((from.x - to.x) * short) / far, to.z + ((from.z - to.z) * short) / far];
+    if (!tooDeep(world, x, z)) return { x, z };
+  }
+  return { x: to.x, z: to.z };
+}
+
 /** From one to the other, the places to turn and then the place itself. As near to it as there is, for somewhere nobody can stand. */
-export function wayTo(world: WalkableWorld, from: At, to: At): { x: number; z: number }[] {
+export function wayTo(world: WalkableWorld, from: At, goal: At): { x: number; z: number }[] {
+  const to = asFarAs(world, from, goal);
   const there = { x: to.x, z: to.z };
   if (straightTo(world, from, to)) return [there];
   if (outside(world, from) !== outside(world, to)) {

@@ -155,6 +155,7 @@ import { PoolHand } from './PoolHand.js';
 import { Soak } from './Soak.js';
 import { besideTub, canReachTub, headOverTub, sitsIn, tubId, upToTub } from './soak.js';
 import { TidePools } from './TidePools.js';
+import { ME, type Tracks } from './tracks.js';
 import { LEFT_IT_M, besidePool, downAt, headOver, poolNamed } from './pools.js';
 import { seen } from './said.js';
 import { MothSheet } from './MothSheet.js';
@@ -418,6 +419,8 @@ export interface WorldProps {
   glanceRef?: React.MutableRefObject<{ x: number; z: number } | null>;
   /** What is standing at the campsite, and the walkable world derived from it. */
   campground: Campground;
+  /** Where everybody's feet have been. */
+  tracks: Tracks;
   /** Reports what the player can act on, so the interface can offer it. */
   onReachChange?: (interactable: Interactable | null) => void;
   /**
@@ -489,6 +492,7 @@ export function World({
   onPlug,
   glanceRef,
   campground,
+  tracks,
   onReachChange,
   onFootfall,
   onStrike,
@@ -997,6 +1001,7 @@ export function World({
 
   useFrame((_, delta) => {
     const aspect = size.width / size.height;
+    tracks.follow(camera.position, Math.min(delta, 0.25));
     const opening = !opened.current;
     opened.current = true;
     if (ritual.stage === 'machine' && lastStage.current === 'assembling') sinceBuilt.current = 0;
@@ -1016,6 +1021,8 @@ export function World({
       else {
         landed.current = true;
         landAtTheFire();
+        // They came down the trail, and it shows.
+        tracks.arrives(ME, player.position);
       }
     }
 
@@ -1700,7 +1707,10 @@ export function World({
       publish('--motion-vignette', lastVignette, sway.vignette);
       // Weight, not just timing: creeping up on something should not thud, and
       // `moving` is already the term the dip is scaled by.
-      if (sway.footfall) onFootfall?.(Math.min(1, player.speed / 1.4));
+      if (sway.footfall) {
+        tracks.step(ME, player.position, player.facing);
+        onFootfall?.(Math.min(1, player.speed / 1.4));
+      }
       // Handed to next frame's hand placement. See `heldSwing`'s comment for
       // why this is a ref and not a local.
       heldSwing.current = heldSwingOf(sway);
@@ -2019,7 +2029,7 @@ export function World({
         />
       )}
 
-      <Wildlife ritual={ritual} settings={settings} campground={campground} plantings={plantings} most={quality === 'low' ? 90 : 600} />
+      <Wildlife ritual={ritual} settings={settings} campground={campground} plantings={plantings} tracks={tracks} most={quality === 'low' ? 90 : 600} />
 
       <group position={[0, 0.45, 0]}>
         <Moths environmentId={environment?.id} by="fire" lit={() => ritual.fire.flame * (1 - ritual.stargazing.sky.sun.daylight)} weather={ritual.weather} settings={settings} />

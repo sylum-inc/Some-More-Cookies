@@ -77,7 +77,7 @@ export class Camper {
   private clock = 0;
   private posed = -Infinity;
   private beat = 0;
-  private facing: number;
+  facing: number;
   private there = false;
   private pack: number;
   private readonly lens = new THREE.Vector3();

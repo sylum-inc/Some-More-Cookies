@@ -9,6 +9,7 @@
 
 import {
   Rng,
+  WATER_Y,
   creekWander,
   deckHeight,
   mixSeeds,
@@ -19,7 +20,7 @@ import {
   type PlacedLandmark,
   type WaterBasin,
 } from '@somemore/sim';
-import { Made, type Flat, type Round, type Spot } from '../render/landmarkMaker.js';
+import { Made, type DriftOf, type Flat, type Round, type Spot } from '../render/landmarkMaker.js';
 import { makeLandmark } from '../render/landmarkModels.js';
 import { layFurther, layGantry, layGrove, layTrack } from '../render/line.js';
 import type { Point } from '../render/tubes.js';
@@ -64,7 +65,6 @@ export interface StandingLandmark extends Front {
   readonly long?: boolean;
 }
 
-const WATER_Y = -0.16;
 
 /** Out of a landmark's own frame, whose +Z is the way it faces. */
 export function outOf({ x, z, rotation }: Front, [lx, lz]: Flat): Flat {
@@ -145,8 +145,8 @@ export function standLandmarks(site: LandmarkGround): StandingLandmark[] {
 /** What there is of the floor in any of them, in the campsite's terms. */
 export interface Drift {
   readonly id: string;
-  /** With the wind's ripples on it, or as the rest of the floor lies. */
-  readonly blown: boolean;
+  /** As the rest of the floor lies, or with the wind's ripples on it, or the snow there is left. */
+  readonly of: DriftOf;
   /** Whether that is all there is of it, so that this is what somebody taps. */
   readonly alone: boolean;
   readonly heaps: readonly Heap[];
@@ -162,22 +162,22 @@ const heapsOf = (one: StandingLandmark, which: (drift: Made['drifts'][number]) =
     ),
   );
 
-/** One for each of them that has any, and two if it has both sorts. */
+/** One for each of them that has any, and one for each sort that it has. */
 export function landmarksDrifts(standing: readonly StandingLandmark[]): Drift[] {
   return standing.flatMap((one) =>
-    [false, true].flatMap((blown) => {
-      const heaps = heapsOf(one, (drift) => drift.blown === blown);
-      return heaps.length > 0 ? [{ id: one.id, blown, alone: one.made.empty, heaps }] : [];
+    (['ground', 'blown', 'snow'] as const).flatMap((of) => {
+      const heaps = heapsOf(one, (drift) => drift.of === of);
+      return heaps.length > 0 ? [{ id: one.id, of, alone: one.made.empty, heaps }] : [];
     }),
   );
 }
 
 /** A heap is stood on wherever it is higher than the ground. */
-function deckOf(heap: Heap): Deck {
+function deckOf(heap: Heap, of: 'earth' | 'snow' = 'earth'): Deck {
   const all = heap.flat();
   const [west, east] = [Math.min(...all.map(([x]) => x)), Math.max(...all.map(([x]) => x))];
   const [north, south] = [Math.min(...all.map(([, , z]) => z)), Math.max(...all.map(([, , z]) => z))];
-  return { x: (west + east) / 2, z: (north + south) / 2, bearing: 0, halfLong: (east - west) / 2, halfWide: (south - north) / 2, y: Math.max(...all.map(([, y]) => y)), heap, of: 'earth' };
+  return { x: (west + east) / 2, z: (north + south) / 2, bearing: 0, halfLong: (east - west) / 2, halfWide: (south - north) / 2, y: Math.max(...all.map(([, y]) => y)), heap, of };
 }
 
 /** What you walk into, in the campsite's terms. */
@@ -235,7 +235,7 @@ export function landmarksCover(standing: readonly StandingLandmark[]): Round[] {
 
 /** The ground, and over it whatever there is of it in the landmarks that anything grows on. */
 export function earthOver(standing: readonly StandingLandmark[], ground: (x: number, z: number) => number): (x: number, z: number) => number {
-  const heaps = standing.flatMap((one) => heapsOf(one, ({ grown }) => grown)).map(deckOf);
+  const heaps = standing.flatMap((one) => heapsOf(one, ({ grown }) => grown)).map((heap) => deckOf(heap));
   if (heaps.length === 0) return ground;
   return (x, z) => heaps.reduce((high, heap) => Math.max(high, deckHeight(heap, x, z) ?? high), ground(x, z));
 }
@@ -267,6 +267,7 @@ export function landmarksUnderfoot(standing: readonly StandingLandmark[]): Deck[
         ...(boards ? { of: 'boards' as const } : {}),
       };
     }),
-    ...heapsOf(one).map(deckOf),
+    ...heapsOf(one, ({ of }) => of !== 'snow').map((heap) => deckOf(heap)),
+    ...heapsOf(one, ({ of }) => of === 'snow').map((heap) => deckOf(heap, 'snow')),
   ]);
 }

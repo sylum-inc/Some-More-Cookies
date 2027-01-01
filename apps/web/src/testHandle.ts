@@ -16,6 +16,7 @@
 import type { Hearth, PlayerState, WalkableWorld } from '@somemore/sim';
 import type { Camera, Scene, WebGLRenderer } from 'three';
 import type { Campfire } from './net/campfire.js';
+import type { Tracks } from './scene/tracks.js';
 import type { Store } from './state/store.js';
 
 export interface SomeMoreHandle {
@@ -28,6 +29,8 @@ export interface SomeMoreHandle {
   /** The player being simulated, for inspection and end-to-end tests. */
   player?: PlayerState;
   walkable?: WalkableWorld;
+  /** Where everybody's feet have been, on ground that keeps a print. */
+  tracks?: Tracks;
   /** The shared fire, present only while a link has brought this page to one. */
   campfire?: Campfire | null;
   /**

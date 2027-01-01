@@ -123,6 +123,9 @@ const DOT_M = 0.036;
 /** And how big it may be before it does. */
 const COARSE_M = 0.05;
 
+/** What a heap of the floor is a heap of. */
+export type DriftOf = 'ground' | 'blown' | 'snow';
+
 export class Made extends Solid {
   /** What you walk into. */
   readonly stops: Round[] = [];
@@ -134,7 +137,7 @@ export class Made extends Solid {
   /** What you can stand on. */
   readonly treads: Tread[] = [];
   /** What the floor is, in heaps. Not painted: it is drawn with the floor, and is the same stuff at every hour and in any weather. */
-  readonly drifts: { readonly heap: Heap; readonly blown: boolean; readonly grown: boolean }[] = [];
+  readonly drifts: { readonly heap: Heap; readonly of: DriftOf; readonly grown: boolean }[] = [];
   /** Where nothing else of any size grows or lies, although nothing stops you walking there. */
   readonly clears: Round[] = [];
   /** Where an animal would sit. */
@@ -181,15 +184,6 @@ export class Made extends Solid {
     super.triangle(this.out(a), this.out(b), this.out(c), ua, ub, uc, this.out(from));
   }
 
-  /** How far out from here the water is this deep, as somewhere to stand something. */
-  wade(along: number, depth: number, most = 7): Flat {
-    for (let out = 0; out < most; out += 0.2) {
-      const at = this.spot.shore(-out, along);
-      if (this.spot.ground(...at) < this.spot.water - depth) return at;
-    }
-    return this.spot.shore(-most, along);
-  }
-
   /** How high the ground is here. */
   ground(x: number, z: number): number {
     return this.spot.ground(...this.flat(x, z)) - (this.frame?.elements[13] ?? 0);
@@ -206,13 +200,14 @@ export class Made extends Solid {
   }
 
   /**
-   * Some of the floor, heaped up, as it lies or with the wind's ripples on it.
+   * Some of the floor, heaped up: as it lies, or with the wind's ripples on it,
+   * or the snow there is left on it, whose first row is its edge.
    * It is walked on like the rest of the floor, and if it has been there long
    * enough to be `grown` then what grows round here grows on it as well. Its
    * edges want to be a little way down in the ground, and not in a straight line.
    */
-  drift(rows: Heap, { blown = false, grown = false } = {}): void {
-    this.drifts.push({ heap: rows.map((row) => row.map((p) => this.out(p))), blown, grown });
+  drift(rows: Heap, { of = 'ground', grown = false }: { of?: DriftOf; grown?: boolean } = {}): void {
+    this.drifts.push({ heap: rows.map((row) => row.map((p) => this.out(p))), of, grown });
   }
 
   clear(x: number, z: number, radius: number): void {

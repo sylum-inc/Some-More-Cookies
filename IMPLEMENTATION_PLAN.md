@@ -1898,6 +1898,41 @@ Looking at it brought up what was round it:
 - **Granite was in dots as wide as a hand**, with cracks across it like stitching. So was every large
   stone. A dot is about as big as one of the ground's now, and a crack is a line.
 
+**The ground remembers who walked on it** (S32). Its file says of the ash at Ashfall Barrens that
+every footprint stays perfect, and of the sand at Longlight Shore that firelight makes a crater of
+each, and two campsites have reading them down as something to do there. There was not one,
+anywhere. Everybody who walks on ash, sand, salt, dust, snow or the mud at the edge of water leaves
+theirs now: you, all the way back down the trail you came by, and your friends, and every animal
+that goes on its feet, each with its own. And some had been before you. A hare went over the ash in
+a dead straight line. There are stitches along the wet sand where the sanderlings ran, and three
+birds that walked out into the brine and did not walk back. Something in the red dust hops, and
+drags its tail. At Cedar Switchback there is one print of a bear that nobody will ever see, with
+water in it. On most nights somebody else's boots have been to the tub, and gone away again.
+
+They are not things laid on the ground. The ground leans where it was trodden, so it is the fire
+that shows them, and the torch, and the sun when it is low. Rain has them in a few minutes, and
+wind takes the ones in sand and dust. In salt, in the black crust at Lantern Mesa and in old snow
+your own are still there when you come back.
+
+**Water goes on getting deeper** (S32). It was up to your knees for as far as it went, and a
+campsite goes on for thirty metres into the lake, so that was how far out you could stand. And the
+mirror at Mirror Flats was up to your knees as well, where its file says nowhere deeper than your
+ankle. A lake, a river, a tarn and the sea go down now, and you stop where it is at the top of your
+legs.
+
+**And the sun is on it.** The sky was in the water, and the sun and the moon were not in that sky. So
+at the one hour everybody goes down to the sea for, it was grey under a white sun. There is a road of
+light on it now, from under the sun to your feet: a short one when it is calm, a long broken one in
+a wind, and none with cloud in front of it. The moon has one too.
+
+What that brought up:
+
+- **The snow that is left at Meltwater Cirque was grey rags**, in a colour of its own that did not
+  change with the hour. It is floor as well now, and it sounds like snow to walk on.
+- **On a phone, the button for touching a moth was over the moth.** The small buttons were in one
+  row, and the third of a row comes to the exact middle of an upright picture, which is where
+  whatever somebody has leant in to look at is. They go two to a row there now.
+
 **With less to move, nobody is swung about** (S31). Somebody who had asked for that was spared
 the bob of the walk and the shake, which are the small part of it. They were still carried in
 along the trail, down to the coals, over to the stump, over to the machine and half way round
@@ -2176,11 +2211,13 @@ Recorded plainly, because a plan that only lists wins is not a plan.
 | S29 | ~~Four campsites promise something you cannot do.~~ **Closed** (Sessions 24 to 26). Every campsite can do what it is for, and so can the smaller things be done that were only described. The last two were words only, and the words were what was wrong with them: nobody at Copperline Halt is told any more that what they left has been taken, when they have left nothing, and at Cedar Switchback what is in the box is told by whoever opens it. | It was a promise in the game's own voice. | — |
 | S30 | ~~At night in the rain half of the floor is a grey sheet.~~ **Closed** (Session 26). What shines is what stands up out of it. | It hid the floors, which are half of every picture, in weather most campsites have. | — |
 | S31 | ~~Nobody has looked at some of it.~~ **Closed** (Session 26). The other people at a shared fire were boxes, and everybody there had everybody's s'more in their hand; with reduced motion everybody was still swung about; and the lighthouse was a dot, shining through a cliff. All of that has been looked at since, and put right. | What had not been looked at had something wrong with it every time. | — |
-| S32 | **Small things.** Open water is knee deep and never deeper, so you can wade 32 m out into the lake at Loonwater and 38 m into the sea; and the mirror at Mirror Flats is that deep too, where its file says nowhere deeper than your ankle (`basinFor` in `packages/sim/src/water.ts`). The oystercatcher never stands on the rock shelf. The dunes at Ashfall Barrens "keep every footprint, until the wind redraws them", and nobody anywhere has ever left one. The part of an arm that is under water is the colour of the part that is not. Nothing draws what a one-time secret leaves behind it (`leavesEvidence`), such as the new vent beside the tub. | Each is small, and they are in every visit. | `npm run look`. |
+| S32 | **Small things.** ~~Open water is knee deep and never deeper, and nobody anywhere has ever left a footprint.~~ (Both done, Session 26.) The oystercatcher never stands on the rock shelf. The part of an arm that is under water is the colour of the part that is not. | Each is small, and they are in every visit. | `npm run look`. |
 | S33 | ~~Fifty-two sounds are a caption and nothing else~~, and every animal has a voice made out of the letters of its name. **Closed** (Session 26). All fifty-four are heard, from where they are; each animal says what its own note says it says, or nothing; and the wind, the water, whatever sings and what is underfoot are that campsite's. | Somebody who can hear was told that they had just heard something. | Ears (S7). |
 | S34 | **The frost is the same on all twelve machines.** Each campsite's file says how it comes and goes there (`machine.frostNote`): a very faint gold at Sweetgrass Coulee, because it picks up the dust as it forms; a clean oval at Longlight Shore, where it loses at the corners; thick and gone in running water at Cedar Switchback; still on the panel an hour later at Meltwater Cirque. | It is most of a minute with nothing to do but watch it, at every s'more. | `render/rime.ts` paints when each place on the glass gets some, and `stepMachine` says how fast. What the file says can be said again where it is true, and while the frost is coming rather than over what comes out. |
 | S35 | **At a shared fire one s'more is made at a time.** There is one stick, one stump and one machine, so the second person waits until the first has theirs off the tray, and somebody who has wandered off with the page still open in front of them keeps it. (A page that nobody is looking at lets go after five minutes.) One torch is on the wire, so only one person's light is seen by the others. When a page's world has to be put together again after a lost connection, its own small things begin again: the torch in the hand, the rod, the seat, what the landmarks have said. And a page that is opened again half-way through eating has nothing in its hand; it is in the Passport. | Two to four people are meant to be there, and most of them watch. | More than one needs intents that say which (`hold_component` and `place_component` name nothing), and a ritual that has several. |
 | S36 | ~~There is still too much to read.~~ **Closed** (Session 26). One plate of words at a time, two short rows at the most, nothing said that can be seen, each hint and each remark once ever, and lines of its own in each campsite's file (`says`). | Up to four of them were up at once, over what they were about. | — |
+| S37 | **What there is to find is four plain shapes, and in the wrong places.** Twenty-eight of the forty-seven secrets are found by getting down to something and looking at it, and each file says what it is and where: initials cut into the underside of the picnic table, a netted glass float in the wrack line, a boot heel between two planks, eleven candle stubs in a hollow cedar. What is there is a tin, a board, a stake or a slab, at a place in the clearing that was drawn by lot, and Pine Hollow has no picnic table. What the ones that can only happen once leave behind them (`leavesEvidence`), such as the new vent beside the tub, is not drawn either. | They are the last of the stand-ins, and they are what somebody is asked to look at from half a metre away. | Where each of them is can only come from the landmark it is part of, which is how the places an animal may sit got theirs (`Made.perch`). |
+| S38 | **Nineteen things are told as if they had just happened, and one of them happens.** A lantern goes by on the loop road, the light on the point misses a turn, all three vents stop, a lamp is burning on a post that has had none for decades: somebody who sits still for long enough is told so, and is looking at the same picture as before. Only the loon comes in. | It is a promise in the game's own voice, as S29 was, and it is the eerie half of what the place is. | The far lights (`scene/skylines.ts`), the vents, the lamp post and the radio are all there to do it with. It has to happen first, and be told after. |
 | S7 | **Audio is unheard.** Five hundred and forty tests cover its maths, its loudness, its scheduling and whether it does what the campsites' files say it does; no human has listened to it. | The SM-01's mechanical narrative is carried by sound, and so is most of what a night is like. | Someone with speakers. `npm run audio:soundscape` leaves a WAV of each night and each far-off sound in `artifacts/audio`, and `npm run audio:record` takes them down from the game itself. |
 
 ---

@@ -4,7 +4,8 @@ import { CELLS } from '../apps/web/src/render/landmarkSheet.js';
 import { campFurniture } from '../apps/web/src/scene/layout.js';
 import { TRAIL_BEARING } from '../apps/web/src/scene/wood.js';
 import { decodePng } from './strip.js';
-import { act, holdWeather, waitForWorld } from './helpers.js';
+import { openHeld } from './heldClock.js';
+import { MOONLESS, act, capture, holdWeather, waitForWorld } from './helpers.js';
 import { openWorld, waitForCameraStill } from './stages.js';
 
 /**
@@ -686,6 +687,83 @@ test.describe('what is underfoot', () => {
     expect(sharpness['ground-terrain'], 'texels to a metre').toBeGreaterThan(30);
     expect(sharpness['ground-duff']! / sharpness['ground-terrain']!).toBeCloseTo(1, 1);
     expect(sharpness['ground-worn']! / sharpness['ground-terrain']!, 'the trodden ground has a finer grain').toBeGreaterThan(2);
+  });
+
+  /*
+   * "Every footprint stays perfect", said the ash at Ashfall, and there was not
+   * one on it. So: the same piece of floor from the same place, before they have
+   * walked over it and after, on an afternoon with the sun low.
+   */
+  test('has been walked on once they have walked on it', async ({ page }) => {
+    const time = await openHeld(page, { camp: 'ground', env: 'ashfall_barrens', quality: 'mid', at: MOONLESS, sky: '2026-12-21T19:30:00Z' });
+    await act(page, 'arrive');
+    // Or they breathe, and the whole of the picture is a dot further up.
+    await page.evaluate(() => window.__someMore!.store.updateRender({ reducedMotion: true }));
+    await time.pass(500);
+    // Somewhere with nothing in the way for as far as they are going.
+    const from = await page.evaluate(() => {
+      const { obstacles, decks = [], radius } = window.__someMore!.walkable as unknown as {
+        radius: number;
+        obstacles: { x: number; z: number; radius: number }[];
+        decks?: { x: number; z: number; halfLong: number; halfWide: number }[];
+      };
+      const room = (x: number, z: number): number =>
+        Math.min(radius - Math.hypot(x, z), ...obstacles.map((one) => Math.hypot(one.x - x, one.z - z) - one.radius), ...decks.map((one) => Math.hypot(one.x - x, one.z - z) - Math.max(one.halfLong, one.halfWide)));
+      let best = { x: 0, z: 0, facing: 0, room: -Infinity };
+      for (let turn = 0; turn < 64; turn += 1) {
+        for (let out = 3; out < 9; out += 0.5) {
+          for (let way = 0; way < 16; way += 1) {
+            const [x, z, facing] = [Math.cos((turn / 64) * 2 * Math.PI) * out, Math.sin((turn / 64) * 2 * Math.PI) * out, (way / 16) * 2 * Math.PI];
+            const least = Math.min(...[0, 1, 2, 3, 4, 5].map((m) => room(x + Math.cos(facing) * m, z + Math.sin(facing) * m)));
+            if (least > best.room) best = { x, z, facing, room: least };
+          }
+        }
+      }
+      return best;
+    });
+    const stand = async (): Promise<void> => {
+      await page.evaluate(({ x, z, facing }) => {
+        const player = window.__someMore!.player!;
+        Object.assign(player.position, { x, z });
+        Object.assign(player, { facing, pitch: -0.5, moveTarget: null });
+      }, from);
+      await time.untilStill();
+    };
+    /** Every dot of what is in front of them. */
+    const floor = (): Promise<{ wide: number; high: number; light: number[] }> =>
+      page.evaluate(() => {
+        const { gl, scene, camera } = window.__someMore!.three!;
+        gl.render(scene, camera);
+        const context = gl.getContext();
+        const [wide, high] = [context.drawingBufferWidth, context.drawingBufferHeight];
+        const dots = new Uint8Array(wide * high * 4);
+        context.readPixels(0, 0, wide, high, context.RGBA, context.UNSIGNED_BYTE, dots);
+        return { wide, high, light: Array.from({ length: wide * high }, (_, i) => 0.3 * dots[i * 4]! + 0.59 * dots[i * 4 + 1]! + 0.11 * dots[i * 4 + 2]!) };
+      });
+    await stand();
+    const before = await floor();
+    await page.keyboard.down('w');
+    await time.pass(3500);
+    await page.keyboard.up('w');
+    await time.pass(1000);
+    await stand();
+    const after = await floor();
+    await capture(page, 'ground-their-own-footprints');
+    /** How much of a strip of the picture is darker by a good deal than it was, in hundredths. */
+    const darker = (left: number, right: number): number => {
+      let [count, many] = [0, 0];
+      for (let y = 0; y < after.high * 0.7; y += 1) {
+        for (let x = Math.round(after.wide * left); x < after.wide * right; x += 1) {
+          many += 1;
+          if (before.light[y * after.wide + x]! - after.light[y * after.wide + x]! > 20) count += 1;
+        }
+      }
+      return (count / many) * 100;
+    };
+    const [beside, along] = [Math.max(darker(0, 0.35), darker(0.65, 1)), darker(0.42, 0.58)];
+    console.log(`  trodden darker: ${along.toFixed(2)} in a hundred where they went, ${beside.toFixed(2)} to either side`);
+    expect(along, 'where they walked').toBeGreaterThan(1);
+    expect(beside, 'and nowhere else').toBeLessThan(along / 8);
   });
 
   test('is never what is next to it on the sheet', async ({ page }) => {

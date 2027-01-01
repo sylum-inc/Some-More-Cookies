@@ -348,7 +348,7 @@ export function Shore({
     setGust(ritual.weather.line);
     const { uDepths, uFlame, uFireOn } = surfaceMaterial.userData['water'] as WaterUniforms;
     // White where it goes over stones, which is anywhere quick enough to hear.
-    uDepths.value.w = clamp01((water.chop - 0.26) * 2.2) * clamp01(Math.abs(water.currentMs) - 0.3);
+    uDepths.value.z = clamp01((water.chop - 0.26) * 2.2) * clamp01(Math.abs(water.currentMs) - 0.3);
     const burning = clamp01(ritual.fire.flame) * settings.fireBrightness;
     uFlame.value.set(0.08, 0.35 + ritual.fire.flameHeight, 0.34, clamp01(burning * 1.6));
     const dark = showsBeside(LAND);

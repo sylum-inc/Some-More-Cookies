@@ -49,6 +49,7 @@ import { InView } from '../render/inView.js';
 import { useBrush } from './Brush.js';
 import { Horizon } from './Horizon.js';
 import { skylineFor } from './skylines.js';
+import { SWEPT } from './sweep.js';
 import { TRUNK, type Trunk } from './fallen.js';
 import { Blown } from './Blown.js';
 import { BOX_M, COLUMN_M, rainFalls, snowFalls } from './falling.js';
@@ -70,6 +71,7 @@ import {
   createGroundCoverGeometry,
   createLitterGeometry,
   createRockGeometry,
+  createDriftGeometry,
   createTerrainGeometry,
   drawnTerrainHeight,
   terrainGridFor,
@@ -77,7 +79,7 @@ import {
 } from '../render/geometry.js';
 import { createSplitLogGeometry, createWholeLogGeometry, woodTexture } from '../render/firewood.js';
 import { Landmarks, touch } from './Landmarks.js';
-import { earthOver, standLandmarks } from './landmarks.js';
+import { earthOver, landmarksDrifts, standLandmarks } from './landmarks.js';
 
 /** One empty list, so that a default is not a new one every render. */
 const NOTHING: readonly never[] = [];
@@ -203,6 +205,9 @@ export interface CampsiteProps {
  * `lightPosition`, and `e2e/night.spec.ts` for the line this holds.
  */
 const MOON_FLOOR = 12;
+/** What colour the light on the point is when it gets here, and how bright, while it is right on you. */
+const SWEEP_COLOUR = 0xfff3d6;
+const SWEEP_ON_THE_CAMP = 3;
 
 /** Scratch, so easing the sky every frame allocates nothing. */
 const PALE = new THREE.Color(0xffffff);
@@ -285,6 +290,8 @@ const EARTH = { terrain: [1.09, 0.98, 0.9], duff: [1.19, 0.96, 0.855], worn: [1.
 const SNOW_ON_GROUND = SNOW_LYING.clone().multiply(new THREE.Color(0.69, 1.07, 1.57)).multiplyScalar(7.5);
 /** How much of the way ahead a metre of the dust along the line takes, in the thick of it: at a stone's throw, two thirds. */
 const DUST = 0.03;
+/** Under a lake or the sea, and the edge of it: what is down there is its own bed, and not the country's. */
+const openWater = (basin: WaterBasin | undefined, x: number, z: number): boolean => !!basin && basin.halfWidthM === undefined && bankDistance(basin, x, z) < 1.5;
 /** As much as there is to a tree from four hundred metres. */
 const seenFromAfar = (wood: Wood | undefined) =>
   (wood?.trees ?? []).map(({ species, x, y, z, scale, tone }) => ({ x, y, z, tone, tallM: SPECIES_SPEC[species].nominalM * scale, crownM: SPECIES_SPEC[species].crownM * scale }));
@@ -360,8 +367,12 @@ export function Campsite({
     glow: new THREE.Color(),
     /** The cloud deck, before it has a lit side. */
     deck: new THREE.Color(),
+    /** How much sun there is: its lamp is lent to something else at night. */
+    sun: 0,
     started: false,
   });
+  /** Whether the light on the point is on the camp. */
+  const sweeping = useRef(false);
   /*
    * The scene's own fog and background, owned here rather than declared.
    *
@@ -426,7 +437,7 @@ export function Campsite({
     paintOutskirts(
       geometry,
       skyline?.country.surface,
-      (x, z) => open === true && bankDistance(basin, x, z) < 1.5,
+      (x, z) => openWater(basin, x, z),
       // Running water leaves the stones and takes the rest away.
       basin && !open
         ? {
@@ -483,6 +494,13 @@ export function Campsite({
     return tiled;
   }, [groundTile, extent]);
   useEffect(() => () => groundTexture.dispose(), [groundTexture]);
+  /** The fine of it, where the wind has heaped that up: at Ashfall there are dunes of it. */
+  const blownTile = useMemo(() => {
+    const tile = createGroundTile('blown', seed);
+    tile.texture.repeat.copy(groundTexture.repeat);
+    return tile;
+  }, [seed, groundTexture]);
+  useEffect(() => () => blownTile.texture.dispose(), [blownTile]);
   /*
    * Eighty-five centimetres for the trodden ring, against two metres for the
    * litter, which is exactly the terrain's, so the mat has no outer edge at
@@ -502,29 +520,32 @@ export function Campsite({
   const tileUndone = useMemo(() => {
     const undo = (left: readonly [number, number, number], { undone }: GroundTile): THREE.Color =>
       new THREE.Color(...left).multiply(new THREE.Color(...undone));
-    return { terrain: undo(EARTH.terrain, groundTile), duff: undo(EARTH.duff, groundTile), worn: undo(EARTH.worn, troddenTile) };
-  }, [groundTile, troddenTile]);
+    return { terrain: undo(EARTH.terrain, groundTile), blown: undo(EARTH.terrain, blownTile), duff: undo(EARTH.duff, groundTile), worn: undo(EARTH.worn, troddenTile) };
+  }, [groundTile, blownTile, troddenTile]);
 
-  const groundMaterial = useMemo(() => {
-    const material = createPs1Material({
-      settings,
-      map: groundTexture,
-      color: palette.ground,
-      roughness: 1,
-      // The per-vertex tint `createTerrainGeometry` bakes in. It multiplies
-      // against `color`, so the hour still moves the whole floor together
-      // and this only varies it.
-      vertexColors: true,
-      glints: { mean: GROUND_TILE_MEAN, evenly: DRY_GROUND_SHEEN },
-    });
-    goOverToCountry(material, hasLine);
-    // Everything that lies on it is a centimetre or two above it, which is less
-    // than its corners are moved by being snapped to the picture.
-    material.polygonOffset = true;
-    material.polygonOffsetFactor = 1;
-    material.polygonOffsetUnits = 1;
-    return material;
-  }, [settings, groundTexture, palette.ground, hasLine]);
+  const [groundMaterial, blownMaterial] = useMemo(() => {
+    const floor = (map: THREE.Texture) => {
+      const material = createPs1Material({
+        settings,
+        map,
+        color: palette.ground,
+        roughness: 1,
+        // The per-vertex tint `createTerrainGeometry` bakes in. It multiplies
+        // against `color`, so the hour still moves the whole floor together
+        // and this only varies it.
+        vertexColors: true,
+        glints: { mean: GROUND_TILE_MEAN, evenly: DRY_GROUND_SHEEN },
+      });
+      goOverToCountry(material, hasLine);
+      // Everything that lies on it is a centimetre or two above it, which is less
+      // than its corners are moved by being snapped to the picture.
+      material.polygonOffset = true;
+      material.polygonOffsetFactor = 1;
+      material.polygonOffsetUnits = 1;
+      return material;
+    };
+    return [floor(groundTexture), floor(blownTile.texture)] as const;
+  }, [settings, groundTexture, blownTile, palette.ground, hasLine]);
 
   /**
    * The ground's two colours: the one the manifest asked for, and a daylight
@@ -857,9 +878,21 @@ export function Campsite({
    * that is left of them here is something to tap, which is never drawn.
    */
   const standing = useMemo(
-    () => standLandmarks({ environmentId: environmentId ?? '', seed, radius: walkableRadius, basin, ground: groundAt, ...(hasLine ? { level: levelOf(terrainGrid), trees: seenFromAfar(wood) } : {}), floor: skyline?.floor, landmarks: landmarks ?? [] }),
-    [environmentId, seed, walkableRadius, basin, groundAt, hasLine, terrainGrid, wood, skyline, landmarks],
+    () => standLandmarks({ environmentId: environmentId ?? '', seed, radius: walkableRadius, basin, ground: groundAt, ...(hasLine ? { level: levelOf(terrainGrid), trees: seenFromAfar(wood) } : {}), landmarks: landmarks ?? [] }),
+    [environmentId, seed, walkableRadius, basin, groundAt, hasLine, terrainGrid, wood, landmarks],
   );
+
+  /** Some of them are the floor, or have some of it blown up against them. */
+  const drifts = useMemo(
+    () =>
+      landmarksDrifts(standing).map(({ heaps, ...drift }) => {
+        const geometry = createDriftGeometry(heaps, terrainGrid);
+        paintOutskirts(geometry, skyline?.country.surface, (x, z) => openWater(basin, x, z));
+        return { ...drift, geometry };
+      }),
+    [standing, terrainGrid, skyline, basin],
+  );
+  useEffect(() => () => drifts.forEach(({ geometry }) => geometry.dispose()), [drifts]);
 
   /** And everything below them: `undergrowth.ts` for where, `brush.ts` for what. */
   const plantings = useMemo(() => {
@@ -1667,7 +1700,9 @@ export function Campsite({
      */
     if (sunRef.current) {
       const sun = sunRef.current;
-      sun.intensity = fadeTo(sun.intensity, look.sunIntensity, k);
+      ease.sun = fadeTo(ease.sun, look.sunIntensity, k);
+      sun.intensity = ease.sun;
+      sun.position.set(...sunPosition);
       sun.color.lerp(TMP_COLOR.setHex(look.sunColor), k);
       sun.shadow.autoUpdate = sun.intensity > 0 && shadowsSeenFrom(state.camera.position);
     }
@@ -1820,6 +1855,24 @@ export function Campsite({
         lying,
         surfaces.groundValue,
       );
+      /*
+       * And the light on the point, when it comes round to you: "for a second
+       * it is the only thing in the world". It is a lamp a long way off, low
+       * down, and so was the sun, whose own it has the use of whenever it is
+       * the brighter of them: all night, and until it is getting light. After
+       * the hills, because it stands on one of them and lights none.
+       */
+      const swept = SWEEP_ON_THE_CAMP * SWEPT.level;
+      const comesRound = swept > ease.sun;
+      if (comesRound) {
+        const sun = sunRef.current;
+        sun.position.copy(SWEPT.way).multiplyScalar(90);
+        sun.color.setHex(SWEEP_COLOUR);
+        sun.intensity = swept;
+        // What throws a shadow here hardly moves, so they are drawn once each time round.
+        if (!sweeping.current) sun.shadow.needsUpdate = shadowsSeenFrom(state.camera.position);
+      }
+      sweeping.current = comesRound;
     }
     /*
      * The three ground materials, all three of them.
@@ -1873,6 +1926,7 @@ export function Campsite({
     paint(wornMaterial, 'worn', 1.06);
     paint(duffMaterial, 'duff', 1);
     paint(groundMaterial, 'terrain', CANOPY_SHADE);
+    paint(blownMaterial, 'blown', CANOPY_SHADE);
     WOODS.uWoodsFloor.value.copy(groundMaterial.color).multiplyScalar(TILE_MEAN);
     /*
      * And what a wet surface does that a dark one does not: come back at you.
@@ -1884,13 +1938,13 @@ export function Campsite({
      * around the pit, which is what rain at a campfire actually looks like.
      */
     const wetRoughness = 1 - surfaces.wet * 0.55;
-    groundMaterial.roughness = wetRoughness;
-    wornMaterial.roughness = wetRoughness;
-    duffMaterial.roughness = wetRoughness;
     // Roughness only shapes a reflection; `sheen` is whether there is one. Dry
     // litter has next to none.
     const sheen = DRY_GROUND_SHEEN + (WET_GROUND_SHEEN - DRY_GROUND_SHEEN) * surfaces.wet;
-    for (const m of [groundMaterial, wornMaterial, duffMaterial]) setSheen(m, sheen);
+    for (const m of [groundMaterial, blownMaterial, wornMaterial, duffMaterial]) {
+      m.roughness = wetRoughness;
+      setSheen(m, sheen);
+    }
     // Stone and fallen wood soak too, and stone shows it most.
     rockMaterial.roughness = 1 - surfaces.wet * 0.62;
     stoneColour(rock.colour, showsBeside(LAND), surfaces.wet, rockMaterial.color);
@@ -2032,6 +2086,17 @@ export function Campsite({
 
       {/* Ground */}
       <mesh name="ground-terrain" geometry={terrain} material={groundMaterial} receiveShadow />
+      {drifts.map(({ id, blown, alone, geometry }) => (
+        <mesh
+          key={`${id}-${blown}`}
+          name={`${id}-drift`}
+          geometry={geometry}
+          material={blown ? blownMaterial : groundMaterial}
+          castShadow={blown}
+          receiveShadow
+          {...(alone && onVisitLandmark ? touch(() => onVisitLandmark(id)) : {})}
+        />
+      ))}
       {hasLine && (
         <TheLine
           grid={terrainGrid}

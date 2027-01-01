@@ -18,8 +18,8 @@ import { benchToWorld, LANTERN_AT } from './layout.js';
 import { GANTRY, LINE } from './line.js';
 import { TRAIL_BEARING } from './wood.js';
 
-/** How far round from the water the porch is at Cicada Bottoms, and the island at Loonwater Narrows, radians. They are drawn there. */
-export const ROUND_FROM_THE_WATER = { porch: -0.16, island: 0.2 } as const;
+/** How far round from the water the porch is at Cicada Bottoms, and the island at Loonwater Narrows, and the lighthouse at Longlight Shore, radians. They are drawn there. */
+export const ROUND_FROM_THE_WATER = { porch: -0.16, island: 0.2, point: 1.064 } as const;
 
 /** Far enough off that walking about makes no difference to which way it is, metres. */
 const OUT_THERE_M = 400;

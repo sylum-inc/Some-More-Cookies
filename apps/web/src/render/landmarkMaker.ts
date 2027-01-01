@@ -8,7 +8,7 @@
  */
 
 import * as THREE from 'three';
-import type { Rng } from '@somemore/sim';
+import type { Heap, Rng } from '@somemore/sim';
 import { CELLS, DRYSTONE, LANDMARK_SHEET } from './landmarkSheet.js';
 import { Solid, add, between, cross, length, sub, unit, type Cell, type Point } from './tubes.js';
 
@@ -33,8 +33,6 @@ export interface Spot {
   readonly machine?: Flat;
   /** Which way north is. */
   readonly north: Flat;
-  /** The colour of the ground, as something to multiply pale sand by. */
-  readonly floor: Point;
   /** The other holes the steam comes out of. */
   readonly vents: readonly Flat[];
   readonly rng: Rng;
@@ -48,8 +46,8 @@ export interface Round {
   readonly x: number;
   readonly z: number;
   readonly radius: number;
-  /** Part of some earth, and things grow on it. See `Made.earth`. */
-  readonly earth?: true;
+  /** In the way, and things grow on it all the same. */
+  readonly grown?: true;
 }
 
 /** Still water somebody has collected. */
@@ -65,7 +63,6 @@ export interface Tread {
   readonly to: Point;
   readonly wide: number;
   readonly round?: number;
-  readonly earth?: true;
   readonly boards?: true;
 }
 
@@ -121,6 +118,11 @@ export interface Perch {
   readonly wet: boolean;
 }
 
+/** How big a dot is on anything that has to have its picture in pieces, which is about what one is on the ground. */
+const DOT_M = 0.036;
+/** And how big it may be before it does. */
+const COARSE_M = 0.05;
+
 export class Made extends Solid {
   /** What you walk into. */
   readonly stops: Round[] = [];
@@ -131,8 +133,8 @@ export class Made extends Solid {
   readonly steam: { at: Point; much: number }[] = [];
   /** What you can stand on. */
   readonly treads: Tread[] = [];
-  /** The top of any earth there is in it, three corners to a triangle. */
-  readonly earthTop: Point[] = [];
+  /** What the floor is, in heaps. Not painted: it is drawn with the floor, and is the same stuff at every hour and in any weather. */
+  readonly drifts: { readonly heap: Heap; readonly blown: boolean; readonly grown: boolean }[] = [];
   /** Where nothing else of any size grows or lies, although nothing stops you walking there. */
   readonly clears: Round[] = [];
   /** Where an animal would sit. */
@@ -142,7 +144,6 @@ export class Made extends Solid {
   /** How many corners of it there are without what can be taken away, which is built last. All of them, if nothing can. */
   left = Infinity;
   private frame: THREE.Matrix4 | null = null;
-  private isEarth = false;
 
   constructor(readonly spot: Spot) {
     super(LANDMARK_SHEET);
@@ -178,7 +179,6 @@ export class Made extends Solid {
   override triangle(a: Point, b: Point, c: Point, ua: Point, ub: Point, uc: Point, from: Point): void {
     if (this.spot.planOnly) return;
     super.triangle(this.out(a), this.out(b), this.out(c), ua, ub, uc, this.out(from));
-    if (this.isEarth) this.earthTop.push(this.out(a), this.out(b), this.out(c));
   }
 
   /** How far out from here the water is this deep, as somewhere to stand something. */
@@ -200,16 +200,19 @@ export class Made extends Solid {
     return [x, this.ground(x, z) + up, z];
   }
 
-  stop(x: number, z: number, radius: number): void {
+  stop(x: number, z: number, radius: number, { grown = false } = {}): void {
     const [ox, oz] = this.flat(x, z);
-    this.stops.push({ x: ox, z: oz, radius, ...(this.isEarth ? { earth: true as const } : {}) });
+    this.stops.push({ x: ox, z: oz, radius, ...(grown ? { grown: true as const } : {}) });
   }
 
-  /** Earth, heaped up or left standing: what grows round here grows on this as well. */
-  earth(build: () => void): void {
-    this.isEarth = true;
-    build();
-    this.isEarth = false;
+  /**
+   * Some of the floor, heaped up, as it lies or with the wind's ripples on it.
+   * It is walked on like the rest of the floor, and if it has been there long
+   * enough to be `grown` then what grows round here grows on it as well. Its
+   * edges want to be a little way down in the ground, and not in a straight line.
+   */
+  drift(rows: Heap, { blown = false, grown = false } = {}): void {
+    this.drifts.push({ heap: rows.map((row) => row.map((p) => this.out(p))), blown, grown });
   }
 
   clear(x: number, z: number, radius: number): void {
@@ -229,9 +232,9 @@ export class Made extends Solid {
     this.perches.push({ at: this.out(at), wet, ...(faces ? { faces: sub(this.out(add(at, faces)), this.out(at)) } : {}) });
   }
 
-  /** Something to stand on, along the middle of it from `from` to `to`. It is stone, or earth, unless this says that it is boards. */
+  /** Something to stand on, along the middle of it from `from` to `to`. It is stone, unless this says that it is boards. */
   tread(from: Point, to: Point, wide: number, { round, boards }: { round?: number; boards?: true } = {}): void {
-    this.treads.push({ from: this.out(from), to: this.out(to), wide, ...(round === undefined ? {} : { round }), ...(boards ? { boards } : {}), ...(this.isEarth ? { earth: true as const } : {}) });
+    this.treads.push({ from: this.out(from), to: this.out(to), wide, ...(round === undefined ? {} : { round }), ...(boards ? { boards } : {}) });
   }
 
   steams(at: Point, much = 1): void {
@@ -354,6 +357,13 @@ export class Made extends Solid {
       }),
     );
     const mid: Point = [x, foot + h * 0.45, z];
+    const some = (k: number): number => {
+      const n = Math.sin(k * 12.9898 + x * 78.233 + z * 37.719) * 43758.5453;
+      return n - Math.floor(n);
+    };
+    // Its picture goes once round a stone, and on one the size of a car that is a dot as big as a hand. So each face of that has a piece of it.
+    const face = (Math.PI * 0.9 * (w + d)) / 2 / sides;
+    const spread = (own: Cell): boolean => (face * sides) / own.w > COARSE_M;
     for (let j = 0; j + 1 < rings.length; j++) {
       for (let k = 0; k < sides; k++) {
         // How far round from the front this face is, and the edge at either side of it.
@@ -361,7 +371,11 @@ export class Made extends Solid {
         const rubbed = worn !== undefined && Math.abs(round) + Math.PI / sides < WORN_ROUND && outline[j + 1]![1] <= worn.up;
         const own = rubbed ? worn.cell : heap ? top : cell;
         const across = (i: number): number => (rubbed ? 0.5 + (round + ((i - k - 0.5) / sides) * Math.PI * 2) / (2 * WORN_ROUND) : i / sides);
-        const uv = (i: number, up: number): Point => this.uv(own.x + 0.5 + across(i) * (own.w - 1), own.y + own.h - 0.5 - outline[up]![1] * (own.h - 1));
+        const [long, high] = [Math.min(own.w - 1, face / DOT_M), Math.min(own.h - 1, h / DOT_M)];
+        const uv = (i: number, up: number): Point =>
+          spread(own) && !rubbed
+            ? this.uv(own.x + 0.5 + some(k) * (own.w - 1 - long) + (i - k) * long, own.y + own.h - 0.5 - some(-1) * (own.h - 1 - high) - outline[up]![1] * high)
+            : this.uv(own.x + 0.5 + across(i) * (own.w - 1), own.y + own.h - 0.5 - outline[up]![1] * (own.h - 1));
         const [a, b, c, e] = [rings[j]![k]!, rings[j]![k + 1]!, rings[j + 1]![k + 1]!, rings[j + 1]![k]!];
         this.triangle(a, b, c, uv(k, j), uv(k + 1, j), uv(k + 1, j + 1), mid);
         this.triangle(a, c, e, uv(k, j), uv(k + 1, j + 1), uv(k, j + 1), mid);
@@ -371,7 +385,20 @@ export class Made extends Solid {
     const peak: Point = [x + lean[0], foot + h * (flat ? 1 : 1.08), z + lean[1]];
     const over = ([px, , pz]: Point): Point =>
       this.uv(top.x + top.w * Math.max(0.03, Math.min(0.97, 0.5 + (px - peak[0]) / (w * 1.1))), top.y + top.h * Math.max(0.03, Math.min(0.97, 0.5 + (pz - peak[2]) / (d * 1.1))));
-    for (let k = 0; k < sides; k++) this.triangle(last[k]!, last[k + 1]!, peak, over(last[k]!), over(last[k + 1]!), over(peak), mid);
+    for (let k = 0; k < sides; k++) {
+      const [a, b] = [last[k]!, last[k + 1]!];
+      if ((Math.max(w, d) * 1.1) / top.w <= COARSE_M) {
+        this.triangle(a, b, peak, over(a), over(b), over(peak), mid);
+        continue;
+      }
+      // The same again for the top of it, a slice at a time.
+      const [west, north] = [Math.min(a[0], b[0], peak[0]), Math.min(a[2], b[2], peak[2])];
+      const [wide, deep] = [Math.max(a[0], b[0], peak[0]) - west, Math.max(a[2], b[2], peak[2]) - north];
+      const dot = Math.max(DOT_M, wide / (top.w - 1), deep / (top.h - 1));
+      const slice = ([px, , pz]: Point): Point =>
+        this.uv(top.x + 0.5 + some(k + 20) * (top.w - 1 - wide / dot) + (px - west) / dot, top.y + 0.5 + some(k + 40) * (top.h - 1 - deep / dot) + (pz - north) / dot);
+      this.triangle(a, b, peak, slice(a), slice(b), slice(peak), mid);
+    }
   }
 
   /** Flat stones one on another. */
@@ -489,6 +516,29 @@ export class Made extends Solid {
         const under: Point = [(a[0] + c[0]) / 2, Math.min(a[1], b[1], c[1], e[1]) - 4, (a[2] + c[2]) / 2];
         const [l, r] = cut(k, over[0], cell.x, cell.w);
         const [t, u] = cut(j, over[1], cell.y, cell.h);
+        this.triangle(a, b, c, this.uv(l, t), this.uv(r, t), this.uv(r, u), under);
+        this.triangle(a, c, e, this.uv(l, t), this.uv(r, u), this.uv(l, u), under);
+      }
+    }
+  }
+
+  /**
+   * Bare rock, as rows of places across it. Each piece has a piece of the cell,
+   * from anywhere on it and either way round: where two of them meet is a joint.
+   */
+  bare(rows: readonly (readonly Point[])[], cell: Cell): void {
+    const { rng } = this.spot;
+    for (let j = 0; j + 1 < rows.length; j++) {
+      for (let k = 0; k + 1 < rows[j]!.length; k++) {
+        const [a, b, c, e] = [rows[j]![k]!, rows[j]![k + 1]!, rows[j + 1]![k + 1]!, rows[j + 1]![k]!];
+        const under: Point = [(a[0] + c[0]) / 2, Math.min(a[1], b[1], c[1], e[1]) - 4, (a[2] + c[2]) / 2];
+        const piece = (from: number, size: number, metres: number): Flat => {
+          const long = Math.min(size - 1, metres / DOT_M);
+          const first = from + 0.5 + rng.next() * (size - 1 - long);
+          return rng.chance(0.5) ? [first, first + long] : [first + long, first];
+        };
+        const [l, r] = piece(cell.x, cell.w, Math.max(length(sub(b, a)), length(sub(c, e))));
+        const [t, u] = piece(cell.y, cell.h, Math.max(length(sub(e, a)), length(sub(c, b))));
         this.triangle(a, b, c, this.uv(l, t), this.uv(r, t), this.uv(r, u), under);
         this.triangle(a, c, e, this.uv(l, t), this.uv(r, u), this.uv(l, u), under);
       }

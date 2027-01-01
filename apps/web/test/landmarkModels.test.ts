@@ -8,9 +8,11 @@ import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { getEnvironment } from '@somemore/content';
 import { LOCOMOTION, Rng, STEP_UP_M, WALL, deckHeight, footing, onLine, terrainHeight, type WalkableWorld } from '@somemore/sim';
+import { createDriftGeometry, terrainGridFor } from '../src/render/geometry.js';
 import { Made, type Flat, type Spot } from '../src/render/landmarkMaker.js';
+import { CELLS, LANDMARK_SHEET, paintLandmarks } from '../src/render/landmarkSheet.js';
 import { STAKES } from '../src/render/landmarkModels.js';
-import { landmarksInTheWay, landmarksKeepClear, landmarksUnderfoot, outOf, standLandmarks, type StandingLandmark } from '../src/scene/landmarks.js';
+import { landmarksDrifts, landmarksInTheWay, landmarksKeepClear, landmarksUnderfoot, outOf, standLandmarks, type StandingLandmark } from '../src/scene/landmarks.js';
 import { groundBeside } from '../src/scene/Line.js';
 import { LINE } from '../src/scene/line.js';
 import { TRAIL_BEARING, TREE_LANDMARKS } from '../src/scene/wood.js';
@@ -29,8 +31,16 @@ function stand(id: string, seed: string, planOnly = false): StandingLandmark[] {
   });
 }
 
+/** What is drawn of it, and what there is of the floor in it, which is drawn with the floor. */
 const triangles = ({ made }: StandingLandmark): number =>
-  [made, ...(made.swings ? [made.swings.made] : [])].reduce((sum, one) => sum + one.finish().getAttribute('position').count / 3, 0);
+  [made, ...(made.swings ? [made.swings.made] : [])].reduce((sum, one) => sum + one.finish().getAttribute('position').count / 3, 0) +
+  made.drifts.reduce((sum, { heap }) => sum + (heap.length - 1) * (heap[0]!.length - 1) * 2, 0);
+
+/** Every corner of that, in its own metres. */
+function corners({ made }: StandingLandmark): (readonly [number, number, number])[] {
+  const at = made.finish().getAttribute('position');
+  return [...Array.from({ length: at.count }, (_, i) => [at.getX(i), at.getY(i), at.getZ(i)] as const), ...made.drifts.flatMap(({ heap }) => heap.flat())];
+}
 
 /** The line at Copperline, which nobody has given a name: as much of it as is by the platform, and what there is of it further out than anybody can see from there. */
 const BY_THE_PLATFORM = 'the-line';
@@ -112,13 +122,12 @@ describe.each(EVERY_CAMP)('the models at %s, seed "%s"', (id, seed) => {
       return groundBeside(level, along, aside);
     };
     for (const one of standing) {
-      const at = one.made.finish().getAttribute('position') as THREE.BufferAttribute;
       let clearance = Infinity;
       let nearest = Infinity;
-      for (let i = 0; i < at.count; i++) {
-        const [x, z] = outOf(one, [at.getX(i), at.getZ(i)]);
-        clearance = Math.min(clearance, one.y + at.getY(i) - ground(one.id, x, z));
-        nearest = Math.min(nearest, Math.hypot(at.getX(i), at.getZ(i)));
+      for (const [across, up, out] of corners(one)) {
+        const [x, z] = outOf(one, [across, out]);
+        clearance = Math.min(clearance, one.y + up - ground(one.id, x, z));
+        nearest = Math.min(nearest, Math.hypot(across, out));
       }
       if (!onBirches.has(one.id)) expect(clearance, `${one.id} hangs in the air`).toBeLessThan(0.04);
       if (!farOff.has(one.id)) expect(nearest, `${one.id} is nowhere near its own front`).toBeLessThan(1.7);
@@ -148,8 +157,11 @@ describe.each(EVERY_CAMP)('the models at %s, seed "%s"', (id, seed) => {
     for (const one of standing) {
       for (const deck of landmarksUnderfoot([one])) {
         if (Math.hypot(deck.x, deck.z) > world.radius - 0.6) continue;
+        // The highest of a heap that is not in under what it has blown up against.
+        const clear = (x: number, z: number): boolean => world.obstacles.every((thing) => Math.hypot(x - thing.x, z - thing.z) > thing.radius + LOCOMOTION.bodyRadius);
+        const top = deck.heap ? Math.max(...deck.heap.flat().filter(([x, , z]) => clear(x, z)).map(([, y]) => y)) : deck.y;
         expect(
-          got(deck.x, deck.z, Math.max(0.45, deck.halfWide)).some((y) => Math.abs(y - deck.y) < 0.12),
+          got(deck.x, deck.z, Math.max(0.45, deck.halfWide, deck.heap ? deck.halfLong : 0)).some((y) => Math.abs(y - top) < 0.12),
           `no way up onto ${one.id} at ${deck.x.toFixed(1)}, ${deck.z.toFixed(1)}`,
         ).toBe(true);
       }
@@ -247,6 +259,134 @@ describe('a wall laid dry', () => {
         expect(air, `${seed}: in the air, ${t.toFixed(2)} of the way round`).toBeLessThan(0.15);
         expect(top, `${seed}: ${t.toFixed(2)} of the way round`).toBeGreaterThan(t < 0.2 ? WALL.high + 0.05 : WALL.high - 0.25);
       }
+    }
+  });
+});
+
+describe('what they are painted with', () => {
+  /** How big a dot of it is on each triangle, metres, whichever way that is more. */
+  const dots = (made: Made): number[] => {
+    const geometry = made.finish();
+    const [at, uv] = [geometry.getAttribute('position'), geometry.getAttribute('uv')] as [THREE.BufferAttribute, THREE.BufferAttribute];
+    return Array.from({ length: at.count / 3 }, (_, t) => {
+      const corner = (i: number): THREE.Vector3 => new THREE.Vector3().fromBufferAttribute(at, t * 3 + i);
+      const texel = (i: number): THREE.Vector2 => new THREE.Vector2().fromBufferAttribute(uv, t * 3 + i).multiplyScalar(LANDMARK_SHEET);
+      const [a, ua] = [corner(0), texel(0)];
+      const [ab, ac, ub, uc] = [corner(1).sub(a), corner(2).sub(a), texel(1).sub(ua), texel(2).sub(ua)];
+      const det = ub.x * uc.y - uc.x * ub.y;
+      const across = ab.clone().multiplyScalar(uc.y).addScaledVector(ac, -ub.y).divideScalar(det);
+      const up = ac.multiplyScalar(ub.x).addScaledVector(ab, -uc.x).divideScalar(det);
+      return Math.max(across.length(), up.length());
+    });
+  };
+  const plain = (): Made => new Made({ ground: () => 0, rng: new Rng('plain') } as unknown as Spot);
+
+  it('has no bigger dots on a boulder than on a stone in your hand', () => {
+    // On the ground they are three centimetres. On the largest of these they were seventeen.
+    for (const size of [0.3, 0.8, 1.6, 3.2]) {
+      for (const flat of [false, true]) {
+        const made = plain();
+        made.rock(0, 0, [size, size * 0.6, size * 0.9], { flat });
+        const all = dots(made).sort((a, b) => a - b);
+        expect(all[Math.floor(all.length * 0.9)]!, `${size} m, ${flat ? 'flat' : 'round'}`).toBeLessThan(0.08);
+      }
+    }
+  });
+
+  it('has no bigger ones on bare rock that somebody can walk about on', () => {
+    const made = plain();
+    const rows = Array.from({ length: 6 }, (_, j) => Array.from({ length: 6 }, (__, k): [number, number, number] => [k * 0.9, Math.sin(j + k) * 0.2, j * 1.1]));
+    made.bare(rows, CELLS.slabTop);
+    expect(Math.max(...dots(made))).toBeLessThan(0.05);
+    for (const id of ['the_point', 'the_quartz_seam']) {
+      const all = dots(stand('loonwater_narrows', 'hollow').find((one) => one.id === id)!.made).sort((a, b) => a - b);
+      expect(all[Math.floor(all.length * 0.9)]!, id).toBeLessThan(0.075);
+    }
+  });
+
+  it('has cracks in it that are lines, and not rows of stitches', () => {
+    const { paint } = paintLandmarks();
+    for (const name of ['stone', 'slabTop', 'wetRock'] as const) {
+      const cell = CELLS[name];
+      const light = (x: number, y: number): number => {
+        // The first row of the bytes is the bottom one.
+        const o = ((LANDMARK_SHEET - 1 - (cell.y + y)) * LANDMARK_SHEET + cell.x + ((x + cell.w) % cell.w)) * 4;
+        return paint[o]! + paint[o + 1]! + paint[o + 2]!;
+      };
+      const all = Array.from({ length: cell.w * cell.h }, (_, i) => light(i % cell.w, Math.floor(i / cell.w))).sort((a, b) => a - b);
+      const dark = all[Math.floor(all.length * 0.05)]!;
+      let [crack, alone] = [0, 0];
+      for (let y = 1; y < cell.h - 1; y++) {
+        for (let x = 0; x < cell.w; x++) {
+          if (light(x, y) > dark) continue;
+          crack += 1;
+          const beside = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => light(x + dx!, y + dy!) <= dark * 1.35);
+          if (!beside) alone += 1;
+        }
+      }
+      expect(alone / crack, name).toBeLessThan(0.12);
+    }
+  });
+});
+
+describe('what of them is the floor', () => {
+  const drifts = (id: string, seed: string) => landmarksDrifts(stand(id, seed));
+
+  it('is the sand against the big log, the ash dunes and the moor over the peat', () => {
+    const found = EVERY_CAMP.filter(([, seed]) => seed === SEEDS[0]).flatMap(([id, seed]) => drifts(id, seed).map((one) => [one.id, one.blown, one.alone]));
+    expect(found.sort()).toEqual([
+      ['ash_dunes', true, true],
+      ['peat_cutting', false, false],
+      ['the_big_log', false, false],
+    ]);
+  });
+
+  it.each(SEEDS)('goes into the ground at its edges, and stands up out of it in the middle (%s)', (seed) => {
+    for (const [id, tall] of [['longlight_shore', 0.3], ['ashfall_barrens', 0.6]] as const) {
+      const { world } = camp(id, seed);
+      const over = ([x, y, z]: readonly [number, number, number]): number => y - terrainHeight(x, z, world.seed, world.amplitude, world.basin);
+      for (const { heaps } of drifts(id, seed)) {
+        for (const rows of heaps) {
+          const up = rows.map((row) => row.map(over));
+          expect(Math.max(...up.flat()), id).toBeGreaterThan(tall);
+          // The side away from a log is the one with an edge. Against the log it goes in under that.
+          for (const row of up) expect(row[row.length - 1]!, `${id}: it has an edge that can be seen`).toBeLessThan(0.02);
+          for (const end of [up[0]!, up[up.length - 1]!]) expect(Math.max(...end), `${id}: it stops, and does not run out`).toBeLessThan(0.3);
+        }
+      }
+    }
+  });
+
+  it.each(SEEDS)('is walked on as it is drawn, with nobody up to their knees in it (%s)', (seed) => {
+    for (const id of ['longlight_shore', 'ashfall_barrens', 'foxglove_fells']) {
+      const { world } = camp(id, seed);
+      for (const { id: of, heaps } of drifts(id, seed)) {
+        const drawn = new THREE.Mesh(createDriftGeometry(heaps, terrainGridFor(world.seed, world.radius, world.basin)), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
+        drawn.updateMatrixWorld();
+        const box = new THREE.Box3().setFromObject(drawn);
+        let over = 0;
+        for (let x = box.min.x; x < box.max.x; x += 0.37) {
+          for (let z = box.min.z; z < box.max.z; z += 0.37) {
+            const top = new THREE.Raycaster(new THREE.Vector3(x, 50, z), new THREE.Vector3(0, -1, 0)).intersectObject(drawn)[0]?.point.y ?? -Infinity;
+            const ground = terrainHeight(x, z, world.seed, world.amplitude, world.basin);
+            if (top > ground + 0.1) over += 1;
+            expect(footing(world, x, z), `${of}, at ${x.toFixed(1)}, ${z.toFixed(1)}`).toBeGreaterThan(Math.max(top, ground) - 0.01);
+          }
+        }
+        expect(over, of).toBeGreaterThan(30);
+      }
+    }
+  });
+
+  it('has the same picture on it as the ground it lies on, in the same place', () => {
+    const { world } = camp('longlight_shore', 'hollow');
+    const grid = terrainGridFor(world.seed, world.radius, world.basin);
+    const geometry = createDriftGeometry(drifts('longlight_shore', 'hollow').flatMap(({ heaps }) => heaps), grid);
+    const [at, uv, normal] = [geometry.getAttribute('position'), geometry.getAttribute('uv'), geometry.getAttribute('normal')];
+    for (let i = 0; i < at.count; i++) {
+      expect(uv.getX(i)).toBeCloseTo(at.getX(i) / grid.size + 0.5, 5);
+      expect(uv.getY(i)).toBeCloseTo(0.5 - at.getZ(i) / grid.size, 5);
+      expect(normal.getY(i), 'it is inside out').toBeGreaterThan(0);
     }
   });
 });

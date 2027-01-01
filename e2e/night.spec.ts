@@ -19,8 +19,9 @@
  */
 
 import { expect, test } from '@playwright/test';
+import { openHeld } from './heldClock.js';
 import { openWorld, waitForCameraStill } from './stages.js';
-import { FULL_MOON, LONG_NIGHT, MOONLESS, act, advanceSeconds, holdWeather, pinNight, waitForWorld } from './helpers.js';
+import { FULL_MOON, LONG_NIGHT, MOONLESS, act, advanceSeconds, capture, holdWeather, pinNight, waitForWorld } from './helpers.js';
 
 /** Mean luminance and the fraction of pixels above the quantisation floor. */
 async function measure(page: import('@playwright/test').Page): Promise<{
@@ -497,6 +498,51 @@ test.describe('a picture that is swung round', () => {
     expect(under.more, 'looking near the moon').toBeGreaterThan(300);
     expect([still.less, turning.less, under.less], 'it took light away').toEqual([0, 0, 0]);
     expect([asked.more, askedUnder.more], 'with less motion asked for').toEqual([0, 0]);
+  });
+
+  /*
+   * "The light on the point, sweeping. It reaches you before the fire does, and
+   * for a second it is the only thing in the world." For a long time it was a
+   * dot a long way off that got brighter and dimmer, and the camp never knew.
+   */
+  test('the light on the point comes round to the camp once in nine seconds, and stays where it is for somebody who has asked for less', async ({ page }) => {
+    const time = await openHeld(page, { camp: 'camp-night', env: 'longlight_shore', quality: 'mid', at: MOONLESS });
+    await act(page, 'arrive');
+    await advanceSeconds(page, 1500);
+    await holdWeather(page, 'clear', CLEAR);
+    await page.evaluate(() => {
+      // With their back to the sea, so that what is in front of them is the beach, and the trees behind it.
+      const { player, store } = window.__someMore! as unknown as {
+        player: { position: { x: number; z: number }; facing: number; pitch: number; moveTarget: unknown };
+        store: { state: { ritual: { water: { shore: { bearing: number } } } } };
+      };
+      const { bearing } = store.state.ritual.water.shore;
+      Object.assign(player.position, { x: Math.cos(bearing) * 3, z: Math.sin(bearing) * 3 });
+      Object.assign(player, { facing: bearing + Math.PI, pitch: -0.1, moveTarget: null });
+    });
+    await time.pass(4000);
+    /** How light it is in front of them, a quarter of a second at a time, for as long as it takes to go round. */
+    const aTurn = async (): Promise<number[]> => {
+      const light: number[] = [];
+      for (let quarter = 0; quarter < 36; quarter += 1) {
+        await time.pass(250);
+        light.push((await measure(page)).groundMean);
+      }
+      return light;
+    };
+    const turning = await aTurn();
+    await capture(page, 'night-the-light-on-the-point');
+    await page.evaluate(() => window.__someMore!.store.updateRender({ reducedMotion: true }));
+    await time.pass(1000);
+    const still = await aTurn();
+    const dark = (all: readonly number[]): number => [...all].sort((a, b) => a - b)[18]!;
+    const on = turning.map((light) => light > dark(turning) * 1.05);
+    console.log(`  in front of them, a turn of it: ${turning.map((light) => light.toFixed(1)).join(' ')}; and with less motion ${Math.min(...still).toFixed(1)} to ${Math.max(...still).toFixed(1)}`);
+
+    expect(on.filter((now, i) => now && !on[(i + 35) % 36]), 'times it came round').toHaveLength(1);
+    expect(on.filter(Boolean).length, 'quarters of a second it was on them').toBeLessThan(5);
+    expect(Math.max(...turning)).toBeGreaterThan(dark(turning) * 1.12);
+    expect(Math.max(...still) / Math.min(...still), 'with less motion asked for').toBeLessThan(1.03);
   });
 
   /** How much greener than it is red or blue, on average, over a band of the picture: 0 is the top of it and 1 is the bottom. */

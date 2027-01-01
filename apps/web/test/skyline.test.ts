@@ -11,12 +11,12 @@ import { describe, expect, it } from 'vitest';
 import { ENVIRONMENTS } from '@somemore/content';
 import { onLine } from '@somemore/sim';
 import { GANTRY_M } from '../src/render/line.js';
-import { SKYLINE_DISTANCE, STRIP, columnOfBearing, paintStrip, type PaintedStrip } from '../src/render/skyline.js';
+import { EYE, SKYLINE_DISTANCE, STRIP, columnOfBearing, paintStrip, type PaintedStrip } from '../src/render/skyline.js';
 import { skylineFor, type Skyline } from '../src/scene/skylines.js';
 import { DOME, HALO_DISTANCE } from '../src/scene/NightSky.js';
 import { LINE } from '../src/scene/line.js';
 import { TRACK } from '../src/scene/undergrowth.js';
-import { camp } from './camp.js';
+import { SEEDS, camp } from './camp.js';
 
 const seen = new Map<string, { skyline: Skyline; strip: PaintedStrip }>();
 function look(id: string): { skyline: Skyline; strip: PaintedStrip } {
@@ -54,6 +54,27 @@ describe('every campsite is somewhere', () => {
     expect(land / STRIP.width).toBeGreaterThan(0.35);
     // Something taller than the strip ends in a flat line across the sky.
     expect(sawn, 'columns that run off the top').toBe(0);
+  });
+
+  it.each(ENVIRONMENTS.map((e) => e.id))('%s has no hill that is painted in streaks straight down', (id) => {
+    // A piece of land eight dots high and all of it one colour, over and over,
+    // is one spot of the ground drawn eight times. A fifth of Longlight was.
+    const { what } = paintStrip({ ...look(id).skyline.country, standing: [] });
+    let [land, streaks] = [0, 0];
+    for (let column = 0; column < STRIP.width; column++) {
+      let [run, last] = [0, -1];
+      for (let row = 0; row <= STRIP.height; row++) {
+        const o = (row * STRIP.width + column) * 4;
+        const now = row < STRIP.height && what[o + 3] ? (what[o]! << 16) | (what[o + 1]! << 8) | what[o + 2]! : -1;
+        if (now >= 0) land += 1;
+        if (now === last) run += 1;
+        else {
+          if (last >= 0 && run >= 8) streaks += run;
+          [run, last] = [1, now];
+        }
+      }
+    }
+    expect(streaks / land).toBeLessThan(0.015);
   });
 
   it('stands in front of the stars and behind everything else', () => {
@@ -98,6 +119,28 @@ describe('it is the one that was written down', () => {
     for (let off = -0.9; off <= 0.9; off += 0.05) if (highest('longlight_shore', sea + off, 0.01) <= 0.3) open += 1;
     expect(open).toBeGreaterThan(22);
     expect(look('longlight_shore').skyline.lights.some((light) => light.turnsEvery === 9)).toBe(true);
+  });
+
+  it.each(SEEDS)('Longlight Shore: the light on the point is over everything in front of it, in a tower that stands on the land (%s)', (seed) => {
+    const { world, landmarks } = camp('longlight_shore', seed);
+    const { country, lights } = skylineFor('longlight_shore', { basin: world.basin, landmarks: landmarks as never, seed: world.seed })!;
+    const lamp = lights.find(({ turnsEvery }) => turnsEvery === 9)!;
+    const [way, away] = [Math.atan2(lamp.z, lamp.x), Math.hypot(lamp.x, lamp.z)];
+    const climb = (up: number, d: number): number => (up - EYE) / d;
+    let most = -1;
+    for (let d = country.from; d < away - 2; d += 3) most = Math.max(most, climb(country.height(Math.cos(way) * d, Math.sin(way) * d), d));
+    expect(climb(lamp.up, away), 'it shines through the cliff').toBeGreaterThan(most);
+
+    // And it is two dots wide, which is as much as can be seen from everywhere, with no sky between its foot and the cliff.
+    const [all, bare] = [paintStrip(country), paintStrip({ ...country, standing: [] })];
+    const middle = columnOfBearing(way + 1e-4);
+    const top = (strip: PaintedStrip, column: number): number => {
+      let row = 0;
+      while (row < STRIP.height && strip.what[(row * STRIP.width + column) * 4 + 3]) row += 1;
+      return row;
+    };
+    const taller = Array.from({ length: 9 }, (_, i) => middle - 4 + i).filter((column) => top(all, column) - top(bare, column) >= 5);
+    expect(taller).toEqual([middle - 1, middle]);
   });
 
   it('Meltwater Cirque: a wall across the tarn, and a lip behind you', () => {

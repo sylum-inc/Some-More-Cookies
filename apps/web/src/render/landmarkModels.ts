@@ -147,7 +147,7 @@ const bigLog: Build = (m) => {
     const [x, z] = at(from + (to - from) * t);
     return [x, low + (high - low) * ((t * 20 - 3) / 14) + thick(t) * 0.66 + up, z];
   };
-  m.pole(middle(0), middle(1), thick(0), thick(1), C.silver, 9, C.endOld, 2);
+  m.pole(middle(0), middle(1), thick(0), thick(1), C.silver, 9, C.endOld, 4);
 
   // The root end of it, torn out of a bank somewhere.
   const heart = middle(0);
@@ -175,22 +175,20 @@ const bigLog: Build = (m) => {
     m.pole(foot, [foot[0] + ox * Math.sin(a) * out, foot[1] + Math.cos(a) * out, foot[2] + oz * Math.sin(a) * out], 0.075, 0.03, C.silver, 5, C.endOld);
   }
 
-  // "Sand piled against its seaward side."
-  m.tinted(spot.floor, () =>
-    m.cloth(
-      upTo(12).map((i) => {
-        const t = 0.06 + (i / 11) * 0.94;
-        const [heap, r] = [rng.range(0.7, 1.12), thick(t)];
-        const crest = middle(t);
-        const row = (back: number, up: number): Point => {
-          const [x, z] = at(from + (to - from) * t, 3.82 - back);
-          return [x, up, z];
-        };
-        const ground = (back: number): number => m.ground(...at(from + (to - from) * t, 3.82 - back));
-        return [row(r * 0.5, crest[1] + r * 0.62 * heap), row(r + 0.42, ground(r + 0.42) + r * 0.7 * heap), row(r + 1.7, ground(r + 1.7) - 0.03)];
-      }),
-      C.sand,
-    ),
+  // "Sand piled against its seaward side." More of it here and less there, and it runs out to nothing at both ends.
+  m.drift(
+    upTo(17).map((i) => {
+      const t = 0.03 + (i / 16) * 0.97;
+      const full = Math.sin(Math.PI * Math.max(0.02, Math.min(0.98, i / 16))) ** 0.45;
+      const [heap, r] = [rng.range(0.7, 1.12) * full, thick(t)];
+      const reach = (0.95 + 0.5 * Math.sin(i * 1.3 + 0.6) + rng.range(0, 0.5)) * full + 0.12;
+      const row = (back: number, up: number): Point => {
+        const [x, z] = at(from + (to - from) * t, 3.82 - back);
+        return [x, m.ground(x, z) + up, z];
+      };
+      const high = middle(t)[1] - m.ground(middle(t)[0], middle(t)[2]) + r * 0.5;
+      return [row(r * 0.5, high * heap), row(r + 0.1 * reach, high * 0.72 * heap), row(r + 0.36 * reach, high * 0.36 * heap), row(r + 0.68 * reach, high * 0.11 * heap), row(r + reach, -0.05)];
+    }),
   );
   for (const i of upTo(26)) {
     const t = i / 25;
@@ -872,25 +870,33 @@ const steamVents: Build = (m) => {
   }
 };
 
-const ashDunes: Build = (m) =>
-  m.earth(() => m.tinted(m.spot.floor, () => {
-    for (const [ox, oz, long, high] of [[0, -1.5, 13, 0.5], [2.6, -4.3, 11, 0.62], [-3, -7.2, 14, 0.44]] as const) {
-      const crest = upTo(11).map((i) => {
-        const t = i / 10;
-        const full = Math.sin(Math.PI * Math.max(0.015, Math.min(0.985, t))) ** 0.75;
-        return { x: ox + (t - 0.5) * long, z: oz - 1.3 * Math.sin(t * Math.PI) + 0.25 * Math.sin(t * 11), full };
-      });
-      m.cloth(
-        // Long and easy up the windward side, and steep down the other, and nothing at either end.
-        crest.map(({ x, z, full }) => [m.on(x, z + 2 * full, -0.05), m.on(x, z + 0.9 * full, high * full * 0.55), m.on(x, z, high * full), m.on(x, z - 0.7 * full, -0.06)]),
-        C.sand,
-      );
-      for (const i of [1, 3, 5, 7]) {
-        const [a, b, mid] = [crest[i]!, crest[i + 2]!, crest[i + 1]!];
-        m.tread(m.on(a.x, a.z + 0.4, high * mid.full), m.on(b.x, b.z + 0.4, high * mid.full), 3.4 * mid.full, { round: high * mid.full });
-      }
-    }
-  }));
+const ashDunes: Build = (m) => {
+  const { rng } = m.spot;
+  // Not across from you but away from you, so that whichever side the sun is on there is a lit side and a dark one.
+  for (const [ox, oz, long, high, turn] of [[-0.8, -2.2, 9.5, 0.86, 1.12], [4.9, -3.4, 8.5, 0.98, 1.3], [-6.6, -4.6, 10, 0.78, 1]] as const) {
+    const [cos, sin] = [Math.cos(turn), Math.sin(turn)];
+    const at = (along: number, across: number, up: number): Point => m.on(ox + along * cos - across * sin, oz + along * sin + across * cos, up);
+    m.drift(
+      upTo(13).map((i) => {
+        const t = i / 12;
+        const along = (t - 0.5) * long;
+        // Bent like a bow, with both its ends ahead of it.
+        const across = -1.5 * Math.sin(t * Math.PI) + 0.16 * Math.sin(t * 13 + ox);
+        const full = Math.sin(Math.PI * Math.max(0.015, Math.min(0.985, t))) ** 0.8 * rng.range(0.92, 1.08);
+        // Long and easy up the windward side and steep down the other, and it runs out to nothing all the way round, more here and less there.
+        return [
+          at(along + rng.range(-0.15, 0.15), across + (2.5 + rng.range(-0.35, 0.35)) * full, -0.05),
+          at(along, across + 1.55 * full, high * full * 0.24),
+          at(along, across + 0.66 * full, high * full * 0.74),
+          at(along, across, high * full),
+          at(along, across - 0.4 * full, high * full * 0.6),
+          at(along + rng.range(-0.1, 0.1), across - (1.15 + rng.range(-0.12, 0.16)) * full, -0.06),
+        ];
+      }),
+      { blown: true, grown: true },
+    );
+  }
+};
 
 /* --- Mirror Flats ---------------------------------------------------------- */
 
@@ -1067,13 +1073,12 @@ const peatCutting: Build = (m) => {
     m.triangle(a, c!, e!, uv(u0, 0), uv(u1, db), uv(u0, da), back);
   }
   // The moor going on over the top of it, heather and all, and back down to where it was.
-  m.earth(() => m.cloth(
+  m.drift(
     [0, 1.2, 2.7, 4.4].map((back, j) =>
       columns.map((x): Point => (j === 0 ? add(lip(x), [0, 0.015, 0.05]) : m.on(x * (1 + j * 0.05), face - back, [0, 1, 0.62, -0.05][j]! * (j === 3 ? 1 : high * shoulder(x)) + rng.range(-0.02, 0.05)))),
     ),
-    C.turf,
-    [2, 1],
-  ));
+    { grown: true },
+  );
   m.strip([[-w / 2, face + 0.7], [0, face + 0.7], [w / 2, face + 0.7]], 1.5, C.soil, 0.03);
   for (const x of [-1.6, 0, 1.6]) m.clear(x, face + 0.7, 0.9);
   // "A stack of cut turves that never dried."
@@ -1089,11 +1094,7 @@ const peatCutting: Build = (m) => {
   });
   // Nobody walks up a face as high as their waist. Round to the back of it, and
   // up onto the moor, which has not stopped growing.
-  m.earth(() => {
-    for (const i of upTo(7)) m.stop(-w / 2 + (i * w) / 6, face - 0.5, 0.45);
-    m.tread(m.on(0, face - 0.1, high), m.on(0, face - 1.3, high), 5);
-    m.tread(m.on(0, face + 1.2, high), m.on(0, face - 4.4, high), 9.4, { round: high });
-  });
+  for (const i of upTo(7)) m.stop(-w / 2 + (i * w) / 6, face - 0.5, 0.45, { grown: true });
   for (const x of [-3, -1, 1, 3]) m.clear(x, face - 1.8, 2);
 };
 
@@ -1387,7 +1388,7 @@ const thePoint: Build = (m) =>
     const [w, long, mid] = [5.4, 10.4, -3.6];
     const top = Math.max(m.ground(0, 0) + 0.62, water + 0.95);
     const height = (u: number, v: number): number => top - 1.32 * (u * u * 0.9 + v * v);
-    m.cloth(
+    m.bare(
       upTo(9).map((j) => {
         const u = -1 + (j / 8) * 2;
         const half = Math.sqrt(Math.max(0.05, 1 - u * u * 0.92));
@@ -1398,7 +1399,6 @@ const thePoint: Build = (m) =>
         });
       }),
       C.slabTop,
-      [5, 4],
     );
     m.tread([0, top, mid - long / 2], [0, top, mid + long / 2], w, { round: 1.25 });
     // "A natural bench where the rock steps down."
@@ -1443,13 +1443,12 @@ const quartzSeam: Build = (m) => {
   const half = (u: number): number => Math.sqrt(Math.max(0.04, 1 - u * u * 0.94));
   const rows = upTo(9).map((j) => -1 + j / 4);
   m.tinted(PINK_GRANITE, () => {
-    m.cloth(
+    m.bare(
       rows.map((u, j) => upTo(6).map((k): Point => {
         const v = (-1 + (k / 5) * 2) * half(u);
         return [(v * w) / 2, height(u, v) + 0.02 * Math.sin(j * 2.1 + k * 1.3), mid + (u * long) / 2];
       })),
       C.slabTop,
-      [5, 4],
     );
     m.rock(1.8, 0.5, [0.7, 0.4, 0.6], { sides: 7 });
     m.rock(-1.7, -0.3, [0.5, 0.3, 0.44], { sides: 7 });

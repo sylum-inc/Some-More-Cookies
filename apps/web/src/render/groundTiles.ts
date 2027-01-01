@@ -307,6 +307,15 @@ function fineSand(t: Tile): void {
   for (let n = 0; n < 9; n += 1) t.stroke(...t.somewhere(), t.rng.range(0, TAU), t.rng.range(6, 13), t.one([0x5b4d38, 0x4b4032, 0x9c8a63]), t.rng.range(-0.6, 0.6));
 }
 
+/** The fine of any of these, where the wind has sorted it: ripples, and not a stone. */
+function blown(t: Tile): void {
+  const wind = t.ripples(11, 1);
+  t.each((x, y) => {
+    const high = wind(x, y);
+    return shade(t.one([0x3b3836, 0x3e3b38, 0x383533]), high > 0.42 ? 1.16 : high < -0.45 ? 0.78 : 1);
+  });
+}
+
 /** "Cross-bedded sandstone with drifts of red dust in the hollows." */
 function redDust(t: Tile): void {
   const [drift, bed] = [t.ripples(6, 1), t.ripples(15, 4)];
@@ -434,13 +443,16 @@ export interface PaintedGround {
 
 const light = ([r, g, b]: readonly [number, number, number]): number => 0.2126 * r + 0.7152 * g + 0.0722 * b;
 
+/** What one of the twelve is made of, or what it turns into: where people walk, and where the wind has heaped the fine of it. */
+export type GroundPicture = GroundMaterial | 'trodden' | 'blown';
+
 /** Paints it. No canvas, so that it can be looked at from a test. */
-export function paintGround(kind: GroundMaterial | 'trodden', seed: number | string): PaintedGround {
+export function paintGround(kind: GroundPicture, seed: number | string): PaintedGround {
   // Trodden earth is drawn finer than what lies round it, and four times over
   // before it repeats: it is in the middle of every picture.
   const worn = kind === 'trodden';
   const tile = new Tile(new Rng(seed), worn ? 128 : 64);
-  (worn ? trodden : LIES[kind])(tile);
+  (kind === 'trodden' ? trodden : kind === 'blown' ? blown : LIES[kind])(tile);
   const { data, size } = tile;
   const mean = (): [number, number, number] => {
     const sum: [number, number, number] = [0, 0, 0];
@@ -458,8 +470,8 @@ export interface GroundTile {
   readonly undone: readonly [number, number, number];
 }
 
-/** One campsite's floor, or its trodden ground. The caller's own, to repeat and to dispose of. */
-export function createGroundTile(kind: GroundMaterial | 'trodden', seed: number | string): GroundTile {
+/** One campsite's floor, or what it turns into. The caller's own, to repeat and to dispose of. */
+export function createGroundTile(kind: GroundPicture, seed: number | string): GroundTile {
   const { size, data, undone } = paintGround(kind, seed);
   const texture = new THREE.DataTexture(new Uint8Array(data), size, size);
   texture.colorSpace = THREE.SRGBColorSpace;

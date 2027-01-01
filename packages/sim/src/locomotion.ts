@@ -207,6 +207,10 @@ export interface Interactable {
   readonly label?: string;
 }
 
+type Corner = readonly [x: number, y: number, z: number];
+/** A heap of something: rows of places across the top of it, as many in each. Of every four, the first and the last are joined. */
+export type Heap = readonly (readonly Corner[])[];
+
 /** Something underfoot that is not the ground: a bridge, a platform, a flat stone in a creek. */
 export interface Deck {
   readonly x: number;
@@ -220,6 +224,8 @@ export interface Deck {
   readonly rise?: number;
   /** Rounded, like the back of a whale: how much lower its edge is than its middle. */
   readonly round?: number;
+  /** No shape that has a name. Then `y` is the highest of it, and the size is the size of what it all goes into. */
+  readonly heap?: Heap;
   /** What it is, if it is not stone: boards, or a heap of what the ground here is anyway. */
   readonly of?: 'boards' | 'earth';
 }
@@ -244,7 +250,29 @@ export function deckHeight(deck: Deck, x: number, z: number): number | null {
   const v = (dz * cos - dx * sin) / deck.halfWide;
   const y = deck.y + (deck.rise ?? 0) * long;
   if (deck.round !== undefined) return u * u + v * v <= 1 ? y - deck.round * (u * u + v * v) : null;
-  return Math.abs(u) <= 1 && Math.abs(v) <= 1 ? y : null;
+  if (Math.abs(u) > 1 || Math.abs(v) > 1) return null;
+  return deck.heap ? heapHeight(deck.heap, x, z) : y;
+}
+
+/** How high the top of a heap is here, or null if here is past the edge of it. */
+function heapHeight(heap: Heap, x: number, z: number): number | null {
+  let top: number | null = null;
+  const over = (a: Corner, b: Corner, c: Corner): void => {
+    const [bx, bz, cx, cz, px, pz] = [b[0] - a[0], b[2] - a[2], c[0] - a[0], c[2] - a[2], x - a[0], z - a[2]];
+    const all = bx * cz - cx * bz;
+    const [u, v] = [(px * cz - cx * pz) / all, (bx * pz - px * bz) / all];
+    // A hair over, so that nobody falls down the seam between two of them.
+    if (u < -1e-9 || v < -1e-9 || u + v > 1 + 1e-9 || all === 0) return;
+    top = Math.max(top ?? -Infinity, a[1] + u * (b[1] - a[1]) + v * (c[1] - a[1]));
+  };
+  for (let j = 0; j + 1 < heap.length; j++) {
+    const [near, far] = [heap[j]!, heap[j + 1]!];
+    for (let k = 0; k + 1 < near.length; k++) {
+      over(near[k]!, near[k + 1]!, far[k + 1]!);
+      over(near[k]!, far[k + 1]!, far[k]!);
+    }
+  }
+  return top;
 }
 
 /**

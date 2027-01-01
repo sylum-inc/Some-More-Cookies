@@ -1,7 +1,7 @@
 /** Code-authored low-poly geometry (ADR-0002): the ground, and what stands on it. */
 
 import * as THREE from 'three';
-import { clamp01, creekWander, terrainHeight, type WaterBasin } from '@somemore/sim';
+import { clamp01, creekWander, terrainHeight, type Heap, type WaterBasin } from '@somemore/sim';
 
 // --- Campsite props --------------------------------------------------------
 
@@ -499,6 +499,44 @@ export function createTerrainGeometry(
    */
   geometry.setAttribute('color', groundTint(position, seed));
   if (basin) wetTheEdge(geometry, basin);
+  return geometry;
+}
+
+/**
+ * Heaps of the ground, lying on it.
+ *
+ * They have the ground's own picture on them, where that would be if it were
+ * flat, and the ground's own tint: what there is to see of a heap is how it is
+ * lit.
+ */
+export function createDriftGeometry(heaps: readonly Heap[], grid: TerrainGrid): THREE.BufferGeometry {
+  const at: number[] = [];
+  const uv: number[] = [];
+  const index: number[] = [];
+  for (const rows of heaps) {
+    const wide = rows[0]!.length;
+    const first = at.length / 3;
+    for (const [x, y, z] of rows.flat()) {
+      at.push(x, y, z);
+      uv.push(x / grid.size + 0.5, 0.5 - z / grid.size);
+    }
+    for (let j = 0; j + 1 < rows.length; j++) {
+      for (let k = 0; k + 1 < wide; k++) {
+        const a = first + j * wide + k;
+        const [b, c, e] = [a + 1, a + wide + 1, a + wide];
+        // Whichever way its rows run, the top of it is up.
+        const up = (at[b * 3]! - at[a * 3]!) * (at[c * 3 + 2]! - at[a * 3 + 2]!) < (at[c * 3]! - at[a * 3]!) * (at[b * 3 + 2]! - at[a * 3 + 2]!);
+        index.push(...(up ? [a, b, c, a, c, e] : [a, c, b, a, e, c]));
+      }
+    }
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(at, 3));
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  geometry.setIndex(index);
+  geometry.computeVertexNormals();
+  geometry.setAttribute('color', groundTint(geometry.getAttribute('position') as THREE.BufferAttribute, grid.seed));
+  if (grid.basin) wetTheEdge(geometry, grid.basin);
   return geometry;
 }
 

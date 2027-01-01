@@ -119,6 +119,11 @@ export class Solid {
     private readonly mirrored = false,
   ) {}
 
+  /** Whether nothing has been made of it. */
+  get empty(): boolean {
+    return this.corners.length === 0;
+  }
+
   /** `from` is any point on the inside, so nobody has to count corners. */
   triangle(a: Point, b: Point, c: Point, ua: Point, ub: Point, uc: Point, from: Point): void {
     let normal = cross(sub(b, a), sub(c, a));

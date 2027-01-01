@@ -10,9 +10,11 @@
 import {
   Rng,
   creekWander,
+  deckHeight,
   mixSeeds,
   shoreSide,
   type Deck,
+  type Heap,
   type Obstacle,
   type PlacedLandmark,
   type WaterBasin,
@@ -38,8 +40,6 @@ export interface LandmarkGround {
   readonly ground: (x: number, z: number) => number;
   /** And as it was, where some of it has been dug out since. */
   readonly level?: ((x: number, z: number) => number) | undefined;
-  /** What colour the ground is by day, 0xrrggbb. */
-  readonly floor?: number | undefined;
   readonly landmarks: readonly PlacedLandmark[];
   /** Every tree there is, for somewhere that can be looked back at from far enough off. */
   readonly trees?: readonly { readonly x: number; readonly y: number; readonly z: number; readonly tallM: number; readonly crownM: number; readonly tone: number }[] | undefined;
@@ -65,8 +65,6 @@ export interface StandingLandmark extends Front {
 }
 
 const WATER_Y = -0.16;
-/** The sheet's own sand, which is what a drift of the local ground is painted from. */
-const SAND = [176, 166, 150] as const;
 
 /** Out of a landmark's own frame, whose +Z is the way it faces. */
 export function outOf({ x, z, rotation }: Front, [lx, lz]: Flat): Flat {
@@ -84,8 +82,6 @@ function spotOf(front: Front & { readonly covered?: boolean }, seed: number, sit
   const { basin, ground, level } = site;
   const y = ground(front.x, front.z);
   const [tc, ts] = [Math.cos(TRAIL_BEARING), Math.sin(TRAIL_BEARING)];
-  const linear = (value: number): number => (value / 255) ** 2.2;
-  const floor = site.floor ?? 0x857a66;
   const [bc, bs] = basin ? [Math.cos(basin.bearing), Math.sin(basin.bearing)] : [1, 0];
   const from = front.z * bc - front.x * bs;
   const away = basin ? -shoreSide(basin.bearing, TRAIL_BEARING) : 1;
@@ -110,7 +106,6 @@ function spotOf(front: Front & { readonly covered?: boolean }, seed: number, sit
       const [ox, oz] = local(front.x, front.z - 1);
       return [ox, oz];
     })(),
-    floor: [16, 8, 0].map((shift, i) => linear((floor >> shift) & 255) / linear(SAND[i]!)) as unknown as Point,
     vents: ventsOf(site).map((vent) => into(front, vent)),
     rng: new Rng(mixSeeds(site.seed, seed)),
     ...(front.covered ? { covered: true } : {}),
@@ -147,6 +142,44 @@ export function standLandmarks(site: LandmarkGround): StandingLandmark[] {
   return standing;
 }
 
+/** What there is of the floor in any of them, in the campsite's terms. */
+export interface Drift {
+  readonly id: string;
+  /** With the wind's ripples on it, or as the rest of the floor lies. */
+  readonly blown: boolean;
+  /** Whether that is all there is of it, so that this is what somebody taps. */
+  readonly alone: boolean;
+  readonly heaps: readonly Heap[];
+}
+
+const heapsOf = (one: StandingLandmark, which: (drift: Made['drifts'][number]) => boolean = () => true): Heap[] =>
+  one.made.drifts.filter(which).map(({ heap }) =>
+    heap.map((row) =>
+      row.map(([x, y, z]) => {
+        const [ox, oz] = outOf(one, [x, z]);
+        return [ox, one.y + y, oz] as const;
+      }),
+    ),
+  );
+
+/** One for each of them that has any, and two if it has both sorts. */
+export function landmarksDrifts(standing: readonly StandingLandmark[]): Drift[] {
+  return standing.flatMap((one) =>
+    [false, true].flatMap((blown) => {
+      const heaps = heapsOf(one, (drift) => drift.blown === blown);
+      return heaps.length > 0 ? [{ id: one.id, blown, alone: one.made.empty, heaps }] : [];
+    }),
+  );
+}
+
+/** A heap is stood on wherever it is higher than the ground. */
+function deckOf(heap: Heap): Deck {
+  const all = heap.flat();
+  const [west, east] = [Math.min(...all.map(([x]) => x)), Math.max(...all.map(([x]) => x))];
+  const [north, south] = [Math.min(...all.map(([, , z]) => z)), Math.max(...all.map(([, , z]) => z))];
+  return { x: (west + east) / 2, z: (north + south) / 2, bearing: 0, halfLong: (east - west) / 2, halfWide: (south - north) / 2, y: Math.max(...all.map(([, y]) => y)), heap, of: 'earth' };
+}
+
 /** What you walk into, in the campsite's terms. */
 export function landmarksInTheWay(standing: readonly StandingLandmark[]): Obstacle[] {
   return standing.flatMap((one) =>
@@ -167,16 +200,26 @@ const roundsOf = (standing: readonly StandingLandmark[], of: (made: Made) => rea
 
 /** All of what you can stand on, in rounds: close enough together to have its edges in as well. */
 const deckRounds = ({ treads }: Made): Round[] =>
-  treads.flatMap(({ from, to, wide, earth }) => {
+  treads.flatMap(({ from, to, wide }) => {
     const long = Math.hypot(to[0] - from[0], to[2] - from[2]);
     const every = Math.max(1, Math.ceil((long * 2) / wide));
     return Array.from({ length: every + 1 }, (_, i) => ({
       x: from[0] + ((to[0] - from[0]) * i) / every,
       z: from[2] + ((to[2] - from[2]) * i) / every,
       radius: wide * 0.56,
-      ...(earth ? { earth } : {}),
     }));
   });
+
+/** And all of a heap that has been there for long enough to have something growing on it. */
+const heapRounds = ({ drifts }: Made): Round[] =>
+  drifts.filter(({ grown }) => grown).flatMap(({ heap }) =>
+    heap.slice(1).flatMap((row, j) =>
+      row.slice(1).map((c, k) => {
+        const a = heap[j]![k]!;
+        return { x: (a[0] + c[0]) / 2, z: (a[2] + c[2]) / 2, radius: Math.hypot(a[0] - c[0], a[2] - c[2]) / 2 };
+      }),
+    ),
+  );
 
 /** All of what there is to walk into and to stand on. */
 const landmarksFill = (standing: readonly StandingLandmark[]): Round[] => roundsOf(standing, (made) => [...made.stops, ...deckRounds(made)]);
@@ -187,31 +230,14 @@ const landmarksFill = (standing: readonly StandingLandmark[]): Round[] => rounds
  * see `earthOver`.
  */
 export function landmarksCover(standing: readonly StandingLandmark[]): Round[] {
-  return landmarksFill(standing).filter((round) => !round.earth);
+  return landmarksFill(standing).filter((round) => !round.grown);
 }
 
-/** The ground, and over it whatever earth there is in the landmarks. */
+/** The ground, and over it whatever there is of it in the landmarks that anything grows on. */
 export function earthOver(standing: readonly StandingLandmark[], ground: (x: number, z: number) => number): (x: number, z: number) => number {
-  const heaps = standing
-    .filter((one) => one.made.earthTop.length > 0)
-    .map((one) => ({ one, top: one.made.earthTop, reach: Math.max(...one.made.earthTop.map(([x, , z]) => Math.hypot(x, z))) }));
+  const heaps = standing.flatMap((one) => heapsOf(one, ({ grown }) => grown)).map(deckOf);
   if (heaps.length === 0) return ground;
-  return (x, z) => {
-    let high = ground(x, z);
-    for (const { one, top, reach } of heaps) {
-      if (Math.hypot(x - one.x, z - one.z) > reach) continue;
-      const [px, pz] = into(one, { x, z });
-      for (let t = 0; t < top.length; t += 3) {
-        const [a, b, c] = [top[t]!, top[t + 1]!, top[t + 2]!];
-        const area = (b[0] - a[0]) * (c[2] - a[2]) - (c[0] - a[0]) * (b[2] - a[2]);
-        if (Math.abs(area) < 1e-6) continue;
-        const v = ((px - a[0]) * (c[2] - a[2]) - (c[0] - a[0]) * (pz - a[2])) / area;
-        const w = ((b[0] - a[0]) * (pz - a[2]) - (px - a[0]) * (b[2] - a[2])) / area;
-        if (v >= 0 && w >= 0 && v + w <= 1) high = Math.max(high, one.y + a[1] + (b[1] - a[1]) * v + (c[1] - a[1]) * w);
-      }
-    }
-    return high;
-  };
+  return (x, z) => heaps.reduce((high, heap) => Math.max(high, deckHeight(heap, x, z) ?? high), ground(x, z));
 }
 
 /**
@@ -219,13 +245,13 @@ export function earthOver(standing: readonly StandingLandmark[], ground: (x: num
  * and on the line, the bed of the wash and the like.
  */
 export function landmarksKeepClear(standing: readonly StandingLandmark[]): Round[] {
-  return [...landmarksFill(standing), ...roundsOf(standing, (made) => made.clears)];
+  return [...landmarksFill(standing), ...roundsOf(standing, (made) => [...made.clears, ...heapRounds(made)])];
 }
 
 /** And what you can stand on. */
 export function landmarksUnderfoot(standing: readonly StandingLandmark[]): Deck[] {
-  return standing.flatMap((one) =>
-    one.made.treads.map(({ from, to, wide, round, earth, boards }): Deck => {
+  return standing.flatMap((one) => [
+    ...one.made.treads.map(({ from, to, wide, round, boards }): Deck => {
       const [ax, az] = outOf(one, [from[0], from[2]]);
       const [bx, bz] = outOf(one, [to[0], to[2]]);
       const long = Math.hypot(bx - ax, bz - az);
@@ -238,8 +264,9 @@ export function landmarksUnderfoot(standing: readonly StandingLandmark[]): Deck[
         y: one.y + (from[1] + to[1]) / 2,
         ...(Math.abs(to[1] - from[1]) > 1e-6 ? { rise: (to[1] - from[1]) / long } : {}),
         ...(round === undefined ? {} : { round }),
-        ...(earth ? { of: 'earth' as const } : boards ? { of: 'boards' as const } : {}),
+        ...(boards ? { of: 'boards' as const } : {}),
       };
     }),
-  );
+    ...heapsOf(one).map(deckOf),
+  ]);
 }

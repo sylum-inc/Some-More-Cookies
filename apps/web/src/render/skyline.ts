@@ -100,6 +100,8 @@ export const bearingOfColumn = (column: number): number => (column + 0.5) * PER_
 export const columnOfBearing = (bearing: number): number =>
   Math.floor((((bearing / (Math.PI * 2)) % 1) + 1) % 1 * STRIP.width) % STRIP.width;
 const elevationOfRow = (row: number): number => STRIP.low + (row + 0.5) * PER_ROW;
+/** The nearest way to this one that falls between two columns, so that what stands there is as wide to the left of it as to the right. */
+export const betweenColumns = (bearing: number): number => Math.round(bearing / PER_COLUMN) * PER_COLUMN;
 
 const clamp01 = (v: number): number => (v < 0 ? 0 : v > 1 ? 1 : v);
 
@@ -147,6 +149,8 @@ export function paintStrip(country: Country): PaintedStrip {
   const where = new Uint8Array(width * height * 4);
   const depth = new Float32Array(width * height).fill(Infinity);
   const skyline = new Float32Array(width).fill(STRIP.low);
+  /** The first row in each column with no land in it. */
+  const clear = new Int16Array(width);
   const ink: Rgb = [0, 0, 0];
 
   const put = (at: number, colour: Rgb, nx: number, nz: number, distance: number, tall: number): void => {
@@ -170,40 +174,53 @@ export function paintStrip(country: Country): PaintedStrip {
     const cx = Math.cos(bearing);
     const cz = Math.sin(bearing);
     let row = 0;
-    let before = country.from;
     let rose = -Infinity;
-    for (let d = country.from; d <= country.to && row < height; d *= 1.045) {
+    const climbAt = (d: number): number => {
       const top = country.height(cx * d, cz * d);
-      const climb = top === NO_LAND ? -Infinity : (top - EYE - fallsAway(d)) / d;
-      while (row < height && slopes[row]! <= climb) {
-        /*
-         * Each row gets the piece of ground it is actually looking at. The
-         * walk goes in strides of three per cent, and a cliff climbs through
-         * twenty rows in one of them.
-         */
-        const slope = slopes[row]!;
-        const share = rose === -Infinity || climb <= rose ? 1 : clamp01((slope - rose) / (climb - rose));
-        const at = before + (d - before) * share;
-        const x = cx * at;
-        const z = cz * at;
-        const stands = EYE + slope * at + fallsAway(at);
-        const step = Math.max(0.8, at * 0.006);
-        const here = country.height(x, z);
-        const east = country.height(x + step, z);
-        const south = country.height(x, z + step);
-        let nx = here === NO_LAND || east === NO_LAND ? 0 : (here - east) / step;
-        let nz = here === NO_LAND || south === NO_LAND ? 0 : (here - south) / step;
-        const long = Math.sqrt(nx * nx + 1 + nz * nz);
-        nx /= long;
-        nz /= long;
-        country.surface(x, z, stands, clamp01(1 - 1 / long), ink);
-        put(row * width + column, ink, nx, nz, at, Math.max(0, stands));
-        row++;
+      return top === NO_LAND ? -Infinity : (top - EYE - fallsAway(d)) / d;
+    };
+    // Where it is a hill already when it begins, what is lower than that is nearer. All of it used to be the one spot, in a streak straight down.
+    const start = climbAt(country.from) > slopes[2]! ? country.from * 0.3 : country.from;
+    let before = start;
+    for (let d = start; d <= country.to && row < height; d *= 1.045) {
+      const climb = climbAt(d);
+      /*
+       * A cliff climbs through a dozen rows in one stride, and what was painted
+       * up the face of it was the pattern of the strides, which is a row of even
+       * zigzags. So a stride as steep as that is walked over again in short ones.
+       */
+      const short = climb - Math.max(rose, slopes[row]!) > 3 * PER_ROW ? 8 : 1;
+      const began = before;
+      for (let i = 1; i <= short && row < height; i++) {
+        const now = i === short ? d : began + ((d - began) * i) / short;
+        const up = i === short ? climb : climbAt(now);
+        while (row < height && slopes[row]! <= up) {
+          // Each row gets the piece of ground it is actually looking at.
+          const slope = slopes[row]!;
+          const share = rose === -Infinity || up <= rose ? 1 : clamp01((slope - rose) / (up - rose));
+          const at = before + (now - before) * share;
+          const x = cx * at;
+          const z = cz * at;
+          const stands = EYE + slope * at + fallsAway(at);
+          const step = Math.max(0.8, at * 0.006);
+          const here = country.height(x, z);
+          const east = country.height(x + step, z);
+          const south = country.height(x, z + step);
+          let nx = here === NO_LAND || east === NO_LAND ? 0 : (here - east) / step;
+          let nz = here === NO_LAND || south === NO_LAND ? 0 : (here - south) / step;
+          const long = Math.sqrt(nx * nx + 1 + nz * nz);
+          nx /= long;
+          nz /= long;
+          country.surface(x, z, stands, clamp01(1 - 1 / long), ink);
+          put(row * width + column, ink, nx, nz, at, Math.max(0, stands));
+          row++;
+        }
+        if (up > rose) rose = up;
+        before = now;
       }
-      if (climb > rose) rose = climb;
-      before = d;
     }
     skyline[column] = STRIP.low + row * PER_ROW;
+    clear[column] = row;
   }
 
   /* And what stands on it, tested against how far off the land is. */
@@ -229,7 +246,8 @@ export function paintStrip(country: Country): PaintedStrip {
       for (let r = Math.max(0, Math.floor(base) - 1); r < Math.min(height, Math.ceil(top)); r++) {
         const at = r * width + column;
         if (depth[at]! < distance) continue;
-        const v = (r + 0.5 - base) / Math.max(1, rows);
+        // Its foot is in the ground: a row of sky between the two of them is some of it.
+        const v = (r >= clear[column]! ? Math.max(0, r + 0.5 - base) : r + 0.5 - base) / Math.max(1, rows);
         const shade = SHAPES[thing.shape](u, v, thing.seed, c, r, rows);
         if (shade <= 0) continue;
         ink[0] = thing.colour[0] * shade;
@@ -263,7 +281,7 @@ const WIDE: Record<StandingShape, number> = {
   cypress: 0.62,
   bush: 1.4,
   windmill: 0.5,
-  lighthouse: 0.34,
+  lighthouse: 0.25,
   cairn: 0.62,
 };
 
@@ -346,14 +364,8 @@ const SHAPES: Record<StandingShape, Texel> = {
     const lean = (bay % 1) * 2 - 1;
     return Math.abs(u) < half && Math.abs(u - lean * half) < line * 0.8 && rows > 26 ? 0.6 : 0;
   },
-  lighthouse: (u, v) => {
-    if (v > 1 || v < 0) return 0;
-    if (v > 0.97) return Math.abs(u) < 0.12 ? 0.35 : 0;
-    // The lantern room, dark because the light in it is somebody else's job.
-    if (v > 0.8) return Math.abs(u) < 0.2 ? 0.4 : 0;
-    if (v > 0.76) return Math.abs(u) < 0.3 ? 0.5 : 0;
-    return Math.abs(u) < 0.27 - 0.1 * v ? 1 : 0;
-  },
+  // White, and dark at the top, where the light in it is somebody else's job. Two texels wide: of a thing one wide you see nothing from most places.
+  lighthouse: (_u, v) => (v > 1 || v < 0 ? 0 : v > 0.74 ? 0.3 : 1),
   cairn: (u, v, seed, column, row) => {
     if (v > 1 || v < 0) return 0;
     const half = 0.5 * (1 - v * 0.62) * (0.84 + 0.2 * speck(seed, row, 9));

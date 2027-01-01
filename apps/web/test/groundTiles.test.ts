@@ -14,7 +14,7 @@ const lights = (tile: PaintedGround): number[] => Array.from({ length: tile.size
 const mean = (all: readonly number[]): number => all.reduce((sum, one) => sum + one, 0) / all.length;
 
 const FLOORS = [...new Set(ENVIRONMENTS.map((environment) => environment.scene.ground))];
-const EVERY = [...FLOORS, 'trodden'] as const;
+const EVERY = [...FLOORS, 'trodden', 'blown'] as const;
 
 describe('what lies on the ground', () => {
   it('is what each campsite says it is, and no two of them are the same', () => {

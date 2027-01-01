@@ -551,6 +551,24 @@ describe('things to stand on', () => {
     expect(footing(whale, Math.cos(0.7) * 2.8, Math.sin(0.7) * 2.8)).toBeLessThan(0.05);
     expect(footing(whale, 0, 0, -0.2)).toBe(0);
   });
+
+  it('is a heap of whatever shape it is, and the ground past the edge of it', () => {
+    // A ridge that runs east, easy up one side and steep down the other.
+    const heap = [-3, 0, 3].map((x) => [[x, 0, -2], [x, 0.9, 0], [x, 0, 1]] as const);
+    const world = flat([{ x: 0, z: -0.5, bearing: 0, halfLong: 3, halfWide: 1.5, y: 0.9, heap }]);
+    for (const [x, z, y] of [[0, 0, 0.9], [-2.9, 0, 0.9], [1.3, -1, 0.45], [-1.7, 0.5, 0.45], [2, -1.999, 0], [0, 1.2, 0], [3.1, 0, 0]] as const) expect(footing(world, x, z), `${x}, ${z}`).toBeCloseTo(y, 2);
+    // Over it and down the other side, and never a step in the air or through the top of it.
+    const player = createPlayer(vec3(0.4, 0, 3), north);
+    let [last, most, top] = [0, 0, 0];
+    for (let i = 0; i < 6 / SIM_DT; i++) {
+      stepPlayer(player, world, { move: { forward: 1, strafe: 0 } }, SIM_DT);
+      most = Math.max(most, Math.abs(player.position.y - last));
+      top = Math.max(top, (last = player.position.y));
+    }
+    expect(player.position.z).toBeLessThan(-2.2);
+    expect(top).toBeCloseTo(0.9, 1);
+    expect(most).toBeLessThan(0.05);
+  });
 });
 
 describe('setting a thing down', () => {

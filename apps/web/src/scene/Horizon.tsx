@@ -11,11 +11,12 @@ import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { approach, clamp01, sinceHeard, smoothstep, type PlaceState, type SkyState, type WeatherState } from '@somemore/sim';
 import { WHEEL_TURNS_S } from '../audio/far.js';
-import { AIR, AIR_GLSL, releasePs1Material, type RenderSettings } from '../render/ps1.js';
+import { AIR, AIR_GLSL, QUANTISE_GLSL, followDither, releasePs1Material, type RenderSettings } from '../render/ps1.js';
 import { aroundTheEye } from '../render/sky.js';
 import {
   EYE,
   LAND,
+  LAND_THERE_GLSL,
   SKYLINE_DISTANCE,
   createSkylineGeometry,
   createSkylineMaterial,
@@ -24,6 +25,7 @@ import {
 } from '../render/skyline.js';
 import { WATER } from '../render/water.js';
 import type { FarLight, Skyline } from './skylines.js';
+import { BEAM_PARTS, IN_THE_FOG, SWEPT, beamIn, brightAt, comesThrough, glowsTo, halfAt, inTheFog, onYou, partAt, pointing } from './sweep.js';
 
 export interface HorizonProps {
   skyline: Skyline;
@@ -38,8 +40,6 @@ export interface HorizonProps {
 
 /** In front of the painting, and only just. */
 const IN_FRONT = SKYLINE_DISTANCE - 2;
-/** How much of the air a lighthouse's beam can be seen crossing, metres. */
-const BEAM_LENGTH = 560;
 /** As big as a lamp's own flame looks from here: a pixel or two, however far off it is. */
 const LAMP = 0.0052;
 
@@ -84,7 +84,7 @@ export function Horizon({ skyline, settings, sky, weather, fire, place }: Horizo
         onBeforeRender={aroundTheEye}
       />
       {skyline.lights.length > 0 && (
-        <FarLights lights={skyline.lights} sky={sky} weather={weather} still={settings.reducedMotion} {...(fire ? { fire } : {})} {...(place ? { place } : {})} />
+        <FarLights lights={skyline.lights} sky={sky} weather={weather} settings={settings} {...(fire ? { fire } : {})} {...(place ? { place } : {})} />
       )}
       {skyline.wheel && <Wheel wheel={skyline.wheel} weather={weather} still={settings.reducedMotion} {...(place ? { place } : {})} />}
     </>
@@ -99,6 +99,8 @@ const towards = (x: number, up: number, z: number, out: THREE.Vector3): THREE.Ve
 
 const HERE = new THREE.Vector3();
 const ALONG = new THREE.Vector3();
+const ACROSS = new THREE.Vector3();
+const POINTS = new THREE.Vector2();
 const RIGHT = new THREE.Vector3();
 const UP = new THREE.Vector3();
 const POINT = new THREE.Vector3();
@@ -118,72 +120,105 @@ function FarLights({
   lights,
   sky,
   weather,
-  still,
+  settings,
   fire,
   place,
 }: {
   lights: readonly FarLight[];
   sky: SkyState;
   weather: WeatherState;
-  still: boolean;
+  settings: RenderSettings;
   fire?: () => { readonly bright: number };
   place?: PlaceState;
 }): React.ReactElement {
   const ref = useRef<THREE.Mesh>(null);
+  const still = settings.reducedMotion;
+  /** The one that goes round, if there is one. */
+  const turning = lights.find(({ turnsEvery }) => turnsEvery !== undefined);
+  /** And the one that is there all night, across whatever water there is. */
+  const standing = lights.find(({ near, passes }) => !near && !passes);
+  const goesRound = turning !== undefined && !still;
   const geometry = useMemo(() => {
     const out = new THREE.BufferGeometry();
-    // Two quads each: the lamp with its glow, and the beam.
-    const corners = lights.length * 8;
+    // One square each, which is the lamp with its glow. For the one that goes round, one more, which is what the fog has of it, and the beam: a strip, with two corners at each of the places along it.
+    const squares = (lights.length + (goesRound ? 1 : 0)) * 4;
+    const corners = squares + (goesRound ? (BEAM_PARTS + 1) * 2 : 0);
     for (const [name, size] of [['position', 3], ['aAt', 3], ['aColour', 3]] as const) {
       out.setAttribute(name, new THREE.BufferAttribute(new Float32Array(corners * size), size).setUsage(THREE.DynamicDrawUsage));
     }
     const index: number[] = [];
-    for (let i = 0; i < corners; i += 4) index.push(i, i + 1, i + 2, i, i + 2, i + 3);
+    for (let i = 0; i < squares; i += 4) index.push(i, i + 1, i + 2, i, i + 2, i + 3);
+    for (let i = squares; i + 3 < corners; i += 2) index.push(i, i + 1, i + 3, i, i + 3, i + 2);
     out.setIndex(index);
     return out;
-  }, [lights]);
-  const material = useMemo(
-    () =>
-      new THREE.ShaderMaterial({
-        vertexShader: /* glsl */ `
-          attribute vec3 aAt;
-          attribute vec3 aColour;
-          varying vec3 vAt;
-          varying vec3 vColour;
-          void main() {
-            vAt = aAt;
-            vColour = aColour;
-            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  }, [lights, goesRound]);
+  const material = useMemo(() => {
+    const made = new THREE.ShaderMaterial({
+      uniforms: { uLand: LAND.uLand, uLandWhere: LAND.uLandWhere },
+      vertexShader: /* glsl */ `
+        attribute vec3 aAt;
+        attribute vec3 aColour;
+        varying vec3 vWay;
+        varying vec3 vAt;
+        varying vec3 vColour;
+        void main() {
+          vWay = position;
+          vAt = aAt;
+          vColour = aColour;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: /* glsl */ `
+        ${QUANTISE_GLSL}
+        ${LAND_THERE_GLSL}
+        varying vec3 vWay;
+        varying vec3 vAt;
+        varying vec3 vColour;
+        void main() {
+          float light;
+          if (vAt.z < -0.5) {
+            /* A beam: how far off it is, and how far across it this is. Over a hill and going away, it goes behind the hill. */
+            if (landAway(normalize(vWay)) < vAt.x) discard;
+            float across = 1.0 - abs(vAt.y);
+            light = across * sqrt(across);
+          } else {
+            /* A glow: where in it, and how big it is, if there is a lamp in the middle of it. If there is not, then as a share of that. */
+            float off = length(vAt.xy);
+            light = vAt.z > 0.0
+              ? step(off, ${LAMP.toFixed(5)}) + 0.42 * pow(max(0.0, 1.0 - off / vAt.z), 2.4)
+              : 0.42 * pow(max(0.0, 1.0 - off), 2.4);
           }
-        `,
-        fragmentShader: /* glsl */ `
-          varying vec3 vAt;
-          varying vec3 vColour;
-          void main() {
-            /* aAt.z is the glow's radius, or less than nothing for a beam. */
-            float light;
-            if (vAt.z < 0.0) {
-              float across = 1.0 - abs(vAt.y);
-              light = across * across * (1.0 - vAt.x) * (1.0 - vAt.x);
-            } else {
-              float off = length(vAt.xy);
-              light = step(off, ${LAMP.toFixed(5)}) + 0.42 * pow(max(0.0, 1.0 - off / vAt.z), 2.4);
-            }
-            gl_FragColor = vec4(vColour * light, 1.0);
-          }
-        `,
-        transparent: true,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-        side: THREE.DoubleSide,
-        forceSinglePass: true,
-        fog: false,
-        toneMapped: false,
-      }),
+          /* In dots, like everything it is laid over. */
+          gl_FragColor = vec4(ps1Quantise(vColour * light, gl_FragCoord.xy), 1.0);
+        }
+      `,
+      transparent: true,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      forceSinglePass: true,
+      fog: false,
+      toneMapped: false,
+    });
+    followDither(made, settings);
+    return made;
+  }, [settings]);
+  useEffect(() => () => geometry.dispose(), [geometry]);
+  useEffect(
+    () => () => {
+      releasePs1Material(material);
+      material.dispose();
+    },
+    [material],
+  );
+  // Nothing is lit by any of them once there is nobody here.
+  useEffect(
+    () => () => {
+      SWEPT.level = 0;
+      WATER.uLamp.value.w = 0;
+    },
     [],
   );
-  useEffect(() => () => geometry.dispose(), [geometry]);
-  useEffect(() => () => material.dispose(), [material]);
 
   const always = lights.some(({ passes }) => !passes);
   const { gl, scene, camera: eye } = useThree();
@@ -195,6 +230,8 @@ function FarLights({
   }, [always, gl, eye, scene]);
 
   useFrame(({ clock, camera }) => {
+    SWEPT.level = 0;
+    WATER.uLamp.value.w = 0;
     if (!ref.current) return;
     const passing = lights.map(({ passes }) => {
       const since = passes && place && sinceHeard(place, passes.heard);
@@ -209,8 +246,18 @@ function FarLights({
     const colour = geometry.getAttribute('aColour') as THREE.BufferAttribute;
     const haze = AIR.uAirHaze.value;
 
+    /** One that faces the eye, that way off and that far: a glow, and the lamp itself in the middle of it or not. */
+    const square = (first: number, size: number, far: number, bright: number, lamp: boolean): void => {
+      for (const [n, u, v] of [[0, -1, -1], [1, 1, -1], [2, 1, 1], [3, -1, 1]] as const) {
+        POINT.copy(HERE).addScaledVector(RIGHT, u * size).addScaledVector(UP, v * size).multiplyScalar(far);
+        position.setXYZ(first + n, POINT.x, POINT.y, POINT.z);
+        if (lamp) at.setXYZ(first + n, u * size, v * size, size);
+        else at.setXYZ(first + n, u, v, 0);
+        colour.setXYZ(first + n, TINT.r * bright, TINT.g * bright, TINT.b * bright);
+      }
+    };
+
     lights.forEach((light, i) => {
-      const first = i * 8;
       const now = passing[i];
       const there = now ?? light;
       // Where it is from the eye, for what is only so far off, and which way it is, for what is further than anybody can go.
@@ -221,53 +268,58 @@ function FarLights({
       RIGHT.set(-HERE.z, 0, HERE.x).normalize();
       UP.crossVectors(RIGHT, HERE).normalize().negate();
       // Most of what the air takes from a lamp it gives back as a glow round it.
-      const comes = Math.exp(-away * (light.overCloud ? haze.x * UP_THERE : haze.x + haze.y * 0.35));
-      let level = dark * Math.sqrt(comes);
+      const perMetre = light.overCloud ? haze.x * UP_THERE : haze.x + haze.y * 0.35;
+      const air = away * perMetre;
+      let level = dark * (light === turning ? comesThrough(air) : Math.exp(-air / 2));
+      let glow = Math.max(LAMP * 1.5, light === turning ? light.spread : light.spread * (1 + weather.fog));
       if (light.fireFromM !== undefined) level *= (fire?.().bright ?? 0) * THREE.MathUtils.smoothstep(away, light.fireFromM, light.fireFromM + 25);
       if (light.passes) level *= now?.much ?? 0;
       if (light.blinksEvery !== undefined) level *= still ? 0.6 : clock.elapsedTime % light.blinksEvery < BLINK_S ? 1.5 : 0.42;
       if (light.overCloud) level *= 1 - smoothstep(0.35, 0.8, weather.cloudCover);
       if (light.inTheWater) level *= 0.6 * (1 - smoothstep(0.012, 0.045, WATER.uRipple.value.x));
-      let beam = 0;
+      TINT.setHex(now?.colour ?? light.colour);
 
-      if (light.turnsEvery !== undefined && !still) {
-        const heading = (clock.elapsedTime / light.turnsEvery) * Math.PI * 2;
-        const dx = Math.cos(heading);
-        const dz = Math.sin(heading);
-        // How nearly it is pointing at you: once round, for about a third of a second.
-        const facing = -(dx * light.x + dz * light.z) / away;
-        const flash = clamp01((facing - 0.965) / 0.035) ** 2;
-        level *= 0.16 + 1.5 * flash;
-        // Fine clean air shows no beam. It takes something in it to light up.
-        beam = dark * comes * (0.1 + 0.3 * clamp01(weather.fog + weather.humidity * 0.5)) * (0.45 + 0.9 * clamp01(facing) ** 4);
-        for (const [n, reach, side] of [[0, 0, -1], [1, 0, 1], [2, 1, 1], [3, 1, -1]] as const) {
-          towards(
-            light.x + dx * BEAM_LENGTH * reach,
-            light.up + side * (0.9 + 13 * reach),
-            light.z + dz * BEAM_LENGTH * reach,
-            ALONG,
-          ).multiplyScalar(IN_FRONT);
-          position.setXYZ(first + 4 + n, ALONG.x, ALONG.y, ALONG.z);
-          at.setXYZ(first + 4 + n, reach, side, -1);
+      if (light === turning && light.turnsEvery !== undefined && !still) {
+        const { x: dx, y: dz } = pointing(clock.elapsedTime, light.turnsEvery, POINTS);
+        const on = onYou(-(dx * light.x + dz * light.z) / away);
+        SWEPT.way.copy(HERE);
+        SWEPT.level = level * on;
+        const beam = beamIn(perMetre, weather.fog + weather.humidity * 0.5);
+        const seen = level;
+        glow = glowsTo(light.spread, on);
+        level *= 0.16 + 1.5 * on;
+        square(lights.length * 4, IN_THE_FOG.spread, IN_THE_FOG.hungM, seen * inTheFog(air, on), false);
+        for (let part = 0; part <= BEAM_PARTS; part++) {
+          const along = partAt(beam, part);
+          // That far along it, from the eye; and across it, for somebody looking from here, so that it is never seen on its edge.
+          ALONG.set(light.x + dx * along, light.up - EYE, light.z + dz * along);
+          const off = ALONG.length();
+          const bright = seen * brightAt(beam, along, -(ALONG.x * dx + ALONG.z * dz) / off);
+          ACROSS.set(dx, 0, dz).cross(ALONG).normalize().multiplyScalar(halfAt(beam, along));
+          for (const side of [-1, 1] as const) {
+            const corner = (lights.length + 1) * 4 + part * 2 + (side + 1) / 2;
+            POINT.copy(ALONG).addScaledVector(ACROSS, side).normalize().multiplyScalar(IN_FRONT);
+            position.setXYZ(corner, POINT.x, POINT.y, POINT.z);
+            at.setXYZ(corner, off, side, -1);
+            colour.setXYZ(corner, TINT.r * bright, TINT.g * bright, TINT.b * bright);
+          }
         }
       }
 
-      TINT.setHex(now?.colour ?? light.colour);
-      const glow = Math.max(LAMP * 1.5, light.spread * (1 + weather.fog));
-      for (const [n, u, v] of [[0, -1, -1], [1, 1, -1], [2, 1, 1], [3, -1, 1]] as const) {
-        POINT.copy(HERE).addScaledVector(RIGHT, u * glow).addScaledVector(UP, v * glow).multiplyScalar(out);
-        position.setXYZ(first + n, POINT.x, POINT.y, POINT.z);
-        at.setXYZ(first + n, u * glow, v * glow, glow);
-        colour.setXYZ(first + n, TINT.r * level, TINT.g * level, TINT.b * level);
-        colour.setXYZ(first + 4 + n, TINT.r * beam, TINT.g * beam, TINT.b * beam);
+      // The one that is always out there is in the water as well, if there is any.
+      if (light === standing) {
+        WATER.uLamp.value.set(HERE.x, HERE.y, HERE.z, level);
+        WATER.uLampColour.value.copy(TINT);
       }
+      square(i * 4, glow, out, level, true);
     });
     position.needsUpdate = true;
     at.needsUpdate = true;
     colour.needsUpdate = true;
   });
 
-  return <mesh ref={ref} name="far-lights" geometry={geometry} material={material} frustumCulled={false} onBeforeRender={aroundTheEye} />;
+  // After the water, because some of it is in the air over that.
+  return <mesh ref={ref} name="far-lights" geometry={geometry} material={material} renderOrder={3} frustumCulled={false} onBeforeRender={aroundTheEye} />;
 }
 
 /* --- The windmill --------------------------------------------------------- */

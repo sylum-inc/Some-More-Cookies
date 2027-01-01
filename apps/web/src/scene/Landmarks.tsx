@@ -227,7 +227,10 @@ export function Landmarks({ standing, settings, water, lake, wind, place, weathe
           position={[one.x, one.y, one.z]}
           rotation={[0, Math.PI / 2 - one.rotation, 0]}
         >
-          <mesh name={one.id} geometry={geometry} material={(one.long && inLengths) || material} castShadow={casts} receiveShadow {...(onVisit ? touch(() => onVisit(one.id)) : {})} />
+          {/* The dunes are nothing but floor, and `Campsite` has that. */}
+          {!one.made.empty && (
+            <mesh name={one.id} geometry={geometry} material={(one.long && inLengths) || material} castShadow={casts} receiveShadow {...(onVisit ? touch(() => onVisit(one.id)) : {})} />
+          )}
           {wires && <lineSegments name={`${one.id}-wire`} geometry={wires} material={(one.far?.bars && ironwork) || wireMaterial} />}
           {pools.map((pool, i) => (
             <mesh key={i} name={`${one.id}-water`} geometry={pool.geometry} material={poolMaterial} position={[...pool.at]} renderOrder={1} />

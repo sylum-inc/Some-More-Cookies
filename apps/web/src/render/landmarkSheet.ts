@@ -45,8 +45,11 @@ function wood(put: Put, cell: Cell, rng: Rng, pale: Ink, dark: Ink, { cracks = 3
   for (let i = 0; i < cracks; i++) {
     let x = 1 + Math.floor(rng.next() * (cell.w - 2));
     const from = Math.floor(rng.next() * cell.h * 0.7);
-    for (let y = from; y < Math.min(cell.h, from + 8 + rng.next() * 26); y++) {
-      put(cell.x + x, cell.y + y, mix(dark, INK, 0.62));
+    const to = Math.min(cell.h, from + 8 + rng.next() * 26);
+    for (let y = from; y < to; y++) {
+      // It opens in the middle and closes at both ends. Black from end to end, it was a tile.
+      const open = Math.min(1, 0.3 + Math.min(y - from, to - 1 - y) / 5);
+      put(cell.x + x, cell.y + y, mix(mix(pale, dark, 0.8), INK, 0.62 * open));
       if (rng.chance(0.12)) x = Math.max(0, Math.min(cell.w - 1, x + (rng.chance(0.5) ? 1 : -1)));
     }
   }
@@ -71,11 +74,15 @@ function rock(put: Put, cell: Cell, rng: Rng, face: Ink, dark: Ink, lichen: Ink,
     return patch(x + 40, y) > grown ? mix(base, lichen, 0.62) : base;
   }, () => 0.88 + rng.next() * 0.22);
   for (let i = 0; i < 3; i++) {
-    let [x, y] = [rng.next() * cell.w, 0];
+    let x = rng.next() * cell.w;
     const lean = rng.range(-0.8, 0.8);
-    for (; y < cell.h; y++) {
+    for (let y = 0; y < cell.h; y++) {
+      const was = Math.round(x);
       x += lean + rng.range(-0.7, 0.7);
-      if (rng.chance(0.86)) put(cell.x + ((Math.round(x) % cell.w) + cell.w) % cell.w, cell.y + y, mix(dark, INK, 0.45));
+      if (!rng.chance(0.86)) continue;
+      // All the way from where it was: dots that only touch at their corners are a row of stitches.
+      const now = Math.round(x);
+      for (let on = Math.min(was, now); on <= Math.max(was, now); on++) put(cell.x + (((on % cell.w) + cell.w) % cell.w), cell.y + y, mix(dark, INK, on === now ? 0.45 : 0.25));
     }
   }
 }

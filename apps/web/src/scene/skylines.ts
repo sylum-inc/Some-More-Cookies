@@ -12,7 +12,7 @@
  */
 
 import type { PlacedLandmark, WaterBasin } from '@somemore/sim';
-import { EYE, NO_LAND, lumps, speck, type Country, type Standing, type StandingShape } from '../render/skyline.js';
+import { EYE, NO_LAND, betweenColumns, lumps, speck, type Country, type Standing, type StandingShape } from '../render/skyline.js';
 import { GLASSES } from './line.js';
 import { PLANE, ROUND_FROM_THE_WATER, TRUCK, planeAt, truckBearing } from './whence.js';
 
@@ -563,32 +563,52 @@ const lanternMesa: Site = (options) => {
   };
 };
 
+/** How high it is, metres, and how high up in the glass at the top of it the lamp is. */
+const LIGHTHOUSE = { tall: 25, lampAt: 22 } as const;
+
+/** Where the land is highest against the sky, about that way: whatever stands there is seen down to its foot. */
+function onTheSkyline(height: Country['height'], about: number, nearest: number, furthest: number): { x: number; z: number } {
+  const bearing = betweenColumns(about);
+  const climb = (d: number): number => (height(Math.cos(bearing) * d, Math.sin(bearing) * d) - EYE) / d;
+  let best = nearest;
+  for (let d = nearest; d <= furthest; d += 2) if (climb(d) > climb(best)) best = d;
+  return at(bearing, best);
+}
+
 /** "A cold-water Pacific beach below a headland", and the light on the point. */
 const longlightShore: Site = ({ basin, seed }) => {
   const sea = basin ?? { bearing: 0, distanceM: 9.5, depthM: 1.6 };
   /** How far out the land comes at this distance along the beach. */
   const cape = (along: number): number => 480 * ease(330, 760, along) * (1 - ease(900, 1050, along)) - 26 * ease(60, 300, Math.abs(along));
-  const land = (x: number, z: number): number => cape(alongShore(sea, x, z)) + 14 * (swell(x, z, 60, seed) - 0.5) - pastShore(sea, x, z);
+  /** How much of it is headland, and not the back of a beach. */
+  const headland = (along: number): number => ease(300, 620, along);
+  const land = (x: number, z: number): number => {
+    const along = alongShore(sea, x, z);
+    // The sea has been at the head of it longest: it has bays in it, and buttresses between them.
+    return cape(along) + (14 + 74 * headland(along)) * (swell(x, z, 60 + 90 * headland(along), seed) - 0.5) - pastShore(sea, x, z);
+  };
   const height = (x: number, z: number): number => {
     const inland = land(x, z);
     if (inland < 0) return NO_LAND;
-    const along = alongShore(sea, x, z);
-    const head = ease(300, 620, along);
+    const head = headland(alongShore(sea, x, z));
+    // It comes down to the end in two steps.
+    const past = pastShore(sea, x, z);
+    const down = 1 - 0.3 * ease(330, 372, past) - 0.34 * ease(414, 440, past);
     return (
       ease(0, 26, inland) * 1.4 +
-      // Gullies down the face of it, and slumps at the foot of each.
-      from(20, 60, inland, () => 7 * (crags(x, z, 34, seed + 5, 3) - 0.45) * (1 - ease(120, 220, inland))) +
-      from(24, 90 - 60 * head, inland, () => (15 + 22 * head) * (0.75 + 0.5 * swell(x, z, 120, seed + 1))) +
+      // Gullies down the back of the beach, and slumps at the foot of each.
+      from(20, 60, inland, () => 7 * (1 - head) * (crags(x, z, 34, seed + 5, 3) - 0.45) * (1 - ease(120, 220, inland))) +
+      from(24, 90 - 60 * head, inland, () => (15 + 22 * head) * down * (0.75 + 0.5 * swell(x, z, 120, seed + 1))) +
       from(200, 1500, inland, () => 130 * swell(x, z, 700, seed + 2)) +
       from(2500, 9000, span(x, z), () => 720 * swell(x, z, 3600, seed + 3) ** 1.4 * ease(0, 2500, inland))
     );
   };
-  const point = {
-    x: Math.cos(sea.bearing) * (sea.distanceM + 452) - Math.sin(sea.bearing) * 832,
-    z: Math.sin(sea.bearing) * (sea.distanceM + 452) + Math.cos(sea.bearing) * 832,
-  };
+  // Out at the end of it, and on the edge, where it stands against the sky. It was behind that edge, with its foot in the sea and its lamp shining through forty metres of rock.
+  const point = onTheSkyline(height, sea.bearing + ROUND_FROM_THE_WATER.point, 500, 950);
   const sand = rgb(0x8f8668);
-  const cliff = rgb(0x6c6455);
+  const cliff = rgb(0x857a66);
+  const slate = rgb(0x4d4941);
+  const rock: Rgb = [0, 0, 0];
   const grass = rgb(0x5d6642);
   const salal = rgb(0x34472f);
   const wood = rgb(0x2b3d30);
@@ -599,8 +619,12 @@ const longlightShore: Site = ({ basin, seed }) => {
         mixInto(o, sand, grass, ease(2.5, 6, h + 5 * (swell(x, z, 16, seed + 14) - 0.5)));
         mixInto(o, o, salal, ease(0.46, 0.6, swell(x, z, 21, seed + 15)) * ease(3, 7, h) * 0.9);
         mixInto(o, o, wood, ease(20, 60, h));
-        mixInto(o, o, cliff, ease(0.24, 0.5, steep + 0.2 * (swell(x, z, 9, seed + 16) - 0.5)));
-        paint(o, o, grain(x, z, seed, 5));
+        // Laid down flat, and tipped up a little since. Up a cliff it is only how high it is that changes.
+        const along = alongShore(sea, x, z);
+        const layer = speck(Math.floor((h + 0.035 * along + 5 * swell(x, z, 70, seed + 18)) / 4.2), 3, 77);
+        mixInto(rock, slate, cliff, layer);
+        mixInto(o, o, rock, ease(0.24, 0.5, steep + 0.2 * (swell(x, z, 9, seed + 16) - 0.5)));
+        paint(o, o, steep > 0.4 ? grain(along, h * 1.5, seed, 9) : grain(x, z, seed, 5));
       },
       from: 44,
       to: 16000,
@@ -628,11 +652,11 @@ const longlightShore: Site = ({ basin, seed }) => {
             return h === NO_LAND ? 0 : ease(2, 5, h) * ease(0.36, 0.6, swell(x, z, 26, seed + 17));
           },
         }),
-        { ...point, tall: 25, shape: 'lighthouse', colour: rgb(0xd9d6cb), seed },
+        { ...point, tall: LIGHTHOUSE.tall, shape: 'lighthouse', colour: rgb(0xd9d6cb), seed },
       ],
     },
     floor: 0x8b8169,
-    lights: [{ id: 'point_light', ...point, up: Math.max(0, height(point.x, point.z)) + 22, colour: 0xfff0c8, spread: 0.05, turnsEvery: 9 }],
+    lights: [{ id: 'point_light', ...point, up: height(point.x, point.z) + LIGHTHOUSE.lampAt, colour: 0xfff0c8, spread: 0.05, turnsEvery: 9 }],
     clearM: 9000,
     mistTop: 14,
     mistM: 900,

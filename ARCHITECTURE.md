@@ -803,6 +803,14 @@ snow.
   clear its air is and how deep its mist lies.
 - **A named thing on the horizon is on the bearing of its landmark**, so the
   butte you are told about is the butte you walk toward.
+- **A hill is gone over at the grain it is seen at.** Each column of the strip is
+  painted walking away from the eye, and where one stride of that is a steep piece of
+  land, one spot of it was every row it covers: streaks straight down, over a fifth of
+  the land at Longlight Shore. A stride like that is gone over again in eight.
+- **What stands out there is two dots wide and stands on the land.** One dot is not
+  there from everywhere, and a place picked from a map had the lighthouse's foot in the
+  sea behind its own cliff. `onTheSkyline` looks along the bearing for where the land is
+  highest against the sky, and `betweenColumns` puts it astride two columns.
 
 ### 4.1k Water is whatever is on the other side of it
 
@@ -1117,9 +1125,19 @@ they are put together from: a post, a plank, a boulder, a wall, a cloth.
 - **Some are two things with a gap between them** (`wings`), and what else is put
   down keeps off both. Taken for one thing in the gap, the two great cedars had
   something shut up inside a trunk on one visit in four.
-- **Nothing grows through it.** Earth is the exception. What is built inside
-  `m.earth(...)`, which is the peat bank and the dunes, is grown over at its own
-  height (`earthOver`).
+- **Nothing grows through it**, or up through the boards.
+- **What is the floor is drawn with the floor.** The sand against the big log, the
+  dunes at Ashfall Barrens and the moor going on over the peat are `m.drift(...)`: rows
+  of places across a heap. The landmarks' sheet has a light of its own, which does not
+  change with the hour, so sand that was painted on it was a pale patch at night. A heap
+  has the ground's own material and the ground's own picture, where that would be if it
+  were flat, and what shows that it is one is how it is lit. Where the wind has done it
+  (`blown`) the picture is the fine of that ground in ripples, with no stones in it. The
+  very same rows are what you stand on (`Deck.heap`), and where it is `grown` what grows
+  round there grows on it, as high as it is (`earthOver`).
+- **No dot of it is much bigger than a dot of the ground.** Stretched over a boulder as
+  tall as somebody, the sheet's stone was in dots as wide as a hand. Past five
+  centimetres each face of a stone gets a piece of the cell to itself (`rock`, `bare`).
 
 `landmarkModels.test.ts` asks of all of them, at every campsite, on three visits:
 is it on the ground, is it within its triangles, and can somebody who starts at
@@ -1651,6 +1669,34 @@ with it. Which way somebody looks is round and not up or down.
 top of the ground, on top of what they are sitting on, a hand where the stick is, no foot that
 slides, and nothing that jumps however suddenly they change their mind. `company.test.ts` has them
 at every campsite, and asks if there is a way in and room for four.
+
+### 4.1ak A light that goes round
+
+"A slow sweep every nine seconds, low on the horizon." There is one, on the point at
+Longlight Shore. `scene/sweep.ts` is the whole of it in numbers, `FarLights` in
+`Horizon.tsx` draws the lamp, its beam and what the fog has of it, and the camp and the
+sea are each told.
+
+- **It is a lamp, a beam and a second of light.** The lamp is always there. The beam is a
+  solid of light as long as the air is clear, cut into dots like everything else, and it
+  goes behind the hills (`landAway`). And while it is pointing at you it is on everything
+  round you (`SWEPT`), which is the sun's own lamp, lent to it: it is a long way off and
+  low down, as the sun was, and the sun has no use for it at night. So it costs no light
+  and no shader, and its shadows are drawn once each time round.
+- **It is never out.** An eye in the dark goes by how many times brighter one thing is
+  than another, so fog that hides the headland takes half off the light on it
+  (`comesThrough`). In fog there is less of a beam and more of everything else: a cone
+  that turns, and a glow that comes up as it passes.
+- **What is in the air throws light on the way it was going.** So the beam blazes as it
+  comes round to you and is next to nothing going away (`brightAt`).
+- **The sea has it too**, as it has any one lamp that never goes out (`WATER.uLamp`): the
+  porch at Cicada Bottoms is the other.
+- **For somebody who has asked for less motion it stays lit and does not turn**: no beam,
+  and nothing coming over the camp.
+
+`sweep.test.ts` holds the numbers, `skyline.test.ts` asks whether it stands on the land
+with nothing in front of it, and `night` watches the beach in front of somebody with their
+back to it get lighter once in nine seconds.
 
 ### 4.2 The fidelity bump
 

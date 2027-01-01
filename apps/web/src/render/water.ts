@@ -34,6 +34,9 @@ export const WATER = {
   uFine: { value: 1 } as THREE.IUniform<number>,
   /** Where there is no lake, the one basin of it that there is: x, z, and how far across from the middle. */
   uBasin: { value: new THREE.Vector3(0, 0, 0) } as THREE.IUniform<THREE.Vector3>,
+  /** The one lamp there is a long way off across it: which way that is, and how bright it is now. */
+  uLamp: { value: new THREE.Vector4(1, 0, 0, 0) } as THREE.IUniform<THREE.Vector4>,
+  uLampColour: { value: new THREE.Color(0, 0, 0) } as THREE.IUniform<THREE.Color>,
 };
 
 /**
@@ -259,6 +262,8 @@ export function createWaterMaterial(settings: RenderSettings, kind: WaterKind, c
       uniform vec4 uFlame;
       uniform vec2 uFireOn;
       uniform float uGlaze;
+      uniform vec4 uLamp;
+      uniform vec3 uLampColour;
       ${SKY_GLSL}
       ${LAND_GLSL}
       ${WATER_GLSL}
@@ -346,6 +351,13 @@ const SURFACE = /* glsl */ `{
     float level = (pool * 0.62 + glint * 1.6) * uFireOn.x * 36.0 / (36.0 + range * range);
     thick = max(thick, min(1.0, level));
     water += vec3(1.0, 0.50, 0.17) * level / max(thick, 0.12);
+  }
+
+  /* And a lamp a long way off, which is a mark on still water and a road on any other. */
+  if (uLamp.w > 0.0) {
+    float glint = pow(max(dot(way, uLamp.xyz), 0.0), mix(6000.0, 700.0, clamp(steep * 9.0, 0.0, 1.0))) * mirror * uLamp.w;
+    thick = max(thick, min(1.0, glint));
+    water += uLampColour * glint / max(thick, 0.12);
   }
 
   /* White water: in a creek where it goes over stones, and on a beach where it comes in. */

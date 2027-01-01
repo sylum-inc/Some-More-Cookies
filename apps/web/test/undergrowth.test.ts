@@ -101,8 +101,7 @@ function dispersion(id: string, seed: string, kind: BrushKind, reach = camp(id, 
 /** Whether a point is over the boards or the concrete of a landmark: the flat of it, whichever way it runs. */
 const onBoards = (one: StandingLandmark, p: { x: number; z: number }): boolean => {
   const [x, z] = into(one, p);
-  return one.made.treads.some(({ from, to, wide, earth }) => {
-    if (earth) return false;
+  return one.made.treads.some(({ from, to, wide }) => {
     const [dx, dz] = [to[0] - from[0], to[2] - from[2]];
     const long = Math.hypot(dx, dz);
     const along = ((x - from[0]) * dx + (z - from[2]) * dz) / long;

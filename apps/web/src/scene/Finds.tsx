@@ -94,18 +94,22 @@ export function Finds({ finds, left, settings, when, seen, looking, torchOn, day
 
   const meshes = useRef(new Map<string, THREE.Mesh>());
   const [at, setAt] = useState<string | null>(null);
-  useFrame(({ camera }) => {
+  useFrame(({ camera, clock }) => {
+    const seconds = settings.reducedMotion ? 0 : clock.elapsedTime;
     const now = looking();
     if (now !== at) setAt(now);
     for (const find of finds) {
       const mesh = meshes.current.get(find.id);
       if (!mesh) continue;
       mesh.visible = Math.max(find.wide, find.high) > A_DOT * mesh.position.distanceTo(camera.position);
-      if (mesh.visible) made.get(find.id)?.pose(seen.of(find.id));
+      if (mesh.visible) made.get(find.id)?.pose(seen.of(find.id), seconds);
     }
     for (const { id } of left) {
       const mesh = meshes.current.get(id);
-      if (mesh) mesh.visible = 2 * (mesh.geometry.boundingSphere?.radius ?? 1) > A_DOT * mesh.position.distanceTo(camera.position);
+      if (!mesh) continue;
+      mesh.visible = 2 * (mesh.geometry.boundingSphere?.radius ?? 1) > A_DOT * mesh.position.distanceTo(camera.position);
+      // Nobody gets down to it again, and what is under water never keeps still.
+      if (mesh.visible) made.get(id)?.pose(0, seconds);
     }
     // As much darker and shinier in the rain as what it is on.
     const wet = damp();

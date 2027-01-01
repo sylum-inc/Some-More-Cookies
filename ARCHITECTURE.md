@@ -1129,7 +1129,9 @@ they are put together from: a post, a plank, a boulder, a wall, a cloth.
   sentence does: so far out along the trail, so far back from the water, behind
   the machine. `placeLandmarks` in the simulation puts down the ones that are
   exact first and finds room round them for the rest, clear of the way in and of
-  the way down to the water.
+  the way down to the water. What belongs `beside` another is put down with it, and
+  nothing gets into the room that it will want: the bent pine is over the tub
+  wherever the tub is.
 - **One model says everything about itself.** What is drawn, what stops you
   (`stop`), what you can stand on (`tread`), what nothing may be planted on
   (`clear`), where it holds water, steams or swings all come out of the same
@@ -1635,7 +1637,8 @@ what is under somebody's boots.
   heard getting about, in whatever it is they are getting about in, or they are not heard. It is
   only put in brackets if there was something to hear.
 - **Feet go by what is under them**, and only then by the weather. A platform is boards and the top
-  of a wall is stone, whatever the ground is (`Deck.of`).
+  of a wall is stone, whatever the ground is (`Deck.of`). "One always creaks", it says of the platform at
+  Cicada Bottoms, and one does: the narrow one, once each time it is gone over (`Deck.creaks`).
 - **Whatever goes on is worked out once and goes round.** One turn of anything periodic is a table
   (`turnOf`), and the rest is read out of it. A night's worth of loops was up to half a second on
   the thread that draws, and is a tenth of one at the most.
@@ -1799,6 +1802,19 @@ model of the thing that it is on (`Made.find`), or for what is up a tree in
   next. And whatever a thing is on has to be where the page thinks it is, so there is one way to
   stand a campsite's landmarks on the ground as it is drawn (`asDrawn`).
 - **It gets as wet as everything round it.** A dry notebook in the rain looked lit.
+- **What is at the bottom of the water never keeps quite still** (`FindModel.wavers`), and then does,
+  once it has been looked at for a while. The pack frame in the tarn and the stones on the quartz are
+  deeper than anybody can wade. Two fifths of the light comes back up through the tarn and a quarter of
+  it through the lake, so the stones in the lake are painted half as pale again as they would be out of
+  it. The sixth of them, which is somebody's, wavers on every evening after that.
+- **Eyes go up what is tall** (`PlacedFind.first`). The board on the piling at Cicada Bottoms begins at
+  the water as it is tonight, which is how high up the board it comes, and they climb the figures from
+  there to a dark line three metres up. That line is on every trunk at the campsite, at the same height
+  (`Made.highWater`, and `uHighWater` in the trees' own material).
+- **What is out of reach is out of reach from the ground.** The ledge in the bent pine at Ashfall is over
+  anybody's head. The bench by the tub is under it, and who goes to look gets up on that. So the pine, the
+  ledge and the bench are all measured from the tub (`LEDGE` and `TUB_BENCH` in `render/measures.ts`), and
+  the ground under each of them has no say in it.
 
 **What can only be found once is not there again, and something of it is.** The next evening the
 tin out of the creek is shut, on the picnic table. The arrow is back on its sign with four screws
@@ -1809,10 +1825,10 @@ lies (`Made.keeps`) unless that is where it was. Nobody can get down to it, and 
 it. The boot heel leaves nothing, because what was in it belongs in the Passport, and that is not
 drawn yet.
 
-Twenty-two have a place, at eleven of the campsites. The other five want something built first, such as
-a windmill that can be walked up to, or the bed of a lake that can be seen from a rock. Until then they
-are put down by `placeCurios` somewhere in the clearing, as a tin, a board, a stake or a slab. A new one
-wants an entry in its campsite's file, a name that goes after "look closely at" (`called`, where its
+Twenty-six have a place, one to three to a campsite, and the register in its tin is the twenty-seventh
+(4.1ae). The last is the maker's plate on the windmill at Sweetgrass Coulee, which is a painting a long way
+off, and wants a tower that can be walked up to. Until then it is put down by `placeCurios` somewhere in the
+clearing, as one of four plain shapes. A new one wants an entry in its campsite's file, a name that goes after "look closely at" (`called`, where its
 title is somebody, or what is the matter with it), a `find` in the model it is on, and a look at it on a
 phone both ways and on a laptop, at night, in the rain and at noon: `finds.test.ts` knows whether it can
 be seen, and not whether it can be read.

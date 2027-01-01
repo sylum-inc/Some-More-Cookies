@@ -7,7 +7,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { ENVIRONMENTS, getEnvironment } from '@somemore/content';
-import { SIM_DT, Rng, bringIn, createRitual, footing, offLine, stepRitual, terrainHeight, type RitualState, type WeatherKind } from '@somemore/sim';
+import { LOCOMOTION, SIM_DT, Rng, bringIn, createRitual, footing, offLine, stepRitual, terrainHeight, type Deck, type RitualState, type WeatherKind } from '@somemore/sim';
 
 import { AudioBridge } from '../src/audio/bridge.js';
 import { creatureOf, type Speech } from '../src/audio/creatures.js';
@@ -16,9 +16,9 @@ import { createFakeAudioContext, type FakeAudioContext } from '../src/audio/test
 import type { WildlifeAnimalAudio } from '../src/audio/wildlife.js';
 import { countryOf } from '../src/scene/country.js';
 import { LINE } from '../src/scene/line.js';
-import { underfoot } from '../src/scene/underfoot.js';
+import { creaksUnder, underfoot } from '../src/scene/underfoot.js';
 import { campsiteRadiusM, worldContentFor } from '../src/state/worldContent.js';
-import { camp, undergrowth } from './camp.js';
+import { SEEDS, camp, undergrowth } from './camp.js';
 
 interface Evening {
   readonly ritual: RitualState;
@@ -155,6 +155,28 @@ describe('what is underfoot', () => {
     expect(new Set(floors.map(floorOf)).size).toBeGreaterThan(8);
     for (const { id, scene } of ENVIRONMENTS) expect(at(id, BY, IT), id).toBe(floorOf(scene.ground));
     for (const floor of Object.values(FLOORS)) expect(FOOTSTEP_MATERIALS).toContain(floor);
+  });
+
+  it('creaks once each time the one board that always does is gone over, however long their steps are', () => {
+    for (const seed of SEEDS) {
+      const { world } = camp('cicada_bottoms', seed);
+      const loose = world.decks!.filter(({ creaks }) => creaks);
+      expect(loose).toHaveLength(1);
+      const [{ x, z, bearing }] = loose as [Deck];
+      // Across it, from a good way off it to as far past it, and back again.
+      const along = (t: number): { x: number; y: number; z: number } => {
+        const at = { x: x - Math.sin(bearing) * t, z: z + Math.cos(bearing) * t };
+        return { ...at, y: footing(world, at.x, at.z) };
+      };
+      for (const stride of [0.42, 0.6, LOCOMOTION.walkSpeed * 0.53, 0.9]) for (const begun of [0, 0.3, 0.7]) for (const way of [1, -1]) {
+        let heard = 0;
+        for (let t = -1.4 + begun * stride; t < 1.4; t += stride) if (creaksUnder(world, along(t * way), along((t + stride) * way))) heard += 1;
+        expect(heard, `${seed}, steps of ${stride} m from ${begun}`).toBe(1);
+      }
+      // Not by somebody who is put there and never walked it.
+      expect(creaksUnder(world, along(-2), along(2))).toBe(false);
+    }
+    for (const { id } of ENVIRONMENTS.filter(({ id }) => id !== 'cicada_bottoms')) expect(camp(id, 'hollow').world.decks?.some(({ creaks }) => creaks) ?? false, id).toBe(false);
   });
 
   it('is boards on boards, stone on stone, and ballast along the line', () => {

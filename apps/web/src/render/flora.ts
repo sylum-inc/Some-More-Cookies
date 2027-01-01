@@ -21,7 +21,7 @@ import * as THREE from 'three';
 import { Rng } from '@somemore/sim';
 import { ATLAS_SIZE, BARK_WIDTH, cellRect, type CellRect, type FloraCell } from './floraAtlas.js';
 import { BOWED_PINE, HOLLOW_CEDAR, LONE_BIRCH, SPECIES, SPECIES_SPEC, type SpeciesId, type SpeciesSpec, type Tone } from './floraSpecies.js';
-import { HOLLOW } from './measures.js';
+import { HOLLOW, LEDGE } from './measures.js';
 
 export type V3 = readonly [number, number, number];
 
@@ -511,11 +511,15 @@ type Builder = (s: FloraSurfaces, rng: Rng, spec: SpeciesSpec, variant: number) 
  *
  * The one with a name. The wind has had it over toward its own +X for as long
  * as it has been there, so it goes up half as far again as a person and then
- * along, with what is left of its green on the far end. Things can be under it.
+ * along, and down, until the end of it found out which way up is. Things can be
+ * under it, and there is something on it where it is lowest: none of its green
+ * is in front of that, for anybody who comes to it from the fire.
  */
 function bowedPine(s: FloraSurfaces, rng: Rng, spec: SpeciesSpec): void {
-  const path: V3[] = [[0, -0.1, 0], [-0.22, 0.75, 0.06], [0, 1.5, 0.14], [0.68, 2.14, 0.12], [1.65, 2.5, -0.04], [2.75, 2.66, -0.16], [3.8, 2.66, -0.06], [4.6, 2.54, 0.14]];
-  s.tube(path, [0.36, 0.25, 0.22, 0.2, 0.16, 0.12, 0.08, 0.02], {
+  const [x, y, z] = LEDGE.at;
+  const path: V3[] = [[0, -0.4, 0], [-0.22, 0.75, 0.06], [0, 1.5, 0.14], [0.68, 2.14, 0.12], [1.65, 2.5, -0.02], [2.65, 2.43, -0.12], [x - 0.3, y + 0.015, z], [x + 0.3, y - 0.015, z], [4.7, 2.3, 0.1]];
+  const thick = [0.36, 0.25, 0.22, 0.2, 0.17, 0.15, LEDGE.thick, LEDGE.thick * 0.94, 0.02];
+  s.tube(path, thick, {
     sides: 6,
     bends: [0, 0, 1],
     // Bark on the side it is bowed to, and scoured silver on the side it is bowed by.
@@ -523,13 +527,34 @@ function bowedPine(s: FloraSurfaces, rng: Rng, spec: SpeciesSpec): void {
   }, rng);
   for (let i = 0; i < 19; i++) {
     const out = i / 18;
-    bough(s, rng, along(path, lerp(0.5, 0.98, out)), rng.range(-1.4, 1.4), rng.range(1.05, 1.7) * lerp(1, 0.8, out), rng.range(0.15, 1), { tint: spec.leafTint, riseLow: -0.12, riseHigh: 0.6, roll: 0.8 });
+    const at = along(path, lerp(0.5, 0.98, out));
+    const bearing = rng.range(-1.4, 1.4);
+    const [length, up] = [rng.range(1.05, 1.7) * lerp(1, 0.8, out), rng.range(0.15, 1)];
+    // Where people stand up under it they start from the top of it, and go up.
+    // Along the ledge they all go the other way besides, and are turned hardly at
+    // all. None of the others is turned so that it is a line from there, or from
+    // the fire.
+    const over = at[0] > 1.5;
+    const ledge = at[0] > x - 1.9 && at[0] < x + 0.5;
+    bough(s, rng, over ? add(at, [0, 1, 0], LEDGE.thick * 0.8) : at, ledge ? -0.2 - Math.abs(bearing) * 0.7 : bearing * 0.4, length * (over ? 0.9 : 1), up, {
+      tint: spec.leafTint,
+      ...(over ? { riseLow: 0.4, riseHigh: 0.8 } : { riseLow: 0.02, riseHigh: 0.6 }),
+      roll: ledge ? 0.12 : 0.3,
+    });
   }
+  // What died on it is all on the outside of the bend, where the wind gets at it first.
   for (let i = 0; i < 7; i++) {
     const bearing = Math.PI + rng.range(-1.2, 1.2);
-    const at = along(path, rng.range(0.22, 0.6));
+    const at = along(path, rng.range(0.2, 0.37));
     if (i < 3) s.tube([at, add(at, heading(bearing, 0.7), rng.range(0.5, 0.9))], [0.055, 0.015], { sides: 3 }, rng);
     twig(s, at, heading(bearing, rng.range(0.2, 0.9)), rng.range(0.7, 1.15), SILVER);
+  }
+  // "Watches every stage of the ritual from the top of the pine": on the bare wood
+  // where it has come round, and not in among the needles, where nobody would see it.
+  s.limbs.length = 0;
+  for (const t of [0.2, 0.4, 0.6, 0.8]) {
+    const top = add(along(path, (3 + t) / (path.length - 1)), [0, 1, 0], lerp(thick[3]!, thick[4]!, t));
+    s.limbs.push({ at: top, fork: top });
   }
 }
 

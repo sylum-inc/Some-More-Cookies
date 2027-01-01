@@ -10,6 +10,7 @@
 import * as THREE from 'three';
 import { angleDelta, bankDistance, vec3, type Obstacle, type PlacedCurio, type WaterBasin } from '@somemore/sim';
 import { trunkAt } from '../render/flora.js';
+import { LEDGE } from '../render/measures.js';
 import type { PlacedFind } from './finds.js';
 import { TRAIL_BEARING, treeStands, type WoodTree } from './wood.js';
 
@@ -76,8 +77,32 @@ function prisedOff({ seed, radius, basin, trees, obstacles, ground }: Grown): Wh
   return best;
 }
 
+/**
+ * "A ledge in the bent pine, above head height, reachable if you stand on the
+ * tub bench." On the side of it that the fire is, and somebody up on the bench
+ * has that behind them.
+ */
+function overTheBench({ trees }: Grown): Where | null {
+  const pine = trees.find(({ landmarkId }) => landmarkId === 'bent_pine');
+  if (!pine) return null;
+  const stands = treeStands(pine);
+  const [across, up, out] = [0, 1, 2].map((i) => new THREE.Vector3().setFromMatrixColumn(stands, i).normalize()) as [THREE.Vector3, THREE.Vector3, THREE.Vector3];
+  const at = new THREE.Vector3(...LEDGE.at).applyMatrix4(stands).addScaledVector(out, LEDGE.out).addScaledVector(up, LEDGE.over);
+  const faces = out.clone().multiplyScalar(Math.cos(LEDGE.down)).addScaledVector(up, Math.sin(LEDGE.down));
+  const eye = at.clone().addScaledVector(faces, LEDGE.away);
+  return {
+    at: vec3(at.x, at.y, at.z),
+    eye: vec3(eye.x, eye.y, eye.z),
+    stand: { x: eye.x + out.x * 0.03, z: eye.z + out.z * 0.03 },
+    wide: 0.352,
+    high: 0.235,
+    lies: new THREE.Matrix4().makeBasis(across, faces.clone().cross(across), faces).setPosition(at),
+  };
+}
+
 const ON_A_TREE: Readonly<Record<string, (grown: Grown) => Where | null>> = {
   cs_missing_arrow: prisedOff,
+  ab_ravens_shelf: overTheBench,
 };
 
 export const isOnATree = (secretId: string): boolean => secretId in ON_A_TREE;

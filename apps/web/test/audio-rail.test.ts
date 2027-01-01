@@ -1,4 +1,4 @@
-/** A boot on a rail, both of them in the gravel, and the one note that there is in the gantry. */
+/** A boot on a rail, both of them in the gravel, a board that gives, and the one note that there is in the gantry. */
 
 import { describe, expect, it } from 'vitest';
 import { getEnvironment } from '@somemore/content';
@@ -48,6 +48,26 @@ function over(audio: RenderedAudio, seconds: number, quiet = 0.002): number {
 
 const step = heard(1.5, (kit) => void kit.step(false, 0.5, 0.05));
 const joint = heard(2.5, (kit) => void kit.step(true, 0.5, 0.05));
+
+describe('a board that always creaks', () => {
+  const played = (play: (kit: FoleyKit) => void): RenderedAudio => {
+    const ctx = createFakeAudioContext({ sampleRate: RATE, state: 'running' });
+    play(new FoleyKit(depsOf(ctx)));
+    ctx.currentTime = 0;
+    return renderOffline(ctx as never, 1.5);
+  };
+  const [tread, creak] = [played((kit) => void kit.footstep('woodDeck', 0.8, 0.02)), played((kit) => void kit.creak(0.8, 0.02))];
+
+  it('can be heard over the step that it is under, and is heard again when they are off it', () => {
+    // A boot on boards is all low down, and this is over that.
+    const wood = (audio: RenderedAudio): number => renderRms(audio, 0, 0.3) * Math.sqrt(bandFraction(audio, 0, 0.3, 200, 1800));
+    expect(wood(creak)).toBeGreaterThan(wood(tread) * 2);
+    expect(renderPeak(creak)).toBeLessThan(renderPeak(tread) * 1.2);
+    expect(renderRms(creak, 0.52, 0.68)).toBeGreaterThan(0.004);
+    expect(renderRms(creak, 0.36, 0.48)).toBeLessThan(0.001);
+    expect(over(creak, 1.5)).toBeLessThan(0.9);
+  });
+});
 
 describe('a boot on a rail', () => {
   it('is a small hard sound with steel in it, and none of what there is underfoot anywhere else', () => {

@@ -1003,8 +1003,9 @@ export class AudioBridge {
    * walking on and how hard you landed. Flattening those into a name would
    * have meant five names and no intensity.
    */
-  playFootstep(material: FootstepMaterial, intensity = 1): void {
+  playFootstep(material: FootstepMaterial, intensity = 1, creaks = false): void {
     this.engine?.foley?.footstep(material, intensity);
+    if (creaks) this.engine?.foley?.creak(intensity);
   }
 
   /** Something going into the water, `size` 0..1, so many metres away. */

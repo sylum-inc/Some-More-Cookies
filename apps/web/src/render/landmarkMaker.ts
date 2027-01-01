@@ -38,6 +38,8 @@ export interface Spot {
   readonly rng: Rng;
   /** The sea is over it tonight. */
   readonly covered?: boolean;
+  /** How high the water is tonight, 0 to 1. */
+  readonly tonight: number;
   /** Only where it stands and what is in the way of what, and nothing to look at. */
   readonly planOnly?: boolean;
 }
@@ -66,6 +68,7 @@ export interface Tread {
   readonly wide: number;
   readonly round?: number;
   readonly boards?: true;
+  readonly creaks?: true;
 }
 
 /** Somewhere in it with a roof over it and walls round it, to come in out of the rain: the middle of its floor and which way is across it, how wide and how deep it is and how high it goes. */
@@ -148,6 +151,8 @@ export interface Find {
   readonly at: Point;
   readonly eye?: Point;
   readonly stand?: Flat;
+  /** Where on it their eyes begin, if it is taller than a look at it is. */
+  readonly first?: Point;
   /** How much of it there is to see, metres. */
   readonly wide: number;
   readonly high: number;
@@ -208,6 +213,8 @@ export class Made extends Solid {
   readonly lookouts: Lookout[] = [];
   /** A gate on its hinges. */
   swings: Moving | null = null;
+  /** How high the water once came, by this: and then it is so on everything else that was standing there. */
+  highWater: number | null = null;
   /** What of it is in under a roof, where no weather gets to it. It is drawn by itself. */
   inside: Made | null = null;
   private sheltering = false;
@@ -327,11 +334,12 @@ export class Made extends Solid {
   /**
    * Something to find, here: what it is made of is in `found/`. Looked at
    * from `eye`, by somebody whose feet are at `stand`, where no tree is; or from
-   * wherever another landmark says that it is (`lookout`).
+   * wherever another landmark says that it is (`lookout`). If that is the top of
+   * something tall, their eyes begin at `first` and go up it.
    */
-  find(id: string, at: Point, { eye, stand, wide, high, ...lies }: Lies & { eye?: Point; stand?: Flat; wide: number; high: number }): void {
+  find(id: string, at: Point, { eye, stand, first, wide, high, ...lies }: Lies & { eye?: Point; stand?: Flat; first?: Point; wide: number; high: number }): void {
     if (stand) this.clear(...stand, 0.5);
-    this.finds.push({ id, lies: this.lies(at, lies), at: this.out(at), wide, high, ...(eye ? { eye: this.out(eye) } : {}), ...(stand ? { stand: this.flat(...stand) } : {}) });
+    this.finds.push({ id, lies: this.lies(at, lies), at: this.out(at), wide, high, ...(eye ? { eye: this.out(eye) } : {}), ...(stand ? { stand: this.flat(...stand) } : {}), ...(first ? { first: this.out(first) } : {}) });
   }
 
   /** Where that one, which is on another of them, is looked at from. */
@@ -345,9 +353,9 @@ export class Made extends Solid {
     this.kept.push({ id, lies: this.lies(at, lies) });
   }
 
-  /** Something to stand on, along the middle of it from `from` to `to`. It is stone, unless this says that it is boards. */
-  tread(from: Point, to: Point, wide: number, { round, boards }: { round?: number; boards?: true } = {}): void {
-    this.treads.push({ from: this.out(from), to: this.out(to), wide, ...(round === undefined ? {} : { round }), ...(boards ? { boards } : {}) });
+  /** Something to stand on, along the middle of it from `from` to `to`. It is stone, unless this says that it is boards, or the one of them that always creaks. */
+  tread(from: Point, to: Point, wide: number, { round, boards, creaks }: { round?: number; boards?: true; creaks?: true } = {}): void {
+    this.treads.push({ from: this.out(from), to: this.out(to), wide, ...(round === undefined ? {} : { round }), ...(boards ? { boards } : {}), ...(creaks ? { boards: true, creaks } : {}) });
   }
 
   /** So much of it is indoors, whatever there is of it in `sheltered`. */

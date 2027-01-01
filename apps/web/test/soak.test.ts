@@ -38,13 +38,14 @@ import {
   type Warmth,
 } from '@somemore/sim';
 import { BOWED_PINE, trunkOf } from '../src/render/floraSpecies.js';
-import { createSpeciesGeometries } from '../src/render/flora.js';
 import { ARM_FROM_THE_PALM, createOpenHandGeometry } from '../src/render/hand.js';
 import { SmallRings } from '../src/render/rings.js';
 import { OFF_THE_WATER, Plumbing, createKnees, createTubWater, fillTub } from '../src/render/soak.js';
+import { LAYOUT } from '../src/scene/layout.js';
+import { countryOf } from '../src/scene/country.js';
 import { besideTub, canReachTub, headOverTub, roomInTub, saidOfSoak, seatInTub, seenInTub, sitsIn, toTheSide, tubId, upToTub, whyNotGetIn } from '../src/scene/soak.js';
 import { campsiteRadiusM, worldContentFor } from '../src/state/worldContent.js';
-import { SEEDS, camp, groundOf, inWords, models } from './camp.js';
+import { SEEDS, camp, groundOf, inWords, models, seenOfTree } from './camp.js';
 
 const ASHFALL = 'ashfall_barrens';
 const soakOf = (seed: string): SoakState => camp(ASHFALL, seed).ritual.soak!;
@@ -362,13 +363,8 @@ describe('the bent pine', () => {
     expect(Math.hypot(pine.x, pine.z), 'and of the fire').toBeGreaterThan(4.5);
     expect(world.obstacles.some(({ x, z }) => Math.hypot(x - pine.x, z - pine.z) < 0.01), 'and is walked round').toBe(true);
 
-    const geometry = createSpeciesGeometries('survivor_pine', world.seed)[BOWED_PINE]!;
-    const position = geometry.getAttribute('position');
-    const [cos, sin] = [Math.cos(pine.rotation), Math.sin(pine.rotation)];
     let [lowest, towardFire, highest] = [Infinity, 0, 0];
-    for (let i = 0; i < position.count; i++) {
-      const [x, y, z] = [position.getX(i) * pine.scale, position.getY(i) * pine.scale, position.getZ(i) * pine.scale];
-      const at = { x: pine.x + x * cos + z * sin, y: pine.y + y, z: pine.z + z * cos - x * sin };
+    for (const at of seenOfTree(pine, world.seed)) {
       const out = Math.hypot(at.x - pine.x, at.z - pine.z);
       // Past the bend of it, where people are.
       if (out > 2.2) lowest = Math.min(lowest, at.y - groundOf(ASHFALL, seed)(at.x, at.z));
@@ -378,7 +374,23 @@ describe('the bent pine', () => {
     expect(lowest, 'somebody standing up under it').toBeGreaterThan(1.75);
     expect(towardFire, 'most of the way there').toBeGreaterThan(3.4);
     expect(highest, '"taller than a person", and bowed for all that').toBeLessThan(4);
-    geometry.dispose();
+  });
+
+  it.each(SEEDS)('has somewhere on the top of it for the raven to watch from, with nothing of it in front: %s', (seed) => {
+    const here = camp(ASHFALL, seed);
+    const pine = here.wood!.trees.find(({ landmarkId }) => landmarkId === 'bent_pine')!;
+    const places = countryOf(here, here.landmarks).places.filter(({ of, trunk }) => of === 'bent_pine' && trunk === undefined);
+    expect(places.length).toBeGreaterThan(3);
+    const seen = seenOfTree(pine, here.world.seed);
+    // From the log, which is where most of it is watched from.
+    const [lx, , lz] = LAYOUT.logSeat;
+    const eye = new THREE.Vector3(lx, groundOf(ASHFALL, seed)(lx, lz) + LOCOMOTION.eyeHeight * LOCOMOTION.seatedStance, lz);
+    for (const { x, y, z } of places) {
+      expect(y - groundOf(ASHFALL, seed)(x, z), 'over the head of anybody').toBeGreaterThan(2);
+      const way = new THREE.Line3(new THREE.Vector3(x, y + 0.24, z), eye);
+      const near = new THREE.Vector3();
+      expect(seen.filter((point) => way.closestPointToPoint(point, true, near).distanceTo(point) < 0.1)).toHaveLength(0);
+    }
   });
 
   it('is the only one like it', () => {

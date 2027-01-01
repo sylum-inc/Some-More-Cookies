@@ -15,7 +15,7 @@ import type { Cell } from './tubes.js';
 export const LANDMARK_SHEET = 320;
 
 export const CELLS = layOut(LANDMARK_SHEET, {
-  charred: [64, 72], punk: [32, 32], plaster: [40, 60], plasterOff: [40, 60], board: [16, 64], boardOld: [16, 64], silver: [32, 64], bark: [32, 64], birch: [32, 64], gauge: [14, 64], cedar: [16, 48], pole: [12, 48], sleeper: [16, 48], track: [48, 40],
+  charred: [64, 72], punk: [32, 32], plaster: [40, 60], plasterOff: [40, 60], board: [16, 64], boardOld: [16, 64], silver: [32, 64], bark: [32, 64], birch: [32, 64], boardNew: [14, 64], cedar: [16, 48], pole: [12, 48], sleeper: [16, 48], track: [48, 40],
   stripes: [8, 48], kelp: [16, 48], concrete: [48, 48], stone: [48, 48], drystone: [64, 48], brick: [48, 48], cobbles: [48, 48], bearDoor: [64, 44],
   gravel: [32, 32], ballast: [32, 32], wetRock: [32, 32], corrugated: [48, 32], rust: [32, 32], galvanised: [32, 32], olive: [32, 32], slabTop: [32, 32], peatFace: [64, 32], iron: [16, 32],
   sand: [32, 32], roof: [32, 32], polished: [48, 24], salt: [24, 24], greenPool: [24, 24], turf: [24, 24], char: [24, 24], duckweed: [24, 24], noWake: [32, 24],
@@ -467,12 +467,9 @@ export function paintLandmarks(): { readonly paint: Uint8Array; readonly glow: U
     trail(C.trailC, 'LAKE', '3.4', false);
 
     sign(put, C.cacheLid, own('cache'), [76, 82, 54], [206, 188, 92], [['TRAIL', 6, 2], ['CACHE', 6, 11]], 0.12);
-    // Tenths, and a figure at every foot.
+    // What somebody has had to put in since.
+    wood(put, C.boardNew, own('boardNew'), [206, 172, 118], [150, 112, 70], { cracks: 0, knots: 2 });
     const gauge = own('gauge');
-    fillCell(put, C.gauge, () => [212, 208, 192], () => 0.88 + gauge.next() * 0.14);
-    for (let y = 0; y < 64; y++) for (let x = 0; x < (y % 10 === 0 ? 7 : y % 2 === 0 ? 3 : 0); x++) put(C.gauge.x + x, C.gauge.y + y, INK);
-    for (let k = 0; k < 6; k++) blitText((x, y) => put(C.gauge.x + x, C.gauge.y + y, k === 2 ? [168, 44, 36] : INK), 8, 1 + k * 10, `${7 - k}`);
-    for (let y = 52; y < 64; y++) for (let x = 0; x < 14; x++) if (gauge.chance((y - 50) / 16)) put(C.gauge.x + x, C.gauge.y + y, [78, 84, 58]);
     fillCell(put, C.stripes, (_x, y) => (Math.floor(y / 6) % 2 === 0 ? [208, 204, 194] : [168, 48, 38]), () => 0.9 + gauge.next() * 0.14);
 
     fillCell(put, C.reflector, (x, y) => ((x + y) % 2 === 0 ? [226, 128, 34] : [188, 88, 20]));

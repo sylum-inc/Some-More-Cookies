@@ -42,7 +42,12 @@ export interface FloraUniforms {
   uFloraAloft: THREE.IUniform<THREE.Vector3>;
   /** Where somebody is wading through it, as x and z. */
   uWalker: THREE.IUniform<THREE.Vector2>;
+  /** How high the water here once came, up the world, or nowhere near. */
+  uHighWater: THREE.IUniform<number>;
 }
+
+/** Where it never did. */
+export const NO_FLOOD = -1e4;
 
 export function createFloraUniforms(): FloraUniforms {
   return {
@@ -51,6 +56,7 @@ export function createFloraUniforms(): FloraUniforms {
     uFloraSnow: { value: 0 },
     uFloraAloft: { value: new THREE.Vector3(0.05, 0.07, 0.1) },
     uWalker: { value: new THREE.Vector2(1e4, 1e4) },
+    uHighWater: { value: NO_FLOOD },
   };
 }
 
@@ -219,6 +225,7 @@ uniform float uLeafGain;
 uniform float uBarkGain;
 uniform vec2 uThin;
 uniform vec3 uFloraAloft;
+uniform float uHighWater;
 varying vec3 vFlora;
 varying vec3 vAirRay;
 varying float vSkyward;
@@ -244,6 +251,13 @@ const FLORA_MAP = /* glsl */ `
 /* Bark arrives in its own colours. Foliage is grey and takes the campsite's. */
 diffuseColor.rgb = mix( vec3( uBarkGain ), diffuseColor.rgb * uLeafGain, vFlora.x );
 diffuseColor *= ps1Sampled;
+/*
+ * "A dark tide line on every trunk at exactly that height." All of them at the
+ * one height, whatever the tree and however it leans, because it was the water
+ * that drew it; and what was under that for a while has never been as pale since.
+ */
+float floraUnder = uHighWater - vAirRay.y - cameraPosition.y;
+if ( floraUnder > 0.0 && vFlora.x < 0.5 ) diffuseColor.rgb *= floraUnder < 0.15 ? vec3( 0.3, 0.28, 0.26 ) : vec3( 0.72, 0.7, 0.68 );
 /*
  * Leaves that turn over. An aspen's leaf is pale underneath and hangs on a
  * flat stalk, so the tree glitters in air too still to feel. Done to the
@@ -315,6 +329,8 @@ export function createFloraMaterial(options: FloraMaterialOptions): THREE.MeshSt
     uField: { value: options.field ? 1 : 0 },
     uReach: { value: options.reach ?? 1e6 },
     uSnowHold: { value: options.snowHold ?? 1 },
+    // All that is low has come up since.
+    ...(options.field ? { uHighWater: { value: NO_FLOOD } } : {}),
   };
   material.userData['uBarkGain'] = own.uBarkGain;
 

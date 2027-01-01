@@ -102,7 +102,7 @@ import {
 } from './layout.js';
 import type { Campground } from './campground.js';
 import type { Planting } from './undergrowth.js';
-import { isPlantedAsWood, type Wood } from './wood.js';
+import { isPlantedAsWood } from './wood.js';
 // Re-exported because half the app imports them from here and the split is a
 // tidying, not a change of address.
 export { LAYOUT, machineToWorld, hashSeed, campFurniture };
@@ -117,7 +117,7 @@ import { Crumbs } from './Crumbs.js';
 import { LeftOut } from './LeftOut.js';
 import { createCrumbs, shed } from './crumbs.js';
 import { Finds } from './Finds.js';
-import { Seen, aimAt, awayFrom, downTo, findsOn, footOf, hasLeftFind, leftOn, lensOn, stanceFor, type Free, type PlacedFind } from './finds.js';
+import { Seen, aimAt, awayFrom, downTo, findsOn, footOf, hasLeftFind, leftOn, lensOn, stanceFor, upIt, type Free, type PlacedFind } from './finds.js';
 import { LISTENING_FOV, POOL_FOV, SHADOW_FOV, SHEET_FOV, STAGE_STANCE, approachFor, focusFor, isAnchored, isAtTheJob, lensFor, nearEnough } from './framing.js';
 import { closeEyes, createBlink, holdsStill, standsOnTheWay, stepBlink } from './blink.js';
 import { HELD_OUT, HELD_TO_EAT, asideFor, holdPointFor } from './hold.js';
@@ -172,7 +172,7 @@ import type { Vec3 } from '@somemore/sim';
 import { arrangementNote, describeArrangement } from '@somemore/sim';
 import { MARSHMALLOW_OBJECT_ID } from '../net/authority.js';
 import { weatherLook } from '../render/daylight.js';
-import { QUALITY, type QualityTier, type RenderSettings } from '../render/ps1.js';
+import { QUALITY, type QualityTier } from '../render/ps1.js';
 import { createPs1Material } from '../render/ps1.js';
 import { sideAt } from '../render/smore.js';
 import type { Store } from '../state/store.js';
@@ -778,8 +778,8 @@ export function World({
   const wallEye = useRef(vec3());
   /** The curio being looked at last frame, so the head is aimed once and not every frame. */
   const lastInspected = useRef<string | null>(null);
-  /** Which of the small things they were last turned to, and what of the page was free for it. */
-  const aimed = useRef<{ at: PlacedFind | null; free: Free | null }>({ at: null, free: null });
+  /** Which of the small things they were last turned to, what of the page was free for it, and how far up it; and whether they have looked somewhere of their own since. */
+  const aimed = useRef<{ at: PlacedFind | null; free: Free | null; up: number; away: boolean }>({ at: null, free: null, up: 1, away: false });
   /*
    * Last frame's held-object swing, kept in a ref because of frame ordering.
    *
@@ -1171,9 +1171,11 @@ export function World({
       }
       // It goes where nothing lies over it. That is somewhere else if the phone is turned round, or there is one more button.
       const free = freeRef?.current ?? null;
-      if (find && (aimed.current.at !== find || aimed.current.free !== free)) lookGoal.current = aimAt(find, size, free);
-      aimed.current.at = find;
-      aimed.current.free = free;
+      const up = find ? upIt(find, seenOf.current.of(find.id), settings.reducedMotion) : 1;
+      if (find !== aimed.current.at) aimed.current.away = false;
+      // And if it is a tall one they go up it, for as long as that is where they are looking.
+      if (find && (aimed.current.at !== find || aimed.current.free !== free || (aimed.current.up !== up && !aimed.current.away))) lookGoal.current = aimAt(find, size, free, up);
+      Object.assign(aimed.current, { at: find, free, up });
       if (player.climb !== lastClimb.current) {
         lastClimb.current = player.climb;
         // They sit down in it facing the fire, whichever side they came in over, and with the water in front of them.
@@ -1292,7 +1294,10 @@ export function World({
         if (holdsStill(blink.current)) return;
       }
       // Looking anywhere of their own is where they look. Asked before the step, which uses it up.
-      if (!anchored && isLooking(intentRef.current)) lookGoal.current = null;
+      if (!anchored && isLooking(intentRef.current)) {
+        lookGoal.current = null;
+        aimed.current.away = true;
+      }
       // What there is to look at for a job is looked at before what was only walked over to.
       if (lookGoal.current) player.goingTo = null;
       stepPlayer(player, walkable, anchored ? restingIntent : intentRef.current, dt);

@@ -38,6 +38,14 @@ export interface Sung {
   readonly breath?: number;
 }
 
+/** Wood that is being asked to bend. It lets go so many times a second, and that is the note. */
+export const TIMBER = [
+  [270, 5, 1],
+  [690, 7, 0.75],
+  [1430, 8, 0.4],
+  [2450, 8, 0.16],
+] as const;
+
 /** Clean, and just enough on top of it to be something alive. */
 const WHISTLED = [
   [1, 1],

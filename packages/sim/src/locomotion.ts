@@ -241,6 +241,8 @@ export interface Deck {
   readonly heap?: Heap;
   /** What it is, if it is not stone: boards, or a heap of what the ground here is anyway. */
   readonly of?: 'boards' | 'earth' | 'snow';
+  /** One board of it that always creaks. */
+  readonly creaks?: true;
 }
 
 /** The most you can step up. Any higher and it is something in the way. */

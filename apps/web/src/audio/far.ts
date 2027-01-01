@@ -16,7 +16,7 @@
  * what `DOES_TO_THE_BEDS` is, and are nothing in here.
  */
 
-import { again, HOWL, say, sing, type Line, type Said, type Sung } from './calls.js';
+import { again, HOWL, say, sing, TIMBER, type Line, type Said, type Sung } from './calls.js';
 import { FAR_OFF, type Speech } from './creatures.js';
 import { safeFrequency } from './envelopes.js';
 import type { LayerDeps } from './layer.js';
@@ -177,8 +177,6 @@ function cascade(playing: Playing, from: number, seconds: number, many: number, 
   return over;
 }
 
-/** Wood that is being asked to bend. It lets go so many times a second, and that is the note. */
-const TIMBER = [[270, 5, 1], [690, 7, 0.75], [1430, 8, 0.4], [2450, 8, 0.16]] as const;
 /** Metal on metal with nothing left between them. */
 const HINGE = [[1120, 6, 1], [2050, 7, 0.7], [3250, 7, 0.35]] as const;
 

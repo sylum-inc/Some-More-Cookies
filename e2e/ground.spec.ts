@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 
+import { bankDistance, type WalkableWorld } from '@somemore/sim';
 import { CELLS } from '../apps/web/src/render/landmarkSheet.js';
 import { campFurniture } from '../apps/web/src/scene/layout.js';
 import { TRAIL_BEARING } from '../apps/web/src/scene/wood.js';
@@ -700,27 +701,28 @@ test.describe('what is underfoot', () => {
     // Or they breathe, and the whole of the picture is a dot further up.
     await page.evaluate(() => window.__someMore!.store.updateRender({ reducedMotion: true }));
     await time.pass(500);
-    // Somewhere with nothing in the way for as far as they are going.
-    const from = await page.evaluate(() => {
-      const { obstacles, decks = [], radius } = window.__someMore!.walkable as unknown as {
-        radius: number;
-        obstacles: { x: number; z: number; radius: number }[];
-        decks?: { x: number; z: number; halfLong: number; halfWide: number }[];
-      };
-      const room = (x: number, z: number): number =>
-        Math.min(radius - Math.hypot(x, z), ...obstacles.map((one) => Math.hypot(one.x - x, one.z - z) - one.radius), ...decks.map((one) => Math.hypot(one.x - x, one.z - z) - Math.max(one.halfLong, one.halfWide)));
-      let best = { x: 0, z: 0, facing: 0, room: -Infinity };
-      for (let turn = 0; turn < 64; turn += 1) {
-        for (let out = 3; out < 9; out += 0.5) {
-          for (let way = 0; way < 16; way += 1) {
-            const [x, z, facing] = [Math.cos((turn / 64) * 2 * Math.PI) * out, Math.sin((turn / 64) * 2 * Math.PI) * out, (way / 16) * 2 * Math.PI];
-            const least = Math.min(...[0, 1, 2, 3, 4, 5].map((m) => room(x + Math.cos(facing) * m, z + Math.sin(facing) * m)));
-            if (least > best.room) best = { x, z, facing, room: least };
-          }
+    // Somewhere with nothing in the way for as far as they are going, and none of it in the water.
+    const { obstacles, decks = [], radius, basin } = (await page.evaluate(() => {
+      const { obstacles: stops, decks: treads, radius: far, basin: water } = window.__someMore!.walkable!;
+      return JSON.parse(JSON.stringify({ obstacles: stops, decks: treads, radius: far, basin: water }));
+    })) as Pick<WalkableWorld, 'obstacles' | 'decks' | 'radius' | 'basin'>;
+    const room = (x: number, z: number): number =>
+      Math.min(
+        radius - Math.hypot(x, z),
+        basin ? bankDistance(basin, x, z) : Infinity,
+        ...obstacles.map((one) => Math.hypot(one.x - x, one.z - z) - one.radius),
+        ...decks.map((one) => Math.hypot(one.x - x, one.z - z) - Math.max(one.halfLong, one.halfWide)),
+      );
+    let from = { x: 0, z: 0, facing: 0, room: -Infinity };
+    for (let turn = 0; turn < 64; turn += 1) {
+      for (let out = 3; out < 9; out += 0.5) {
+        for (let way = 0; way < 16; way += 1) {
+          const [x, z, facing] = [Math.cos((turn / 64) * 2 * Math.PI) * out, Math.sin((turn / 64) * 2 * Math.PI) * out, (way / 16) * 2 * Math.PI];
+          const least = Math.min(...[0, 1, 2, 3, 4, 5].map((m) => room(x + Math.cos(facing) * m, z + Math.sin(facing) * m)));
+          if (least > from.room) from = { x, z, facing, room: least };
         }
       }
-      return best;
-    });
+    }
     const stand = async (): Promise<void> => {
       await page.evaluate(({ x, z, facing }) => {
         const player = window.__someMore!.player!;
@@ -729,11 +731,18 @@ test.describe('what is underfoot', () => {
       }, from);
       await time.untilStill();
     };
-    /** Every dot of what is in front of them. */
+    /** Every dot of what is in front of them, but for what goes to and fro in the wind and is never twice in one place. */
     const floor = (): Promise<{ wide: number; high: number; light: number[] }> =>
       page.evaluate(() => {
         const { gl, scene, camera } = window.__someMore!.three!;
+        const sways: { visible: boolean }[] = [];
+        scene.traverse((one) => {
+          const { material } = one as unknown as { material?: { customProgramCacheKey?: () => string } };
+          if (one.visible && material?.customProgramCacheKey?.() === 'ps1-flora') sways.push(one);
+        });
+        for (const one of sways) one.visible = false;
         gl.render(scene, camera);
+        for (const one of sways) one.visible = true;
         const context = gl.getContext();
         const [wide, high] = [context.drawingBufferWidth, context.drawingBufferHeight];
         const dots = new Uint8Array(wide * high * 4);

@@ -207,7 +207,7 @@ is what that is in the rain or the snow. Which of them anybody is on just now is
 Methods: `startSizzle`, `stopSizzle`, `setSizzleState`, `pump`,
 `ignitionWhoosh(scale?)`, `blowOut(strength?)`, `grahamSnap()`,
 `chocolateFracture()`, `squish(strength?)`, `stickHandling(action)`,
-`footstep(material, intensity?)`, `dispose`.
+`footstep(material, intensity?)`, `creak(intensity?)` for a board that is loose, `dispose`.
 
 ### `spatial.ts`
 `SpatialEmitter` (`input`, `panner`, `setPosition`, `setOrientation`, `setGain`,

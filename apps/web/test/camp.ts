@@ -5,15 +5,18 @@
  * whole wood for every assertion is most of what they would otherwise do.
  */
 
+import * as THREE from 'three';
 import { ENVIRONMENTS, getEnvironment } from '@somemore/content';
 import { createRitual, terrainHeight, type RitualState } from '@somemore/sim';
+import { createSpeciesGeometries } from '../src/render/flora.js';
+import { ATLAS_SIZE, paintFloraAtlas } from '../src/render/floraAtlas.js';
 import { SPECIES_SPEC, trunkOf } from '../src/render/floraSpecies.js';
 import { buildCampground, type Campground } from '../src/scene/campground.js';
 import { earthOver, standLandmarks, type StandingLandmark } from '../src/scene/landmarks.js';
 import { HALT } from '../src/scene/line.js';
 import { plantUndergrowth, type Planting } from '../src/scene/undergrowth.js';
 import type { Said } from '../src/scene/said.js';
-import { isPlantedAsWood } from '../src/scene/wood.js';
+import { isPlantedAsWood, treeStands, type WoodTree } from '../src/scene/wood.js';
 import { campsiteRadiusM, worldContentFor } from '../src/state/worldContent.js';
 
 export const SEEDS = ['hollow', 'camp-night', 'a third place'];
@@ -110,4 +113,35 @@ export function standing(id: string, seed: string): { x: number; z: number; trun
     trunk: trunkOf(tree),
     crown: SPECIES_SPEC[tree.species].crownM * tree.scale,
   }));
+}
+
+/** How finely each of its pieces is gone over. */
+const OVER_IT = 16;
+
+/**
+ * What there is to see of a tree where it stands, as a lot of points on it: its
+ * bark, and of each bough what is painted of it. A bough is a card, and a good
+ * third of every card is clear.
+ */
+export function seenOfTree(tree: WoodTree, seed: number): THREE.Vector3[] {
+  const { bark, leaf } = SPECIES_SPEC[tree.species];
+  const { data } = paintFloraAtlas(bark, leaf, seed);
+  const geometry = createSpeciesGeometries(tree.species, seed)[tree.variant]!;
+  const [position, uv, index] = [geometry.getAttribute('position'), geometry.getAttribute('uv'), geometry.index!];
+  const stands = treeStands(tree);
+  const texel = (t: number): number => Math.min(ATLAS_SIZE - 1, Math.floor((t - Math.floor(t)) * ATLAS_SIZE));
+  const seen: THREE.Vector3[] = [];
+  for (let i = 0; i < index.count; i += 3) {
+    const corners = [0, 1, 2].map((k) => index.getX(i + k));
+    for (let a = 0; a <= OVER_IT; a++) {
+      for (let b = 0; a + b <= OVER_IT; b++) {
+        const shares = [a / OVER_IT, b / OVER_IT, 1 - (a + b) / OVER_IT];
+        const at = (of: (corner: number) => number): number => shares.reduce((sum, share, k) => sum + share * of(corners[k]!), 0);
+        if (data[(texel(at((c) => uv.getY(c))) * ATLAS_SIZE + texel(at((c) => uv.getX(c)))) * 4 + 3]! < 128) continue;
+        seen.push(new THREE.Vector3(at((c) => position.getX(c)), at((c) => position.getY(c)), at((c) => position.getZ(c))).applyMatrix4(stands));
+      }
+    }
+  }
+  geometry.dispose();
+  return seen;
 }

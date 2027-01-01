@@ -8,7 +8,7 @@
  */
 
 import * as THREE from 'three';
-import { clamp, clamp01, smoothstep, vec3, type PlacedCurio, type PlayerState, type Vec3 } from '@somemore/sim';
+import { clamp, clamp01, lerp, smoothstep, vec3, type PlacedCurio, type PlayerState, type Vec3 } from '@somemore/sim';
 import type { StandingLandmark } from './landmarks.js';
 
 export interface PlacedFind {
@@ -19,6 +19,8 @@ export interface PlacedFind {
   readonly at: Vec3;
   readonly eye: Vec3;
   readonly stand: { readonly x: number; readonly z: number };
+  /** Where on it they begin, if it is taller than a look at it is, and go up it from. */
+  readonly first?: Vec3;
   /** How much of it there is to see, metres. */
   readonly wide: number;
   readonly high: number;
@@ -46,7 +48,7 @@ export function findsOn(standing: readonly StandingLandmark[], curios: readonly 
       if (!curio || !eye || !stand) return [];
       const [frame, theirs] = [frameOf(one), frameOf(from)];
       const { x, z } = through(theirs, [stand[0], 0, stand[1]]);
-      return [{ id: find.id, label: curio.label, at: through(frame, find.at), eye: through(theirs, eye), stand: { x, z }, wide: find.wide, high: find.high, lies: frame.clone().multiply(find.lies) }];
+      return [{ id: find.id, label: curio.label, at: through(frame, find.at), eye: through(theirs, eye), stand: { x, z }, ...(find.first ? { first: through(frame, find.first) } : {}), wide: find.wide, high: find.high, lies: frame.clone().multiply(find.lies) }];
     }),
   );
 }
@@ -147,18 +149,25 @@ function framed(find: PlacedFind, { width, height }: Page, free: Free | null): {
 export const lensOn = (find: PlacedFind, page: Page, free: Free | null, seen: number, still: boolean): number =>
   clamp(framed(find, page, free).lens * (still ? 1 : FROM + (1 - FROM) * smoothstep(0, 0.85, seen)), ...LENS);
 
+/** How far up something tall their eyes have got, 0 to 1, when they have seen this much of it. Somebody who is not to be moved about looks at the top of it. */
+export const upIt = ({ first }: PlacedFind, seen: number, still: boolean): number => (first && !still ? smoothstep(0.12, 0.7, seen) : 1);
+
 /**
  * What they look at, to have it there.
  *
  * Not at the thing. What is said is under it in a wide picture, and all a thumb
  * can do is beside it, so the middle of what is left is not the middle.
  */
-export function aimAt(find: PlacedFind, page: Page, free: Free | null): [number, number, number] {
-  const { right, up } = framed(find, page, free);
-  const away = awayFrom(find);
-  const [x, y, z] = [(find.at.x - find.eye.x) / away, (find.at.y - find.eye.y) / away, (find.at.z - find.eye.z) / away];
+export function aimAt(find: PlacedFind, page: Page, free: Free | null, upTo = 1): [number, number, number] {
+  const framing = framed(find, page, free);
+  const { eye, first = find.at } = find;
+  const at = { x: lerp(first.x, find.at.x, upTo), y: lerp(first.y, find.at.y, upTo), z: lerp(first.z, find.at.z, upTo) };
+  const away = Math.hypot(at.x - eye.x, at.y - eye.y, at.z - eye.z);
+  // So far across the picture is further across what is further off.
+  const [right, up] = [framing.right, framing.up].map((m) => (m * away) / awayFrom(find)) as [number, number];
+  const [x, y, z] = [(at.x - eye.x) / away, (at.y - eye.y) / away, (at.z - eye.z) / away];
   const flat = Math.hypot(x, z);
-  return [find.at.x + (z / flat) * right + ((x * y) / flat) * up, find.at.y - flat * up, find.at.z - (x / flat) * right + ((z * y) / flat) * up];
+  return [at.x + (z / flat) * right + ((x * y) / flat) * up, at.y - flat * up, at.z - (x / flat) * right + ((z * y) / flat) * up];
 }
 
 /** How far down from where they are looking the foot of it is, for each metre off: whatever they hold up to it is to be under that. */

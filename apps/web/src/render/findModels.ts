@@ -15,6 +15,7 @@ import { FOXGLOVE_FELLS, LEFT_AT_FOXGLOVE_FELLS } from './found/foxgloveFells.js
 import { LANTERN_MESA, LEFT_AT_LANTERN_MESA } from './found/lanternMesa.js';
 import { LONGLIGHT_SHORE } from './found/longlightShore.js';
 import { LOONWATER_NARROWS, LEFT_AT_LOONWATER_NARROWS } from './found/loonwaterNarrows.js';
+import { MELTWATER_CIRQUE } from './found/meltwaterCirque.js';
 import { MIRROR_FLATS, LEFT_AT_MIRROR_FLATS } from './found/mirrorFlats.js';
 import { PINE_HOLLOW, LEFT_AT_PINE_HOLLOW } from './found/pineHollow.js';
 import { SWEETGRASS_COULEE, LEFT_AT_SWEETGRASS_COULEE } from './found/sweetgrassCoulee.js';
@@ -32,6 +33,7 @@ export const FINDS: Readonly<Record<string, FindModel>> = {
   ...CEDAR_SWITCHBACK,
   ...COPPERLINE_HALT,
   ...LOONWATER_NARROWS,
+  ...MELTWATER_CIRQUE,
 };
 
 /**

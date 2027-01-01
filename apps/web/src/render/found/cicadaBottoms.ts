@@ -1,11 +1,11 @@
-/** What there is to find at Cicada Bottoms: in a can, and on the end of a boat. */
+/** What there is to find at Cicada Bottoms: in a can, on the end of a boat, and a long way up a piling. */
 
 import { blitText } from '../bitmapFont.js';
 import { outside, type FindModel, type Stage } from '../findMaker.js';
 import { INK, card, flag, flat, letters, lookingDown, photograph } from '../findParts.js';
-import { metal } from '../landmarkSheet.js';
-import { CAN, TRANSOM } from '../measures.js';
-import { blotches, mix, type Ink, type Put } from '../sheet.js';
+import { metal, wood } from '../landmarkSheet.js';
+import { CAN, GAUGE, TRANSOM } from '../measures.js';
+import { blotches, fillCell, mix, type Ink, type Put } from '../sheet.js';
 import type { Point } from '../tubes.js';
 
 /** The third can along. The rest of them are only cans. */
@@ -133,9 +133,62 @@ const theEndOfHer: FindModel['build'] = (f, { transom }) => {
 
 const boatName: FindModel = { cells: { transom: transom(false) }, build: theEndOfHer };
 
+/** So many dots of it to a foot, so that each is as tall as it is wide. */
+const A_FOOT = 30;
+const STAFF: readonly [number, number] = [28, ((GAUGE.to - GAUGE.from) / 2) * A_FOOT];
+
+/** Half of it, to this figure from half of it down: a figure at every foot, and a mark at every tenth. */
+const staff = (top: number): FindModel['cells'][string] => [...STAFF, (put, cell, rng) => {
+  const feet = (y: number): number => top - (y + 0.5) / A_FOOT;
+  const [silt, worn, weed] = [blotches(rng, 9), blotches(rng, 4), blotches(rng, 3)];
+  fillCell(put, cell, (x, y) => {
+    const under = GAUGE.flood - feet(y);
+    const bare = worn(x, y) > 0.8 ? [150, 140, 124] as const : [226, 222, 206] as const;
+    // What it stood in is on it, and worst of all along the top of that, where it stood for the longest.
+    if (under < 0) return bare;
+    return under < 0.4 ? mix([62, 50, 36], [44, 36, 28], silt(x, y)) : mix(bare, [104, 86, 58], 0.3 + 0.4 * silt(x, y * 0.5));
+  }, () => 0.93 + rng.next() * 0.12);
+  for (let y = 0; y < cell.h; y++) {
+    const tenth = Math.round(feet(y) * 10);
+    if (Math.abs(feet(y) * 10 - tenth) > 0.17) continue;
+    for (let x = 1; x < (tenth % 10 === 0 ? 27 : tenth % 5 === 0 ? 8 : 5); x++) put(cell.x + x, cell.y + y, INK);
+  }
+  for (let n = Math.ceil(top - cell.h / A_FOOT); n <= Math.floor(top) + 1; n++) {
+    const figure = `${n}`;
+    const y0 = Math.round((top - n) * A_FOOT) + 3;
+    blitText((x, y) => {
+      if (y >= 0 && y < cell.h && x < cell.w - 1) put(cell.x + x, cell.y + y, n % 5 === 0 ? [158, 40, 32] : INK);
+    }, 27 - figure.length * 12 + 1, y0, figure, { scale: 2 });
+  }
+  // And what grows on it as far up as it is ever wet now.
+  for (let y = 0; y < cell.h; y++) for (let x = 0; x < cell.w; x++) if (feet(y) + weed(x, y) * 0.7 < GAUGE.tonight[1] + 0.2) put(cell.x + x, cell.y + y, mix([78, 88, 46], [44, 52, 30], weed(y, x)), 0.9 + rng.next() * 0.2);
+  // What it is nailed on with, and what has run down from that.
+  for (let y = 14; y < cell.h; y += 62) for (const x of [9, 19]) {
+    for (let k = 0; k < 9; k++) put(cell.x + x, cell.y + y + k, [122, 74, 44], 1 - k * 0.02);
+    for (const [dx, dy, k] of [[0, 0, 1], [1, 0, 0.8], [0, 1, 0.7], [1, 1, 0.6]] as const) put(cell.x + x + dx, cell.y + y + dy, [150, 146, 140], k);
+  }
+}];
+
+/**
+ * "A painted board nailed to a piling with numbers on it." There are far more of
+ * those than there is water, and the line across them is a long way up.
+ */
+const gauge: FindModel = {
+  cells: { low: staff((GAUGE.from + GAUGE.to) / 2), high: staff(GAUGE.to), behind: [12, 48, (put, cell, rng) => wood(put, cell, rng, [124, 114, 100], [72, 64, 56], { cracks: 3, knots: 1 })], edge: [6, 6, flat([120, 110, 96], 0.2)] },
+  build: (f, { low, high, behind, edge }) => {
+    const long = ((GAUGE.to - GAUGE.from) / 2) * GAUGE.footM;
+    const middle = ((GAUGE.from + GAUGE.to) / 2 - GAUGE.looked) * GAUGE.footM;
+    for (const [side, face] of [[-1, low!], [1, high!]] as const) {
+      const at: Point = [0, middle + (side * long) / 2, 0];
+      f.part([[0, at], [1, at]], () => card(f, face, behind!, edge!, [0.28, long - 0.004], 0.022));
+    }
+  },
+};
+
 /** By what its file calls them, and then what each leaves that is only ever found once. */
 export const CICADA_BOTTOMS: Readonly<Record<string, FindModel>> = {
   cb_coffee_can_tackle: tackleCan,
   cb_boat_name: boatName,
+  cb_gauge_reading: gauge,
 };
 export const LEFT_AT_CICADA_BOTTOMS: Readonly<Record<string, FindModel>> = { cb_boat_name: { cells: { transom: transom(true) }, build: theEndOfHer } };

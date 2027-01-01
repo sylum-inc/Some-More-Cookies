@@ -130,6 +130,7 @@ import {
   type RitualStage,
   type SandwichRecord,
   type RitualState,
+  type Vec3,
 } from '@somemore/sim';
 /*
  * The ritual's replicated actions.
@@ -165,14 +166,14 @@ import { buildCampground } from './scene/campground.js';
 import { Tracks } from './scene/tracks.js';
 import { poolNamed, saidOfPool } from './scene/pools.js';
 import { canReachTub, saidOfSoak, seatInTub, tubId, whyNotGetIn } from './scene/soak.js';
-import { canReachSheet, isAtSheet, nextAtSheet, saidOfSheet, sheetId } from './scene/mothsheet.js';
+import { canReachSheet, nextAtSheet, saidOfSheet, sheetId } from './scene/mothsheet.js';
 import { draggedBy, saidOfShadows } from './scene/shadowplay.js';
 import { BEGINS, placeBook, registerId, saidOfRegister } from './scene/register.js';
 import { foldAt, goesOn, pulledBy, pullsOn, saidOfWall, stoneAt, wallId, type Pull, type SaidOfWall } from './scene/listening.js';
 import { saidOfWhistle } from './scene/whistle.js';
 import { seen, type Said } from './scene/said.js';
 import { CHAIR, LINE, WAY_OUT } from './scene/line.js';
-import { underfoot } from './scene/underfoot.js';
+import { creaksUnder, underfoot } from './scene/underfoot.js';
 import { howFar, isAway, isFarOut, saidOfRail } from './scene/rail.js';
 import { aimedWhenPressed } from './interaction/aimed.js';
 import { KeyboardMovement, MovementController, marchToGround } from './interaction/movementControl.js';
@@ -2696,9 +2697,13 @@ export function App({ store }: AppProps): React.ReactElement {
   const steps = useRef(0);
   const [onFoot, setOnFoot] = useState(ritual.options.visitIndex > 1);
 
+  /** Where the last of them was. */
+  const lastStep = useRef<Vec3 | null>(null);
   const handleFootfall = useCallback(
     (weight: number) => {
-      audioRef.current?.playFootstep(underfoot(getEnvironment(state.environmentId)?.scene.ground, ritual, walkable, player.position), weight);
+      const [from, to] = [lastStep.current, { ...player.position }];
+      lastStep.current = to;
+      audioRef.current?.playFootstep(underfoot(getEnvironment(state.environmentId)?.scene.ground, ritual, walkable, to), weight, from !== null && creaksUnder(walkable, from, to));
       // Theirs, and not the last of the walk in, which nobody is pressing anything for.
       const { forward = 0, strafe = 0 } = intentRef.current.move ?? {};
       if (forward === 0 && strafe === 0 && (player.moveTarget === null || ritual.stage === 'arriving')) return;

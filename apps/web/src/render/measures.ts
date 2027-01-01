@@ -19,6 +19,19 @@ export const CAN = { down: 0.56 } as const;
 /** The square end of the sunken boat, metres and dots, and what it says on it. The second of them is the sixth place that the river report reads out. */
 export const TRANSOM = { wide: 1.3, narrows: 0.1, high: 0.51, across: 82, down: 32, name: 'NO HURRY', port: 'TALLOW BEND' } as const;
 
+/**
+ * The ledge in the bent pine, where its back comes down lowest: where the middle
+ * of the trunk is there, in the pine's own metres, how thick it is, and how far
+ * round from the way the tub faces it has to be bowed for that to be over the
+ * bench. How far out from the trunk and how far over that the middle of what there
+ * is to look at is, and how high it is from the ground that the tub is on, which
+ * is over the head of anybody who is on it too. How far down somebody up on the
+ * bench looks at it, and from how far off. And the bench, from the middle of the
+ * tub: how far off it is, where it begins and ends, and how high the top of it is.
+ */
+export const LEDGE = { at: [3.7, 2.05, -0.02], thick: 0.145, turned: 1.24, out: 0.215, over: 0.035, high: 1.96, down: 0.42, away: 0.46 } as const;
+export const TUB_BENCH = { aside: -1.61, from: -0.23, to: 1.02, high: 0.465, wide: 0.3 } as const;
+
 /** Under the bench by the tub, in the box on the stump, under the turves and on the edge of the platform. */
 export const UNDER_BENCH = { down: 0.4 } as const;
 export const CACHE = { down: 0.64 } as const;
@@ -62,6 +75,21 @@ export const HOLLOW = {
   back: 0.3,
   shelf: { high: 1.17, wide: 0.77, tall: 0.27, deep: 0.17, off: [0.1, 0.075], over: 0.1, down: 0.24, away: 1.03 },
 } as const;
+
+/** What is standing at the bottom of the tarn: where, from the front of the rock that goes down into it, how high off the bed the middle of it is, how far round from square to that it is turned, and how high off the last of the rock somebody's eyes are for it. */
+export const PACK = { at: [-0.72, -5.7], up: 0.37, turned: 0.42, eye: 0.84 } as const;
+
+/** The five stones on the seam where it goes on under the lake: how high from the foot of them the middle of them is, and how high off the rock somebody's eyes are for it. */
+export const SUNKEN_CAIRN = { middle: 0.17, eye: 0.87 } as const;
+
+/**
+ * The board on the piling, in feet: from which figure to which there is of it,
+ * which are at the water by how high that is tonight, which it once came to, and
+ * which somebody looking up at that has in the middle. Then how much a foot is, and
+ * how far out from its own front it stands, where there is always some water
+ * to read; and how far back from it they are.
+ */
+export const GAUGE = { from: 0.6, to: 14.4, tonight: [2.1, 3.1], flood: 12.4, looked: 10.9, footM: 0.305, outM: 4.8, backM: 4.1 } as const;
 
 /** The last one on the line: how much of it there is, and how much of that is in the ground. */
 export const LAST_STAKE = { high: 0.8, deep: 0.22 } as const;

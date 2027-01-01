@@ -26,6 +26,8 @@ export interface FindModel {
   /** What it is cut from: how many dots across and down, and how those are painted. */
   readonly cells: Readonly<Record<string, readonly [w: number, h: number, paint: Paint]>>;
   readonly build: (f: FindMaker, cells: Readonly<Record<string, Cell>>) => void;
+  /** It is under water, and does not keep still to be looked at until somebody has been at it for a while. */
+  readonly wavers?: true;
 }
 
 /** Where a part of it is by then, and how it is turned: tipped back, turned to their left, leaned to their left. */
@@ -46,6 +48,7 @@ const NOWHERE: Omit<Spot, 'rng'> = {
   shore: (back, along) => [back, along],
   north: [0, -1],
   vents: [],
+  tonight: 0.5,
 };
 
 const LOOSE = -1;
@@ -77,8 +80,8 @@ export class FindMaker extends Made {
     while (this.of.length < this.corners.length) this.of.push(this.now);
   }
 
-  made(): MadeFind {
-    return new MadeFind(this.finish(0.9, 1.35), this.parts, Int16Array.from(this.of));
+  made(wavers = false): MadeFind {
+    return new MadeFind(this.finish(0.9, 1.35), this.parts, Int16Array.from(this.of), wavers);
   }
 }
 
@@ -114,16 +117,24 @@ export function outside(of: Stage, where: Point, turn: Point = STRAIGHT): readon
   return [[at.x, at.y, at.z], [x, y, z]];
 }
 
+/** How far to one side and the other what is under water goes, metres, and how long the bends in it are and how fast they go up it. */
+const WAVERS_M = 0.013;
+const BENDS = [[11, 2.1], [19, -3.3]] as const;
+/** Twelve times a second, as the water over it does. */
+const STEPS_A_SECOND = 12;
+
 /** One of them, all in one piece to draw, however many it is in. */
 export class MadeFind {
   private readonly rest: Float32Array;
   private readonly matrices: THREE.Matrix4[];
   private open = -1;
+  private stirred = -1;
 
   constructor(
     readonly geometry: THREE.BufferGeometry,
     private readonly parts: readonly Part[],
     private readonly of: Int16Array,
+    private readonly wavers = false,
   ) {
     this.rest = (geometry.getAttribute('position').array as Float32Array).slice();
     this.matrices = parts.map(() => new THREE.Matrix4());
@@ -140,10 +151,13 @@ export class MadeFind {
     this.pose(0);
   }
 
-  /** How much of it has been seen, 0 to 1: what is shut is open, and what is wedged is out. */
-  pose(open: number): void {
-    if (open === this.open) return;
+  /** How much of it has been seen, 0 to 1: what is shut is open, what is wedged is out, and what was all over the place is as plain as anything. */
+  pose(open: number, seconds = 0): void {
+    const stirred = this.wavers && open < 1 ? Math.floor(seconds * STEPS_A_SECOND) : 0;
+    if (open === this.open && stirred === this.stirred) return;
     this.open = open;
+    this.stirred = stirred;
+    if (this.wavers) this.waver(stirred / STEPS_A_SECOND, WAVERS_M * (1 - smoothstep(0.1, 0.95, open)));
     if (this.parts.length === 0) return;
     this.parts.forEach(({ stages, within }, i) => {
       const own = stageAt(stages, open, this.matrices[i]!);
@@ -157,6 +171,17 @@ export class MadeFind {
       if (part === LOOSE) continue;
       at.fromArray(this.rest, i * 3).applyMatrix4(this.matrices[part]!);
       position.setXYZ(i, at.x, at.y, at.z);
+    }
+    position.needsUpdate = true;
+  }
+
+  /** All of it bent from side to side, this far, by what is going on at the top of the water. */
+  private waver(seconds: number, much: number): void {
+    const position = this.geometry.getAttribute('position') as THREE.BufferAttribute;
+    for (let i = 0; i < position.count; i++) {
+      const [x, y, z] = [this.rest[i * 3]!, this.rest[i * 3 + 1]!, this.rest[i * 3 + 2]!];
+      const aside = BENDS.reduce((all, [every, fast], k) => all + Math.sin(y * every + x * 2.4 + seconds * fast + k) / (k + 1), 0);
+      position.setXYZ(i, x + aside * much, y + Math.sin(x * 9 + seconds * 2.6) * much * 0.4, z);
     }
     position.needsUpdate = true;
   }
@@ -190,7 +215,7 @@ export function makeFinds(models: Readonly<Record<string, FindModel>>, when: (id
   for (const [id, model] of Object.entries(models)) {
     const maker = new FindMaker(new Rng(hashString(id)), size);
     model.build(maker, Object.fromEntries(Object.keys(model.cells).map((name) => [name, cells[`${id} ${name}`]!])));
-    made.set(id, maker.made());
+    made.set(id, maker.made(model.wavers));
   }
   return { made, sheet };
 }

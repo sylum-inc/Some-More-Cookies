@@ -87,6 +87,8 @@ export interface PlacedLandmark {
   introduced: boolean;
   /** Whether the sea is over it tonight. */
   readonly covered: boolean;
+  /** How high the water is tonight, 0 to 1, for something that says so. */
+  readonly waterLevel?: number;
   /** Whether this is only where it is looked at from. */
   readonly afar: boolean;
 }
@@ -150,6 +152,8 @@ export interface LandmarkOptions {
   dry?: DryGround;
   /** Whether the tide is in, for whatever it goes over. */
   highWater?: boolean;
+  /** And how high it is, 0 to 1. */
+  waterLevel?: number;
   rng: Rng;
 }
 
@@ -185,6 +189,7 @@ export function placeLandmarks(options: LandmarkOptions): PlacedLandmark[] {
       kind: spec.kind,
       note: options.highWater && spec.covered !== undefined ? spec.covered : spec.note,
       covered: options.highWater === true && spec.covered !== undefined,
+      ...(options.waterLevel === undefined ? {} : { waterLevel: options.waterLevel }),
       afar: spec.stands?.afar === true,
       x,
       z,
@@ -196,11 +201,22 @@ export function placeLandmarks(options: LandmarkOptions): PlacedLandmark[] {
     });
   };
   const apart = (a: Occupied, b: Occupied, gap: number): boolean => Math.hypot(a.x - b.x, a.z - b.z) >= a.radius + b.radius + gap;
+  const wants = landmarks.map((spec, index) => ({ spec, index, roomM: spec.stands?.roomM ?? CLEARANCE[spec.kind] }));
+  /** Where one that is by another goes, once that other is down. */
+  const beside = ({ stands }: LandmarkSpec, radius: number): { readonly x: number; readonly z: number; readonly rotation: number; readonly room: Occupied } | null => {
+    const other = stands?.from === 'beside' ? placed.find(({ id }) => id === stands.beside) : undefined;
+    if (!other) return null;
+    // To the right of somebody looking at it is to the left of the way it faces.
+    const { x, z } = outOfFrame(other, stands!.asideM ?? 0, stands!.outM);
+    return { x, z, rotation: other.rotation, room: { x, z, radius } };
+  };
   /** Whether nothing already claims this ground. */
   const isClear = (x: number, z: number, room: Occupied, wings: readonly Occupied[] = []): boolean =>
     Math.hypot(x, z) >= FIRE_CLEARANCE &&
     Math.hypot(room.x, room.z) >= FIRE_CLEARANCE + room.radius * 0.6 &&
     occupied.every((thing) => apart(thing, room, 0)) &&
+    // Or is going to.
+    wants.every(({ spec, roomM }) => { const there = beside(spec, roomM); return there === null || apart(there.room, room, 0); }) &&
     placed.every((other) => [other.room, ...other.wings].every((ground) => apart(ground, room, 0)) && wings.every((wing) => apart({ ...other, radius: STANDS_M }, wing, 0)));
 
   /*
@@ -210,7 +226,6 @@ export function placeLandmarks(options: LandmarkOptions): PlacedLandmark[] {
    * else about the campsite moves them, so they go down first and the rest are
    * found somewhere round them, the biggest first.
    */
-  const wants = landmarks.map((spec, index) => ({ spec, index, roomM: spec.stands?.roomM ?? CLEARANCE[spec.kind] }));
   const fixed = (spec: LandmarkSpec): boolean => ['trail', 'shore', 'machine'].includes(spec.stands?.from ?? '') && (spec.stands?.from !== 'shore' || shore !== undefined);
   const order = [
     ...wants.filter(({ spec }) => fixed(spec)),
@@ -227,14 +242,8 @@ export function placeLandmarks(options: LandmarkOptions): PlacedLandmark[] {
     const behind = stands?.behindM ?? 0;
 
     if (stands?.from === 'beside') {
-      const other = placed.find(({ id }) => id === stands.beside);
-      if (!other) continue;
-      const [cos, sin] = [Math.cos(other.rotation), Math.sin(other.rotation)];
-      // To the right of somebody looking at it is to the left of the way it faces.
-      const aside = stands.asideM ?? 0;
-      const x = other.x + cos * stands.outM + sin * aside;
-      const z = other.z + sin * stands.outM - cos * aside;
-      put(spec, x, z, other.rotation, { x, z, radius: roomM });
+      const there = beside(spec, roomM);
+      if (there) put(spec, there.x, there.z, there.rotation, there.room);
       continue;
     }
 

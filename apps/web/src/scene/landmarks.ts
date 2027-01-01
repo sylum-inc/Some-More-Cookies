@@ -25,7 +25,6 @@ import { drawnTerrainHeight, type TerrainGrid } from '../render/geometry.js';
 import { Made, type DriftOf, type Flat, type Round, type Spot } from '../render/landmarkMaker.js';
 import { makeLandmark } from '../render/landmarkModels.js';
 import { layFurther, layGantry, layGrove, layTrack } from '../render/line.js';
-import type { Point } from '../render/tubes.js';
 import { LAYOUT } from './layout.js';
 import { GANTRY, HALT, levelOf } from './line.js';
 import { ventsOf } from './undergrowth.js';
@@ -86,7 +85,7 @@ export function into({ x, z, rotation }: Front, at: { readonly x: number; readon
   return [dx * sin - dz * cos, dx * cos + dz * sin];
 }
 
-function spotOf(front: Front & { readonly covered?: boolean }, seed: number, site: LandmarkGround): Spot {
+function spotOf(front: Front & { readonly covered?: boolean; readonly waterLevel?: number }, seed: number, site: LandmarkGround): Spot {
   const { basin, ground, level } = site;
   const y = ground(front.x, front.z);
   const [tc, ts] = [Math.cos(TRAIL_BEARING), Math.sin(TRAIL_BEARING)];
@@ -117,6 +116,7 @@ function spotOf(front: Front & { readonly covered?: boolean }, seed: number, sit
     vents: ventsOf(site).map((vent) => into(front, vent)),
     rng: new Rng(mixSeeds(site.seed, seed)),
     ...(front.covered ? { covered: true } : {}),
+    tonight: front.waterLevel ?? 0.5,
     ...(site.planOnly ? { planOnly: true } : {}),
   };
 }
@@ -198,6 +198,12 @@ export function landmarksIndoors(standing: readonly StandingLandmark[]): Indoors
   );
 }
 
+/** How high the water here once came, if there is anything that says so: as high up in the world as that. */
+export function highWaterBy(standing: readonly StandingLandmark[]): number | null {
+  const [one] = standing.filter(({ made }) => made.highWater !== null);
+  return one ? one.y + one.made.highWater! : null;
+}
+
 /** What you walk into, in the campsite's terms. */
 export function landmarksInTheWay(standing: readonly StandingLandmark[]): Obstacle[] {
   return standing.flatMap((one) =>
@@ -269,7 +275,7 @@ export function landmarksKeepClear(standing: readonly StandingLandmark[]): Round
 /** And what you can stand on. */
 export function landmarksUnderfoot(standing: readonly StandingLandmark[]): Deck[] {
   return standing.flatMap((one) => [
-    ...one.made.treads.map(({ from, to, wide, round, boards }): Deck => {
+    ...one.made.treads.map(({ from, to, wide, round, boards, creaks }): Deck => {
       const [ax, az] = outOf(one, [from[0], from[2]]);
       const [bx, bz] = outOf(one, [to[0], to[2]]);
       const long = Math.hypot(bx - ax, bz - az);
@@ -283,6 +289,7 @@ export function landmarksUnderfoot(standing: readonly StandingLandmark[]): Deck[
         ...(Math.abs(to[1] - from[1]) > 1e-6 ? { rise: (to[1] - from[1]) / long } : {}),
         ...(round === undefined ? {} : { round }),
         ...(boards ? { of: 'boards' as const } : {}),
+        ...(creaks ? { creaks } : {}),
       };
     }),
     ...heapsOf(one, ({ of }) => of !== 'snow').map((heap) => deckOf(heap)),

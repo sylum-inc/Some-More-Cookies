@@ -1259,6 +1259,7 @@ export function createRitual(options: RitualOptions): RitualState {
     ...(world.occupied ? { occupied: world.occupied } : {}),
     ...dry,
     highWater: !lowWater,
+    waterLevel: variations.roleOr('water-level', 0.5),
     rng: rng.split('landmarks'),
   });
   const shelf = landmarks.find(({ id }) => id === world.tidepools?.at);

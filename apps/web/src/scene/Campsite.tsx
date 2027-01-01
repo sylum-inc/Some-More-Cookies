@@ -43,9 +43,9 @@ import { SKY, aroundTheEye, createDomeMaterial, skyDirection } from '../render/s
 import { LAYOUT, isWater } from './layout.js';
 import { meshKey } from './meshKey.js';
 import { useWood } from './Trees.js';
-import { TRAIL_BEARING, type Wood } from './wood.js';
+import { type Wood } from './wood.js';
 import { SPECIES_SPEC, trunkOf } from '../render/floraSpecies.js';
-import { floraAloft } from '../render/floraMaterial.js';
+import { NO_FLOOD, floraAloft } from '../render/floraMaterial.js';
 import { InView } from '../render/inView.js';
 import { useBrush } from './Brush.js';
 import { Horizon } from './Horizon.js';
@@ -81,7 +81,7 @@ import {
 } from '../render/geometry.js';
 import { createSplitLogGeometry, createWholeLogGeometry, woodTexture } from '../render/firewood.js';
 import { Landmarks, touch } from './Landmarks.js';
-import { asDrawn, earthOver, landmarksDrifts, landmarksIndoors, standLandmarks } from './landmarks.js';
+import { asDrawn, earthOver, highWaterBy, landmarksDrifts, landmarksIndoors, standLandmarks } from './landmarks.js';
 import { STACKED_M, stackOf, stacked } from './stacks.js';
 
 /** One empty list, so that a default is not a new one every render. */
@@ -908,6 +908,11 @@ export function Campsite({
 
   /** Where no rain gets to, and nothing blows through. */
   const roofs = useMemo(() => landmarksIndoors(standing), [standing]);
+
+  /** What one of them says about the water here is so of every tree that was standing in it. */
+  useLayoutEffect(() => {
+    woodScene.uniforms.uHighWater.value = highWaterBy(standing) ?? NO_FLOOD;
+  }, [woodScene.uniforms, standing]);
 
   /** Some of them are the floor, or have some of it blown up against them. */
   const drifts = useMemo(

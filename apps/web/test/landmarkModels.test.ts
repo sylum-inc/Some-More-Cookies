@@ -119,7 +119,8 @@ describe.each(EVERY_CAMP)('the models at %s, seed "%s"', (id, seed) => {
 
   it('stands each of them on the ground, and in front of whoever has come to look at it', () => {
     // "Twenty metres out, one gunwale above water."
-    const farOff = new Set(['sunken_boat', BY_THE_PLATFORM, ...FURTHER_OUT]);
+    // And wherever there is always water enough to be read off it.
+    const farOff = new Set(['sunken_boat', 'gauge_board', BY_THE_PLATFORM, ...FURTHER_OUT]);
     // And this, which has a test of its own, is fastened to trees.
     const onBirches = new Set(['canoe_rest']);
     const level = (x: number, z: number): number => terrainHeight(x, z, world.seed, world.amplitude, world.basin);

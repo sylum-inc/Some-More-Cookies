@@ -18,7 +18,7 @@ import * as THREE from 'three';
 import { Rng, mixSeeds, outOfFrame, terrainHeight, type Obstacle, type WaterBasin } from '@somemore/sim';
 import { CANOE_REST_M } from '../render/landmarkModels.js';
 import { BOWED_PINE, HOLLOW_CEDAR, KITS_WITHIN_TREES, KIT_SPECIES, LONE_BIRCH, SPECIES_SPEC, commonShapes, trunkOf, type SpeciesId } from '../render/floraSpecies.js';
-import { HOLLOW } from '../render/measures.js';
+import { GAUGE, HOLLOW, LEDGE } from '../render/measures.js';
 import { LAYOUT, isWater, treesForCover, type TreeCover } from './layout.js';
 
 /** One of the manifest's vegetation kits, as much of it as planting needs. */
@@ -265,7 +265,7 @@ export function plantWood(options: WoodOptions): Wood {
   /* --- The named ones, which everything else keeps clear of ---------------- */
 
   for (const landmark of options.landmarks ?? []) {
-    plantLandmark(landmark, { rng, stand, ground, wanted });
+    plantLandmark(landmark, { rng, stand, ground, wanted, other: (id) => options.landmarks?.find((one) => one.id === id) });
   }
 
   /* --- The big ones first --------------------------------------------------- */
@@ -566,12 +566,14 @@ interface LandmarkTools {
   stand: (species: SpeciesId, x: number, z: number, heightM: number, extra?: Extra) => void;
   ground: (x: number, z: number) => number;
   wanted: ReadonlyMap<SpeciesId, WoodKit>;
+  /** Another of them, for one that has to be so high over what that is on. */
+  other: (id: string) => { readonly x: number; readonly z: number } | undefined;
 }
 
 /** The trees the catalogue gives names to. */
 function plantLandmark(
   landmark: { readonly id: string; readonly x: number; readonly z: number; readonly rotation: number },
-  { stand, ground, wanted }: LandmarkTools,
+  { stand, ground, wanted, other }: LandmarkTools,
 ): void {
   const { id, x, z } = landmark;
   // The landmark faces the fire. In a shape's own terms that is a yaw that
@@ -607,10 +609,21 @@ function plantLandmark(
       // "Three metres through, with a limb reaching out over the fire ring."
       stand('cottonwood', x, z, wanted.get('cottonwood')?.maxHeight ?? 26, { variant: 0, rotation: towardFire, tilt: 0, landmarkId: id });
       return;
-    case 'bent_pine':
+    case 'bent_pine': {
       // "Standing over both": the fire, and the box that is to this side of it.
-      stand('survivor_pine', x, z, SPECIES_SPEC.survivor_pine.nominalM, { variant: BOWED_PINE, rotation: towardFire + 0.2, tilt: 0, landmarkId: id });
+      // What is on it has to be as high over the bench there whatever it is rooted in.
+      const tub = other('the_tub');
+      const floor = tub ? { floor: ground(tub.x, tub.z) + LEDGE.high - LEDGE.at[1] - LEDGE.over } : {};
+      stand('survivor_pine', x, z, SPECIES_SPEC.survivor_pine.nominalM, { variant: BOWED_PINE, rotation: towardFire + LEDGE.turned, tilt: 0, landmarkId: id, ...floor });
       return;
+    }
+    case 'gauge_board': {
+      // One of them right behind it, for what is on the one to be seen on the
+      // other. Not on the side that the platform is, or it is in front of the boat.
+      const beside = outOfFrame(landmark, 0.72 * Math.sign(Math.sin(landmark.rotation - TRAIL_BEARING)), -GAUGE.outM - 1.25);
+      stand('cypress', beside.x, beside.z, 15.5, { variant: 1, tilt: 0 });
+      return;
+    }
     case 'portage_sign':
       // "Nailed to a birch": the birch, which the sign is on the front of.
       stand('paper_birch', x - Math.cos(landmark.rotation) * 0.15, z - Math.sin(landmark.rotation) * 0.15, 9.5, { variant: LONE_BIRCH, tilt: 0 });

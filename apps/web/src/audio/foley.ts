@@ -8,6 +8,7 @@
  * `Synth` primitives.
  */
 
+import { say, TIMBER, type Said } from './calls.js';
 import { clamp, clamp01, lerp, mapExp, mapRange } from './math.js';
 import { safeFrequency } from './envelopes.js';
 import { safeDisconnect, safeStop } from './context.js';
@@ -116,6 +117,12 @@ export const FOOTSTEP_MATERIALS: readonly FootstepMaterial[] = [
   'rock',
   'salt',
   'water',
+];
+
+/** So many times a second that it lets go of the nail: faster as more of them is on it, and slower again by itself. */
+const LOOSE_BOARD: Said = [
+  [0.02, [[0, 31, 0], [0.04, 44, 0.6], [0.13, 71, 1], [0.21, 62, 0.5], [0.26, 57, 0]]],
+  [0.5, [[0, 49, 0], [0.04, 41, 0.5], [0.13, 24, 0.3], [0.18, 19, 0]]],
 ];
 
 /** What each kind of ground that a campsite can have is to walk on. */
@@ -631,6 +638,13 @@ export class FoleyKit implements PumpableLayer {
         return end;
       }
     }
+  }
+
+  /** A board that has worked loose: it goes down under them, and comes back up when they are off it. */
+  creak(intensity = 1, when?: number): number {
+    return say(this.deps, this.synth, LOOSE_BOARD, this.synth.at(when), {
+      peak: 0.4 * clamp(intensity, 0.4, 1.2), pitch: this.deps.rng.range(0.94, 1.07), wave: 'sawtooth', mouth: TIMBER,
+    });
   }
 
   /**

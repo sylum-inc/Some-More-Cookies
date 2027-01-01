@@ -1636,8 +1636,8 @@ what is under somebody's boots.
   clanks. So nobody is ever looking one way and hearing it another.
 - **A line of wind is one thing.** At Meltwater, Ashfall and Mirror Flats it can be heard coming.
   It is an edge that goes over at nine metres a second (`windAt` in the simulation), and what bends
-  the columns of steam one after another, takes the shine off the mirror and leans on the fire is
-  all that one sum. A shader has to have its own copy of it, and a test reads it back out of the
+  the columns of steam one after another, lays the grass down, takes the shine off the mirror and leans
+  on the fire is all that one sum. A shader has to have its own copy of it, and a test reads it back out of the
   shader and holds the two together.
 - **Everybody who sings is somebody, and is somewhere.** One cricket at forty metres and one that
   answers it from two hundred; a very loud one under the platform; at three campsites, once it is
@@ -1965,11 +1965,19 @@ to have them told has it begin, and they are told when they have had it to see.
   to look, once. Somebody who has the picture read to them hears what there is to see and which way it is as it
   begins.
 - **There is one at a time**, and two and a half minutes of nothing between one and the next. What goes on all
-  night, such as the other fire out on Mirror Flats, is part of the night and holds nothing up.
+  night, such as the other fire out on Mirror Flats, is part of the night and holds nothing up. While there is one
+  the campsite keeps its remarks to itself, and nothing else is heard from a long way off: a train is four minutes
+  going by, and went through the middle of "then it is quiet" (`isTakingPlace`).
+- **What comes of it further on is in the file as well** (`later`). The storm is four minutes, and in that there is
+  thunder, a gust when it is nearest with the air dead still after it, and a fence that hums higher. Each of them is a
+  wind (`bringTheWind`, out of wherever the storm has got to) or something to hear, and goes out as an event of its
+  own, `went-on`.
 - **It comes again on another visit**, less often, and then nobody is told what it is: they know. One that only
-  ever happens once has left something behind instead.
+  ever happens once has left something behind instead, and that is there on every evening after (`leftHere`): a
+  small new vent beside the tub, a fan of grey stones under a snowfield of another shape. What it happened to has
+  something else to say for itself from then on (`says.since`).
 - **At a shared fire it goes by the clock**, which is the one thing that everybody there has in common
-  (`together`). Only what wants nothing but quiet and the right weather comes there, which is three of the seven.
+  (`together`). Only what wants nothing but quiet and the right weather comes there, which is three of the eleven.
   What they have in sight, and what they have a torch on, is each person's own, so the light on the ridge stops
   for whoever has theirs on it and for nobody else.
 - **What it does to what can be heard** is in `DOES_TO_THE_BEDS`, beside what the far-off sounds do: whatever
@@ -1981,7 +1989,26 @@ along is on the ground there, or on top of the land as it is painted (`topOfLand
 painted tree is nearer than it is (`awayAt`), as well as behind the real ones. Through the binoculars every far lamp
 is larger by the root of what everything else is, or a porch two hundred metres off is a disc.
 
-`happenings.test.ts` wants something drawn for everything that a file says happens, and has the list of the eleven
+The other four are each in the picture of whatever they happen to:
+
+- **The vents stop in the steam's own shader** (`STEAM.uSteamStops`, from when until when). What is in the air already
+  goes on up, and nothing comes after it. The hiss of all three goes through one valve, and the midges that dance over
+  them have nowhere to be.
+- **The lantern is on the bracket that was always there** (`scene/PostLamp.tsx`), and is a real lamp. It was put there
+  behind somebody's back (`begins: 'unseen'`), however long that takes.
+- **The snowfield lets go in the paint.** The country all round is one painted strip, and so is what becomes of it: the
+  same few columns are painted once as they are and once as they will be, and `Changing` (`render/skyline.ts`) puts each
+  dot as the one or the other, with dust in front. Ten times a second, and only the dots that it is about are sent. The
+  tarn has it upside down without being told. `scene/thaw.ts` is where it comes down and how fast.
+- **The storm is in the sky** (`skyStorm` in `render/skyLights.ts`), and where it is and how high is a rule
+  (`packages/sim/src/storm.ts`), because the thunder and the wind come out of it too. It is a shape on a sheet of glass
+  held up in front of it, since a top that is flat would be a bow if it went round the sky. It is lit from inside, by
+  the moon, and at dusk by a sun that has gone down for everybody lower than it is. Stars are a light on top of the sky
+  and not in it, so they have to be told where it is (`behindTheStorm`).
+- **A gust goes over everything that grows** (`GUST_GLSL`, in `render/floraMaterial.ts` as well now): the grass furthest
+  off lies down first, and where it is strong all of it lies flat.
+
+`happenings.test.ts` wants something drawn for everything that a file says happens, and has the list of the seven
 that are still only told. Nothing is ever to go on to that list.
 
 ### 4.2 The fidelity bump

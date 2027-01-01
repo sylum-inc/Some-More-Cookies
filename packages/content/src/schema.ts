@@ -151,6 +151,8 @@ export interface SaidHere {
   readonly things: Readonly<Record<string, string>>;
   /** And about one of them while the tide is over it. */
   readonly covered?: Readonly<Record<string, string>>;
+  /** And from the night on that one of the secrets has happened, where that is there to be seen on one of them: by the secret, and then by the landmark. */
+  readonly since?: Readonly<Record<string, Readonly<Record<string, string>>>>;
   /** About each secret, as it is found. */
   readonly finds: Readonly<Record<string, string>>;
   /** About each wood, the first time somebody picks some of it up. */

@@ -9,7 +9,8 @@
  */
 
 import * as THREE from 'three';
-import { TAU, WATER_Y, animalFooting, clamp01, dryBy, glow, lerp, offShore, showing, terrainHeight, type Rng, type Swarm, type Vec3, type WildlifeCountry } from '@somemore/sim';
+import { TAU, WATER_Y, animalFooting, clamp01, dryBy, glow, lerp, offShore, showing, smoothstep, terrainHeight, type Rng, type Swarm, type Vec3, type WildlifeCountry } from '@somemore/sim';
+import { VENTS_STOP_S } from '../render/measures.js';
 import { waterMirror } from '../render/water.js';
 import { WATERLINE } from './layout.js';
 
@@ -29,6 +30,18 @@ export interface Lookout {
   readonly still: boolean;
   /** 0..1, how much anything may flash. None, and it swells instead. */
   readonly flicker: number;
+  /** 0..1, how far what dances over a vent has gone from it, with nothing coming out. */
+  readonly scattered: number;
+}
+
+/**
+ * "The steam columns collapse, the midges scatter." Not all at once: it stays
+ * warm over the hole for a little. And when the vents have come back they find
+ * that out one at a time.
+ */
+export function midgesScattered(since: number | null): number {
+  if (since === null) return 0;
+  return smoothstep(1.5, 9, since) * (1 - smoothstep(VENTS_STOP_S + 2, VENTS_STOP_S + 18, since));
 }
 
 /** The lamp of one of them, and what is left of it as it goes out. */
@@ -196,7 +209,7 @@ export class Cloud {
   }
 
   /** Up and down on the spot over the warm, each to its own time, and the whole of it swaying. */
-  private dance({ seconds, daylight, lightAt, still }: Lookout): number {
+  private dance({ seconds, daylight, lightAt, still, scattered }: Lookout): number {
     const { homes, swarm } = this;
     const { about } = swarm;
     const lit = about.map(lightAt);
@@ -208,7 +221,17 @@ export class Cloud {
       const [hx, hy, hz] = [homes[i * 3]!, homes[i * 3 + 1]!, homes[i * 3 + 2]!];
       const [own, lot] = [i * 2.399, i % about.length];
       const lean = Math.sin(t * 0.5 + lot * 2) * 0.1 * (hy - about[lot]!.y + 0.6);
-      this.put(k++, hx + lean + Math.sin(t * (2.1 + (i % 5) * 0.3) + own) * 0.09, hy + Math.sin(t * (3.4 + (i % 7) * 0.4) + own * 3) * 0.13, hz + Math.cos(t * (1.9 + (i % 3) * 0.4) + own * 2) * 0.09, this.inkOf(i, daylight, lit[lot]!), out);
+      const [x, y, z] = [hx + lean + Math.sin(t * (2.1 + (i % 5) * 0.3) + own) * 0.09, hy + Math.sin(t * (3.4 + (i % 7) * 0.4) + own * 3) * 0.13, hz + Math.cos(t * (1.9 + (i % 3) * 0.4) + own * 2) * 0.09];
+      // With nothing to dance over they are anywhere about there, each on its own and going nowhere, and most of them are down in the ash.
+      const [far, down] = [(0.5 + 3.6 * ((i * 0.618) % 1)) * scattered, (i * 0.382) % 1];
+      this.put(
+        k++,
+        x + (Math.cos(own * 1.7) + 0.3 * Math.sin(t * 0.31 + own)) * far,
+        lerp(y, Math.max(about[lot]!.y - 0.85 + 0.15, y - 0.9 * down), scattered),
+        z + (Math.sin(own * 1.7) + 0.3 * Math.cos(t * 0.27 + own * 2)) * far,
+        this.inkOf(i, daylight, lit[lot]!),
+        out * (1 - scattered * (down < 0.3 ? 0.35 : 1)),
+      );
     }
     return k;
   }

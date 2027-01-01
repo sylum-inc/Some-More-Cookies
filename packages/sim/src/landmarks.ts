@@ -70,13 +70,17 @@ export interface LandmarkSpec {
   readonly stands?: LandmarkPlace;
   /** What is said of it instead, on a night when the sea is over it. Only of what the sea is ever over. */
   readonly covered?: string;
+  /** And once something has happened here that can be seen on it, by what that was. */
+  readonly since?: Readonly<Record<string, string>>;
 }
 
 export interface PlacedLandmark {
   readonly id: string;
   readonly label: string;
   readonly kind: LandmarkKind;
-  readonly note: string;
+  /** What is said of it. That can change in the middle of a night: see `isChangedBy`. */
+  note: string;
+  readonly since?: Readonly<Record<string, string>>;
   /** The front of it, which is where you go to look. */
   readonly x: number;
   readonly z: number;
@@ -194,6 +198,18 @@ function wingsOf(stands: LandmarkPlace | undefined, front: { readonly x: number;
   return wings ? [1, -1].map((side) => ({ ...outOfFrame(front, side * wings.asideM, 0), radius: wings.roomM })) : [];
 }
 
+/**
+ * Something has happened here, tonight or on an evening before this one, and it
+ * can be seen on one of these. What was said of that one is not so any more, and
+ * somebody who has been up to it has a reason to go again.
+ */
+export function isChangedBy(landmarks: readonly PlacedLandmark[], secretId: string): void {
+  for (const landmark of landmarks) {
+    const said = landmark.since?.[secretId];
+    if (said !== undefined) Object.assign(landmark, { note: said, introduced: false });
+  }
+}
+
 export function placeLandmarks(options: LandmarkOptions): PlacedLandmark[] {
   const { landmarks, radius, trailBearing, shore, rng } = options;
   const occupied = options.occupied ?? [];
@@ -208,6 +224,7 @@ export function placeLandmarks(options: LandmarkOptions): PlacedLandmark[] {
       kind: spec.kind,
       note: options.highWater && spec.covered !== undefined ? spec.covered : spec.note,
       covered: options.highWater === true && spec.covered !== undefined,
+      ...(spec.since ? { since: spec.since } : {}),
       ...(options.waterLevel === undefined ? {} : { waterLevel: options.waterLevel }),
       afar: spec.stands?.afar === true,
       ...(spec.stands?.outlined ? { outlined: true } : {}),

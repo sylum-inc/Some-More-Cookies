@@ -92,7 +92,7 @@ function lookedAt({ id, label, at, eye, stand, rungs }: PlacedFind): Interactabl
 export function buildCampground(
   environmentId: string,
   campsiteSeed: string,
-  ritual: Pick<RitualState, 'gathering' | 'landmarks' | 'curios' | 'water' | 'tidepools' | 'soak' | 'mothSheet' | 'shadowPlay' | 'listening' | 'rail' | 'options'>,
+  ritual: Pick<RitualState, 'gathering' | 'landmarks' | 'curios' | 'water' | 'tidepools' | 'soak' | 'mothSheet' | 'shadowPlay' | 'listening' | 'rail' | 'leftHere' | 'options'>,
 ): Campground {
   const environment = getEnvironment(environmentId);
   const seed = hashSeed(campsiteSeed);
@@ -113,7 +113,7 @@ export function buildCampground(
 
   const ground = (x: number, z: number): number => terrainHeight(x, z, seed, 0.7, basin ?? undefined);
   // What was built here, or fell here with a name, was here before the wood was.
-  const standing = standLandmarks({ environmentId, seed, radius, basin: basin ?? undefined, ground, landmarks: ritual.landmarks, planOnly: true });
+  const standing = standLandmarks({ environmentId, seed, radius, basin: basin ?? undefined, ground, landmarks: ritual.landmarks, leftHere: ritual.leftHere, planOnly: true });
   const finds = findsOn(standing, ritual.curios);
   const { patches } = ritual.gathering;
   // Everything at the water only exists where there is water.

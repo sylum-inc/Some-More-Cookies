@@ -35,6 +35,7 @@ import {
   pointedAt,
   reachesMachine,
   isLeftInIt,
+  isTakingPlace,
   rainIsComing,
   raiseBinoculars,
   releaseCatch,
@@ -466,8 +467,9 @@ export function App({ store }: AppProps): React.ReactElement {
       reverb: environment.ambience.reverb,
       nightFloorDb: environment.ambience.nightFloorDb,
       ground: environment.scene.ground,
+      campsiteSeed: state.campsiteSeed,
     });
-  }, [state.environmentId]);
+  }, [state.environmentId, state.campsiteSeed]);
 
   // --- Sync ----------------------------------------------------------------
   // Local-first: this establishes an anonymous account and a server-side
@@ -2370,8 +2372,7 @@ export function App({ store }: AppProps): React.ReactElement {
         if (!store.hasTold(what)) asides.current.add({ what, words: r.place.remark.telling });
       }
       if (r.place.heard) {
-        const { label } = r.place.heard;
-        store.report(`${label.charAt(0).toLowerCase()}${label.slice(1)}`);
+        store.report(asHeard(r.place.heard.label));
         const felt = FELT_MS[r.place.heard.id];
         if (felt && store.state.accessibility.haptics && typeof navigator.vibrate === 'function') navigator.vibrate(felt);
       }
@@ -2442,9 +2443,11 @@ export function App({ store }: AppProps): React.ReactElement {
           if (!event.again) store.recount(inTurns(event.telling));
         } else if (event.kind === 'began') {
           begun.current = event;
-          if (event.heard) store.report(`${event.heard.charAt(0).toLowerCase()}${event.heard.slice(1)}`);
+          if (event.heard) store.report(asHeard(event.heard));
           const where = turnFor(event.secretId, player);
           if (event.shows) store.report(seen(where ? `${event.shows}, ${where}` : event.shows));
+        } else if (event.kind === 'went-on') {
+          if (event.heard) store.report(asHeard(event.heard));
         } else if (inspectingRef.current !== null) {
           // Down at a thing, it can be seen to be opening. Anywhere else there is nothing yet to see, and it is going on being there that does it.
           store.report(seen('keep looking'));
@@ -2536,7 +2539,7 @@ export function App({ store }: AppProps): React.ReactElement {
 
       // And then the campsite, if it has something to say and there is nothing else to listen to.
       const free = here && (r.stage === 'at-fire' || r.stage === 'after') && inspectingRef.current === null && store.state.survey === null && store.state.overlay === 'none';
-      const aside = asides.current.next(SIM_DT, !free || speaking.current, r.wildlife.stillnessSeconds);
+      const aside = asides.current.next(SIM_DT, !free || speaking.current, r.wildlife.stillnessSeconds, isTakingPlace(r.discovery));
       if (aside?.what === LOOK) {
         // Which way that is by now. Once they have turned to it nobody has to say so.
         if (begun.current && isWorthTurningFor(aside.words, player)) {
@@ -3397,6 +3400,9 @@ const PULLED_ALL_THE_WAY_PX = 130;
 const LEANT_ALL_THE_WAY_PX = 60;
 /** Somebody who comes off a rail sooner after getting to the end of it than this has not read yet what is there. */
 const TOLD_BY_S = 10;
+
+/** What there is to hear, as its caption has it. */
+const asHeard = (what: string): string => `${what.charAt(0).toLowerCase()}${what.slice(1)}`;
 
 /** Something has been going on behind somebody's back for this long, seconds, before they are told which way to look. */
 const HAD_THEIR_BACK_TO_IT_S = 25;

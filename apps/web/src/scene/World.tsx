@@ -831,6 +831,7 @@ export function World({
       basin: walkable.basin,
       ...asDrawn(drawnGrid),
       landmarks: ritual.landmarks,
+      leftHere: ritual.leftHere,
       planOnly: true,
     });
     return [[...findsOn(standing, ritual.curios), ...campground.finds.filter(({ onATree }) => onATree)], leftOn(standing, ritual)] as const;
@@ -1882,6 +1883,7 @@ export function World({
         fuelPatches={ritual.gathering.patches}
         fuelPlaces={campground.fuel}
         landmarks={ritual.landmarks}
+        leftHere={ritual.leftHere}
         onGrown={setPlantings}
         onVisitLandmark={(id) => {
           // Reachable only from where you are standing, for the same reason

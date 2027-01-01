@@ -97,7 +97,7 @@ export function countryOf({ world, wood, stones, standing }: Campground, landmar
   // Whatever nothing sits on is still something to come out from behind.
   for (const { id, x, z } of landmarks) if (!places.some((place) => place.of === id && !place.wet)) places.push({ of: id, x, y: ground(x, z), z });
 
-  if (landmarks.some(({ id }) => id === 'steam_vents')) for (const { x, z } of ventsOf({ landmarks, seed, radius })) places.push({ of: 'vent', x, y: ground(x, z), z });
+  if (landmarks.some(({ id }) => id === 'steam_vents')) for (const { x, z } of ventsOf({ landmarks, seed })) places.push({ of: 'vent', x, y: ground(x, z), z });
   const [lx, , lz] = LAYOUT.logSeat;
   places.push({ of: 'log', x: lx, y: ground(lx, lz), z: lz });
   for (let out = 3; out < Math.min(radius - 2, 14); out += 1.5) {

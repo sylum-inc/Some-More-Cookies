@@ -41,6 +41,8 @@ export interface ToTheBeds {
   readonly laps?: number;
   /** Whatever sings here stops, for this long, and comes back one at a time or all at once. */
   readonly hush?: { readonly forS: number; readonly together?: true };
+  /** Nothing comes out of the vents for this long. */
+  readonly vents?: number;
   /** And so does everything else. */
   readonly dead?: number;
 }
@@ -61,6 +63,10 @@ export const DOES_TO_THE_BEDS: Readonly<Record<string, ToTheBeds>> = {
   beaver_slap: { hush: { forS: 26 } },
   // And what takes place, by its secret's id. "It passes and the crickets pick up again immediately."
   ph_lantern_on_the_road: { hush: { forS: 100, together: true } },
+  // "The whole plain sounds different because the hiss that lay over everything is gone."
+  ab_the_ground_breathes: { vents: 90 },
+  // And what comes of one of those further on. "Then it is quiet and the crickets restart."
+  fence_hums_high: { hush: { forS: 29, together: true } },
 };
 
 /** "Felt through the boots more than heard", and "you feel through the sand before you hear it": for how long, milliseconds. */
@@ -158,6 +164,10 @@ const both = (...recipes: readonly Recipe[]): Recipe => (playing) => Math.max(..
 /** That, but so long after. */
 const later = (seconds: number, recipe: Recipe): Recipe => (playing) => recipe({ ...playing, t: playing.t + seconds });
 
+/** The top wire, with the wind along it. How hard that is, is what note it is. */
+const topWire = (line: Line, peak: number): Recipe =>
+  says([[0, line]], { peak, partials: [[1, 1], [2.003, 0.55], [3.01, 0.34], [4.02, 0.12], [6.05, 0.07]], rough: [1.7, 0.4] });
+
 /* --- What there is of them ------------------------------------------------- */
 
 /** Rock on rock, by how big the smaller of the two is: 0 is a pebble and 1 would have your foot off. */
@@ -175,6 +185,29 @@ function cascade(playing: Playing, from: number, seconds: number, many: number, 
   for (let i = 0; i < many; i++) {
     const t = i / many;
     over = Math.max(over, clack(playing, from + seconds * t ** 0.8 + rng.range(0, 0.05), size * (1 - 0.8 * t) * rng.range(0.7, 1.1), loud * (1 - t) ** 1.3 * rng.range(0.5, 1)));
+  }
+  return over;
+}
+
+/** How much there is of something by then. */
+function at(levels: Levels, seconds: number): number {
+  const next = levels.findIndex(([when]) => when > seconds);
+  if (next <= 0) return levels[next === 0 ? 0 : levels.length - 1]![1];
+  const [[before, was], [after, will]] = [levels[next - 1]!, levels[next]!];
+  return lerp(was, will, (seconds - before) / (after - before));
+}
+
+/** Something very heavy on its way over something that does not give. It sticks, and it slips. */
+function grinds({ synth, t }: Playing, levels: Levels): number {
+  const { rng } = synth;
+  let over = t;
+  for (let when = levels[0]![0]; when < levels[levels.length - 1]![0]; when += rng.range(0.07, 0.24)) {
+    // Lower than this and there is nothing of it in a telephone.
+    const hz = rng.range(170, 480);
+    // It sticks for longer now and then, and what comes after that is the worse for it.
+    const held = rng.bool(0.16) ? rng.range(0.15, 0.4) : 0;
+    when += held;
+    over = Math.max(over, synth.noiseBurst(t + when, hz, 1.3, rng.range(0.01, 0.04), rng.range(0.07, 0.24), at(levels, when) * (held > 0 ? 1.3 : rng.range(0.25, 1)), 'bandpass', hz * rng.range(0.6, 1.4), synth.output, 'pink'));
   }
   return over;
 }
@@ -486,6 +519,32 @@ export const FAR: Readonly<Record<string, Far>> = {
     ),
   },
 
+  // "A long grinding collapse high on the headwall, … that goes on for eleven seconds." It gets here a little after it can be seen to, and the talus is a long way down.
+  mc_the_thaw: {
+    air: 1250,
+    loud: 2.1,
+    rings: true,
+    played: later(1.2, (playing) => {
+      const { synth, t } = playing;
+      // It lets go.
+      synth.thump(t, 88, 40, 0.1, 0.16, 0.42);
+      synth.modalRing(t, [196, 371, 648, 1120], 5, 0.14, 0.8);
+      tears(playing, 0.9, 0.5);
+      // And goes, and all of what it takes with it.
+      rush(playing, 'brown', [['bandpass', 170, 0.5]], [[0, 0], [0.5, 0.06], [2.4, 0.2], [6.2, 0.26], [8.4, 0.22], [10, 0.08], [11.6, 0]]);
+      grinds(playing, [[0.25, 0.7], [2, 1.9], [4.5, 2.7], [7, 3.1], [8.8, 1.6], [10.8, 0.3]]);
+      cascade(playing, 0.5, 8.4, 30, 0.85, 1.2);
+      // What is snow of it, and that is most of it.
+      rush(playing, 'pink', [['bandpass', 880, 0.5]], [[0, 0], [1.5, 0.03], [5, 0.07], [7.6, 0.11], [9.4, 0.05], [12.6, 0]]);
+      // The talus.
+      for (const [when, size, loud] of [[6.9, 0.9, 0.7], [7.25, 1, 1], [7.5, 0.8, 0.6], [7.95, 1, 0.9], [8.5, 0.8, 0.7], [9.2, 0.7, 0.45]] as const) {
+        synth.thump(t + when, 80 / size, 38, 0.1, 0.14, 0.42 * loud);
+        synth.modalRing(t + when, [176, 342, 590, 1010], 6, 0.09, loud);
+      }
+      return cascade(playing, 9.6, 3.4, 13, 0.3, 0.5);
+    }),
+  },
+
   /* Sweetgrass Coulee */
 
   // "Four minutes of it, from the far side of the prairie. Two horn notes at a crossing you will never find."
@@ -509,13 +568,29 @@ export const FAR: Readonly<Record<string, Far>> = {
     },
   },
   // "A single sustained note off the top wire when the wind hits the right speed."
-  fence_hum: {
-    air: 5000,
-    played: says([[0, [[0, 292, 0], [1.4, 294, 0.6], [3, 295, 1], [5.2, 294, 0.85], [6.6, 292, 0.5], [8, 291, 0]]]], {
-      peak: 0.075,
-      partials: [[1, 1], [2.003, 0.55], [3.01, 0.34], [4.02, 0.12], [6.05, 0.07]],
-      rough: [1.7, 0.4],
-    }),
+  fence_hum: { air: 5000, played: topWire([[0, 292, 0], [1.4, 294, 0.6], [3, 295, 1], [5.2, 294, 0.85], [6.6, 292, 0.5], [8, 291, 0]], 0.075) },
+  // "The fence hums a fourth higher", for as long as it takes that to go by.
+  fence_hums_high: { air: 5000, played: topWire([[0, 372, 0], [0.5, 388, 0.55], [1.2, 393, 1], [5.4, 392, 0.95], [7.5, 389, 0.6], [10.5, 385, 0.24], [14, 381, 0]], 0.1) },
+  // And what it came out of, from over there: "A whole storm, being enormous somewhere else." It goes on for longer the further off it is, and there is no crack left in it.
+  storm_rolls: {
+    air: 620,
+    loud: 2.4,
+    played: (playing) => {
+      const { rng } = playing.synth;
+      const swells: [number, number][] = [[0, 0]];
+      // The near end of it is here first, and is not the most of it.
+      let when = 0;
+      for (const much of [0.5, 1, 0.55, 0.9, 0.5, 0.62, 0.34, 0.3, 0.16]) {
+        when += rng.range(0.7, 1.35);
+        swells.push([when - 0.34, much * 0.42], [when, much * rng.range(0.85, 1.1)]);
+      }
+      const over = when + 2.6;
+      swells.push([over, 0]);
+      const by = (times: number): Levels => swells.map(([at, much]) => [at, much * times]);
+      rush(playing, 'brown', [['bandpass', 105, 0.6], ['highpass', 52, 0.6]], by(0.9));
+      // This is what there is of it in a telephone.
+      return rush(playing, 'pink', [['bandpass', 300, 0.55], ['highpass', 130, 0.5]], by(0.78), [[0, 330], [over * 0.4, 270], [over, 170]]);
+    },
   },
 
   /* Cicada Bottoms */

@@ -278,7 +278,7 @@ describe('the water', () => {
 
   it('goes to another note for as long as it says, and then comes back to the one it was', () => {
     // "The hiss drops a fifth for thirty seconds and comes back."
-    const vents: WaterThere = { kind: 'hot-spring', flow: 'seeping', bearing: 0, distanceM: 5, widthM: 2.2, presence: 0.7, vents: [4, 0.1, 0] };
+    const vents: WaterThere = { kind: 'hot-spring', flow: 'seeping', bearing: 0, distanceM: 5, widthM: 2.2, presence: 0.7, vents: [[4, 0.1, 0]] };
     const { water, run, audio } = bed(vents);
     run(5, (t) => t === 0 && undefined);
     water.turn(-7, 6);
@@ -290,6 +290,55 @@ describe('the water', () => {
     expect(then / was).toBeLessThan(0.8);
     expect(now / was).toBeGreaterThan(0.9);
     expect(now / was).toBeLessThan(1.1);
+  });
+
+  it('stops coming out of the ground, all three of them together, and is back with all of that behind it', () => {
+    // "The hiss that lay over everything is gone. Then it comes back on, all three at once."
+    const vents: WaterThere = { kind: 'hot-spring', flow: 'seeping', bearing: 0, distanceM: 5, widthM: 2.2, presence: 0.5, vents: [[7, 0.1, 0], [-4, 0.1, 6], [-4, 0.1, -6]] };
+    const { water, run, audio } = bed(vents);
+    run(4);
+    water.stop(6);
+    run(14);
+    const all = audio();
+    const hiss = (from: number, to: number): number => renderRms(all, from, to) * Math.sqrt(bandFraction(all, from, to, 2500, 8000));
+    expect(hiss(6.5, 9.5)).toBeLessThan(hiss(1, 4) * 0.02);
+    expect(hiss(10.2, 10.8)).toBeGreaterThan(hiss(1, 4) * 1.35);
+    expect(hiss(15, 18) / hiss(1, 4)).toBeGreaterThan(0.75);
+    expect(hiss(15, 18) / hiss(1, 4)).toBeLessThan(1.35);
+    // There is water moving underneath all the while, and now there is that to hear.
+    expect(renderRms(all, 6.5, 9.5)).toBeGreaterThan(1e-4);
+
+    // Whoever has gone somewhere else in the middle of it has not taken that with them.
+    const left = bed(vents);
+    left.run(1);
+    left.water.stop(60);
+    left.run(3);
+    left.water.place(vents);
+    left.run(3);
+    const after = left.audio();
+    expect(renderRms(after, 4.5, 7)).toBeGreaterThan(renderRms(after, 2.5, 4) * 3);
+  });
+
+  it('comes out of each of them where that is', () => {
+    const sides = [6, -6].map((x) => {
+      const { run, audio } = bed({ kind: 'hot-spring', flow: 'seeping', bearing: 0, distanceM: 5, widthM: 2.2, presence: 0.5, vents: [[x, 0.1, 0]] });
+      run(3);
+      const all = audio();
+      return renderChannelRms(all, 1, 1, 3) / renderChannelRms(all, 0, 1, 3);
+    });
+    expect(sides[0]).toBeGreaterThan(1.5);
+    expect(sides[1]).toBeLessThan(1 / 1.5);
+  });
+
+  it('is nothing much from a thin one, until somebody is beside it', () => {
+    const thin = { kind: 'hot-spring', flow: 'seeping', bearing: 0, distanceM: 5, widthM: 2.2, presence: 0.35 } as const;
+    const heard = [1.2, 9].map((x) => {
+      const { run, audio } = bed({ ...thin, newVent: [x, 0.05, 0] });
+      run(3);
+      return renderRms(audio(), 1, 3);
+    });
+    expect(heard[0]).toBeGreaterThan(heard[1]! * 3);
+    expect(heard[1]).toBeGreaterThan(0);
   });
 
   it('stays changed when a stone has moved, and a hundred stones later it is still a creek', () => {

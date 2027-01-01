@@ -30,7 +30,7 @@
  * significance model comes out through {@link discoveryEvidence}.
  */
 
-import { begin, begunAgo, canBeTold, isOver, stepHappening, type Happening, type HappeningSpec } from './happening.js';
+import { begin, begunAgo, canBeTold, comesOf, isOver, stepHappening, type Happening, type HappeningSpec, type Later } from './happening.js';
 import { clamp01, lerp } from './math.js';
 import { Rng, hashString, mixSeeds } from './rng.js';
 import { createEvidence, type SignificanceEvidence } from './significance.js';
@@ -302,7 +302,8 @@ export interface EvidenceMark {
   readonly visitIndex: number;
 }
 
-export type DiscoveryEventKind = 'discovered' | 'noticing' | 'began';
+/** `went-on`: something more has come of what is taking place. */
+export type DiscoveryEventKind = 'discovered' | 'noticing' | 'began' | 'went-on';
 
 export interface DiscoveryEvent {
   readonly kind: DiscoveryEventKind;
@@ -318,9 +319,11 @@ export interface DiscoveryEvent {
   readonly unusualness: number;
   /** It is something that happens, and they were told what it was on an earlier visit. */
   readonly again: boolean;
-  /** What there is to hear of it as it begins, and to see. */
+  /** What there is to hear of it as it begins, or as it goes on, and to see. */
   readonly heard: string | null;
   readonly shows: string | null;
+  /** What has come of it, when that is what this is. */
+  readonly later: Later | null;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -551,13 +554,14 @@ function goOn(state: DiscoveryState, observation: DiscoveryObservation, dt: numb
   }
   if (state.happenings.length === 0) return;
   // One that is only waiting to be looked at goes on waiting for as long as there is something else to see.
-  const taken = state.elapsed < state.quietUntil || state.happenings.some(hasAnEnd);
+  const taken = state.elapsed < state.quietUntil || isTakingPlace(state);
   for (const one of state.happenings) {
     const { waits } = one;
     if (waits && taken) continue;
     stepHappening(one, observation, dt);
     const runtime = state.secrets.find(({ secret }) => secret.id === one.secretId)!;
     if (waits && !one.waits) state.events.push(buildEvent('began', runtime, state));
+    for (let later = comesOf(one); later; later = comesOf(one)) state.events.push(buildEvent('went-on', runtime, state, later));
     if (!one.told && canBeTold(one)) {
       one.told = true;
       find(state, runtime);
@@ -577,6 +581,9 @@ function goOn(state: DiscoveryState, observation: DiscoveryObservation, dt: numb
 
 /** It has begun, and it will be over. What goes on all night is part of the night. */
 const hasAnEnd = ({ waits, spec }: Happening): boolean => !waits && spec.forS !== undefined;
+
+/** Something is taking place now, and it will be over. Whatever else there is to say about the night can wait for that. */
+export const isTakingPlace = ({ happenings }: DiscoveryState): boolean => happenings.some(hasAnEnd);
 
 /**
  * Whether the evening has enough in it for now. One that has an end has the
@@ -663,7 +670,8 @@ export function sinceBegan({ happenings }: DiscoveryState, secretId: string): nu
   return one && !one.waits ? one.seconds : null;
 }
 
-function buildEvent(kind: DiscoveryEventKind, runtime: SecretRuntime, state: DiscoveryState): DiscoveryEvent {
+function buildEvent(kind: DiscoveryEventKind, runtime: SecretRuntime, state: DiscoveryState, later: Later | null = null): DiscoveryEvent {
+  const { happens } = runtime.secret;
   return {
     kind,
     at: state.elapsed,
@@ -674,9 +682,10 @@ function buildEvent(kind: DiscoveryEventKind, runtime: SecretRuntime, state: Dis
     oneTime: runtime.secret.oneTime,
     evidence: runtime.secret.oneTime ? runtime.secret.leavesEvidence : null,
     unusualness: clamp01(1 - runtime.secret.rarity),
-    again: runtime.before && runtime.secret.happens !== undefined,
-    heard: runtime.secret.happens?.heard ?? null,
-    shows: runtime.secret.happens?.shows ?? null,
+    again: runtime.before && happens !== undefined,
+    heard: (later ?? happens)?.heard ?? null,
+    shows: later ? null : (happens?.shows ?? null),
+    later,
   };
 }
 

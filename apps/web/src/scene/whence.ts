@@ -6,21 +6,22 @@
  * what those come to at this campsite. So the boat goes across from left to right,
  * the horn is not where the light is, and the creek is where the creek is.
  *
- * Two of them can be seen as well, and where they are is worked out here once for
+ * Three of them can be seen as well, and where they are is worked out here once for
  * both, so that nobody is ever looking one way and hearing it another.
  */
 
-import { hashToUnit, offLine, outOfFrame, type DistantSoundSpec, type RitualState } from '@somemore/sim';
+import { farStorm, hashToUnit, offLine, outOfFrame, sinceBegan, stormWay, type DistantSoundSpec, type FarStorm, type RitualState } from '@somemore/sim';
 import type { Place, Whence } from '../audio/far.js';
 import type { Perches } from '../audio/insects.js';
 import type { WaterThere } from '../audio/water.js';
-import { MILL } from '../render/measures.js';
-import { benchToWorld, LANTERN_AT } from './layout.js';
+import { MILL, NEW_VENT } from '../render/measures.js';
+import { benchToWorld, hashSeed, LANTERN_AT } from './layout.js';
 import { GANTRY, LINE } from './line.js';
+import { ventsOf } from './undergrowth.js';
 import { TRAIL_BEARING } from './wood.js';
 
-/** How far round from the water the porch is at Cicada Bottoms, and the island at Loonwater Narrows, and the lighthouse at Longlight Shore, radians. They are drawn there. */
-export const ROUND_FROM_THE_WATER = { porch: -0.16, island: 0.2, point: 1.064 } as const;
+/** How far round from the water the porch is at Cicada Bottoms, and the island at Loonwater Narrows, and the lighthouse at Longlight Shore, and the middle one of the three snowfields at Meltwater Cirque, radians. They are drawn there. */
+export const ROUND_FROM_THE_WATER = { porch: -0.16, island: 0.2, point: 1.064, middleSnow: 0.07 } as const;
 
 /** Far enough off that walking about makes no difference to which way it is, metres. */
 const OUT_THERE_M = 400;
@@ -50,6 +51,15 @@ export function planeAt(bearing: number, through: number): Place {
  * the water, and what the night picks is which way along it this one is going.
  */
 export const truckBearing = (water: number, bearing: number, through: number): number => water + TRUCK.aside + TRUCK.round * (through - 0.5) * (bearing < 0 ? -1 : 1);
+
+/** The storm that goes by Sweetgrass Coulee. */
+export const GOES_BY = 'sg_storm_that_misses';
+
+/** And as far as it has got, if it is that night. */
+export function stormNow(ritual: Pick<RitualState, 'discovery' | 'weather' | 'landmarks' | 'water'>): FarStorm | null {
+  const since = sinceBegan(ritual.discovery, GOES_BY);
+  return since === null ? null : farStorm(stormWay(ritual), since);
+}
 
 /* --- And what cannot ------------------------------------------------------ */
 
@@ -83,6 +93,8 @@ const ITS_OWN: Readonly<Record<string, (here: Here) => Whence>> = {
   plane_high: (here) => ({ at: overhead(here, planeAt(here.bearing, -PLANE.behindS / PLANE.overS)), to: overhead(here, planeAt(here.bearing, PLANE.heardS / PLANE.overS)) }),
   freight_train: ({ bearing }) => ({ at: toward(bearing - 0.7), to: toward(bearing + 0.7) }),
   boat_motor: ({ water }) => ({ at: toward(water + 0.55), to: toward(water + 0.25) }),
+  // From up there, and down to the talus.
+  mc_the_thaw: ({ water }) => ({ at: toward(water + ROUND_FROM_THE_WATER.middleSnow, 160, 66), to: toward(water + ROUND_FROM_THE_WATER.middleSnow, 160, 20) }),
   distant_truck: ({ water, bearing }) => ({ at: toward(truckBearing(water, bearing, 0)), to: toward(truckBearing(water, bearing, 1)) }),
   heron_croak: (here) => ({ at: near(here, here.bearing, 9, 13), to: near(here, here.bearing + 2.6, 9, 13) }),
   // "From ten metres away in the fog."
@@ -109,11 +121,13 @@ const UP_ON: Readonly<Record<string, { readonly up: number; readonly behind: num
 const BEHIND: ReadonlySet<string> = new Set(['far_thunder']);
 
 /** Where one of those is heard from, and where it has got to by the end of it. */
-export function whence({ id, from = 'anywhere' }: Pick<DistantSoundSpec, 'id' | 'from'>, { place, water, landmarks, weather, presence }: RitualState): Whence {
+export function whence({ id, from = 'anywhere' }: Pick<DistantSoundSpec, 'id' | 'from'>, ritual: RitualState): Whence {
+  const { place, water, landmarks, weather, presence } = ritual;
   const { x, z } = presence.position;
   const here: Here = { bearing: place.bearing, water: water?.shore.bearing ?? place.bearing, x, z };
   const own = ITS_OWN[id];
   if (own) return own(here);
+  if (id === 'storm_rolls') return { at: toward(stormNow(ritual)?.way ?? here.bearing) };
   switch (from) {
     case 'overhead':
       return { at: near(here, here.bearing, 4, 16) };
@@ -141,11 +155,18 @@ export function whence({ id, from = 'anywhere' }: Pick<DistantSoundSpec, 'id' | 
 
 /* --- What is always there ------------------------------------------------- */
 
-/** The water, for whatever makes the noise of it. `presence` is how much of what there is to hear is that. */
-export function waterHere({ water, landmarks }: RitualState, presence: number): WaterThere | null {
+/**
+ * The water, for whatever makes the noise of it. `presence` is how much of what
+ * there is to hear is that. Only one of the vents is one of the named things
+ * that the rules know about: where the other two are is the picture's, and that
+ * goes by what the campsite is called.
+ */
+export function waterHere({ water, landmarks, leftHere }: RitualState, presence: number, campsiteSeed = ''): WaterThere | null {
   if (!water) return null;
   const { spec, shore } = water;
-  const vents = landmarks.find(({ id }) => id === 'steam_vents');
+  const vents = landmarks.some(({ id }) => id === 'steam_vents') ? ventsOf({ landmarks, seed: hashSeed(campsiteSeed) }) : [];
+  const tub = leftHere.some(({ secretId }) => secretId === 'ab_the_ground_breathes') ? landmarks.find(({ id }) => id === 'the_tub') : undefined;
+  const crack = tub && outOfFrame(tub, NEW_VENT.aside, NEW_VENT.out);
   return {
     kind: spec.kind,
     flow: spec.flow,
@@ -153,7 +174,8 @@ export function waterHere({ water, landmarks }: RitualState, presence: number): 
     distanceM: shore.distanceM,
     widthM: spec.widthM,
     presence,
-    ...(vents ? { vents: [vents.x, 0.1, vents.z] as const } : {}),
+    ...(vents.length > 0 ? { vents: vents.map(({ x, z }) => [x, 0.1, z] as const) } : {}),
+    ...(crack ? { newVent: [crack.x, 0.05, crack.z] as const } : {}),
   };
 }
 

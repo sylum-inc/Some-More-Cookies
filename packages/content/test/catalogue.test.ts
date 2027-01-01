@@ -154,11 +154,34 @@ describe('validation', () => {
     expect(wrong({ toldAtS: 30, staysAtS: 20 })).toEqual(['happens.seenS']);
     expect(wrong({ toldAtS: 10, staysAtS: 20, seenS: 3 })).toEqual(['happens.staysAtS']);
     expect(wrong({ toldAtS: 5, begins: 'at-dawn' })).toEqual(['happens.begins']);
+    expect(wrong({ toldAtS: 5, begins: 'unseen' })).toEqual([]);
     expect(wrong({ toldAtS: 5, stopsFor: 'nobody' })).toEqual(['happens.stopsFor']);
     expect(wrong({ toldAtS: 5, inWeather: ['drizzle'] })[0]).toContain('happens.inWeather');
     expect(wrong('a light goes by')).toEqual(['happens']);
     // And what there is to look at is there already.
     expect(wrong({ toldAtS: 5 }, { channels: ['notes'] })).toEqual(['happens']);
+  });
+
+  it('turns away what comes of that later on and is neither a gust nor anything to hear, or comes after it is over', () => {
+    const base = ENVIRONMENTS.find(({ id }) => id === 'sweetgrass_coulee')!;
+    const at = base.secrets.findIndex(({ id }) => id === 'sg_storm_that_misses');
+    const wrong = (...later: unknown[]): string[] => {
+      const happens = { toldAtS: 50, forS: 60, later };
+      return validateEnvironment({ ...base, secrets: base.secrets.map((secret, i) => (i === at ? { ...secret, happens } : secret)) }).map(({ path }) => path.replace(/^.*happens\.?/, ''));
+    };
+    const gust = { inS: 6, strongMs: 7, stillS: 12 };
+    expect(wrong({ atS: 10, sounds: 'storm_rolls', heard: 'Thunder' }, { atS: 20, wind: gust }, { atS: 20, sounds: 'fence_hums_high', from: 'fence_line' })).toEqual([]);
+    expect(wrong()).toEqual(['later']);
+    expect(wrong('thunder')).toEqual(['later[0]']);
+    expect(wrong({ atS: 10, heard: 'Thunder' })).toEqual(['later[0]']);
+    expect(wrong({ atS: 61, sounds: 'storm_rolls' })).toEqual(['later[0].atS']);
+    expect(wrong({ atS: 20, sounds: 'storm_rolls' }, { atS: 10, sounds: 'storm_rolls' })).toEqual(['later[1].atS']);
+    // Nine metres a second is as hard as anything in this game blows.
+    expect(wrong({ atS: 10, wind: { ...gust, strongMs: 15 } })).toEqual(['later[0].wind.strongMs']);
+    expect(wrong({ atS: 10, wind: { inS: 6, strongMs: 7 } })).toEqual(['later[0].wind.stillS']);
+    expect(wrong({ atS: 10, wind: 'from the west' })).toEqual(['later[0].wind']);
+    // Off a fence that there is not.
+    expect(wrong({ atS: 10, sounds: 'fence_hums_high', from: 'the_fence' })).toEqual(['later[0].from']);
   });
 
   it('has a name for everything there is to get down to and look at that goes after "look closely at"', () => {
@@ -981,6 +1004,11 @@ describe('what a campsite says', () => {
     // And the tide is a thing to say something about where there are pools.
     expect(wrongWith('longlight_shore', (says) => { delete says['place'].tide; })).toEqual(['place.tide']);
     expect(wrongWith('longlight_shore', (says) => { delete says['covered']; })).toEqual(['covered']);
+    // What is said of something after something has happened is about something that is there, and after something that can happen.
+    expect(wrongWith('copperline_halt', (says) => { delete says['since']; })).toEqual([]);
+    expect(wrongWith('copperline_halt', (says) => { says['since'].ch_the_lamp_lights.the_tub = fine; })).toEqual(['since.ch_the_lamp_lights.the_tub']);
+    expect(wrongWith('copperline_halt', (says) => { says['since'].ph_squirrel_hoard = { lamp_post: fine }; })).toEqual(['since.ph_squirrel_hoard']);
+    expect(wrongWith('copperline_halt', (says) => { says['since'].ch_the_lamp_lights.lamp_post = three; })).toEqual(['since.ch_the_lamp_lights.lamp_post']);
     expect(wrongWith('pine_hollow', (says) => { says['place'].tide = fine; })).toEqual(['place.tide']);
   });
 

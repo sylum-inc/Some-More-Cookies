@@ -10,7 +10,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { ENVIRONMENTS, getEnvironment } from '@somemore/content';
-import { SIM_DT, arrive, createRitual, setPresence, stepRitual, type DistantSoundSpec, type RitualState } from '@somemore/sim';
+import { LINE_LASTS, SIM_DT, arrive, createRitual, setPresence, stepRitual, type DistantSoundSpec, type RitualState } from '@somemore/sim';
 
 import { AudioBridge } from '../src/audio/bridge.js';
 import { NoiseBank } from '../src/audio/buffers.js';
@@ -22,7 +22,7 @@ import { TUBE_HZ } from '../src/audio/rail.js';
 import { createRng } from '../src/audio/rng.js';
 import { createFakeAudioContext } from '../src/audio/testing.js';
 import { gateSwung } from '../src/scene/Landmarks.js';
-import { PLANE, whence } from '../src/scene/whence.js';
+import { PLANE, ROUND_FROM_THE_WATER, stormNow, whence } from '../src/scene/whence.js';
 import { campsiteRadiusM, worldContentFor } from '../src/state/worldContent.js';
 
 const EVERY = ENVIRONMENTS.flatMap((environment) => environment.ambience.distantEvents.map((heard) => [heard.id, environment.id, heard as DistantSoundSpec] as const));
@@ -108,7 +108,7 @@ async function evening(environmentId: string): Promise<{ ritual: RitualState; as
   watch('shadowPlay', engine.shadowPlay!, 'coyotes');
   watch('whistle', engine.whistle!, 'moo');
   watch('falling', engine.falling!, 'thunder');
-  watch('water', engine.water!, 'turn', 'hurry', 'hold');
+  watch('water', engine.water!, 'turn', 'hurry', 'hold', 'stop');
   watch('insects', engine.insects!, 'hush');
   watch('ambience', engine.ambience!, 'hold');
   const step = (spec: DistantSoundSpec | null): void => {
@@ -143,30 +143,93 @@ describe('something a long way off', () => {
   });
 
   it('is somewhere: there is nothing here that no campsite has', () => {
-    const happens = ENVIRONMENTS.flatMap(({ secrets }) => secrets.filter((secret) => secret.happens).map(({ id }) => id));
+    const happens = ENVIRONMENTS.flatMap(({ secrets }) => secrets.flatMap((secret) => (secret.happens ? [secret.id, ...(secret.happens.later ?? []).map(({ sounds }) => sounds)] : [])));
     const ids = new Set([...EVERY.map(([id]) => id), ...happens]);
     for (const id of [...Object.keys(FAR), ...Object.keys(DOES_TO_THE_BEDS), ...Object.keys(FELT_MS)]) expect(ids, id).toContain(id);
     expect(hasSound('nothing_of_the_kind')).toBe(false);
   });
 
-  it('is done to whatever sings here by what takes place as well, once, from when that began', async () => {
+  it.each([
     // "The wrong way for a car, and too steady for a person. It passes, and the crickets pick up again."
-    const lantern = getEnvironment('pine_hollow')!.secrets.find(({ id }) => id === 'ph_lantern_on_the_road')!;
+    ['pine_hollow', 'ph_lantern_on_the_road', 'insects.hush', 100, true],
+    // "The hiss stops, and you can hear the fire from here."
+    ['ashfall_barrens', 'ab_the_ground_breathes', 'water.stop', 90, undefined],
+  ] as const)('is done by what takes place as well, once, from when that began (%s)', async (id, secretId, what, lasts, more) => {
+    const { happens } = getEnvironment(id)!.secrets.find((secret) => secret.id === secretId)!;
     for (const seconds of [0, 60]) {
-      const { ritual, asked, hear } = await evening('pine_hollow');
+      const { ritual, asked, hear } = await evening(id);
       // Waiting for somebody to look that way, who does not.
       setPresence(ritual, { inSight: [] });
-      const one = { secretId: lantern.id, spec: { ...lantern.happens!, begins: 'in-sight' as const }, waits: true, waitedS: 0, seconds, staysS: Infinity, seenS: 0, told: false };
+      const going = (secretId: string) => ({ secretId, spec: { ...happens!, begins: 'in-sight' as const }, waits: true, waitedS: 0, seconds, staysS: Infinity, seenS: 0, told: false, came: 0 });
+      // And something else has been going on since before that, all night, which does nothing to any of it.
+      ritual.discovery.happenings.push({ ...going('the_lamp'), waits: false });
+      const one = going(secretId);
       ritual.discovery.happenings.push(one);
+      // They are asked for a sound of their own as well, and have none.
+      const did = (): typeof asked => asked.filter(({ gave }) => gave !== null);
       hear(null as never);
-      expect(asked).toEqual([]);
+      expect(did()).toEqual([]);
       one.waits = false;
       for (let i = 0; i < 30; i++) hear(null as never);
-      expect(asked.map(({ what }) => what)).toEqual(['insects.hush']);
-      const [forS, together] = asked[0]!.with as [number, boolean];
-      expect(forS).toBeCloseTo(100 - seconds, 1);
-      expect(together).toBe(true);
+      expect(did().map((ask) => ask.what)).toEqual([what]);
+      const [forS, together] = did()[0]!.with as [number, boolean | undefined];
+      expect(forS).toBeCloseTo(lasts - seconds, 1);
+      expect(together).toBe(more);
     }
+  });
+
+  it('is heard to happen by whoever was here then, from over there, and by nobody who came later', async () => {
+    const { happens } = getEnvironment('meltwater_cirque')!.secrets.find(({ id }) => id === 'mc_the_thaw')!;
+    for (const seconds of [0, 20]) {
+      const { ritual, asked, hear } = await evening('meltwater_cirque');
+      ritual.discovery.happenings.push({ secretId: 'mc_the_thaw', spec: happens!, waits: false, waitedS: 0, seconds, staysS: Infinity, seenS: 0, told: false, came: 0 });
+      for (let i = 0; i < 30; i++) hear(null as never);
+      expect(asked.map(({ what, with: [id] }) => `${what} ${id}`)).toEqual(seconds === 0 ? ['far.play mc_the_thaw'] : []);
+      if (seconds > 0) continue;
+      // From the middle one of the three, and it comes down.
+      const { at, to } = asked[0]!.with[1] as Whence;
+      for (const [x, , z] of [at, to!]) expect(Math.cos(Math.atan2(z, x) - ritual.water!.shore!.bearing - ROUND_FROM_THE_WATER.middleSnow)).toBeCloseTo(1, 4);
+      expect(at[1]).toBeGreaterThan(to![1] * 2);
+    }
+  });
+
+  it('is what comes of it further on as well, each from wherever that is by then: the storm that goes by', async () => {
+    const { happens } = getEnvironment('sweetgrass_coulee')!.secrets.find(({ id }) => id === 'sg_storm_that_misses')!;
+    const later = happens!.later!;
+    const { ritual, asked, hear } = await evening('sweetgrass_coulee');
+    const storm = { secretId: 'sg_storm_that_misses', spec: happens!, waits: false, waitedS: 0, seconds: 0, staysS: Infinity, seenS: 0, told: false, came: 0 };
+    ritual.discovery.happenings.push(storm);
+    hear(null as never);
+    asked.length = 0;
+    const ways: number[] = [];
+    for (const { atS, sounds } of later.filter((each) => each.sounds)) {
+      // On to just before it, with nothing to hear of it yet, and over that.
+      storm.seconds = atS - 2 * SIM_DT;
+      storm.came = later.findIndex((each) => each.atS === atS);
+      hear(null as never);
+      expect(asked, sounds).toEqual([]);
+      for (let i = 0; i < 20; i++) hear(null as never);
+      const [played, ...others] = asked.splice(0);
+      expect([played!.what, played!.with[0]]).toEqual(['far.play', sounds]);
+      expect(played!.gave).not.toBeNull();
+      const { at } = played!.with[1] as Whence;
+      if (sounds === 'storm_rolls') {
+        expect(others).toEqual([]);
+        // Out of the storm, which is a long way off, and not where it was the last time.
+        ways.push(Math.atan2(at[2], at[0]));
+        expect(Math.hypot(at[0], at[2])).toBeGreaterThan(300);
+        expect(Math.cos(ways[ways.length - 1]! - stormNow(ritual)!.way)).toBeGreaterThan(0.99999);
+      } else {
+        // Off the top wire, and nothing sings again until that has gone by and it has been dead still for a while, and then all of it does.
+        const fence = ritual.landmarks.find(({ id }) => id === 'fence_line')!;
+        expect(Math.hypot(at[0] - fence.x, at[2] - fence.z)).toBeLessThan(0.1);
+        const { wind } = later.find((each) => each.wind)!;
+        const calm = later.find((each) => each.wind)!.atS + wind!.inS + LINE_LASTS.goneS + wind!.stillS;
+        expect(others).toEqual([{ what: 'insects.hush', with: [calm - atS, true], gave: undefined }]);
+      }
+    }
+    expect(ways).toHaveLength(4);
+    for (let i = 1; i < ways.length; i++) expect(Math.cos(ways[i]! - ways[i - 1]!)).toBeLessThan(0.9999);
   });
 
   it('is not there twice for one time that it was heard', async () => {
@@ -291,6 +354,26 @@ describe('what each of them is like', () => {
     expect(low(3.4, 4.6)).toBeGreaterThan(low(0, 1.6));
   });
 
+  it('a long grinding, for eleven seconds, and then the talus: the night the snow lets go', () => {
+    const one = heard('mc_the_thaw');
+    const much = (from: number, to: number): number => renderRms(one.audio, BEGINS + from, BEGINS + to);
+    // It can be seen to go before there is anything to hear.
+    expect(much(0, 1.15)).toBe(0);
+    const all = much(1.2, 12.2);
+    // There is never a second in it with nothing going on.
+    for (let s = 1.2; s < 11.2; s += 1) expect(much(s, s + 1), `${s.toFixed(1)}`).toBeGreaterThan(all * 0.4);
+    expect(much(12.6, 14.2)).toBeLessThan(all * 0.25);
+    // The worst of it is when it lands, and by then that is most of the way down.
+    expect(much(8, 9.8)).toBeGreaterThan(much(3, 7.5) * 1.3);
+    // It is rock, and a long way up: low, and no note in it.
+    expect(bandFraction(one.audio, BEGINS + 2, BEGINS + 11, 0, 600)).toBeGreaterThan(0.9);
+    // And there is enough of it over what a telephone has none of.
+    expect(bandFraction(one.audio, BEGINS + 2, BEGINS + 11, 150, 1200)).toBeGreaterThan(0.3);
+    // There is nothing louder in that valley.
+    const loudest = (id: string): number => Math.max(...shape(heard(id), 0.25));
+    for (const id of ['rockfall_headwall', 'ice_groan']) expect(loudest('mc_the_thaw'), id).toBeGreaterThan(loudest(id));
+  });
+
   it('long after it has passed: the aircraft', () => {
     const one = heard('plane_high');
     expect(one.over).toBeCloseTo(PLANE.behindS + PLANE.heardS, 1);
@@ -334,6 +417,26 @@ describe('what each of them is like', () => {
     const notes = [1, 2.4, 3.8, 5.2].map((at) => note(one, at, at + 1.3, 100, 1000));
     for (const hz of notes) expect(hz).toBeCloseTo(294, -1);
     expect(one.over).toBeGreaterThan(5);
+  });
+
+  it('a fourth higher, with a storm behind it: the fence', () => {
+    const [usual, high] = [note(heard('fence_hum'), 2.4, 4.6, 100, 1000), note(heard('fence_hums_high'), 1.4, 5.2, 100, 1000)];
+    expect(high / usual).toBeCloseTo(4 / 3, 2);
+  });
+
+  it('goes on and on, and is enormous, and is nowhere near: the storm', () => {
+    const one = heard('storm_rolls');
+    const loud = shape(one, 0.5);
+    const most = Math.max(...loud);
+    // No crack in front of it. It comes up over a second or two and it is most of ten before that is the last of it.
+    expect(loud[0]!).toBeLessThan(most * 0.3);
+    expect(loud.filter((much) => much > most * 0.12).length * 0.5).toBeGreaterThan(7);
+    // There is more than one roll in it.
+    const peaks = loud.filter((much, i) => much > most * 0.35 && much >= (loud[i - 1] ?? 0) && much > (loud[i + 1] ?? 0));
+    expect(peaks.length).toBeGreaterThan(1);
+    // Low, and a good part of it where a telephone has something to play it with.
+    expect(bandFraction(one.audio, BEGINS, BEGINS + one.over, 0, 620)).toBeGreaterThan(0.93);
+    expect(bandFraction(one.audio, BEGINS, BEGINS + one.over, 150, 620)).toBeGreaterThan(0.4);
   });
 
   it('two of them, and then somebody calls them in: the dogs', () => {

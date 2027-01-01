@@ -14,9 +14,15 @@ import { ENVIRONMENTS, getEnvironment } from '@somemore/content';
 import { createPlayer, isLookedAt, type HappeningSpec } from '@somemore/sim';
 
 import { DOES_TO_THE_BEDS } from '../src/audio/far.js';
+import { FLAME_UNDER_THE_HOOK } from '../src/render/bench.js';
+import { VENTS_STOP_S } from '../src/render/measures.js';
 import { EYE, STRIP, awayAt, bearingOfColumn, paintStrip, topOfLand, type PaintedStrip } from '../src/render/skyline.js';
+import { STEAM, createSteamGeometry, stopTheVents } from '../src/render/steam.js';
+import { midgesScattered } from '../src/scene/clouds.js';
 import { isBehindATrunk, isNowhere, isOverThere, isWorthTurningFor, litBy, seenBy, turnFor } from '../src/scene/happenings.js';
+import { outOf } from '../src/scene/landmarks.js';
 import { LAYOUT } from '../src/scene/layout.js';
+import { onTheBracket } from '../src/scene/line.js';
 import { skylineFor, type FarLight, type Passing, type Skyline } from '../src/scene/skylines.js';
 import { SEEDS, camp } from './camp.js';
 
@@ -28,9 +34,13 @@ const specOf = (secretId: string): HappeningSpec => HAPPENS.find(([id]) => id ==
 
 /** What there is still only a sentence of. Each of these is to come off this list, and nothing is ever to go on to it. */
 const ONLY_TOLD = [
-  'ph_squirrel_hoard', 'ls_fox_brings_something', 'lm_pothole_sky', 'mc_the_thaw', 'sg_storm_that_misses', 'ab_the_ground_breathes',
-  'ff_the_fog_takes_the_cairn', 'ff_the_dance_band', 'cs_bridge_signal', 'ch_the_carrier_delay', 'ch_the_lamp_lights',
+  'ph_squirrel_hoard', 'ls_fox_brings_something', 'lm_pothole_sky',
+  'ff_the_fog_takes_the_cairn', 'ff_the_dance_band', 'cs_bridge_signal', 'ch_the_carrier_delay',
 ];
+/** And what goes on all round them, and is no light a long way off. */
+const ALL_ROUND = ['ab_the_ground_breathes', 'mc_the_thaw'];
+/** And what is not in the country but in the sky, which `skyShow.test.ts` asks about. */
+const IN_THE_SKY = ['sg_storm_that_misses'];
 
 const horizons = new Map<string, Skyline>();
 function horizonOf(id: string, seed = SEEDS[0]!): Skyline {
@@ -48,7 +58,7 @@ function stripOf(id: string): PaintedStrip {
   return made;
 }
 const secretOf = ({ happens, outFor }: FarLight): string | undefined => (happens ?? outFor)?.secret;
-/** The light that a secret is about. */
+/** The light that a secret is about, of one that is about a light. */
 function lightOf(secretId: string, seed = SEEDS[0]!): FarLight {
   const [, id] = HAPPENS.find(([one]) => one === secretId)!;
   return horizonOf(id, seed).lights.find((light) => secretOf(light) === secretId)!;
@@ -61,7 +71,9 @@ const turn = (from: number, to: number): number => Math.atan2(Math.sin(to - from
 
 describe('what a campsite’s file says happens', () => {
   it('does, somewhere that there is to look', () => {
-    for (const [secretId, id] of HAPPENS) expect(lightOf(secretId), `${id}: nothing draws ${secretId}`).toBeDefined();
+    for (const [secretId, id] of HAPPENS) if (![...ALL_ROUND, ...IN_THE_SKY].includes(secretId)) expect(lightOf(secretId), `${id}: nothing draws ${secretId}`).toBeDefined();
+    for (const secretId of ALL_ROUND) expect(specOf(secretId).seenS, `${secretId} is not to be missed by looking the other way`).toBeUndefined();
+    for (const secretId of IN_THE_SKY) expect(specOf(secretId).seenS, `${secretId} can be missed by looking the other way`).toBeGreaterThan(0);
   });
 
   it('is only what its file says', () => {
@@ -83,7 +95,7 @@ describe('what a campsite’s file says happens', () => {
   });
 });
 
-describe.each(HAPPENS.filter(([secretId]) => lightOf(secretId).happens))('%s', (secretId) => {
+describe.each(HAPPENS.filter(([secretId]) => lightOf(secretId)?.happens))('%s', (secretId) => {
   const spec = specOf(secretId);
   const at = (seconds: number, seed?: string): Passing | null => lightOf(secretId, seed).happens!.at(seconds, FLAT);
 
@@ -217,6 +229,82 @@ describe('the other fire, on the flats', () => {
     // A fire's colour, a long way off, and there until morning.
     expect(Math.hypot(light.x, light.z)).toBeGreaterThan(2000);
     expect(specOf('mf_your_own_light').forS).toBeUndefined();
+  });
+});
+
+describe('the ground, breathing', () => {
+  const spec = specOf('ab_the_ground_breathes');
+  const stopped = (at: number): boolean => {
+    const { x: from, y: until } = STEAM.uSteamStops.value;
+    return from <= at && at <= until;
+  };
+
+  it('is one and the same thing to see, to hear and to be told about', () => {
+    expect(DOES_TO_THE_BEDS['ab_the_ground_breathes']).toEqual({ vents: VENTS_STOP_S });
+    // "Then it comes back on, all three at once": that is in what they are told, so it has.
+    expect(spec.toldAtS).toBeGreaterThan(VENTS_STOP_S + 1);
+    expect(spec.toldAtS).toBeLessThan(VENTS_STOP_S + 6);
+    // And nothing else happens until the last of the midges is back.
+    expect(midgesScattered(spec.forS!)).toBe(0);
+  });
+
+  it('lets nothing out for ninety seconds, by the steam’s own clock', () => {
+    stopTheVents(null, 50, false);
+    expect([-1e5, 0, 50, 1e5].some(stopped)).toBe(false);
+    // Four seconds ago, and every frame from then on comes to the same two moments.
+    for (const late of [4, 31, 89, 97]) {
+      stopTheVents(late, 46 + late, false);
+      expect([45.9, 46.1, 135.9, 136.1].map(stopped), `${late}`).toEqual([false, true, true, false]);
+    }
+  });
+
+  it('has no steam at all in the picture, for somebody who has asked for nothing to move', () => {
+    // The clock of it stands at nought for them, and what is in the air set off before that.
+    stopTheVents(4, 0, true);
+    expect([-7, 0].map(stopped)).toEqual([true, true]);
+    stopTheVents(VENTS_STOP_S, 0, true);
+    expect([-7, 0].map(stopped)).toEqual([false, false]);
+    stopTheVents(null, 0, true);
+    expect([-7, 0].map(stopped)).toEqual([false, false]);
+  });
+
+  it('is only the vents: a puff off anything else goes by no such thing', () => {
+    const lots = [{ at: [0, 0, 0] as const, much: 1, vent: true }, { at: [1, 0, 0] as const, much: 0.4 }];
+    const puffs = createSteamGeometry(lots).getAttribute('aPuff');
+    const ofA = Array.from({ length: puffs.count }, (_, i) => puffs.getW(i));
+    expect(ofA.slice(0, puffs.count / 2).every((w) => w === 1)).toBe(true);
+    expect(ofA.slice(puffs.count / 2).every((w) => w === 0)).toBe(true);
+  });
+});
+
+describe('the lamp on the post', () => {
+  const spec = specOf('ch_the_lamp_lights');
+
+  it('is never lit in front of anybody, and burns all night', () => {
+    expect(spec.begins).toBe('unseen');
+    expect(spec.forS).toBeUndefined();
+  });
+
+  it.each(SEEDS)('hangs from the bracket, where there is a hook for it (%s)', (seed) => {
+    const { landmarks, standing } = camp('copperline_halt', seed);
+    const { made, x, y, z, rotation } = standing.find(({ id }) => id === 'lamp_post')!;
+    const [hx, hz] = outOf({ x, z, rotation }, [made.hook![0], made.hook![2]]);
+    const light = onTheBracket(landmarks.find(({ id }) => id === 'lamp_post')!, () => y);
+    expect(Math.hypot(light.x - hx, light.z - hz)).toBeLessThan(0.02);
+    expect(Math.abs(y + made.hook![1] - light.up - FLAME_UNDER_THE_HOOK)).toBeLessThan(0.01);
+    // It is over the machine, and over anybody's head.
+    const [mx, , mz] = LAYOUT.machine;
+    expect(Math.hypot(light.x - mx, light.z - mz)).toBeLessThan(0.9);
+    expect(light.up - y).toBeGreaterThan(2);
+    // And what there is to see of it from down the line is the same one.
+    const far = horizonOf('copperline_halt', seed).lights.find(({ id }) => id === 'the-lamp')!;
+    expect(Math.hypot(far.x - hx, far.z - hz)).toBeLessThan(0.02);
+    expect(Math.abs(far.up - light.up)).toBeLessThan(0.05);
+  });
+
+  it('is the only hook that anything hangs from, at any of them', () => {
+    const hooks = ENVIRONMENTS.flatMap(({ id }) => camp(id, SEEDS[0]!).standing.filter(({ made }) => made.hook).map((one) => one.id));
+    expect(hooks).toEqual(['lamp_post']);
   });
 });
 

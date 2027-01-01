@@ -250,6 +250,7 @@ ${SKY_LIGHTS_GLSL}
 vec3 skyBehind(vec3 dir, vec3 discs) {
   vec4 deck = skyClouds(dir);
   vec3 far = skyGradient(dir) + discs + skyCurtain(dir, uCurtain, 0.0) + skyCurtain(dir, uCurtainToo, 2.7) + skyFarStorm(dir);
+  far = skyStorm(dir, far);
   far = mix(far, uWispsLit * (0.6 + 0.4 * skyToward(dir, uLitFrom)), 0.7 * skyWisps(dir));
   return mix(mix(far, deck.rgb, deck.a) + skyBow(dir), vec3(0.86, 0.90, 1.0), uFlash);
 }

@@ -154,6 +154,8 @@ export interface CampsiteAmbienceSpec {
   readonly nightFloorDb: number;
   /** What there is to walk about on. */
   readonly ground?: string;
+  /** Which one of its kind this campsite is. Some of what is heard is where the picture has it, and the picture goes by this. */
+  readonly campsiteSeed?: string;
 }
 
 /** How each wind character behaves, beyond its level and its gustiness. */

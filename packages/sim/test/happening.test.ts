@@ -106,6 +106,14 @@ describe('what takes place', () => {
     expect(events[1]!.at - events[0]!.at).toBeGreaterThan(60);
   });
 
+  it('never begins in front of somebody, if nobody was there to do it', () => {
+    const lamp = made({ begins: 'unseen', toldAtS: 3, seenS: 2.5 });
+    expect(kinds(go(lamp, 1500, sitting([LANTERN])))).toEqual(['noticing']);
+    // They look round at something, and look back.
+    expect(kinds(go(lamp, 3, sitting([])))).toEqual(['began']);
+    expect(kinds(go(lamp, 4, sitting([LANTERN])))).toEqual(['discovered']);
+  });
+
   it('holds nothing else up while it is only waiting to be looked at, and keeps out of its way', () => {
     const porch = secret({ begins: 'in-sight', forS: 118, toldAtS: 5, seenS: 4 });
     const other = { ...secret({ forS: 50, toldAtS: 47 }), id: 'the_other' };

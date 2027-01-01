@@ -7,9 +7,12 @@
  */
 
 import type { BufferGeometry } from 'three';
-import { offLine, onLine, terrainHeight, type RailLine, type WayOut } from '@somemore/sim';
+import { offLine, onLine, outOfFrame, terrainHeight, type RailLine, type WayOut } from '@somemore/sim';
+import { FLAME_UNDER_THE_HOOK } from '../render/bench.js';
 import { cutStrip, type TerrainGrid } from '../render/geometry.js';
 import { BALLAST, CHAIR_M, GANTRY_M, GLASS, LINE_M, OUT_THERE, PLATFORM, RAIL_TOP_M, bedOver, overBed } from '../render/line.js';
+import { BRACKET } from '../render/measures.js';
+import { LAYOUT } from './layout.js';
 import { TRACK } from './undergrowth.js';
 
 export const HALT = 'copperline_halt';
@@ -32,6 +35,17 @@ const ease = (from: number, to: number, x: number): number => {
 
 /** How high the ground is, or was. */
 export type Ground = (x: number, z: number) => number;
+
+/** Where the flame of a lantern is that hangs from the bracket of the lamp post, which goes out over the machine. */
+export function onTheBracket(post: { readonly x: number; readonly z: number; readonly rotation: number }, ground: Ground): { readonly x: number; readonly up: number; readonly z: number } {
+  const foot = outOfFrame(post, 0, -BRACKET.behindM);
+  const over = Math.atan2(LAYOUT.machine[2] - foot.z, LAYOUT.machine[0] - foot.x);
+  return {
+    x: foot.x + Math.cos(over) * BRACKET.outM,
+    up: ground(post.x, post.z) + BRACKET.hookM - FLAME_UNDER_THE_HOOK,
+    z: foot.z + Math.sin(over) * BRACKET.outM,
+  };
+}
 
 /** How high the bed of it is this far along, and the tops of the rails, given the ground as it was before there was a line. */
 export const bedAt = (level: Ground, along: number): number =>

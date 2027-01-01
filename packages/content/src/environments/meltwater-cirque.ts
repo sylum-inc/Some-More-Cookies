@@ -61,6 +61,9 @@ export const MELTWATER_CIRQUE: EnvironmentManifest = {
       snow_patches: 'They shrink and grow, and never quite go.',
       boot_cache: 'There is a pencil in it, and a book to sign.',
     },
+    since: {
+      mc_the_thaw: { snow_patches: 'One night the middle one let go. That is the grey fan below.' },
+    },
     finds: {
       mc_register_tin: 'Every few years, just initials and a drawing of the headwall. It gets a little better each time.',
       mc_thing_in_the_tarn: 'A pack frame, upright, three metres down. A long time ago, somebody put their pack down.',
@@ -353,6 +356,7 @@ export const MELTWATER_CIRQUE: EnvironmentManifest = {
       channels: ['distant-sounds', 'campsite-changes'],
       oneTime: true,
       leavesEvidence: 'The debris fan is permanent, and the middle snowfield keeps its new shape on every future visit.',
+      happens: { forS: 48, toldAtS: 13.5, heard: 'A long grinding, high on the headwall', shows: 'Snow and dust coming down the headwall' },
       rarity: 0.1,
       optional: true,
       gatesNothing: true,

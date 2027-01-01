@@ -56,7 +56,7 @@ const DOUBLINGS = 11;
 /** And heights by their square root, up to this. */
 const TALLEST = 1600;
 
-type Rgb = [number, number, number];
+export type Rgb = [number, number, number];
 
 /** A stretch of country: what the painter needs to know about anywhere on it. */
 export interface Country {
@@ -99,7 +99,20 @@ export interface PaintedStrip {
 export const bearingOfColumn = (column: number): number => (column + 0.5) * PER_COLUMN;
 export const columnOfBearing = (bearing: number): number =>
   Math.floor((((bearing / (Math.PI * 2)) % 1) + 1) % 1 * STRIP.width) % STRIP.width;
-const elevationOfRow = (row: number): number => STRIP.low + (row + 0.5) * PER_ROW;
+export const elevationOfRow = (row: number): number => STRIP.low + (row + 0.5) * PER_ROW;
+
+/** Some of the columns, from one of them round to another. */
+export interface Columns {
+  readonly first: number;
+  readonly many: number;
+}
+const ALL_OF_IT: Columns = { first: 0, many: STRIP.width };
+/** Every column with anything of what is between those two bearings in it. */
+export const columnsBetween = (from: number, to: number): Columns => {
+  const first = Math.floor(from / PER_COLUMN);
+  return { first: ((first % STRIP.width) + STRIP.width) % STRIP.width, many: Math.ceil(to / PER_COLUMN) - first };
+};
+
 /** The nearest way to this one that falls between two columns, so that what stands there is as wide to the left of it as to the right. */
 export const betweenColumns = (bearing: number): number => Math.round(bearing / PER_COLUMN) * PER_COLUMN;
 
@@ -158,7 +171,8 @@ export function lumps(x: number, z: number, seed: number): number {
   return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
 }
 
-export function paintStrip(country: Country): PaintedStrip {
+/** All of it, or only some of its columns, with nothing in the rest. */
+export function paintStrip(country: Country, { first, many }: Columns = ALL_OF_IT): PaintedStrip {
   const { width, height } = STRIP;
   const what = new Uint8Array(width * height * 4);
   const where = new Uint8Array(width * height * 4);
@@ -184,7 +198,8 @@ export function paintStrip(country: Country): PaintedStrip {
    * over run, against the rows' own slopes, so the walk needs no trigonometry.
    */
   const slopes = Float64Array.from({ length: height }, (_, row) => Math.tan(elevationOfRow(row)));
-  for (let column = 0; column < width; column++) {
+  for (let i = 0; i < many; i++) {
+    const column = (first + i) % width;
     const bearing = bearingOfColumn(column);
     const cx = Math.cos(bearing);
     const cz = Math.sin(bearing);
@@ -258,6 +273,7 @@ export function paintStrip(country: Country): PaintedStrip {
       const u = across < 1 ? 0 : (c + 0.5 - middle) / across;
       if (Math.abs(u) > 0.5 || (across < 1 && c !== Math.floor(middle))) continue;
       const column = ((c % width) + width) % width;
+      if ((column - first + width) % width >= many) continue;
       for (let r = Math.max(0, Math.floor(base) - 1); r < Math.min(height, Math.ceil(top)); r++) {
         const at = r * width + column;
         if (depth[at]! < distance) continue;
@@ -281,6 +297,104 @@ export function paintStrip(country: Country): PaintedStrip {
     }
   }
   return { what, where, skyline };
+}
+
+/* --- Something that changes it -------------------------------------------- */
+
+/** How one place in it is, while it is changing. */
+export interface Happened {
+  /** It is already as it will be. */
+  gone: boolean;
+  /** How much there is in the air in front of it, 0..1, and how light that is: 0 is rock dust and 1 is snow. */
+  much: number;
+  light: number;
+}
+
+/** The one thing in the country that will not be as it was. */
+export interface Change {
+  /** How it is when that is over. */
+  readonly leaves: Country;
+  /** All of it is between these bearings. */
+  readonly from: number;
+  readonly to: number;
+  /** How that is going, so many seconds into it, for each place in there, by which way it is, how high it stands and how high up it is seen. With `still`, without anything moving. */
+  readonly goes: (seconds: number, still: boolean) => (bearing: number, high: number, up: number, out: Happened) => void;
+}
+
+/** Rock dust and snow, in the air. */
+const [ROCK_DUST, SNOW_DUST]: readonly [Rgb, Rgb] = [
+  [0.6, 0.61, 0.63],
+  [0.9, 0.93, 0.97],
+];
+
+/**
+ * A few columns of a strip that are painted again and again, for as long as
+ * something is coming down them.
+ *
+ * They are painted once more when everything else is, as they will be when it is
+ * over. What there is in between is each dot of the one or of the other, with
+ * dust in front of it, which is little enough to do ten times a second.
+ */
+export class Changing {
+  private readonly columns: Columns;
+  private readonly was: PaintedStrip;
+  private readonly will: PaintedStrip;
+  /** The highest row with any land in it, of all of them. */
+  readonly rows: number;
+  private readonly here: Happened = { gone: false, much: 0, light: 0 };
+
+  constructor(
+    private readonly strip: PaintedStrip,
+    private readonly change: Change,
+  ) {
+    this.columns = columnsBetween(change.from, change.to);
+    this.will = paintStrip(change.leaves, this.columns);
+    let top: number = STRIP.low;
+    this.each((column) => (top = Math.max(top, strip.skyline[column]!)));
+    this.rows = Math.min(STRIP.height, Math.ceil((top - STRIP.low) / PER_ROW));
+    this.was = { ...strip, what: strip.what.slice(0, this.rows * STRIP.width * 4), where: strip.where.slice(0, this.rows * STRIP.width * 4) };
+  }
+
+  private each(does: (column: number) => void): void {
+    for (let i = 0; i < this.columns.many; i++) does((this.columns.first + i) % STRIP.width);
+  }
+
+  /** From which number in the picture's bytes, and how many of them, each row of it is: two of those where it goes over the edge. */
+  spans(): { start: number; count: number }[] {
+    const { first, many } = this.columns;
+    const before = Math.min(many, STRIP.width - first);
+    return Array.from({ length: this.rows }, (_, row) => row * STRIP.width * 4).flatMap((row) => [
+      { start: row + first * 4, count: before * 4 },
+      ...(before < many ? [{ start: row, count: (many - before) * 4 }] : []),
+    ]);
+  }
+
+  /** Paints it as it is, so many seconds after that began. */
+  show(seconds: number, still: boolean): void {
+    const { strip, was, will, here, rows } = this;
+    const goes = this.change.goes(seconds, still);
+    this.each((column) => {
+      const bearing = bearingOfColumn(column);
+      const [east, south] = [Math.cos(bearing), Math.sin(bearing)];
+      for (let row = 0; row < rows; row++) {
+        const o = (row * STRIP.width + column) * 4;
+        if (!was.what[o + 3]) continue;
+        const stands = (was.where[o + 3]! / 255) ** 2 * TALLEST;
+        goes(bearing, stands, elevationOfRow(row), here);
+        const under = here.gone ? will : was;
+        for (let i = 0; i < 3; i++) {
+          const dust = (ROCK_DUST[i]! + (SNOW_DUST[i]! - ROCK_DUST[i]!) * here.light) * 255;
+          strip.what[o + i] = Math.round(under.what[o + i]! + (dust - under.what[o + i]!) * here.much);
+        }
+        // What is in the air has the light from over it, and not the shape of the wall it is in front of.
+        for (let i = 0; i < 2; i++) {
+          const faces = 127.5 - 64 * (i === 0 ? east : south);
+          strip.where[o + i] = Math.round(under.where[o + i]! + (faces - under.where[o + i]!) * here.much);
+        }
+        for (let i = 2; i < 4; i++) strip.where[o + i] = under.where[o + i]!;
+      }
+    });
+  }
 }
 
 const clampTurn = (v: number): number => (v < -0.95 ? -0.95 : v > 0.95 ? 0.95 : v);

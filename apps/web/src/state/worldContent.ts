@@ -112,6 +112,12 @@ function railAt({ activities }: EnvironmentManifest): RitualWorldContent['rail']
   return kept && ends ? { line: LINE, kept, ends } : undefined;
 }
 
+/** What is said of that landmark after each of the things that can be seen on it, if there are any. */
+function sinceThen(since: EnvironmentManifest['says']['since'], landmarkId: string): Readonly<Record<string, string>> | undefined {
+  const said = Object.entries(since ?? {}).flatMap(([secretId, things]) => (things[landmarkId] === undefined ? [] : [[secretId, things[landmarkId]] as const]));
+  return said.length > 0 ? Object.fromEntries(said) : undefined;
+}
+
 export function worldContentFor(environment: EnvironmentManifest): RitualWorldContent {
   const { says } = environment;
   return {
@@ -132,6 +138,7 @@ export function worldContentFor(environment: EnvironmentManifest): RitualWorldCo
       ...landmark,
       note: says.things[landmark.id] ?? '',
       ...pick('covered', says.covered?.[landmark.id]),
+      ...pick('since', sinceThen(says.since, landmark.id)),
     })),
     trailBearing: Math.atan2(LAYOUT.trailStart[2], LAYOUT.trailStart[0]),
     occupied: campFurniture(),

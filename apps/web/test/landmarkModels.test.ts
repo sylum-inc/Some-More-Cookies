@@ -6,8 +6,8 @@
 
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { getEnvironment } from '@somemore/content';
-import { LOCOMOTION, Rng, STEP_UP_M, WALL, deckHeight, footing, onLine, terrainHeight, type WalkableWorld } from '@somemore/sim';
+import { ENVIRONMENTS, getEnvironment } from '@somemore/content';
+import { LOCOMOTION, Rng, STEP_UP_M, TUB, WALL, deckHeight, footing, onLine, terrainHeight, type WalkableWorld } from '@somemore/sim';
 import { createDriftGeometry, terrainGridFor } from '../src/render/geometry.js';
 import { Made, type Flat, type Spot } from '../src/render/landmarkMaker.js';
 import { CELLS, LANDMARK_SHEET, paintLandmarks } from '../src/render/landmarkSheet.js';
@@ -18,7 +18,7 @@ import { LINE } from '../src/scene/line.js';
 import { TRAIL_BEARING, TREE_LANDMARKS } from '../src/scene/wood.js';
 import { EVERY_CAMP, SEEDS, camp } from './camp.js';
 
-function stand(id: string, seed: string, planOnly = false): StandingLandmark[] {
+function stand(id: string, seed: string, planOnly = false, leftHere: readonly { readonly secretId: string }[] = []): StandingLandmark[] {
   const { world, landmarks } = camp(id, seed);
   return standLandmarks({
     environmentId: id,
@@ -27,6 +27,7 @@ function stand(id: string, seed: string, planOnly = false): StandingLandmark[] {
     basin: world.basin,
     ground: (x, z) => terrainHeight(x, z, world.seed, world.amplitude, world.basin),
     landmarks,
+    leftHere,
     planOnly,
   });
 }
@@ -426,5 +427,25 @@ describe('what the catalogue counts out', () => {
     expect(one('ashfall_barrens', 'the_tub').pools).toHaveLength(0);
     for (const [id, name] of [['sweetgrass_coulee', 'fence_line'], ['copperline_halt', 'signal_gantry']] as const) expect(one(id, name).wires.length, name).toBeGreaterThan(10);
     expect(one('foxglove_fells', 'the_gate').swings).not.toBeNull();
+  });
+
+  it('has the ground stop what comes out of a vent, and nothing else that steams', () => {
+    for (const { id } of ENVIRONMENTS) for (const { id: name, made } of stand(id, 'hollow')) for (const { vent } of made.steam) expect(vent, `${id} ${name}`).toBe(name === 'steam_vents');
+  });
+
+  it.each(SEEDS)('has a thin new vent by the tub afterwards, for good, and only afterwards (%s)', (seed) => {
+    const tub = (leftHere: readonly { readonly secretId: string }[]) => stand('ashfall_barrens', seed, false, leftHere).find(({ id }) => id === 'the_tub')!.made;
+    const [before, after] = [tub([]), tub([{ secretId: 'ab_the_ground_breathes' }])];
+    expect(tub([{ secretId: 'ab_ravens_shelf' }]).steam).toEqual(before.steam);
+    expect(after.steam).toHaveLength(before.steam.length + 1);
+    // Beside the box and in front of it, on ground that nobody puts their foot into the tub from, and not under the tarp.
+    const { at: [x, y, z], much } = after.steam.find(({ at }) => !before.steam.some((was) => was.at[0] === at[0] && was.at[2] === at[2]))!;
+    expect(Math.abs(x)).toBeGreaterThan(TUB.wideM / 2 + 0.1);
+    expect(z).toBeGreaterThan(-TUB.behindM + TUB.deepM / 2);
+    expect(y).toBeLessThan(0.3);
+    expect(much).toBeLessThan(0.5);
+    // Everything else about the tub is as it was.
+    expect(after.stops).toEqual(before.stops);
+    expect(after.finds.map(({ id }) => id)).toEqual(before.finds.map(({ id }) => id));
   });
 });

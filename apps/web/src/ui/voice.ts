@@ -135,6 +135,9 @@ const [GOOD_FOR_S, SOON_FOR_S] = [60, 30];
  * come was the only one anybody read. So they wait for a moment when nothing
  * else is being said and somebody is just standing there, and what does not get
  * one is not said. There is another evening.
+ *
+ * Nor is it one of those while there is something going on to look at: in the
+ * middle of a whole storm is not when to be told that it gets cold by the river.
  */
 export class Asides {
   private waiting: { readonly aside: Aside; waitedS: number }[] = [];
@@ -150,14 +153,14 @@ export class Asides {
     this.waiting = this.waiting.filter(({ aside }) => aside.what !== what);
   }
 
-  /** A step later. What there is to say, if this is the moment for it. */
-  next(dt: number, speaking: boolean, stillS: number): Aside | null {
+  /** A step later. What there is to say, if this is the moment for it. While something takes place that is only what is about that, or about what is on its way. */
+  next(dt: number, speaking: boolean, stillS: number, takesPlace = false): Aside | null {
     this.quietS = speaking ? 0 : this.quietS + dt;
     this.sinceS += dt;
     for (const one of this.waiting) one.waitedS += dt;
     this.waiting = this.waiting.filter(({ aside, waitedS }) => waitedS < (aside.soon ? SOON_FOR_S : GOOD_FOR_S));
     if (this.quietS < QUIET_S || stillS < STILL_S) return null;
-    const ready = this.waiting.filter(({ aside }) => aside.soon || this.sinceS >= APART_S);
+    const ready = this.waiting.filter(({ aside }) => aside.soon || (!takesPlace && this.sinceS >= APART_S));
     const one = ready.find(({ aside }) => aside.soon) ?? ready.find(({ aside }) => aside.theirs) ?? ready[0];
     if (!one) return null;
     this.quietS = this.sinceS = 0;

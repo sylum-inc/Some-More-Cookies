@@ -44,7 +44,7 @@ import { STICK_REACH } from './roast.js';
 type Placed = RitualState['assembly']['components'][number];
 
 /** What everything cut from the bench's own sheet is drawn with. */
-function useBenchMaterial(settings: RenderSettings): THREE.MeshStandardMaterial {
+export function useBenchMaterial(settings: RenderSettings): THREE.MeshStandardMaterial {
   const material = useMemo(
     () => createPs1Material({ settings, map: benchTexture(), roughness: 0.86, sheen: 0.35, vertexColors: true }),
     [settings],

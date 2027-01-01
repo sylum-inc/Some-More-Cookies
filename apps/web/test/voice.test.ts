@@ -102,11 +102,11 @@ describe('a line that goes by itself', () => {
 
 describe('what a campsite says by itself', () => {
   /** What is said, and when, to somebody who is doing this at each second of it. */
-  const evening = (asides: Asides, seconds: number, at: (s: number) => { readonly speaking?: boolean; readonly stillS?: number } = () => ({})): readonly (readonly [number, string])[] => {
+  const evening = (asides: Asides, seconds: number, at: (s: number) => { readonly speaking?: boolean; readonly stillS?: number; readonly takesPlace?: boolean } = () => ({})): readonly (readonly [number, string])[] => {
     const said: (readonly [number, string])[] = [];
     for (let i = 0; i < seconds * 10; i += 1) {
-      const { speaking = false, stillS = 100 } = at(i / 10);
-      const aside = asides.next(0.1, speaking, stillS);
+      const { speaking = false, stillS = 100, takesPlace = false } = at(i / 10);
+      const aside = asides.next(0.1, speaking, stillS, takesPlace);
       if (aside) said.push([Math.round(i / 10), aside.words]);
     }
     return said;
@@ -164,6 +164,18 @@ describe('what a campsite says by itself', () => {
     asides.drop('noticing');
     asides.add({ what: 'noticing', words: 'Stay a while.', soon: true });
     expect(evening(asides, 20).map(([, words]) => words)).toEqual(['Stay a while.']);
+  });
+
+  it('is nothing about the place while there is something going on in it', () => {
+    const asides = new Asides();
+    asides.add({ what: 'cold', words: 'There is river air at your knees.' });
+    expect(evening(asides, 40, () => ({ takesPlace: true }))).toEqual([]);
+    // Which way to look is about that, and rain on its way is on its way.
+    asides.add({ what: 'look', words: 'Look behind you.', soon: true });
+    expect(evening(asides, 5, () => ({ takesPlace: true })).map(([, words]) => words)).toEqual(['Look behind you.']);
+    asides.add({ what: 'wind', words: 'wind' });
+    expect(evening(asides, 50, () => ({ takesPlace: true }))).toEqual([]);
+    expect(evening(asides, 5).map(([, words]) => words)).toEqual(['wind']);
   });
 
   it('is not the same thing twice over, or nothing', () => {

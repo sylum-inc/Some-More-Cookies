@@ -82,6 +82,7 @@ import {
 } from './place.js';
 import { curiosAmong, curioAt, curiosLeft, type Curio } from './curios.js';
 import {
+  isChangedBy,
   placeLandmarks,
   landmarkAt,
   type DryGround,
@@ -98,6 +99,7 @@ import {
   type GatherResult,
 } from './gathering.js';
 import { bringTheWind, describeWeather, describeWeatherChange, type WeatherKind, createWeather, skyEventSeen, stepWeather, weatherFireEffect, type WeatherProfile, type WeatherState, DEFAULT_WEATHER_PROFILE } from './weather.js';
+import { farStorm, stormWay } from './storm.js';
 import {
   callIn,
   calledIn,
@@ -136,6 +138,7 @@ import {
 } from './radio.js';
 import {
   createDiscovery,
+  isTakingPlace,
   createObservation,
   discoveryEvidence,
   discoverySignals,
@@ -1294,6 +1297,7 @@ export function createRitual(options: RitualOptions): RitualState {
     ...(options.together ? { together: true } : {}),
   });
   const leftHere = permanentEvidence(discovery).map(({ secretId, visitIndex }) => ({ secretId, ago: Math.max(1, discovery.visitIndex - visitIndex) }));
+  for (const { secretId } of leftHere) isChangedBy(landmarks, secretId);
 
   return {
     stage: 'arriving',
@@ -1758,8 +1762,13 @@ function splashing(ritual: RitualState): number {
  */
 const SILENT_STAGES: ReadonlySet<RitualStage> = new Set<RitualStage>(['arriving', 'reveal']);
 
+/** How long it is after something has taken place before anything else is heard from a long way off, seconds. */
+const AFTER_THAT_S = 25;
+
 /** The campsite's own voice, conditioned on the night the player is in. */
 function stepThePlace(ritual: RitualState, dt: number): void {
+  // One thing at a time. A train is four minutes going by, and would go through the middle of "then it is quiet".
+  if (isTakingPlace(ritual.discovery)) ritual.place.untilDistant = Math.max(ritual.place.untilDistant, AFTER_THAT_S);
   placeScratch.elapsed = ritual.elapsed;
   placeScratch.deepNight = ritual.window === 'deep-night' || ritual.window === 'pre-dawn';
   placeScratch.temperatureC = ritual.weather.temperatureC;
@@ -2386,6 +2395,10 @@ function harvestWorldEvents(ritual: RitualState): void {
 
   for (const event of drainDiscoveryEvents(ritual.discovery)) {
     ritual.discoveryEvents.push(event);
+    if (event.kind === 'began') isChangedBy(ritual.landmarks, event.secretId);
+    // What sends any is a storm, and it comes from wherever that has got to.
+    const { wind, atS = 0 } = event.later ?? {};
+    if (wind) bringTheWind(ritual.weather, wind, farStorm(stormWay(ritual), atS).way);
     if (event.kind !== 'discovered') continue;
     ritual.traces.push(
       createTrace(`secret:${event.secretId}`, discoveryEvidence(event), now, {

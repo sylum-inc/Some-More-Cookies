@@ -32,6 +32,14 @@ export const TRANSOM = { wide: 1.3, narrows: 0.1, high: 0.51, across: 82, down: 
 export const LEDGE = { at: [3.7, 2.05, -0.02], thick: 0.145, turned: 1.24, out: 0.215, over: 0.035, high: 1.96, down: 0.42, away: 0.46 } as const;
 export const TUB_BENCH = { aside: -1.61, from: -0.23, to: 1.02, high: 0.465, wide: 0.3 } as const;
 
+/** "All three fumaroles stop, together, for about ninety seconds." */
+export const VENTS_STOP_S = 90;
+/** And where there is one more of them after that, in the tub's own frame: how far along its front, and how far out from that. */
+export const NEW_VENT = { aside: 1.14, out: 0.2 } as const;
+
+/** "The bracket still there": how far behind the front of the lamp post its foot is, how far out over the machine from that, and how high, the ring is and what the three stays of it meet in. */
+export const BRACKET = { behindM: 0.12, outM: 1.05, ringM: 2.72, hookM: 2.84 } as const;
+
 /** Under the bench by the tub, in the box on the stump, under the turves and on the edge of the platform. */
 export const UNDER_BENCH = { down: 0.4 } as const;
 export const CACHE = { down: 0.64 } as const;

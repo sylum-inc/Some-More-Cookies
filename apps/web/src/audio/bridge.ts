@@ -27,6 +27,7 @@ import {
   windAt,
   WRITTEN_S,
   type CallingEvent,
+  type DiscoveryEvent,
   type DistantSoundSpec,
   type Happening,
   type ListeningEvent,
@@ -153,6 +154,8 @@ function goesOn({ species: { haunt }, way, aloft }: WildlifeAnimal, floor: Foots
 
 /** How long the machine has been finished for before anything says so. */
 const THINKS_ABOUT_IT_S = 2.8;
+/** What began no longer ago than this is heard to begin. */
+const JUST_NOW_S = 1;
 
 /** Nobody hears a moth from any further off than this. */
 const FLUTTERS_WITHIN_M = 3.2;
@@ -462,7 +465,7 @@ export class AudioBridge {
       this.airOf = ritual;
       this.wasSeated = presence.seated;
       engine.far?.stop();
-      engine.water?.place(waterHere(ritual, this.campsite?.spec.waterPresence ?? 0.5));
+      engine.water?.place(waterHere(ritual, this.campsite?.spec.waterPresence ?? 0.5, this.campsite?.spec.campsiteSeed));
       engine.insects?.place(ritual.options.environmentId ?? '', perchesHere(ritual));
     }
 
@@ -491,13 +494,23 @@ export class AudioBridge {
 
     if (place.heard) this.hear(place.heard, ritual, engine);
     // And what anything that is taking place has to do with any of them, from when it begins, or from when they came.
-    const now = ritual.discovery.happenings.find(({ waits }) => !waits) ?? null;
-    if (now !== this.takingPlace) {
-      this.takingPlace = now;
-      if (now) this.doTo(now.secretId, engine, now.seconds);
+    for (const one of ritual.discovery.happenings) {
+      if (one.waits || this.takenUp.has(one)) continue;
+      this.takenUp.add(one);
+      // There is only what it sounds like when it happens for whoever was here then.
+      if (one.seconds < JUST_NOW_S) engine.far?.play(one.secretId, whence({ id: one.secretId }, ritual));
+      this.doTo(one.secretId, engine, one.seconds);
+    }
+    // And what there is to hear of it further on, when it comes, from wherever it has got to.
+    for (const { later } of this.goneOn.take(ritual.discoveryEvents, this.goneOnScratch)) {
+      if (!later?.sounds) continue;
+      engine.far?.play(later.sounds, whence({ id: later.sounds, from: later.from }, ritual));
+      this.doTo(later.sounds, engine);
     }
   }
-  private takingPlace: Happening | null = null;
+  private readonly takenUp = new WeakSet<Happening>();
+  private readonly goneOn = new EventLogReader<DiscoveryEvent>();
+  private readonly goneOnScratch: DiscoveryEvent[] = [];
 
   /** Something a long way off, from where that is, by whoever has the sound of it, and whatever else it does. */
   private hear(heard: DistantSoundSpec, ritual: RitualState, engine: AudioEngine): void {
@@ -531,6 +544,7 @@ export class AudioBridge {
     if (does.water) engine.water?.turn(does.water.by, does.water.forS);
     if (does.laps) engine.water?.hurry(does.laps);
     if (does.hush && does.hush.forS > since) engine.insects?.hush(does.hush.forS - since, does.hush.together);
+    if (does.vents && does.vents > since) engine.water?.stop(does.vents - since);
     if (does.dead) {
       engine.ambience?.hold(does.dead);
       engine.water?.hold(does.dead);

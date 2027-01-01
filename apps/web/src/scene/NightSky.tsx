@@ -36,6 +36,7 @@ import {
 } from '@somemore/sim';
 import { MOON_APPARENT_RADIUS } from '../render/moon.js';
 import { aroundTheEye, hangMoon, skyDirection } from '../render/sky.js';
+import { LIGHTS, behindTheStorm } from '../render/skyLights.js';
 import { showTheSky } from './skyShow.js';
 import { drownPoints, drownWash, holdsStars } from '../render/water.js';
 
@@ -352,6 +353,7 @@ export function lightStars(
   visibility: number,
   time: number | null,
   moonward: THREE.Vector3 | null,
+  behind: Behind | null = null,
 ): void {
   const at = geometry.getAttribute('position').array;
   const baked = geometry.getAttribute('baked').array;
@@ -372,11 +374,12 @@ export function lightStars(
         const restless = 0.1 + 0.4 * (1 - Math.min(1, height * 1.6)) ** 2;
         level *= 1 - restless * (0.5 + 0.5 * Math.sin(time * (4 + (i % 7) * 0.8) + i * 2.4));
       }
-      // Nothing shines through the moon.
-      if (level > 0 && moonward) {
+      // Nothing shines through the moon, or through a storm.
+      if (level > 0 && (moonward || behind)) {
         const east = e[0] * x + e[4] * y + e[8] * z;
         const south = e[2] * x + e[6] * y + e[10] * z;
-        if (east * moonward.x + height * moonward.y + south * moonward.z > MOON_EDGE) level = 0;
+        if (moonward && east * moonward.x + height * moonward.y + south * moonward.z > MOON_EDGE) level = 0;
+        if (behind) level *= 1 - behind(east, height, south);
       }
     }
     for (let k = 0; k < 3; k++) out[i * 3 + k] = (baked[i * 3 + k] as number) * level;
@@ -385,6 +388,9 @@ export function lightStars(
 }
 
 const MOON_EDGE = Math.cos(MOON_APPARENT_RADIUS * 1.05);
+
+/** How much there is in front of what is that way, 0..1, one long. */
+type Behind = (x: number, y: number, z: number) => number;
 
 /* -------------------------------------------------------------------------- */
 /* The galaxy                                                                 */
@@ -642,6 +648,7 @@ export function NightSky({ ritual, still = false, flicker = 1 }: NightSkyProps):
     const { moon } = stargazing.sky;
     const cloud = ritual.weather.cloudCover;
     showTheSky(ritual, { seconds: clock.elapsedTime, still, flicker });
+    const behind = LIGHTS.uStorm.value.w > 0 ? behindTheStorm : null;
 
     /*
      * The sky is rigid, so it is turned rather than recomputed. Everything that
@@ -664,7 +671,7 @@ export function NightSky({ ritual, still = false, flicker = 1 }: NightSkyProps):
        * the halo is the moon's own light scattered in the air.
        */
       const above = Math.max(0, MOONWARD.y);
-      const level = moon.illumination * (0.35 + above * 0.65) * (1 - cloud * 0.6) * clamp01(above * 12);
+      const level = moon.illumination * (0.35 + above * 0.65) * (1 - cloud * 0.6) * clamp01(above * 12) * (1 - (behind?.(MOONWARD.x, MOONWARD.y, MOONWARD.z) ?? 0));
       haloRef.current.visible = level > 0.02;
       haloRef.current.position.copy(MOONWARD).multiplyScalar(HALO_DISTANCE);
       // Flat, and turned to face the eye, which is always at the middle.
@@ -684,12 +691,12 @@ export function NightSky({ ritual, still = false, flicker = 1 }: NightSkyProps):
     );
     const time = still ? null : clock.elapsedTime;
     const moonward = moon.altitude > -MOON_APPARENT_RADIUS ? MOONWARD : null;
-    lightStars(stars.bright, BASIS, visibility, time, moonward);
-    lightStars(stars.soft, BASIS, visibility, time, moonward);
+    lightStars(stars.bright, BASIS, visibility, time, moonward, behind);
+    lightStars(stars.soft, BASIS, visibility, time, moonward, behind);
     // Squared, because the band is a low-contrast thing and is the first a hazy
     // sky takes away, long before it takes the stars.
-    fadeAtHorizon(galaxy.band, BASIS, visibility ** 2);
-    fadeAtHorizon(galaxy.grain, BASIS, visibility ** 2);
+    fadeAtHorizon(galaxy.band, BASIS, visibility ** 2, behind);
+    fadeAtHorizon(galaxy.grain, BASIS, visibility ** 2, behind);
     if (turningRef.current) turningRef.current.visible = visibility > 0.001;
     /*
      * And on the water, if it is lying still enough. The files promise it at
@@ -726,8 +733,8 @@ export function NightSky({ ritual, still = false, flicker = 1 }: NightSkyProps):
       for (const [a, b] of joins) {
         FROM.set(...slots[a]!.at).applyMatrix4(BASIS);
         TO.set(...slots[b]!.at).applyMatrix4(BASIS);
-        const lit = (height: number): number => 0.17 * visibility * clamp01(height / CLEAR_OF_THE_AIR);
-        draw(FROM, TO, lit(FROM.y), lit(TO.y));
+        const lit = ({ x, y, z }: THREE.Vector3): number => 0.17 * visibility * clamp01(y / CLEAR_OF_THE_AIR) * (1 - (behind?.(x, y, z) ?? 0));
+        draw(FROM, TO, lit(FROM), lit(TO));
       }
     }
     for (const meteor of stargazing.meteors.slice(0, METEOR_SEGMENTS)) {
@@ -737,7 +744,7 @@ export function NightSky({ ritual, still = false, flicker = 1 }: NightSkyProps):
       FROM.set(...skyDirection(meteor.azimuth, meteor.altitude));
       TO.set(...skyDirection(tail.azimuth, tail.altitude));
       // The tail fades to nothing, which is what makes it read as motion.
-      draw(FROM, TO, bright, 0);
+      draw(FROM, TO, bright * (1 - (behind?.(FROM.x, FROM.y, FROM.z) ?? 0)), 0);
     }
     lines.setDrawRange(0, segment * 2);
     positions.needsUpdate = true;
@@ -843,6 +850,7 @@ export function fadeAtHorizon(
   geometry: THREE.BufferGeometry,
   basis: THREE.Matrix4,
   visibility: number,
+  behind: Behind | null = null,
 ): void {
   const positions = geometry.getAttribute('position') as THREE.BufferAttribute;
   const colours = geometry.getAttribute('color') as THREE.BufferAttribute;
@@ -854,7 +862,11 @@ export function fadeAtHorizon(
       (e[5] as number) * positions.getY(i) +
       (e[9] as number) * positions.getZ(i);
     const t = Math.max(0, Math.min(1, height / HORIZON_FADE));
-    const level = t * t * (3 - 2 * t) * visibility;
+    let level = t * t * (3 - 2 * t) * visibility;
+    if (behind && level > 0) {
+      AXIS_A.fromBufferAttribute(positions, i).applyMatrix4(basis).normalize();
+      level *= 1 - behind(AXIS_A.x, AXIS_A.y, AXIS_A.z);
+    }
     colours.setXYZ(i, baked.getX(i) * level, baked.getY(i) * level, baked.getZ(i) * level);
   }
   colours.needsUpdate = true;

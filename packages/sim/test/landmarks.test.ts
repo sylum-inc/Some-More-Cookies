@@ -7,9 +7,11 @@
  * the fire or inside the freezer.
  */
 import { describe, expect, it } from 'vitest';
+import { sinceBegan } from '../src/discovery.js';
 import { placeLandmarks, landmarkAt, type LandmarkSpec } from '../src/landmarks.js';
-import { createRitual, visitLandmark } from '../src/ritual.js';
+import { arrive, createRitual, setPresence, stepRitual, visitLandmark, type RitualState } from '../src/ritual.js';
 import { Rng } from '../src/rng.js';
+import { SIM_DT } from '../src/types.js';
 
 const SPECS: LandmarkSpec[] = [
   { id: 'site_post_11', label: 'Site post 11', kind: 'signage', note: 'A weathered post with a reflector.' },
@@ -103,6 +105,48 @@ describe('placing the landmarks', () => {
     });
     // Whatever it can fit, it fits legally. It never overlaps to fit more.
     for (const landmark of cramped) expect(Math.hypot(landmark.x, landmark.z)).toBeGreaterThan(2.2);
+  });
+});
+
+describe('something that has happened here since', () => {
+  const LAMP: LandmarkSpec = { id: 'lamp_post', label: 'The lamp post', kind: 'built', note: 'No lamp and no glass.', since: { the_lamp_lights: 'A hurricane lantern.' } };
+  const secret = {
+    id: 'the_lamp_lights',
+    title: 'The lamp lights',
+    discovery: 'There is a light on the lamp post, which has had no lamp for decades.',
+    telling: 'A hurricane lantern, burning steadily.',
+    channels: ['campsite-changes', 'recurring-figures'],
+    oneTime: true,
+    leavesEvidence: 'The lantern stays on the bracket.',
+    rarity: 1,
+    optional: true,
+    gatesNothing: true,
+    happens: { begins: 'unseen', toldAtS: 3, seenS: 2 },
+  } as const;
+  const evening = (visitIndex: number, knownSecrets: readonly { secretId: string; at: number; visitIndex: number; oneTime: boolean; evidence: string }[] = []) => {
+    const ritual = createRitual({ campsiteSeed: 'somewhere', visitIndex, knownSecrets, world: { secrets: [secret], trailBearing: 0, landmarks: [...SPECS, LAMP] } } as never);
+    arrive(ritual);
+    return ritual;
+  };
+  const post = (ritual: RitualState) => ritual.landmarks.find(({ id }) => id === 'lamp_post')!;
+
+  it('is what is said of it from then on, and they are asked to look at it again', () => {
+    const ritual = evening(2);
+    expect(visitLandmark(ritual, 'lamp_post')!.telling).toBe('No lamp and no glass.');
+    expect(visitLandmark(ritual, 'lamp_post')!.telling).toBeNull();
+    setPresence(ritual, { inSight: [] });
+    for (let i = 0; i < 120 / SIM_DT && sinceBegan(ritual.discovery, 'the_lamp_lights') === null; i++) stepRitual(ritual, SIM_DT);
+    expect(sinceBegan(ritual.discovery, 'the_lamp_lights')).not.toBeNull();
+    expect(post(ritual).introduced).toBe(false);
+    expect(visitLandmark(ritual, 'lamp_post')!.telling).toBe('A hurricane lantern.');
+    // And nothing else has been changed by it.
+    for (const one of ritual.landmarks) if (one.id !== 'lamp_post') expect(one.note).toBe(SPECS.find(({ id }) => id === one.id)!.note);
+  });
+
+  it('is what is said of it on every evening after that', () => {
+    const known = [{ secretId: 'the_lamp_lights', at: 1, visitIndex: 2, oneTime: true, evidence: 'The lantern stays on the bracket.' }];
+    expect(post(evening(3, known)).note).toBe('A hurricane lantern.');
+    expect(post(evening(1)).note).toBe('No lamp and no glass.');
   });
 });
 

@@ -17,6 +17,7 @@ import { GUST, GUST_GLSL, setGust } from '../src/render/gust.js';
 import { MILL } from '../src/render/measures.js';
 import { WATER_GLSL } from '../src/render/water.js';
 import { gateSwung } from '../src/scene/Landmarks.js';
+import { outOf } from '../src/scene/landmarks.js';
 import { GANTRY, LINE } from '../src/scene/line.js';
 import { skylineFor, type FarLight, type Skyline } from '../src/scene/skylines.js';
 import { PLANE, ROUND_FROM_THE_WATER, TRUCK, perchesHere, planeAt, waterHere, whence } from '../src/scene/whence.js';
@@ -148,11 +149,23 @@ describe('where it is heard from', () => {
   });
 
   it('knows its own water, and where the vents are, and that there is none', () => {
-    const { ritual } = camp('ashfall_barrens', 'hollow');
-    const there = waterHere(ritual, 0.7)!;
-    const vents = ritual.landmarks.find(({ id }) => id === 'steam_vents')!;
-    expect(there.vents).toEqual([vents.x, 0.1, vents.z]);
+    const { ritual, standing } = camp('ashfall_barrens', 'hollow');
+    const there = waterHere(ritual, 0.7, 'hollow')!;
+    // All three of them, and each where there is steam to see.
+    const { made, ...front } = standing.find(({ id }) => id === 'steam_vents')!;
+    const drawn = made.steam.map(({ at: [x, , z] }) => outOf(front, [x, z]));
+    expect(there.vents).toHaveLength(3);
+    there.vents!.forEach(([x, , z], k) => {
+      expect(x).toBeCloseTo(drawn[k]![0], 5);
+      expect(z).toBeCloseTo(drawn[k]![1], 5);
+    });
     expect(there.presence).toBe(0.7);
+    // And the thin one that is there for good from the evening after they all stopped, where there is steam to see out of that.
+    expect(there.newVent).toBeUndefined();
+    const since = camp('ashfall_barrens', 'hollow', ['ab_the_ground_breathes']);
+    const { made: box, ...tub } = since.standing.find(({ id }) => id === 'the_tub')!;
+    const [nx, , nz] = waterHere(since.ritual, 0.7, 'hollow')!.newVent!;
+    expect(Math.min(...box.steam.map(({ at: [x, , z] }) => { const [sx, sz] = outOf(tub, [x, z]); return Math.hypot(sx - nx, sz - nz); }))).toBeLessThan(0.05);
     expect(waterHere(camp('pine_hollow', 'hollow').ritual, 0.5)!.vents).toBeUndefined();
     expect(waterHere(camp('copperline_halt', 'hollow').ritual, 0.5)).toBeNull();
     // "One very loud individual under the platform edge."

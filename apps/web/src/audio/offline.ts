@@ -186,6 +186,12 @@ function createBiquadState(): BiquadState {
   return { b0: 1, b1: 0, b2: 0, a1: 0, a2: 0, x1: [0, 0], x2: [0, 0], y1: [0, 0], y2: [0, 0] };
 }
 
+/** What is still going round in one that nothing is going into any more. */
+const ringing = ({ x1, x2, y1, y2 }: BiquadState): number =>
+  Math.abs(x1[0]) + Math.abs(x1[1]) + Math.abs(x2[0]) + Math.abs(x2[1]) + Math.abs(y1[0]) + Math.abs(y1[1]) + Math.abs(y2[0]) + Math.abs(y2[1]);
+/** As little of that as this is none: a hundred and eighty decibels down. */
+const RUNG_OUT = 1e-9;
+
 /** RBJ cookbook coefficients, normalised by a0, matching the WebAudio spec. */
 function updateBiquad(
   state: BiquadState,
@@ -412,6 +418,12 @@ export function renderOffline(
   const buffers = new Map<FakeAudioNode, [Float32Array, Float32Array]>();
   const computed = new Set<FakeAudioNode>();
   const visiting = new Set<FakeAudioNode>();
+  /*
+   * Those with nothing coming out of them in this block. A landslide is nine
+   * hundred of them, and at any one moment of it nearly all have either not
+   * begun or are over.
+   */
+  const silent = new Set<FakeAudioNode>();
   // Modulation can nest (an LFO into a gain whose source is itself modulated),
   // so scratch buffers come off a depth-indexed stack rather than one shared
   // array that a nested call would overwrite under the caller.
@@ -525,9 +537,12 @@ export function renderOffline(
 
     // Sum every upstream node first.
     const sources = inputs.get(node);
+    let quiet = true;
     if (sources) {
       for (const source of sources) {
         const [sl, sr] = pull(source, blockStart, count);
+        if (silent.has(source)) continue;
+        quiet = false;
         for (let i = 0; i < count; i += 1) {
           outL[i] = (outL[i] ?? 0) + (sl[i] ?? 0);
           outR[i] = (outR[i] ?? 0) + (sr[i] ?? 0);
@@ -535,9 +550,33 @@ export function renderOffline(
       }
     }
 
-    process(node, outL, outR, blockStart, count);
+    if (staysSilent(node, quiet, blockStart, blockStart + count / sampleRate)) silent.add(node);
+    else process(node, outL, outR, blockStart, count);
     visiting.delete(node);
     return out;
+  }
+
+  /**
+   * Whether nothing at all comes out of it in this block, with or without
+   * something going in. What modulates it has to be asked all the same, because
+   * it goes on turning; so those are never skipped.
+   */
+  function staysSilent(node: FakeAudioNode, quiet: boolean, from: number, to: number): boolean {
+    if (node instanceof FakeOscillatorNode || node instanceof FakeBufferSourceNode) {
+      if (node.startedAt === null || node.startedAt >= to) return true;
+      if (node.stoppedAt !== null && node.stoppedAt <= from) return true;
+      return node instanceof FakeBufferSourceNode && node.startDuration !== null && node.startedAt + node.startDuration <= from;
+    }
+    if (!quiet) return false;
+    if (node instanceof FakeGainNode) return !paramInputs.get(node.gain)?.length;
+    if (node instanceof FakeBiquadFilterNode) {
+      if (paramInputs.get(node.frequency)?.length) return false;
+      const state = stateOf(node);
+      if (state.biquad && ringing(state.biquad) > RUNG_OUT) return false;
+      state.biquad = null;
+      return true;
+    }
+    return node instanceof FakeStereoPannerNode || node instanceof FakePannerNode;
   }
 
   function process(
@@ -787,6 +826,7 @@ export function renderOffline(
     const count = Math.min(blockSize, frames - offset);
     const blockStart = startTime + offset / sampleRate;
     computed.clear();
+    silent.clear();
     const [bl, br] = pull(target, blockStart, count);
     for (let i = 0; i < count; i += 1) {
       left[offset + i] = bl[i] ?? 0;

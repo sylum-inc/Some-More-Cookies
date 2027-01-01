@@ -2,7 +2,8 @@
 
 import { describe, expect, it } from 'vitest';
 import { Rng, WATER_Y, dryBy, stepRitual, terrainHeight, type Swarm, type Vec3 } from '@somemore/sim';
-import { Cloud, type Lookout } from '../src/scene/clouds.js';
+import { VENTS_STOP_S } from '../src/render/measures.js';
+import { Cloud, midgesScattered, type Lookout } from '../src/scene/clouds.js';
 import { countryOf } from '../src/scene/country.js';
 import { SEEDS, camp, undergrowth } from './camp.js';
 
@@ -14,7 +15,7 @@ const swarmAt = (id: string, seed: string, most = 600): { cloud: Cloud; swarm: S
   const swarm: Swarm = { ...rest.ritual.wildlife.swarms[0]!, out: 1, hushed: 0 };
   return { cloud: new Cloud(swarm, country, most, new Rng(5)), swarm, country };
 };
-const look = (eye: Vec3, over: Partial<Lookout> = {}): Lookout => ({ eye, seconds: 3, dt: 1, dark: 1, ripple: 0, daylight: 0, lightAt: () => 0, still: false, flicker: 1, ...over });
+const look = (eye: Vec3, over: Partial<Lookout> = {}): Lookout => ({ eye, seconds: 3, dt: 1, dark: 1, ripple: 0, daylight: 0, lightAt: () => 0, still: false, flicker: 1, scattered: 0, ...over });
 const drawn = ({ points }: Cloud): { x: number; y: number; z: number; much: number }[] => {
   const { position, color } = points.geometry.attributes as Record<string, { getX(i: number): number; getY(i: number): number; getZ(i: number): number; getW(i: number): number }>;
   return Array.from({ length: points.geometry.drawRange.count }, (_, i) => ({ x: position!.getX(i), y: position!.getY(i), z: position!.getZ(i), much: color!.getW(i) }));
@@ -88,6 +89,22 @@ describe.each(SEEDS)('the midges at Ashfall Barrens (%s)', (seed) => {
       expect(high - low).toBeGreaterThan(1.2);
     }
     expect(all.every(({ x, z }) => swarm.about.some((lot) => Math.hypot(x - lot.x, z - lot.z) < 1))).toBe(true);
+  });
+
+  it('scatter when nothing comes out of the ground any more, and find their way back over it', () => {
+    const near = (scattered: number): number => {
+      cloud.follow(look({ x: 0, y: 1.6, z: 0 }, { scattered }));
+      const all = drawn(cloud);
+      return all.filter(({ x, z }) => swarm.about.some((lot) => Math.hypot(x - lot.x, z - lot.z) < 1)).length / all.length;
+    };
+    expect(near(0)).toBe(1);
+    expect(near(0.5)).toBeLessThan(0.7);
+    expect(near(1)).toBeLessThan(0.3);
+    // It is warm over the hole for a moment yet, and they are not told that it has come back.
+    expect([null, 0, 1.5].map(midgesScattered)).toEqual([0, 0, 0]);
+    expect([10, 50, VENTS_STOP_S].map(midgesScattered)).toEqual([1, 1, 1]);
+    expect(midgesScattered(VENTS_STOP_S + 10)).toBeGreaterThan(0.1);
+    expect(midgesScattered(VENTS_STOP_S + 20)).toBe(0);
   });
 
   it('are dark against a bright sky and pale against the night', () => {

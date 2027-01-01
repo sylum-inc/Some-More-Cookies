@@ -23,6 +23,7 @@ export * from './assembly.js';
 export * from './machine.js';
 export * from './sandwich.js';
 export * from './weather.js';
+export * from './storm.js';
 export * from './astronomy.js';
 export * from './indoors.js';
 export * from './locomotion.js';
@@ -68,7 +69,7 @@ export { glow, showing, type Swarm } from './swarm.js';
 export * from './wildlife.js';
 export * from './radio.js';
 export * from './discovery.js';
-export { type Happening, type HappeningSpec, type Onlooker } from './happening.js';
+export { type Happening, type HappeningSpec, type Later, type Onlooker } from './happening.js';
 export * from './ritual.js';
 
 // Significance is exported deliberately narrowly: the internal score must

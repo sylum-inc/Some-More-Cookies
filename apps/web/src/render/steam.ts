@@ -10,6 +10,7 @@
 import * as THREE from 'three';
 import { puffTexture } from './chamber.js';
 import { GUST, GUST_GLSL } from './gust.js';
+import { VENTS_STOP_S } from './measures.js';
 import type { Point } from './tubes.js';
 
 export const STEAM = {
@@ -20,23 +21,38 @@ export const STEAM = {
   uSteamWind: { value: new THREE.Vector2(0, 0) } as THREE.IUniform<THREE.Vector2>,
   /** Where the middle of the flames is, and how much of their light there is to see on anything. */
   uSteamFire: { value: new THREE.Vector4(0, 0.5, 0, 0) } as THREE.IUniform<THREE.Vector4>,
+  /** Nothing comes out of a vent between these two, by the same clock. Mostly there is no time between them. */
+  uSteamStops: { value: new THREE.Vector2(1e6, -1e6) } as THREE.IUniform<THREE.Vector2>,
 };
+
+/**
+ * "All three fumaroles stop, together, for about ninety seconds." Nothing more
+ * comes out of the ground, and what was in the air already goes on up and comes
+ * to nothing. `since` is how long ago that was, if it was. With the clock
+ * stopped there is no going on up, and it is there or it is not.
+ */
+export function stopTheVents(since: number | null, time: number, still: boolean): void {
+  const { value } = STEAM.uSteamStops;
+  if (since === null || (still && since >= VENTS_STOP_S)) value.set(1e6, -1e6);
+  else if (still) value.set(-1e6, 1e6);
+  else value.set(time - since, time - since + VENTS_STOP_S);
+}
 
 /** How many puffs are on their way up from each hole at once. */
 const PUFFS = 14;
 
-/** `much` of one is a vent you would keep your hand away from. */
-export function createSteamGeometry(from: readonly { readonly at: Point; readonly much: number }[]): THREE.BufferGeometry {
+/** `much` of one is a vent you would keep your hand away from, and a `vent` is one of those that the ground can stop. */
+export function createSteamGeometry(from: readonly { readonly at: Point; readonly much: number; readonly vent?: boolean }[]): THREE.BufferGeometry {
   const at: number[] = [];
   const puff: number[] = [];
   const uv: number[] = [];
   const index: number[] = [];
-  from.forEach(({ at: [x, y, z], much }, k) => {
+  from.forEach(({ at: [x, y, z], much, vent }, k) => {
     for (let i = 0; i < PUFFS; i++) {
       const first = at.length / 3;
       for (const [u, v] of [[0, 0], [1, 0], [1, 1], [0, 1]] as const) {
         at.push(x, y, z);
-        puff.push((i + k * 0.37) / PUFFS, (i * 0.618 + k * 0.29) % 1, much);
+        puff.push((i + k * 0.37) / PUFFS, (i * 0.618 + k * 0.29) % 1, much, vent ? 1 : 0);
         uv.push(u, v);
       }
       index.push(first, first + 1, first + 2, first, first + 2, first + 3);
@@ -44,7 +60,7 @@ export function createSteamGeometry(from: readonly { readonly at: Point; readonl
   });
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(at, 3));
-  geometry.setAttribute('aPuff', new THREE.Float32BufferAttribute(puff, 3));
+  geometry.setAttribute('aPuff', new THREE.Float32BufferAttribute(puff, 4));
   geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   geometry.setIndex(index);
   return geometry;
@@ -56,23 +72,28 @@ export function createSteamMaterial(much: THREE.IUniform<number> = { value: 1 })
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, STEAM, GUST, { uSteamMuch: much });
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', `#include <common>\nattribute vec3 aPuff;\nuniform float uSteamTime;\nuniform vec2 uSteamWind;\nuniform vec4 uSteamFire;\nuniform float uSteamMuch;\nvarying float vThin;\nvarying vec2 vTorn;\nvarying vec4 vFire;\n${GUST_GLSL}`)
+      .replace('#include <common>', `#include <common>\nattribute vec4 aPuff;\nuniform float uSteamTime;\nuniform vec2 uSteamWind;\nuniform vec2 uSteamStops;\nuniform vec4 uSteamFire;\nuniform float uSteamMuch;\nvarying float vThin;\nvarying vec2 vTorn;\nvarying vec4 vFire;\n${GUST_GLSL}`)
       .replace(
         '#include <project_vertex>',
-        `float life = fract(aPuff.x + uSteamTime * (0.13 + 0.05 * aPuff.y));
-        float tall = (1.5 + 1.1 * aPuff.y) * aPuff.z * (0.5 + 0.5 * uSteamMuch);
+        `float pace = 0.13 + 0.05 * aPuff.y;
+        float life = fract(aPuff.x + uSteamTime * pace);
+        /* When it came out. None did while the vents had stopped, and the first to come out again had all of that behind them. */
+        float out1 = uSteamTime - life / pace;
+        float none = aPuff.w * step(uSteamStops.x, out1) * step(out1, uSteamStops.y);
+        float pent = aPuff.w * step(uSteamStops.y, out1) * exp(-0.5 * max(0.0, out1 - uSteamStops.y));
+        float tall = (1.5 + 1.1 * aPuff.y) * aPuff.z * (0.5 + 0.5 * uSteamMuch) * (1.0 + 0.45 * pent);
         vec3 mouth = (modelMatrix * vec4(position, 1.0)).xyz;
         /* Straight up out of the hole, and then the wind has it: whatever wind there is there. */
         vec2 wind = uSteamWind - uGust.xy * gustAt(mouth.xz);
         mouth.y += tall * (1.0 - pow(1.0 - life, 1.6)) / (1.0 + 0.14 * max(0.0, length(wind) - 3.0));
         mouth.xz += wind * life * life * 0.55;
         mouth.xz += 0.16 * life * vec2(sin(aPuff.y * 40.0 + uSteamTime * 0.5), cos(aPuff.y * 57.0 + uSteamTime * 0.4));
-        float wide = mix(0.17, 0.62, life) * (0.7 + 0.5 * aPuff.y) * aPuff.z;
+        float wide = mix(0.17, 0.62, life) * (0.7 + 0.5 * aPuff.y) * aPuff.z * (1.0 + 0.3 * pent);
         vec4 mvPosition = viewMatrix * vec4(mouth, 1.0);
         /* Wisps, which run into each other, and not balls, which do not. */
         mvPosition.xy += (uv - 0.5) * 2.0 * wide * vec2(0.85, 1.6);
-        gl_Position = projectionMatrix * mvPosition;
-        vThin = smoothstep(0.0, 0.3, life) * pow(1.0 - life, 1.2) * smoothstep(0.35, 1.1, -mvPosition.z) * uSteamMuch;
+        gl_Position = mix(projectionMatrix * mvPosition, vec4(0.0, 0.0, 2.0, 1.0), none);
+        vThin = (1.0 - none) * smoothstep(0.0, 0.3, life) * pow(1.0 - life, 1.2) * smoothstep(0.35, 1.1, -mvPosition.z) * uSteamMuch;
         /* Which way the fire is from this one, and how much of it gets here. */
         vec3 lit = uSteamFire.xyz - mouth;
         float range = length(lit);

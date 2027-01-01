@@ -321,6 +321,7 @@ async function makeRig(campsite: string): Promise<Rig> {
     ...environment.ambience,
     wind: { ...environment.ambience.wind, usualMs: environment.weather.baseWind },
     ground: environment.scene.ground,
+    campsiteSeed: 'soundscape',
   });
   const ok = await bridge.unlock();
   if (!ok) throw new Error('the engine did not start');

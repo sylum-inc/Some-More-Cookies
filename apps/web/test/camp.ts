@@ -97,7 +97,7 @@ export function models(id: string, seed: string): StandingLandmark[] {
   const known = made.get(key);
   if (known) return known;
   const { world, landmarks } = camp(id, seed);
-  const built = standLandmarks({ environmentId: id, seed: world.seed, radius: world.radius, basin: world.basin, ground: groundOf(id, seed), landmarks });
+  const built = standLandmarks({ environmentId: id, seed: world.seed, radius: world.radius, basin: world.basin, ground: groundOf(id, seed), landmarks, leftHere: [] });
   made.set(key, built);
   return built;
 }

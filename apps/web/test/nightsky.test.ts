@@ -533,6 +533,28 @@ describe('how much of a star there is to see', () => {
     for (const part of [bright, soft]) part.dispose();
   });
 
+  it('has none of them in front of a storm, nor any of the galaxy', () => {
+    const { bright, soft } = buildStars();
+    const { band, grain } = buildGalaxy();
+    const basis = skyBasis(new Date(Date.UTC(2024, 7, 12, 3)), 44, -73, new THREE.Matrix4());
+    // The whole of the west, as far up as there is any.
+    const west = (x: number): number => (x < 0 ? 1 : 0);
+    const at = new THREE.Vector3();
+    for (const geometry of [bright, soft, band, grain]) {
+      if (geometry === bright || geometry === soft) lightStars(geometry, basis, 1, null, null, west);
+      else fadeAtHorizon(geometry, basis, 1, west);
+      const [places, levels] = [geometry.getAttribute('position') as THREE.BufferAttribute, geometry.getAttribute('color') as THREE.BufferAttribute];
+      let up = 0;
+      for (let i = 0; i < places.count; i++) {
+        at.fromBufferAttribute(places, i).normalize().applyMatrix4(basis);
+        if (at.x < -1e-6) expect(levels.getY(i)).toBe(0);
+        else if (levels.getY(i) > 0) up++;
+      }
+      expect(up, 'and the rest are out').toBeGreaterThan(geometry === bright ? 0 : 20);
+      geometry.dispose();
+    }
+  });
+
   it('twinkles, but only when it is allowed to, and never so much as to go out', () => {
     const { bright } = buildStars();
     const basis = skyBasis(new Date(Date.UTC(2024, 7, 12, 3)), 44, -73, new THREE.Matrix4());

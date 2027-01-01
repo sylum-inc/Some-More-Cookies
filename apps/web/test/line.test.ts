@@ -32,7 +32,7 @@ function laid(seed: string, extent = 34) {
   const level = levelOf(grid);
   const ground = (x: number, z: number): number => drawnTerrainHeight(x, z, grid);
   const trees = wood!.trees.map(({ species, x, y, z, scale, tone }) => ({ x, y, z, tone, tallM: SPECIES_SPEC[species].nominalM * scale, crownM: SPECIES_SPEC[species].crownM * scale }));
-  const standing = standLandmarks({ environmentId: HALT, seed: world.seed, radius: world.radius, basin: world.basin, ground, level, trees, landmarks });
+  const standing = standLandmarks({ environmentId: HALT, seed: world.seed, radius: world.radius, basin: world.basin, ground, level, trees, landmarks, leftHere: [] });
   const piece = (id: string): StandingLandmark => standing.find((one) => one.id === id)!;
   return { world, grid, level, ground, trees, standing, piece, strips: layGroundBeside(grid, undefined) };
 }

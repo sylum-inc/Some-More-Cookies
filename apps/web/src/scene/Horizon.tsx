@@ -9,7 +9,7 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
-import { sinceBegan, sinceHeard, smoothstep, type DiscoveryState, type PlaceState, type SkyState, type WeatherState } from '@somemore/sim';
+import { hasDiscovered, sinceBegan, sinceHeard, smoothstep, type DiscoveryState, type PlaceState, type SkyState, type WeatherState } from '@somemore/sim';
 import { AIR, QUANTISE_GLSL, followDither, releasePs1Material, type RenderSettings } from '../render/ps1.js';
 import { aroundTheEye } from '../render/sky.js';
 import {
@@ -17,6 +17,7 @@ import {
   LAND,
   LAND_THERE_GLSL,
   SKYLINE_DISTANCE,
+  Changing,
   awayAt,
   createSkylineGeometry,
   createSkylineMaterial,
@@ -51,6 +52,37 @@ const LAMP = 0.0052;
 
 const EYE_AT = new THREE.Vector3(0, EYE, 0);
 
+/** Nothing as far off as that is seen to move more often than this, seconds. */
+const AGAIN_S = 0.1;
+
+/**
+ * The one piece of the painting that is painted again, for as long as it is on its
+ * way from what it was to what it will be. Only its own columns are sent to the card.
+ */
+function useChanges({ changes }: Skyline, land: PaintedStrip, strip: ReturnType<typeof stripTextures>, discovery: DiscoveryState | undefined, still: boolean): void {
+  const changing = useMemo(() => changes && new Changing(land, changes), [changes, land]);
+  const shown = useRef<{ of?: Changing | undefined; at: number }>({ at: -1 });
+  /** Those that have been sent whole. Until then a piece of one is not enough. */
+  const there = useMemo(() => {
+    const sent = new Set<THREE.Texture>();
+    for (const texture of [strip.what, strip.where]) texture.onUpdate = () => sent.add(texture);
+    return sent;
+  }, [strip]);
+  useFrame(() => {
+    if (!changing || !changes || !discovery) return;
+    const since = sinceBegan(discovery, changes.secret) ?? (hasDiscovered(discovery, changes.secret) ? Infinity : null);
+    if (since === null) return;
+    const now = Math.floor(since / AGAIN_S);
+    if (shown.current.of === changing && shown.current.at === now) return;
+    shown.current = { of: changing, at: now };
+    changing.show(now * AGAIN_S, still);
+    for (const texture of [strip.what, strip.where]) {
+      if (there.has(texture)) for (const { start, count } of changing.spans()) texture.addUpdateRange(start, count);
+      texture.needsUpdate = true;
+    }
+  });
+}
+
 export function Horizon({ skyline, settings, sky, weather, fire, place, discovery }: HorizonProps): React.ReactElement {
   const geometry = useMemo(() => createSkylineGeometry(), []);
   const material = useMemo(() => createSkylineMaterial(settings), [settings]);
@@ -78,6 +110,7 @@ export function Horizon({ skyline, settings, sky, weather, fire, place, discover
     },
     [strip],
   );
+  useChanges(skyline, land, strip, discovery, settings.reducedMotion);
 
   return (
     <>

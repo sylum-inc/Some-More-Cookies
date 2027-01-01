@@ -13,6 +13,19 @@
 
 import type { WeatherKind } from './weather.js';
 
+/** What comes of one of them further on: a storm goes by, and a gust out of it gets as far as here. */
+export interface Later {
+  /** How far into it, seconds. */
+  readonly atS: number;
+  /** A line of wind is on its way from over there: how long before it is at the fire, how strong, and how long it is dead still when it has gone by. */
+  readonly wind?: { readonly inS: number; readonly strongMs: number; readonly stillS: number };
+  /** Something there is to hear, by the name that its sound goes by, and which landmark that comes from if it is not from over there. */
+  readonly sounds?: string;
+  readonly from?: string;
+  /** And the same, for somebody who cannot hear it. */
+  readonly heard?: string;
+}
+
 /** How one of them goes. A campsite's file has this beside what it says of it. */
 export interface HappeningSpec {
   /** It is only in weather like one of these. Left out, in any. */
@@ -23,12 +36,18 @@ export interface HappeningSpec {
   readonly toldAtS: number;
   /** And for how long they have to have had it in sight by then, seconds. Left out for what goes on all round them. */
   readonly seenS?: number;
-  /** It waits for them before it begins: to be looking that way, for what they have to see stop, or not to be, for what nobody sees arrive. */
-  readonly begins?: 'in-sight' | 'out-of-sight';
+  /**
+   * It waits for them before it begins: to be looking that way, for what they
+   * have to see stop, or not to be, for what nobody sees arrive. `unseen` is
+   * never in front of anybody, however long they look: nobody was there.
+   */
+  readonly begins?: 'in-sight' | 'out-of-sight' | 'unseen';
   /** It gets this far, seconds, and stays there until they have seen that much of it: a light that is on when they look up, and goes out while they are looking. */
   readonly staysAtS?: number;
   /** It goes no further for as long as a torch is on it. */
   readonly stopsFor?: 'torch';
+  /** What else comes of it, and when, in order. */
+  readonly later?: readonly Later[];
   /** What there is to hear of it as it begins, for somebody who cannot. */
   readonly heard?: string;
   /** And what there is to see of it, for somebody who cannot do that. It is read out, with which way it is, and not drawn. */
@@ -51,6 +70,8 @@ export interface Happening {
   seenS: number;
   /** What it was has been said. */
   told: boolean;
+  /** How much of what comes of it later has come. */
+  came: number;
 }
 
 /** What whoever draws the place has to say about somebody who is looking at it. */
@@ -78,6 +99,7 @@ export const begin = (secretId: string, spec: HappeningSpec): Happening => ({
   staysS: Infinity,
   seenS: 0,
   told: false,
+  came: 0,
 });
 
 /**
@@ -87,7 +109,9 @@ export const begin = (secretId: string, spec: HappeningSpec): Happening => ({
  */
 export function begunAgo(secretId: string, spec: HappeningSpec, since: number): Happening {
   const stayed = spec.staysAtS === undefined ? 0 : Math.min(STAYS_S, Math.max(0, since - spec.staysAtS));
-  return { secretId, spec, waits: false, waitedS: 0, seconds: since - stayed, staysS: STAYS_S - stayed, seenS: 0, told: false };
+  const seconds = since - stayed;
+  const came = spec.later?.filter(({ atS }) => atS < seconds).length ?? 0;
+  return { secretId, spec, waits: false, waitedS: 0, seconds, staysS: STAYS_S - stayed, seenS: 0, told: false, came };
 }
 
 /** A step later. */
@@ -114,6 +138,14 @@ export function stepHappening(one: Happening, { inSight, lit }: Onlooker, dt: nu
     }
   }
   one.seconds += dt;
+}
+
+/** What comes of it now, if there is anything, and then it has come. */
+export function comesOf(one: Happening): Later | null {
+  const next = one.waits ? undefined : one.spec.later?.[one.came];
+  if (!next || one.seconds < next.atS) return null;
+  one.came += 1;
+  return next;
 }
 
 /** There has been enough of it, and they have seen enough of that, to say what it was. */

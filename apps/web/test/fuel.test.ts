@@ -216,7 +216,7 @@ it('draws the wood where the rules have it to be taken', () => {
   for (const [id, seed] of EVERY_CAMP) {
     const { world, ritual, fuel, standing } = camp(id, seed);
     const grid = terrainGridFor(world.seed, world.radius, world.basin);
-    const drawn = { environmentId: id, seed: world.seed, standing: standLandmarks({ environmentId: id, seed: world.seed, radius: world.radius, basin: world.basin, landmarks: ritual.landmarks, ...asDrawn(grid) }), ground: asDrawn(grid).ground };
+    const drawn = { environmentId: id, seed: world.seed, standing: standLandmarks({ environmentId: id, seed: world.seed, radius: world.radius, basin: world.basin, landmarks: ritual.landmarks, leftHere: ritual.leftHere, ...asDrawn(grid) }), ground: asDrawn(grid).ground };
     const plan = { ...drawn, standing, ground: groundOf(id, seed) };
     for (const patch of ritual.gathering.patches) {
       const place = fuel.find((one) => one.id === patch.id)!;

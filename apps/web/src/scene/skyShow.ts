@@ -5,9 +5,12 @@
  * whether it got it.
  */
 
-import { TAU, farLightning, hashToUnit, lerp, type RitualState } from '@somemore/sim';
+import * as THREE from 'three';
+import { TAU, farLightning, hashToUnit, insideTheStorm, lerp, stormWay, type FarStorm, type RitualState } from '@somemore/sim';
 import { SKY, skyDirection } from '../render/sky.js';
 import { LIGHTS } from '../render/skyLights.js';
+import { isNowhere, isOverThere } from './happenings.js';
+import { GOES_BY, stormNow } from './whence.js';
 
 const NORTH = -TAU / 4;
 
@@ -33,11 +36,40 @@ export function curtains({ weather, water }: RitualState): Curtain[] {
   return [north, { way: water.shore.bearing, farM: 5.4, bright: bright * 0.95 }];
 }
 
-/** Which way the far storm is: behind what the campsite says it is behind, or else over the water. */
-export function stormWay({ weather, landmarks, water }: RitualState): number {
-  const front = landmarks.find(({ id }) => id === weather.profile.lightningBehind);
-  if (front) return Math.atan2(front.z, front.x);
-  return water ? water.shore.bearing : NORTH;
+/** How high the one that goes by gets, radians: that is thirteen kilometres of it, thirty off. */
+const STORM_TALL = 0.42;
+/** What lies on the top of the country there is lower than this, radians, so less of it than that is not a storm to anybody. */
+const A_STORM = 0.1;
+const OVER_THERE = new THREE.Vector3();
+
+/** How high the top of it is, radians. */
+const topOf = ({ tall, near }: FarStorm): number => STORM_TALL * tall * near;
+/** Or there is a deck of cloud in front of all of it. */
+const isToBeSeen = (storm: FarStorm, { weather }: RitualState): boolean => topOf(storm) * storm.there >= A_STORM && weather.cloudCover <= 0.8;
+
+/** The storm that goes by, if there is one tonight, for this frame. */
+function showTheStorm(ritual: RitualState, seconds: number, flashes: number): void {
+  const storm = stormNow(ritual);
+  if (!storm) {
+    LIGHTS.uStorm.value.w = 0;
+    isNowhere(GOES_BY);
+    return;
+  }
+  const { way, going, there, spread, near } = storm;
+  const high = topOf(storm);
+  LIGHTS.uStorm.value.set(Math.cos(way), Math.sin(way), high, there);
+  LIGHTS.uStormTo.value.set(spread, going, near);
+  // It lights up oftener the more of it there is, and never more than three times in a second. Or it only swells, for somebody who has asked for no flashes.
+  const { bright, where, up } = insideTheStorm(ritual.weather.elapsed);
+  const drift = Math.sin(seconds * 0.23);
+  LIGHTS.uStormLit.value.set(
+    lerp(0.05 * drift, 0.13 * where, flashes),
+    (high / near) * lerp(0.5, 0.2 + 0.72 * up, flashes),
+    there * lerp(0.16 + 0.1 * Math.sin(seconds * 0.6), bright, flashes),
+    there * 0.055,
+  );
+  OVER_THERE.set(Math.cos(way), high * 0.5, Math.sin(way)).normalize();
+  isOverThere(GOES_BY, OVER_THERE, !isToBeSeen(storm, ritual));
 }
 
 /** Puts it in the sky, for this frame. */
@@ -51,6 +83,7 @@ export function showTheSky(ritual: RitualState, { seconds, still, flicker }: { s
     else hung.value.w = 0;
   }
 
+  showTheStorm(ritual, seconds, still ? 0 : flicker);
   if (weather.skyEvent === 'heat-lightning' && show > 0) {
     const way = stormWay(ritual);
     const { bright, where } = farLightning(weather.elapsed);
@@ -60,7 +93,7 @@ export function showTheSky(ritual: RitualState, { seconds, still, flicker }: { s
     LIGHTS.uFarStorm.value.set(
       Math.cos(way),
       Math.sin(way),
-      show * lerp(swell, bright, flashes),
+      show * lerp(swell, bright, flashes) * (1 - LIGHTS.uStorm.value.w),
       lerp(0.5 * Math.sin(seconds * 0.11), where, flashes),
     );
   } else LIGHTS.uFarStorm.value.z = 0;

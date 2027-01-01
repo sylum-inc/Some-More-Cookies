@@ -310,7 +310,7 @@ describe('the chair at the end of it', () => {
     expect(over).toBeLessThan(0.84);
     const { ritual, wood, landmarks } = camp(HALT, 'camp-night');
     const trees = wood!.trees.map(({ x, y, z, tone }) => ({ x, y, z, tone, tallM: 9, crownM: 2 }));
-    const back = standLandmarks({ environmentId: HALT, seed: world.seed, radius: world.radius, basin: world.basin, ground: level, level, trees, landmarks }).find(({ id }) => id === 'the-line-back')!;
+    const back = standLandmarks({ environmentId: HALT, seed: world.seed, radius: world.radius, basin: world.basin, ground: level, level, trees, landmarks, leftHere: [] }).find(({ id }) => id === 'the-line-back')!;
     expect(ritual.rail).not.toBeNull();
     const group = new THREE.Object3D();
     group.position.set(back.x, back.y, back.z);

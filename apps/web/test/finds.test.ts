@@ -164,7 +164,7 @@ describe.each(EVERY_CAMP)('what there is to find at %s, seed "%s"', (id, seed) =
 
   if (placed.some((one) => LIES_ON_IT.has(one.id))) it('lies on what it is on, by the plan of the ground and by the ground as it is drawn', () => {
     const grid = terrainGridFor(world.seed, world.radius, world.basin);
-    const drawn = standLandmarks({ environmentId: id, seed: world.seed, radius: world.radius, basin: world.basin, ...asDrawn(world.line ? dugOut(grid) : grid), landmarks: ritual.landmarks });
+    const drawn = standLandmarks({ environmentId: id, seed: world.seed, radius: world.radius, basin: world.basin, ...asDrawn(world.line ? dugOut(grid) : grid), landmarks: ritual.landmarks, leftHere: ritual.leftHere });
     for (const [find, on] of [...placed.map((one) => [one, standingIn] as const), ...findsOn(drawn, ritual.curios).map((one) => [one, meshed(drawn)] as const)]) {
       if (!LIES_ON_IT.has(find.id)) continue;
       const over = overWhatIsUnder(made.get(find.id)!, find.lies, on);
@@ -320,7 +320,7 @@ describe('the board on the piling at Cicada Bottoms', () => {
     const said = [1, 2, 3, 4, 5, 6].map((visitIndex) => {
       const { landmarks, curios, variations } = createRitual({ campsiteSeed: 'hollow', environmentId: HERE, world: worldContentFor(campsite), visitIndex });
       const { world } = camp(HERE, 'hollow');
-      const standing = standLandmarks({ environmentId: HERE, seed: world.seed, radius: world.radius, basin: world.basin, ground: groundOf(HERE, 'hollow'), landmarks, planOnly: true });
+      const standing = standLandmarks({ environmentId: HERE, seed: world.seed, radius: world.radius, basin: world.basin, ground: groundOf(HERE, 'hollow'), landmarks, leftHere: [], planOnly: true });
       const number = reads(gaugeOf(findsOn(standing, curios)), WATER_Y);
       // And it is higher on a night when the water is.
       expect(number).toBeCloseTo(lerp(...GAUGE.tonight, variations.role('water-level')!), 5);

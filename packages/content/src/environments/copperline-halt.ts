@@ -61,6 +61,9 @@ export const COPPERLINE_HALT: EnvironmentManifest = {
       stock_tank: 'There is one frog in it, and it is very determined.',
       the_hut: 'The door does not lock.',
     },
+    since: {
+      ch_the_lamp_lights: { lamp_post: 'A hurricane lantern. Somebody keeps the glass clean.' },
+    },
     finds: {
       ch_the_hut_shelf: 'A notebook of shifts that stops in the middle of a sentence. The pencil is still in the fold.',
       ch_the_trade: 'A brass button, and it was not here before. A trade, for something you have not missed yet.',
@@ -339,6 +342,7 @@ export const COPPERLINE_HALT: EnvironmentManifest = {
       channels: ['campsite-changes', 'recurring-figures'],
       oneTime: true,
       leavesEvidence: 'The lantern stays on the bracket afterwards, unlit, and the glass is clean on every visit no matter how long you leave it.',
+      happens: { begins: 'unseen', seenS: 2.5, toldAtS: 3, shows: 'There is a light on the lamp post' },
       rarity: 0.1,
       optional: true,
       gatesNothing: true,

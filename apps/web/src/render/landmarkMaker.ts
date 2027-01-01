@@ -41,6 +41,8 @@ export interface Spot {
   readonly covered?: boolean;
   /** How high the water is tonight, 0 to 1. */
   readonly tonight: number;
+  /** Whether that was here on an evening before this one, and has left something of itself: what only ever happens once. */
+  left?(secretId: string): boolean;
   /** Only where it stands and what is in the way of what, and nothing to look at. */
   readonly planOnly?: boolean;
 }
@@ -241,7 +243,9 @@ export class Made extends Solid {
   /** Lines too thin to have sides, as pairs of ends. */
   readonly wires: Point[] = [];
   /** Where steam comes out, and how much. */
-  readonly steam: { at: Point; much: number }[] = [];
+  readonly steam: { at: Point; much: number; vent: boolean }[] = [];
+  /** Where a lantern would go, if there was one. */
+  hook: Point | null = null;
   /** What you can stand on. */
   readonly treads: Tread[] = [];
   readonly rooms: Room[] = [];
@@ -485,8 +489,13 @@ export class Made extends Solid {
     this.rooms.push({ at: [at[0], at[2]], across: [along[0] - at[0], along[1] - at[2]], wide, deep, top: at[1], of });
   }
 
-  steams(at: Point, much = 1): void {
-    this.steam.push({ at: this.out(at), much });
+  /** A `vent` is one of the three that stop together, and not whatever else here is warm. */
+  steams(at: Point, much = 1, vent = false): void {
+    this.steam.push({ at: this.out(at), much, vent });
+  }
+
+  hangsFrom(at: Point): void {
+    this.hook = this.out(at);
   }
 
   /** A slack line between two places. */

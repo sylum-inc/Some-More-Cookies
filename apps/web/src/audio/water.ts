@@ -42,8 +42,10 @@ export interface WaterThere {
   readonly widthM: number;
   /** 0..1: how much of what there is to hear is this. */
   readonly presence: number;
-  /** Where steam comes out of the ground, where any does. */
-  readonly vents?: Place;
+  /** Where steam comes out of the ground, where any does. The first of them is the one that changes its note. */
+  readonly vents?: readonly Place[];
+  /** And where a thin one of them has opened since. */
+  readonly newVent?: Place;
 }
 
 /** Nearer than this it is as loud as it gets, metres. */
@@ -318,15 +320,18 @@ function under(making: Making, much: number): Going {
   return making.going({ moved: (x, z) => beneath.setPosition(x, -2, z) });
 }
 
-/** "A hiss. Continuous." What is behind it comes and goes. */
-function steaming(making: Making, vents: Place): Going {
-  const { deps, there } = making;
-  const { ctx, rng } = deps;
-  const much = there.presence;
-  const at = making.from(vents, 5);
-  const hiss = making.noise(at, 'white', [['bandpass', 3300, 1.9], ['highpass', 900, 0.5]], 0.3 * much, true);
+/**
+ * "A hiss. Continuous." What is behind it comes and goes. There is one of these
+ * to a vent, and what there is of all three of them, from the middle, is more
+ * than there is of the wind: it "fills the space that reverb would normally
+ * occupy", and it is only when it stops that anybody knows that it was there.
+ */
+function steaming(making: Making, vent: Place, { much = 1.6 * making.there.presence, nearM = 5, tuned = true } = {}): Going {
+  const { ctx, rng } = making.deps;
+  const at = making.from(vent, nearM);
+  const hiss = making.noise(at, 'white', [['bandpass', rng.range(3000, 3600), 1.9], ['highpass', 900, 0.5]], 0.3 * much, tuned);
   making.noise(at, 'white', [['highpass', 5200, 0.5]], 0.032 * much);
-  making.noise(at, 'pink', [['bandpass', 520, 1.4]], 0.13 * much, true);
+  making.noise(at, 'pink', [['bandpass', 520, 1.4]], 0.13 * much, tuned);
   for (const [hz, depth] of [[rng.range(0.11, 0.16), 0.24], [rng.range(0.5, 0.8), 0.1], [rng.range(6, 9), 0.05]] as const) {
     const wavers = ctx.createOscillator();
     wavers.frequency.value = hz;
@@ -350,10 +355,14 @@ export class WaterBed implements PumpableLayer {
   private hurriedUntil = 0;
   private readonly was = { x: Infinity, z: Infinity, chop: Infinity };
   private disposed = false;
+  /** What all of the hiss goes through. */
+  private readonly valve: GainNode;
 
   constructor(private readonly deps: LayerDeps) {
     this.output = deps.ctx.createGain();
     this.output.connect(deps.destination);
+    this.valve = deps.ctx.createGain();
+    this.valve.connect(this.output);
   }
 
   /** What there is here, or nothing. */
@@ -361,8 +370,8 @@ export class WaterBed implements PumpableLayer {
     this.clear();
     this.there = there;
     if (!there || this.disposed) return;
-    const making = (): Making => new Making(this.deps, there, this.tuned, this.output);
-    const { flow, kind, presence, vents } = there;
+    const making = (into = this.output): Making => new Making(this.deps, there, this.tuned, into);
+    const { flow, kind, presence, vents, newVent } = there;
     if (flow === 'running') this.lots.push(running(making()));
     else if (flow === 'rushing') this.lots.push(rushing(making()));
     else if (flow === 'tidal') this.lots.push(tidal(making()));
@@ -371,10 +380,12 @@ export class WaterBed implements PumpableLayer {
     // A tarn is still. What fills it is under the stones, and is not.
     else if (kind === 'tarn') this.lots.push(under(making(), presence));
     if (vents) {
-      this.lots.push(steaming(making(), vents));
+      vents.forEach((vent, k) => this.lots.push(steaming(making(this.valve), vent, { tuned: k === 0 })));
       // "And under it, very faint, water moving somewhere underneath you."
       this.lots.push(under(making(), presence * 0.3));
     }
+    // Nothing much, until they are in the tub, and then it is at their elbow.
+    if (newVent) this.lots.push(steaming(making(), newVent, { much: 1.2 * presence, nearM: 1.4, tuned: false }));
   }
 
   /** Whether any of it can be heard at all. */
@@ -415,6 +426,15 @@ export class WaterBed implements PumpableLayer {
     gain.setTargetAtTime(1, now + forS, 0.12);
   }
 
+  /** "The hiss that lay over everything is gone", for that long, "then it comes back on, all three at once", with all of that behind it. */
+  stop(forS: number): void {
+    const { gain } = this.valve;
+    const now = this.deps.ctx.currentTime;
+    gain.setTargetAtTime(0, now, 0.28);
+    gain.setTargetAtTime(1.9, now + forS, 0.06);
+    gain.setTargetAtTime(1, now + forS + 0.7, 1.8);
+  }
+
   pump(now: number): number {
     let many = 0;
     for (const { pump } of this.lots) many += pump?.(now, now + AHEAD_S) ?? 0;
@@ -436,6 +456,8 @@ export class WaterBed implements PumpableLayer {
       for (const node of nodes) safeDisconnect(node);
       for (const emitter of emitters) emitter.dispose();
     }
+    // Whatever had been stopped at the last one of them is not stopped here.
+    for (const { gain } of [this.output, this.valve]) gain.cancelScheduledValues(0).setValueAtTime(1, currentTime);
     this.lots = [];
     this.tuned.length = 0;
     this.settled = 0;
@@ -447,6 +469,7 @@ export class WaterBed implements PumpableLayer {
     if (this.disposed) return;
     this.clear();
     this.disposed = true;
+    safeDisconnect(this.valve);
     safeDisconnect(this.output);
   }
 }

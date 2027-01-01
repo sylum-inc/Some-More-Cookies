@@ -19,6 +19,7 @@ import {
   mixSeeds,
   terrainHeight,
   indoorsAt,
+  sinceBegan,
   type DiscoveryState,
   type FuelPatch,
   type PlaceState,
@@ -79,6 +80,7 @@ import {
 } from '../render/geometry.js';
 import { createWholeLogGeometry, woodTexture } from '../render/firewood.js';
 import { Landmarks, touch } from './Landmarks.js';
+import { PostLamp } from './PostLamp.js';
 import { asDrawn, earthOver, highWaterBy, landmarksDrifts, landmarksIndoors, standLandmarks } from './landmarks.js';
 import { Fuel, PileAtCamp } from './Fuel.js';
 import type { FuelPlace } from './heaps.js';
@@ -111,6 +113,8 @@ export interface CampsiteProps {
    * can see across the clearing but cannot reach is worse than no landmark.
    */
   landmarks?: readonly PlacedLandmark[];
+  /** What happened here once, for good, on an evening before this one: some of it has left its mark on them. */
+  leftHere?: readonly { readonly secretId: string }[];
   /** Walking up to one. */
   onVisitLandmark?: (id: string) => void;
   /** And where in one that has an inside. */
@@ -337,6 +341,7 @@ export function Campsite({
   fuelPlaces,
   onGather,
   landmarks,
+  leftHere = NOTHING,
   onVisitLandmark,
   onGoIn,
   onGrown,
@@ -422,8 +427,8 @@ export function Campsite({
 
   /** What is out there. Nothing, for a campsite nobody has described. */
   const skyline = useMemo(
-    () => skylineFor(environmentId, { basin, landmarks, seed }),
-    [environmentId, basin, landmarks, seed],
+    () => skylineFor(environmentId, { basin, landmarks, seed, ground: asDrawn(terrainGrid).ground, leftHere }),
+    [environmentId, basin, landmarks, seed, terrainGrid, leftHere],
   );
 
   const terrain = useMemo(() => {
@@ -892,8 +897,8 @@ export function Campsite({
    * that is left of them here is something to tap, which is never drawn.
    */
   const standing = useMemo(
-    () => standLandmarks({ environmentId: environmentId ?? '', seed, radius: walkableRadius, basin, ...asDrawn(terrainGrid), ...(hasLine ? { trees: seenFromAfar(wood) } : {}), landmarks: landmarks ?? [] }),
-    [environmentId, seed, walkableRadius, basin, hasLine, terrainGrid, wood, landmarks],
+    () => standLandmarks({ environmentId: environmentId ?? '', seed, radius: walkableRadius, basin, ...asDrawn(terrainGrid), ...(hasLine ? { trees: seenFromAfar(wood) } : {}), landmarks: landmarks ?? [], leftHere }),
+    [environmentId, seed, walkableRadius, basin, hasLine, terrainGrid, wood, landmarks, leftHere],
   );
 
   /** Where no rain gets to, and nothing blows through. */
@@ -1773,8 +1778,9 @@ export function Campsite({
       wet: surfaces.wet,
       chill: surfaces.chill,
       snow: lying,
-      windSpeed: weather.windSpeed,
+      windSpeed: weather.windSpeed - weather.gustMs,
       windBearing: weather.windDirection,
+      line: weather.line,
       delta: settings.reducedMotion ? 0 : delta,
       aloft: floraAloft(
         { sky: ease.sky.getHex(), haze: ease.haze.getHex(), fog: ease.fog.getHex() },
@@ -2023,10 +2029,12 @@ export function Campsite({
         {...(place ? { place } : {})}
         weathered={weathered.current}
         {...(flames ? { fire: flames } : {})}
+        {...(discovery ? { stopped: () => sinceBegan(discovery, 'ab_the_ground_breathes') } : {})}
         {...(lending ? { lending } : {})}
         onVisit={onVisitLandmark}
         onGoIn={onGoIn}
       />
+      {liveSky && <PostLamp standing={standing} settings={settings} sky={liveSky} weather={weather} discovery={discovery} leftHere={leftHere} />}
       {/* The raycaster does not care whether a thing is visible, so a tree can still be tapped. */}
       {onVisitLandmark &&
         grown.map(({ id, x, z }) => (

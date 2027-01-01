@@ -11,13 +11,12 @@
  * landmark for the whole site has to be more than nine pixels wide.
  */
 
-import type { PlacedLandmark, WaterBasin } from '@somemore/sim';
-import { EYE, NO_LAND, betweenColumns, lumps, speck, type Country, type Standing, type StandingShape } from '../render/skyline.js';
-import { GLASSES } from './line.js';
+import { terrainHeight, type PlacedLandmark, type WaterBasin } from '@somemore/sim';
+import { EYE, NO_LAND, betweenColumns, lumps, speck, type Change, type Country, type Rgb, type Standing, type StandingShape } from '../render/skyline.js';
+import { GLASSES, onTheBracket } from './line.js';
+import { IS_SNOW, fanAt, goingOn, leftOn, snowOn } from './thaw.js';
 import { PLANE, ROUND_FROM_THE_WATER, TRUCK, planeAt, truckBearing } from './whence.js';
 import { TRAIL_BEARING } from './wood.js';
-
-type Rgb = [number, number, number];
 
 /** Something out there that gives its own light. */
 export interface FarLight {
@@ -84,12 +83,18 @@ export interface Skyline {
   /** How deep the ground mist lies, metres, and how far you see into it. */
   readonly mistTop: number;
   readonly mistM: number;
+  /** What will change it, and when: when that happens, if it has not already. */
+  readonly changes?: Change & { readonly secret: string };
 }
 
 export interface SkylineOptions {
   readonly basin?: WaterBasin | undefined;
   readonly landmarks?: readonly PlacedLandmark[] | undefined;
   readonly seed: number;
+  /** How high the ground is round the fire, as it is drawn, for a light that somebody can stand under. */
+  readonly ground?: (x: number, z: number) => number;
+  /** What has happened here on other nights, for what it has left. */
+  readonly leftHere?: readonly { readonly secretId: string }[] | undefined;
 }
 
 /* --- Making hills --------------------------------------------------------- */
@@ -114,11 +119,10 @@ const roundFrom = (x: number, z: number, bearing: number): number => {
   const off = Math.abs(Math.atan2(z, x) - bearing) % (2 * Math.PI);
   return off > Math.PI ? 2 * Math.PI - off : off;
 };
+/** Which side of one way another is, and how far round. They may be a whole turn apart. */
+const turnBetween = (from: number, to: number): number => Math.atan2(Math.sin(to - from), Math.cos(to - from));
 /** Which side of it, too. */
-const turnFrom = (x: number, z: number, bearing: number): number => {
-  const off = Math.atan2(z, x) - bearing;
-  return Math.atan2(Math.sin(off), Math.cos(off));
-};
+const turnFrom = (x: number, z: number, bearing: number): number => turnBetween(bearing, Math.atan2(z, x));
 
 /** Rolling ground, 0..1, in lumps this many metres across. */
 function swell(x: number, z: number, across: number, seed: number, octaves = 3): number {
@@ -496,7 +500,8 @@ const cicadaBottoms: Site = ({ basin, seed }) => {
 };
 
 /** "That metre is the only topography for kilometres." */
-const copperlineHalt: Site = ({ seed }) => {
+const copperlineHalt: Site = ({ seed, landmarks, ground = (x, z) => terrainHeight(x, z, seed, 0.7) }) => {
+  const post = landmarks?.find(({ id }) => id === 'lamp_post');
   const height = (x: number, z: number): number => {
     const d = span(x, z);
     return (
@@ -541,12 +546,18 @@ const copperlineHalt: Site = ({ seed }) => {
       ...GLASSES.map(({ id, x, z, up }) => ({ id, x, z, up, colour: id === 'signal-red' ? 0xff3b2a : 0x3dff9a, spread: 0.0055, near: true as const })),
       // And look back from there.
       { id: 'our-fire', x: 0, z: 0, up: 0.5, colour: 0xff8a3a, spread: 0.009, near: true, fireFromM: 150 },
+      // "You come up the line and there is a light on the lamp post, which has had no lamp for decades."
+      ...(post ? [onThePost(onTheBracket(post, ground))] : []),
     ],
     clearM: 24000,
     mistTop: 5,
     mistM: 1900,
   };
 };
+
+const onThePost = (flame: { readonly x: number; readonly up: number; readonly z: number }): FarLight => ({
+  id: 'the-lamp', ...flame, colour: 0xffb45a, spread: 0.085, near: true, happens: { secret: 'ch_the_lamp_lights', at: () => ({ ...flame, much: 0.9 }) },
+});
 
 /** "Long slow swells with peat hags cut into them." Down to the beck, up to the cairn. */
 const foxgloveFells: Site = (options) => {
@@ -866,8 +877,11 @@ const RANGES = [
   { offM: 11000, deepM: 2600, tall: 1750 },
 ] as const;
 
+/** The night that the middle snowfield does. */
+const LETS_GO = 'mc_the_thaw';
+
 /** "Four hundred metres of grey rock closing the bowl", and a lip on the other side. */
-const meltwaterCirque: Site = ({ basin, seed }) => {
+const meltwaterCirque: Site = ({ basin, seed, leftHere = [] }) => {
   const tarn = basin?.bearing ?? 0;
   const height = (x: number, z: number): number => {
     const d = span(x, z);
@@ -905,49 +919,59 @@ const meltwaterCirque: Site = ({ basin, seed }) => {
   const scree = rgb(0x8e8a84);
   const snow = rgb(0xe6edf4);
   const larch = rgb(0x33463a);
-  // "Three snowfields, high on the headwall."
-  const fields = [
-    { turn: -0.52, up: 262, wide: 0.15, deep: 42 },
-    { turn: 0.07, up: 306, wide: 0.11, deep: 38 },
-    { turn: 0.61, up: 232, wide: 0.18, deep: 36 },
-  ];
-  return {
-    country: {
-      height,
-      surface: (x, z, h, steep, o) => {
-        const d = span(x, z);
-        const turn = turnFrom(x, z, tarn);
-        mixInto(o, scree, granite, ease(30, 90, h));
-        // Cracks and ribs run down it, and the wet ones are black.
-        const crack = crags(turn * 260, h * 0.16, 17, seed + 11, 3);
-        mixInto(o, o, dark, ease(0.42, 0.8, crack) * ease(0.1, 0.3, steep) * 0.8);
-        paint(o, o, grain(turn * 300, h * 0.7, seed, 5));
-        let white = 0;
-        for (const field of fields) {
-          const across = (turn - field.turn) / field.wide;
-          const down = (h - field.up - 26 * across) / field.deep;
-          white = Math.max(white, 1 - (across * across + down * down) - 0.55 * (lumps(turn * 60, h * 0.09, seed + 15) - 0.3));
-        }
-        // And whatever has caught on the ledges, and lies on the peaks beyond.
-        if (h > 150 && steep < 0.2 && lumps(turn * 90, h * 0.12, seed + 16) > 0.66) white = Math.max(white, 0.3);
-        if (d > 1700) {
-          mixInto(o, larch, granite, ease(170, 300, h + 120 * (swell(x, z, 420, seed + 21, 2) - 0.5)));
-          mixInto(o, o, dark, 0.5 * ease(0.4, 0.7, crags(x, z, 380, seed + 22, 2)));
-          white = ease(330, 560, h + 260 * (swell(x, z, 700, seed + 20, 2) - 0.5)) * (0.25 + 0.75 * ease(0.42, 0.2, steep));
-        }
-        if (white > 0.12) paint(o, snow, 0.92 + 0.1 * lumps(turn * 200, h, seed + 18));
-      },
-      from: 84,
-      to: 16000,
-      standing: plant({
-        from: 90, to: 420, crowd: 0.08, seed: seed + 81,
-        kinds: [{ shape: 'bush', colour: 0x4a573a, tall: [1.2, 3] }],
-        grows: (x, z) => {
-          const h = height(x, z);
-          return h === NO_LAND || h > 60 ? 0 : 0.8 * ease(0.45, 0.7, swell(x, z, 40, seed + 19));
-        },
-      }),
+  const bushes = plant({
+    from: 90, to: 420, crowd: 0.08, seed: seed + 81,
+    kinds: [{ shape: 'bush', colour: 0x4a573a, tall: [1.2, 3] }],
+    grows: (x, z) => {
+      const h = height(x, z);
+      return h === NO_LAND || h > 60 ? 0 : 0.8 * ease(0.45, 0.7, swell(x, z, 40, seed + 19));
     },
+  });
+  /** Before the night that the middle snowfield lets go, and after it. */
+  const bowl = (after: boolean): Country => ({
+    height,
+    surface: (x, z, h, steep, o) => {
+      const d = span(x, z);
+      const turn = turnFrom(x, z, tarn);
+      mixInto(o, scree, granite, ease(30, 90, h));
+      // Cracks and ribs run down it, and the wet ones are black.
+      const crack = crags(turn * 260, h * 0.16, 17, seed + 11, 3);
+      mixInto(o, o, dark, ease(0.42, 0.8, crack) * ease(0.1, 0.3, steep) * 0.8);
+      paint(o, o, grain(turn * 300, h * 0.7, seed, 5));
+      // "Three snowfields, high on the headwall."
+      let white = d > 1700 ? 0 : snowOn(turn, h, seed, after);
+      if (after && d <= 1700 && white <= IS_SNOW) leftOn(turn, h, seed, o);
+      // And whatever has caught on the ledges, and lies on the peaks beyond.
+      if (h > 150 && steep < 0.2 && lumps(turn * 90, h * 0.12, seed + 16) > 0.66) white = Math.max(white, 0.3);
+      if (d > 1700) {
+        mixInto(o, larch, granite, ease(170, 300, h + 120 * (swell(x, z, 420, seed + 21, 2) - 0.5)));
+        mixInto(o, o, dark, 0.5 * ease(0.4, 0.7, crags(x, z, 380, seed + 22, 2)));
+        white = ease(330, 560, h + 260 * (swell(x, z, 700, seed + 20, 2) - 0.5)) * (0.25 + 0.75 * ease(0.42, 0.2, steep));
+      }
+      if (white > IS_SNOW) paint(o, snow, 0.92 + 0.1 * lumps(turn * 200, h, seed + 18));
+    },
+    from: 84,
+    to: 16000,
+    // What was in the way of it is under it.
+    standing: after ? bushes.filter(({ x, z }) => fanAt(turnFrom(x, z, tarn), height(x, z), seed) <= 0.2) : bushes,
+  });
+  const isOver = leftHere.some(({ secretId }) => secretId === LETS_GO);
+  return {
+    country: bowl(isOver),
+    ...(isOver
+      ? {}
+      : {
+          changes: {
+            secret: LETS_GO,
+            leaves: bowl(true),
+            from: tarn + ROUND_FROM_THE_WATER.middleSnow - 0.23,
+            to: tarn + ROUND_FROM_THE_WATER.middleSnow + 0.24,
+            goes: (seconds, still) => {
+              const at = goingOn(seconds, seed, still);
+              return (bearing, high, up, out) => at(turnBetween(tarn, bearing), high, up, out);
+            },
+          },
+        }),
     floor: 0x7d7e80,
     lights: [headlamp(tarn)],
     clearM: 21000,

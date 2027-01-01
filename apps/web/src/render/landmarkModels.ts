@@ -14,7 +14,7 @@ import { bundled, crosswise, inRows, onEnd, piled } from './laid.js';
 import { CELLS as C } from './landmarkSheet.js';
 import { Made, type Flat, type Lump, type Spot } from './landmarkMaker.js';
 import { PLATFORM, graded, lineYaw } from './line.js';
-import { BUTTON, CACHE, CAN, GAUGE, HOLLOW, HUT, LAST_STAKE, LINTEL, MILL, PACK, POLE_PAINTED, RUB, SUNKEN_CAIRN, TABLE_TOP, TRANSOM, TUB_BENCH, TURVES, UNDER_BENCH } from './measures.js';
+import { BRACKET, BUTTON, CACHE, CAN, GAUGE, HOLLOW, HUT, LAST_STAKE, LINTEL, MILL, NEW_VENT, PACK, POLE_PAINTED, RUB, SUNKEN_CAIRN, TABLE_TOP, TRANSOM, TUB_BENCH, TURVES, UNDER_BENCH } from './measures.js';
 import { add, between, cross, length, sub, type Cell, type Point } from './tubes.js';
 import { layMill } from './windmill.js';
 
@@ -1045,7 +1045,22 @@ const soakingBox: Build = (m) =>
     m.find('ab_who_keeps_the_tub', note, { ...downAt(note, [-1, 0], UNDER_BENCH.down, 0.5), wide: 0.142, high: 0.142 });
     for (const sx of [-0.55, 0, 0.55]) m.stop(sx, 0, 0.56);
     underATarp(m);
+    if (m.spot.left?.('ab_the_ground_breathes')) m.within([NEW_VENT.aside, TUB.behindM + NEW_VENT.out], 0.7, () => aNewVent(m));
   });
+
+/** "Afterwards a thin new vent opens beside the tub, hissing quietly." The other three were like this once. */
+function aNewVent(m: Made): void {
+  const rng = m.spot.rng.split('a new vent');
+  m.drum(0, 0, [0.27, -0.05], [0.13, 0.055], C.sulphur, { sides: 9, times: 2, rough: 0.16 });
+  m.drum(0, 0, [0.13, 0.055], [0.065, 0.085], C.sulphur, { sides: 9, times: 1, rough: 0.12 });
+  m.drum(0, 0, [0.045, 0.03], [0.065, 0.085], C.char, { sides: 9, times: 1, inside: true, rough: 0.12 });
+  m.disc([0, 0.035, 0], 0.055, 0.055, C.black, 7);
+  for (const i of upTo(6)) {
+    const [a, r, s] = [(i / 6) * TAU + rng.range(-0.4, 0.4), rng.range(0.24, 0.42), rng.range(0.05, 0.1)];
+    m.rock(Math.sin(a) * r, Math.cos(a) * r, [s, s * 0.5, s * 0.8], { cell: C.sulphur, top: C.sulphur, sides: 5 });
+  }
+  m.steams([0, 0.08, 0], 0.34);
+}
 
 /** "A stack under a tarp by the tub, replenished by whoever looks after this place": at the end of it that the bench is not. */
 function underATarp(m: Made): void {
@@ -1096,7 +1111,7 @@ const steamVents: Build = (m) => {
         const [a, r, s] = [rng.range(0, TAU), rng.range(0.6, 0.95), rng.range(0.12, 0.26)];
         m.rock(Math.sin(a) * r, Math.cos(a) * r, [s, s * 0.55, s * 0.8], { cell: i % 2 ? C.sulphur : C.stone, top: C.sulphur, sides: 6 });
       }
-      m.steams([0, high, 0]);
+      m.steams([0, high, 0], 1, true);
       m.stop(0, 0, 0.34);
     });
   }
@@ -1688,7 +1703,7 @@ const platform: Build = (m) => {
 };
 
 const lampPost: Build = (m) =>
-  m.within([0, -0.12], 0, () => {
+  m.within([0, -BRACKET.behindM], 0, () => {
     m.tinted([0.62, 0.72, 0.66], () => {
       m.drum(0, 0, [0.19, -0.1], [0.19, 0.12], C.iron, { sides: 8, times: 2 });
       m.drum(0, 0, [0.19, 0.12], [0.12, 0.2], C.iron, { sides: 8, times: 2 });
@@ -1699,17 +1714,18 @@ const lampPost: Build = (m) =>
       m.rock(0, 0, [0.13, 0.2, 0.13], { from: 3.05, sink: 0, cell: C.iron, top: C.iron, sides: 7 });
       // "The bracket still there": out over the machine, and a ring with nothing in it.
       const [mx, mz] = m.spot.machine ?? [-1, 0.5];
-      const far = Math.hypot(mx, mz + 0.12) || 1;
-      const out = (r: number, y: number): Point => [(mx / far) * r, y, ((mz + 0.12) / far) * r];
+      const far = Math.hypot(mx, mz + BRACKET.behindM) || 1;
+      const out = (r: number, y: number): Point => [(mx / far) * r, y, ((mz + BRACKET.behindM) / far) * r];
       const neck = [out(0.03, 2.62), out(0.3, 2.94), out(0.62, 3.06), out(0.9, 2.98), out(1.04, 2.8)];
       for (const i of upTo(4)) m.pole(neck[i]!, neck[i + 1]!, 0.026, 0.024, C.iron, 6);
       m.pole(out(0.05, 2.36), out(0.56, 3.02), 0.014, 0.014, C.iron, 5);
-      const [rx, ry, rz] = out(1.05, 2.72);
+      const [rx, ry, rz] = out(BRACKET.outM, BRACKET.ringM);
       for (const i of upTo(8)) {
         const ring = (k: number): Point => [rx + Math.sin((k / 8) * TAU) * 0.13, ry, rz + Math.cos((k / 8) * TAU) * 0.13];
         m.pole(ring(i), ring(i + 1), 0.011, 0.011, C.iron, 4);
       }
-      for (const a of [0, 2.1, 4.2]) m.pole([rx + Math.sin(a) * 0.13, ry, rz + Math.cos(a) * 0.13], [rx, ry + 0.12, rz], 0.007, 0.007, C.iron, 4);
+      for (const a of [0, 2.1, 4.2]) m.pole([rx + Math.sin(a) * 0.13, ry, rz + Math.cos(a) * 0.13], [rx, BRACKET.hookM, rz], 0.007, 0.007, C.iron, 4);
+      m.hangsFrom([rx, BRACKET.hookM, rz]);
     });
     m.stop(0, 0, 0.16);
   });

@@ -116,7 +116,9 @@ campsite's file, each with the sentence it was made from over it. `DOES_TO_THE_B
 for the ones that are something happening to a sound that was going already. Five are
 calls that somebody else here has: the loon, the curlew, the coyotes, a cow and thunder. And
 three are a line of wind on its way over, which is not played at all. The simulation sends
-one (`bringTheWind`), and it is heard because the wind is.
+one (`bringTheWind`), and it is heard because the wind is. Three more in `FAR`
+are not heard on any night but come of something that takes place (a snowfield that lets go; a storm, and the
+fence under it), and the bridge plays them when the simulation says that it has got that far.
 `FELT_MS` says which are felt, and for how long.
 `FarKit`: `play(id, { at, to })`, which says when it will be over, `stop`, `dispose`.
 **A new far-off sound in a manifest has to be one of those four things**, and there is a
@@ -264,7 +266,8 @@ shape, sample-exact determinism. It models param automation (including
 connected into a param), RBJ biquads, oscillators, buffer sources with looping
 and playback rate, both panners, delay and the compressor. It does **not** model
 convolution — the reverb return renders as silence, so anything measured through
-it is the dry mix — and it renders HRTF as equal-power panning. Those caveats are
+it is the dry mix — and it renders HRTF as equal-power panning. It works out nothing that is silent, which
+is most of a long sound most of the time, so what it says is the same and it says it up to ten times sooner. Those caveats are
 listed at the top of the file and repeated wherever a test relies on them.
 Measurement helpers: `renderPeak`, `renderRms`, `renderChannelRms`,
 `largestDiscontinuity`, `largestEnvelopeStep`, `dominantFrequency`,

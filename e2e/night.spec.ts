@@ -19,9 +19,10 @@
  */
 
 import { expect, test } from '@playwright/test';
+import { farStorm, stormWay } from '@somemore/sim';
 import { openHeld } from './heldClock.js';
 import { openWorld, waitForCameraStill } from './stages.js';
-import { FULL_MOON, LONG_NIGHT, MOONLESS, act, advanceSeconds, bringOn, capture, holdWeather, pinNight, waitForWorld } from './helpers.js';
+import { FULL_MOON, LONG_NIGHT, MOONLESS, act, advanceSeconds, bringOn, capture, holdWeather, pinNight, standBeside, waitForWorld } from './helpers.js';
 
 /** Mean luminance and the fraction of pixels above the quantisation floor. */
 async function measure(page: import('@playwright/test').Page): Promise<{
@@ -618,19 +619,27 @@ test.describe('a picture that is swung round', () => {
  * eighteen of those. Now it goes out, and then it is said.
  */
 test.describe('what takes place', () => {
+  type Thing = {
+    visible: boolean;
+    intensity?: number;
+    parent: Thing;
+    children: Thing[];
+    matrixWorld: { elements: number[] };
+    geometry: { getAttribute: (name: string) => Record<'getX' | 'getY' | 'getZ', (i: number) => number> };
+  };
   type Seen = {
     three: {
       gl: { domElement: HTMLCanvasElement; render: (scene: unknown, camera: unknown) => void };
-      scene: { getObjectByName: (name: string) => { visible: boolean; geometry: { getAttribute: (name: string) => Record<'getX' | 'getY' | 'getZ', (i: number) => number> } } };
+      scene: { getObjectByName: (name: string) => Thing };
       camera: unknown;
     };
     player: { position: { x: number; z: number }; facing: number; pitch: number; moveTarget: unknown };
   };
-  /** How many dots of the picture are there because of a light a long way off. */
-  const dotsFarOff = (page: import('@playwright/test').Page): Promise<number> =>
-    page.evaluate(() => {
+  /** How many dots of the picture are that much redder for there being such a thing in it. */
+  const dotsOf = (page: import('@playwright/test').Page, name: string, least: number): Promise<number> =>
+    page.evaluate(([name, least]) => {
       const { gl, scene, camera } = (window.__someMore as unknown as Seen).three;
-      const far = scene.getObjectByName('far-lights');
+      const far = scene.getObjectByName(name);
       const { width, height } = gl.domElement;
       const flat = document.createElement('canvas');
       Object.assign(flat, { width, height });
@@ -645,9 +654,21 @@ test.describe('what takes place', () => {
       });
       far.visible = shown;
       let dots = 0;
-      for (let i = 0; i < on!.length; i += 4) if (on![i]! - off![i]! > 60) dots += 1;
+      for (let i = 0; i < on!.length; i += 4) if (on![i]! - off![i]! > least) dots += 1;
       return dots;
-    });
+    }, [name, least] as const);
+  /** And for a light a long way off. */
+  const dotsFarOff = (page: import('@playwright/test').Page): Promise<number> => dotsOf(page, 'far-lights', 60);
+  /** There, and looking at that, or so far round from it. */
+  const lookingFrom = async (page: import('@playwright/test').Page, [x, z]: readonly [number, number], at: readonly [number, number, number], by = 0): Promise<void> => {
+    await page.evaluate(([x, z, at, by]) => {
+      const { player } = window.__someMore as unknown as Seen;
+      const [dx, dz] = [at[0] - x, at[2] - z];
+      Object.assign(player.position, { x, z });
+      Object.assign(player, { facing: Math.atan2(dz, dx) + by, pitch: by === 0 ? Math.atan2(at[1] - 1.58, Math.hypot(dx, dz)) : 0, moveTarget: null });
+    }, [x, z, at, by] as const);
+    await page.waitForTimeout(600);
+  };
   /** By the fire, and so far round from where the first of them is, or is going to be. */
   const turnedFromIt = async (page: import('@playwright/test').Page, by: number): Promise<void> => {
     await page.evaluate((by) => {
@@ -658,6 +679,13 @@ test.describe('what takes place', () => {
       Object.assign(player, { facing: Math.atan2(z!, x!) + by, pitch: by === 0 ? Math.atan2(y!, Math.hypot(x!, z!)) : 0, moveTarget: null });
     }, by);
     await page.waitForTimeout(600);
+  };
+  /** Goes up to it for the first time tonight, and looks at it. */
+  const goUpTo = async (page: import('@playwright/test').Page, landmark: string): Promise<void> => {
+    await standBeside(page, landmark);
+    await page.evaluate((landmark) => (window.__someMore!.store.state.ritual.landmarks.find(({ id }) => id === landmark)!.introduced = false), landmark);
+    await expect(page.getByTestId('reach')).toHaveAccessibleName(/^Look at/);
+    await page.getByTestId('reach').click();
   };
   const byTheFire = async (page: import('@playwright/test').Page, campsite: string): Promise<void> => {
     await pinNight(page, MOONLESS);
@@ -689,6 +717,211 @@ test.describe('what takes place', () => {
     await waitForWorld(page, 'r.discovery.happenings.length === 0', 'it to be over');
     await page.waitForTimeout(400);
     expect(await dotsFarOff(page), 'dots of it afterwards').toBeGreaterThan(0);
+  });
+
+  test('everything that comes out of the ground stops at once, and is told about when it has come back', async ({ page }) => {
+    await byTheFire(page, 'ashfall_barrens');
+    const vent = await page.evaluate(() => window.__someMore!.store.state.ritual.landmarks.find(({ id }) => id === 'steam_vents')!);
+    await lookingFrom(page, [vent.x * 0.5, vent.z * 0.5], [vent.x, 1.1, vent.z]);
+    const steam = (): Promise<number> => dotsOf(page, 'landmarks-steam', 5);
+    const before = await steam();
+    expect(before, 'dots of steam, to begin with').toBeGreaterThan(300);
+
+    await bringOn(page, 'ab_the_ground_breathes');
+    await expect(page.getByTestId('subtitle')).toContainText('[the hiss stops]');
+    await expect(page.getByTestId('seen')).toContainText('The steam has gone from over all three vents');
+    // What was in the air already goes on up, and there is nothing after it.
+    await advanceSeconds(page, 30);
+    expect(await steam(), 'dots of it with nothing coming out').toBe(0);
+    await capture(page, 'night-nothing-comes-out-of-the-ground');
+
+    await advanceSeconds(page, 56);
+    await waitForWorld(page, 'r.discovery.happenings[0].seconds > 92.6', 'it to have come back');
+    await expect(page.getByTestId('notice')).toContainText('The hiss stops, and you can hear the fire from here.');
+    await page.waitForTimeout(2500);
+    expect(await steam(), 'dots of it afterwards').toBeGreaterThan(before * 0.4);
+  });
+
+  test('a lantern is hung from the lamp post while nobody is looking, and it is there on the evening after', async ({ page }) => {
+    await byTheFire(page, 'copperline_halt');
+    const lantern = (): Promise<{ there: boolean; lit: boolean; at: [number, number, number] }> =>
+      page.evaluate(() => {
+        const { scene } = (window.__someMore as unknown as Seen).three;
+        const [tin, lamp] = [scene.getObjectByName('post-lantern'), scene.getObjectByName('post-lamp')];
+        const [x, y, z] = tin.matrixWorld.elements.slice(12, 15) as [number, number, number];
+        return { there: tin.parent.visible, lit: lamp.children.some(({ intensity }) => (intensity ?? 0) > 0), at: [x, y - 0.3, z] };
+      });
+    const { at, ...atFirst } = await lantern();
+    expect(atFirst).toEqual({ there: false, lit: false });
+
+    // Not in front of them, however long they look.
+    await lookingFrom(page, [1.9, 0.6], at);
+    await bringOn(page, 'ch_the_lamp_lights');
+    await waitForWorld(page, 'r.discovery.happenings.length > 0', 'it to be about to');
+    await advanceSeconds(page, 90);
+    expect(await lantern()).toMatchObject({ there: false, lit: false });
+    expect(await dotsFarOff(page)).toBe(0);
+
+    // They look round at something.
+    await lookingFrom(page, [1.9, 0.6], at, Math.PI);
+    await waitForWorld(page, '!r.discovery.happenings[0].waits', 'somebody to have hung it there');
+    await expect(page.getByTestId('seen')).toContainText('There is a light on the lamp post, behind you');
+    await lookingFrom(page, [1.9, 0.6], at);
+    expect(await lantern()).toMatchObject({ there: true, lit: true });
+    expect(await dotsFarOff(page)).toBeGreaterThan(5);
+    await expect(page.getByTestId('notice')).toContainText('A hurricane lantern, hung on the bracket, burning steadily.');
+    await capture(page, 'night-the-lamp-is-lit');
+
+    // "The lantern stays on the bracket afterwards, unlit, and the glass is clean on every visit."
+    await page.reload();
+    await page.waitForFunction(() => Boolean(window.__someMore?.three));
+    await page.waitForTimeout(1500);
+    await act(page, 'arrive');
+    await waitForWorld(page, "r.stage === 'at-fire'", 'at the fire again');
+    expect(await page.evaluate(() => window.__someMore!.store.state.ritual.options.visitIndex)).toBe(2);
+    expect(await lantern()).toMatchObject({ there: true, lit: false });
+    await goUpTo(page, 'lamp_post');
+    await expect(page.getByTestId('notice')).toContainText('A hurricane lantern.');
+  });
+
+  /** How light a piece of the picture is, 0..255, each of them that way from the eye and that far up, radians, and no more than a few degrees across. */
+  const lightAt = (page: import('@playwright/test').Page, places: readonly (readonly [bearing: number, up: number])[]): Promise<number[]> =>
+    page.evaluate((places) => {
+      const { gl, scene, camera } = (window.__someMore as unknown as Seen).three;
+      const { projectionMatrix, matrixWorldInverse } = camera as Record<'projectionMatrix' | 'matrixWorldInverse', { elements: number[] }>;
+      const by = ({ elements: m }: { elements: number[] }, [x, y, z, w]: readonly number[]): number[] => [0, 1, 2, 3].map((i) => m[i]! * x! + m[i + 4]! * y! + m[i + 8]! * z! + m[i + 12]! * w!);
+      const { width, height } = gl.domElement;
+      const flat = document.createElement('canvas');
+      Object.assign(flat, { width, height });
+      const context = flat.getContext('2d', { willReadFrequently: true })!;
+      gl.render(scene, camera);
+      context.drawImage(gl.domElement, 0, 0);
+      return places.map(([bearing, up]) => {
+        // That way, and never mind how far.
+        const [x, y, , w] = by(projectionMatrix, by(matrixWorldInverse, [Math.cos(bearing) * Math.cos(up), Math.sin(up), Math.sin(bearing) * Math.cos(up), 0]));
+        const { data } = context.getImageData(Math.round((x! / w! / 2 + 0.5) * width) - 5, Math.round((0.5 - y! / w! / 2) * height) - 2, 11, 5);
+        let sum = 0;
+        for (let i = 0; i < data.length; i += 4) sum += data[i]! + data[i + 1]! + data[i + 2]!;
+        return sum / (data.length / 4) / 3;
+      });
+    }, places);
+
+  test('the middle snowfield lets go, and is another shape on every evening after', async ({ page }) => {
+    await byTheFire(page, 'meltwater_cirque');
+    const { bearing, distanceM } = await page.evaluate(() => window.__someMore!.store.state.ritual.water!.shore!);
+    const way = bearing + 0.07;
+    const wall = async (): Promise<{ field: number; gully: number; fan: number }> => {
+      await lookingFrom(page, [Math.cos(bearing) * (distanceM - 2), Math.sin(bearing) * (distanceM - 2)], [Math.cos(way) * 400, 110, Math.sin(way) * 400]);
+      const [field, gully, fan] = await lightAt(page, [[way - 0.02, 0.385], [way - 0.014, 0.27], [way - 0.014, 0.1]]);
+      return { field: field!, gully: gully!, fan: fan! };
+    };
+    const changed = (is: Record<string, number>, was: Record<string, number>): number => Math.max(...Object.keys(is).map((what) => Math.abs(is[what]! / was[what]! - 1)));
+    // The weather has only just been told to be like this, and the light takes a moment to come round to that.
+    let before = await wall();
+    await expect
+      .poll(async () => {
+        const was = before;
+        before = await wall();
+        return changed(before, was);
+      })
+      .toBeLessThan(0.004);
+    // And then it is a wall, and looks the same for as long as nothing happens to it.
+    await page.waitForTimeout(1500);
+    expect(changed(await wall(), before)).toBeLessThan(0.02);
+
+    await bringOn(page, 'mc_the_thaw');
+    await expect(page.getByTestId('subtitle')).toContainText('[a long grinding, high on the headwall]');
+    await expect(page.getByTestId('seen')).toContainText('Snow and dust coming down the headwall');
+    await waitForWorld(page, 'r.discovery.happenings[0].seconds > 8', 'it to be on its way down');
+    expect((await wall()).gully, 'the gully with the snow in it').toBeGreaterThan(before.gully * 1.07);
+    await capture(page, 'night-the-snow-lets-go');
+    await expect(page.getByTestId('notice')).toContainText('Something let go, high up.');
+
+    await advanceSeconds(page, 50);
+    await waitForWorld(page, 'r.discovery.happenings.length === 0', 'the last of the dust to settle');
+    await page.waitForTimeout(600);
+    const after = await wall();
+    expect(after.field, 'where the snow was').toBeLessThan(before.field * 0.75);
+    expect(after.fan, 'what is under it now').toBeGreaterThan(before.fan * 1.15);
+
+    // "The debris fan is permanent, and the middle snowfield keeps its new shape on every future visit."
+    await page.reload();
+    await page.waitForFunction(() => Boolean(window.__someMore?.three));
+    await page.waitForTimeout(1500);
+    await act(page, 'arrive');
+    await waitForWorld(page, "r.stage === 'at-fire'", 'at the fire again');
+    await holdWeather(page, 'clear', CLEAR);
+    await page.waitForTimeout(600);
+    const again = await wall();
+    for (const what of ['field', 'fan'] as const) expect(Math.abs(again[what] / after[what] - 1), what).toBeLessThan(0.12);
+    await goUpTo(page, 'snow_patches');
+    await expect(page.getByTestId('notice')).toContainText('One night the middle one let go.');
+  });
+
+  /** How much of the ground in front of them is another colour than it was in the picture of it that was kept last. 0..1. */
+  const groundMoved = (page: import('@playwright/test').Page, keep: boolean): Promise<number> =>
+    page.evaluate((keep) => {
+      const { gl, scene, camera } = (window.__someMore as unknown as Seen).three;
+      const kept = window as unknown as { __kept?: Uint8ClampedArray };
+      const { width, height } = gl.domElement;
+      const flat = document.createElement('canvas');
+      Object.assign(flat, { width, height });
+      const context = flat.getContext('2d', { willReadFrequently: true })!;
+      gl.render(scene, camera);
+      context.drawImage(gl.domElement, 0, 0);
+      const { data } = context.getImageData(0, Math.round(height * 0.66), width, Math.round(height * 0.3));
+      const was = kept.__kept;
+      if (keep || !was) kept.__kept = data;
+      if (!was) return 0;
+      let moved = 0;
+      for (let i = 0; i < data.length; i += 4) if (Math.abs(data[i]! - was[i]!) + Math.abs(data[i + 1]! - was[i + 1]!) > 48) moved += 1;
+      return moved / (data.length / 4);
+    }, keep);
+
+  test('a whole storm goes by, and lays the grass flat, and is told about once it is quiet', async ({ page }) => {
+    await byTheFire(page, 'sweetgrass_coulee');
+    // So that what has changed from one picture to the next is what the storm did.
+    await page.evaluate(() => window.__someMore!.store.updateRender({ reducedMotion: true }));
+    const from = stormWay(await page.evaluate(() => {
+      const { weather, landmarks, water } = window.__someMore!.store.state.ritual;
+      return JSON.parse(JSON.stringify({ weather: { profile: weather.profile }, landmarks: landmarks.map(({ id, x, z }) => ({ id, x, z })), water: water && { shore: water.shore } }));
+    }));
+    const [subtitle, notice] = [page.getByTestId('subtitle'), page.getByTestId('notice')];
+    const { way, going } = farStorm(from, 145);
+    const look = (): Promise<void> => lookingFrom(page, [-1.5, 0.9], [-1.5 + Math.cos(way) * 30, 5, 0.9 + Math.sin(way) * 30]);
+    // Beside what the sky is there: it is forty minutes, and gets dark meanwhile.
+    const tower = async (): Promise<number> => {
+      const [there, beside] = await lightAt(page, [[way, 0.2], [way - going * 0.45, 0.2]]);
+      return there! - beside!;
+    };
+    await look();
+    const sky = await tower();
+
+    await bringOn(page, 'sg_storm_that_misses');
+    await expect(page.getByTestId('seen')).toContainText('A storm beyond the windmill, lit from inside');
+    await advanceSeconds(page, 58);
+    await expect(subtitle).toContainText('[thunder, a long way off]');
+    await advanceSeconds(page, 78);
+    await waitForWorld(page, 'r.discovery.happenings[0].seconds > 140', 'it to be as high as it gets');
+    expect(Math.abs((await tower()) - sky), 'how much of it there is').toBeGreaterThan(4);
+    await groundMoved(page, true);
+    expect(await groundMoved(page, false), 'the grass with nothing blowing yet').toBeLessThan(0.05);
+    await expect(subtitle).toContainText('[wind, and the fence hums higher]');
+    await waitForWorld(page, 'r.discovery.happenings[0].seconds > 153', 'all of it to be lying down');
+    expect(await groundMoved(page, false), 'the grass with that going over it').toBeGreaterThan(0.2);
+    await capture(page, 'night-a-storm-goes-by');
+
+    // It has stopped blowing altogether by the time that they are told what that was.
+    await advanceSeconds(page, 14);
+    await expect(notice).toContainText('A whole storm, being enormous somewhere else.');
+    expect(await page.evaluate(() => window.__someMore!.store.state.ritual.weather.windSpeed)).toBeLessThan(0.5);
+    await expect(notice).toContainText('Then it is quiet, and the crickets start again.');
+    expect(await groundMoved(page, false), 'the grass once it has gone').toBeLessThan(0.1);
+
+    await advanceSeconds(page, 60);
+    await waitForWorld(page, 'r.discovery.happenings.length === 0', 'it to have gone');
+    await page.waitForTimeout(600);
+    expect(Math.abs((await tower()) - sky), 'what there is of it then').toBeLessThan(3);
   });
 
   test('somebody with their back to it is told which way to look, once, and what it was when they have seen it', async ({ page }) => {

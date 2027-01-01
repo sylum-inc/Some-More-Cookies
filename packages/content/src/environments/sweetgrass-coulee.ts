@@ -320,6 +320,21 @@ export const SWEETGRASS_COULEE: EnvironmentManifest = {
       telling:
         'You watch an entire weather system be enormous somewhere else. The grass goes flat, the fence hums a fourth higher, and then it is quiet and the crickets restart.',
       channels: ['campsite-changes', 'distant-sounds'],
+      happens: {
+        inWeather: ['clear', 'high-cloud', 'wind'],
+        forS: 235,
+        toldAtS: 172,
+        seenS: 12,
+        later: [
+          { atS: 64, sounds: 'storm_rolls', heard: 'Thunder, a long way off' },
+          { atS: 101, sounds: 'storm_rolls' },
+          { atS: 129, sounds: 'storm_rolls' },
+          { atS: 144, wind: { inS: 6, strongMs: 7, stillS: 12 } },
+          { atS: 150, sounds: 'fence_hums_high', from: 'fence_line', heard: 'Wind, and the fence hums higher' },
+          { atS: 199, sounds: 'storm_rolls' },
+        ],
+        shows: 'A storm beyond the windmill, lit from inside',
+      },
       oneTime: false,
       leavesEvidence: null,
       rarity: 0.16,

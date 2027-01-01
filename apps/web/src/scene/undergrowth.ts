@@ -498,7 +498,7 @@ const SPECIAL: Partial<Record<BrushKind, (tools: SpecialTools) => void>> = {
 };
 
 /** "Fumaroles in a rough triangle around the site." One of them has a name. */
-export function ventsOf(options: Pick<UndergrowthOptions, 'landmarks' | 'seed' | 'radius'>): { x: number; z: number }[] {
+export function ventsOf(options: Pick<UndergrowthOptions, 'landmarks' | 'seed'>): { x: number; z: number }[] {
   const named = options.landmarks?.find((l) => l.id === 'steam_vents');
   const rng = new Rng(mixSeeds(options.seed, 0x7e47));
   const first = named ? Math.atan2(named.z, named.x) : rng.range(0, TAU);

@@ -16,7 +16,7 @@ import { setGust } from '../render/gust.js';
 import { landmarkTextures } from '../render/landmarkSheet.js';
 import { createPs1Material, releasePs1Material, setWarp, type RenderSettings } from '../render/ps1.js';
 import { createRailLight } from '../render/railLight.js';
-import { STEAM, createSteamGeometry, createSteamMaterial } from '../render/steam.js';
+import { STEAM, createSteamGeometry, createSteamMaterial, stopTheVents } from '../render/steam.js';
 import { LAND } from '../render/skyline.js';
 import { createWaterMaterial, showsBeside, stirBasin, type Basin, type WaterUniforms } from '../render/water.js';
 import type { Pool } from '../render/landmarkMaker.js';
@@ -43,6 +43,8 @@ export interface LandmarksProps {
   readonly weathered: { readonly wet: number };
   /** 0..1: how much of the fire there is, for the steam to have the light of. */
   readonly fire?: () => { readonly bright: number; readonly highM: number };
+  /** How long ago nothing more came out of the vents, seconds, on the night that it stops. */
+  readonly stopped?: () => number | null;
   /** Which of them has had something taken out of it, if one has. */
   readonly lending?: () => string | null;
   readonly onVisit?: ((id: string) => void) | undefined;
@@ -88,7 +90,7 @@ interface Drawn {
 function steamOf(standing: readonly StandingLandmark[]): THREE.BufferGeometry | null {
   const from = standing.flatMap(({ made, x, y, z, rotation }) => {
     const [cos, sin] = [Math.cos(Math.PI / 2 - rotation), Math.sin(Math.PI / 2 - rotation)];
-    return made.steam.map(({ at: [right, up, front], much }) => ({ at: [x + right * cos + front * sin, y + up, z + front * cos - right * sin] as const, much }));
+    return made.steam.map(({ at: [right, up, front], ...puff }) => ({ at: [x + right * cos + front * sin, y + up, z + front * cos - right * sin] as const, ...puff }));
   });
   return from.length > 0 ? createSteamGeometry(from) : null;
 }
@@ -130,7 +132,7 @@ export function gateSwung(seconds: number): number {
   return (open + (shut - open) * falls) * rests;
 }
 
-export function Landmarks({ standing, settings, water, lake, wind, place, weathered, fire, lending, onVisit, onGoIn }: LandmarksProps): React.ReactElement {
+export function Landmarks({ standing, settings, water, lake, wind, place, weathered, fire, stopped, lending, onVisit, onGoIn }: LandmarksProps): React.ReactElement {
   const drawn = useMemo(() => standing.map(draw), [standing]);
   const steam = useMemo(() => steamOf(standing), [standing]);
   useEffect(() => () => steam?.dispose(), [steam]);
@@ -218,6 +220,7 @@ export function Landmarks({ standing, settings, water, lake, wind, place, weathe
       STEAM.uSteamTint.value.copy(air).multiplyScalar(1.5).addScalar(0.035);
     }
     STEAM.uSteamTime.value = time;
+    stopTheVents(stopped?.() ?? null, time, settings.reducedMotion);
     const flames = fire?.();
     STEAM.uSteamFire.value.set(0, 0.2 + (flames?.highM ?? 0) * 0.5, 0, (flames?.bright ?? 0) * showsBeside(LAND));
     // Not the line of it that is on its way over, which does to each of them what it does when it is there.

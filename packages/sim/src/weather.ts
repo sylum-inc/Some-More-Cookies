@@ -8,7 +8,7 @@
  * degraded world.
  */
 
-import { approach, clamp01, lerp, smoothstep, wrapAngle } from './math.js';
+import { angleDelta, approach, clamp01, lerp, smoothstep, wrapAngle } from './math.js';
 import { fbm1D, hashToUnit, type Rng } from './rng.js';
 
 /**
@@ -82,6 +82,8 @@ export interface WindLine {
   /** How fast, and how much more of it there is behind the edge than in front, metres a second. */
   readonly paceMs: number;
   readonly strongMs: number;
+  /** For how long there is next to none at all when all of it has gone by, seconds. */
+  readonly stillS: number;
   /** How far the edge of it still has to come to the fire, metres. Less than nothing is past it. */
   awayM: number;
 }
@@ -199,9 +201,13 @@ export function createWeather(profile: WeatherProfile, rng: Rng): WeatherState {
   };
 }
 
-/** Sends one over, from where the wind is coming from, to be at the fire in so many seconds. */
-export function bringTheWind(weather: WeatherState, { inS, strongMs }: { readonly inS: number; readonly strongMs: number }): WindLine {
-  return (weather.line = { from: wrapAngle(weather.windDirection + Math.PI), paceMs: LINE_PACE_MS, strongMs, awayM: inS * LINE_PACE_MS });
+/** Sends one over, from where the wind is coming from, or from something that has sent it, to be at the fire in so many seconds. */
+export function bringTheWind(
+  weather: WeatherState,
+  { inS, strongMs, stillS = 0 }: { readonly inS: number; readonly strongMs: number; readonly stillS?: number },
+  from: number = weather.windDirection + Math.PI,
+): WindLine {
+  return (weather.line = { from: wrapAngle(from), paceMs: LINE_PACE_MS, strongMs, stillS, awayM: inS * LINE_PACE_MS });
 }
 
 /** How much of one there is somewhere, metres a second. */
@@ -220,8 +226,19 @@ function stepTheLine(weather: WeatherState, dt: number): void {
   weather.gustMs = line ? gustAt(line, 0, 0) : 0;
   weather.windSpeed += weather.gustMs;
   // As far past the fire as anybody can walk, and gone from there as well.
-  if (line && line.awayM < -line.paceMs * LINE_LASTS.goneS - 40) weather.line = null;
+  if (line && line.awayM < -line.paceMs * (LINE_LASTS.goneS + line.stillS) - 40) weather.line = null;
 }
+
+/** How much there is of the wind there always is, 0..1: what one of them leaves behind it can be next to none. */
+function windLeft(line: WindLine | null): number {
+  if (!line || line.stillS === 0) return 1;
+  const since = -line.awayM / line.paceMs;
+  const { holdsS, goneS } = LINE_LASTS;
+  return 1 - 0.94 * smoothstep(holdsS, goneS - 5, since) * (1 - smoothstep(goneS + line.stillS, goneS + line.stillS + 3, since));
+}
+
+/** How fast the wind comes round to where one that something has sent is coming from, a second. */
+const COMES_ROUND = 0.5;
 
 function pickKind(profile: WeatherProfile, rng: Rng): WeatherKind {
   const entries = Object.entries(profile.weights) as [WeatherKind, number][];
@@ -254,12 +271,13 @@ export function stepWeather(weather: WeatherState, dt: number, rng: Rng): void {
   const to = CHARACTER[weather.nextKind];
   const t = weather.transition;
 
-  const targetWind = lerp(from.wind, to.wind, t) * weather.profile.baseWind;
+  const targetWind = lerp(from.wind, to.wind, t) * weather.profile.baseWind * windLeft(weather.line);
   // Gusts on top of the base, so wind has texture rather than a flat value.
   const gust = fbm1D(0x3d21, weather.elapsed * 0.22, 3);
   weather.windSpeed = approach(weather.windSpeed - weather.gustMs, targetWind * lerp(0.55, 1.55, gust), 0.35, dt);
   stepTheLine(weather, dt);
   weather.windDirection += (fbm1D(0x9c4a, weather.elapsed * 0.04, 2) - 0.5) * 0.22 * dt;
+  if (weather.line) weather.windDirection += angleDelta(weather.windDirection, weather.line.from + Math.PI) * (1 - Math.exp(-COMES_ROUND * dt));
 
   weather.precipitation = approach(weather.precipitation, lerp(from.precipitation, to.precipitation, t), 0.3, dt);
   weather.fog = approach(weather.fog, lerp(from.fog, to.fog, t), 0.16, dt);
@@ -343,23 +361,26 @@ const FLICKER_LATE_S = 2.2;
  * A storm eighty kilometres away. One flicker, or two or three together, from
  * somewhere inside it, and then nothing for a few seconds.
  *
- * `bright` is 0..1, and `where` is -1..1 from one end of it to the other. Never
- * more than three in a second, which is as many as anybody should be shown.
+ * `bright` is 0..1, `where` is -1..1 from one end of it to the other and `up` is
+ * 0..1 from the bottom of it to the top. Never more than three in a second, which
+ * is as many as anybody should be shown: so there is at least a second between
+ * how late the last of one turn can be, 0.8 s after the first, and the next turn.
  */
-export function farLightning(seconds: number): { bright: number; where: number } {
-  const turn = Math.floor(seconds / FLICKER_EVERY_S);
+export function farLightning(seconds: number, everyS = FLICKER_EVERY_S, lateS = FLICKER_LATE_S): { bright: number; where: number; up: number } {
+  const turn = Math.floor(seconds / everyS);
   const lot = (k: number): number => hashToUnit(0x2f6b + k * 977, turn);
   const where = lot(0) * 2 - 1;
+  const up = lot(11);
   // One turn in five goes by with nothing in it.
-  if (lot(1) < 0.2) return { bright: 0, where };
+  if (lot(1) < 0.2) return { bright: 0, where, up };
   const many = 1 + Math.floor(lot(2) * 3);
-  let since = seconds - turn * FLICKER_EVERY_S - lot(3) * FLICKER_LATE_S;
+  let since = seconds - turn * everyS - lot(3) * lateS;
   let bright = 0;
   for (let i = 0; i < many && since >= 0; i++) {
     bright = Math.max(bright, (i === 0 ? 1 : 0.55 + 0.45 * lot(4 + i)) * Math.exp(-since / 0.1));
     since -= 0.2 + 0.2 * lot(7 + i);
   }
-  return { bright: bright * lerp(0.5, 1, lot(10)), where };
+  return { bright: bright * lerp(0.5, 1, lot(10)), where, up };
 }
 
 /**

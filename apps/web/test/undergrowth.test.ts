@@ -208,7 +208,7 @@ describe('the undergrowth a campsite is described as having', () => {
 describe('each kind grows the way its own sentence says', () => {
   it.each(SEEDS)('moss "only in the warm ground around the vents, in rings" (%s)', (seed) => {
     const { landmarks, world } = camp('ashfall_barrens', seed);
-    const vents = ventsOf({ landmarks, seed: world.seed, radius: world.radius });
+    const vents = ventsOf({ landmarks, seed: world.seed });
     expect(vents).toHaveLength(3);
     const moss = plants('ashfall_barrens', seed, 'thermal_moss');
     const from = moss.map((p) => Math.min(...vents.map((v) => Math.hypot(v.x - p.x, v.z - p.z))));

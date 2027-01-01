@@ -7,10 +7,10 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import type * as THREE from 'three';
-import { Rng, clamp01, hashString, illumination, type RitualState, type Vec3, type WildlifeCountry } from '@somemore/sim';
+import { Rng, clamp01, hashString, illumination, sinceBegan, type RitualState, type Vec3, type WildlifeCountry } from '@somemore/sim';
 import { pointSize, type RenderSettings } from '../render/ps1.js';
 import { WATER } from '../render/water.js';
-import { Cloud, ROUND_IT_M } from './clouds.js';
+import { Cloud, ROUND_IT_M, midgesScattered } from './clouds.js';
 
 export interface SwarmsProps {
   ritual: RitualState;
@@ -45,6 +45,7 @@ export function Swarms({ ritual, settings, country, most }: SwarmsProps): React.
       lightAt: (at: Vec3) => (clamp01(fire.flame) * 5) / (3 + at.x ** 2 + at.z ** 2) + illumination(torch, camera.position, at) * 1.2,
       still: settings.reducedMotion,
       flicker: settings.flicker,
+      scattered: midgesScattered(sinceBegan(ritual.discovery, 'ab_the_ground_breathes')),
     };
     for (const swarm of ritual.wildlife.swarms) {
       let cloud = clouds.get(swarm.speciesId);

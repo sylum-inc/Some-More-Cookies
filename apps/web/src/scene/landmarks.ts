@@ -43,6 +43,8 @@ export interface LandmarkGround {
   /** And as it was, where some of it has been dug out since. */
   readonly level?: ((x: number, z: number) => number) | undefined;
   readonly landmarks: readonly PlacedLandmark[];
+  /** What was here once, for good, on an evening before this one. */
+  readonly leftHere: readonly { readonly secretId: string }[];
   /** Every tree there is, for somewhere that can be looked back at from far enough off. */
   readonly trees?: readonly { readonly x: number; readonly y: number; readonly z: number; readonly tallM: number; readonly crownM: number; readonly tone: number }[] | undefined;
   /** Only what is in the way of what: for walking about in, not for looking at. */
@@ -117,6 +119,7 @@ function spotOf(front: Front & { readonly covered?: boolean; readonly waterLevel
     rng: new Rng(mixSeeds(site.seed, seed)),
     ...(front.covered ? { covered: true } : {}),
     tonight: front.waterLevel ?? 0.5,
+    left: (id) => site.leftHere.some(({ secretId }) => secretId === id),
     ...(site.planOnly ? { planOnly: true } : {}),
   };
 }

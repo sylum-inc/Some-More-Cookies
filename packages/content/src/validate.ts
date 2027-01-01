@@ -384,6 +384,10 @@ function validateSays(issues: Issues, path: string, value: unknown, { scene, sec
   each('things', things, things, turns);
   each('covered', pools && typeof pools['at'] === 'string' ? [pools['at']] : [], things, turns);
   each('finds', idsOf(secrets), idsOf(secrets), turns);
+  each('since', [], idsOf(secrets), (all, where, said) => {
+    if (!isRecord(said)) all.add(where, 'must be an object');
+    else for (const [id, one] of Object.entries(said)) if (things.includes(id)) turns(all, `${where}.${id}`, one); else all.add(`${where}.${id}`, 'there is no such thing here');
+  });
   const woods = isRecord(fuel) ? idsOf(fuel['sources'], 'woodId') : [];
   each('wood', woods, woods, line);
   turns(issues, `${path}.machine`, value['machine']);
@@ -923,14 +927,14 @@ const LOOKED_AT: readonly string[] = ['notes', 'strange-objects', 'serial-number
  * it looks exactly like one that only has not happened yet: to be told after the
  * end of it, or to wait for them to have seen some of it and not say how much.
  */
-function validateHappens(issues: Issues, path: string, value: unknown, channels: unknown): void {
+function validateHappens(issues: Issues, path: string, value: unknown, channels: unknown, scene: unknown): void {
   if (!isRecord(value)) {
     issues.add(path, 'must be an object');
     return;
   }
   if (Array.isArray(channels) && channels.some((channel) => LOOKED_AT.includes(channel as string))) issues.add(path, 'is for what takes place, and this is something to look at');
   const told = num(issues, `${path}.toldAtS`, value['toldAtS'], 0, 1200);
-  const { inWeather, forS, seenS, staysAtS, begins, stopsFor, heard, shows } = value;
+  const { inWeather, forS, seenS, staysAtS, begins, stopsFor, later, heard, shows } = value;
   if (inWeather !== undefined) stringsFrom(issues, `${path}.inWeather`, inWeather, WEATHER_KINDS, 1);
   if (forS !== undefined) {
     const long = num(issues, `${path}.forS`, forS, 1, 1200);
@@ -942,13 +946,39 @@ function validateHappens(issues: Issues, path: string, value: unknown, channels:
     if (stays !== null && told !== null && stays > told) issues.add(`${path}.staysAtS`, 'must be before it is told');
     if (seenS === undefined) issues.add(`${path}.seenS`, 'must say how much of it they have to see, if it waits for that');
   }
-  if (begins !== undefined) oneOf(issues, `${path}.begins`, begins, ['in-sight', 'out-of-sight']);
+  if (begins !== undefined) oneOf(issues, `${path}.begins`, begins, ['in-sight', 'out-of-sight', 'unseen']);
   if (stopsFor !== undefined) oneOf(issues, `${path}.stopsFor`, stopsFor, ['torch']);
+  if (later !== undefined) validateLater(issues, `${path}.later`, later, forS, scene);
   if (heard !== undefined) str(issues, `${path}.heard`, heard, 40);
   if (shows !== undefined) str(issues, `${path}.shows`, shows, 60);
 }
 
-function validateSecrets(issues: Issues, path: string, value: unknown, activities: unknown): void {
+/** What comes of something further on: each of them a gust, or something to hear, and one after another. */
+function validateLater(issues: Issues, path: string, value: unknown, forS: unknown, scene: unknown): void {
+  let before = 0;
+  arrayOf(issues, path, value, 1, 12)?.forEach((entry, i) => {
+    const ePath = `${path}[${i}]`;
+    if (!isRecord(entry)) {
+      issues.add(ePath, 'must be an object');
+      return;
+    }
+    const at = num(issues, `${ePath}.atS`, entry['atS'], 0, typeof forS === 'number' ? forS : 1200);
+    if (at !== null && at < before) issues.add(`${ePath}.atS`, 'must not be before the one in front of it');
+    before = at ?? before;
+    const { wind, sounds, from, heard } = entry;
+    if (wind === undefined && sounds === undefined) issues.add(ePath, 'must be a gust or something to hear');
+    if (isRecord(wind)) {
+      num(issues, `${ePath}.wind.inS`, wind['inS'], 1, 60);
+      num(issues, `${ePath}.wind.strongMs`, wind['strongMs'], 1, 9);
+      num(issues, `${ePath}.wind.stillS`, wind['stillS'], 0, 60);
+    } else if (wind !== undefined) issues.add(`${ePath}.wind`, 'must be an object');
+    if (sounds !== undefined) str(issues, `${ePath}.sounds`, sounds, 64);
+    if (from !== undefined) oneOf(issues, `${ePath}.from`, from, landmarkIds(scene));
+    if (heard !== undefined) str(issues, `${ePath}.heard`, heard, 40);
+  });
+}
+
+function validateSecrets(issues: Issues, path: string, value: unknown, activities: unknown, scene: unknown): void {
   // Spec §8: two to four optional discoveries per environment.
   const list = arrayOf(issues, path, value, 2, 4);
   if (!list) return;
@@ -976,7 +1006,7 @@ function validateSecrets(issues: Issues, path: string, value: unknown, activitie
     if (called !== undefined && !(Array.isArray(activities) && activities.some(answers))) {
       issues.add(`${ePath}.calledIn`, 'must be the species that answers one of the activities here');
     }
-    if (entry['happens'] !== undefined) validateHappens(issues, `${ePath}.happens`, entry['happens'], entry['channels']);
+    if (entry['happens'] !== undefined) validateHappens(issues, `${ePath}.happens`, entry['happens'], entry['channels'], scene);
 
     // The two rules that are not negotiable (spec §8).
     if (entry['optional'] !== true) {
@@ -1173,7 +1203,7 @@ export function validateEnvironment(value: unknown, pathPrefix?: string): readon
   validateAmbience(issues, `${path}.ambience`, value['ambience'], value['scene']);
   validateActivities(issues, `${path}.activities`, value['activities'], value);
   validateRadio(issues, `${path}.radio`, value['radio']);
-  validateSecrets(issues, `${path}.secrets`, value['secrets'], value['activities']);
+  validateSecrets(issues, `${path}.secrets`, value['secrets'], value['activities'], value['scene']);
   validateMachine(issues, `${path}.machine`, value['machine']);
   validateProcedural(issues, `${path}.procedural`, value['procedural']);
   validateDiscovery(issues, `${path}.discovery`, value['discovery']);

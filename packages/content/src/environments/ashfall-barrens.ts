@@ -305,6 +305,7 @@ export const ASHFALL_BARRENS: EnvironmentManifest = {
       channels: ['distant-sounds', 'campsite-changes'],
       oneTime: true,
       leavesEvidence: 'Afterwards a thin new vent opens beside the tub, hissing quietly, and it is there on every future visit.',
+      happens: { forS: 112, toldAtS: 92.5, heard: 'The hiss stops', shows: 'The steam has gone from over all three vents' },
       rarity: 0.1,
       optional: true,
       gatesNothing: true,

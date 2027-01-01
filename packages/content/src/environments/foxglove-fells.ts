@@ -36,6 +36,44 @@ export const FOXGLOVE_FELLS: EnvironmentManifest = {
       'You come through the gap in the wall and the wind stops. The fire is in the old hearth against the north side, the fog is going past the top of the wall in a stream, and inside it is completely still.',
     walkSeconds: { min: 32, max: 50 },
   },
+  says: {
+    way: {
+      heard: 'Water in a gill to your left, and a curlew, rising.',
+      seen: 'A low circle of stone wall, just before you walk into it.',
+      underfoot: 'Peat that squelches, then dry turf inside the wall.',
+      there: 'You come through the gap in the wall, and the wind stops.',
+      trail: 'A green track, sunk half a metre by centuries of feet.',
+    },
+    place: {
+      ground: 'Dry turf over flagstone in here. Black peat out there.',
+      lie: 'The beck is downhill, and the cairn is up.',
+      echo: 'In here a clap slaps back. Out on the moor it just goes.',
+      wind: 'Two hundred years, and the wall still stops the wind.',
+      cold: 'It is the wet that is cold. Nothing here is ever quite dry.',
+      exposure: 'The weather turns every couple of minutes up here.',
+      insects: 'Midges. They hate smoke, which is worth knowing.',
+    },
+    things: {
+      the_fold: 'There is a date over the gap, worn almost smooth.',
+      the_beck: 'You hear it from everywhere, and only see it from the edge.',
+      the_cairn: 'Built to be seen in fog. It works.',
+      peat_cutting: 'The turves were stacked to dry, and never did.',
+      the_gate: 'Still hung, still swinging, with moor on both sides.',
+    },
+    finds: {
+      ff_lintel_date: 'A year, and two sets of initials. Below them, cut much later, the same two again.',
+      ff_turves_that_never_dried: 'A peat spade, wrapped in oilcloth, and still sharp. Somebody stopped halfway, and never came back for it.',
+      ff_the_fog_takes_the_cairn: 'Ten metres further on, there it is. That is what fog does, and what a cairn is for.',
+      ff_the_dance_band: 'Between two songs, somebody in the room scrapes a chair back. They say four words, not clear, but unmistakably warm.',
+    },
+    wood: {
+      birch: 'Cut birch, left by whoever was here last, under a slate.',
+      aspen: 'Willow from the gill, green and difficult.',
+      oak: 'Bog oak, thousands of years old, out of the peat.',
+    },
+    machine: 'The only thing here anybody has kept dry. The door wants a second push, because of the damp.',
+    radio: 'Heavy static that lifts and drops as the cloud moves.',
+  },
   scene: {
     ground: 'peat-moss',
     groundNote:
@@ -222,7 +260,7 @@ export const FOXGLOVE_FELLS: EnvironmentManifest = {
       { id: 'lw_198', dial: 198, band: 'am', name: 'Long wave, national', character: 'community', reception: 0.86, note: 'Shipping forecast at the top of the hour: sea areas, wind, sea state, visibility, read in a level voice. Nothing else on the dial comes close.' },
       { id: 'kfel_1027', dial: 102.7, band: 'fm', name: 'Dales FM overnight', character: 'lofi', reception: 0.44, note: 'Automated overnight from a transmitter on the next fell. Fades entirely when the cloud comes down, which it does.' },
       { id: 'moor_repeater', dial: 145.6, band: 'fm', name: 'Hill repeater', character: 'environmental', reception: 0.58, note: 'A courtesy beep and long silences. Two people who cannot see each other, checking they still can.' },
-      { id: 'fog_station', dial: 1278, band: 'am', name: 'The station that is only there in fog', character: 'strange', reception: 0.3, note: 'A dance band recording with a lot of surface noise, and once, faintly, someone in the room where it is playing moving a chair. Gone the moment the fog lifts. This is a propagation effect. It is also not.' },
+      { id: 'fog_station', dial: 1278, band: 'am', name: 'Only there in fog', character: 'strange', reception: 0.3, note: 'A dance band recording with a lot of surface noise, and once, faintly, someone in the room where it is playing moving a chair. Gone the moment the fog lifts. This is a propagation effect. It is also not.' },
     ],
     baseReception: 0.52,
     receptionNote: 'Terrain-shadowed on three sides and wide open to the north. Long wave is immune to all of it and is the reason the shipping forecast is the sound of this place.',

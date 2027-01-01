@@ -1,7 +1,7 @@
 /**
- * The campsite handed to the simulation, in the words a player may hear.
+ * The campsite handed to the simulation, with what it says.
  *
- * Two things live here, and the second is the reason the first exists.
+ * Two things live here.
  *
  * **One builder.** The client assembled this object in two places — once for a
  * solo session and once for a shared one — and they had to agree, because a
@@ -10,24 +10,14 @@
  * find. They agreed by being copied, which is a promise rather than a
  * guarantee. Now there is one of them.
  *
- * **One filter.** Every string that leaves here can end up in front of a
- * person at a fire: the ground note, the wind note, what the place does to a
- * fire, what a landmark is, how a wood was found, what an animal sounds like,
- * what this campsite is for. Nineteen of the catalogue's 386 player-facing
- * prose fields carry a sentence addressed to the team rather than to the
- * player — "the eeriest sound in the game", "the flattest surface in the
- * product", "the funniest thing in the catalogue the first time it happens" —
- * and the first time the survey read a campsite's own notes out loud, two of
- * them arrived in the middle of a night on a plank over a swamp.
- *
- * Those sentences stay in the manifests, where they are the clearest record
- * anywhere of what each campsite is for. They stop here. See
- * `packages/content/src/voice.ts` for the split and `catalogue.test.ts` for
- * the test that holds all 386 of them to it.
+ * **Its lines in place of its notes.** The simulation says things as they
+ * happen: what a landmark is to somebody who has walked up to it, what has been
+ * found, what the wind is like here now that there is one. What it is given to
+ * say is what the campsite `says`. The notes in the same file are for whoever
+ * draws the place, and stop here (`packages/content/src/voice.ts`).
  */
 
 import type { EnvironmentManifest } from '@somemore/content';
-import { inWorld } from '@somemore/content';
 import { WHISTLING, type RitualWorldContent } from '@somemore/sim';
 import { LAYOUT, campFurniture } from '../scene/layout.js';
 import { LINE } from '../scene/line.js';
@@ -66,18 +56,6 @@ export function campsiteRadiusM(environment: EnvironmentManifest | undefined): n
   return Math.max(8, Math.min(RADIUS_CAP_M, environment?.scene.walkableRadiusM ?? 13));
 }
 
-/** Passes a note through the voice filter, dropping it if nothing survives. */
-function said(note: string | undefined): string | undefined {
-  if (note === undefined) return undefined;
-  const shown = inWorld(note);
-  return shown.length > 0 ? shown : undefined;
-}
-
-/** Same, for a field the simulation requires rather than accepts as absent. */
-function alwaysSaid(note: string): string {
-  return inWorld(note);
-}
-
 /** Where you can call out from here, and what says something to it. */
 function callingAt({ activities, ambience }: EnvironmentManifest): RitualWorldContent['calling'] {
   const calling = activities.find(({ id }) => id === 'echo-calling' || id === 'loon-answering');
@@ -89,78 +67,71 @@ function callingAt({ activities, ambience }: EnvironmentManifest): RitualWorldCo
 /** Which of the landmarks here has rock pools in it, and what is said of who lives in them. */
 function tidepoolsAt({ activities }: EnvironmentManifest): RitualWorldContent['tidepools'] {
   const { at, resident } = activities.find(({ id }) => id === 'tide-pooling') ?? {};
-  return at && resident ? { at, resident: alwaysSaid(resident) } : undefined;
+  return at && resident ? { at, resident } : undefined;
 }
 
 /** Which of them is there to be sat in, and what somebody says about it afterwards. */
 function soakAt({ activities }: EnvironmentManifest): RitualWorldContent['soak'] {
   const { at, kept } = activities.find(({ id }) => id === 'hot-spring-soak') ?? {};
-  return at && kept ? { at, kept: alwaysSaid(kept) } : undefined;
+  return at && kept ? { at, kept } : undefined;
 }
 
 /** Which of them is a line with a sheet to go over it, and what is said about that. */
 function mothSheetAt({ activities }: EnvironmentManifest): RitualWorldContent['mothSheet'] {
   const { at, kept } = activities.find(({ id }) => id === 'moth-sheet') ?? {};
-  return at && kept ? { at, kept: alwaysSaid(kept) } : undefined;
+  return at && kept ? { at, kept } : undefined;
 }
 
 /** Which of them has nothing but bare ground between it and the fire, and what is said about that. */
 function shadowPlayAt({ activities }: EnvironmentManifest): RitualWorldContent['shadowPlay'] {
   const { at, kept } = activities.find(({ id }) => id === 'shadow-puppets') ?? {};
-  return at && kept ? { at, kept: alwaysSaid(kept) } : undefined;
+  return at && kept ? { at, kept } : undefined;
 }
 
 /** A book there is to sign, where it is kept, and what is said of having written in it. */
 function registerAt({ activities }: EnvironmentManifest): RitualWorldContent['register'] {
   const { at, kept, book } = activities.find((activity) => activity.book !== undefined) ?? {};
-  return at && kept && book ? { at, kept: alwaysSaid(kept), ...book } : undefined;
+  return at && kept && book ? { at, kept, ...book } : undefined;
 }
 
 /** Which of them has a wall round it with the wind going through, and what is said of having found the one gap. */
 function listeningAt({ activities }: EnvironmentManifest): RitualWorldContent['listening'] {
   const { at, kept } = activities.find(({ id }) => id === 'wind-listening') ?? {};
-  return at && kept ? { at, kept: alwaysSaid(kept) } : undefined;
+  return at && kept ? { at, kept } : undefined;
 }
 
 /** Whether there is grass here to blow on, who comes to see what that was, and what is said of both. */
 function whistleAt({ activities }: EnvironmentManifest): RitualWorldContent['whistle'] {
   const { kept, brings } = activities.find(({ id }) => id === WHISTLING) ?? {};
-  return kept && brings ? { brings: brings.species, seen: alwaysSaid(brings.seen), kept: alwaysSaid(kept) } : undefined;
+  return kept && brings ? { brings: brings.species, seen: brings.seen, kept } : undefined;
 }
 
 /** Whether there are rails here to walk, and what is said of having done it, and of either end of them. */
 function railAt({ activities }: EnvironmentManifest): RitualWorldContent['rail'] {
   const { kept, ends } = activities.find(({ id }) => id === 'rail-walking') ?? {};
-  if (!kept || !ends) return undefined;
-  const end = ({ found, kept: after }: { found: string; kept: string }): { found: string; kept: string } => ({ found: alwaysSaid(found), kept: alwaysSaid(after) });
-  return { line: LINE, kept: alwaysSaid(kept), ends: { out: end(ends.out), back: end(ends.back) } };
+  return kept && ends ? { line: LINE, kept, ends } : undefined;
 }
 
 export function worldContentFor(environment: EnvironmentManifest): RitualWorldContent {
+  const { says } = environment;
   return {
     // The manifest's own types satisfy the simulation's, so most of the
     // catalogue is handed to the world systems with no adapter in between.
-    wildlife: environment.wildlife.map((species) => ({
-      ...species,
-      note: alwaysSaid(species.note),
-    })),
-    radio: environment.radio,
-    secrets: environment.secrets,
+    wildlife: environment.wildlife,
+    radio: { ...environment.radio, betweenStations: says.radio },
+    secrets: environment.secrets.map((secret) => ({ ...secret, telling: says.finds[secret.id] ?? '' })),
     // Several campsites have no water at all, and `scene.water` is omitted for
     // those — which every activity that needs water checks.
     ...(environment.scene.water ? { water: environment.scene.water } : {}),
     skyOpenness: environment.scene.skyOpenness,
     torch: { ultraviolet: environment.activities.some((activity) => activity.ultraviolet === true) },
-    // Where the firewood at this campsite is, in the catalogue's own words.
-    fuel: environment.fuel.sources.map((source) => ({
-      ...source,
-      foundAs: alwaysSaid(source.foundAs),
-    })),
+    // Where the firewood at this campsite is.
+    fuel: environment.fuel.sources.map((source) => ({ ...source, foundAs: says.wood[source.woodId] ?? '' })),
     // And the named things that make this campsite this one.
     landmarks: environment.scene.landmarks.map((landmark) => ({
       ...landmark,
-      note: alwaysSaid(landmark.note),
-      ...pick('covered', said(landmark.covered)),
+      note: says.things[landmark.id] ?? '',
+      ...pick('covered', says.covered?.[landmark.id]),
     })),
     trailBearing: Math.atan2(LAYOUT.trailStart[2], LAYOUT.trailStart[0]),
     occupied: campFurniture(),
@@ -168,25 +139,21 @@ export function worldContentFor(environment: EnvironmentManifest): RitualWorldCo
     // (§3.3).
     machine: {
       quirkWeights: environment.machine.quirkWeights,
-      stickerHint: alwaysSaid(environment.machine.stickerHint),
-      flavourNote: alwaysSaid(environment.machine.flavourNote),
+      stickerHint: environment.machine.stickerHint,
+      flavourNote: says.machine,
     },
-    // What this campsite is like, in its own words: the weather character, the
-    // ambience notes and the ground and elevation the scene manifest describes.
+    // What this campsite is like, in its own words.
     place: {
-      ...pick('ground', said(environment.scene.groundNote)),
-      ...pick('elevation', said(environment.scene.elevationNote)),
-      ...pick('temperature', said(environment.weatherCharacter.temperatureNote)),
-      ...pick('wind', said(environment.weatherCharacter.windNote)),
-      ...pick('exposure', said(environment.weatherCharacter.exposureNote)),
+      ground: says.place.ground,
+      elevation: says.place.lie,
+      temperature: says.place.cold,
+      wind: says.place.wind,
+      exposure: says.place.exposure,
       nightRangeC: environment.weatherCharacter.nightRangeC,
-      ...pick('insects', said(environment.ambience.insectNote)),
-      ...pick('reverb', said(environment.ambience.reverbNote)),
-      ...pick('tide', said(environment.activities.find(({ id }) => id === 'tide-pooling')?.uncovered)),
-      distant: environment.ambience.distantEvents.map((event) => ({
-        ...event,
-        note: alwaysSaid(event.note),
-      })),
+      insects: says.place.insects,
+      reverb: says.place.echo,
+      ...pick('tide', says.place.tide),
+      distant: environment.ambience.distantEvents,
       // How liminal this place is, 1..5. Decides how often and how
       // unpredictably it is heard from a long way off — never anything more
       // than that (schema §2.2: nothing stalks).
@@ -208,13 +175,7 @@ export function worldContentFor(environment: EnvironmentManifest): RitualWorldCo
     // What there is to do here, and which of it this campsite is *for*.
     // `prominence` marks that one, and until the survey read it a player who
     // could not see the screen had no way to learn it.
-    activities: environment.activities.map((activity) => ({
-      id: activity.id,
-      label: activity.label,
-      prominence: activity.prominence,
-      note: alwaysSaid(activity.note),
-      ...pick('covered', said(activity.covered)),
-    })),
+    activities: environment.activities.map(({ id, label, prominence, at }) => ({ id, label, prominence, ...pick('at', at), ...pick('tip', says.tips?.[id]) })),
   };
 }
 

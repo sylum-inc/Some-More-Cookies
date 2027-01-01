@@ -66,7 +66,7 @@ export interface ScanProps {
 }
 
 const CAMERA_MESSAGES: Readonly<Record<CameraFailure, string>> = {
-  unsupported: 'This browser cannot read a QR code. Type it in instead — it works everywhere.',
+  unsupported: 'This browser cannot read a QR code. Type it in instead.',
   denied: 'No camera access, which is fine. Type the code in instead.',
   no_camera: 'No camera on this device. Type the code in instead.',
   failed: 'The camera would not start. Type the code in instead.',
@@ -321,11 +321,8 @@ export function scanPage(
     if (state.decidedOffline && state.stage === 'rejected') {
       lines.push('CHECKED ON THIS DEVICE · NO CONNECTION NEEDED');
     }
-    if (state.stage === 'camp_invite') {
-      lines.push(
-        'The signature checks out, so the invitation is real. Joining somebody else’s fire is not something this screen does — it hands the invitation over and steps back.',
-      );
-    }
+    // The page is on its way there already.
+    if (state.stage === 'camp_invite') lines.push('Finding the way.');
     blocks.push({
       kind: 'body',
       id: 'verdict',

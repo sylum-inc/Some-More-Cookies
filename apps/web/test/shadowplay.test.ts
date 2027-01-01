@@ -34,7 +34,7 @@ import { ALL_ROUND, FALLS, LIGHT_M, PuppetHands, SHADE, Shade, createShadowGroun
 import { SHADOW_FOV, lensFor } from '../src/scene/framing.js';
 import { bareRockBefore, draggedBy, hasLeftShadows, headBefore, heldBefore, hintAtShadows, lookBefore, risen, saidOfShadows, seatFor, settledAt } from '../src/scene/shadowplay.js';
 import { campsiteRadiusM, worldContentFor } from '../src/state/worldContent.js';
-import { SEEDS, camp, groundOf, undergrowth } from './camp.js';
+import { SEEDS, camp, groundOf, inWords, undergrowth } from './camp.js';
 
 const MESA = 'lantern_mesa';
 const SHAPES = [
@@ -413,17 +413,17 @@ describe('what is said about it', () => {
     const ritual = mesa('camp-night');
     const play = ritual.shadowPlay!;
     const says = (keys = false, onFoot = true): string | null => hintAtShadows(ritual, keys, onFoot);
-    expect(says()).toMatch(/hand up to the fire/);
-    expect(says(true)).toMatch(/^H /);
+    expect(says()).toBe('Put a hand up to the fire.');
+    expect(says(true)).toBe('{H} put a hand up to the fire');
     expect(says(false, false), 'before they can walk').toBeNull();
     putHandsUp(ritual);
-    expect(says()).toMatch(/Tap it/);
-    expect(says(true)).toMatch(/^H .*arrows/);
+    expect(says()).toBe('{tap} make another {slide} move it');
+    expect(says(true)).toBe('{H} make another {arrows} move it');
     workHands(play);
     stopWorking(play);
     expect(play.being).toBe('coyote');
-    expect(says()).toMatch(/Hold the button/);
-    expect(says(true)).toMatch(/Hold H/);
+    expect(says()).toBe('{hold} bring it to life');
+    expect(says(true)).toBe('{hold H} bring it to life');
     ritual.shadowPlayEvents.push({ kind: 'worked', at: 1, who: 'coyote', forS: 1 });
     expect(says()).toBe('');
     play.being = null;
@@ -440,12 +440,12 @@ describe('what is said about it', () => {
   });
 
   it('names what they are, and what answers', () => {
-    const said = PUPPETS.map((who) => saidOfShadows({ kind: 'became', at: 0, who, first: true })!);
+    const said = PUPPETS.map((who) => inWords(saidOfShadows({ kind: 'became', at: 0, who, first: true }))!);
     expect(new Set(said).size).toBe(PUPPETS.length);
-    for (const kind of ['answered', 'hid', 'dark', 'down'] as const) expect(saidOfShadows({ kind, at: 0, first: true } as never), kind).toMatch(/\w/);
+    for (const kind of ['answered', 'hid', 'dark', 'down'] as const) expect(inWords(saidOfShadows({ kind, at: 0, first: true } as never)), kind).toMatch(/\w/);
     expect(saidOfShadows({ kind: 'up', at: 0 })).toBeNull();
-    // One line of it, with the box round it, on a telephone.
-    for (const line of said) expect(line.length).toBeLessThan(60);
+    // A row of it, with its brackets on.
+    for (const line of said) expect(line.length).toBeLessThan(33);
   });
 });
 

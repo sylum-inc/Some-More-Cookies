@@ -12,6 +12,7 @@ import {
 } from '@somemore/sim';
 import { BALLAST } from '../render/line.js';
 import { CHAIR, LINE, bedAt, railTop, type Ground } from './line.js';
+import { seen, type Said } from './said.js';
 
 /** Where their feet are, with one of them on it. `level` is how high the ground was before there was a line. */
 export function feetUp(rail: RailState, walkable: WalkableWorld, level: Ground): NonNullable<MoveIntent['carried']> {
@@ -104,16 +105,16 @@ export function howFar(farM: number): string {
 const JOINTS_TOLD = 2;
 
 /** What there is to hear and feel up there, for anybody who cannot. Which way they are going is as it is for them. */
-export function saidOfRail(event: RailEvent, { joints }: RailState): string | null {
+export function saidOfRail(event: RailEvent, { joints }: RailState): Said | null {
   switch (event.kind) {
     case 'step':
       return event.joint && joints <= JOINTS_TOLD ? 'a joint clanks under you' : null;
     case 'wobbled':
       return `going over, to the ${event.way > 0 ? 'right' : 'left'}`;
     case 'steadied':
-      return 'steady again';
+      return seen('steady again');
     case 'off':
-      return event.fell ? 'both feet in the gravel' : null;
+      return event.fell ? seen('both feet in the gravel') : null;
     case 'up':
     case 'reached':
       return null;
@@ -136,8 +137,8 @@ export const isFarOut = (ritual: RitualState): boolean => isAway(ritual) && ritu
 export function hintAtRail(ritual: RitualState, keys: boolean): string | null {
   const { rail } = ritual;
   if (!rail) return null;
-  if (!isUp(rail)) return isFarOut(ritual) && keys ? 'B walks you back to the fire.' : null;
-  if (rail.times === 2) return 'Look where it goes, and not at your feet. Stand still, and you steady.';
+  if (!isUp(rail)) return isFarOut(ritual) && keys ? '{B} back to the fire' : null;
+  if (rail.times === 2) return 'Look where it goes, and not at your feet.';
   if (rail.times > 2) return '';
-  return keys ? 'W walks on. A and D are your weight. Stand still, and you steady.' : 'Hold to walk on, and slide to lean. Let go, and you steady.';
+  return keys ? '{W} walk on {A D} lean {stop} steady' : '{hold} walk on {slide} lean {let go} steady';
 }

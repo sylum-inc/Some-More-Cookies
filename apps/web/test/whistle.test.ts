@@ -35,7 +35,7 @@ import { whereHeld } from '../src/scene/Whistle.js';
 import { hasBlade, hintAtWhistle, saidOfWhistle } from '../src/scene/whistle.js';
 import { blinks } from '../src/scene/Wildlife.js';
 import { campsiteRadiusM, worldContentFor } from '../src/state/worldContent.js';
-import { SEEDS, camp, undergrowth } from './camp.js';
+import { SEEDS, camp, inWords, undergrowth } from './camp.js';
 import { look, patches, type Seen } from './raster.js';
 
 const HERE = 'sweetgrass_coulee';
@@ -226,7 +226,7 @@ function evening(seed = SEEDS[0]!, knacks: readonly string[] = []): RitualState 
 }
 
 describe('what is said of it', () => {
-  const said = (event: Partial<WhistleEvent>, facing = 0): string | null => saidOfWhistle({ at: 1, ...event } as WhistleEvent, [], facing);
+  const said = (event: Partial<WhistleEvent>, facing = 0): string | null => inWords(saidOfWhistle({ at: 1, ...event } as WhistleEvent, [], facing));
 
   it('is which way it was wrong, every time that it was', () => {
     expect(said({ kind: 'blew', came: 'flapped', tight: 0.1 })).toMatch(/slack/);
@@ -276,16 +276,15 @@ describe('what is said of it', () => {
   it('is how to do it until they have, and how to do it better until they can', () => {
     const ritual = evening();
     const [whistle, both] = [ritual.whistle!, [true, false] as const];
-    for (const keys of both) expect(hintAtWhistle(ritual, keys)).toMatch(/pick/i);
-    expect(hintAtWhistle(ritual, true)).toMatch(/^H /);
-    expect(hintAtWhistle(ritual, false)).not.toMatch(/\bH\b|arrow/);
+    expect(hintAtWhistle(ritual, true)).toBe('{H} pick a blade of grass {hold H} blow on it');
+    expect(hintAtWhistle(ritual, false)).toBe('{tap} pick a blade of grass {hold} blow on it');
     expect(hasBlade(ritual)).toBe(false);
     blowOnGrass(ritual);
     expect(hasBlade(ritual)).toBe(true);
     // While they are at it, and not once they know about it.
     whistle.blownS = 0.4;
-    expect(hintAtWhistle(ritual, true)).toMatch(/up arrow pulls it tighter/);
-    expect(hintAtWhistle(ritual, false)).toMatch(/Slide up/);
+    expect(hintAtWhistle(ritual, true)).toBe('{up} tighter {down} slacker');
+    expect(hintAtWhistle(ritual, false)).toBe('{slide up} tighter {slide down} slacker');
     whistle.blownS = null;
     ritual.whistleEvents.push({ kind: 'blew', at: 1, came: 'flapped', tight: 0.3 });
     for (const keys of both) expect(hintAtWhistle(ritual, keys)).toMatch(/tighter/);

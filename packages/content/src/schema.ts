@@ -109,6 +109,61 @@ export interface ArrivalSequence {
 }
 
 /* -------------------------------------------------------------------------- */
+/* What is said here — every line of it that comes up on the screen           */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Everything a campsite says, word for word.
+ *
+ * The rest of the file is notes, for whoever draws the place and makes it
+ * sound. None of them is ever on the screen (`voice.ts` has how that went).
+ * These are, and they are held to being short: two rows of a plate at a time,
+ * and no more than two such times about any one thing. A line is worth having
+ * when it says what cannot be seen from where it comes up, and it is true
+ * whenever it does.
+ */
+export interface SaidHere {
+  /** On the walk in: one of them a visit, in this order. */
+  readonly way: {
+    readonly heard: string;
+    readonly seen: string;
+    readonly underfoot: string;
+    readonly there: string;
+    readonly trail: string;
+  };
+  /**
+   * About itself. The first three are for somebody who asks what is around
+   * them and has it read out. Each of the others comes up once, ever, on the
+   * first night that it is so: a wind, the cold, weather getting at the fire.
+   */
+  readonly place: {
+    readonly ground: string;
+    readonly lie: string;
+    readonly echo: string;
+    readonly wind: string;
+    readonly cold: string;
+    readonly exposure: string;
+    readonly insects: string;
+    /** Where there are rock pools: that the sea is off them. */
+    readonly tide?: string;
+  };
+  /** About each landmark, to whoever goes up to it. */
+  readonly things: Readonly<Record<string, string>>;
+  /** And about one of them while the tide is over it. */
+  readonly covered?: Readonly<Record<string, string>>;
+  /** About each secret, as it is found. */
+  readonly finds: Readonly<Record<string, string>>;
+  /** About each wood, the first time somebody picks some of it up. */
+  readonly wood: Readonly<Record<string, string>>;
+  /** About its SM-01. */
+  readonly machine: string;
+  /** And what there is on its radio where there is no station. */
+  readonly radio: string;
+  /** Something to try that nobody would guess, to somebody who has just taken that up. */
+  readonly tips?: Readonly<Partial<Record<ActivityId, string>>>;
+}
+
+/* -------------------------------------------------------------------------- */
 /* Scene manifest — everything the renderer composes a place from             */
 /* -------------------------------------------------------------------------- */
 
@@ -173,6 +228,8 @@ export interface LandmarkPlace {
   readonly behindM?: number;
   /** One of these to each side of it as well, as far out as that and as big, for a thing that is really two. */
   readonly wings?: { readonly asideM: number; readonly roomM: number };
+  /** Nobody gets to it from here. This is where it is looked at from. */
+  readonly afar?: true;
 }
 
 export interface LandmarkProp {
@@ -184,8 +241,6 @@ export interface LandmarkProp {
   /** Left out, the simulation finds it room by what kind of thing it is. */
   readonly stands?: LandmarkPlace;
   readonly note: string;
-  /** What is said of it instead, on a night when the tide is over it. */
-  readonly covered?: string;
 }
 
 export type WaterFlow = 'still' | 'slow' | 'lapping' | 'running' | 'rushing' | 'tidal' | 'seeping';
@@ -528,11 +583,8 @@ export interface ActivityEntry {
   readonly ultraviolet?: true;
   /** Where it is done, if not anywhere: a landmark here, or `water-edge`. Of shadow puppets, what the fire throws them towards. */
   readonly at?: string;
-  /** Of tide pools: what is said on a night when the sea is over them, of who lives in the third. */
-  readonly covered?: string;
+  /** Of tide pools: what somebody says afterwards about who lives in the third. */
   readonly resident?: string;
-  /** And from the fire, on a night when it is off them. */
-  readonly uncovered?: string;
   /** Of a soak, a moth sheet, a shadow, a wall, a book, a blade of grass or a rail: what somebody says afterwards about having had one. */
   readonly kept?: string;
   /** Of a line of rails: what there is where it stops, out past the way in and back the other way. As they get to it, and afterwards. */
@@ -764,6 +816,7 @@ export interface EnvironmentManifest {
   readonly biomeTags: readonly string[];
   readonly character: EnvironmentCharacter;
   readonly arrival: ArrivalSequence;
+  readonly says: SaidHere;
   readonly scene: SceneManifest;
   readonly weather: WeatherProfile;
   readonly weatherCharacter: WeatherCharacter;

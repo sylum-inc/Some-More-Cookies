@@ -8,7 +8,7 @@
  */
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type { RitualStage, RitualState } from '@somemore/sim';
+import type { RitualStage, RitualState, WayTo } from '@somemore/sim';
 import { Sprite, type SpriteName } from './Sprite.js';
 import { hudKey } from './hudKey.js';
 import { fireSprite, reachSprite, roastSprite, timeSprite, weatherSprite } from './iconography.js';
@@ -20,6 +20,8 @@ import { hasBlade, hintAtWhistle } from '../scene/whistle.js';
 import { hintAtRail, isFarOut } from '../scene/rail.js';
 import { CHAIR } from '../scene/line.js';
 import { PixelNote } from './PixelPanel.js';
+import type { PanelBlock } from './pixel/index.js';
+import { HINT_MS, READ_MS, STUCK_MS, between, isByHand, onTheKey, signsOf, whoSpeaks, type Speaker } from './voice.js';
 import {
   canCallOut,
   canDrawOn,
@@ -110,27 +112,32 @@ export interface HudProps {
   noticeMore: boolean;
   /** How far the roasting stick has been pulled back toward the plate, 0..1. */
   withdraw: number;
-  /** What is around the player, when they have asked. Null when they have not. */
+  /** What is around the player, when they have asked, for whoever is having it read to them. Null when they have not. */
   survey: readonly string[] | null;
+  /** And the way to each thing, for whoever can see it. */
+  ways: readonly WayTo[];
   textScale: number;
   highContrast: boolean;
   /** Pixels of bezel to stay inside of. See the note on the root element. */
   frameInset?: number;
   subtitlesEnabled: boolean;
+  /** What there was to see, for anybody who is having it read to them. */
+  seen?: string | null;
+  /** The hints they have had, and to leave them up all the same. */
+  told: readonly string[];
+  keepHints?: boolean;
+  /** They have had that one. */
+  onTold: (hint: string) => void;
+  /** Whether there are any words up. A campsite waits until there are none. */
+  onSpeaking?: (speaking: boolean) => void;
+  /** The eight sides of what is in their hand, to be tabbed to. It is App's, and App owns when there is one. */
+  biteRing?: React.ReactNode;
   /**
-   * Whatever belongs in the middle of the bottom row — today, the bite ring.
-   *
-   * Passed in rather than rendered here because it is App's control and App
-   * owns when it exists; taken in rather than left fixed to the viewport
-   * because two siblings anchored to the same edge at two different offsets
-   * is how the HUD kept landing on itself.
-   */
-  bottomCentre?: React.ReactNode;
-  /**
-   * The thumb pad, when there is a thumb. Handed in for the same reason as
-   * `bottomCentre`: App owns whether this device has one, and the HUD owns
-   * where everything at the bottom of the screen is relative to everything
-   * else at the bottom of the screen.
+   * The thumb pad, when there is a thumb. App owns whether this device has
+   * one, and the HUD owns where everything at the bottom of the screen is
+   * relative to everything else at the bottom of the screen: two things
+   * anchored to one edge at two different offsets is how it kept landing on
+   * itself.
    */
   stick?: React.ReactNode;
   /** At a fire that is not only theirs, how many there are at it, and what that opens: who they are, what to say to them, and how to leave. */
@@ -295,19 +302,18 @@ const isDownAt = (id: string, inspecting: string | null = null): boolean => insp
  * produces nine (spec §5.2, §5.3).
  */
 export function describeGrip(power: number, tilt: number, spin: number): string {
-  const wind = power < 0.3 ? 'loose' : power < 0.65 ? 'wound back' : 'wound right back';
-  const face = tilt < 0.18 ? 'edge-on' : tilt < 0.45 ? 'face just open' : tilt < 0.72 ? 'face well open' : 'face flat to the sky';
-  const wrist = spin < 0.2 ? 'no wrist in it' : spin < 0.6 ? 'some wrist' : 'a hard flick';
+  const wind = power < 0.3 ? 'loose' : power < 0.65 ? 'half back' : 'right back';
+  const face = tilt < 0.18 ? 'edge-on' : tilt < 0.45 ? 'just open' : tilt < 0.72 ? 'well open' : 'flat';
+  const wrist = spin < 0.2 ? 'no spin' : spin < 0.6 ? 'some spin' : 'hard spin';
   return `${wind}, ${face}, ${wrist}`;
 }
 
 /**
  * The one line of guidance, in the language of whatever the player is using.
  *
- * Only the stages whose wording is genuinely about *how* change. The rest —
- * "Take it out", "Bite from whichever side you like" — say what to do rather
- * than how to do it and read the same either way, and every action they refer
- * to is a real focusable button rather than something in the canvas.
+ * To somebody with keys it is always which one. "Take it out" and "Bite from
+ * whichever side you like" said what to do and not how, and there was no key
+ * for either: only a button that had to be tabbed to.
  *
  * Telling a keyboard player to "drag sideways" is not a small infelicity: the
  * non-gestural path is the whole of spec §12, and a path nobody is told about
@@ -330,19 +336,19 @@ export function describeGrip(power: number, tilt: number, spin: number): string 
 function machineLine(machine: RitualState['machine'], keys: boolean): string {
   switch (machine.stage) {
     case 'idle':
-      return keys ? 'L puts it in.' : 'Put it in.';
+      return keys ? '{L} put it in' : 'Put it in.';
     case 'loaded':
     case 'door-closing':
-      return keys ? 'D shuts the door.' : 'Shut the door.';
+      return keys ? '{D} shut the door' : 'Shut the door.';
     case 'door-closed':
-      return keys ? 'X throws the latch.' : 'Throw the latch.';
+      return keys ? '{X} throw the latch' : 'Throw the latch.';
     case 'latched':
       if (!machine.confirmed) {
-        return keys ? '1, 2 or 3 picks a program. Enter confirms it.' : 'Pick a program, then confirm it.';
+        return keys ? '{1 2 3} pick a program {Enter} confirm it' : 'Pick a program, then confirm it.';
       }
-      return keys ? 'P pulls the lever.' : 'Pull the lever.';
+      return keys ? '{P} pull the lever' : 'Pull the lever.';
     case 'armed':
-      return keys ? 'P pulls the lever.' : 'Pull the lever.';
+      return keys ? '{P} pull the lever' : 'Pull the lever.';
     case 'processing':
     case 'transforming':
     case 'freezing':
@@ -360,18 +366,18 @@ function machineLine(machine: RitualState['machine'], keys: boolean): string {
        * rather than a countdown, which would be the objective this product
        * spends its whole voice avoiding.
        */
-      return 'About a minute. Nothing here needs you until it opens.';
+      return 'About a minute. Go for a walk.';
     case 'complete':
-      return keys ? 'X releases the latch.' : 'Release the latch.';
+      return keys ? '{X} release the latch' : 'Release the latch.';
     case 'unlatched':
     case 'opening':
-      return keys ? 'D opens the door.' : 'Open the door.';
+      return keys ? '{D} open the door' : 'Open the door.';
     case 'revealed':
-      return 'Take it out.';
+      return keys ? TAKE_IT_OUT.keys : TAKE_IT_OUT.hand;
     case 'fault':
-      return 'Something has jammed. Release the latch and look inside.';
+      return keys ? 'It has jammed. {X} release the latch' : 'It has jammed. Release the latch.';
     default:
-      return keys ? 'L puts it in.' : 'Put it in.';
+      return keys ? '{L} put it in' : 'Put it in.';
   }
 }
 
@@ -394,9 +400,19 @@ function needsFineFuel(ritual: RitualState): boolean {
   return !hasFine && !hasFineInHand;
 }
 /** On the keys, and by hand. */
-const HOW_TO_WALK = ['Look around. WASD walks, the arrow keys look.', 'Look around. Tap to walk, drag to look.'] as const;
-/** How long any other hint that has not changed stays where it is. */
-const HINT_MS = 12_000;
+const HOW_TO_WALK: { readonly keys: string; readonly hand: string } = { keys: '{WASD} walk {arrows} look', hand: '{tap} walk {drag} look' };
+/** And with a finished one in front of them. A tap on it is not a hand closing on it. */
+const TAKE_IT_OUT: typeof HOW_TO_WALK = { keys: '{Enter} take it out', hand: '{pull} it out' };
+/** Further back than this with the stick, 0 to 1, is on the way to the plate. */
+const PULLING = 0.12;
+/** Eighths of a turn to the right of straight ahead, each as it is drawn. */
+const ARROWS = ['↑', '↗', '→', '↘', '↓', '↙', '←', '↖'] as const;
+/** What is around them, as a page: which way, what, and how far. What the number is of is said the once, on the first row that has one. */
+export function waysPage(ways: readonly WayTo[]): readonly PanelBlock[] {
+  const first = ways.find(({ paces }) => paces !== null);
+  const far = (way: WayTo): string => (way.paces === null ? '' : `${String(way.paces)}${way === first ? (way.paces === 1 ? ' pace' : ' paces') : ''}`);
+  return [{ kind: 'ways', id: 'ways', rows: ways.map((way) => ({ arrow: ARROWS[way.eighth]!, what: way.name, far: far(way) })) }];
+}
 /** How long the buttons stay where they were once the words below them have gone. */
 const STAYS_PUT_MS = 6000;
 
@@ -430,31 +446,29 @@ export function guidanceFor(
        * as it happens, over what was then the same thing in fewer words.
        */
       if (ritual.skipping.held) {
-        return keys
-          ? 'Up and down wind it, left and right tilt it, [ and ] spin it. T throws.'
-          : 'Pull back to wind it up, sideways for spin. Let go to throw.';
+        return keys ? '{up and down} wind {left and right} tilt {[ ]} spin {T} throw' : '{pull back} wind {sideways} spin {let go} throw';
       }
-      if (ritual.fishing.phase === 'nibble') return keys ? 'The float is under. R strikes.' : 'The float is under. Strike, now.';
-      if (ritual.fishing.phase === 'soaking') return keys ? 'Watch the float. R strikes when it goes under.' : 'Watch the float.';
+      if (ritual.fishing.phase === 'nibble') return keys ? '{R} strike, now' : 'Strike, now.';
+      if (ritual.fishing.phase === 'soaking') return 'Watch the float.';
       if (ritual.fishing.phase === 'playing') {
-        return keys ? 'Hold R to wind it in. Let go when the line sings.' : 'Hold the rod to wind it in. Let go when the line sings.';
+        return keys ? '{hold R} wind it in {let go} when the line sings' : '{hold} wind it in {let go} when the line sings';
       }
       if (ritual.fishing.phase === 'landed') return '';
       // Down beside a pool, until they have had a finger in it. And then nothing: they are looking.
       if ((ritual.tidepools?.over ?? null) !== null) {
         if (ritual.tidepoolEvents.some(({ kind }) => kind === 'dipped')) return '';
-        return keys ? 'Hold H to put a finger in. The arrows move it.' : 'Touch the water.';
+        return keys ? '{hold H} put a finger in {arrows} move it' : 'Touch the water.';
       }
       // The same, for the box: until they have done the thing it says.
       if (tub?.within) {
         // Since they got in: from beside it, it is another thing to find out.
         const since = ritual.soakEvents.slice(ritual.soakEvents.map(({ kind }) => kind).lastIndexOf('got in'));
         if (ritual.stargazing.posture === 'reclined' || since.some(({ kind }) => kind === 'swept')) return '';
-        return keys ? 'C lies back. Hold H to move a hand through it. P is the plug.' : 'Lie back, or move a hand through it.';
+        return keys ? '{C} lie back {hold H} a hand through it {P} plug' : 'Lie back, or move a hand through it.';
       }
       if (tub && ritual.landmarks.some(({ id, introduced }) => introduced && isTub(ritual, id))) {
         if (ritual.soakEvents.some(({ kind }) => kind === 'felt' || kind === 'got in')) return '';
-        return keys ? 'Hold H to see how hot it is. P is the plug.' : 'Touch the water to see how hot it is.';
+        return keys ? '{hold H} feel how hot it is {P} plug' : 'Touch the water to see how hot it is.';
       }
       // At the sheet, what that is waiting for. And up close, until they have had a finger to something.
       if (sheet && ritual.landmarks.some(({ id, introduced }) => introduced && id === sheetId(ritual))) {
@@ -462,7 +476,7 @@ export function guidanceFor(
         if (wants !== null) return wants;
         if (sheet.close) {
           if (ritual.mothSheetEvents.some(({ kind }) => kind === 'touched')) return '';
-          return keys ? 'Hold H to put a finger to one. The arrows move it.' : 'Hold a finger to one of them.';
+          return keys ? '{hold H} put a finger to one {arrows} move it' : 'Hold a finger to one of them.';
         }
       }
       // Up on a rail there is nothing else.
@@ -470,16 +484,15 @@ export function guidanceFor(
       if (rail !== null) return rail;
       // Until they have done it once tonight. It is not a thing anybody forgets.
       const hasSung = ritual.callingEvents.some(({ kind }) => kind === 'sung');
-      if (!hasSung && ritual.calling.heldS !== null) return keys ? 'Hold it. The up arrow breaks it upward.' : 'Hold it, and slide up for the break.';
+      if (!hasSung && ritual.calling.heldS !== null) return keys ? '{up} break it upward' : '{slide up} break it upward';
       const grass = hintAtWhistle(ritual, keys);
       if (grass !== null && hasBlade(ritual)) return grass;
       const shadows = hintAtShadows(ritual, keys, onFoot);
       if (shadows !== null && ritual.shadowPlay?.being) return shadows;
       const book = hintAtRegister(ritual, keys) ?? hintAtWall(ritual, keys);
       if (book !== null) return book;
-      if (ritual.stargazing.posture === 'reclined') {
-        return keys ? 'Look up. V raises the binoculars; C sits you up.' : 'Look up, and hold something in view.';
-      }
+      if (ritual.stargazing.binoculars) return 'Hold something in view.';
+      if (ritual.stargazing.posture === 'reclined') return keys ? '{V} binoculars {C} sit up' : 'Hold something in view.';
       /*
        * A pit you left banked reads as a dead one, and it is not.
        *
@@ -491,57 +504,85 @@ export function guidanceFor(
        * take.
        */
       if (isBanked(ritual.fire)) {
-        return keys
-          ? 'Grey ash, and heat still under it. E rakes it back off the coals.'
-          : 'Grey ash, and heat still under it. Sweep it back off the coals.';
+        return keys ? 'There is heat under the ash. {E} rake it off' : 'There is heat under the ash. Sweep it off.';
       }
       if (needsFineFuel(ritual)) {
-        return 'Those coals are alive but low. They want something finer than a log to catch on.';
+        return 'The coals want something finer than a log.';
       }
-      if (!hasSung && canCallOut(ritual)) return keys ? 'H claps your hands. Hold it, and it is your voice.' : 'Tap to clap your hands. Hold, and it is your voice.';
+      if (!hasSung && canCallOut(ritual)) return keys ? '{H} clap {hold H} call' : '{tap} clap {hold} call';
       if (grass !== null) return grass;
       if (shadows !== null) return shadows;
-      if (ritual.torch.held) {
-        return keys ? 'Look around to sweep the beam. G twists the head, F puts it out.' : 'Look around to sweep the beam.';
-      }
+      // With a finger it follows them about, and there is a button for the rest.
+      if (ritual.torch.held && keys) return '{G} twist the head {F} put it out';
       if (stickHolder) return `${stickHolder} has the stick.`;
-      return HOW_TO_WALK[keys ? 0 : 1];
+      return keys ? HOW_TO_WALK.keys : HOW_TO_WALK.hand;
     case 'roasting':
-      if (ritual.marshmallow.burning) {
-        return keys
-          ? 'It has caught. Press B to blow it out, or let it burn.'
-          : 'It has caught. Shake it out, or let it burn.';
+      if (ritual.marshmallow.burning && !ritual.marshmallow.fallen) {
+        return keys ? '{B} blow it out, or let it burn' : 'Shake it out, or let it burn.';
       }
-      if (withdraw > 0.12) {
+      if (withdraw > PULLING) {
         // Said while it happens. A pull that completes silently is
         // indistinguishable from a slip.
-        return keys ? 'Keep pulling it back.' : 'Keep pulling back to take it off.';
+        return 'Keep pulling.';
       }
-      return keys
-        ? 'Arrows move it in and out, and turn it. Down takes it off.'
-        : 'Drag it in and out, sideways to turn. Pull right back to take it off.';
+      // A bare stick, and nothing to say how to go on from there.
+      if (ritual.marshmallow.fallen) return keys ? 'It fell in. {down} take another' : 'It fell in. {pull right back} take another';
+      // And how it comes off, once it is worth taking off.
+      if (isDone(ritual)) return keys ? '{down} take it off' : '{pull right back} take it off';
+      return keys ? '{up and down} in and out {left and right} turn it' : '{drag} in and out {sideways} turn it';
     case 'assembling': {
       const next = ritual.assembly.heldKind;
       if (next) {
-        return keys
-          ? 'Arrows shift it, [ and ] turn it. Enter sets it down.'
-          : 'Set it down where you want it.';
+        return keys ? '{arrows} shift it {[ ]} turn it {Enter} set it down' : 'Set it down where you want it.';
       }
-      return keys ? 'Enter picks up the next piece.' : 'Pick up the next piece.';
+      return keys ? '{Enter} pick up the next piece' : 'Pick up the next piece.';
     }
     case 'machine':
       return machineLine(ritual.machine, keys);
     case 'reveal':
       // Its door shuts on a finished one as well, and then it wants opening again.
       if (!canPerform(ritual.machine, 'take-sandwich')) return machineLine(ritual.machine, keys);
-      return keys ? 'Take it out.' : 'Take hold of it and lift it out.';
+      return keys ? TAKE_IT_OUT.keys : TAKE_IT_OUT.hand;
     case 'eating':
-      return 'Bite from whichever side you like.';
+      if (ritual.bite.bites > 0) return '';
+      return keys ? '{Enter} take a bite' : '{tap} take a bite';
     case 'after':
       if (hasBlade(ritual)) return hintAtWhistle(ritual, keys) ?? '';
       return hintAtRail(ritual, keys) ?? (ritual.shadowPlay?.being && hintAtShadows(ritual, keys, onFoot)) ?? hintAtRegister(ritual, keys) ?? hintAtWall(ritual, keys) ?? untilTheNext(ritual, stickHolder);
     default:
       return '';
+  }
+}
+
+/** As brown all over as anybody would want one who has not said otherwise. */
+const DONE_BROWN = 0.35;
+function isDone({ marshmallow: { patches } }: RitualState): boolean {
+  return patches.reduce((sum, { brown }) => sum + brown, 0) > DONE_BROWN * patches.length;
+}
+
+/**
+ * How long a hint is wanted for.
+ *
+ * `now`, for the two seconds there are to do it in, and every time. `next` is
+ * the step the evening is waiting for: said the first time, and after that only
+ * to somebody who has stopped at it. And `once` is everything else.
+ */
+export function hintKind(ritual: RitualState, stage: RitualStage, withdraw = 0): 'now' | 'next' | 'once' {
+  switch (stage) {
+    case 'at-fire':
+      return ritual.fishing.phase === 'nibble' && !ritual.skipping.held ? 'now' : 'once';
+    case 'roasting':
+      if (withdraw > PULLING) return 'now';
+      if (ritual.marshmallow.fallen) return 'next';
+      return ritual.marshmallow.burning ? 'now' : isDone(ritual) ? 'next' : 'once';
+    case 'machine':
+      return ['processing', 'transforming', 'freezing'].includes(ritual.machine.stage) ? 'once' : 'next';
+    case 'assembling':
+    case 'reveal':
+    case 'eating':
+      return 'next';
+    default:
+      return 'once';
   }
 }
 
@@ -581,6 +622,19 @@ function activityLine(ritual: RitualState, grip: ThrowGrip | undefined): string 
   const seated = describeSeat(ritual.seat);
   if (seated) return seated.replace(/^\[|\]$/g, '');
   return null;
+}
+
+/**
+ * Whether how it is going is worth a line, to somebody who knows how it is done.
+ *
+ * The wind-up, because the edge a stone is held on is a hair's breadth from
+ * wrong, and the line, because a rod says less than an arm would. The stars are
+ * just there, and so is the wood in their arms: up in the corner, a picture to
+ * a piece.
+ */
+function isUnderWay({ skipping, fishing }: RitualState, grip: ThrowGrip | undefined): boolean {
+  if (skipping.held) return (grip?.power ?? 0) > 0.05;
+  return fishing.phase === 'playing';
 }
 
 /** The three numbers the throwing gesture writes. Read-only here. */
@@ -651,7 +705,7 @@ function heatAtTheStick(ritual: RitualState): HeatBand {
  * screen drawn again when the answer is a different one.
  */
 export function changesByItself(ritual: RitualState, seated: boolean, grip: ThrowGrip): string {
-  const heat = ritual.stage === 'roasting' ? `${heatAtTheStick(ritual)}/${ritual.marshmallow.burning}` : '';
+  const heat = ritual.stage === 'roasting' ? `${heatAtTheStick(ritual)}/${ritual.marshmallow.burning}/${ritual.marshmallow.fallen}/${isDone(ritual)}` : '';
   const calling = ritual.calling.heldS !== null ? 'calling' : canCallOut(ritual);
   const pools = `${ritual.tidepools?.over ?? ''}${ritual.tidepools?.finger ? 'in' : ''}`;
   const { soak, mothSheet, shadowPlay } = ritual;
@@ -671,6 +725,30 @@ export function changesByItself(ritual: RitualState, seated: boolean, grip: Thro
   const leftOut = ritual.offering ? `${ritual.offering.x},${ritual.offering.z}` : '';
   return `${one}/${leftOut}/${heat}/${seated}/${ritual.stargazing.posture}/${ritual.fishing.phase}/${calling}/${pools}/${box}/${sheet}/${shadows}/${book}/${wall}/${grass}/${line}/${activityLine(ritual, grip) ?? ''}`;
 }
+
+/** A hint, with every key in it drawn as one. */
+function Signs({ hint }: { hint: string }): React.ReactElement {
+  return (
+    <>
+      {signsOf(hint).map(({ press, does }, i, all) => (
+        <span key={`${press ?? ''}${does}`} className="sm-sign">
+          {i > 0 && <span style={SR_ONLY}>{between(all[i - 1]!)}</span>}
+          {press !== null && (
+            <>
+              <kbd className={isByHand(press) ? 'sm-hand' : 'sm-key'} aria-hidden={onTheKey(press) !== press}>
+                {onTheKey(press)}
+              </kbd>
+              {onTheKey(press) !== press && <span style={SR_ONLY}>{press}</span>}{' '}
+            </>
+          )}
+          {does}
+        </span>
+      ))}
+    </>
+  );
+}
+
+const CARRIED: Readonly<Record<string, SpriteName>> = { log: 'obj-log', kindling: 'obj-kindling', tinder: 'obj-tinder' };
 
 export function Hud(props: HudProps): React.ReactElement {
   const { ritual, stage, textScale, highContrast } = props;
@@ -922,24 +1000,36 @@ export function Hud(props: HudProps): React.ReactElement {
    * Hidden during the close work — kneeling at the assembly table, nobody
    * needs to be told what the weather is doing.
    */
+  const chips: React.CSSProperties = {
+    display: 'flex',
+    alignItems: 'center',
+    gap: scale(2),
+    padding: `${scale(3)} ${scale(5)}`,
+    background: highContrast ? '#000' : 'linear-gradient(180deg, rgba(30,36,44,0.72), rgba(10,13,18,0.78))',
+    border: highContrast ? '2px solid #fff' : '2px solid rgba(166,179,194,0.28)',
+    boxShadow: highContrast ? 'none' : 'inset 2px 2px 0 rgba(200,215,235,0.16), inset -2px -2px 0 rgba(0,0,0,0.5)',
+    borderRadius: 0,
+    pointerEvents: 'none',
+  };
+  /*
+   * What is in their arms, a picture to a piece, because there is nowhere in a
+   * view like this one to look down at them.
+   *
+   * It was said, twice over: once as each piece was picked up, and again for as
+   * long as it was carried. The sentence is the name of the pictures now.
+   */
+  const { armful } = ritual.gathering;
+  const inTheirArms =
+    armful.length > 0 ? (
+      <div data-testid="armful" role="img" aria-label={describeArmful(ritual.gathering)} style={chips}>
+        {armful.map(({ grade }, i) => (
+          <Sprite key={`${String(i)}${grade}`} name={CARRIED[grade]!} scale={1} />
+        ))}
+      </div>
+    ) : null;
   const statusCluster =
     props.exploring && stage !== 'arriving' ? (
-      <div
-        data-testid="status-cluster"
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          gap: scale(2),
-          padding: `${scale(3)} ${scale(5)}`,
-          background: highContrast ? '#000' : 'linear-gradient(180deg, rgba(30,36,44,0.72), rgba(10,13,18,0.78))',
-          border: highContrast ? '2px solid #fff' : '2px solid rgba(166,179,194,0.28)',
-          boxShadow: highContrast
-            ? 'none'
-            : 'inset 2px 2px 0 rgba(200,215,235,0.16), inset -2px -2px 0 rgba(0,0,0,0.5)',
-          borderRadius: 0,
-          pointerEvents: 'none',
-        }}
-      >
+      <div data-testid="status-cluster" style={chips}>
         <Sprite name={fireSprite(ritual.fire)} scale={1} title={`The fire: ${describeFireState(ritual.fire)}`} />
         <Sprite name={timeSprite(ritual.window)} scale={1} title={`Time: ${ritual.window.replace('-', ' ')}`} />
         <Sprite name={weatherSprite(ritual.weather.kind, ritual.window)} scale={1} title={`Sky: ${ritual.weather.kind.replace('-', ' ')}`} />
@@ -975,21 +1065,63 @@ export function Hud(props: HudProps): React.ReactElement {
   const surveyOpen = survey !== null;
   const guidance = guidanceFor(ritual, stage, props.controls, props.withdraw, props.stickHolder ?? null, props.tub ?? null, props.sheet ?? null, props.onFoot);
   /*
-   * How to walk used to stay up for the whole evening, under everything else.
+   * A hint is said once.
    *
-   * It goes once they have walked, and any other standing hint once it has been
-   * there long enough to have been read a few times over. It is still in the
-   * document, for anybody who is reading that and not the picture.
+   * How to walk goes as soon as they have walked, a step of the ritual once it
+   * has been done, and anything else once it has been up long enough to have
+   * been read a few times over: and then not on any other evening either. What
+   * the evening is waiting for is said again to somebody who has stopped at it.
+   * It is in the document all the while, for anybody who is reading that and
+   * not the picture.
    */
-  const [known, setKnown] = useState('');
-  // Both of their thumbs are where the words come up to on a small phone. So how to do it waits for what is said about it.
-  const waits = Boolean(props.notice) && hasBlade(ritual);
+  const kind = hintKind(ritual, stage, props.withdraw);
+  // Who has the stick is news and not something to learn. It is told again when somebody else has it.
+  const isNews = Boolean(props.stickHolder) && guidance.startsWith(props.stickHolder!);
+  const [oldNews, setOldNews] = useState('');
+  const [stuckAt, setStuckAt] = useState('');
+  const known =
+    kind !== 'now' && !props.keepHints && (guidance === oldNews || props.told.includes(guidance) || (props.exploring && props.onFoot && Object.values(HOW_TO_WALK).includes(guidance)));
+  const hint = guidance === '' || stage === 'arriving' || (known && guidance !== stuckAt) ? null : guidance;
+  const line = props.exploring ? activityLine(ritual, props.grip) : null;
+  const speaks = surveyOpen
+    ? null
+    : whoSpeaks({
+        notice: props.notice,
+        heard: props.subtitlesEnabled ? props.subtitle : null,
+        hint,
+        doing: isUnderWay(ritual, props.grip) ? line : null,
+        urgent: kind === 'now',
+      });
+  const turnOf = (who: Speaker, high = highContrast): React.CSSProperties => (speaks === who ? plate(textScale, high) : SR_ONLY);
+  const { onTold, onSpeaking } = props;
+  const upFor = useRef(new Map<string, number>());
+  const isShown = speaks === 'hint' && !known && kind !== 'now';
   useEffect(() => {
-    if (!props.exploring || !props.onFoot || guidance === '' || waits) return;
-    const timer = setTimeout(() => setKnown(guidance), HINT_MS);
-    return () => clearTimeout(timer);
-  }, [guidance, props.exploring, props.onFoot, waits]);
-  const toldAlready = props.exploring && props.onFoot && (guidance === known || guidance === HOW_TO_WALK[0] || guidance === HOW_TO_WALK[1]);
+    if (!isShown) return undefined;
+    const [since, before] = [performance.now(), upFor.current.get(guidance) ?? 0];
+    const timer = setTimeout(() => (isNews ? setOldNews(guidance) : onTold(guidance)), HINT_MS - before);
+    return () => {
+      clearTimeout(timer);
+      upFor.current.set(guidance, before + performance.now() - since);
+    };
+  }, [guidance, isShown, isNews, onTold]);
+  useEffect(() => {
+    if (kind !== 'next') return undefined;
+    return () => {
+      if ((upFor.current.get(guidance) ?? 0) >= READ_MS) onTold(guidance);
+    };
+  }, [guidance, kind, onTold]);
+  useEffect(() => {
+    if (kind !== 'next' || !known) return undefined;
+    const timer = setTimeout(() => setStuckAt(guidance), STUCK_MS);
+    return () => {
+      clearTimeout(timer);
+      setStuckAt('');
+    };
+  }, [guidance, kind, known]);
+  // A hint that is kept up says nothing new, and a campsite would wait for the end of it all night.
+  const isBusy = speaks !== null && !(speaks === 'hint' && props.keepHints);
+  useEffect(() => onSpeaking?.(isBusy), [isBusy, onSpeaking]);
   /*
    * A button stays under the thumb.
    *
@@ -1007,7 +1139,7 @@ export function Hud(props: HudProps): React.ReactElement {
   const [propped, setPropped] = useState({ on: '', px: 0 });
   const calls = ritual.calling.heldS !== null || canCallOut(ritual) || hasBlade(ritual);
   const page = [textScale, stage, surveyOpen].join('/');
-  const said = [props.notice, props.subtitle, toldAlready || waits ? '' : guidance, activityLine(ritual, props.grip) !== null, ritual.fishing.phase].join('/');
+  const said = [speaks, props.notice, props.subtitle, hint, speaks === 'doing'].join('/');
   const room = propped.on === page ? propped.px : 0;
   useLayoutEffect(() => {
     const now = words.current?.offsetHeight ?? 0;
@@ -1022,21 +1154,13 @@ export function Hud(props: HudProps): React.ReactElement {
     return () => clearTimeout(timer);
   }, [calls, page, said]);
   /*
-   * One block a line, memoised on the survey itself.
+   * A row to each way, memoised on the ways themselves.
    *
    * The HUD re-renders on every tick of the ritual. A fresh array here would
    * be a fresh page layout and a repaint of the note's whole rectangle sixty
    * times a second, to draw the same words.
    */
-  const surveyBlocks = useMemo(
-    () =>
-      (survey ?? []).map((line, index) => ({
-        kind: 'body' as const,
-        id: `survey-${String(index)}`,
-        text: line,
-      })),
-    [survey],
-  );
+  const waysBlocks = useMemo(() => waysPage(props.ways), [props.ways]);
 
   const noticeBox =
     props.notice !== null ? (
@@ -1045,7 +1169,7 @@ export function Hud(props: HudProps): React.ReactElement {
         aria-live="polite"
         aria-atomic="true"
         data-testid="notice"
-        style={surveyOpen ? SR_ONLY : plate(textScale, highContrast)}
+        style={turnOf('notice')}
       >
         {props.notice}
         {props.noticeMore && <span aria-hidden="true" data-testid="notice-more" className="sm-more" />}
@@ -1121,14 +1245,23 @@ export function Hud(props: HudProps): React.ReactElement {
             alignItems: 'flex-start',
           }}
         >
-          {statusCluster ?? <span />}
+          {statusCluster ? (
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, flex: '1 1 0', minWidth: 'min-content' }}>
+              {statusCluster}
+              {inTheirArms}
+            </div>
+          ) : (
+            <span />
+          )}
           {/*
             These two, and not the whole width of the sky that they are at one
             end of. One under the other where they have their names on and there
             is no room for both: "Settings" was most of the way off the edge of
-            a phone, for exactly whoever needed what is in there.
+            a phone, for exactly whoever needed what is in there. Otherwise they
+            have what they want first and the pictures opposite make do with the
+            rest, or a third stick in somebody's arms moves a button down a row.
           */}
-          <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 8, flex: '1 1 0', minWidth: 'min-content', pointerEvents: 'none' }}>
+          <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 8, flex: '1000 1 0', minWidth: 'min-content', maxWidth: 'max-content', pointerEvents: 'none' }}>
           <CornerButton label="Passport" icon="obj-passport" onClick={props.onOpenPassport} textScale={textScale} highContrast={highContrast} />
           <CornerButton label="Settings" icon="obj-sliders" onClick={props.onOpenSettings} textScale={textScale} highContrast={highContrast} />
           </div>
@@ -1156,7 +1289,10 @@ export function Hud(props: HudProps): React.ReactElement {
           Shown *and* announced. A survey that only a screen reader received
           would be the §12 single-channel rule broken by the feature written to
           keep it — and a sighted player on a keyboard, or anybody who has just
-          walked somewhere in the dark, wants the same answer.
+          walked somewhere in the dark, wants the same answer. They do not want
+          it in the same form. What is announced is sentences. What is shown was
+          those as well, two hundred words of them, and it is a list now: an
+          arrow, a name and a number, and the arrow turns as they do.
 
           `assertive`, unusually: this is the one line in the product the player
           explicitly asked for, so interrupting whatever else was being read is
@@ -1167,12 +1303,8 @@ export function Hud(props: HudProps): React.ReactElement {
           and a pair of buttons wide enough to be worth pressing do not both fit
           across one row.
 
-          A bounded page, not a wall of text. This had no height at all: a
-          campsite with a lot to say about itself printed twenty-odd lines of
-          monospace floor to ceiling, overflowing off the top and the bottom of
-          the frame with the notice and the guidance line rendered on top of
-          it — three text channels, mutually illegible, found by opening the
-          screenshot. So it is capped, it scrolls inside itself, and the
+          No bigger than it has to be, capped all the same, and it scrolls
+          inside itself where the letters are large and the window is not. The
           ambient channels stand down while it is up (below).
 
           Paper rather than the dark plate every other HUD channel uses, which
@@ -1195,12 +1327,13 @@ export function Hud(props: HudProps): React.ReactElement {
             nothing may be delivered through one channel, and this is the one
             line in the product the player explicitly asked for, so
             interrupting whatever else was being read is correct rather than
-            rude. The drawn page and the announced page are the same words.
+            rude.
           */
           <PixelNote
             label="What is around you"
             testId="survey"
-            blocks={surveyBlocks}
+            blocks={waysBlocks}
+            said={survey.join('\n')}
             textScale={textScale}
             highContrast={highContrast}
             {...(props.frameInset === undefined ? {} : { frameInset: props.frameInset })}
@@ -1211,15 +1344,15 @@ export function Hud(props: HudProps): React.ReactElement {
       {/*
         The bottom of the screen, in named areas.
 
-        The three things that live down here — what the world is saying, the
-        bite targets, and what your thumb can do — used to be three fixed
-        elements at three hand-picked offsets, then a column with the words on
-        top of the controls. Both shapes produced the same defect from the same
-        cause, and the second one is what a phone review caught: a column is as
-        tall as the *sum* of what is in it, and on a 393-line landscape
-        viewport that sum is taller than the screen, so the words rode up and
-        landed on the status chips in the top-left corner. In portrait the same
-        stack parked two plates of prose immediately above the campfire.
+        The things that live down here — what the world is saying, the pad, and
+        what your thumb can do — used to be fixed elements at hand-picked
+        offsets, then a column with the words on top of the controls. Both
+        shapes produced the same defect from the same cause, and the second one
+        is what a phone review caught: a column is as tall as the *sum* of what
+        is in it, and on a 393-line landscape viewport that sum is taller than
+        the screen, so the words rode up and landed on the status chips in the
+        top-left corner. In portrait the same stack parked two plates of prose
+        immediately above the campfire.
 
         So the arrangement is a grid with named areas and one aspect query in
         `styles.ts`, and the areas are what the doctrine has always said they
@@ -1228,6 +1361,24 @@ export function Hud(props: HudProps): React.ReactElement {
         on which of them happens to be rendering today.
       */}
       <div className="sm-hud-rest">
+      {/*
+        The bite targets, which nobody sees who has not tabbed to them.
+
+        They had a band of their own the whole width of the picture. It was
+        empty, to look at: and it stood the buttons half-way up an upright
+        phone, left what is said a slit to be read through on one held
+        sideways, and lay there in front of the s'more, so that touching that
+        did nothing at all.
+
+        Not in the grid below, which is dimmed: whatever has a filter on it is
+        what anything inside it is placed against, so there they lay over the
+        buttons, and jumped to the top of the picture as they were tabbed to.
+      */}
+      {props.biteRing !== undefined && (
+        <div className="sm-hud-bite" data-by-hand>
+          {props.biteRing}
+        </div>
+      )}
       <div
         className={`sm-hud-bottom sm-hud-chrome${isReading(ritual) ? ` sm-reading${props.book?.overhead ? ' sm-overhead' : ''}${highContrast ? ' sm-named' : ''}` : ''}`}
         style={{
@@ -1268,11 +1419,15 @@ export function Hud(props: HudProps): React.ReactElement {
             aria-live="polite"
             aria-atomic="true"
             data-testid="subtitle"
-            style={surveyOpen ? SR_ONLY : plate(textScale, true)}
+            style={turnOf('heard', true)}
           >
             {props.subtitle}
           </div>
         )}
+        {/* What there was to see, for anybody who is having it read to them. */}
+        <div role="status" aria-live="polite" aria-atomic="true" data-testid="seen" style={SR_ONLY}>
+          {props.seen}
+        </div>
         {/* What is written on it, for anybody who cannot read five people's handwriting at five dots to a letter. With nothing but their own page in front of them, it is what they put there, and would only be in the way of it. */}
         {isReading(ritual) && (
           <div
@@ -1285,11 +1440,11 @@ export function Hud(props: HudProps): React.ReactElement {
             {readAloud(ritual)}
           </div>
         )}
-        {props.exploring && activityLine(ritual, props.grip) && (
+        {line && (
           <div
+            data-testid="doing"
             style={{
               ...plate(textScale, highContrast),
-              alignSelf: 'stretch',
               /*
                * The throw's charge, as the plate's own stamped rule warming
                * rather than as a bar filling.
@@ -1308,21 +1463,15 @@ export function Hud(props: HudProps): React.ReactElement {
                   ? mixStamp(props.grip.power)
                   : undefined,
               borderLeftWidth: ritual.skipping.held && props.grip ? 5 : undefined,
-              // Last, so it wins over the plate above it. See `surveyOpen`.
-              ...(surveyOpen ? SR_ONLY : null),
+              // Last, so it wins over the plate above it.
+              ...(speaks === 'doing' ? null : SR_ONLY),
             }}
           >
-            <div style={{ ...machineText(textScale), color: SURFACE.ink }}>
-              {activityLine(ritual, props.grip)}
-            </div>
-            {ritual.fishing.phase === 'nibble' && (
-              <div style={{ marginTop: 5, color: TOKENS.ember }}>now</div>
-            )}
+            <div style={{ ...machineText(textScale), color: SURFACE.ink }}>{line}</div>
           </div>
         )}
         {/*
-          The roasting corner: the heat readout, and under it the keyboard
-          path's "Take it to the plate".
+          The roasting corner: the heat readout.
 
           The readout is the one non-colour channel for heat (spec §12), which
           is precisely the thing it must never lose. `role="status"` so a
@@ -1359,22 +1508,10 @@ export function Hud(props: HudProps): React.ReactElement {
                 {ritual.marshmallow.burning ? 'on fire' : heat}
               </div>
             </div>
-            {/* Kept mounted rather than conditionally rendered on `controls`,
-                because a virtual cursor that never fires a keydown would
-                otherwise be looking at a document where the button does not
-                exist. */}
-            <div style={props.controls === 'keyboard' ? { pointerEvents: 'auto' } : SR_ONLY}>
-              <CornerButton
-                label={ritual.marshmallow.fallen ? 'Take another' : 'Take it to the plate'}
-                onClick={props.onFinishRoasting}
-                textScale={textScale}
-                highContrast={highContrast}
-              />
-            </div>
           </>
         )}
         {/*
-          The standing hint, lowest and quietest of the four.
+          What to press, as the keys themselves or what a finger does.
 
           A scrim rather than a drop shadow: at thirteen pixels a shadow only
           works over a dark background, and this line has to sit on whatever
@@ -1391,39 +1528,13 @@ export function Hud(props: HudProps): React.ReactElement {
             // two must not read as the same voice.
             borderLeftColor: 'rgba(214,203,177,0.30)',
             overflowWrap: 'break-word',
-            // Last, so it wins over the plate above it. See `surveyOpen`. A plate
-            // with nothing on it is a small dark box, and on the title it is the
-            // fire that says the fire is ahead.
-            ...(surveyOpen || guidance === '' || stage === 'arriving' || toldAlready || waits ? SR_ONLY : null),
+            // Last, so it wins over the plate above it.
+            ...(speaks === 'hint' ? null : SR_ONLY),
           }}
         >
-          {guidance}
+          <Signs hint={guidance} />
         </span>
       </div>
-
-      {/*
-        The bite targets, on a band of their own.
-
-        Eight 44 px targets are 352 px and they have to fit a 375 px phone, so
-        there is no width left over for a thumb pad on one side and a stack of
-        buttons on the other: sharing a lane with them put "Bite from side 8"
-        squarely over "Photo". It is a targeting control rather than a corner
-        control, and it gets the width it needs.
-      */}
-      {props.bottomCentre !== undefined && (
-        <div
-          className="sm-hud-bite"
-          data-by-hand
-          style={{
-            display: 'flex',
-            justifyContent: 'center',
-            padding: `0 ${scale(12)} ${scale(8)}`,
-            pointerEvents: 'auto',
-          }}
-        >
-          {props.bottomCentre}
-        </div>
-      )}
 
       {/*
         The pad, in its own area rather than sharing a row with the acts.
@@ -1491,6 +1602,21 @@ export function Hud(props: HudProps): React.ReactElement {
               <CornerButton label="Make this real" icon="obj-sandwich" onClick={props.onOpenTerminal} textScale={textScale} highContrast={highContrast} accent />
             )}
             <CornerButton label="Photo" icon="verb-photo" onClick={props.onPhoto} textScale={textScale} highContrast={highContrast} />
+          </div>
+        )}
+        {/* These two are done by hand, and are buttons to whoever has their
+            hands on the keys. Always in the page, whichever it is: a virtual
+            cursor that never presses a key would otherwise be looking at one
+            where the button does not exist. */}
+        {stage === 'roasting' && (
+          <div style={props.controls === 'keyboard' ? { pointerEvents: 'auto' } : SR_ONLY}>
+            <CornerButton
+              label={ritual.marshmallow.fallen ? 'Take another' : 'Take it to the plate'}
+              icon={ritual.marshmallow.fallen ? 'obj-marshmallow' : 'obj-plate'}
+              onClick={props.onFinishRoasting}
+              textScale={textScale}
+              highContrast={highContrast}
+            />
           </div>
         )}
         {stage === 'reveal' && canPerform(ritual.machine, 'take-sandwich') && (

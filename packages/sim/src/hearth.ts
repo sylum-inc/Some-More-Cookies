@@ -296,16 +296,16 @@ export function wakeFire(hearth: Hearth, config: Partial<FireConfig> = {}): Fire
 export function describeHearth(hearth: Hearth): string | null {
   if (hearth.cold > 0) {
     if (hearth.soaked > 0.55) {
-      return 'The pit is cold and the ash has gone to grey paste. Whatever is stacked beside it is wet through.';
+      return 'A cold pit, and the wood beside it is wet through.';
     }
-    return 'The pit is cold all the way down. Nothing has been alight here for a while.';
+    return 'The pit is cold all the way down.';
   }
   if (!isWarm(hearth)) return null;
   if (hearth.ashCover > 0.75 && hearth.emberTemp > 260) {
-    return 'The ash is undisturbed, and there is heat coming up through it.';
+    return 'The ash is smooth, and heat is coming up through it.';
   }
   if (hearth.soaked > 0.5) {
-    return 'Something is still going under there, but the pit took rain while you were away.';
+    return 'Rained on, and still going underneath.';
   }
   return 'There is a little warmth left in the bed.';
 }

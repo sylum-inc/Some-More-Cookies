@@ -21,6 +21,7 @@ import {
   type RitualWorldContent,
   type SandwichRecord,
   type Trace,
+  type WayTo,
   type WeatherProfile,
   bankHearth,
   bankRegister,
@@ -30,6 +31,7 @@ import {
   type RegisterMemory,
 } from '@somemore/sim';
 import { DEFAULT_RENDER_SETTINGS, type QualityTier, type RenderSettings } from '../render/ps1.js';
+import type { Said } from '../scene/said.js';
 
 export interface AccessibilitySettings {
   /** Automatic marshmallow rotation, rad/s. 0 = manual. */
@@ -52,6 +54,8 @@ export interface AccessibilitySettings {
   virtualJoystick: boolean;
   /** High-contrast UI. */
   highContrast: boolean;
+  /** Leave the hints up, for somebody who would sooner not have to remember. */
+  keepHints: boolean;
 }
 
 export const DEFAULT_ACCESSIBILITY: AccessibilitySettings = {
@@ -63,6 +67,7 @@ export const DEFAULT_ACCESSIBILITY: AccessibilitySettings = {
   simplifiedGestures: false,
   virtualJoystick: false,
   highContrast: false,
+  keepHints: false,
 };
 
 export interface AudioSettings {
@@ -217,6 +222,14 @@ export interface PassportState {
    * it goes wherever they do and nothing ever takes it away.
    */
   knacks?: readonly string[];
+  /**
+   * What they have been told: every hint that has had its time on the screen,
+   * and whatever a campsite has said for itself.
+   *
+   * Nobody is told twice. It was all of it said again every evening, to
+   * somebody who has been putting marshmallows in that machine for a month.
+   */
+  told?: readonly string[];
   /** Total sandwiches made, all time. */
   sandwichCount: number;
   linkedProvider: 'none' | 'apple' | 'google' | 'email';
@@ -270,8 +283,10 @@ export interface AppState {
   passport: PassportState;
   /** Which overlay is open, if any. */
   overlay: 'none' | 'passport' | 'settings' | 'photo' | 'hero' | 'terminal' | 'service' | 'radio' | 'scan' | 'campfire';
-  /** Transient subtitle line. */
+  /** What there was to hear, for a moment. */
   subtitle: string | null;
+  /** And what there was to see. In the page, for anybody it is read to, and not in the picture. */
+  seen: string | null;
   /**
    * A report the player must not miss, whether or not subtitles are on.
    *
@@ -316,6 +331,8 @@ export interface AppState {
    * and audit A5.
    */
   survey: readonly string[] | null;
+  /** And the way to each thing, for as long as that is up. It goes with them as they turn and walk. */
+  ways: readonly WayTo[];
 }
 
 type Listener = () => void;
@@ -353,8 +370,11 @@ function loadPassport(): PassportState {
   }
 }
 
+const strings = (all: unknown): readonly string[] => (Array.isArray(all) ? all.filter((one): one is string => typeof one === 'string') : []);
 /** What they have the knack of, out of whatever is written there. */
-const knacksOf = ({ knacks }: PassportState): readonly string[] => (Array.isArray(knacks) ? knacks.filter((one) => typeof one === 'string') : []);
+const knacksOf = ({ knacks }: PassportState): readonly string[] => strings(knacks);
+/** And what they have been told. */
+export const toldOf = ({ told }: PassportState): readonly string[] => strings(told);
 
 /**
  * Settings arrive from `localStorage`, which is to say from a *file* — an old
@@ -422,6 +442,7 @@ export function sanitizeSettings(raw: unknown): {
       simplifiedGestures: bool(accessibility['simplifiedGestures'], a.simplifiedGestures),
       virtualJoystick: bool(accessibility['virtualJoystick'], a.virtualJoystick),
       highContrast: bool(accessibility['highContrast'], a.highContrast),
+      keepHints: bool(accessibility['keepHints'], a.keepHints),
     },
     audio: {
       master: num(audio['master'], s.master, 0, 1),
@@ -562,6 +583,7 @@ export class Store {
       passport,
       overlay: 'none',
       subtitle: null,
+      seen: null,
       notice: null,
       noticeMore: false,
       audioReady: false,
@@ -571,6 +593,7 @@ export class Store {
       overlaySource: options.overlaySource ?? 'none',
       controls: 'pointer',
       survey: null,
+      ways: [],
     };
 
     // Written immediately, not at the end of the session: the visit happened
@@ -656,17 +679,49 @@ export class Store {
     this.persistSettings();
   }
 
+  /** What there was to hear, or to feel, for somebody who did not. See `setSeen` for what there was to see. */
   setSubtitle(line: string | null): void {
     if (this.state.subtitle === line) return;
     this.set({ subtitle: line });
   }
 
   /**
-   * Records how the player just did something.
+   * What there was to see. Read out, and never drawn.
    *
-   * Guarded, because this is called from a key and pointer handler: without
-   * the early return every keystroke would notify every subscriber.
+   * "[you pick up the rod]" was written across the bottom of the picture, over
+   * the rod. It is only news to somebody who has the picture read to them.
    */
+  setSeen(line: string | null): void {
+    if (this.state.seen === line) return;
+    this.set({ seen: line });
+  }
+
+  /** What has just happened, wherever it belongs: on the screen, or only read out. */
+  report(said: Said | null): void {
+    if (said === null) return;
+    if (typeof said === 'string') this.setSubtitle(`[${said}]`);
+    else this.setSeen(said.seen);
+  }
+
+  /** What came of something they did, the first time it does. After that they know, and it is only read out. */
+  explain(what: string, words: string): void {
+    if (this.hasTold(what)) return this.setSeen(words);
+    this.setNotice(words);
+    this.tellOnce(what);
+  }
+
+  /** Whether they have been told that already, on this evening or another. */
+  hasTold(what: string): boolean {
+    return toldOf(this.state.passport).includes(what);
+  }
+
+  /** They have been told, and are not told again. */
+  tellOnce(what: string): void {
+    if (this.hasTold(what)) return;
+    this.set({ passport: { ...this.state.passport, told: [...toldOf(this.state.passport), what] } });
+    this.persistPassport();
+  }
+
   /**
    * A report that is not a transcript. See `AppState.notice`.
    *
@@ -740,10 +795,23 @@ export class Store {
   private noticeTimer: ReturnType<typeof setTimeout> | null = null;
 
   /** What is around you, on request. Null puts it away. */
-  setSurvey(survey: readonly string[] | null): void {
-    this.set({ survey });
+  setSurvey(survey: readonly string[] | null, ways: readonly WayTo[] = []): void {
+    this.set({ survey, ways });
   }
 
+  /** The same ways from where they have got to. */
+  setWays(ways: readonly WayTo[]): void {
+    const { ways: was } = this.state;
+    const same = was.length === ways.length && ways.every(({ id, eighth, paces }, i) => was[i]!.id === id && was[i]!.eighth === eighth && was[i]!.paces === paces);
+    if (!same) this.set({ ways });
+  }
+
+  /**
+   * Records how the player just did something.
+   *
+   * Guarded, because this is called from a key and pointer handler: without
+   * the early return every keystroke would notify every subscriber.
+   */
   setControls(controls: AppState['controls']): void {
     if (this.state.controls === controls) return;
     this.set({ controls });

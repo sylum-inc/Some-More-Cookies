@@ -34,7 +34,6 @@ export interface DistantSoundSpec {
   readonly weight: number;
   /** Minimum seconds between two firings, so it stays rare. */
   readonly minGapSeconds: number;
-  readonly note: string;
   /** Only while there is one of these in the sky. Thunder needs a storm. */
   readonly during?: SkyEvent;
   /** Where it comes from. `anywhere` is out there somewhere, and never the same way twice running. */

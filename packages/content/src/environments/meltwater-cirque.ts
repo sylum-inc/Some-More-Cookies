@@ -37,6 +37,48 @@ export const MELTWATER_CIRQUE: EnvironmentManifest = {
       'You come over the lip and the whole bowl is below you at once: tarn, headwall, snow, and one small orange fire at the far edge of the water, with its reflection running to your feet.',
     walkSeconds: { min: 34, max: 52 },
   },
+  says: {
+    way: {
+      heard: 'Water, running somewhere under the rock you are standing on.',
+      seen: 'Three patches of snow, still holding the light.',
+      underfoot: 'Granite, then gravel, then a slab that rings a little.',
+      there: 'You come over the lip, and there is all of it at once.',
+      trail: 'The last of the trees gives up behind you.',
+    },
+    place: {
+      ground: 'One long groove in the rock points at the tarn.',
+      lie: 'The cold pours over the lip and down the ramp, all night.',
+      echo: 'The headwall says everything back, once, a little darker.',
+      wind: 'The wind comes off the snow in slow pushes, minutes apart.',
+      cold: 'The side of you facing the tarn is always the colder one.',
+      exposure: 'The wall is here for one reason, and it is the wind.',
+      insects: 'One moth, working the firelight badly.',
+    },
+    things: {
+      headwall: 'Four hundred metres high, and the reason for the echo.',
+      the_tarn: 'Your hand would ache in four seconds.',
+      shelter_wall: 'Climbers built it, against the wind.',
+      snow_patches: 'They shrink and grow, and never quite go.',
+      boot_cache: 'There is a pencil in it, and a book to sign.',
+    },
+    finds: {
+      mc_register_tin: 'Every few years, just initials and a drawing of the headwall. It gets a little better each time.',
+      mc_thing_in_the_tarn: 'A pack frame, upright, three metres down. A long time ago, somebody put their pack down.',
+      mc_the_light_on_the_ridge: 'Point your own light at it, and it stops. Turn yours off, and it goes on moving.',
+      mc_the_thaw: 'Something let go, high up. Nothing reaches the bowl.',
+    },
+    wood: {
+      pine: 'Dead krummholz, dense as bone and thin as a wrist.',
+      birch: 'Dwarf birch somebody hauled up, kept dry under the wall.',
+      aspen: 'Driftwood off the tarn, frozen and thawed a hundred times.',
+    },
+    machine: 'It is half frozen already, and sounds lazy about it.',
+    radio: 'A clean, cold hiss with nothing in it but air.',
+    tips: {
+      'stone-skipping': 'The headwall says every skip back to you.',
+      flashlight: 'It reaches right across the tarn.',
+    },
+  },
   scene: {
     ground: 'granite-slab',
     groundNote:
@@ -47,10 +89,10 @@ export const MELTWATER_CIRQUE: EnvironmentManifest = {
       { kitId: 'kit_heather_alpine', label: 'Alpine heather', density: 12, heightRange: { min: 0.1, max: 0.4 }, lowTierDrop: true, note: 'Rust-and-green mats on the shelf above the tarn.' },
     ],
     landmarks: [
-      { id: 'headwall', label: 'The headwall', kind: 'natural', handcrafted: true, stands: { from: 'shore', outM: 1.6, asideM: -3.4, roomM: 1.2 }, note: 'Four hundred metres of grey rock closing the bowl. It is the ceiling, the wall, and the reason for the echo.' },
+      { id: 'headwall', label: 'The headwall', kind: 'natural', handcrafted: true, stands: { from: 'shore', outM: 1.6, asideM: -3.4, roomM: 1.2, afar: true }, note: 'Four hundred metres of grey rock closing the bowl. It is the ceiling, the wall, and the reason for the echo.' },
       { id: 'the_tarn', label: 'The tarn', kind: 'water', handcrafted: true, stands: { from: 'shore', outM: 0.4, asideM: 3, roomM: 0.9 }, note: 'Perfectly still, absurdly clear, and cold enough that your hand aches in four seconds. Reflects the headwall like a hinge.' },
       { id: 'shelter_wall', label: 'The stacked shelter wall', kind: 'built', handcrafted: true, stands: { from: 'across', outM: 6.6, roomM: 2.4, behindM: 1.5 }, note: 'A waist-high horseshoe of dry-stacked rocks built by climbers, with a flat capstone that is the best seat in the cirque.' },
-      { id: 'snow_patches', label: 'The three snowfields', kind: 'natural', handcrafted: true, stands: { from: 'anywhere', outM: 17, roomM: 2.4, behindM: 1.4 }, note: 'High on the headwall. They shrink and grow between visits and never disappear.' },
+      { id: 'snow_patches', label: 'The three snowfields', kind: 'natural', handcrafted: true, stands: { from: 'anywhere', outM: 17, roomM: 2.4, behindM: 1.4, afar: true }, note: 'High on the headwall. They shrink and grow between visits and never disappear.' },
       { id: 'boot_cache', label: 'The cache under the capstone', kind: 'abandoned', handcrafted: true, stands: { from: 'beside', beside: 'shelter_wall', outM: 0.3, asideM: 1.9, roomM: 0.3 }, note: 'A tin under the flat rock with a pencil and a register book in it.' },
     ],
     elevation: 'basin',

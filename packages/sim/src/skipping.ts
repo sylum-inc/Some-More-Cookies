@@ -390,11 +390,16 @@ export function pickUpStone(state: SkippingState, stoneId?: string): Stone | nul
   return stone;
 }
 
-/** Puts it back down. No stone is consumed by throwing it; the shore is a shore. */
+/**
+ * Puts it back down. No stone is consumed by throwing it; the shore is a shore.
+ *
+ * How the last of them went is not forgotten: there is always another in their
+ * hand after a throw, and this is that one.
+ */
 export function dropStone(state: SkippingState): void {
   if (state.phase === 'flying') return;
   state.held = null;
-  state.phase = 'idle';
+  if (state.phase === 'held') state.phase = 'idle';
 }
 
 /**

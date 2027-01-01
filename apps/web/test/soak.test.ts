@@ -8,7 +8,7 @@
 
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { getEnvironment } from '@somemore/content';
+import { getEnvironment, PLATE, rowsOf } from '@somemore/content';
 import {
   LOCOMOTION,
   SIM_DT,
@@ -44,7 +44,7 @@ import { SmallRings } from '../src/render/rings.js';
 import { OFF_THE_WATER, Plumbing, createKnees, createTubWater, fillTub } from '../src/render/soak.js';
 import { besideTub, canReachTub, headOverTub, roomInTub, saidOfSoak, seatInTub, seenInTub, sitsIn, toTheSide, tubId, upToTub, whyNotGetIn } from '../src/scene/soak.js';
 import { campsiteRadiusM, worldContentFor } from '../src/state/worldContent.js';
-import { SEEDS, camp, groundOf, models } from './camp.js';
+import { SEEDS, camp, groundOf, inWords, models } from './camp.js';
 
 const ASHFALL = 'ashfall_barrens';
 const soakOf = (seed: string): SoakState => camp(ASHFALL, seed).ritual.soak!;
@@ -400,14 +400,14 @@ describe('what is said about it', () => {
   ];
 
   it('is one line each, in small letters, and never the same line for two things', () => {
-    const lines = every.map((event) => saidOfSoak(event, at(39.5))!);
+    const lines = every.map((event) => inWords(saidOfSoak(event, at(39.5)))!);
     for (const line of lines) {
       expect(line).toMatch(/^[a-z]/);
-      expect(line.length).toBeLessThan(72);
+      expect(rowsOf(`[${line}]`), line).toBeLessThanOrEqual(PLATE.rows);
       expect(line).not.toMatch(/[.!]$/);
     }
     expect(new Set(lines).size).toBe(lines.length);
-    for (const waterC of [35, 37, 39.5, 41.5]) expect(saidOfSoak({ kind: 'got in', at: 0 }, at(waterC))).toMatch(/^(you|not)/);
+    for (const waterC of [35, 37, 39.5, 41.5]) expect(inWords(saidOfSoak({ kind: 'got in', at: 0 }, at(waterC)))).toMatch(/^(you|not)/);
   });
 
   it('leaves what can be heard to be heard, and what only a body in it would know to them', () => {
@@ -427,7 +427,7 @@ describe('what is said about it', () => {
       if (Math.abs(t - 400) < 0.02 || Math.abs(t - 440) < 0.02) pullPlug(soak);
       stepSoak(soak, { airC: 2, within }, 0.05);
       for (const event of soak.events.splice(0)) {
-        const line = saidOfSoak(event, soak);
+        const line = inWords(saidOfSoak(event, soak));
         if (line) said.push(line);
       }
     }

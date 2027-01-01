@@ -18,7 +18,7 @@ import { expect, test, type CDPSession, type Page } from '@playwright/test';
 import { CARRIED_UP, stackTop } from '../apps/web/src/scene/bench.js';
 import { LAYOUT, benchToWorld, machineToWorld } from '../apps/web/src/scene/layout.js';
 import { ROOM, SHEET, outOfFrame } from '@somemore/sim';
-import { LONG_NIGHT, act, advanceSeconds, advanceUntil, capture, holdWeather, pinNight, waitForWorld } from './helpers.js';
+import { LONG_NIGHT, act, advanceSeconds, advanceUntil, capture, holdWeather, outOfReach, pinNight, runMachine, waitForWorld } from './helpers.js';
 import { openWorld, waitForCameraStill } from './stages.js';
 import { besideTheFold, onTheStones } from './fold.js';
 import { onTheLine, onTheRail, onTheTop, walkIt } from './line.js';
@@ -466,7 +466,7 @@ for (const person of PEOPLE) {
         return { x: 5, z: 2 };
       });
       await expect(button).toBeVisible({ timeout: 15_000 });
-      await expect(page.getByTestId('guidance')).toContainText('Tap to pick a blade of grass');
+      await expect(page.getByTestId('guidance')).toContainText('tap pick a blade of grass');
       const hand = person.touch ? await finger(page) : mouse(page);
       const at = async (): Promise<Spot> => {
         const box = (await button.boundingBox())!;
@@ -477,7 +477,7 @@ for (const person of PEOPLE) {
       // Pressed and let go of, there is one between their thumbs, and nobody has blown on it.
       await hand.quickly(await at());
       await waitForWorld(page, 'r.whistle.idleS !== null && r.whistle.readyS === 0', 'one between their thumbs', 15_000);
-      await expect(subtitle).toContainText('you pick a broad one', { timeout: 10_000 });
+      await expect(page.getByTestId('seen')).toContainText('you pick a broad one', { timeout: 10_000 });
       await expect.poll(shown, { timeout: 10_000 }).toBe(true);
       expect(await page.evaluate(() => window.__someMore!.store.state.ritual.whistle!.tries)).toBe(0);
 
@@ -485,7 +485,7 @@ for (const person of PEOPLE) {
       let from = await at();
       await hand.down(from);
       await waitForWorld(page, 'r.whistle.breath > 0.8', 'a breath of it', 20_000);
-      await expect(page.getByTestId('guidance')).toContainText('Slide up as you blow');
+      await expect(page.getByTestId('guidance')).toContainText('slide up tighter');
       for (let up = 20; up <= 80; up += 20) await hand.move({ x: from.x, y: from.y - up });
       await waitForWorld(page, 'r.whistle.pulledTo > 0.85 || r.whistle.blownS === null', 'it pulled tight', 15_000);
       const now = await at();
@@ -759,7 +759,7 @@ for (const person of PEOPLE) {
       // About one time in fifteen it has gone on to somewhere else by the time they are there. Then they stand back, and look again.
       for (let again = 0; !(await moth()); again += 1) {
         expect(again, 'whichever they look at is gone when they get there').toBeLessThan(6);
-        await press('leave-control');
+        await press('reach');
         await waitForWorld(page, '!r.mothSheet.close', 'back from it to look again', 15_000);
         await arrived(page);
         await leanIn();
@@ -771,7 +771,7 @@ for (const person of PEOPLE) {
       const spot = await onPage(page, 'the moth', on(it.x, it.up));
       await hand.down(spot);
       await waitForWorld(page, held, 'it walking up on to their finger', 25_000);
-      await expect(page.getByTestId('subtitle')).toContainText('your finger', { timeout: 10_000 });
+      await expect(page.getByTestId('seen')).toContainText('your finger', { timeout: 10_000 });
       expect(await page.evaluate(() => window.__someMore!.three!.scene.getObjectByName('sheet-hand')?.visible)).toBe(true);
       await page.waitForTimeout(500);
       await capture(page, `hands-${person.with.replace(/^an? /, '')}-moth`);
@@ -821,7 +821,7 @@ for (const person of PEOPLE) {
       await page.waitForTimeout(500);
       expect(await being(), 'and still up').toBe('hand');
       await arrived(page);
-      await expect(guidance).toContainText('Tap it to make it something else', { timeout: 10_000 });
+      await expect(guidance).toContainText('tap make another', { timeout: 10_000 });
       await expect(page.getByTestId('reach')).toHaveAttribute('aria-label', 'Get up');
 
       /** Somewhere on the rock with no button over it. */
@@ -1058,7 +1058,7 @@ for (const person of PEOPLE) {
       await expect(walkOn, 'there is nothing to walk on along yet').toHaveCount(0);
       await hand.quickly(await onTheTop(page, 28.4, 1));
       await waitForWorld(page, 'r.rail.on === 1 && r.rail.up === 1', 'both feet on it', 15_000);
-      await expect(page.getByTestId('guidance')).toContainText('Hold to walk on, and slide to lean. Let go, and you steady.');
+      await expect(page.getByTestId('guidance')).toContainText('hold walk on, slide lean, let go steady');
       await expect(walkOn).toHaveAttribute('aria-label', 'Walk on');
       // And off it by the button, and up again by that.
       await tap(page, hand, await middleOf('reach'));
@@ -1287,3 +1287,70 @@ for (const person of PEOPLE) {
     });
   });
 }
+
+/*
+ * The eight sides of it can be tabbed to, and nobody sees so until they do.
+ * What nobody could see either was that they had a band to themselves the whole
+ * width of the picture. On a phone held sideways that was in front of the s'more,
+ * and touching it did nothing. Upright it stood the buttons half-way up.
+ */
+test.describe('with a phone turned about in the other hand', () => {
+  test.use({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true });
+
+  test('a finished one is bitten where it is touched, whichever way up it is held', async ({ page }) => {
+    await openWorld(page, 'hands', 'pine_hollow', 'low');
+    const hand = await finger(page);
+    await act(page, 'arrive');
+    await waitForWorld(page, "r.stage === 'at-fire'", 'at the fire', 40_000);
+    await arrived(page);
+    await act(page, 'beginRoasting');
+    await act(page, 'finishRoasting');
+    await advanceUntil(page, "r.stage === 'assembling'", 'at the stump');
+    for (let i = 0; i < 4; i++) {
+      await act(page, 'holdComponent');
+      await act(page, 'placeComponent');
+    }
+    await runMachine(page);
+    await act(page, 'takeSandwich');
+    await waitForWorld(page, "r.stage === 'eating'", 'in their hand', 15_000);
+
+    // What there is to say about it can be read: all of it, and not a slit of it.
+    await page.evaluate(() => window.__someMore!.store.setControls('pointer'));
+    const guidance = page.getByTestId('guidance');
+    await expect(guidance).toHaveText('tap take a bite');
+    await expect.poll(async () => (await guidance.boundingBox())?.width ?? 0, { message: 'where it can be read', timeout: 10_000 }).toBeGreaterThan(60);
+    const cut = await page.evaluate(() => {
+      const [plate, room] = ['[data-testid="guidance"]', '.sm-hud-words'].map((one) => document.querySelector(one)!.getBoundingClientRect());
+      return Math.max(room!.top - plate!.top, plate!.bottom - room!.bottom);
+    });
+    expect(cut, 'how much of the line has no room').toBeLessThanOrEqual(0.5);
+    await capture(page, 'hands-eating-sideways');
+
+    for (const [taken, viewport] of [{ width: 844, height: 390 }, { width: 667, height: 375 }, { width: 390, height: 844 }].entries()) {
+      await page.setViewportSize(viewport);
+      await page.waitForTimeout(400);
+      await arrived(page);
+      await tap(page, hand, await onPage(page, 'the s’more in their hand', 'sandwich'));
+      await expect.poll(async () => (await now(page)).bites, { message: `a bite, on ${viewport.width} by ${viewport.height}` }).toBe(taken + 1);
+      await page.waitForTimeout(900);
+    }
+    const photo = (await page.getByRole('button', { name: 'Photo' }).boundingBox())!;
+    expect(photo.y, 'and the buttons are down where their thumb is').toBeGreaterThan(844 * 0.55);
+    await capture(page, 'hands-eating-upright');
+
+    // Whoever is having the page read to them finds what is under their finger, so nothing is over the buttons before that either.
+    const over = await page.evaluate(() => {
+      const boxes = (all: string) => [...document.querySelectorAll(all)].map((one) => one.getBoundingClientRect());
+      const acts = boxes('.sm-hud-acts button');
+      return boxes('.sm-hud-bite button').filter((a) => acts.some((b) => a.right > b.left && b.right > a.left && a.bottom > b.top && b.bottom > a.top)).length;
+    });
+    expect(over, 'how many of the eight are over a button').toBe(0);
+
+    // Tabbed to, they are there to be seen, and in nothing's way and nothing in theirs.
+    await page.getByRole('button', { name: 'Bite from side 1' }).focus();
+    await page.waitForTimeout(200);
+    expect(await outOfReach(page, '.sm-hud-bite button')).toEqual({ wrong: [], many: 8 });
+    expect((await outOfReach(page, '.sm-hud-acts button')).wrong).toEqual([]);
+    await capture(page, 'hands-eating-ring');
+  });
+});

@@ -117,7 +117,7 @@ describe('the shape of a night', () => {
     expect(said[0]).toMatch(/last of the light/);
     // Starting at dusk means dusk is not announced — you were already in it —
     // but coming back round to it a day later is announced.
-    expect(said.filter((line) => /before dark/.test(line))).toHaveLength(1);
+    expect(said.filter((line) => /evening again/.test(line))).toHaveLength(1);
     expect(said.some((line) => /grey in the east/.test(line))).toBe(true);
     expect(said.some((line) => /straight down/.test(line))).toBe(true);
 

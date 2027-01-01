@@ -24,6 +24,7 @@ import {
   type Vec3,
   type VisitorKind,
 } from '@somemore/sim';
+import { seen, type Said } from './said.js';
 
 /** What the line is called among the things there are to reach for, at the one campsite that has one. */
 export const sheetId = (ritual: Pick<RitualState, 'mothSheet' | 'options'>): string | null => (ritual.mothSheet ? ritual.options.world.mothSheet!.at : null);
@@ -126,13 +127,13 @@ export function seenOnSheet(sheet: MothSheetState, groundY: number, from: Vec3, 
 }
 
 const ARRIVES: Readonly<Record<VisitorKind, { readonly first: string; readonly again?: string }>> = {
-  carpet: { first: 'something small and brown has landed on it' },
-  dagger: { first: 'and a grey one, with a dagger on each wing' },
-  underwing: { first: 'one the colour of bark, until it opens, and then it is red' },
-  pandora: { first: 'one as big as your palm, and as furry as a cat' },
-  lacewing: { first: 'a lacewing, all green, with gold eyes' },
-  beetle: { first: 'a beetle in a striped coat hits the sheet like a thrown acorn, and holds on' },
-  polyphemus: { first: 'and one as wide as your hand, with an eye on every wing' },
+  carpet: { first: 'a carpet moth' },
+  dagger: { first: 'a dagger moth' },
+  underwing: { first: 'an underwing' },
+  pandora: { first: 'a pandora moth' },
+  lacewing: { first: 'a lacewing' },
+  beetle: { first: 'a ten-lined June beetle' },
+  polyphemus: { first: 'a polyphemus moth' },
 };
 
 const TOUCHED: Readonly<Record<Did, Partial<Record<VisitorKind | 'any', readonly [first: string, again?: string]>>>> = {
@@ -166,21 +167,22 @@ const TOO_LIGHT = 0.45;
 export const isTooLight = ({ stargazing }: Pick<RitualState, 'stargazing'>): boolean => stargazing.sky.sun.daylight >= TOO_LIGHT;
 
 /** What is said about something that has happened at it, if anything is. `said` is when each thing last was. */
-export function saidOfSheet(event: MothSheetEvent, ritual: AtTheSheet, said: Map<string, number>): string | null {
+export function saidOfSheet(event: MothSheetEvent, ritual: AtTheSheet, said: Map<string, number>): Said | null {
   switch (event.kind) {
     case 'hung':
-      return 'it runs out along the line, smelling of cedar';
+      return 'it smells of cedar';
     case 'lit':
-      return isTooLight(ritual) ? 'there is hardly any of it to see, with the sun up' : 'the whole of it lights up, and every crease in it';
+      return seen(isTooLight(ritual) ? 'there is hardly any of it to see, with the sun up' : 'the whole of it lights up, and every crease in it');
     case 'dark': {
       const beetle = ritual.mothSheet!.visitors.find(({ kind }) => kind === 'beetle');
-      return beetle && beetle.doing !== 'away' ? 'they go when the light does. The beetle stays where it is' : null;
+      return beetle && beetle.doing !== 'away' ? seen('they go when the light does. The beetle stays where it is') : null;
     }
     case 'landed':
       return event.first ? once(`landed:${event.who}`, event.at, said, Infinity, [ARRIVES[event.who].first]) : null;
     case 'touched': {
       const words = TOUCHED[event.did][event.who] ?? TOUCHED[event.did].any;
-      return words ? once(`${event.did}:${event.who}`, event.at, said, SAY_AGAIN_S, words) : null;
+      const what = words ? once(`${event.did}:${event.who}`, event.at, said, SAY_AGAIN_S, words) : null;
+      return what === null || event.did === 'hissed' ? what : seen(what);
     }
     default:
       return null;
@@ -201,5 +203,5 @@ export function hintAtSheet(ritual: AtTheSheet): string | null {
   // With the torch in their hand, the button says it.
   if (!torch.stood) return torch.held ? null : 'It wants a light behind it.';
   if (isTooLight(ritual)) return 'Nothing comes to a light until it is dark.';
-  return flyingWeather(ritual.weather) ? 'Give it a few minutes. They come to the light.' : 'Nothing that small is out in this.';
+  return flyingWeather(ritual.weather) ? 'Give it a few minutes.' : 'Nothing that small is out in this.';
 }

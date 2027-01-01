@@ -35,6 +35,48 @@ export const LANTERN_MESA: EnvironmentManifest = {
       'The bench opens out and the fire ring is a ring of blackened rocks on bare stone, low and orange, with the SM-01 casting one long hard shadow across forty feet of rock.',
     walkSeconds: { min: 26, max: 42 },
   },
+  says: {
+    way: {
+      heard: 'Nothing. Then one cricket, very far away.',
+      seen: 'You look up before you look where you are going.',
+      underfoot: 'Sandstone, gritty and absolutely solid.',
+      there: 'Bare rock, and one long hard shadow across all of it.',
+      trail: 'You follow the cairns. The rock is still warm at midnight.',
+    },
+    place: {
+      ground: 'Sandstone, with red dust in the hollows.',
+      lie: 'There is a drop on one side. It makes the sky look bottomless.',
+      echo: 'Clap once, and the far wall claps back two seconds later.',
+      wind: 'The wind comes in long pushes, then stops for minutes.',
+      cold: 'The rock is still warm. The air is not.',
+      exposure: 'The ring keeps the wind off the coals, if not off the flames.',
+      insects: 'One cricket here. One answering, a long way off.',
+    },
+    things: {
+      the_butte: 'You can steer by it from anywhere up here.',
+      cairn_line: 'Seven. One has been rebuilt slightly wrong.',
+      pothole: 'When it is full it holds the whole sky.',
+      ring_of_rocks: 'Nobody knows who built it.',
+      dry_wash: 'It is colder down there than it is up here.',
+    },
+    finds: {
+      lm_sixth_cairn: 'A single word, scratched into the rock, upside down. As if whoever wrote it was lying down.',
+      lm_pothole_sky: 'There are stars underneath you.',
+      lm_survey_marker: 'A height and a year, stamped by some agency. Somebody has scratched in another, nine feet different.',
+      lm_lit_window: 'It is on for a while, and then it is not. There is no road up there.',
+    },
+    wood: {
+      mesquite: 'A neat stack, left by whoever built the ring. Bone dry.',
+      oak: 'Scrub oak, hard as bone and half the size you want.',
+      pine: 'One pinyon limb. It will flare, and be gone.',
+    },
+    machine: 'The sun has bleached the top of it chalky. It runs a few seconds long, because of the warm rock.',
+    radio: 'A dry, thin hiss that crackles when the horizon flickers.',
+    tips: {
+      flashlight: 'It has a UV mode. Nobody tells you this.',
+      'echo-calling': 'Try your voice on the far wall.',
+    },
+  },
   scene: {
     ground: 'red-dust',
     groundNote:
@@ -45,7 +87,7 @@ export const LANTERN_MESA: EnvironmentManifest = {
       { kitId: 'kit_cryptobiotic', label: 'Cryptobiotic crust', density: 30, heightRange: { min: 0.02, max: 0.08 }, lowTierDrop: true, note: 'Black knobbled soil crust in the sand pockets. Footprints in it persist across visits and never fade.' },
     ],
     landmarks: [
-      { id: 'the_butte', label: 'The far butte', kind: 'natural', handcrafted: true, stands: { from: 'across', outM: 21, roomM: 1.4 }, note: 'A flat-topped silhouette on the horizon that eats a bite out of the star field. It is the compass for the whole site.' },
+      { id: 'the_butte', label: 'The far butte', kind: 'natural', handcrafted: true, stands: { from: 'across', outM: 21, roomM: 1.4, afar: true }, note: 'A flat-topped silhouette on the horizon that eats a bite out of the star field. It is the compass for the whole site.' },
       { id: 'cairn_line', label: 'The cairn line', kind: 'built', handcrafted: true, stands: { from: 'trail', outM: 7.4, asideM: 1.4, roomM: 0.7 }, note: 'Seven stacked-rock cairns leading in from the two-track. One has fallen over and been rebuilt slightly wrong.' },
       { id: 'pothole', label: 'The pothole', kind: 'water', handcrafted: true, stands: { from: 'anywhere', outM: 8.5, roomM: 1.5, behindM: 0.8 }, note: 'A basin in the rock, a metre across. Full, half full, or dry, depending. Reflects the whole sky when full.' },
       { id: 'ring_of_rocks', label: 'The fire ring someone built', kind: 'camp', handcrafted: true, stands: { from: 'anywhere', outM: 6.4, roomM: 1.3, behindM: 0.7 }, note: 'Blackened sandstone slabs, one cracked clean through by heat. Nobody knows who made it.' },

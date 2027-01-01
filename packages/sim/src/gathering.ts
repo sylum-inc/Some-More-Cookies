@@ -24,7 +24,7 @@
 
 import type { DryGround } from './landmarks.js';
 import { clamp, clamp01, lerp } from './math.js';
-import { FUEL_GRADES, woodType, type FuelGrade } from './fire.js';
+import { woodType, type FuelGrade } from './fire.js';
 import type { Rng } from './rng.js';
 import { NO_VARIATIONS, nudge, scale, type VariationSet } from './variation.js';
 
@@ -47,7 +47,7 @@ export interface FuelPatch {
   readonly moisture: number;
   /** The catalogue's own sentence about this wood. Said once, on the first pick. */
   readonly foundAs: string;
-  /** Short label for the reach prompt. */
+  /** What to call it to somebody who asks what is around them: "birch tinder". */
   readonly label: string;
   /** Pieces here when you arrived, so the renderer can thin what it draws. */
   readonly stock: number;
@@ -194,7 +194,7 @@ export function createGathering(options: GatheringOptions): GatheringState {
             (grade === 'tinder' ? 0.04 : 0),
         ),
         foundAs: source.foundAs,
-        label: FUEL_GRADES[grade].label,
+        label: `${wood.label.toLowerCase()} ${grade === 'log' ? 'for the fire' : grade}`,
         stock: stockFor(grade, source.weight, plenty, size),
         remaining: stockFor(grade, source.weight, plenty, size),
         introduced: false,

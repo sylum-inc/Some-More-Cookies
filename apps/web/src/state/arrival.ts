@@ -1,21 +1,18 @@
 /**
  * What is said on the way in, and how long there is to read it.
  *
- * Every campsite has four things written for the walk: what you hear before
- * anything is visible, what resolves out of the dark, what the ground does
- * underfoot, and the moment the place is finally there. All four used to go by
- * in one walk, two or three seconds each, thirty words at a time. Nobody reads
- * that; they see text changing over a picture they are trying to look at.
+ * Every campsite says five things on the walk: what you hear before anything
+ * is visible, what comes out of the dark, what is underfoot, the moment the
+ * place is finally there, and the trail itself. All of them used to go by in one
+ * walk, two or three seconds each, thirty words at a time. Nobody reads that;
+ * they see text changing over a picture they are trying to look at.
  *
  * So one is said, and it is up for the whole of the walk. The next visit says
- * the next, and a place somebody has come back to four times has told them all
- * four.
+ * the next, and a place somebody has come back to five times has told them all
+ * of it.
  */
 
-import { asMuchAs, type ArrivalSequence } from '@somemore/content';
-
-/** Words a second to ask of somebody who is also looking at where they are going. */
-export const WORDS_A_SECOND = 3.6;
+import type { ArrivalSequence, SaidHere } from '@somemore/content';
 
 /**
  * How long the walk in is on the screen, in milliseconds.
@@ -29,12 +26,7 @@ export function walkMs(arrival: ArrivalSequence | null, reducedMotion: boolean):
 }
 
 /** The one thing said on the way in this time. `visit` counts from 1. */
-export function saidOnTheWay(arrival: ArrivalSequence, visit: number, ms: number): string {
-  const beats = [arrival.firstHeard, arrival.firstSeen, arrival.underfoot, arrival.arrivalBeat];
-  const words = Math.floor((ms / 1000) * WORDS_A_SECOND);
-  for (let i = 0; i < beats.length; i += 1) {
-    const line = asMuchAs(beats[(Math.max(1, visit) - 1 + i) % beats.length]!, words);
-    if (line !== '') return line;
-  }
-  return '';
+export function saidOnTheWay({ heard, seen, underfoot, there, trail }: SaidHere['way'], visit: number): string {
+  const beats = [heard, seen, underfoot, there, trail];
+  return beats[(Math.max(1, visit) - 1) % beats.length]!;
 }

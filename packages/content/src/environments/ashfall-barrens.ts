@@ -36,6 +36,48 @@ export const ASHFALL_BARRENS: EnvironmentManifest = {
       'The last stake is right at the edge of the site and the ground changes to gravel and there is the fire, a wooden tub steaming beside it, and a single bent pine standing over both.',
     walkSeconds: { min: 36, max: 55 },
   },
+  says: {
+    way: {
+      heard: 'A hiss, from the ground, and from nowhere in particular.',
+      seen: 'Three columns of steam, lit from below.',
+      underfoot: 'Black ash that squeaks. Every footprint stays perfect.',
+      there: 'A fire, a steaming tub, and one bent pine over both.',
+      trail: 'Yellow stakes across a black plain. You count them.',
+    },
+    place: {
+      ground: 'Black ash eats the firelight. The dark starts early.',
+      lie: 'So flat that one tree is a landmark.',
+      echo: 'Sound just stops, about ten metres out.',
+      wind: 'The steam bends before you feel the wind.',
+      cold: 'Cold from above, and warm from below.',
+      exposure: 'The fire is not the only warm thing here.',
+      insects: 'Midges dance over the vents. You see them, not hear them.',
+    },
+    things: {
+      the_tub: 'Somebody looks after it, and nobody is ever here.',
+      bent_pine: 'Bowed nearly flat, and still alive.',
+      stake_line: 'Thirty-one. It is always thirty-one.',
+      steam_vents: 'Warm enough to stand over, on a cold night.',
+      ash_dunes: 'They keep every footprint, until the wind redraws them.',
+    },
+    finds: {
+      ab_who_keeps_the_tub: 'A pencilled list: CLEAN, ALGAE, CLEAN, FROZEN, CLEAN. It goes back years, in one hand, with no name.',
+      ab_thirty_second_stake: 'There is one more, much older, in a different yellow. Past it there is nothing at all.',
+      ab_the_ground_breathes: 'The hiss stops, and you can hear the fire from here. Then all three come back at once.',
+      ab_ravens_shelf: 'Wire, foil, a bottle cap, a small brass screw. And one thing of yours, that was not missing.',
+    },
+    wood: {
+      pine: 'Dead limbs off the pines, silver and hard with resin.',
+      birch: 'From under the tarp by the tub. Somebody keeps it full.',
+      driftwood: 'Dried on the warm ground beside a vent.',
+    },
+    machine: 'The steam has etched it pale, like frost that never leaves.',
+    radio: 'A hiss that rises and falls as slowly as breathing.',
+    tips: {
+      stargazing: 'It is best from the tub.',
+      radio: 'When the aurora is up, so is the static.',
+    },
+  },
   scene: {
     ground: 'volcanic-ash',
     groundNote:
@@ -284,7 +326,7 @@ export const ASHFALL_BARRENS: EnvironmentManifest = {
     quirkWeights: { 'early-frost': 3, 'flicker-segment': 2.5, 'long-hold': 2.5, 'double-relay': 2 },
     flavourNote:
       'Minerals from the steam have etched a permanent pale bloom across the machine’s windward panel, in a pattern like frost that never leaves. The unit sits on a bed of gravel someone levelled by hand, and the completion tone carries an absurd distance across the flats.',
-    stickerHint: 'DEPT. OF PARKS · CLEARED, with a second stamp beneath it in a language nobody here reads. The game never translates it.',
+    stickerHint: 'DEPT. OF PARKS · CLEARED, with a second stamp beneath it in a language nobody here reads.',
     frostNote: 'Real frost lands on top of the mineral bloom and for about a minute you cannot tell which is which.',
   },
   procedural: {

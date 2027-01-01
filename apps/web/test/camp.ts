@@ -12,10 +12,14 @@ import { buildCampground, type Campground } from '../src/scene/campground.js';
 import { earthOver, standLandmarks, type StandingLandmark } from '../src/scene/landmarks.js';
 import { HALT } from '../src/scene/line.js';
 import { plantUndergrowth, type Planting } from '../src/scene/undergrowth.js';
+import type { Said } from '../src/scene/said.js';
 import { isPlantedAsWood } from '../src/scene/wood.js';
 import { campsiteRadiusM, worldContentFor } from '../src/state/worldContent.js';
 
 export const SEEDS = ['hollow', 'camp-night', 'a third place'];
+
+/** What is said, whether that is on the screen or only read out. */
+export const inWords = (said: Said | null): string | null => (said === null || typeof said === 'string' ? said : said.seen);
 
 /** Every campsite in the catalogue, on three different visits. */
 export const EVERY_CAMP = ENVIRONMENTS.flatMap((e) => SEEDS.map((seed) => [e.id, seed] as const));

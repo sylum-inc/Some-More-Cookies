@@ -19,7 +19,7 @@
  */
 
 import { expect, test, type Page } from '@playwright/test';
-import { SHOTS, act, hudBoxes, hudCollisions } from './helpers.js';
+import { SHOTS, act, capture, hudBoxes, hudCollisions } from './helpers.js';
 import { advanceUntil } from './helpers.js';
 import { waitForCameraStill } from './stages.js';
 
@@ -426,7 +426,7 @@ for (const device of DEVICES) {
       await page.setViewportSize({ width: device.width, height: device.height });
       await page.waitForTimeout(800);
 
-      // --- Eating: the bite ring is the lowest thing on the screen -------
+      // --- Eating: there are more things to press than at any other time ---
       await page.evaluate(() => {
         const actions = window.__someMore!.actions;
         actions['finishRoasting']!();
@@ -470,9 +470,10 @@ for (const device of DEVICES) {
       await page.waitForTimeout(900);
       await shoot(page, 'eating', device);
 
-      // Eating is the one stage with something anchored to the bottom edge and
-      // something else just above it, so it is where the inset arithmetic
-      // matters. Reconstruct the real layout and look for a pile-up.
+      // Eight of them hang from the top of what the corners leave, and nobody
+      // sees them who has not tabbed there. The rest are at the foot, and the
+      // insets push the two towards each other. Reconstruct the real layout
+      // and look for a pile-up.
       const eatingLayout = await layoutUnderRealInsets(page, device.insets);
       const piled = collisions(eatingLayout);
       expect(piled, `eating, with real insets applied:\n${piled.join('\n')}`).toEqual([]);
@@ -773,5 +774,45 @@ test.describe('and no pad where there is no thumb', () => {
     await page.waitForTimeout(600);
     expect(await page.evaluate(() => matchMedia('(pointer: coarse)').matches)).toBe(false);
     await expect(page.getByTestId('stick')).toHaveCount(0);
+  });
+});
+
+/*
+ * What is in their arms was a sentence, and then it was pictures of it. The
+ * first of those with three sticks in it pushed one of the two buttons down
+ * under the other, on the width of phone that most people have.
+ */
+test.describe('an armful of wood', () => {
+  test.use({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, hasTouch: true, isMobile: true });
+
+  test('is a picture to a piece, and moves nobody’s buttons', async ({ page }) => {
+    await page.goto('/?camp=camp-arms&env=pine_hollow');
+    await page.waitForFunction(() => Boolean(window.__someMore?.three));
+    await act(page, 'arrive');
+    await waitForCameraStill(page);
+    const corners = (): Promise<number[][]> =>
+      page.evaluate(() =>
+        [...document.querySelectorAll('[data-testid="corner-controls"] button')].map((button) => {
+          const { left, top, width, height } = button.getBoundingClientRect();
+          return [left, top, width, height].map(Math.round);
+        }),
+      );
+    const before = await corners();
+    expect(before.length, 'nothing in the corner to be moved').toBeGreaterThanOrEqual(2);
+
+    for (let many = 1; many <= 5; many++) {
+      const carried = await page.evaluate(() => {
+        const { actions, store } = window.__someMore!;
+        const { patches, armful } = store.state.ritual.gathering;
+        for (const { id } of patches) if ((actions['gather']!(id) as { taken: unknown }).taken) break;
+        return armful.length;
+      });
+      expect(carried, 'something to pick up').toBe(many);
+      await expect(page.getByTestId('armful').locator('> *')).toHaveCount(many);
+      expect(await corners(), `with ${many} in their arms`).toEqual(before);
+    }
+    await capture(page, 'mobile-armful');
+    // Nobody has to count them. It is said to whoever cannot see them.
+    await expect(page.getByTestId('armful')).toHaveAttribute('aria-label', /\S/);
   });
 });

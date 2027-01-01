@@ -35,6 +35,49 @@ export const SWEETGRASS_COULEE: EnvironmentManifest = {
       'The coulee bends and there is the cottonwood — one tree the size of a building — with the fire under it and the river going past just beyond, flat and brown and silent.',
     walkSeconds: { min: 30, max: 48 },
   },
+  says: {
+    way: {
+      heard: 'Wind in the grass, everywhere, and one wire humming.',
+      seen: 'A windmill, turning slowly, connected to nothing.',
+      underfoot: 'Dry grass that crackles, then clay that tips under you.',
+      there: 'One tree, as big as a building, and a river behind it.',
+      trail: 'You follow the fence. There is nothing else to follow.',
+    },
+    place: {
+      ground: 'Fine dry grass, worn to dirt under the tree.',
+      lie: 'A fold in the prairie, out of sight of the rest of it.',
+      echo: 'The grass eats every echo. Voices sound small.',
+      wind: 'You can hear the wind all night, and never feel it.',
+      cold: 'Warm, until you sit down. There is river air at your knees.',
+      exposure: 'The banks keep most of it off. This is the rest.',
+      insects: 'One mosquito finds your ear about once a minute.',
+    },
+    things: {
+      the_cottonwood: 'Three metres through. Everything here goes around it.',
+      windmill: 'It turns all night, and is connected to nothing.',
+      fence_line: 'It runs dead straight to the horizon, and it hums.',
+      gravel_bar: 'Warm until midnight, and full of good skipping stones.',
+      buffalo_rub: 'Polished on one side by a hundred years of leaning.',
+    },
+    finds: {
+      sg_windmill_plate: 'Five names, scratched under the plate with a nail. And a sixth, much later, in a different hand.',
+      sg_the_rub_stone: 'A tobacco tin, full of a child’s drawings of this bend. Signed, with an age on each: 7, 8, 9, 11.',
+      sg_storm_that_misses: 'A whole storm, being enormous somewhere else. Then it is quiet, and the crickets start again.',
+    },
+    wood: {
+      aspen: 'Cottonwood deadfall, light as paper.',
+      driftwood: 'Left on the gravel bar by high water, months ago.',
+      oak: 'Two old cedar fence posts. They burn like oak.',
+      birch: 'One piece somebody brought from somewhere else.',
+    },
+    machine: 'Somebody keeps a tally of its runs, inside the panel. The dust will never come out of it.',
+    radio: 'Wide, flat static, and now and then two stations at once.',
+    tips: {
+      radio: 'Nothing out here gets in its way. Try the AM band.',
+      'stone-skipping': 'Double figures are possible here.',
+      'grass-whistle': 'It takes a few tries to get a note. Once you have it, you have it forever.',
+    },
+  },
   scene: {
     ground: 'grass-thatch',
     groundNote:

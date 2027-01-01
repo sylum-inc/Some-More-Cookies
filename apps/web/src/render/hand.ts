@@ -430,6 +430,27 @@ export function sideAsSeen(side: number, depths: readonly number[]): number {
 }
 
 /**
+ * Which of its sides they would bite next, not having been asked which.
+ *
+ * The one in front of them, and then the ones beside that, and round to the
+ * back of it last. Never where there is nothing left to bite.
+ */
+export function nextMouthful(depths: readonly number[]): number {
+  let next = 0;
+  let least = Infinity;
+  for (let side = 0; side < BITE_POSITIONS; side++) {
+    const gone = depths[side] ?? 0;
+    const seen = sideAsSeen(side, depths);
+    const cost = (gone < 1 ? gone : 2) + Math.min(seen, BITE_POSITIONS - seen) * 0.12;
+    if (cost < least) {
+      least = cost;
+      next = side;
+    }
+  }
+  return next;
+}
+
+/**
  * A finger's rings: thick at the joints, thinner between them, round at the
  * end. `root` is somewhere inside the hand for it to start from, so that the
  * knuckle is a bump on the back of the hand and not the edge of a gap.

@@ -504,10 +504,15 @@ test.describe('one key does one thing', () => {
         fishing.phase = next;
         fishing.nibbleSeconds = 60;
       }, to);
+    // Up where it can be read, and not only in the page for whoever has it read to them.
+    const onScreen = async (words: RegExp): Promise<boolean> => {
+      const line = page.getByTestId('guidance').filter({ hasText: words });
+      return (await line.count()) > 0 && ((await line.boundingBox())?.width ?? 0) > 40;
+    };
     await phase('soaking');
-    await expect(page.getByText('The line is out.')).toBeVisible({ timeout: 2_000 });
+    await expect.poll(() => onScreen(/watch the float/i), { timeout: 2_000 }).toBe(true);
     await phase('nibble');
-    await expect(page.getByText('The float goes under.')).toBeVisible({ timeout: 2_000 });
+    await expect.poll(() => onScreen(/strike/i), { timeout: 2_000 }).toBe(true);
   });
 });
 
@@ -667,6 +672,42 @@ test.describe('asking what is around you', () => {
     await expect(survey).toHaveCount(1);
     const there = (await survey.textContent()) ?? '';
     expect(there, 'the survey is the same wherever you stand').not.toBe(here);
+  });
+
+  /*
+   * It was a page of prose, two hundred words of it and longer than the window.
+   * To somebody who can see, it is a short list now: an arrow, a name and how
+   * many paces. An arrow that points where a thing was before they turned their
+   * head points at nothing.
+   */
+  test('is a short list to whoever can see it, and its arrows turn with them', async ({ page }) => {
+    await boot(page);
+    await act(page, 'arrive');
+    await waitForWorld(page, "r.stage === 'at-fire'", 'arrival', 40_000);
+    await waitForCameraStill(page);
+    await page.keyboard.press('q');
+    await expect(page.getByTestId('survey')).toHaveCount(1);
+    const ways = () => page.evaluate(() => window.__someMore!.store.state.ways.map(({ id, name, eighth, paces }) => ({ id, name, eighth, paces })));
+    const all = await ways();
+    expect(all.length, 'more than anybody reads').toBeLessThanOrEqual(8);
+    for (const { name } of all) expect(name.length, name).toBeLessThanOrEqual(34);
+    // What has feet of its own goes by itself, and has no number of paces to it.
+    const before = all.filter(({ paces }) => paces !== null);
+    expect(before.length, 'and there is something here').toBeGreaterThanOrEqual(3);
+
+    // A quarter of the way round, near enough. What was ahead is off to the left of them.
+    await page.evaluate(() => {
+      const player = window.__someMore!.player!;
+      player.facing += Math.PI / 2;
+    });
+    await expect
+      .poll(async () => {
+        const now = new Map((await ways()).map(({ id, eighth }) => [id, eighth]));
+        return before.filter(({ id, eighth }) => now.get(id) === (eighth + 6) % 8).length;
+      }, { message: 'arrows that have gone a quarter of the way round', timeout: 10_000 })
+      .toBe(before.length);
+    // And nobody has it all read out to them again for having looked over their shoulder.
+    await expect(page.getByTestId('survey')).toHaveAttribute('aria-live', 'assertive');
   });
 });
 

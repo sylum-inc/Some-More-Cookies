@@ -329,7 +329,7 @@ describe('what the screen says of it', () => {
     arrive(ritual);
     return ritual;
   };
-  const line = (ritual: RitualState, stickHolder: string | null = null): string => guidanceFor(ritual, ritual.stage, 'pointer', 0, stickHolder);
+  const line = (ritual: RitualState, stickHolder: string | null = null, controls: 'pointer' | 'keyboard' = 'pointer'): string => guidanceFor(ritual, ritual.stage, controls, 0, stickHolder);
 
   it('is who has the stick, to somebody with nothing else to do', () => {
     const ritual = camp();
@@ -337,6 +337,10 @@ describe('what the screen says of it', () => {
     expect(line(ritual, 'Low Kettle')).toBe('Low Kettle has the stick.');
     // Not over what is in their own hands.
     ritual.torch.held = true;
+    expect(line(ritual, 'Low Kettle', 'keyboard')).toMatch(/twist the head/);
+    // A finger has nothing to be told about a torch: that goes where it goes.
+    expect(line(ritual, 'Low Kettle')).toBe('Low Kettle has the stick.');
+    ritual.skipping.held = { massG: 60 } as never;
     expect(line(ritual, 'Low Kettle')).toBe(line(ritual));
     expect(line(ritual)).not.toBe(usually);
   });

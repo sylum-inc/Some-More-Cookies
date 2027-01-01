@@ -26,6 +26,7 @@ import {
 } from '@somemore/sim';
 import type { OnTheWall } from '../render/listening.js';
 import { LISTENING_FOV } from './framing.js';
+import { seen, type Said } from './said.js';
 
 /** The fold, at the one campsite where that is something to listen to. */
 export const foldAt = ({ listening, landmarks, options }: Pick<RitualState, 'listening' | 'landmarks' | 'options'>): PlacedLandmark | null =>
@@ -166,8 +167,8 @@ export function hintAtWall({ listening, listeningEvents }: RitualState, keys: bo
   if (!listening?.ear) return null;
   const went = new Set(listeningEvents.map((event) => (event.kind === 'heard' ? event.gap : event.kind === 'found' ? 'it' : null)));
   went.delete(null);
-  if (went.size < 2) return keys ? 'The arrows go along the wall, or up.' : 'Pull the stones along to go along the wall, or up it.';
-  if (!listeningEvents.some(({ kind }) => kind === 'stopped')) return keys ? 'Hold H to put a finger over the gap.' : 'Press and hold to put a finger over the gap.';
+  if (went.size < 2) return keys ? '{arrows} along the wall, or up' : '{drag} along the wall, or up';
+  if (!listeningEvents.some(({ kind }) => kind === 'stopped')) return keys ? '{hold H} a finger over the gap' : '{hold} a finger over the gap';
   return '';
 }
 
@@ -196,13 +197,13 @@ export interface SaidOfWall {
   hz: number;
 }
 
-export function saidOfWall(event: ListeningEvent, { wall, finds }: ListeningState, last: SaidOfWall): string | null {
+export function saidOfWall(event: ListeningEvent, { wall, finds }: ListeningState, last: SaidOfWall): Said | null {
   switch (event.kind) {
     case 'leant':
       last.hz = 0;
-      return 'you put your ear to the wall';
+      return seen('you put your ear to the wall');
     case 'stood':
-      return 'you straighten up';
+      return seen('you straighten up');
     case 'heard': {
       const { hz } = wall.gaps[event.gap]!;
       const [now, before, apart] = [likeNote(hz), likeNote(last.hz), 12 * Math.log2(hz / Math.max(1, last.hz))];

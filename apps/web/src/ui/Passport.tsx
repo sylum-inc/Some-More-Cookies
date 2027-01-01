@@ -17,10 +17,10 @@
  * no styling in it at all.
  */
 
-import { provenanceLines } from '@somemore/sim';
-import type { PassportState } from '../state/store.js';
+import { getEnvironment } from '@somemore/content';
+import type { PassportEntry, PassportState } from '../state/store.js';
 import { PixelPanel } from './PixelPanel.js';
-import type { PanelBlock, PhotoPixels } from './pixel/index.js';
+import { ANY_SMORE, type PanelBlock, type PhotoPixels, type SmoreMark } from './pixel/index.js';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
 export interface PassportProps {
@@ -177,24 +177,18 @@ export function passportPage(
     });
   }
 
-  // Sandwich records — receipts, not a leaderboard.
+  /*
+   * What they made: each of them drawn, with its name and its night.
+   *
+   * It was a receipt to each, eight lines of it, and three of them filled the
+   * page. The receipt is the machine's, and the terminal prints it. This is
+   * the book.
+   */
   blocks.push({ kind: 'heading', id: 'record-label', level: 2, text: 'Record of sandwiches' });
   if (passport.entries.length === 0) {
     blocks.push({ kind: 'places', id: 'record-empty', of: 'record', said: 'None yet.' });
   } else {
-    for (const entry of passport.entries.slice(0, MAX_ENTRIES)) {
-      blocks.push({
-        kind: 'machine',
-        id: `entry-${entry.id}-head`,
-        text: `${entry.sandwich.class} · ${formatDateTime(entry.savedAt)}`,
-      });
-      blocks.push({ kind: 'body', id: `entry-${entry.id}-caption`, text: entry.sandwich.caption });
-      blocks.push({
-        kind: 'machine',
-        id: `entry-${entry.id}-provenance`,
-        text: provenanceLines(entry.sandwich).join('\n'),
-      });
-    }
+    blocks.push({ kind: 'smores', id: 'record', smores: passport.entries.slice(0, MAX_ENTRIES).map(smoreOf) });
   }
 
   /*
@@ -218,13 +212,9 @@ export function passportPage(
         text: `Seen here: ${here.sightings.slice(0, MAX_SIGHTINGS).join(', ')}.`,
       });
     }
-    for (const record of here.secrets.slice(0, MAX_SECRETS)) {
-      blocks.push({
-        kind: 'body',
-        id: `secret-${record.secretId}`,
-        text: record.evidence ?? record.secretId.replace(/-/g, ' '),
-      });
-    }
+    // What they came upon, by its name. What there was to be told about it they were told there.
+    const found = here.secrets.flatMap(({ secretId }) => titleOf(here.environmentId, secretId) ?? []).slice(0, MAX_SECRETS);
+    if (found.length > 0) blocks.push({ kind: 'body', id: 'site-finds', text: found.join('\n') });
     if (here.traces.filter((trace) => trace.disposition === 'landmark').length > 0) {
       blocks.push({ kind: 'body', id: 'site-traces', tone: 'soft', text: 'Some of it is still out there.' });
     }
@@ -261,6 +251,24 @@ export function passportPage(
   return { blocks, testIds };
 }
 
+/** One of theirs, as it is drawn, and as it is told to somebody who cannot see it. */
+export function smoreOf({ id, savedAt, sandwich }: PassportEntry): SmoreMark {
+  const [name, when] = [sandwich.class, formatDate(savedAt)];
+  return {
+    // The first of an evening is called the same as the first of any other.
+    id: `${id}-${savedAt}`,
+    look: { ...ANY_SMORE, ...sandwich.appearance, brown: sandwich.roast.brown, seed: sandwich.seed },
+    name,
+    when,
+    said: `${name}, ${when}. ${sandwich.caption} ${sandwich.roast.label}. ${sandwich.assembly.label}.`,
+  };
+}
+
+/** What a find is called in its campsite's own file. One that is not in there any more is not called anything. */
+function titleOf(environmentId: string, secretId: string): string | undefined {
+  return getEnvironment(environmentId)?.secrets.find(({ id }) => id === secretId)?.title;
+}
+
 /**
  * How many times you have been here, said the way a person would.
  *
@@ -288,14 +296,9 @@ export function visitLine(visits: number): string {
  * the game is localised, the font grows the glyphs first.
  */
 const DATE = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
-const TIME = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false });
 
 function formatDate(at: number): string {
   return DATE.format(new Date(at));
-}
-
-function formatDateTime(at: number): string {
-  return `${DATE.format(new Date(at))} ${TIME.format(new Date(at))}`;
 }
 
 /* -------------------------------------------------------------------------- */

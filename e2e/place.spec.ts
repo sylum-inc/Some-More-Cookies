@@ -37,11 +37,9 @@ test.describe('the arrival is this campsite’s arrival', () => {
     await page.waitForFunction(() => Boolean(window.__someMore?.three));
     await page.waitForTimeout(1400);
 
-    // Before you tap: the path in, and one sentence of it.
+    // Before you tap: where this is, and no more than that. The rest of it is in the picture.
     const line = page.getByTestId('arrival-beat');
-    await expect(line).toHaveText('A gravel spur off the loop road, sloping down between two rows of lodgepole.', {
-      timeout: 10_000,
-    });
+    await expect(line).toHaveText('Pine Hollow', { timeout: 10_000 });
     await capture(page, '50-arrival-approach');
 
     /*
@@ -118,14 +116,44 @@ test.describe('the arrival is this campsite’s arrival', () => {
     await waitForWorld(page, "r.stage === 'at-fire'", 'at the fire');
     await waitForCameraStill(page);
     const how = page.getByTestId('guidance');
-    await expect(how).toContainText('Look around');
+    await expect(how).toHaveText('tap walk, drag look');
     const wide = async (): Promise<number> => (await how.boundingBox())?.width ?? 0;
-    expect(await wide()).toBeGreaterThan(100);
+    await expect.poll(wide, { timeout: 10_000 }).toBeGreaterThan(100);
     await page.keyboard.down('s');
     await expect.poll(wide, { message: 'it is still up', timeout: 30_000 }).toBeLessThan(2);
     await page.keyboard.up('s');
-    // It is out of the picture, and not out of the document.
-    await expect(how).toContainText('Look around');
+    // It is out of the picture, and not out of the document. And it is about the keys, now that they have used one.
+    await expect(how).toContainText('WASD walk');
+  });
+
+  test('and tells them nothing twice, on another evening either, unless they would rather it did', async ({ page }) => {
+    const how = page.getByTestId('guidance');
+    const isUp = async (): Promise<boolean> => ((await how.boundingBox())?.width ?? 0) > 2;
+    const comeIn = async (): Promise<void> => {
+      await page.waitForFunction(() => window.__someMore?.three !== undefined);
+      await act(page, 'arrive');
+      await waitForWorld(page, "r.stage === 'at-fire'", 'at the fire');
+      await waitForCameraStill(page);
+      await expect(how).toHaveText('tap walk, drag look');
+    };
+    await page.goto('/?camp=camp-twice&env=pine_hollow');
+    await comeIn();
+    await expect.poll(isUp, { message: 'the first time they are there', timeout: 10_000 }).toBe(true);
+    // They have not touched anything. It goes by itself, once it has been there to read.
+    await expect.poll(isUp, { message: 'it is still up', timeout: 60_000 }).toBe(false);
+
+    await page.reload();
+    await comeIn();
+    expect(await page.evaluate(() => window.__someMore!.store.state.ritual.options.visitIndex), 'this is another evening').toBeGreaterThan(1);
+    for (let i = 0; i < 12; i += 1) {
+      expect(await isUp(), 'they were told that the last time').toBe(false);
+      await page.waitForTimeout(250);
+    }
+    // For anybody who would rather have it in front of them.
+    await page.evaluate(() => window.__someMore!.store.updateAccessibility({ keepHints: true }));
+    await expect.poll(isUp, { timeout: 30_000 }).toBe(true);
+    await page.waitForTimeout(14_000);
+    expect(await isUp(), 'and it stays').toBe(true);
   });
 
   test('says everything in the game’s own letters', async ({ page }) => {
@@ -341,6 +369,23 @@ test.describe('the campsite has a voice', () => {
     // And something happened out past the treeline that had nothing to do
     // with the player.
     expect(heard.length, `heard: ${heard.join(', ')}`).toBeGreaterThan(0);
+  });
+
+  test('and what is heard is a few words in one pair of brackets', async ({ page }) => {
+    const caption = page.getByTestId('subtitle');
+    // Each of them in its turn. What it was like is in the sound of it.
+    for (let i = 0; i < 3; i += 1) {
+      await page.evaluate(() => {
+        const { store } = window.__someMore!;
+        store.setSubtitle(null);
+        store.state.ritual.place.untilDistant = 0;
+      });
+      await expect(caption).toHaveText(/^\[[^[\]]+\]$/, { timeout: 15_000 });
+      const words = (await caption.textContent())!;
+      expect(words.split(' ').length, words).toBeLessThanOrEqual(9);
+      const heard = await page.evaluate(() => [...window.__someMore!.store.state.ritual.place.lastHeard.keys()].length);
+      expect(heard, 'and that was one of them, and not something else').toBe(i + 1);
+    }
   });
 
   test('asking what is around you answers in this campsite’s own words', async ({ page }) => {

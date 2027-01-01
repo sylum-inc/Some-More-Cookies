@@ -5,20 +5,21 @@
  * to say that there was nothing there yet. An album says that by having empty
  * corners in it. So the places are printed on the page the way they are in a
  * booklet that is meant to be filled: a dotted ring with something faint in
- * the middle where a stamp goes, four mounts where a photograph does, and the
- * outline of a ticket.
+ * the middle where a stamp goes, four mounts where a photograph does, the
+ * outline of a ticket, and the outline of a s'more.
  */
 
 import { drawBevelBox } from './chrome.js';
 import type { PanelInk } from './palette.js';
+import { ANY_SMORE, SMORE, drawSmore } from './smore.js';
 import { bottom, pixel, right, type PanelSurface, type Rect } from './surface.js';
 
 export type PlaceFor = 'stamp' | 'photo' | 'stub' | 'record';
 
 /** How tall a row of them is, in type pixels, and how far apart they stand. */
-export const PLACE_ROWS: Readonly<Record<PlaceFor, number>> = { stamp: 40, photo: 38, stub: 26, record: 25 };
+export const PLACE_ROWS: Readonly<Record<PlaceFor, number>> = { stamp: 40, photo: 38, stub: 26, record: SMORE.height };
 const APART = 6;
-const MOST: Readonly<Record<PlaceFor, number>> = { stamp: 6, photo: 4, stub: 2, record: 1 };
+const MOST: Readonly<Record<PlaceFor, number>> = { stamp: 6, photo: 4, stub: 2, record: 4 };
 
 /** What is faintly in the middle of each ring. Different every time along the row. */
 const MOTIFS: readonly (readonly string[])[] = [
@@ -40,7 +41,7 @@ const MOTIFS: readonly (readonly string[])[] = [
 export function drawPlaces(surface: PanelSurface, area: Rect, of: PlaceFor, ink: PanelInk = 'paperShade'): void {
   const scale = Math.max(1, Math.round(area.height / PLACE_ROWS[of]));
   const wide =
-    of === 'stamp' ? area.height : of === 'photo' ? Math.round((area.height * 16) / 10) : of === 'stub' ? 84 * scale : area.width;
+    of === 'stamp' ? area.height : of === 'photo' ? Math.round((area.height * 16) / 10) : (of === 'stub' ? 84 : SMORE.width) * scale;
   const step = wide + APART * scale;
   const many = Math.max(1, Math.min(MOST[of], Math.floor((area.width + APART * scale) / step)));
   for (let i = 0; i < many; i += 1) {
@@ -48,7 +49,7 @@ export function drawPlaces(surface: PanelSurface, area: Rect, of: PlaceFor, ink:
     if (of === 'stamp') drawRing(surface, place, MOTIFS[i % MOTIFS.length]!, scale, ink);
     else if (of === 'photo') drawMounts(surface, place, scale, ink);
     else if (of === 'stub') drawTicket(surface, place, scale, ink);
-    else drawRuled(surface, place, scale, ink);
+    else drawSmore(surface, place, ANY_SMORE, ink);
   }
 }
 
@@ -116,20 +117,6 @@ function drawTicket(surface: PanelSurface, area: Rect, scale: number, ink: Panel
       if (row[x] === '#') surface.fill(tear + (8 + x) * scale, middle - (3 - y) * scale, scale, scale, ink);
     }
   });
-}
-
-/** Three lines to be written on, and a box to tick beside each. */
-function drawRuled(surface: PanelSurface, area: Rect, scale: number, ink: PanelInk): void {
-  for (let n = 0; n < 3; n += 1) {
-    const [y, box] = [area.y + (n * 9 + 6) * scale, 5 * scale];
-    for (let x = area.x + box + 4 * scale; x < right(area); x += 2) pixel(surface, x, y, ink);
-    for (let k = 0; k <= box; k += 1) {
-      pixel(surface, area.x + k, y - box, ink);
-      pixel(surface, area.x + k, y, ink);
-      pixel(surface, area.x, y - k, ink);
-      pixel(surface, area.x + box, y - k, ink);
-    }
-  }
 }
 
 /** A key, seen from above. */

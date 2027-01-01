@@ -27,6 +27,7 @@ import {
   type Vec3,
 } from '@somemore/sim';
 import { CAPSTONE } from '../render/landmarkModels.js';
+import { seen, type Said } from './said.js';
 
 /* --- Where they sit ------------------------------------------------------- */
 
@@ -300,20 +301,20 @@ export function hintAtRegister(ritual: RitualState, keys: boolean): string | nul
   const { register, registerEvents } = ritual;
   if (!register || !isReading(ritual)) return null;
   const turned = registerEvents.some(({ kind }) => kind === 'turned');
-  if (register.marked > 0) return turned ? '' : keys ? 'A and D turn the pages.' : 'Swipe to turn the pages.';
-  if (canDrawOn(register) && register.pencil) return keys ? 'Hold H down, and the arrows draw.' : '';
-  if (turned) return canDrawOn(register) ? (keys ? 'H picks up the pencil.' : 'Draw on the clean page. It is yours.') : '';
-  return keys ? 'A and D turn the pages. H picks up the pencil.' : 'Swipe to turn the pages. The clean one is yours to draw on.';
+  if (register.marked > 0) return turned ? '' : keys ? '{A D} turn the pages' : '{swipe} turn the pages';
+  if (canDrawOn(register) && register.pencil) return keys ? '{hold H} draw {arrows} move it' : '';
+  if (turned) return canDrawOn(register) ? (keys ? '{H} pick up the pencil' : 'The clean page is yours to draw on.') : '';
+  return keys ? '{A D} turn the pages {H} pencil' : '{swipe} turn the pages';
 }
 
-export function saidOfRegister(event: RegisterEvent): string | null {
+export function saidOfRegister(event: RegisterEvent): Said | null {
   switch (event.kind) {
     case 'opened':
-      return 'the lid comes off with a squeak. The book is dry';
+      return seen('the lid comes off with a squeak. The book is dry');
     case 'signed':
-      return 'you put down the day, and the sky';
+      return seen('you put down the day, and the sky');
     case 'shut':
-      return 'you put it back, with the lid on tight';
+      return seen('you put it back, with the lid on tight');
     default:
       return null;
   }

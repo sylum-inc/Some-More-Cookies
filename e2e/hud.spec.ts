@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { epochForWindow, type ActivityWindow } from '@somemore/sim';
 
-import { act, advanceUntil, waitForWorld } from './helpers.js';
+import { act, advanceUntil, speaking, VOICES, waitForWorld } from './helpers.js';
 import { openWorld } from './stages.js';
 import { decodePng } from './strip.js';
 
@@ -275,5 +275,102 @@ test.describe('the heads-up display', () => {
     await page.keyboard.press('Shift+Tab');
     await page.keyboard.press('Tab');
     expect(await filterOf(), 'keyboard focus did not bring the controls up').toBe('none');
+  });
+});
+
+/**
+ * One voice at a time.
+ *
+ * What to press, what the place has to say for itself, what there was to hear
+ * and how it is going were four plates, and each was short enough. Over an
+ * evening there were two of them up for a quarter of the time there were any,
+ * and as many as four. Nobody reads the second while the first is still up.
+ */
+test.describe('what is said on the screen', () => {
+  test('is said by one voice at a time, however much there is to say', async ({ page }) => {
+    // Every picture there is, from the first one on.
+    await page.addInitScript((voices) => {
+      const said: Record<string, number> = {};
+      Object.assign(window, { __said: said });
+      const up = (id: string): boolean => {
+        const box = document.querySelector(`[data-testid="${id}"]`)?.getBoundingClientRect();
+        return box !== undefined && box.width > 2 && box.height > 2;
+      };
+      const look = (): void => {
+        const now = voices.filter(up).join(' and ');
+        if (now) said[now] = (said[now] ?? 0) + 1;
+        requestAnimationFrame(look);
+      };
+      requestAnimationFrame(look);
+    }, VOICES);
+    await openWorld(page, 'hud', 'loonwater_narrows', 'mid');
+    await act(page, 'arrive');
+    await waitForWorld(page, "r.stage === 'at-fire'", 'at fire', 40_000);
+    /** Something to read and something to hear, at the same moment as whatever else there is. */
+    const together = (): Promise<void> =>
+      page.evaluate(() => {
+        const { store } = window.__someMore!;
+        store.setNotice('Everybody ends up looking at it.');
+        store.setSubtitle('[a loon, a long way off]');
+      });
+    const only = (voice: string, why: string) => expect.poll(() => speaking(page), { message: why, timeout: 10_000, intervals: [50] }).toEqual([voice]);
+
+    await only('guidance', 'how to walk, to somebody who has not yet');
+    await together();
+    await only('notice', 'what there is to read goes before what there is to press');
+    await only('subtitle', 'and what there was to hear waits for it, and is not lost');
+    await only('guidance', 'and then they still have not walked');
+
+    // A float that goes under is two seconds, and there is nothing that can wait for less.
+    await page.evaluate(() => {
+      const { store, player } = window.__someMore!;
+      const { bearing, distanceM } = store.state.ritual.water!.shore;
+      Object.assign(player!.position, { x: Math.cos(bearing) * (distanceM - 0.9), z: Math.sin(bearing) * (distanceM - 0.9) });
+      Object.assign(player!, { facing: bearing, pitch: -0.12, moveTarget: null });
+    });
+    await act(page, 'takeRod');
+    await act(page, 'cast', 0.6);
+    await waitForWorld(page, "r.fishing.phase === 'soaking'", 'the line out', 15_000);
+    await together();
+    await only('notice', 'over the water as well');
+    await page.evaluate(() => Object.assign(window.__someMore!.store.state.ritual.fishing, { phase: 'nibble', nibbleSeconds: 60 }));
+    await only('guidance', 'what to do about it, at once, whatever was being said');
+    await expect(page.getByTestId('guidance')).toContainText('Strike');
+    await page.keyboard.press('x');
+    await waitForWorld(page, "r.fishing.phase === 'stowed'", 'the rod put away', 10_000);
+
+    // How it is going is for whoever has been told how it is done. The edge a stone is on is a hair's breadth from wrong.
+    await act(page, 'takeStone');
+    await only('guidance', 'how it is thrown');
+    await expect.poll(() => speaking(page), { message: 'which they are told once, and then how it sits in their hand', timeout: 40_000 }).toEqual(['doing']);
+    await page.keyboard.press('x');
+    await expect.poll(() => speaking(page), { message: 'and no more about it once they have put it down', timeout: 10_000 }).not.toContain('doing');
+
+    // On their back there is the sky, and anybody can see that.
+    await act(page, 'lieBack', true);
+    await together();
+    await only('subtitle', 'and there are things to be heard under it');
+    await expect.poll(() => speaking(page), { message: 'and then nothing at all', timeout: 60_000 }).toEqual([]);
+    await act(page, 'lieBack', false);
+
+    // And they have asked, so nothing else is said until they have put it away.
+    await page.keyboard.press('q');
+    await only('survey', 'what is around them');
+    await together();
+    await page.waitForTimeout(800);
+    await only('survey', 'and still that');
+    await page.keyboard.press('q');
+
+    await act(page, 'beginRoasting');
+    await waitForWorld(page, "r.stage === 'roasting'", 'roasting', 15_000);
+    await together();
+    await only('notice', 'over the coals');
+    await only('subtitle', 'and after it');
+
+    const said = await page.evaluate(() => (window as unknown as { __said: Record<string, number> }).__said);
+    // eslint-disable-next-line no-console
+    console.log(`  pictures with each of them up: ${JSON.stringify(said)}`);
+    expect(Object.keys(said).filter((one) => one.includes(' and ')), 'two of them at once').toEqual([]);
+    expect(Object.keys(said).sort(), 'every one of them was up, or this says nothing').toEqual([...VOICES].sort());
   });
 });

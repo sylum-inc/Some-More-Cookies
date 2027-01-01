@@ -229,7 +229,7 @@ test.describe('skipping stones', () => {
     await page.waitForTimeout(400);
     expect((await readActivities(page)).holdingStone).toBe(true);
     // The interface says how it is sitting in your hand, in words.
-    await expect(page.getByText(/wound|edge-on|face/i).first()).toBeVisible();
+    await expect(page.getByTestId('doing')).toHaveText(/(loose|back), .*(edge-on|open|flat), .*spin/);
     await capture(page, 'act-07-stone-in-hand');
 
     // Throw it flat and hard with a good wrist. The skips are not rolled:
@@ -256,6 +256,30 @@ test.describe('skipping stones', () => {
     const ploughed = await readActivities(page);
     expect(ploughed.skips).toBe(0);
     expect(ploughed.skipPhase).toBe('sunk');
+
+    /*
+     * There is another in their hand after every throw, and nothing had them put
+     * it down. So one stone was in their hand until they roasted something: with
+     * the arrow keys on it, which turned nobody's head any more, and in the way of
+     * calling out, of the grass, of the shadows. It goes back as they walk off.
+     */
+    expect(ploughed.holdingStone, 'the next one').toBe(true);
+    const turnedBy = async (key: string): Promise<number> => {
+      const facing = () => page.evaluate(() => window.__someMore!.player!.facing);
+      const from = await facing();
+      await page.keyboard.down(key);
+      await page.waitForTimeout(700);
+      await page.keyboard.up(key);
+      return Math.abs((await facing()) - from);
+    };
+    expect(await turnedBy('ArrowLeft'), 'with a stone in hand the arrows are for that').toBeLessThan(0.001);
+    await page.keyboard.down('s');
+    await expect.poll(async () => (await readActivities(page)).holdingStone, { message: 'left at the water', timeout: 20_000 }).toBe(false);
+    await page.keyboard.up('s');
+    expect(await turnedBy('ArrowLeft'), 'and then they are for looking about').toBeGreaterThan(0.1);
+    await act(page, 'takeStone');
+    await page.keyboard.press('x');
+    await expect.poll(async () => (await readActivities(page)).holdingStone, { message: 'or put down where they are', timeout: 10_000 }).toBe(false);
 
     expect(errors, `page errors: ${errors.join(' | ')}`).toEqual([]);
   });
@@ -534,7 +558,7 @@ test.describe('the rock pools', () => {
     await page.keyboard.press('e');
     await waitForWorld(page, 'r.tidepools.over === 2', 'down beside it', 15_000);
     await expect(reach).toHaveAttribute('aria-label', 'Straighten up');
-    await expect(page.getByTestId('guidance')).toContainText('Hold H to put a finger in');
+    await expect(page.getByTestId('guidance')).toContainText('hold H put a finger in');
     await waitForWorld(page, "r.tidepoolEvents.some((e) => e.kind === 'crab' && e.did === 'was met')", 'a crab in a bottle cap', 15_000);
     await waitForCameraStill(page);
     await capture(page, 'act-16-rock-pool');
@@ -587,7 +611,7 @@ test.describe('the hot tub', () => {
     await expect(reach).toHaveAttribute('aria-label', 'Look at the soaking box', { timeout: 15_000 });
     await page.keyboard.press('e');
     await expect(reach).toHaveAttribute('aria-label', 'Get in', { timeout: 15_000 });
-    await expect(page.getByTestId('guidance')).toContainText('Hold H to see how hot it is');
+    await expect(page.getByTestId('guidance')).toContainText('hold H feel how hot it is');
 
     // A key does it whichever way they are facing, and then they look round at what it did.
     await page.keyboard.down('h');
@@ -611,7 +635,7 @@ test.describe('the hot tub', () => {
     await page.keyboard.press('e');
     await waitForWorld(page, did('got in'), 'sitting in it', 20_000);
     await expect(reach).toHaveAttribute('aria-label', 'Get out');
-    await expect(page.getByTestId('guidance')).toContainText('C lies back');
+    await expect(page.getByTestId('guidance')).toContainText('C lie back');
     await waitForCameraStill(page);
     await capture(page, 'act-18-tub');
     // Whatever they press to walk, they are in a box.
@@ -673,7 +697,7 @@ test.describe('the moth sheet', () => {
     await expect(reach).toHaveAttribute('aria-label', 'Hang the sheet', { timeout: 15_000 });
     await page.keyboard.press('e');
     await waitForWorld(page, 'r.mothSheet.up', 'it being hung', 10_000);
-    await expect(subtitle).toContainText('smelling of cedar', { timeout: 10_000 });
+    await expect(subtitle).toContainText('it smells of cedar', { timeout: 10_000 });
     await expect(reach).toHaveAttribute('aria-label', 'Stand the torch behind it', { timeout: 15_000 });
     await page.keyboard.press('e');
     await waitForWorld(page, 'r.mothSheet.lit && !r.torch.held', 'a light behind it', 10_000);
@@ -691,7 +715,7 @@ test.describe('the moth sheet', () => {
     await page.keyboard.press('e');
     await waitForWorld(page, 'r.mothSheet.close', 'their nose to it', 15_000);
     await expect(reach).toHaveAttribute('aria-label', 'Step back');
-    await expect(guidance).toContainText('Hold H to put a finger to one', { timeout: 10_000 });
+    await expect(guidance).toContainText('hold H put a finger to one', { timeout: 10_000 });
     await waitForCameraStill(page);
     await capture(page, 'act-20-moth-sheet-close');
 
@@ -794,7 +818,7 @@ test.describe('shadow puppets', () => {
       await page.waitForTimeout(1400);
       await page.keyboard.up(key);
     }
-    await expect(guidance).toContainText('H puts a hand up to the fire', { timeout: 15_000 });
+    await expect(guidance).toContainText('H put a hand up to the fire', { timeout: 15_000 });
     // With a torch on behind it there would be nothing else to see.
     await page.keyboard.press('f');
     await waitForWorld(page, 'r.torch.held && r.torch.on', 'the torch in their hand', 10_000);
@@ -804,7 +828,7 @@ test.describe('shadow puppets', () => {
     await expect.poll(() => page.evaluate(() => window.__someMore!.player!.moveTarget), { message: 'sitting down to it', timeout: 30_000 }).toBeNull();
     await waitForCameraStill(page);
     await expect(reach).toHaveAttribute('aria-label', 'Get up');
-    await expect(guidance).toContainText('H makes it something else');
+    await expect(guidance).toContainText('H make another');
     const looking = (): Promise<number> =>
       page.evaluate(() => {
         const { player, store } = window.__someMore!;
@@ -823,8 +847,8 @@ test.describe('shadow puppets', () => {
 
     await page.keyboard.press('h');
     await waitForWorld(page, "r.shadowPlay.being === 'coyote'", 'a coyote', 10_000);
-    await expect(subtitle).toContainText('a coyote', { timeout: 10_000 });
-    await expect(guidance).toContainText('Hold H, and it moves');
+    await expect(page.getByTestId('seen')).toContainText('a coyote', { timeout: 10_000 });
+    await expect(guidance).toContainText('hold H bring it to life');
     await page.keyboard.down('h');
     await waitForWorld(page, 'r.shadowPlay.worked > 0.9 && r.shadowPlay.heldS > 1', 'its mouth open', 15_000);
     await capture(page, 'act-22-shadow-coyote');
@@ -854,7 +878,7 @@ test.describe('shadow puppets', () => {
 
     await page.keyboard.press('e');
     await waitForWorld(page, 'r.shadowPlay.being === null', 'their hands down', 10_000);
-    await expect(subtitle).toContainText('you put your hands down', { timeout: 10_000 });
+    await expect(page.getByTestId('seen')).toContainText('you put your hands down', { timeout: 10_000 });
     await expect(reach).not.toHaveAttribute('aria-label', 'Get up');
     await expect
       .poll(() => page.evaluate(() => ['puppet-hands', 'thrown-shadow'].map((name) => window.__someMore!.three!.scene.getObjectByName(name)?.visible)), { timeout: 15_000 })
@@ -893,7 +917,7 @@ test.describe('the register tin', () => {
     await waitForWorld(page, "r.stage === 'at-fire'", 'at the fire', 40_000);
     await holdWeather(page, 'clear', { precipitation: 0, fog: 0.04, cloudCover: 0.05, windSpeed: 0.6 });
     const guidance = page.getByTestId('guidance');
-    const subtitle = page.getByTestId('subtitle');
+    const seen = page.getByTestId('seen');
     const notice = page.getByTestId('notice');
     const reach = page.getByTestId('reach');
     const book = page.getByTestId('open-book');
@@ -908,16 +932,17 @@ test.describe('the register tin', () => {
     await besideTheTin(page);
     await expect(reach).toHaveAttribute('aria-label', 'Look at the cache under the capstone', { timeout: 15_000 });
     await page.keyboard.press('e');
-    await expect(notice).toContainText('A tin under the flat rock', { timeout: 10_000 });
+    await expect(notice).toContainText('There is a pencil in it, and a book to sign.', { timeout: 10_000 });
     await expect(reach).toHaveAttribute('aria-label', 'Take out the book', { timeout: 10_000 });
     await page.keyboard.press('e');
     await waitForWorld(page, 'r.register.page !== null', 'the book out', 10_000);
-    await expect(subtitle).toContainText('the lid comes off with a squeak', { timeout: 10_000 });
+    // The book is in front of them, so that it came out is only said to somebody who cannot see it.
+    await expect(seen).toContainText('the lid comes off with a squeak', { timeout: 10_000 });
     await expect.poll(() => page.evaluate(() => window.__someMore!.player!.moveTarget), { message: 'sitting down with it', timeout: 30_000 }).toBeNull();
     await expect.poll(isOut, { message: 'in the picture', timeout: 15_000 }).toBe(true);
     await waitForCameraStill(page);
     await expect(reach).toHaveAttribute('aria-label', 'Put it back in the tin');
-    await expect(guidance).toContainText('A and D turn the pages');
+    await expect(guidance).toContainText('A D turn the pages');
     const [paper] = await lightOnThePaper(page, [[54, 90]]);
     expect(paper, 'there is firelight on it, and it is paper').toBeGreaterThan(90);
     await capture(page, 'act-23-register');
@@ -936,21 +961,21 @@ test.describe('the register tin', () => {
     expect(Math.hypot(x - sat.x, z - sat.z), 'and they have not gone anywhere').toBeLessThan(0.05);
     // Somebody has been drawing the same thing in it for fifty-seven years.
     await waitForWorld(page, "r.discoveryEvents.some((one) => one.kind === 'discovered' && one.secretId === 'mc_register_tin')", 'who that is', 15_000);
-    await expect(notice).toContainText('Names and dates and one-line weather notes.', { timeout: 10_000 });
-    expect(await notice.textContent(), 'a line at a time').not.toContain('initials');
-    await expect(notice).toContainText('the drawing gets slightly better each time', { timeout: 15_000 });
+    await expect(notice).toContainText('Every few years, just initials and a drawing of the headwall.', { timeout: 10_000 });
+    expect(await notice.textContent(), 'a line at a time').not.toContain('better');
+    await expect(notice).toContainText('It gets a little better each time.', { timeout: 15_000 });
 
     // And the last of it is a clean one.
     await page.keyboard.press('h');
     await expect(book).toContainText('A clean page', { timeout: 10_000 });
-    await expect(guidance).toContainText('Hold H down, and the arrows draw');
+    await expect(guidance).toContainText('hold H draw');
     const [facing, { of }] = [await page.evaluate(() => window.__someMore!.player!.facing), await register()];
     await page.keyboard.down('h');
     await page.keyboard.down('ArrowRight');
     await waitForWorld(page, 'r.register.pencil && r.register.pencil.x > 50', 'a line across it', 15_000);
     await page.keyboard.up('ArrowRight');
     await page.keyboard.up('h');
-    await expect(subtitle).toContainText('you put down the day, and the sky', { timeout: 10_000 });
+    await expect(seen).toContainText('you put down the day, and the sky', { timeout: 10_000 });
     expect(await page.evaluate(() => window.__someMore!.player!.facing), 'and their head is where it was').toBeCloseTo(facing, 3);
     expect((await register()).of).toBe(of + 1);
     await expect(guidance, 'and that is all anybody has to be told').toHaveText('');
@@ -966,7 +991,7 @@ test.describe('the register tin', () => {
     // Back where it was, and nobody else is to know.
     await page.keyboard.press('e');
     await waitForWorld(page, 'r.register.page === null', 'the book in the tin', 10_000);
-    await expect(subtitle).toContainText('you put it back', { timeout: 10_000 });
+    await expect(seen).toContainText('you put it back', { timeout: 10_000 });
     await expect.poll(isOut, { timeout: 15_000 }).toBe(false);
     await page.keyboard.down('w');
     await expect.poll(() => page.evaluate(({ x, z }) => Math.hypot(window.__someMore!.player!.position.x - x, window.__someMore!.player!.position.z - z), sat), { timeout: 15_000 }).toBeGreaterThan(0.5);
@@ -1002,13 +1027,13 @@ test.describe('the wall of the fold', () => {
     await besideTheFold(page);
     await expect(reach).toHaveAttribute('aria-label', 'Look at the sheepfold', { timeout: 15_000 });
     await page.keyboard.press('e');
-    await expect(page.getByTestId('notice')).toContainText('A drystone circle nine metres across', { timeout: 10_000 });
+    await expect(page.getByTestId('notice')).toContainText('There is a date over the gap', { timeout: 10_000 });
     await expect(reach).toHaveAttribute('aria-label', 'Put your ear to the wall', { timeout: 10_000 });
     await page.keyboard.press('e');
     await waitForWorld(page, 'r.listening.ear !== null', 'an ear to it', 10_000);
-    await expect(subtitle).toContainText('you put your ear to the wall', { timeout: 10_000 });
+    await expect(page.getByTestId('seen')).toContainText('you put your ear to the wall', { timeout: 10_000 });
     await expect(reach).toHaveAttribute('aria-label', 'Straighten up');
-    await expect(guidance).toContainText('The arrows go along the wall');
+    await expect(guidance).toContainText('arrows along the wall, or up');
     await waitForWorld(page, 'r.listening.there && r.listeningEvents.some((one) => one.kind === "heard")', 'right up to it, and something to hear', 30_000);
     await expect(subtitle).toContainText(/hum|high|low/, { timeout: 10_000 });
     await waitForCameraStill(page);
@@ -1019,7 +1044,7 @@ test.describe('the wall of the fold', () => {
     await page.keyboard.down('ArrowLeft');
     await waitForWorld(page, 'r.listening.ear.along < 1.45', 'most of the way along it', 20_000);
     await page.keyboard.up('ArrowLeft');
-    await expect(guidance).toContainText('Hold H to put a finger over the gap', { timeout: 10_000 });
+    await expect(guidance).toContainText('hold H a finger over the gap', { timeout: 10_000 });
     await expect(subtitle).toContainText('And a whistle, further along', { timeout: 10_000 });
     const { x, z } = await page.evaluate(() => window.__someMore!.player!.position);
     expect(Math.hypot(x - stood.x, z - stood.z), 'and their feet went with it').toBeGreaterThan(0.6);
@@ -1095,16 +1120,16 @@ test.describe('a blade of grass', () => {
     expect(before.hands).toBe(false);
     await page.keyboard.press('h');
     await waitForWorld(page, 'r.whistle.idleS !== null', 'one between their thumbs', 10_000);
-    await expect(subtitle).toContainText('you pick a broad one', { timeout: 10_000 });
+    await expect(page.getByTestId('seen')).toContainText('you pick a broad one', { timeout: 10_000 });
     await expect(button).toHaveAttribute('aria-label', 'Blow on it');
     // And how, by the key that they have shown they would rather.
-    await expect(guidance).toContainText('H picks a blade of grass. Hold it, and you are blowing on it.');
+    await expect(guidance).toContainText('hold H blow on it');
     await expect.poll(async () => (await grass()).hands, { timeout: 10_000 }).toBe(true);
 
     // As it comes, it is nowhere near tight enough, and it says so.
     await page.keyboard.down('h');
     await waitForWorld(page, 'r.whistle.blownS > 0.8', 'a breath of it', 15_000);
-    await expect(guidance).toContainText('The up arrow pulls it tighter');
+    await expect(guidance).toContainText(/up tighter.*down slacker/);
     await page.keyboard.up('h');
     await expect(subtitle).toContainText('it flaps. Too slack', { timeout: 10_000 });
 
@@ -1201,9 +1226,9 @@ test.describe('a rail to balance on', () => {
     await page.keyboard.press('e');
     await waitForWorld(page, 'r.rail.on !== null && r.rail.up === 1', 'both feet on it', 15_000);
     await expect(reach).toHaveAttribute('aria-label', 'Step off');
-    await expect(guidance).toContainText('W walks on. A and D are your weight. Stand still, and you steady.');
+    await expect(guidance).toContainText('W walk on, A D lean, stop steady');
     await expect.poll(async () => (await onTheRail(page)).arms, { message: 'both arms out', timeout: 10_000 }).toBe(true);
-    await expect(notice).toContainText('Balance on a rail and see how far you get.', { timeout: 10_000 });
+    await expect(notice).toContainText('See how far you get along it.', { timeout: 10_000 });
     expect((await player()).y - beside.y).toBeGreaterThan(0.12);
     // Looking about up there turns their head. It takes them nowhere.
     const stood = await player();
@@ -1234,7 +1259,7 @@ test.describe('a rail to balance on', () => {
     await page.keyboard.down('w');
     await waitForWorld(page, "r.rail.on === null && r.railEvents.some((one) => one.kind === 'off' && one.fell)", 'off it', 60_000);
     await page.keyboard.up('w');
-    await expect(subtitle).toContainText('both feet in the gravel', { timeout: 10_000 });
+    await expect(page.getByTestId('seen')).toContainText('both feet in the gravel', { timeout: 10_000 });
     await expect(notice).toContainText(/ rail/, { timeout: 10_000 });
     expect(await notice.textContent(), 'how far is nobody’s but theirs, and is in rails').not.toMatch(/\d|metre/);
     await waitForWorld(page, "r.traces.some(({ id }) => id === 'walked-a-rail')", 'something to have done', 5_000);
@@ -1246,7 +1271,7 @@ test.describe('a rail to balance on', () => {
     await waitForWorld(page, "r.railEvents.some((one) => one.kind === 'reached')", 'the end of it', 30_000);
     await page.keyboard.up('w');
     await expect(notice).toContainText('The gantry, from underneath.', { timeout: 15_000 });
-    await expect(guidance).toContainText('B walks you back to the fire.', { timeout: 10_000 });
+    await expect(guidance).toContainText('B back to the fire', { timeout: 10_000 });
     await waitForCameraStill(page);
     await capture(page, 'act-30-the-gantry');
     const out = await player();

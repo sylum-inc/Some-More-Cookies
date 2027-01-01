@@ -508,8 +508,8 @@ silence is information too.
   a pure function the UI can read (`mapFireState`, `windLevel`,
   `fanCurve`, `frostTickRate`, `mapRadioState`, `movementRate`)
   to drive an equivalent visual or haptic cue. Whatever is heard from a long way off
-  has a caption that is its own label, and the two that are felt before they are heard
-  are felt (`FELT_MS`). The dial and the animals also produce **subtitle lines**:
+  has a caption that is its own label, a few words in one pair of brackets, and the two
+  that are felt before they are heard are felt (`FELT_MS`). The dial and the animals also produce **subtitle lines**:
   `AudioBridge.update` returns an `AudioCue` whenever a station identifies
   itself, a segment changes, or something appears out of the dark and has been heard to. The copy is
   `describeReception` and `describeSighting` from the simulation, never a

@@ -458,13 +458,13 @@ All **verified** unless marked.
 | §12 clause | State | Note |
 | --- | --- | --- |
 | subtitles | **now reaches assistive technology** | The setting and the on-screen band existed; the region had no `role`/`aria-live`, so a screen reader never announced the one feature whose whole job is carrying sound to somebody who cannot hear it. Now `role="status" aria-live="polite" aria-atomic="true"`. Same for the guidance line, which also changes without any focus moving. **Verified** by `e2e/access.spec.ts`. |
-| text scaling | present | 0.85–1.8, multiplies every font size and every touch target. The bite ring's targets have a `Math.max(44, …)` floor so a reduced scale cannot take them under 44 px. |
-| reduced motion | present | Honoured from `prefers-reduced-motion` on first run, and separately settable. Nobody is carried or turned while they can see it: wherever the game takes them, they blink (ARCHITECTURE §4.1c). **Verified** by `e2e/access.spec.ts`, which looks at every picture from the trail to the first bite. |
+| text scaling | present | 0.85–1.8, multiplies every font size and every touch target but the eight round a s'more, which are 44 px whatever it is: there is nothing to read on them, and any larger they would lie over the buttons. |
+| reduced motion | present | Honoured from `prefers-reduced-motion` on first run, and separately settable. |
 | reduced flicker | present | `render.flicker`, 0–1. |
 | contrast options | present | `accessibility.highContrast`, and `render.contrast`. |
 | **colourblind-safe cues** | **gap** | There is no colourblind mode and no setting. See A5 below — the SM-01's amber/blue is a §3.1 *semantic* colour, and it is the one place this matters. |
 | adjustable dithering / effects intensity | present | dither, jitter, affine, colour depth, resolution. |
-| camera-shake control | present | `reducedMotion` takes shake, bob and sway to nothing. |
+| camera-shake control | present | `reducedMotion` damps shake and sway. |
 | fire brightness control | present | 0.35–1.5, and §12's "genuinely tame the fire without removing it" is met by the floor being 0.35 rather than 0. |
 | haptic control | present | on/off. |
 | volume and ambience control | present | per-bus: master, ambience, fire, machine, foley, ui. `voice` is per-player in the campfire panel rather than on this screen. |
@@ -722,13 +722,21 @@ whether anything is at the edge of the light.
 
 Three things about it are deliberate. It is **asked for and never volunteered**,
 because a world that describes itself unprompted is one nobody is standing in.
-It is **shown as well as announced** — a survey only a screen reader receives
+It is **shown as well as announced**: a survey only a screen reader receives
 would be the §12 single-channel rule broken by the feature written to keep it.
-And it is **prose**: bearings are "behind you and to the left" rather than
-degrees, distances are paces rather than metres, and a place with no phrasing is
-left out rather than mangled. The first version read an identifier straight into
-a sentence — "You are in water-edge." — which is the difference between a survey
-and a data dump.
+And what is announced is **prose**: bearings are "behind you and to the left"
+rather than degrees, distances are paces rather than metres, and a place with no
+phrasing is left out rather than mangled. The first version read an identifier
+straight into a sentence ("You are in water-edge."), which is the difference
+between a survey and a data dump.
+
+What is shown was that same prose until 1 January 2027: two hundred words over a
+quarter of the picture, for somebody who can see it and wants to know which way the
+clothesline is. They get a list now, an arrow and a number of paces to each place
+worth going to, and nothing has been taken out of what is read aloud. The same
+goes for everything else the game says. Whatever can be seen is no longer written
+across the picture of it, and is still announced, from a region of its own
+(`store.setSeen`).
 
 It is composed from the same world the renderer draws: the walkable world's own
 interactables, the fire's own state, the animals the simulation reports. Nothing

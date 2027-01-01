@@ -289,6 +289,7 @@ export const GLOBAL_CSS = `
     in what they leave, so theirs is reserved rather than merely usually free.
   */
   .sm-hud-rest {
+    position: relative;
     flex: 1 1 0;
     min-height: 0;
     display: flex;
@@ -300,8 +301,8 @@ export const GLOBAL_CSS = `
     display: grid;
     align-content: end;
     grid-template-columns: 1fr;
-    grid-template-rows: auto auto auto minmax(0, 1fr);
-    grid-template-areas: "acts" "stick" "bite" "words";
+    grid-template-rows: auto auto minmax(0, 1fr);
+    grid-template-areas: "acts" "stick" "words";
     /* No further up than the corners come down, and it is what is said that
        gives way: with every channel talking at once at 1.8x text the oldest
        line goes, and not whatever is over it. That was the buttons, on a small
@@ -316,13 +317,18 @@ export const GLOBAL_CSS = `
   .sm-hud-words { grid-area: words; align-self: end; min-height: 0; max-height: 100%; overflow: hidden; }
   .sm-hud-bottom::after { content: ''; grid-area: words; height: var(--sm-room, 0); }
   .sm-hud-stick { grid-area: stick; }
-  .sm-hud-bite { grid-area: bite; }
+  /* Over the picture and out of everybody's way: there is no telling that it
+     is there until somebody has tabbed to it, and it used to take the room for
+     itself, and every press on the s'more as well. */
+  .sm-hud-bite { position: absolute; top: 0; left: 50%; transform: translateX(-50%); pointer-events: none; }
+  .sm-hud-bite:focus-within { z-index: 1; }
+  @media (max-width: 500px) { .sm-hud-bite { left: 12px; transform: none; } }
   .sm-hud-acts { grid-area: acts; }
   @media (min-aspect-ratio: 1/1) {
     .sm-hud-bottom {
       grid-template-columns: minmax(0, 1fr) auto;
       grid-template-rows: none;
-      grid-template-areas: "bite bite" "words acts" "stick acts";
+      grid-template-areas: "words acts" "stick acts";
     }
     .sm-hud-bottom::after { content: none; }
     /* No further in from the side than a book that is open in front of them,
@@ -334,8 +340,8 @@ export const GLOBAL_CSS = `
   @media (max-aspect-ratio: 1/1) {
     .sm-reading {
       height: 100%;
-      grid-template-rows: minmax(0, 1fr) auto auto auto;
-      grid-template-areas: "words" "bite" "stick" "acts";
+      grid-template-rows: minmax(0, 1fr) auto auto;
+      grid-template-areas: "words" "stick" "acts";
     }
     .sm-reading::after { content: none; }
     .sm-reading .sm-hud-words { align-self: start; }
@@ -344,7 +350,7 @@ export const GLOBAL_CSS = `
       height: auto;
       grid-template-columns: minmax(0, 1fr) auto;
       grid-template-rows: none;
-      grid-template-areas: "bite bite" "words acts" "stick acts";
+      grid-template-areas: "words acts" "stick acts";
     }
     .sm-overhead .sm-hud-words { align-self: end; }
   }
@@ -367,6 +373,15 @@ export const GLOBAL_CSS = `
   .sm-hud-chrome { filter: brightness(var(--hud-key, 1)); }
   .sm-hud-chrome:has(:focus-visible), .sm-hud-chrome:has(:active) { filter: none; }
   .sm-focus:focus-visible { outline: 3px solid ${TOKENS.amber}; outline-offset: 2px; }
+  /*
+    A key as a key, and what a finger does as that. What each of them is for is
+    a word or two behind it, and the pairs break between and not inside.
+  */
+  .sm-sign { display: inline-block; margin-right: 1em; }
+  .sm-sign:last-child { margin-right: 0; }
+  .sm-key, .sm-hand { font: inherit; display: inline-block; margin-right: 0.15em; color: ${TOKENS.paper}; }
+  .sm-key { padding: 0 0.3em; background: rgba(214,203,177,0.2); box-shadow: inset 1px 1px 0 rgba(232,224,205,0.4), inset -1px -2px 0 rgba(0,0,0,0.6); }
+  .sm-hand { color: #dcae6c; }
   /*
     There is another line, and the same press will say it. Three rows of square
     pixels, nodding a pixel at a time, which is how a handheld's text box has

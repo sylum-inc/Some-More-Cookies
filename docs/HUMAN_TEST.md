@@ -110,6 +110,10 @@ Open it and do nothing for thirty seconds. Just look.
 Now walk in.
 
 - Did the walk feel like arriving somewhere, or like a loading screen?
+- **Did you read what was on the screen, or look past it?** There is one line at
+  a time now, and each is told once. If there was ever a moment when you did not
+  know what to do and nothing said so, write down which. If anything told you
+  what you could already see, write that down too.
 
 ---
 
@@ -300,13 +304,15 @@ walk in, tend the fire, roast, assemble, run the SM-01, take it out and eat it.
 down under "Keys", only when you get stuck — and when you do, tell us what you
 were stuck on. That is the measurement: the guidance line follows whatever you
 last used, so once you are playing on the keys it should be naming keys, and
-anything you still had to look up is somewhere it failed to.
+anything you still had to look up is somewhere it failed to. It names each of them
+once. "Keep the hints up", in Settings, is for anybody who would rather it did not
+go away.
 
-The short version, for when you have finished: `W`/`A`/`S`/`D` or the arrows
-walk, `E` reaches for what is in front of you, the arrows move and turn the
-marshmallow, `B` blows it out, `L`/`D`/`X` and `1`/`2`/`3`/`Enter`/`P` work the
-SM-01, and everything in the corners of the screen is a real button you can
-reach with Tab.
+The short version, for when you have finished: `W`/`A`/`S`/`D` walk and the
+arrows look about, `E` reaches for what is in front of you, the arrows move and
+turn the marshmallow, `B` blows it out, `L`/`D`/`X` and `1`/`2`/`3`/`Enter`/`P`
+work the SM-01, `Enter` takes out what it made and bites it, and everything in
+the corners of the screen is a real button you can reach with Tab.
 
 This is the alternate control scheme (spec §12) and it is a real path, not a
 fallback — so it should feel like a way of playing rather than a way of coping.

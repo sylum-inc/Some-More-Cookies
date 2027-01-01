@@ -1,8 +1,10 @@
 /**
- * The title: the name, one line about this place, and what to do about it.
+ * The title: the name, where this is, and what to do about it.
  *
- * The name goes when somebody sets off, because from there on the picture is
- * the thing to look at, and the line under it becomes whatever the walk says.
+ * There was a sentence about the way in as well, of up to thirty words, over a
+ * picture of it. The name goes when somebody sets off, because from there on
+ * the picture is the thing to look at, and the line under it becomes whatever
+ * the walk says.
  */
 
 import { useMemo } from 'react';

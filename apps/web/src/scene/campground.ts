@@ -160,6 +160,7 @@ export function buildCampground(
       reach: 1.3,
       arc: 1.4,
       up: 0.1,
+      label: patch.label,
     })),
     /*
      * And the named things that make this campsite this campsite.

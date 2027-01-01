@@ -167,6 +167,21 @@ describe('a stone, thrown through the ritual', () => {
     expect(worldCues(ritual)['water-edge']).toBe(1);
   });
 
+  it('is left at the water when they leave there, and is not in the way of anything for the rest of the night', () => {
+    const ritual = makeRitual({ water: NARROWS });
+    const at = (places: string[]) => () => setPresence(ritual, { places });
+    at(['water-edge'])();
+    takeStone(ritual);
+    seconds(ritual, 5, at(['water-edge']));
+    expect(ritual.skipping.held, 'they are still standing there').not.toBeNull();
+    skipStone(ritual, createThrow({ power: 0.9, elevation: 0.08, tilt: 0.32, spin: 0.85 }), vec3(0, 1.2, 0));
+    // Nobody waits for it to have sunk.
+    seconds(ritual, 10, at([]));
+    expect(ritual.skipping.held).toBeNull();
+    expect(['sunk', 'shore'], 'and how it went is how it went').toContain(ritual.skipping.phase);
+    expect(ritual.skipping.skips).toBeGreaterThan(0);
+  });
+
   it('leaves a trace the significance model decided on, and never a score', () => {
     const ritual = makeRitual({ water: NARROWS });
     seconds(ritual, 90, () => setPresence(ritual, { places: ['water-edge'] }));

@@ -409,19 +409,19 @@ export function describeWeatherChange(
   if (to === 'fog') return 'Everything far off has gone. It is closing in.';
   if (to === 'snow') return 'The first of it is coming down, slow and enormous.';
   if (wetter > 0.4) return 'The wind has turned around, and there is rain in it.';
-  if (wetter > 0.1) return 'Something fine is starting to fall. You can hear it before you feel it.';
+  if (wetter > 0.1) return 'Something fine is starting to fall.';
   if (wetter < -0.25) return 'It is easing off.';
-  if (windier > 2) return 'The wind gets up. Sparks go sideways and the flames lean with it.';
+  if (windier > 2) return 'The wind gets up, and the sparks go sideways with it.';
   if (colder < -3) return 'The cold arrives all at once, the way it does out here.';
   const day = daylight > 0.5;
   if (to === 'clear' && CHARACTER[from].cloud > 0.6) {
     return day
-      ? 'The cloud tears open and the sun comes down through it all at once.'
+      ? 'The cloud tears open, and the sun comes straight down.'
       : 'The cloud tears open and the stars are all still there.';
   }
   if (CHARACTER[to].cloud - CHARACTER[from].cloud > 0.4) {
     return day
-      ? 'The light goes flat and every shadow in the clearing disappears.'
+      ? 'The light goes flat, and every shadow disappears.'
       : 'The stars go out one patch at a time.';
   }
   return null;

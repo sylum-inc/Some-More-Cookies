@@ -33,6 +33,7 @@ import { hasGlyph, measureText } from '../src/render/bitmapFont.js';
 import {
   PANEL_INKS,
   PANEL_PALETTE,
+  ANY_SMORE,
   PanelBuffer,
   bayer4x4,
   canvasSurface,
@@ -143,6 +144,22 @@ function page(): PanelBlock[] {
       ],
     },
     { kind: 'aperture', id: 'viewfinder', label: 'The camera, looking for a QR code', aspect: 4 / 3 },
+    {
+      kind: 'ways',
+      id: 'ways',
+      rows: [
+        { arrow: '↑', what: 'The fire', far: '3 paces' },
+        // Long enough to go on to a second row on any page in this file.
+        { arrow: '↙', what: 'A drystone circle nine metres across with one of its stones out', far: '112' },
+        { arrow: '→', what: 'The far range', far: '' },
+      ],
+    },
+    {
+      kind: 'smores',
+      id: 'smores',
+      // More than there is room for in a row on any page in this file, and the longest name there is.
+      smores: ['Immaculate', 'Golden', 'Snowdrift', 'Lopsided', 'Midnight', 'Ember'].map((name, n) => ({ id: `${name}-${n}`, look: { ...ANY_SMORE, crumbs: 1, smear: 1, frost: n / 5, seed: n + 1 }, name, when: '28 Sept 2026', said: `${name}, 28 Sept 2026.` })),
+    },
   ];
 }
 

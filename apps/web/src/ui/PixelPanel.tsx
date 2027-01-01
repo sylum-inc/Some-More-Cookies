@@ -82,6 +82,7 @@ import {
   indexAt,
   insetRect,
   intrinsicHeight,
+  intrinsicWidth,
   keepPlace,
   layoutPanel,
   panelTextMetrics,
@@ -215,9 +216,11 @@ export function pageRect(
   scale: number,
   metrics: Partial<PanelMetrics>,
   maxFraction = 1,
+  snug = false,
 ): Rect {
   const inset = 1 + 2 + (metrics.padding ?? 4 * scale);
-  const width = Math.min(area.width, MEASURE_CHARACTERS * 6 * scale + inset * 2);
+  const widest = Math.min(area.width, MEASURE_CHARACTERS * 6 * scale + inset * 2);
+  const width = snug ? Math.min(widest, intrinsicWidth({ rect: { ...area, width: widest }, blocks, scale, metrics })) : widest;
   const wanted = intrinsicHeight({ rect: { ...area, width }, blocks, scale, metrics });
   const height = Math.min(Math.round(area.height * maxFraction), wanted);
   return {
@@ -243,7 +246,7 @@ export function overlayPage(
   frameInset: number,
   blocks: readonly PanelBlock[],
   textScale: number,
-  options: { readonly anchor?: 'centre' | 'corner'; readonly maxFraction?: number } = {},
+  options: { readonly anchor?: 'centre' | 'corner'; readonly maxFraction?: number; readonly snug?: boolean } = {},
 ): { view: OverlayView; spec: PanelSpec } {
   const view = overlayView(viewportWidth, viewportHeight, frameInset);
   // `base` rises when a buffer pixel is only one screen pixel across, which
@@ -264,7 +267,7 @@ export function overlayPage(
         })()
       : // With room above it for the tab.
         { ...view.area, y: view.area.y + TAB_UP - 2, height: Math.max(1, view.area.height - TAB_UP + 2) };
-  const sized = pageRect(area, blocks, type.scale, type.metrics, options.maxFraction ?? 1);
+  const sized = pageRect(area, blocks, type.scale, type.metrics, options.maxFraction ?? 1, options.snug);
   return {
     view,
     spec: {
@@ -454,6 +457,14 @@ function semanticsFor(
         <ul {...attrs}>
           {source.photos.map((photo) => (
             <li key={photo.id}>{photo.caption}</li>
+          ))}
+        </ul>
+      );
+    case 'smores':
+      return (
+        <ul {...attrs}>
+          {source.smores.map((smore) => (
+            <li key={smore.id}>{smore.said}</li>
           ))}
         </ul>
       );
@@ -1235,6 +1246,8 @@ export interface PixelNoteProps {
   /** The live region's accessible name, and the scroller's. */
   readonly label: string;
   readonly blocks: readonly PanelBlock[];
+  /** What is read out, for whoever is having it read to them. */
+  readonly said: string;
   readonly textScale: number;
   readonly highContrast?: boolean;
   readonly frameInset?: number;
@@ -1246,16 +1259,18 @@ export interface PixelNoteProps {
 /**
  * A page the world hands you, with no scrim and no focus trap.
  *
- * The spoken survey is not a dialog: it is not modal, it does not take focus,
- * and it goes away with the same key that opened it. What it shares with the
- * four dialogs is everything else — the same paper, the same font, the same
- * buffer, the same cut mark — which is the whole point of there being one kit.
+ * The survey is not a dialog: it is not modal, it does not take focus, and it
+ * goes away with the same key that opened it. What it shares with the four
+ * dialogs is everything else — the same paper, the same font, the same buffer,
+ * the same cut mark — which is the whole point of there being one kit. It is
+ * no bigger than what is on it, since they are still standing in what it is about.
  *
  * It stays a live region. §12's rule is that nothing may be delivered through
- * one channel, and this is the one line in the product the player explicitly
+ * one channel, and this is the one thing in the product the player explicitly
  * asked for, so it is announced as well as drawn — `assertive`, because
  * interrupting whatever else was being read is correct for something somebody
- * just asked for.
+ * just asked for. What is announced is not what is drawn: an arrow and a number
+ * say it to somebody who can see where the arrow points, and to nobody else.
  */
 export function PixelNote(props: PixelNoteProps): React.ReactElement {
   const viewport = useViewportSize();
@@ -1274,6 +1289,7 @@ export function PixelNote(props: PixelNoteProps): React.ReactElement {
       overlayPage(viewport.width, viewport.height, inset, props.blocks, props.textScale, {
         anchor: 'corner',
         maxFraction: props.maxFraction ?? 0.62,
+        snug: true,
       }),
     [viewport.width, viewport.height, inset, props.blocks, props.textScale, props.maxFraction],
   );
@@ -1290,18 +1306,6 @@ export function PixelNote(props: PixelNoteProps): React.ReactElement {
     // Same argument as the dialog's: this one sits over live gameplay, where
     // the HUD renders on every tick of the ritual.
   }, [view, layout, props.highContrast]);
-
-  /*
-   * The whole answer, in one live region, in reading order.
-   *
-   * Not one element per drawn line: the survey is prose that happens to have
-   * been wrapped, and a screen reader reading a wrapped page line by line
-   * reads it as a list. The block texts are what the world actually said.
-   */
-  const spoken = props.blocks
-    .map((block) => ('text' in block ? block.text : ''))
-    .filter((line) => line !== '')
-    .join('\n');
 
   return (
     <div style={{ position: 'fixed', inset: 0, zIndex: 21, pointerEvents: 'none' }}>
@@ -1328,7 +1332,7 @@ export function PixelNote(props: PixelNoteProps): React.ReactElement {
           outline: 'none',
         }}
       >
-        <div style={{ height: scrollExtent(layout) * view.scale, overflow: 'hidden' }}>{spoken}</div>
+        <div style={{ height: scrollExtent(layout) * view.scale, overflow: 'hidden' }}>{props.said}</div>
       </div>
     </div>
   );

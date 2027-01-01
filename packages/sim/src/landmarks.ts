@@ -54,6 +54,8 @@ export interface LandmarkPlace {
   readonly behindM?: number;
   /** One of these to each side of it as well, as far out as that and as big, for a thing that is really two. */
   readonly wings?: { readonly asideM: number; readonly roomM: number };
+  /** Nobody gets to it from here. This is where it is looked at from. */
+  readonly afar?: true;
 }
 
 export interface LandmarkSpec {
@@ -85,6 +87,8 @@ export interface PlacedLandmark {
   introduced: boolean;
   /** Whether the sea is over it tonight. */
   readonly covered: boolean;
+  /** Whether this is only where it is looked at from. */
+  readonly afar: boolean;
 }
 
 /** Whether there is dry ground here with this much room round it, metres. */
@@ -181,6 +185,7 @@ export function placeLandmarks(options: LandmarkOptions): PlacedLandmark[] {
       kind: spec.kind,
       note: options.highWater && spec.covered !== undefined ? spec.covered : spec.note,
       covered: options.highWater === true && spec.covered !== undefined,
+      afar: spec.stands?.afar === true,
       x,
       z,
       rotation,

@@ -66,7 +66,7 @@ import {
 import { campsiteRadiusM, worldContentFor } from '../src/state/worldContent.js';
 import { SPRITES } from '../src/ui/sprites/atlas.js';
 import { reachSprite } from '../src/ui/iconography.js';
-import { SEEDS, camp, groundOf, models } from './camp.js';
+import { SEEDS, camp, groundOf, inWords, models } from './camp.js';
 
 const PINE = 'pine_hollow';
 const LINE = 'clothesline';
@@ -496,7 +496,8 @@ describe('what is said', () => {
     const said = new Map<string, number>();
     const lines = (Object.keys(VISITORS) as VisitorKind[]).map((who) => saidOfSheet(event({ kind: 'landed', who }), night(), said));
     expect(new Set(lines).size).toBe(Object.keys(VISITORS).length);
-    for (const line of lines) expect(line!.length).toBeLessThan(80);
+    // What it is called, which nobody can see, and nothing of what it looks like.
+    for (const line of lines) expect(line).toMatch(/^[a-z][A-Za-z -]{2,32}$/);
     expect(saidOfSheet(event({ kind: 'landed', who: 'carpet' }), night(), said), 'another of them').toBeNull();
     expect(saidOfSheet(event({ kind: 'landed', who: 'carpet', first: false }), night(), new Map())).toBeNull();
     expect(saidOfSheet(event({ kind: 'coming', who: 'carpet' }), night(), said)).toBeNull();
@@ -514,7 +515,7 @@ describe('what is said', () => {
     for (const [did, whom] of Object.entries(does)) {
       for (const who of whom) {
         const said = new Map<string, number>();
-        const at = (seconds: number): string | null => saidOfSheet(event({ kind: 'touched', who, did, at: seconds }), night(), said);
+        const at = (seconds: number): string | null => inWords(saidOfSheet(event({ kind: 'touched', who, did, at: seconds }), night(), said));
         expect(at(10), `${who} ${did}`).toMatch(/\w/);
         expect(at(12), `${who} ${did} again already`).toBeNull();
         expect(at(40), `${who} ${did} later`).toMatch(/\w/);
@@ -523,13 +524,13 @@ describe('what is said', () => {
   });
 
   it('says that there is hardly any of it to see by day, and that the beetle has not gone, if it has not', () => {
-    expect(saidOfSheet(event({ kind: 'lit' }), night(), new Map())).toMatch(/lights up/);
-    expect(saidOfSheet(event({ kind: 'lit' }), night({ daylight: 1 }), new Map())).toMatch(/sun/);
+    expect(saidOfSheet(event({ kind: 'lit' }), night(), new Map())).toEqual({ seen: expect.stringMatching(/lights up/) });
+    expect(saidOfSheet(event({ kind: 'lit' }), night({ daylight: 1 }), new Map())).toEqual({ seen: expect.stringMatching(/sun/) });
     expect(isTooLight(night({ daylight: 1 }))).toBe(true);
     const dark = night();
     expect(saidOfSheet(event({ kind: 'dark' }), dark, new Map())).toBeNull();
     Object.assign(dark.mothSheet!.visitors.find(({ kind }) => kind === 'beetle')!, { doing: 'sitting' });
-    expect(saidOfSheet(event({ kind: 'dark' }), dark, new Map())).toMatch(/beetle/);
+    expect(saidOfSheet(event({ kind: 'dark' }), dark, new Map())).toEqual({ seen: expect.stringMatching(/beetle/) });
   });
 
   it('says what it is waiting for, until somebody comes', () => {

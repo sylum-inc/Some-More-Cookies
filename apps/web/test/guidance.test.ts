@@ -7,7 +7,7 @@
  */
 
 import { beforeEach, describe, expect, it } from 'vitest';
-import { getEnvironment } from '@somemore/content';
+import { ENVIRONMENTS, getEnvironment } from '@somemore/content';
 import {
   arrive,
   blowOnGrass,
@@ -32,7 +32,7 @@ import {
 } from '@somemore/sim';
 import { LINE } from '../src/scene/line.js';
 import { campsiteRadiusM, worldContentFor } from '../src/state/worldContent.js';
-import { guidanceFor } from '../src/ui/Hud.js';
+import { changesByItself, guidanceFor, hintKind } from '../src/ui/Hud.js';
 
 function at(id: string): RitualState {
   const environment = getEnvironment(id)!;
@@ -56,7 +56,7 @@ function besideTheRail(ritual: RitualState): void {
 const COALS = { flame: 0.05, emberMass: 0.4, ashCover: 0, emberTemp: 500 };
 const FIRES: readonly [name: string, over: object, says: RegExp][] = [
   ['a few coals', { flame: 0, emberMass: 0.08, ashCover: 0, emberTemp: 300, logs: [] }, /something finer than a log/],
-  ['ash', { flame: 0, emberMass: 0.3, ashCover: 0.9, emberTemp: 300 }, /Grey ash/],
+  ['ash', { flame: 0, emberMass: 0.3, ashCover: 0.9, emberTemp: 300 }, /^There is heat under the ash/],
 ];
 
 describe.each(FIRES)('when the fire is %s', (_, fire, says) => {
@@ -72,25 +72,29 @@ describe.each(FIRES)('when the fire is %s', (_, fire, says) => {
   it('says so, to somebody with nothing else to do', () => {
     expect(line()).toMatch(says);
     expect(line('keyboard')).toMatch(says);
-    // Which is before being told how to sweep the beam of a torch, or that there is something here to call to.
+    // Which is before being told what the keys do to a torch, or that there is something here to call to.
     ritual.torch.held = true;
     expect(line()).toMatch(says);
+    expect(line('keyboard')).toMatch(says);
   });
 
   it('does not talk over what they have in their hands', () => {
     ritual.skipping.held = { massG: 60 } as never;
-    expect(line()).toMatch(/Pull back to wind it up/);
+    expect(line()).toBe('{pull back} wind {sideways} spin {let go} throw');
+    expect(line('keyboard')).toBe('{up and down} wind {left and right} tilt {[ ]} spin {T} throw');
     ritual.skipping.held = null;
     ritual.fishing.phase = 'nibble';
-    expect(line(), 'and least of all this').toMatch(/The float is under/);
+    expect(line(), 'and least of all this').toBe('Strike, now.');
+    expect(line('keyboard')).toBe('{R} strike, now');
     ritual.fishing.phase = 'playing';
-    expect(line('keyboard')).toMatch(/Hold R to wind it in/);
+    expect(line('keyboard')).toMatch(/^\{hold R\} wind it in/);
     ritual.fishing.phase = 'stowed';
     ritual.calling.heldS = 0.5;
-    expect(line()).toMatch(/slide up for the break/);
+    expect(line()).toBe('{slide up} break it upward');
     ritual.calling.heldS = null;
     ritual.stargazing.posture = 'reclined';
-    expect(line()).toMatch(/Look up/);
+    expect(line()).toBe('Hold something in view.');
+    expect(line('keyboard')).toBe('{V} binoculars {C} sit up');
   });
 
   it('does not talk over what they are right up at', () => {
@@ -107,7 +111,7 @@ describe.each(FIRES)('when the fire is %s', (_, fire, says) => {
     ritual.torch.stood = sheet.stand;
     Object.assign(sheet.visitors[0]!, { doing: 'sitting' });
     leanIn(sheet, true);
-    expect(line()).toMatch(/Hold a finger to one of them/);
+    expect(line()).toBe('Hold a finger to one of them.');
     // Back from it, with nothing it is waiting for, there is the fire again.
     leanIn(sheet, false);
     expect(line()).toMatch(says);
@@ -115,15 +119,15 @@ describe.each(FIRES)('when the fire is %s', (_, fire, says) => {
     burn('lantern_mesa');
     expect(line()).toMatch(says);
     ritual.shadowPlay!.being = 'hand';
-    expect(line(), 'but one that is up is what this is about').toMatch(/Tap it/);
+    expect(line(), 'but one that is up is what this is about').toMatch(/^\{tap\} make another/);
     // Nor to a book that is open in front of them, and then it says nothing of anything while they read it.
     burn('meltwater_cirque');
     expect(line()).toMatch(says);
     const tin = ritual.landmarks.find(({ id }) => id === ritual.options.world.register!.at)!;
     setPresence(ritual, { position: vec3(tin.x, 0.9, tin.z) });
     expect(takeOutRegister(ritual)).toBe(true);
-    expect(line()).toMatch(/Swipe to turn the pages/);
-    expect(line('keyboard')).toMatch(/A and D turn the pages/);
+    expect(line()).toBe('{swipe} turn the pages');
+    expect(line('keyboard')).toMatch(/^\{A D\} turn the pages/);
     turnPage(ritual.register!, -1);
     stepRitual(ritual);
     expect(line()).toBe('');
@@ -135,16 +139,16 @@ describe.each(FIRES)('when the fire is %s', (_, fire, says) => {
     const { x, z } = standsAt(fold, WALL.long / 2);
     setPresence(ritual, { position: vec3(x, 0, z) });
     expect(listenAtWall(ritual)).toBe(true);
-    expect(line()).toMatch(/Pull the stones along/);
-    expect(line('keyboard')).toMatch(/The arrows go along the wall/);
+    expect(line()).toMatch(/^\{drag\} along the wall/);
+    expect(line('keyboard')).toMatch(/^\{arrows\} along the wall/);
     // Nor to grass they might pick, until there is a blade of it between their thumbs.
     burn('sweetgrass_coulee');
     setPresence(ritual, { position: vec3(5, 0, 2) });
     expect(line()).toMatch(says);
     expect(blowOnGrass(ritual)).toBe(true);
     ritual.whistle!.blownS = 0.4;
-    expect(line()).toMatch(/Slide up as you blow/);
-    expect(line('keyboard')).toMatch(/The up arrow pulls it tighter/);
+    expect(line()).toMatch(/^\{slide up\} tighter/);
+    expect(line('keyboard')).toMatch(/^\{up\} tighter/);
     // Somebody who can do it is told nothing, by the fire or by this.
     ritual.whistle!.can = true;
     expect(line()).toBe('');
@@ -156,13 +160,13 @@ describe.each(FIRES)('when the fire is %s', (_, fire, says) => {
     expect(line()).toMatch(says);
     expect(line('keyboard')).toMatch(says);
     expect(stepUpOnRail(ritual)).toBe(true);
-    expect(line()).toMatch(/^Hold to walk on/);
-    expect(line('keyboard')).toMatch(/^W walks on/);
+    expect(line()).toMatch(/^\{hold\} walk on/);
+    expect(line('keyboard')).toMatch(/^\{W\} walk on/);
     // The third time there is nothing left to be told about that, and it is still what they are doing.
     burn('copperline_halt');
     const { x, z } = offLine(LINE, 380, 1);
     setPresence(ritual, { position: vec3(x, 0, z) });
-    expect(line('keyboard')).toMatch(/^B walks you back/);
+    expect(line('keyboard')).toBe('{B} back to the fire');
   });
 });
 
@@ -172,32 +176,33 @@ describe('up on a rail', () => {
   it('says how that is done, and then what they were doing wrong, and then leaves them to it', () => {
     const ritual = at('copperline_halt');
     besideTheRail(ritual);
-    expect(line(ritual)).toMatch(/Tap to walk/);
+    expect(line(ritual)).toBe('{tap} walk {drag} look');
     stepUpOnRail(ritual);
     for (const stage of ['at-fire', 'after'] as const) {
-      expect(line(ritual, false, stage)).toMatch(/^Hold to walk on, and slide to lean/);
-      expect(line(ritual, true, stage)).toMatch(/^W walks on/);
+      expect(line(ritual, false, stage)).toMatch(/^\{hold\} walk on \{slide\} lean/);
+      expect(line(ritual, true, stage)).toMatch(/^\{W\} walk on/);
     }
     // Which is before what a torch is for. That is in one hand, and out to one side.
     ritual.torch.held = true;
-    expect(line(ritual)).toMatch(/^Hold to walk on/);
+    expect(line(ritual)).toMatch(/^\{hold\} walk on/);
+    expect(line(ritual, true)).toMatch(/^\{W\} walk on/);
     ritual.torch.held = false;
     ritual.rail!.times = 2;
     expect(line(ritual)).toMatch(/not at your feet/);
     stepOffRail(ritual);
     for (let i = 0; i < 40; i++) stepRitual(ritual);
-    expect(line(ritual)).toMatch(/Tap to walk/);
+    expect(line(ritual)).toBe('{tap} walk {drag} look');
   });
 
   it('says how to get back to somebody at the far end of it, by keys, and not to somebody who is lying there', () => {
     const ritual = at('copperline_halt');
     const { x, z } = offLine(LINE, 380, 1);
     setPresence(ritual, { position: vec3(x, 0, z) });
-    expect(line(ritual, true)).toBe('B walks you back to the fire.');
-    expect(line(ritual, true, 'after')).toBe('B walks you back to the fire.');
-    expect(line(ritual)).toMatch(/Tap to walk/);
+    expect(line(ritual, true)).toBe('{B} back to the fire');
+    expect(line(ritual, true, 'after')).toBe('{B} back to the fire');
+    expect(line(ritual)).toBe('{tap} walk {drag} look');
     ritual.stargazing.posture = 'reclined';
-    expect(line(ritual, true)).toMatch(/Look up/);
+    expect(line(ritual, true)).toBe('{V} binoculars {C} sit up');
   });
 });
 
@@ -205,14 +210,14 @@ it('says that there is grass to blow on where there is some, and not again once 
   const ritual = at('sweetgrass_coulee');
   setPresence(ritual, { position: vec3(5, 0, 2) });
   const line = (keys = false): string => guidanceFor(ritual, 'at-fire', keys ? 'keyboard' : 'pointer');
-  expect(line()).toMatch(/pick a blade of grass/);
-  expect(line(true)).toMatch(/^H picks a blade of grass/);
+  expect(line()).toMatch(/^\{tap\} pick a blade of grass/);
+  expect(line(true)).toMatch(/^\{H\} pick a blade of grass/);
   // It is all trodden down by the fire.
   setPresence(ritual, { position: vec3(1.8, 0, 1) });
-  expect(line()).toMatch(/Tap to walk/);
+  expect(line()).toBe('{tap} walk {drag} look');
   setPresence(ritual, { position: vec3(5, 0, 2) });
   ritual.whistleEvents.push({ kind: 'blew', at: 1, came: 'flapped', tight: 0.3 });
-  expect(line()).toMatch(/Tap to walk/);
+  expect(line()).toBe('{tap} walk {drag} look');
 });
 
 it('leaves it to the world to say that the fire has burned down', () => {
@@ -227,7 +232,70 @@ it('leaves it to the world to say that the fire has burned down', () => {
 it('is a fire with nothing to say about itself while it is burning', () => {
   const ritual = at('pine_hollow');
   expect(isEmberBed(ritual.fire) || isBanked(ritual.fire)).toBe(false);
-  expect(guidanceFor(ritual, 'at-fire')).toMatch(/Tap to walk/);
+  expect(guidanceFor(ritual, 'at-fire')).toBe('{tap} walk {drag} look');
+  expect(guidanceFor(ritual, 'at-fire', 'keyboard')).toBe('{WASD} walk {arrows} look');
   ritual.torch.held = true;
-  expect(guidanceFor(ritual, 'at-fire')).toMatch(/sweep the beam/);
+  expect(guidanceFor(ritual, 'at-fire', 'keyboard')).toBe('{G} twist the head {F} put it out');
+  // By hand it goes where the finger does, and there is a button for the rest.
+  expect(guidanceFor(ritual, 'at-fire')).toBe('{tap} walk {drag} look');
+});
+
+describe('a finished one', () => {
+  it('says which key takes it out and which one bites it, and what a hand does', () => {
+    const ritual = at('pine_hollow');
+    ritual.machine.stage = 'revealed';
+    Object.assign(ritual.machine, { loaded: true, door: 1 });
+    expect(guidanceFor(ritual, 'reveal', 'keyboard')).toBe('{Enter} take it out');
+    expect(guidanceFor(ritual, 'reveal')).toBe('{pull} it out');
+    expect(guidanceFor(ritual, 'eating', 'keyboard')).toBe('{Enter} take a bite');
+    expect(guidanceFor(ritual, 'eating')).toBe('{tap} take a bite');
+    // And once they have, they know.
+    ritual.bite.bites = 1;
+    for (const controls of ['keyboard', 'pointer'] as const) expect(guidanceFor(ritual, 'eating', controls)).toBe('');
+  });
+});
+
+describe('how long a hint is wanted for', () => {
+  it('is every time, where there are two seconds to do it in', () => {
+    const ritual = at('loonwater_narrows');
+    ritual.fishing.phase = 'nibble';
+    expect(hintKind(ritual, 'at-fire')).toBe('now');
+    // With a stone in the other hand it is not the float they are looking at.
+    ritual.skipping.held = {} as RitualState['skipping']['held'];
+    expect(hintKind(ritual, 'at-fire')).toBe('once');
+    ritual.marshmallow.burning = true;
+    expect(hintKind(ritual, 'roasting')).toBe('now');
+    ritual.marshmallow.burning = false;
+    // And while they are pulling it back, since one that comes off without a word is a slip.
+    expect([0, 0.1, 0.5].map((withdraw) => hintKind(ritual, 'roasting', withdraw))).toEqual(['once', 'once', 'now']);
+  });
+
+  it('is until it is done, where the evening is waiting for it', () => {
+    const ritual = at('pine_hollow');
+    for (const stage of ['assembling', 'machine', 'reveal', 'eating'] as const) expect(hintKind(ritual, stage), stage).toBe('next');
+    // Turning it is one thing. That it is brown all round, and how it comes off, is another.
+    expect(hintKind(ritual, 'roasting')).toBe('once');
+    for (const patch of ritual.marshmallow.patches) patch.brown = 0.6;
+    expect(hintKind(ritual, 'roasting')).toBe('next');
+    // One that has dropped into the fire is on nobody's stick, however well it burns there. And it drops by itself.
+    ritual.stage = ritual.making = 'roasting';
+    const page = (): string => changesByItself(ritual, false, { power: 0, tilt: 0, spin: 0 });
+    ritual.marshmallow.burning = true;
+    const before = page();
+    ritual.marshmallow.fallen = true;
+    expect(page(), 'the page is drawn again when it does').not.toBe(before);
+    expect(hintKind(ritual, 'roasting')).toBe('next');
+    expect(guidanceFor(ritual, 'roasting')).toBe('It fell in. {pull right back} take another');
+    expect(guidanceFor(ritual, 'roasting', 'keyboard')).toBe('It fell in. {down} take another');
+    expect([guidanceFor(ritual, 'roasting', 'pointer', 0.5), hintKind(ritual, 'roasting', 0.5)]).toEqual(['Keep pulling.', 'now']);
+    // Nobody can do anything about a machine that is busy.
+    for (const stage of ['processing', 'transforming', 'freezing'] as const) {
+      ritual.machine.stage = stage;
+      expect(hintKind(ritual, 'machine'), stage).toBe('once');
+    }
+  });
+
+  it('is long enough to have been read, for everything there is to try', () => {
+    for (const { id } of ENVIRONMENTS) for (const stage of ['at-fire', 'after'] as const) expect(hintKind(at(id), stage), id).toBe('once');
+  });
 });

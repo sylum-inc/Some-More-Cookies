@@ -353,25 +353,69 @@ forty-eight flickers of it are drawn once into one strip, and CSS steps along
 that. It has no `<canvas>`. The only one on the page while the world is up is the
 world's.
 
-**The line at the bottom is about what they are doing** (`guidanceFor`). What is in
-their hands or under their nose comes first, and what the fire wants after that. The
-fire is coals for most of an evening, and while it came first nobody was told that
-the float had gone under, or how to throw a stone, once it had burned down.
+**The line at the bottom is about what they are doing** (`guidanceFor`). What is in their
+hands or under their nose comes first, and what the fire wants after that. The fire is coals
+for most of an evening, and while it came first nobody was told that the float had gone
+under, or how to throw a stone, once it had burned down. It is a key, or what a finger does,
+and a word or two for what comes of it: `{H} clap {hold H} call`. What is in braces is drawn
+as that key (`signsOf` in `ui/voice.ts`) and read out by its name.
+
+**One voice at a time** (`whoSpeaks`, in the same file). Four of them can have something to
+say: what came of something they did (`notice`), a sound (`subtitle`), the hint, and how it
+is going (`doing`). Each has a plate, and one plate is up, in that order, unless the hint is
+no good in two seconds' time, as when a float has gone under. The others are in the page all
+the while, each a live region of its own, and have their turn when whoever is speaking has
+done. While they are reading the list behind the eye nobody speaks. `hud` looks at every
+picture of an evening for two of them at once.
+
+**A line is two short rows at the most.** A row is 31 letters, because that is what there is
+room for on a phone 390 across (`PLATE` in `packages/content/src/voice.ts`). `validate.ts`
+holds a campsite's own lines to it, and `plates.test.ts` every string in the code that ends
+up on a plate.
+
+**A hint is had once.** It is up for twelve seconds in all, or until they have done what it
+says, and then not again on that evening or any other. A step of the ritual comes back for
+somebody who has stopped at it for fifteen seconds. What they have been told is `told` in
+the Passport, and is among the things that never leave the device. "Keep the hints up", in
+Settings, is for anybody who would rather.
+
+**What can be seen is not said.** "You pick up the rod" was written across the rod. It goes
+to `store.setSeen` now, a live region that is only read out: `store.report` takes a sound as
+words and a sight as `seen(…)` (`scene/said.ts`), so whoever writes a line has to say which
+it is. What is in their arms is drawn, a picture to a piece.
+
+**A campsite waits for a quiet moment** (`Asides`). The wind, the cold and what the pit
+looks like all became true in the first quarter of a minute, over the hint about how to
+walk. Each waits now until nothing has been said for four seconds and somebody has stood
+still for three, and 45 seconds have gone by since the last one. What does not get such a
+moment within a minute is not said. There is another evening, and what a place says of
+itself it says on one of them. Weather that is on its way does not wait for the one before
+it. The way in says one of its five lines each visit (`state/arrival.ts`), and going up to
+something gives a sentence to a press with a mark when there is another (`noticeMore` in the
+store).
+
+**Asking what is around you is a list** (`waysFrom` in `packages/sim/src/survey.ts`): the
+fire, what the campsite is for, the five nearest places after that, and something moving if
+anything is. Each has an arrow that turns as they do and a number of paces. It was a page of
+prose over a quarter of the picture, to find out which way the clothesline was. The prose is
+still what is read out (`surveySurroundings`).
 
 **It is what is said that gives way, and not what there is to press.** The words are in a
-box no taller than there is room for, and when everything is talking at once the oldest
-line goes off the top of it. On an upright picture they are under the buttons, so room is
-kept for more of them (`--sm-room`) and nothing moves under a thumb. With high contrast on,
-every button has its name beside the picture on it, the corner goes on to a second row
-sooner than off the edge, and a name too long for where it is has a shorter one written
-there (`word`), which is always a part of the one that is read out. `access` presses all of
-them on a picture 360 across with the text at 1.6.
+box no taller than there is room for. On an upright picture they are under the buttons, so
+room is kept for more of them (`--sm-room`) and nothing moves under a thumb. With high
+contrast on, every button has its name beside the picture on it, the corner goes on to a
+second row sooner than off the edge, and a name too long for where it is has a shorter one
+written there (`word`), which is always a part of the one that is read out. `access` presses
+all of them on a picture 360 across with the text at 1.6.
 
-**One thing is said at a time.** The title is one sentence, the walk in says one
-of the four written for it, and going up to something gives a sentence to a press
-with a mark when there is another (`state/arrival.ts`, `noticeMore` in the
-store). What the ground is like and how the land lies are told only to somebody
-who asks.
+**What nobody can see takes no room and no presses.** The eight sides of a s'more are eight
+buttons for whoever has only the keys. They are painted when somebody tabs to them, and
+until then they had an empty band across the picture to themselves, which stood the buttons
+half-way up a phone and lay in front of the s'more on one held sideways: touching it did
+nothing. They hang over the picture (`.sm-hud-bite`) and let every press through until they
+are in use. They are beside the box at the foot of the screen and not in it, because that is
+dimmed with a `filter`, and whatever has a filter is what anything positioned inside it is
+placed against.
 
 ### 4.1c The camera has a neck
 
@@ -1790,7 +1834,7 @@ A manifest field that is neither is prose in a file nobody opens. This project a
 
 - **`character.treeCover`** decides the treeline (`treesForCover`, `apps/web/src/scene/layout.ts`). The renderer used to sum the density of every vegetation kit over 2.5 m, a rule that contradicted the axis wherever the two disagreed: the cedar switchback is authored `canopy` with sky openness 0.08 and was drawn with half the trees of a `moderate` lake shore, and a mesa graded `none` had two. Kits still decide where inside a cover band a campsite sits, so two dense woods are not the same wood.
 - **`character.eeriness`** decides how often, and how unpredictably, a campsite is heard from a long way off (`packages/sim/src/place.ts`). It cannot do more than that: the schema's own calibration rule says the axis "never reaches *threatening*" and "nothing stalks, chases or endangers the player at any value", so a strange place is one that carries sound further and is less sure what it was — never one where something is out there.
-- **`activities[].prominence`** decides what the survey says this campsite is *for* (`packages/sim/src/survey.ts`). Every environment marks exactly one activity `signature`; a player who can see the screen finds it by walking into it, and the survey exists for the player who cannot.
+- **`activities[].prominence`** decides what this campsite is *for* (`packages/sim/src/survey.ts`). Every environment marks exactly one activity `signature`. It comes first on the list of what is around them, however far off it is, and whoever has that read out is told that it is what the campsite is for and what to try there.
 - **`secrets[].channels`** decides how a secret is found — and for `notes`, `strange-objects`, `serial-numbers` and `diagnostics`, `defaultConditions` infers `{ kind: 'inspecting', targetId: secret.id }`, and that is all it takes, whatever else it is about. Twenty-eight of the catalogue's forty-seven carry one of those channels, and until `packages/sim/src/curios.ts` existed **no code anywhere in the product wrote `presence.inspecting`**: the condition was unsatisfiable, so the secrets were authored, validated, shipped and unreachable. The gap was spatial rather than logical. A condition that says *you are inspecting this secret* only means something if the secret is a thing standing somewhere, and a secret has an id, a title and two pieces of prose but no position. `placeCurios` gives it one — from the campsite's own seed, at a fraction of the walkable radius, out of the fire and clear of the landmarks, deterministic across devices and visits — and nothing is authored for it: the label is the secret's `title`, which was already written to be read by a player, and the shape is read from the nouns in that title (`SHAPE_WORDS`) with the channel as a fallback. `stepDiscovery` then treats a deliberate secret differently from a witnessed one: five to twelve seconds of a held look and no rarity roll, against twenty-six seconds and a roll for something you have to be there for. Crouching over a thing is not luck.
 
 - **`procedural.variations`** — sixty authored per-visit differences, five per campsite, each with a range, a unit and a note written as an instruction to whoever implemented it ("Drives fog density, star visibility and how the point light reads"). Nothing had ever rolled one, so every visit to a campsite was the identical visit. `packages/sim/src/variation.ts` rolls each on its own named stream — from the campsite's seed **and which visit this is**, because `campsiteSeed` is stored on the device and reused, so rolling from it alone would have produced the same night every night and changed nothing at all; what stays fixed between visits is `invariants`, which is not rolled — and maps the ids onto eleven *roles*; `packages/sim/src/tonight.ts` applies a role by handing a system an adjusted copy of the content it was going to be built from anyway, so no system knows §5.4 exists. Forty-seven of the sixty turn a dial; the other thirteen are recorded in the same table as driving nothing, because the thing they describe — the shape of a restacked cairn, the candle stubs on the shelf — is not modelled. There is deliberately no readout: a variation reaches a player as the thing it changed, never as a line saying what was rolled.
@@ -1811,17 +1855,17 @@ The second is the instructive one, because **no constant could have been correct
 
 A visual baseline cannot stand in for this. It lets one dot in a hundred be different, so that another sentence is not another picture, and one panel moving under another is less than that.
 
-### 9.2 A manifest field can be written in two voices, and only one of them may reach a player
+### 9.2 A campsite's file is written in two voices, and only one of them reaches a player
 
-`ActivityEntry.note` turned out to hold both — and it turned out not to be alone. Most of it is prose about the place — "a cane pole, a cork float, and a lantern hung over the rail" — and twenty-two of the hundred and thirteen notes also carry a sentence addressed to the team that built it: "the most patient activity in the game and people love it", "the reference implementation", "this is the reason the audio engine has a canyon impulse response".
+**The notes are the brief.** They are for whoever draws the place and makes it sound: what a post looks like, what the wind does, and now and then what the place is *for* — "the most patient activity in the game and people love it", "this is the reason the audio engine has a canyon impulse response". Nowhere else is it said as clearly what each campsite is, and a manifest is where that belongs.
 
-Those sentences are worth keeping. They are the clearest record anywhere of what each campsite is *for*, and a manifest is where that record belongs. What they cannot do is reach a player, and when the client started showing activity notes as notices, they did.
+They were also what came up on the screen. First as they were, so that somebody at the fire was told about the audio engine. Then with every such sentence taken out on the way, over all 386 strings that could reach a player. That got rid of what was about the game and left what was wrong with the rest: a note for somebody who has to draw a post describes the post, and whoever has just walked up to it can see it. It was 530 lines, half of them over seventy letters and one of them 320, over pictures of what they were about.
 
-`packages/content/src/voice.ts` splits the two at presentation time, and `catalogue.test.ts` pins the result for all hundred and thirteen, so what a player is told is something a person has read. Fifteen of the leaks were a single sentence that was half description and half appraisal — "firelight on straight trunks is the most forgiving light in the catalogue" — and the filter, which works a sentence at a time, took the whole thing; splitting each into two sentences in the manifest kept both halves. Every authored string in the catalogue now has something a player may hear.
+**So each file has one block for whoever is standing there, `says`**, and no note in it is ever on the screen. It has a line for each of the five things on the way in, for what the place is like and when that is true, for the SM-01 and for the radio between stations; and one or two for each landmark, each find and each wood, and for what nobody would guess about something they have just begun to do (`tips`). It is 428 lines now, and the longest is 62 letters. `validate.ts` wants one for everything there is and none for anything there is not, holds each to two rows of a plate and no more than two turns about any one thing, and turns away a sentence that has stepped out of the campsite (`isOfTheGame`: the game, the product, the player, what people in general will do). Live content goes through the same validator, so a campsite from the service that has no `says` is not used, and the one compiled in is.
 
-**The activity notes were where this was found; they were not where it lived.** The first pass filtered `activities[].note` and stopped there, and the end-to-end survey test promptly read a player two sentences of the cicada bottoms' own ambience prose — "that silence is the eeriest sound in the game", "which is why the environment feels sheltered". Nineteen more of the catalogue's **386 player-facing strings** carried the same kind of sentence: ground and elevation notes, weather character, ambience, distant sounds, arrival beats, landmark notes, how a wood is found, what an animal sounds like, the SM-01's own sticker.
+**A line is worth having when it says what cannot be seen from where it comes up, and it is true whenever it does.** A new campsite wants its notes first and its lines last.
 
-The filter is now applied once, in `apps/web/src/state/worldContent.ts`, which is also the single builder for the world object handed to the simulation — it had been copied between the solo and shared paths, two copies that had to agree because a shared world is rebuilt from the same manifest on every client. The arrival sequence is filtered in `App.tsx`, since it never reaches the simulation. The test covers all 386, and fails equally on a string that leaks and on one the filter empties. The rule is deliberately blunt — a sentence naming the game, the catalogue, the product, an environment as an environment, or what people in general will do, is about the artefact rather than the place — because a false positive costs one sentence of flavour and a false negative breaks the fiction in front of somebody.
+`apps/web/src/state/worldContent.ts` is where the lines are handed to the simulation, and is the only place that builds what the simulation is given. It had been copied between a fire of one's own and a shared one, and those two have to agree, because a shared world is built from the same manifest on every page.
 
 **Designed for:** Blender → glTF/GLB with modular kits, atlases, KTX2/Draco compression, LODs, and versioned metadata schemas. Because scene composition already reads from a manifest, swapping a procedural prop for an authored GLB is a manifest edit.
 
@@ -1991,10 +2035,11 @@ describing the same machine.
 One thing in that store is deliberately **not** a setting: `controls`, which is
 `'pointer'` or `'keyboard'` and follows whatever the player last touched the
 campsite with. The guidance line reads it, and so do the two buttons that take the
-place of a hand for somebody with the keys alone: off the coals, and off the tray. It
-exists because an alternate control scheme that is never named is one nobody finds.
-There is nothing to switch on and nothing to discover in a menu; play with a key and
-the line starts talking about keys. A press on a button is not a hand on the campsite
+place of a hand for somebody with the keys alone: off the coals, and off the tray.
+Enter does the second of those as well, and then it bites; eight sides to tab between
+are for whoever minds which. The setting that is not one exists because an alternate
+control scheme that is never named is one nobody finds. There is nothing to switch on
+and nothing to discover in a menu; play with a key and the line starts talking about keys. A press on a button is not a hand on the campsite
 and says nothing about it: with W, A, S and D under one hand nearly everybody has a
 mouse under the other, and those two went from under it as they were pressed. It is
 ephemeral and never persisted, because it is an observation about this minute rather

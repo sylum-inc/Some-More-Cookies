@@ -22,6 +22,7 @@ import {
   type Vec3,
   type Warmth,
 } from '@somemore/sim';
+import { seen, type Said } from './said.js';
 
 /** What the box is called among the things there are to reach for, at the one campsite that has one. */
 export const tubId = (ritual: Pick<RitualState, 'soak' | 'options'>): string | null => (ritual.soak ? ritual.options.world.soak!.at : null);
@@ -142,11 +143,11 @@ const FEELS: Readonly<Record<Warmth | 'empty', string>> = {
   empty: 'wet boards',
 };
 
-const SITS: Readonly<Record<Warmth, string>> = {
+const SITS: Readonly<Record<Warmth, Said>> = {
   'too hot': '',
   hot: 'you go in by inches',
-  right: 'you sit down in it up to the shoulders',
-  warm: 'you sit down in it up to the shoulders',
+  right: seen('you sit down in it up to the shoulders'),
+  warm: seen('you sit down in it up to the shoulders'),
   lukewarm: 'not very warm, and too cold to get out of again',
 };
 
@@ -165,24 +166,24 @@ export function whyNotGetIn({ level, waterC }: Pick<SoakState, 'level' | 'waterC
 }
 
 /** What is said about something that has happened to it, if anything is. The rest can be seen or heard. */
-export function saidOfSoak(event: SoakEvent, soak: SoakState): string | null {
+export function saidOfSoak(event: SoakEvent, soak: SoakState): Said | null {
   switch (event.kind) {
     case 'felt':
       return FEELS[event.as];
     case 'got in':
       return SITS[warmthOf(soak.waterC)];
     case 'got out':
-      return 'you stand up out of it, and the cold is waiting';
+      return seen('you stand up out of it, and the cold is waiting');
     case 'unplugged':
-      return 'the plug comes up on its chain';
+      return seen('the plug comes up on its chain');
     case 'plugged':
-      return 'the plug goes back in';
+      return seen('the plug goes back in');
     case 'bared':
-      return 'it goes down past your knees, and the cold comes in over the side';
+      return seen('it goes down past your knees, and the cold comes in');
     case 'empty':
-      return 'the last of it goes';
+      return seen('the last of it goes');
     case 'full':
-      return 'full, and going over the end again';
+      return seen('full, and going over the end again');
     // Nobody knows that who is not in it.
     case 'turned':
       return soak.within ? TURNS[event.to] : null;

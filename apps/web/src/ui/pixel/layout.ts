@@ -41,6 +41,7 @@ import {
 import type { Rect } from './surface.js';
 import { bottom } from './surface.js';
 import { PLACE_ROWS, type PlaceFor } from './places.js';
+import { SMORE, type SmoreLook } from './smore.js';
 import { edgeAt, fieldLines, lineAt, type FieldLine, type Typing } from './field.js';
 
 /* -------------------------------------------------------------------------- */
@@ -299,6 +300,21 @@ export interface PhotosBlock {
   readonly photos: readonly PhotoMark[];
 }
 
+/** One they made: what it looks like, what is written under it, and what is said of it to somebody who cannot see that. */
+export interface SmoreMark {
+  readonly id: string;
+  readonly look: SmoreLook;
+  readonly name: string;
+  readonly when: string;
+  readonly said: string;
+}
+
+export interface SmoresBlock {
+  readonly kind: 'smores';
+  readonly id: string;
+  readonly smores: readonly SmoreMark[];
+}
+
 /**
  * A window in the page, for something the game did not draw.
  *
@@ -340,6 +356,13 @@ export interface KeysBlock {
   readonly kind: 'keys';
   readonly id: string;
   readonly rows: readonly { readonly what: string; readonly keys: readonly string[] }[];
+}
+
+/** The way to each thing: an arrow, what it is, and how far, if that is worth saying. */
+export interface WaysBlock {
+  readonly kind: 'ways';
+  readonly id: string;
+  readonly rows: readonly { readonly arrow: string; readonly what: string; readonly far: string }[];
 }
 
 export interface ButtonControl {
@@ -430,9 +453,11 @@ export type PanelBlock =
   | SpacerBlock
   | StampsBlock
   | PhotosBlock
+  | SmoresBlock
   | ApertureBlock
   | PlacesBlock
   | KeysBlock
+  | WaysBlock
   | ControlsBlock;
 
 /* -------------------------------------------------------------------------- */
@@ -1144,6 +1169,48 @@ function flowStamps(
 }
 
 /**
+ * A row of what they made, each on its own piece of the page with its name and
+ * its night under the middle of it. A row is one thing to the scroll: half a
+ * s'more at the foot of a page is one somebody has bitten.
+ */
+function flowSmores(
+  block: SmoresBlock,
+  width: number,
+  metrics: PanelMetrics,
+  top: number,
+  atoms: Atom[],
+): { marks: LaidOutMark[]; lines: LaidOutLine[]; height: number } {
+  const marks: LaidOutMark[] = [];
+  const lines: LaidOutLine[] = [];
+  const style = bodyStyle(metrics);
+  const [lineHeight, ink] = [lineHeightFor(style, metrics), inkHeightFor(style, metrics)];
+  const scale = Math.max(1, Math.min(metrics.scale, Math.floor(width / SMORE.width)));
+  const [wide, tall] = [SMORE.width * scale, SMORE.height * scale];
+  const widest = Math.max(wide, ...block.smores.flatMap(({ name, when }) => [measureText(name, style).width, measureText(when, style).width]));
+  const card = Math.min(width, widest);
+  const across = Math.max(1, Math.floor((width + metrics.stampGap) / (card + metrics.stampGap)));
+  const under = tall + metrics.scale * 3;
+  const row = under + lineHeight + ink;
+  block.smores.forEach(({ id, name, when }, n) => {
+    const [x, y] = [(n % across) * (card + metrics.stampGap), top + Math.floor(n / across) * (row + metrics.stampGap)];
+    if (n % across === 0) atoms.push({ top: y, bottom: y + row });
+    marks.push({ id, label: name, rect: { x: x + Math.max(0, Math.floor((card - wide) / 2)), y, width: Math.min(card, wide), height: tall } });
+    [name, when].forEach((text, line) => {
+      const [fits = ''] = wrapText(text, card, style);
+      const size = measureText(fits, style).width;
+      lines.push({
+        text: fits,
+        rect: { x: x + Math.max(0, Math.floor((card - size) / 2)), y: y + under + line * lineHeight, width: size, height: ink },
+        tone: line === 0 ? 'ink' : 'soft',
+        style,
+      });
+    });
+  });
+  const rows = Math.ceil(block.smores.length / across);
+  return { marks, lines, height: rows === 0 ? 0 : rows * row + (rows - 1) * metrics.stampGap };
+}
+
+/**
  * A row to each thing, the keys for it at the right-hand end.
  *
  * On a page too narrow for both, the keys go under the words. A row is one atom
@@ -1191,6 +1258,41 @@ function flowKeys(
     y += gap;
   }
   return { lines, caps, height: Math.max(0, y - gap - top) };
+}
+
+/**
+ * A row to each way: the arrow, the name, and how far, one under another.
+ *
+ * As narrow as the longest of them, so that the number is never at the far side of a
+ * wide page from what it is about. Where even that is too much the name goes on to a
+ * second row, and where there is no room for a number beside any name there is none.
+ */
+function flowWays(block: WaysBlock, width: number, metrics: PanelMetrics, top: number, atoms: Atom[]): { lines: LaidOutLine[]; height: number } {
+  const lines: LaidOutLine[] = [];
+  const style = bodyStyle(metrics);
+  const [ink, step] = [inkHeightFor(style, metrics), lineHeightFor(style, metrics)];
+  const across = (text: string): number => measureText(text, style).width;
+  const widest = (texts: readonly string[]): number => Math.max(0, ...texts.map(across));
+  const gap = metrics.controlGap * 2;
+  const from = widest(block.rows.map(({ arrow }) => arrow)) + gap;
+  const wanted = widest(block.rows.map(({ far }) => far));
+  const fars = from + gap + wanted < width ? wanted : 0;
+  const room = Math.min(widest(block.rows.map(({ what }) => what)), Math.max(1, width - from - gap - fars));
+  const put = (text: string, x: number, y: number, tone: PanelTone = 'ink'): void => {
+    if (text !== '') lines.push({ text, rect: { x, y, width: across(text), height: ink }, tone, style });
+  };
+  let y = top;
+  for (const { arrow, what, far } of block.rows) {
+    const first = y;
+    put(arrow, 0, y);
+    if (fars > 0) put(far, from + room + gap + fars - across(far), y, 'soft');
+    for (const words of wrapText(what, room, style)) {
+      put(words, from, y);
+      y += step;
+    }
+    atoms.push({ top: first, bottom: y - step + ink });
+  }
+  return { lines, height: Math.max(0, y - step + ink - top) };
 }
 
 /**
@@ -1298,6 +1400,10 @@ export function layoutPanel(spec: PanelSpec): PanelLayout {
         height = laid.height;
         break;
       }
+      case 'smores': {
+        ({ marks, lines, height } = flowSmores(block, content.width, metrics, top, atoms));
+        break;
+      }
       case 'places': {
         height = PLACE_ROWS[block.of] * metrics.scale;
         atoms.push({ top, bottom: top + height });
@@ -1308,6 +1414,10 @@ export function layoutPanel(spec: PanelSpec): PanelLayout {
         lines = laid.lines;
         caps = laid.caps;
         height = laid.height;
+        break;
+      }
+      case 'ways': {
+        ({ lines, height } = flowWays(block, content.width, metrics, top, atoms));
         break;
       }
       case 'aperture': {
@@ -1596,6 +1706,13 @@ export function keepPlace(before: PanelLayout, after: PanelLayout, inUse: string
 export function intrinsicHeight(spec: PanelSpec): number {
   const probe = layoutPanel({ ...spec, rect: { ...spec.rect, height: 1_000_000 }, scrollTop: 0 });
   return probe.contentHeight + contentInset(probe.metrics) * 2;
+}
+
+/** And how wide it has to be for that, going by its lines: for a page with little on it, which would only be in the way. */
+export function intrinsicWidth(spec: PanelSpec): number {
+  const { blocks, content, metrics } = layoutPanel(spec);
+  const reach = blocks.flatMap(({ lines }) => lines.map(({ rect }) => rect.x + rect.width - content.x));
+  return Math.max(0, ...reach) + contentInset(metrics) * 2;
 }
 
 /* -------------------------------------------------------------------------- */

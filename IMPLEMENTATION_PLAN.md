@@ -1884,8 +1884,49 @@ own is a walk, and a look round is a look round. `access` looks at every picture
 the first bite, and in the tub at Ashfall Barrens, and wherever the camera has gone from one to
 the next by itself both of them are black.
 
+**There is far less to read** (S36). Up to four boxes of words were up at once, over the thing they
+were about: how to do it, how it was going, what had been heard and what had come of it. With a
+marshmallow on the stick they were a quarter of a phone. And 530 lines could come up, more than
+half of them over seventy letters and one of 320, because they were the campsites' own notes:
+written for whoever has to draw the place, they describe it, and whoever is standing there can see
+it.
+
+Now one is up at a time, and it is two short rows. What there is to see is not said, except to
+somebody who is having the picture read to them, and they are told all of it. What to press is a
+key or a gesture and a word for what comes of it, and each of those is had once, ever. Each
+campsite has lines of its own for whoever is there, 428 of them, and the longest is 62 letters:
+*The middle one wobbles. It is always thirty-one. The door does not lock.* It waits for a quiet
+moment to say one of them, and never says the same one twice. The title is two names. Asking what
+is around you is a list with an arrow and a number of paces to each, and no longer a page of two
+hundred words. What somebody is carrying is drawn in the corner, and a s'more in the Passport is a
+picture of that one.
+
+On an upright phone, lighting the torch put up 33 words over 22 % of the picture, and is 5 over 3
+%. Lying back on the log was 30 and is 4, and then none. Once somebody has walked a few steps there
+is nothing over the fire at all. `hud` has everything talk at once for most of an evening, and
+looks at every picture for two of them.
+
 What turned up on the way:
 
+- **What had been found was in the Passport under the name its file has for it**,
+  `ph_carved_initials`. It goes by its title.
+- **At a fire with no voice, everybody there was told which of the service's settings were
+  missing.**
+- **A finished s'more could not be bitten by touching it on a phone held sideways.** The eight
+  buttons for somebody with only the keys are not painted until they are in use, and they had an
+  empty band across the picture to themselves, which was in front of it. On an upright one the same
+  band stood the other buttons half-way up the screen.
+- **And with only the keys there was no key for it.** Taking it out and biting it were buttons to
+  tab to, and no hint said so. Enter does both, until it has gone.
+- **One stone was in the hand for the rest of the night.** Whoever had once picked one up had
+  another after every throw, and nothing ever put the last of them down. Away from the water the
+  arrow keys still wound an arm that had nothing to throw at, and so turned nobody's head; and
+  there was no calling out, no whistle and no shadows, which want both hands. It goes back where it
+  came from when they leave the water, and X puts it down.
+- **A marshmallow that fell in the fire did it without a word**, and left somebody kneeling there
+  with a bare stick and "drag it in and out". It says how to take another.
+- **Somebody who has it read to them heard that "fuel birch tinder" was behind them**, which is what
+  the code calls it.
 - **A look of their own was undone.** Whoever turned their head while they were being taken over to
   the machine was turned back to it. A look was to put an end to that, and a comment said so, but it
   was asked after the step that uses the look up. So it never had.
@@ -2108,14 +2149,14 @@ Recorded plainly, because a plan that only lists wins is not a plan.
 | S26 | ~~The sixteen reference pictures forgive too much.~~ **Closed** (Session 26). The clock is held while they are taken, so they are the same to the dot, and one step of colour in one dot of a hundred fails. There is one of every campsite at noon as well. | It is the check that the picture has not changed. | — |
 | S27 | ~~Every animal is the same four boxes.~~ **Closed** (Session 23). Sixty of the sixty-five have a body of their own, each lives where its note says it does, and the water has them in it. Three are clouds of something and are in S28 now. Two are never seen, and are not. | It is what the landmarks were before Session 21, and it is what somebody sits still to see. | — |
 | S28 | ~~There are lights in the words that are not in the sky.~~ **Closed** (Session 24). The aurora, the moonbow, heat lightning and a shower are drawn, and in the water; so are the fireflies, the midges, the brine flies and what comes to the lantern. | Cicada Bottoms is for fishing and for watching fireflies, and there were none to watch. | — |
-| S29 | **Two small things the files describe are still words only.** The box at Cedar Switchback has a book in it that nobody can open. And at Copperline Halt you are told that what you left on the platform has been taken and something else put there, without ever having left anything. (Every campsite can do what it is for, and so can the smaller things be done that were only described: Session 25.) | It is a promise in the game's own voice. | The register at Meltwater Cirque is how a book is done. |
+| S29 | ~~Four campsites promise something you cannot do.~~ **Closed** (Sessions 24 to 26). Every campsite can do what it is for, and so can the smaller things be done that were only described. The last two were words only, and the words were what was wrong with them: nobody at Copperline Halt is told any more that what they left has been taken, when they have left nothing, and at Cedar Switchback what is in the box is told by whoever opens it. | It was a promise in the game's own voice. | — |
 | S30 | ~~At night in the rain half of the floor is a grey sheet.~~ **Closed** (Session 26). What shines is what stands up out of it. | It hid the floors, which are half of every picture, in weather most campsites have. | — |
 | S31 | **Nobody has looked at some of it.** The lighthouse's beam from close to. (The other people at a shared fire were boxes, and everybody there had everybody's s'more in their hand. With reduced motion everybody was still swung about. They are people now, with one each, and those who would rather not be swung about blink: Session 26.) | What has not been looked at has had something wrong with it every time. | Look. |
-| S32 | **Small things.** Open water is knee deep and never deeper, so you can wade 32 m out into the lake at Loonwater and 38 m into the sea; and the mirror at Mirror Flats is that deep too, where its file says nowhere deeper than your ankle (`basinFor` in `packages/sim/src/water.ts`). A sliver of the lantern shows above the hint in the first view at the fire. What a place says about itself can be cut off by the answer to something you did. The hill behind Longlight is painted in streaks that run straight down. The oystercatcher never stands on the rock shelf. The part of an arm that is under water is the colour of the part that is not. Nothing draws what a one-time secret leaves behind it (`leavesEvidence`), such as the new vent beside the tub. | Each is small, and they are in every visit. | `npm run look`. |
+| S32 | **Small things.** Open water is knee deep and never deeper, so you can wade 32 m out into the lake at Loonwater and 38 m into the sea; and the mirror at Mirror Flats is that deep too, where its file says nowhere deeper than your ankle (`basinFor` in `packages/sim/src/water.ts`). The hill behind Longlight is painted in streaks that run straight down. The oystercatcher never stands on the rock shelf. The part of an arm that is under water is the colour of the part that is not. Nothing draws what a one-time secret leaves behind it (`leavesEvidence`), such as the new vent beside the tub. | Each is small, and they are in every visit. | `npm run look`. |
 | S33 | ~~Fifty-two sounds are a caption and nothing else~~, and every animal has a voice made out of the letters of its name. **Closed** (Session 26). All fifty-four are heard, from where they are; each animal says what its own note says it says, or nothing; and the wind, the water, whatever sings and what is underfoot are that campsite's. | Somebody who can hear was told that they had just heard something. | Ears (S7). |
 | S34 | **The frost is the same on all twelve machines.** Each campsite's file says how it comes and goes there (`machine.frostNote`): a very faint gold at Sweetgrass Coulee, because it picks up the dust as it forms; a clean oval at Longlight Shore, where it loses at the corners; thick and gone in running water at Cedar Switchback; still on the panel an hour later at Meltwater Cirque. | It is most of a minute with nothing to do but watch it, at every s'more. | `render/rime.ts` paints when each place on the glass gets some, and `stepMachine` says how fast. What the file says can be said again where it is true, and while the frost is coming rather than over what comes out. |
 | S35 | **At a shared fire one s'more is made at a time.** There is one stick, one stump and one machine, so the second person waits until the first has theirs off the tray, and somebody who has wandered off with the page still open in front of them keeps it. (A page that nobody is looking at lets go after five minutes.) One torch is on the wire, so only one person's light is seen by the others. When a page's world has to be put together again after a lost connection, its own small things begin again: the torch in the hand, the rod, the seat, what the landmarks have said. And a page that is opened again half-way through eating has nothing in its hand; it is in the Passport. | Two to four people are meant to be there, and most of them watch. | More than one needs intents that say which (`hold_component` and `place_component` name nothing), and a ritual that has several. |
-| S36 | **There is still too much to read.** Up to four plates of words are up at once: a hint, a line about what they are doing, a caption and a notice. 530 sentences can come up, half of them longer than two rows, and the longest is 320 letters. Most of them say what anybody can see, and a campsite says the same again on every visit. The page behind the eye is a page of prose. |
+| S36 | ~~There is still too much to read.~~ **Closed** (Session 26). One plate of words at a time, two short rows at the most, nothing said that can be seen, each hint and each remark once ever, and lines of its own in each campsite's file (`says`). | Up to four of them were up at once, over what they were about. | — |
 | S7 | **Audio is unheard.** Five hundred and forty tests cover its maths, its loudness, its scheduling and whether it does what the campsites' files say it does; no human has listened to it. | The SM-01's mechanical narrative is carried by sound, and so is most of what a night is like. | Someone with speakers. `npm run audio:soundscape` leaves a WAV of each night and each far-off sound in `artifacts/audio`, and `npm run audio:record` takes them down from the game itself. |
 
 ---

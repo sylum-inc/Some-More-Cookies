@@ -1,5 +1,5 @@
 /**
- * What is around you, in words (audit A5, spec §12).
+ * What is around you (audit A5, spec §12): the way to each thing, and in words.
  *
  * The product narrates *change*: the guidance line, the heat reading, the
  * subtitles, and the machine's own live region all say what just happened. None
@@ -28,8 +28,12 @@
 import { isEmberBed } from './fire.js';
 import { surveyPlace } from './place.js';
 import { focused, reachable, type PlayerState, type WalkableWorld } from './locomotion.js';
+import { wrapAngle } from './math.js';
 import { offLine, onLine } from './rail.js';
 import { animalsPresent, type RitualState } from './ritual.js';
+
+/** What is thrown at a wall is done from the fire, and the wall is not where anybody goes for it. */
+const SHADOWS = 'shadow-puppets';
 
 /** What each thing is called when it is being pointed out rather than used. */
 const NAMES: Record<string, string> = {
@@ -59,6 +63,14 @@ function nameOf(thing: { readonly id: string; readonly label?: string }): string
   return NAMES[thing.id] ?? thing.id.replace(/-/g, ' ');
 }
 
+/** Where something is, as a sentence. The tide pools are over there, and the bag of marshmallows is. */
+function whereabouts(player: PlayerState, thing: { readonly id: string; readonly label?: string; readonly x: number; readonly z: number }): string {
+  const name = nameOf(thing);
+  const [what] = name.split(/ (?:of|on|in|under|where|that|reads) /);
+  const far = Math.hypot(thing.x - player.position.x, thing.z - player.position.z);
+  return `${capitalise(name)} ${/[^s]s$/.test(what!) ? 'are' : 'is'} ${relativeBearing(player, thing.x, thing.z)}, ${paces(far)}.`;
+}
+
 /**
  * What the named places are called out loud.
  *
@@ -72,6 +84,24 @@ const PLACES: Record<string, string> = {
   'water-edge': "at the water's edge",
 };
 
+/** Eighths of a turn to the right of the way they are facing, 0 to 7. */
+function eighthOf(player: PlayerState, x: number, z: number): number {
+  const angle = wrapAngle(Math.atan2(z - player.position.z, x - player.position.x) - player.facing);
+  return (Math.round(angle / (Math.PI / 4)) + 8) % 8;
+}
+
+/** Each of those, said. */
+const EIGHTHS = [
+  'straight ahead',
+  'ahead and to your right',
+  'to your right',
+  'behind you and to the right',
+  'behind you',
+  'behind you and to the left',
+  'to your left',
+  'ahead and to your left',
+] as const;
+
 /**
  * Where something is, relative to where the player is facing.
  *
@@ -79,18 +109,7 @@ const PLACES: Record<string, string> = {
  * because "north" means nothing standing at a fire in the dark.
  */
 export function relativeBearing(player: PlayerState, x: number, z: number): string {
-  const angle = Math.atan2(z - player.position.z, x - player.position.x);
-  let delta = angle - player.facing;
-  while (delta > Math.PI) delta -= Math.PI * 2;
-  while (delta < -Math.PI) delta += Math.PI * 2;
-  const eighth = Math.PI / 8;
-  if (Math.abs(delta) <= eighth) return 'straight ahead';
-  if (Math.abs(delta) >= Math.PI - eighth) return 'behind you';
-  if (delta > 0) {
-    return delta < Math.PI / 2 - eighth ? 'ahead and to your right' : delta < Math.PI / 2 + eighth ? 'to your right' : 'behind you and to the right';
-  }
-  const d = -delta;
-  return d < Math.PI / 2 - eighth ? 'ahead and to your left' : d < Math.PI / 2 + eighth ? 'to your left' : 'behind you and to the left';
+  return EIGHTHS[eighthOf(player, x, z)]!;
 }
 
 /** Nearer the middle of the line than this is on it, and nearer an end of it than that is at the end. */
@@ -98,10 +117,69 @@ const BESIDE_THE_LINE_M = 1.7;
 const AT_THE_END_M = 9;
 
 /** Paces rather than metres, for the same reason bearings are not degrees. */
+const stepsIn = (distance: number): number => Math.max(1, Math.round(distance / 0.75));
+/** Nobody is on their way to something as near as this. */
+const RIGHT_HERE_M = 1.2;
 function paces(distance: number): string {
-  const steps = Math.max(1, Math.round(distance / 0.75));
-  if (distance < 1.2) return 'right here';
+  const steps = stepsIn(distance);
+  if (distance < RIGHT_HERE_M) return 'right here';
   return `about ${steps} ${steps === 1 ? 'pace' : 'paces'} away`;
+}
+
+/** Somewhere to go, and how to get there from where somebody is standing. */
+export interface WayTo {
+  readonly id: string;
+  readonly name: string;
+  /** Eighths of a turn to the right of the way they are facing, 0 to 7. */
+  readonly eighth: number;
+  /** Null for what nobody gets to on foot, or what will have moved by then. */
+  readonly paces: number | null;
+}
+
+/** As many of a campsite's own places as anybody looks down a list of. */
+const MOST_PLACES = 6;
+/** Anything alive that is further off than this is somebody else's business. */
+const NEAR_BY_M = 25;
+/** How far along the shore something can be and still be where the water is. */
+const AT_THE_WATER_M = 5;
+
+/**
+ * The ways there are from here: to the fire, to what this campsite is for, and
+ * then to everything else at it that has a name, the nearest first.
+ *
+ * This is what somebody wants who can see and asks what is around them. What
+ * they got was the whole of the survey below, as a page: two hundred words over
+ * a quarter of the picture, with the ground and the weather in it, to find out
+ * which way the clothesline was.
+ *
+ * A place where there is something to do goes by that. "Hang the moth sheet" is
+ * what is over there.
+ */
+export function waysFrom(ritual: RitualState, player: PlayerState, world: WalkableWorld): WayTo[] {
+  type Spot = { readonly x: number; readonly z: number };
+  const { position } = player;
+  const farTo = (at: Spot): number => Math.hypot(at.x - position.x, at.z - position.z);
+  const way = (id: string, name: string, at: Spot, onFoot = true): WayTo => ({
+    id,
+    name,
+    eighth: eighthOf(player, at.x, at.z),
+    paces: onFoot ? stepsIn(farTo(at)) : null,
+  });
+  const { activities = [] } = ritual.options.world;
+  const doneAt = (id: string): (typeof activities)[number] | undefined => activities.find(({ id: what, at }) => at === id && what !== SHADOWS);
+  const places = ritual.landmarks.map((place) => way(place.id, doneAt(place.id)?.label ?? place.label, place, !place.afar));
+  const water = world.interactables.find(({ id }) => id === 'water-edge');
+  // A beck is the water, and so is a tarn.
+  if (water && !ritual.landmarks.some((place) => place.kind === 'water' && Math.hypot(place.x - water.x, place.z - water.z) < AT_THE_WATER_M)) {
+    places.push(way(water.id, doneAt(water.id)?.label ?? 'The water', water));
+  }
+  const isWhatItIsFor = ({ id }: WayTo): number => Number(doneAt(id)?.prominence === 'signature');
+  places.sort((a, b) => isWhatItIsFor(b) - isWhatItIsFor(a) || (a.paces ?? Infinity) - (b.paces ?? Infinity) || a.id.localeCompare(b.id));
+  const ways = places.slice(0, MOST_PLACES);
+  if (Math.hypot(position.x, position.z) >= RIGHT_HERE_M) ways.unshift(way('fire', 'The fire', { x: 0, z: 0 }));
+  const [closest] = animalsPresent(ritual);
+  if (closest && farTo(closest.position) < NEAR_BY_M) ways.push(way('something', 'Something moving', closest.position, false));
+  return ways;
 }
 
 function fireLine(ritual: RitualState): string {
@@ -181,11 +259,7 @@ export function surveySurroundings(
     .filter((entry) => entry.d <= radius)
     .sort((a, b) => a.d - b.d)
     .slice(0, 5);
-  for (const entry of near) {
-    lines.push(
-      `${capitalise(nameOf(entry.i))} is ${relativeBearing(player, entry.i.x, entry.i.z)}, ${paces(entry.d)}.`,
-    );
-  }
+  for (const { i } of near) lines.push(whereabouts(player, i));
 
   // 3b. What this place is actually like — its own words, and only the ones
   //     that are true at this moment. A survey that recited the whole
@@ -202,15 +276,15 @@ export function surveySurroundings(
   }
 
   /*
-   * 3c. What this campsite is *for*.
+   * 3c. What this campsite is *for*, and the way to it.
    *
-   * Every environment marks exactly one activity `signature`, and until this
+   * Every environment marks what is special to it `signature`, and until this
    * line existed the field decided nothing: a player found the tide pools, or
    * the slot that answers you back, or the box you can sit in, by walking into
    * it or not at all. That is a fine way to find a thing when you can see the
    * screen. The survey exists for the player who cannot, and "what is here"
    * without "and here is the thing this place was built around" is a list of
-   * furniture.
+   * furniture. So is that without where it is.
    *
    * Last of the place lines rather than first: what is in reach is what you
    * can act on this second, and this is what you might plan the evening
@@ -221,8 +295,9 @@ export function surveySurroundings(
   );
   if (signature) {
     lines.push(`${capitalise(signature.label)}. That is the thing this campsite is for.`);
-    const note = (ritual.tidepools?.low === false && signature.covered) || signature.note;
-    if (note.length > 0) lines.push(note);
+    if (signature.tip) lines.push(signature.tip);
+    const place = ritual.landmarks.find(({ id }) => id === signature.at);
+    if (place && signature.id !== SHADOWS) lines.push(whereabouts(player, place));
   }
 
   // 4. Where you are standing, if the world has a name for it.

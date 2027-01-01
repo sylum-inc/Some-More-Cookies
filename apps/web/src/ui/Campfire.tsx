@@ -271,8 +271,10 @@ export function campfirePage(
     id: 'voice-note',
     tone: 'soft',
     text: voiceReady
-      ? `Spatial voice through ${fire.voice.provider ?? 'the room'}. Never recorded.`
-      : `No voice here — ${fire.voice.reason ?? 'nothing is configured'}. Text and gesture carry the fire, and always can.`,
+      ? 'You hear them from where they sit. Never recorded.'
+      : // Why not is for whoever looks after the service. It used to be printed
+        // here, down to the names of the settings that were missing.
+        'No voice at this fire. You can type, or wave.',
   });
   const voiceControls: PanelControl[] = VOICE_MODES.map((mode) => {
     presses[`voice-${mode.id}`] = () => fire.requestVoice('set_mode', { mode: mode.id });
@@ -342,7 +344,7 @@ export function campfirePage(
     kind: 'body',
     id: 'leave-note',
     tone: 'soft',
-    text: 'Walking off keeps you on the trail for a few seconds, so the others see you go.',
+    text: 'If you walk off, they see you go.',
   });
   presses['walk-off'] = () => fire.depart('walk_off');
   presses['leave-now'] = () => fire.depart('immediate');
@@ -370,7 +372,7 @@ function statusLine(fire: Campfire): string {
     case 'connecting':
       return 'finding the trail…';
     case 'reconnecting':
-      return `the trail went quiet — ${fire.statusDetail ?? 'trying again'}`;
+      return 'the trail went quiet · trying again';
     case 'alone':
       return fire.statusDetail ?? 'your own fire';
     default:

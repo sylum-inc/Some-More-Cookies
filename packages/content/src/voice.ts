@@ -1,105 +1,42 @@
 /**
- * Which half of an authored note a player is allowed to hear.
+ * How a campsite's lines are told, and how long one may be.
  *
- * `ActivityEntry.note` turned out to be written in two voices at once. Most of
- * it is prose about the place, meant for whoever is standing there:
+ * A campsite's file is written in two voices. Its notes are for whoever draws
+ * the place and makes it sound: what a post looks like, what the wind does, and
+ * now and then what the place is *for* ("the eeriest sound in the game"). What
+ * it `says` is for whoever is standing there.
  *
- *     "A cane pole, a cork float, and a lantern hung over the rail. You watch
- *      the float in black water. Sometimes it goes under."
- *
- * and then, in the same field, a sentence addressed to the team that built it:
- *
- *     "It is the most patient activity in the game and people love it."
- *
- * Twenty-two of a hundred and thirteen notes carry a sentence like that — "the
- * reference implementation", "the shot this environment exists to produce",
- * "this is the reason the audio engine has a canyon impulse response". They
- * are worth keeping: they are the clearest record anywhere of what each
- * campsite is *for*, and a manifest is exactly where that record belongs.
- *
- * What they cannot do is reach a player, and the first time the client started
- * reading activity notes out as notices, they did — somebody sitting at a fire
- * in the cicada bottoms was told that fishing is "the most patient activity in
- * the game and people love it", which is a sentence that removes the fire, the
- * night and the person from the room in one move.
- *
- * So: this splits the two voices at presentation time, and a test in
- * `catalogue.test.ts` pins the player-facing half of all hundred and thirteen
- * so that what a player is told is something a person has read.
- *
- * The rule is deliberately blunt — a sentence naming the game, the catalogue,
- * the product, an environment as an environment, or what people in general
- * will do, is a sentence about the artefact rather than about the place. Blunt
- * is the right shape here: a false positive costs one sentence of flavour, and
- * a false negative breaks the fiction in front of somebody.
+ * There was one voice to begin with. The notes were the brief, and the notes
+ * were what came up on the screen, with the sentences about the game taken out
+ * on the way. But a note for somebody who has to draw a post describes the
+ * post, and whoever has just walked up to it can see it. It was five hundred
+ * and thirty sentences, half of them more than two rows and one of them ten,
+ * over pictures of what they were about.
  */
 
-/**
- * Words that only appear when the author has stepped outside the fiction.
- *
- * `reference` catches both "the reference implementation" and "the reference
- * radio site". `experience` catches the one note that appraises itself as an
- * experience, and `intended` the ones that say what it is meant to feel like.
- * None of these occurs anywhere in the catalogue in an in-world sense, and the
- * pinned test above is what keeps that true.
- */
-const OUT_OF_WORLD =
-  /\b(the game|the catalogue|(?:the|entire|whole) product|product (?:shot|photography)|product-photography|environments?|players?|mechanic|tutorial|PS1|low-poly|the audio engine|reference|people will|people love|experience|intended|success curve)\b/i;
+/** How many letters there are to a row of a plate on a phone held upright, and how many rows of them anybody is asked to read at once. */
+export const PLATE = { letters: 31, rows: 2 } as const;
 
-/**
- * Splits on sentence ends, keeping the punctuation with its sentence.
- *
- * The lookbehind for an abbreviation is not decoration. A sticker in the
- * catalogue reads "DEPT. OF PARKS · CLEARED, with a second stamp beneath it in
- * a language the game never translates", and a naive split cut it after
- * "DEPT." — so the filter kept the abbreviation and threw the sticker away.
- * A full stop after a short run of capitals is an abbreviation, not the end of
- * a sentence.
- */
-function sentences(text: string): string[] {
-  return text
-    .split(/(?<![A-Z]{1,5})(?<=[.!?])\s+/)
-    .map((part) => part.trim())
-    .filter((part) => part.length > 0);
+/** How many rows of a plate it takes, broken between its words. */
+export function rowsOf(line: string, letters: number = PLATE.letters): number {
+  let [rows, used] = [0, letters];
+  for (const { length } of line.split(/\s+/).filter(Boolean)) {
+    if (used + 1 + length > letters) [rows, used] = [rows + 1, length];
+    else used += 1 + length;
+  }
+  return rows;
 }
 
-/**
- * The part of an authored note a player may be shown.
- *
- * Returns an empty string when the whole note is written to the team, which is
- * a real answer: four notes in the catalogue are, and showing nothing is
- * better than showing any of them.
- */
-export function inWorld(note: string): string {
-  return sentences(note)
-    .filter((sentence) => !OUT_OF_WORLD.test(sentence))
-    .join(' ');
-}
+/** One that opens on a word or two ("Seven.", "A porch.") has not said anything yet. */
+const TOO_FEW_WORDS = 4;
 
-/** True when a note carries a sentence that is addressed to the team. */
-export function hasAuthorAside(note: string): boolean {
-  return sentences(note).some((sentence) => OUT_OF_WORLD.test(sentence));
-}
-
-const wordsIn = (text: string): number => text.split(/\s+/).filter((word) => word.length > 0).length;
-
-/** Every sentence of a note a player may be shown, in the order it was written. */
-export function sentencesOf(note: string): string[] {
-  return sentences(inWorld(note));
-}
-
-/**
- * A note as it is told to somebody who goes on asking: a sentence at a time.
- *
- * One that opens on a word or two ("Enormous.", "Seven of them.") has not said
- * anything yet, so the sentence after it comes too.
- */
-export function inTurns(note: string): string[] {
+/** A line as it is told to somebody who goes on asking: a sentence at a time, and the next along with one too short to be one. */
+export function inTurns(line: string): string[] {
   const turns: string[] = [];
   let turn = '';
-  for (const sentence of sentencesOf(note)) {
+  for (const sentence of line.split(/(?<=[.!?])\s+/).filter(Boolean)) {
     turn = turn === '' ? sentence : `${turn} ${sentence}`;
-    if (wordsIn(turn) < 4) continue;
+    if (turn.split(/\s+/).length < TOO_FEW_WORDS) continue;
     turns.push(turn);
     turn = '';
   }
@@ -108,31 +45,9 @@ export function inTurns(note: string): string[] {
   return turns;
 }
 
-/**
- * As much of a note as anybody is told who has not asked: its first sentence.
- *
- * The campsites were written in paragraphs, and the paragraphs were put on the
- * screen: a hundred and eighty words in the first half minute at Pine Hollow,
- * over a picture of the things they describe. What a place says for itself is
- * one sentence. The rest is there for whoever asks, a sentence to a press, and
- * all of it at once for whoever asks what is around them.
- */
-export function opening(note: string): string {
-  return inTurns(note)[0] ?? '';
-}
+/** Words that only turn up when whoever is writing has stepped out of the campsite. */
+const OF_THE_GAME =
+  /\b(the game|the catalogue|(?:the|entire|whole) product|product (?:shot|photography)|product-photography|environments?|players?|mechanic|tutorial|PS1|low-poly|microphone|the mix|the audio engine|reference|people will|people love|experience|intended|success curve)\b/i;
 
-/**
- * The whole sentences from the start of a note that come to no more than this
- * many words, or nothing when the first of them is already longer.
- *
- * For a line with only so long on the screen. Half a sentence is not a shorter
- * sentence, so what does not fit is left for another time.
- */
-export function asMuchAs(note: string, words: number): string {
-  const said: string[] = [];
-  for (const sentence of sentencesOf(note)) {
-    if (wordsIn([...said, sentence].join(' ')) > words) break;
-    said.push(sentence);
-  }
-  return said.join(' ');
-}
+/** Whether it is about the game, and not about the place. Blunt on purpose: it is one word to change if it is wrong. */
+export const isOfTheGame = (line: string): boolean => OF_THE_GAME.test(line);

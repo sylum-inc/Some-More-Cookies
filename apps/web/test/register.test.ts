@@ -64,7 +64,7 @@ import {
 } from '../src/scene/register.js';
 import { skylineFor } from '../src/scene/skylines.js';
 import { campsiteRadiusM, worldContentFor } from '../src/state/worldContent.js';
-import { SEEDS, camp, models } from './camp.js';
+import { SEEDS, camp, inWords, models } from './camp.js';
 
 const CIRQUE = 'meltwater_cirque';
 const NOW = Date.parse('2026-12-21T22:30:00Z');
@@ -576,7 +576,7 @@ describe('what is said about it', () => {
   });
 
   it('is said of the lid, and of the day, and not of every page', () => {
-    for (const kind of ['opened', 'signed', 'shut'] as const) expect(saidOfRegister({ kind, at: 0, ever: true } as never)).toMatch(/^[a-z][^[\]]+[^.]$/);
+    for (const kind of ['opened', 'signed', 'shut'] as const) expect(inWords(saidOfRegister({ kind, at: 0, ever: true } as never))).toMatch(/^[a-z][^[\]]+[^.]$/);
     expect(saidOfRegister({ kind: 'turned', at: 0, page: 3, by: 1 })).toBeNull();
   });
 });

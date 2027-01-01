@@ -47,7 +47,7 @@ import { CHAIR, HALT, LINE, bedAt, railTop, type Ground } from '../src/scene/lin
 import { armAt } from '../src/scene/Rail.js';
 import { armsRound, downTheLine, feetUp, headInChair, headUp, hintAtRail, howFar, isAway, isFarOut, onTheChair, saidOfRail, theRestOfIt } from '../src/scene/rail.js';
 import { campsiteRadiusM, worldContentFor } from '../src/state/worldContent.js';
-import { camp } from './camp.js';
+import { camp, inWords } from './camp.js';
 import { look } from './raster.js';
 
 const OUT = LINE.bearing;
@@ -114,11 +114,14 @@ describe('what is said to them', () => {
 
   it('says in words what there is to hear and to feel, the way that it is for them', () => {
     const rail = upOn();
-    const said = (event: RailEvent, joints = 1): string | null => saidOfRail(event, Object.assign(rail, { joints }));
+    const said = (event: RailEvent, joints = 1): string | null => inWords(saidOfRail(event, Object.assign(rail, { joints })));
     expect(said({ kind: 'wobbled', at: 1, way: 1 })).toBe('going over, to the right');
     expect(said({ kind: 'wobbled', at: 1, way: -1 })).toBe('going over, to the left');
     expect(said({ kind: 'steadied', at: 1 })).toBe('steady again');
     expect(said({ kind: 'off', at: 1, farM: 9, fell: true })).toBe('both feet in the gravel');
+    // Which way they are going is felt, and the other two are there to be seen.
+    expect(typeof saidOfRail({ kind: 'wobbled', at: 1, way: 1 }, rail)).toBe('string');
+    expect(saidOfRail({ kind: 'steadied', at: 1 }, rail)).toEqual({ seen: 'steady again' });
     // Nobody who got down when they meant to needs telling.
     for (const quiet of [{ kind: 'up', at: 1 }, { kind: 'reached', at: 1, end: 1 }, { kind: 'step', at: 1, joint: false }, { kind: 'off', at: 1, farM: 9, fell: false }] as const) expect(said(quiet)).toBeNull();
     // There is one of those every few seconds, and it is the same every time.
@@ -129,8 +132,8 @@ describe('what is said to them', () => {
     const ritual = evening();
     expect(hintAtRail(ritual, true)).toBeNull();
     stepUpOnRail(ritual);
-    expect(hintAtRail(ritual, true)).toMatch(/^W walks on\. A and D are your weight/);
-    expect(hintAtRail(ritual, false)).toMatch(/^Hold to walk on/);
+    expect(hintAtRail(ritual, true)).toBe('{W} walk on {A D} lean {stop} steady');
+    expect(hintAtRail(ritual, false)).toBe('{hold} walk on {slide} lean {let go} steady');
     ritual.rail!.times = 2;
     for (const keys of [true, false]) expect(hintAtRail(ritual, keys)).toMatch(/not at your feet/);
     // And then nothing, which is not the same as having nothing to say about it: it is what they are doing.
@@ -144,7 +147,7 @@ describe('what is said to them', () => {
     expect([isAway(ritual), isFarOut(ritual)]).toEqual([false, false]);
     goTo(ritual, 200, 1);
     expect([isAway(ritual), isFarOut(ritual)]).toEqual([true, true]);
-    expect(hintAtRail(ritual, true)).toBe('B walks you back to the fire.');
+    expect(hintAtRail(ritual, true)).toBe('{B} back to the fire');
     // There is a button for it, for anybody with no keys, and that says so itself.
     expect(hintAtRail(ritual, false)).toBeNull();
     stepUpOnRail(ritual);

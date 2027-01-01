@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { QUIRK_POOL, VARIATION_ROLES, WOOD_TYPES } from '@somemore/sim';
+import { QUIRK_POOL, VARIATION_ROLES, WOOD_TYPES, programmeSegment } from '@somemore/sim';
 import {
   DEFAULT_ENVIRONMENT_ID,
   DYNAMIC_LIGHT_BUDGET,
@@ -9,6 +9,7 @@ import {
   MID_TIER_DRAW_CALL_BUDGET,
   MID_TIER_TRIANGLE_BUDGET,
   MIN_CATALOGUE_SIZE,
+  PLATE,
   REGIONS,
   REVERB_SPACES,
   SKY_EVENTS,
@@ -17,16 +18,15 @@ import {
   environmentIds,
   getEnvironment,
   hasEnvironment,
-  hasAuthorAside,
   hexToLinearRgb,
-  asMuchAs,
   inTurns,
-  inWorld,
-  opening,
+  isOfTheGame,
   listEnvironments,
   requireEnvironment,
+  rowsOf,
   validateCatalogue,
   validateEnvironment,
+  type EnvironmentManifest,
   type LandmarkProp,
 } from '@somemore/content';
 
@@ -310,16 +310,15 @@ describe('validation', () => {
     expect(withBook({ answer: { ...book!.answer, when: '2026' } })).toEqual(['answer.when']);
   });
 
-  it('has rock pools in something, with whoever lives there, and a word for the tide being over them', () => {
+  it('has rock pools in something, with whoever lives there', () => {
     expect(withActivity('longlight_shore', 'tide-pooling', {})).toEqual([]);
-    for (const word of ['covered', 'uncovered', 'resident']) {
-      expect(withActivity('longlight_shore', 'tide-pooling', { [word]: undefined }), word).toEqual([`longlight_shore.activities.${word}`]);
-      expect(withActivity('longlight_shore', 'fire-tending', { [word]: 'yes' }), word).toEqual(['longlight_shore.activities']);
-    }
-    expect(withActivity('longlight_shore', 'tide-pooling', { at: 'water-edge' })).toEqual(['longlight_shore.activities.at']);
+    expect(withActivity('longlight_shore', 'tide-pooling', { resident: undefined })).toEqual(['longlight_shore.activities.resident']);
+    expect(withActivity('longlight_shore', 'fire-tending', { resident: 'yes' })).toEqual(['longlight_shore.activities']);
+    // And what is said of them with the tide over them is said of the thing they are in.
+    expect(withActivity('longlight_shore', 'tide-pooling', { at: 'water-edge' })).toEqual(['longlight_shore.says.covered.water-edge', 'longlight_shore.activities.at']);
   });
 
-  it('knows how much room a thing with sides to it takes, and what the sea may cover', () => {
+  it('knows how much room a thing with sides to it takes, and what nobody gets to', () => {
     const withLandmark = (camp: string, id: string, over: Record<string, unknown>, spot: Record<string, unknown> = {}): string[] => {
       const base = requireEnvironment(camp);
       const landmarks = base.scene.landmarks.map((entry) => (entry.id === id ? { ...entry, ...over, stands: { ...entry.stands, ...spot } } : entry));
@@ -334,9 +333,9 @@ describe('validation', () => {
       expect(withLandmark(camp, id, {}, { wings: { asideM: 2 } })).toEqual(['stands.wings.roomM']);
       expect(withLandmark(camp, id, {}, { wings: { asideM: 40, roomM: 1 } })).toEqual(['stands.wings.asideM']);
     }
-    const covered = those((landmark) => landmark.covered !== undefined);
-    expect(covered.length).toBeGreaterThan(0);
-    for (const [camp, id] of covered) expect(withLandmark(camp, id, { covered: '' })).toEqual(['covered']);
+    const afar = those(({ stands }) => stands?.afar !== undefined);
+    expect(afar.length).toBeGreaterThan(0);
+    for (const [camp, id] of afar) expect(withLandmark(camp, id, {}, { afar: false })).toEqual(['stands.afar']);
   });
 
   it('rejects a catalogue with duplicate ids', () => {
@@ -684,9 +683,10 @@ describe('what makes each campsite itself', () => {
       }
       expect(arrival.walkSeconds.min).toBeGreaterThan(0);
     }
-    // And no two campsites open on the same line.
-    const openings = new Set(ENVIRONMENTS.map((e) => e.arrival.firstHeard));
-    expect(openings.size).toBe(ENVIRONMENTS.length);
+    // And no two campsites open on the same line, in what is written of them or in what they say.
+    for (const opening of [(e: EnvironmentManifest) => e.arrival.firstHeard, (e: EnvironmentManifest) => e.says.way.heard]) {
+      expect(new Set(ENVIRONMENTS.map(opening)).size).toBe(ENVIRONMENTS.length);
+    }
   });
 
   it('gives every campsite named things with something to say', () => {
@@ -820,235 +820,112 @@ describe('every authored field reaches somebody', () => {
   });
 });
 
+/** Every line of what a campsite says, and where in it that is. */
+const linesOf = (said: unknown, path: string): [path: string, line: string][] =>
+  typeof said === 'string' ? [[path, said]] : Object.entries(said as Record<string, unknown>).flatMap(([key, value]) => linesOf(value, `${path}.${key}`));
+
 /**
- * What a player is actually told, out of notes written in two voices.
+ * What somebody at a fire is told, as against what is written for whoever draws it.
  *
- * About a fifth of the catalogue's activity notes carry a sentence addressed
- * to the team rather than to the person at the fire — "the most patient
- * activity in the game and people love it", "the reference implementation",
- * "the shot this environment exists to produce". Those are worth keeping: they
- * are the clearest record anywhere of what each campsite is *for*. They must
- * not be read out at a campfire, and once the client started showing activity
- * notes as notices, they were.
- *
- * These pin the split, so that what a player hears is something a person read.
+ * It was one and the same. The notes came up on the screen, with the sentences
+ * about the game ("the most patient activity in the game and people love it")
+ * taken out on the way, and what was left was half of it longer than anybody
+ * reads over a picture and most of it a description of the picture. A campsite
+ * `says` its own lines now, and these hold them to what they are for.
  */
-const ARTEFACT =
-  /\b(the game|the catalogue|(?:the|entire|whole) product|environments?|players?|mechanic|microphone|the mix|insect layer|low-poly|PS1)\b/i;
+describe('what a campsite says', () => {
+  const everyLine = ENVIRONMENTS.flatMap(({ id, says }) => linesOf(says, id));
 
-describe('the voice a note is written in', () => {
-  it('never tells a player about the game, the catalogue or the product', () => {
-    const leaked: string[] = [];
-    for (const environment of ENVIRONMENTS) {
-      for (const activity of environment.activities) {
-        const shown = inWorld(activity.note);
-        if (/\b(the game|the catalogue|the product|this environment)\b/i.test(shown)) {
-          leaked.push(`${environment.id}/${activity.id}: ${shown}`);
-        }
+  it('is never more than two rows of a plate at once, and nor is anything else of its own that comes up on one', () => {
+    const long: string[] = [];
+    const atOnce = (where: string, line: string): void => {
+      if (rowsOf(line) > PLATE.rows) long.push(`${where}: ${line}`);
+    };
+    for (const [where, line] of everyLine) for (const turn of inTurns(line)) atOnce(where, turn);
+    for (const { id, activities, ambience, radio, wildlife } of ENVIRONMENTS) {
+      // What is on the radio is who it is and what they are playing. All of it that there is to be had in an hour or two.
+      for (const station of radio.stations) for (let i = 0; i < 60; i++) atOnce(id, `${station.name} — ${programmeSegment(station, 1, i).label}`);
+      // Whoever does not hear a sound is told what it is, in brackets.
+      for (const { label } of ambience.distantEvents) atOnce(id, `[${label}]`);
+      for (const { voice, clap } of ambience.echoes ?? []) for (const back of [voice, clap]) if (back) atOnce(id, `[${back}]`);
+      for (const { label } of wildlife) atOnce(id, `${label}, again.`);
+      for (const { ends, answered } of activities) {
+        if (answered) for (const back of [answered.far, answered.near]) atOnce(id, `[${back}]`);
+        if (ends) for (const { found } of [ends.out, ends.back]) for (const turn of inTurns(found)) atOnce(id, turn);
       }
     }
-    expect(leaked).toEqual([]);
+    expect(everyLine.length).toBeGreaterThan(300);
+    expect(long).toEqual([]);
   });
 
-  it('leaves the great majority of every note intact', () => {
-    let kept = 0;
-    let total = 0;
-    for (const environment of ENVIRONMENTS) {
-      for (const activity of environment.activities) {
-        total += activity.note.length;
-        kept += inWorld(activity.note).length;
-      }
-    }
-    expect(kept / total).toBeGreaterThan(0.82);
+  it('is about the place, and never about the game', () => {
+    const kept = ENVIRONMENTS.flatMap(({ id, activities, secrets, radio }) => [
+      ...activities.flatMap((activity) => [activity.label, activity.kept, activity.resident, activity.brings?.seen, activity.ends?.out.kept, activity.ends?.back.kept]),
+      ...secrets.map(({ title }) => title),
+      ...radio.stations.map(({ name }) => name),
+    ].flatMap((line): [string, string][] => (line === undefined ? [] : [[id, line]])));
+    expect([...everyLine, ...kept].filter(([, line]) => isOfTheGame(line))).toEqual([]);
+    // Which it can tell.
+    for (const aside of ['The most patient activity in the game.', 'This is the reason the audio engine exists.', 'Players find it by themselves.']) expect(isOfTheGame(aside)).toBe(true);
   });
 
-  /*
-   * Silence is a valid answer, and the catalogue does not currently need it.
-   *
-   * Four notes used to be a single sentence that was half description and half
-   * appraisal — "firelight on straight trunks is the most forgiving light in
-   * the catalogue" — and the filter, which works a sentence at a time, took
-   * the whole thing. Splitting each into two sentences kept both halves and
-   * gave the player the first. So every activity in the catalogue now has
-   * something a person at a fire may hear, and a new one that does not is a
-   * sentence away from having one.
-   */
-  it('leaves every activity with something a player may hear', () => {
-    const silent = ENVIRONMENTS.flatMap((environment) =>
-      environment.activities
-        .filter((activity) => inWorld(activity.note).length === 0)
-        .map((activity) => `${environment.id}/${activity.id}`),
-    );
-    expect(
-      silent,
-      'these notes are entirely design commentary — split the description out into its own sentence',
-    ).toEqual([]);
+  it('is said at that campsite and at no other, and there only once', () => {
+    const lines = everyLine.map(([, line]) => line);
+    expect(lines.filter((line, i) => lines.indexOf(line) !== i)).toEqual([]);
   });
 
-  it('leaves every signature activity with something to say', () => {
-    for (const environment of ENVIRONMENTS) {
-      const signature = environment.activities.find((a) => a.prominence === 'signature');
-      expect(signature, `${environment.id} has no signature activity`).toBeDefined();
-      expect(
-        inWorld(signature!.note).length,
-        `${environment.id}'s signature activity says nothing a player may hear`,
-      ).toBeGreaterThan(20);
-      expect(signature!.label.length).toBeGreaterThan(3);
+  it('is not what anybody can read off the label', () => {
+    for (const { id, says, scene, secrets } of ENVIRONMENTS) {
+      const named = [...scene.landmarks.map(({ id: what, label }) => [what, label, says.things[what]]), ...secrets.map(({ id: what, title }) => [what, title, says.finds[what]])];
+      for (const [what, name, line] of named) expect(line!.toLowerCase().replace(/[^a-z ]/g, ''), `${id}/${what}`).not.toBe(name!.toLowerCase().replace(/[^a-z ]/g, ''));
     }
   });
 
-  /*
-   * The activity notes were where this was found; they were not where it
-   * lived.
-   *
-   * The first pass filtered `activities[].note` and stopped there, and the
-   * end-to-end survey test promptly read a player two sentences from the
-   * cicada bottoms' own ambience prose: "that silence is the eeriest sound in
-   * the game", and "which is why the environment feels sheltered". The problem
-   * was never the activity list — it is that *every* authored string can end
-   * up in front of somebody, and 386 of them do.
-   *
-   * So this covers all of them: the ground and elevation notes, the weather
-   * character, the ambience, every distant sound, all five arrival beats,
-   * every landmark, every firewood source, every animal, the SM-01's own
-   * flavour, and the activities. `worldContent.ts` is where the filter is
-   * applied on the way to the simulation, and `App.tsx` applies it to the
-   * arrival, which the simulation never sees.
-   */
-  it('keeps the artefact out of all 386 player-facing strings', () => {
-    const leaked: string[] = [];
-    let checked = 0;
-    let fieldsWereStrings = 0;
-    for (const environment of ENVIRONMENTS) {
-      const fields: [string, string][] = [
-        ['scene.groundNote', environment.scene.groundNote],
-        ['scene.elevationNote', environment.scene.elevationNote],
-        ['weatherCharacter.temperatureNote', environment.weatherCharacter.temperatureNote],
-        ['weatherCharacter.windNote', environment.weatherCharacter.windNote],
-        ['weatherCharacter.exposureNote', environment.weatherCharacter.exposureNote],
-        ['ambience.insectNote', environment.ambience.insectNote],
-        ['ambience.reverbNote', environment.ambience.reverbNote],
-        ['arrival.approach', environment.arrival.approach],
-        ['arrival.firstHeard', environment.arrival.firstHeard],
-        ['arrival.firstSeen', environment.arrival.firstSeen],
-        ['arrival.underfoot', environment.arrival.underfoot],
-        ['arrival.arrivalBeat', environment.arrival.arrivalBeat],
-        ['machine.flavourNote', environment.machine.flavourNote],
-        ['machine.frostNote', environment.machine.frostNote],
-        ['machine.stickerHint', environment.machine.stickerHint],
-        ...environment.ambience.distantEvents.map(
-          (event, i): [string, string] => [`ambience.distantEvents[${i}]`, event.note],
-        ),
-        ...environment.scene.landmarks.map(
-          (landmark, i): [string, string] => [`scene.landmarks[${i}]`, landmark.note],
-        ),
-        ...environment.fuel.sources.map(
-          (source, i): [string, string] => [`fuel.sources[${i}]`, source.foundAs],
-        ),
-        ...environment.wildlife.map(
-          (species): [string, string] => [`wildlife.${species.id}`, species.note],
-        ),
-        ...environment.activities.map(
-          (activity): [string, string] => [`activities.${activity.id}`, activity.note],
-        ),
-      ];
-      /*
-       * And what is shown as it was written, with no filter in between: what a
-       * secret tells whoever finds it and what is on the dial. Two of those
-       * told somebody sitting on a beach that this was the cosiest the game
-       * ever got.
-       */
-      for (const [path, text] of [
-        ...environment.secrets.map((secret): [string, string] => [`secrets.${secret.id}`, `${secret.discovery} ${secret.telling} ${secret.leavesEvidence ?? ''}`]),
-        ...environment.radio.stations.map((station): [string, string] => [`radio.${station.id}`, station.note]),
-        ['radio.betweenStations', environment.radio.betweenStations],
-        ['radio.receptionNote', environment.radio.receptionNote],
-      ] as [string, string][]) {
-        if (ARTEFACT.test(text)) leaked.push(`${environment.id}/${path}: ${text}`);
-      }
-      for (const [path, text] of fields) {
-        checked++;
-        // A typo in the list above would silently check nothing — the first
-        // draft of this test read `weatherCharacter.frostNote`, which is not a
-        // field, and got `undefined` twelve times.
-        if (typeof text === 'string' && text.length > 0) fieldsWereStrings++;
-        const shown = inWorld(text);
-        if (ARTEFACT.test(shown)) leaked.push(`${environment.id}/${path}: ${shown}`);
-        // And nothing may be filtered away to nothing: an authored string that
-        // is entirely commentary leaves a player with silence where the
-        // catalogue promised a sentence. Split it in the manifest instead.
-        if (shown.length === 0) leaked.push(`${environment.id}/${path}: (nothing left)`);
-      }
+  it('has a line for everything there is one about, and none for anything there is not', () => {
+    /** Where there is something the matter, with something of it written differently. */
+    const wrongWith = (camp: string, write: (says: Record<string, any>) => void): string[] => {
+      const base = requireEnvironment(camp);
+      const says = structuredClone(base.says) as unknown as Record<string, any>;
+      write(says);
+      return validateEnvironment({ ...base, says } as EnvironmentManifest).map(({ path }) => path.replace(`${camp}.says.`, ''));
+    };
+    const [three, fine] = ['a '.repeat(40).trim(), 'It is quieter from here.'];
+    expect(wrongWith('pine_hollow', () => {})).toEqual([]);
+    expect(wrongWith('pine_hollow', (says) => { delete says['place'].wind; })).toEqual(['place.wind']);
+    expect(wrongWith('pine_hollow', (says) => { delete says['machine']; })).toEqual(['machine']);
+    expect(wrongWith('pine_hollow', (says) => { delete says['radio']; })).toEqual(['radio']);
+    for (const about of ['things', 'finds', 'wood']) {
+      expect(wrongWith('pine_hollow', (says) => { delete says[about][Object.keys(says[about])[0]!]; }), about).toEqual([expect.stringMatching(new RegExp(`^${about}\\.`))]);
+      expect(wrongWith('pine_hollow', (says) => { says[about].somewhere_else = fine; }), about).toEqual([`${about}.somewhere_else`]);
+      expect(wrongWith('pine_hollow', (says) => { delete says[about]; }), about).toEqual([about]);
     }
-    expect(checked).toBeGreaterThan(350);
-    expect(fieldsWereStrings, 'a field name in this list does not exist').toBe(checked);
-    expect(leaked).toEqual([]);
+    // Too long for a plate, too many of them, and not about the place.
+    expect(rowsOf(three)).toBe(3);
+    expect(wrongWith('pine_hollow', (says) => { says['way'].heard = three; })).toEqual(['way.heard']);
+    expect(wrongWith('pine_hollow', (says) => { says['machine'] = `${fine} ${fine}`; })).toEqual([]);
+    expect(wrongWith('pine_hollow', (says) => { says['machine'] = `${fine} ${fine} ${fine}`; })).toEqual(['machine']);
+    expect(wrongWith('pine_hollow', (says) => { says['place'].lie = 'The best camp in the game.'; })).toEqual(['place.lie']);
+    // A tip is about something there is to do here. A rail has one for each of the first three times along it.
+    expect(wrongWith('pine_hollow', (says) => { says['tips'] = { 'loon-answering': fine }; })).toEqual(['tips.loon-answering']);
+    expect(wrongWith('copperline_halt', (says) => { says['tips']['rail-walking'] = `${fine} ${fine} ${fine}`; })).toEqual([]);
+    expect(wrongWith('copperline_halt', (says) => { says['tips'].radio = `${fine} ${fine} ${fine}`; })).toEqual(['tips.radio']);
+    // And the tide is a thing to say something about where there are pools.
+    expect(wrongWith('longlight_shore', (says) => { delete says['place'].tide; })).toEqual(['place.tide']);
+    expect(wrongWith('longlight_shore', (says) => { delete says['covered']; })).toEqual(['covered']);
+    expect(wrongWith('pine_hollow', (says) => { says['place'].tide = fine; })).toEqual(['place.tide']);
   });
 
-  /*
-   * What a place says without being asked is one sentence.
-   *
-   * It was paragraphs, and at Pine Hollow a hundred and eighty words of them in
-   * the first half minute, over a picture of the things they described.
-   */
-  it('volunteers a sentence, and keeps the rest for whoever asks', () => {
-    for (const environment of ENVIRONMENTS) {
-      const w = environment.weatherCharacter;
-      for (const note of [
-        environment.arrival.approach,
-        w.windNote,
-        w.temperatureNote,
-        w.exposureNote,
-        environment.ambience.insectNote,
-        ...environment.activities.map((a) => a.note),
-        ...environment.ambience.distantEvents.map((e) => e.note),
-      ]) {
-        const said = opening(note);
-        const words = said.split(/\s+/).length;
-        // Enough to mean something, unless that is all there is of it, and not
-        // enough to be a page.
-        if (said !== inWorld(note)) expect(words, `${environment.id}: "${said}"`).toBeGreaterThan(3);
-        expect(words, `${environment.id}: "${said}"`).toBeLessThan(41);
-        expect(inWorld(note).startsWith(said), said).toBe(true);
-        // Nothing is lost between one press and the next.
-        expect(inTurns(note).join(' ')).toBe(inWorld(note));
-      }
-    }
+  it('is counted in rows as a plate would break it, between two words', () => {
+    const { letters } = PLATE;
+    expect(['', 'a', 'a'.repeat(letters), `${'a'.repeat(letters - 1)} b`, `${'a'.repeat(letters - 2)} b`, `${'a'.repeat(20)} ${'b'.repeat(20)} ${'c'.repeat(20)}`].map((line) => rowsOf(line))).toEqual([0, 1, 1, 2, 1, 3]);
+    expect(rowsOf('one two three', 7)).toBe(2);
   });
 
-  it('takes the next sentence along when the first is only a word or two', () => {
-    expect(inTurns('Enormous. Crickets in layers, near and far. It stops all at once, sometimes.')).toEqual([
-      'Enormous. Crickets in layers, near and far.',
-      'It stops all at once, sometimes.',
-    ]);
+  it('is told a sentence at a time, and the next along with one that is only a word or two', () => {
+    expect(inTurns('Enormous. Crickets in layers, near and far. It stops all at once, sometimes.')).toEqual(['Enormous. Crickets in layers, near and far.', 'It stops all at once, sometimes.']);
     expect(inTurns('Seven of them, in a line. All leaning.')).toEqual(['Seven of them, in a line. All leaning.']);
-    expect(opening('')).toBe('');
-  });
-
-  it('cuts at a sentence or not at all when there is only so long to read', () => {
-    const note = 'Stars. Below you. The water is holding the entire sky.';
-    expect(asMuchAs(note, 4)).toBe('Stars. Below you.');
-    expect(asMuchAs(note, 100)).toBe(note);
-    expect(asMuchAs('The reflector on the site post, catching your flashlight.', 5)).toBe('');
-  });
-
-  it('does not cut a sticker in half at an abbreviation', () => {
-    // "DEPT. OF PARKS · CLEARED, ..." was split after "DEPT." by a naive
-    // sentence rule, and the filter kept the abbreviation and dropped the
-    // sticker.
-    expect(inWorld('DEPT. OF PARKS · CLEARED, and a stamp under it.')).toBe(
-      'DEPT. OF PARKS · CLEARED, and a stamp under it.',
-    );
-  });
-
-  it('is a no-op on a note written entirely in the world', () => {
-    const clean = 'Dry twigs under the young firs, always.';
-    expect(inWorld(clean)).toBe(clean);
-    expect(hasAuthorAside(clean)).toBe(false);
-  });
-
-  it('finds the aside where there is one', () => {
-    expect(hasAuthorAside('Two returns. This is the reason the audio engine exists.')).toBe(true);
-    expect(inWorld('Two returns. This is the reason the audio engine exists.')).toBe('Two returns.');
+    expect(inTurns('')).toEqual([]);
+    // Nothing is lost between one press and the next.
+    for (const [, line] of everyLine) expect(inTurns(line).join(' ')).toBe(line);
   });
 });

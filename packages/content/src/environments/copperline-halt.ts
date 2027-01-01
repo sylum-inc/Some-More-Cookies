@@ -36,6 +36,50 @@ export const COPPERLINE_HALT: EnvironmentManifest = {
       'The platform is a metre high, forty metres long, and completely empty. The fire is in a ring of ballast stones at the far end, the SM-01 is standing under the lamp post as if it is waiting for a train, and the radio somebody left on is still going.',
     walkSeconds: { min: 28, max: 46 },
   },
+  says: {
+    way: {
+      heard: 'Wind through steel, and under it, very faint, a radio.',
+      seen: 'White letters, a long way off, that you cannot read yet.',
+      underfoot: 'Ballast, sleeper, ballast, and somebody else’s stride.',
+      there: 'A platform, forty metres long and completely empty.',
+      trail: 'You walk in on the sleepers. Everybody does.',
+    },
+    place: {
+      ground: 'Ballast and cinders, and one worn yellow line.',
+      lie: 'Dead level. The railway made it so.',
+      echo: 'One flat clap off the platform, and another room in the hut.',
+      wind: 'The gantry turns the wind into a note.',
+      cold: 'The concrete and the rails are still warm from the day.',
+      exposure: 'The hut is the only windbreak on the whole line.',
+      insects: 'One cricket under the platform is louder than the rest.',
+    },
+    things: {
+      name_board: 'Somebody repainted it, and got the spacing slightly wrong.',
+      the_platform: 'Bolt holes for three benches, and no benches.',
+      lamp_post: 'No lamp and no glass, but the bracket is still there.',
+      signal_gantry: 'Both arms down, and not a crack in the glass.',
+      stock_tank: 'There is one frog in it, and it is very determined.',
+      the_hut: 'The door does not lock.',
+    },
+    finds: {
+      ch_the_hut_shelf: 'A notebook of shifts that stops in the middle of a sentence. The pencil is still in the fold.',
+      ch_the_trade: 'A brass button, and it was not here before. A trade, for something you have not missed yet.',
+      ch_the_carrier_delay: 'The hum is playing KCHL too, four seconds late. Turn yours off, and that one keeps playing.',
+      ch_the_lamp_lights: 'A hurricane lantern, hung on the bracket, burning steadily. There is nobody there.',
+    },
+    wood: {
+      aspen: 'Aspen deadfall, light and dry. It snaps clean.',
+      oak: 'Sleeper offcuts, stacked square by somebody methodical.',
+      pine: 'Broken fence, with the staples still in it.',
+    },
+    machine: 'Somebody wired a spare fuse to the handle, just in case. It has never been needed.',
+    radio: 'Static full of half-signals, and a hum across all of them.',
+    tips: {
+      radio: 'The rails are four hundred metres of aerial.',
+      flashlight: 'Down the line, along the rails, until the beam gives up.',
+      'rail-walking': 'See how far you get along it. Nobody is counting but you. Either end of it is worth reaching.',
+    },
+  },
   scene: {
     ground: 'gravel-pad',
     groundNote:
@@ -49,7 +93,7 @@ export const COPPERLINE_HALT: EnvironmentManifest = {
       { id: 'name_board', label: 'The name board', kind: 'signage', handcrafted: true, stands: { from: 'trail', outM: -1.4, asideM: -4.4, roomM: 0.7 }, note: 'COPPERLINE HALT in white on dark green, on two posts, with one corner bent. Repainted at some point by somebody who matched the lettering carefully and got the spacing slightly wrong.' },
       { id: 'the_platform', label: 'The platform', kind: 'built', handcrafted: true, stands: { from: 'trail', outM: 7, asideM: -4.2, roomM: 0.7 }, note: 'Forty metres of concrete with a yellow edge line, three benches’ worth of bolt holes and no benches, and a drain that still drains.' },
       { id: 'lamp_post', label: 'The lamp post', kind: 'built', handcrafted: true, stands: { from: 'machine', outM: 0.5, asideM: 1.05, roomM: 0.3 }, note: 'Cast iron, fluted, with the lamp and the glass gone and the bracket still there. The SM-01 stands directly beneath it.' },
-      { id: 'signal_gantry', label: 'The signal gantry', kind: 'abandoned', handcrafted: true, stands: { from: 'trail', outM: 25.8, asideM: -4.9, roomM: 0.8 }, note: 'A steel lattice over the track with both arms down and the spectacle glass intact — one red, one green, catching firelight from four hundred metres away.' },
+      { id: 'signal_gantry', label: 'The signal gantry', kind: 'abandoned', handcrafted: true, stands: { from: 'trail', outM: 25.8, asideM: -4.9, roomM: 0.8, afar: true }, note: 'A steel lattice over the track with both arms down and the spectacle glass intact — one red, one green, catching firelight from four hundred metres away.' },
       { id: 'stock_tank', label: 'The stock tank', kind: 'built', handcrafted: false, stands: { from: 'anywhere', outM: 8.6, roomM: 1.7, behindM: 1.2 }, note: 'A corrugated steel tank, half full of rainwater, with a float valve that has not worked in years and a skin of duckweed and one very determined frog.' },
       { id: 'the_hut', label: 'The permanent way hut', kind: 'abandoned', handcrafted: true, stands: { from: 'anywhere', outM: 12.5, roomM: 2.6, behindM: 1.5 }, note: 'A brick hut the size of a shed with a fireplace, a stove pipe, a bench, and a door that does not lock.' },
     ],
@@ -215,11 +259,11 @@ export const COPPERLINE_HALT: EnvironmentManifest = {
       kept: 'You have walked a rail at Copperline Halt. How far is between you and it.',
       ends: {
         out: {
-          found: 'The gantry, from underneath. Both arms are down, and there is not a crack in the glass. The wind finds the one note in it, and holds it, and lets go.',
+          found: 'The gantry, from underneath. The wind finds the one note in it, and lets go.',
           kept: 'You followed the line at Copperline Halt out through the dust to the signal gantry. Looking back there was one orange dot, and it was yours.',
         },
         back: {
-          found: 'The rails stop. No buffer, and no sign. Somebody has stood a kitchen chair where the next sleeper would be, facing on out.',
+          found: 'The rails stop. No buffer, and no sign. There is a kitchen chair where the next sleeper would be.',
           kept: 'Go the other way from Copperline Halt and the rails just stop. There is a chair there, for looking at the rest of it.',
         },
       },

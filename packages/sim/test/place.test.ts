@@ -31,8 +31,8 @@ const NOTES: PlaceNotes = {
   reverb: 'Short, dry, absorbed.',
   nightRangeC: { min: 2, max: 11 },
   distant: [
-    { id: 'far_car', label: 'A car on the loop road', weight: 3, minGapSeconds: 240, note: 'Tyres on gravel, then nothing.' },
-    { id: 'snag_creak', label: 'The snag creaks', weight: 5, minGapSeconds: 90, note: 'A long wooden complaint overhead.' },
+    { id: 'far_car', label: 'A car on the loop road', weight: 3, minGapSeconds: 240 },
+    { id: 'snag_creak', label: 'The snag creaks', weight: 5, minGapSeconds: 90 },
   ],
 };
 
@@ -292,8 +292,8 @@ describe('eeriness', () => {
       ...NOTES,
       eeriness,
       distant: [
-        { id: 'far_car', label: 'A car', weight: 3, minGapSeconds: 30, note: '' },
-        { id: 'snag_creak', label: 'The snag', weight: 5, minGapSeconds: 30, note: '' },
+        { id: 'far_car', label: 'A car', weight: 3, minGapSeconds: 30 },
+        { id: 'snag_creak', label: 'The snag', weight: 5, minGapSeconds: 30 },
       ],
     });
     const share = (notes: PlaceNotes): number => {

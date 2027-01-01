@@ -72,10 +72,12 @@ import { Passport, decodeSize, passportPage } from '../src/ui/Passport.js';
 import { Scan, scanPage } from '../src/ui/Scan.js';
 import { Terminal, terminalPage } from '../src/ui/Terminal.js';
 import { CampfirePanel, campfirePage } from '../src/ui/Campfire.js';
+import { waysPage } from '../src/ui/Hud.js';
 import { closeRect, overlayPage, overlayView } from '../src/ui/PixelPanel.js';
 import { GLOBAL_CSS, TOKENS } from '../src/ui/styles.js';
 import { hasGlyph } from '../src/render/bitmapFont.js';
-import { deriveMachineIdentity, deriveSandwich, PROGRAMS, type SandwichRecord } from '@somemore/sim';
+import { ENVIRONMENTS } from '@somemore/content';
+import { deriveMachineIdentity, deriveSandwich, PROGRAMS, type SandwichRecord, type WayTo } from '@somemore/sim';
 import type { Campfire } from '../src/net/campfire.js';
 import type { ScanFlow, ScanState } from '../src/net/codes.js';
 import {
@@ -428,6 +430,9 @@ const PAGES: readonly (readonly [string, readonly PanelBlock[]])[] = [
   ['Checkout', terminalPage(SANDWICH, 'checkout', null, EMPTY_ADDRESS, '', true).blocks],
 ];
 
+/** As it is drawn, by how many eighths of a turn to the right it is. */
+const ARROW_OF = ['↑', '↗', '→', '↘', '↓', '↙', '←', '↖'];
+
 function laidOut(blocks: readonly PanelBlock[], [width, height]: readonly [number, number], text: number) {
   const { view, spec } = overlayPage(width, height, 10, blocks, text);
   return { view, spec, layout: layoutPanel(spec) };
@@ -507,6 +512,74 @@ describe('drawn rather than said', () => {
           expect(apart, `${cap.line.text} at ${size.join('x')}`).toBe(true);
         }
       });
+    }
+  });
+});
+
+describe('the ways there are from here, as a page', () => {
+  /** As many as there ever are, by the longest names in the catalogue, at every one of the ways there are to point. */
+  const names = ENVIRONMENTS.flatMap(({ scene, activities }) => [...scene.landmarks, ...activities].map(({ label }) => label)).sort((a, b) => b.length - a.length);
+  const most: readonly WayTo[] = Array.from({ length: 8 }, (_, i) => ({ id: String(i), name: names[i]!, eighth: i as WayTo['eighth'], paces: i === 2 ? null : 3 + i * 15 }));
+  const usual: readonly WayTo[] = [
+    { id: 'fire', name: 'The fire', eighth: 0, paces: 3 },
+    { id: 'moth-sheet', name: 'Hang the moth sheet', eighth: 7, paces: 12 },
+    { id: 'bear_box', name: 'The bear box', eighth: 2, paces: 9 },
+    { id: 'the_creek', name: 'The creek', eighth: 4, paces: 14 },
+    { id: 'far_range', name: 'The far range', eighth: 1, paces: null },
+    { id: 'something', name: 'Something moving', eighth: 5, paces: null },
+  ];
+  const listed = (ways: readonly WayTo[], [width, height]: readonly [number, number], text: number) => {
+    const { spec, view } = overlayPage(width, height, 10, waysPage(ways), text, { anchor: 'corner', maxFraction: 0.62, snug: true });
+    return { spec, view, layout: layoutPanel(spec) };
+  };
+
+  it('has an arrow that the font can draw for every way there is, and no two the same', () => {
+    const [block] = waysPage(most);
+    const arrows = block!.kind === 'ways' ? block!.rows.map(({ arrow }) => arrow) : [];
+    expect(new Set(arrows).size).toBe(8);
+    for (const arrow of arrows) expect(hasGlyph(arrow), arrow).toBe(true);
+  });
+
+  it('says what the number is of once, and leaves out the one that there is none for', () => {
+    const [block] = waysPage(usual);
+    expect(block!.kind === 'ways' && block!.rows.map(({ far }) => far)).toEqual(['3 paces', '12', '9', '14', '', '']);
+    const [near] = waysPage([{ ...usual[4]! }, { ...usual[0]!, paces: 1 }, usual[1]!]);
+    expect(near!.kind === 'ways' && near!.rows.map(({ far }) => far)).toEqual(['', '1 pace', '12']);
+  });
+
+  it('has each number at the end of its own row, and never on the words', () => {
+    for (const ways of [usual, most]) for (const size of WINDOWS) for (const text of [0.85, 1, 1.45, 1.8]) {
+      const { layout } = listed(ways, size, text);
+      const at = `${size.join('x')} at ${String(text)}`;
+      const lines = layout.blocks[0]!.lines;
+      const ends = new Set<number>();
+      for (const [i, { name, paces }] of ways.entries()) {
+        const arrow = lines.findIndex(({ text: said }, n) => said === ARROW_OF[ways[i]!.eighth] && n >= i);
+        const row = lines[arrow]!;
+        const own = lines.filter(({ rect }) => rect.y === row.rect.y);
+        // The arrow, the beginning of its name, and the number, from left to right.
+        expect(own.length, `${name}, ${at}`).toBe(paces === null ? 2 : 3);
+        const [a, b, c] = [...own].sort((one, other) => one.rect.x - other.rect.x);
+        expect(name.startsWith(b!.text), `${name}, ${at}`).toBe(true);
+        expect(a!.rect.x + a!.rect.width, at).toBeLessThan(b!.rect.x);
+        if (c) {
+          expect(b!.rect.x + b!.rect.width, at).toBeLessThan(c.rect.x);
+          ends.add(c.rect.x + c.rect.width);
+        }
+      }
+      expect(ends.size, at).toBe(1);
+    }
+  });
+
+  it('is no bigger than what is on it, and all of it is to be seen at once', () => {
+    for (const size of WINDOWS) {
+      const { spec, view, layout } = listed(usual, size, 1);
+      const at = size.join('x');
+      expect(layout.overflow, at).toBe(false);
+      const [left, right] = [Math.min(...layout.blocks[0]!.lines.map(({ rect }) => rect.x)), Math.max(...layout.blocks[0]!.lines.map(({ rect }) => rect.x + rect.width))];
+      expect(spec.rect.width - (right - left), at).toBeLessThan(32 * layout.metrics.scale);
+      // Less than a fifth of the picture, on anything but the smallest phone there is. It was up to three fifths, and there was more to scroll to.
+      expect((spec.rect.width * spec.rect.height * view.scale ** 2) / (size[0] * size[1]), at).toBeLessThan(size[0] === 360 ? 0.27 : 0.2);
     }
   });
 });
@@ -757,11 +830,44 @@ describe('what the Passport prints', () => {
    * in the state — `sandwichCount` is right there and has never been shown.
    */
   it('is a record rather than a total', () => {
-    const { blocks } = passportPage(stamped, undefined, true);
-    const printed = blocks.map((block) => ('text' in block ? block.text : '')).join('\n');
+    const { blocks } = passportPage({ ...stamped, entries: made(3) }, undefined, true);
+    const printed = blocks.flatMap((block) => ('text' in block ? [block.text] : block.kind === 'smores' ? block.smores.map(({ name, when, said }) => `${name} ${when} ${said}`) : [])).join('\n');
     expect(printed).not.toContain('47');
     expect(printed).not.toMatch(/\b\d+\s*\/\s*\d+\b/);
     expect(printed.toLowerCase()).not.toMatch(/score|streak|total|complete/);
+  });
+
+  /** So many of them, each made on an evening of its own, and all of them the first of that evening. */
+  const made = (many: number): PassportState['entries'] =>
+    Array.from({ length: many }, (_, n) => ({ id: SANDWICH.id, sandwich: { ...SANDWICH, seed: n + 1 }, savedAt: Date.UTC(2026, 4, 12 + n, 22) }));
+
+  it('shows each one they made, with its name and its night, and leaves the receipt to the machine', () => {
+    const { blocks } = passportPage({ ...PASSPORT, entries: made(3) }, undefined, true);
+    const record = blocks.flatMap((block) => (block.kind === 'smores' ? block.smores : []));
+    expect(record.map(({ name, when }) => `${name}, ${when}`)).toEqual(['Golden, 12 May 2026', 'Golden, 13 May 2026', 'Golden, 14 May 2026']);
+    // Two evenings call their first one the same, and they are still two.
+    expect(new Set(record.map(({ id }) => id)).size).toBe(3);
+    const printed = blocks.flatMap((block) => ('text' in block ? [block.text] : [])).join('\n');
+    expect(printed).not.toMatch(/ROAST|STACK|UNIT|CYCLE|TURNED/);
+    // Whoever cannot see it is told what there is to see.
+    const html = passportMarkup(1, { ...PASSPORT, entries: made(1) });
+    for (const words of ['Golden, 12 May 2026', SANDWICH.caption, 'Evenly golden', 'Neatly stacked']) expect(html).toContain(words);
+  });
+
+  it('draws one from before there was so much to it as a plain one', () => {
+    const old = made(1).map((entry) => ({ ...entry, sandwich: { ...entry.sandwich, appearance: undefined as never } }));
+    const [block] = passportPage({ ...PASSPORT, entries: old }, undefined, true).blocks.filter(({ kind }) => kind === 'smores');
+    expect(block?.kind === 'smores' && block.smores[0]!.look.layerOffsets).toHaveLength(5);
+  });
+
+  it('calls what they found by its name, and never by what it is called in the code', () => {
+    for (const { id, secrets } of ENVIRONMENTS) {
+      const found = [...secrets.map((secret) => secret.id), 'one_that_is_not_in_the_file_any_more'].map((secretId) => ({ secretId, at: 1, visitIndex: 1, oneTime: true, evidence: 'What it leaves behind it, at some length.' }));
+      const here = { environmentId: id, visits: 3, lastVisitAt: 0, secrets: found, residents: {}, traces: [], sightings: [], constellations: [] } as unknown as PassportState['campsites'][string];
+      const printed = passportPage(PASSPORT, here, true).blocks.flatMap((block) => ('text' in block ? [block.text] : [])).join('\n');
+      for (const { title } of secrets) expect(printed, id).toContain(title);
+      expect(printed, id).not.toMatch(/_|leaves behind/);
+    }
   });
 
   it('keeps the stub a reader can find', () => {
@@ -879,6 +985,8 @@ describe('the copy all five panels ship', () => {
         return block.marks.map((mark) => mark.label);
       case 'photos':
         return block.photos.map((photo) => photo.caption);
+      case 'smores':
+        return block.smores.flatMap(({ name, when }) => [name, when]);
       case 'aperture':
         return [block.label];
       case 'keys':
@@ -960,9 +1068,13 @@ describe('the stylesheet the HUD still depends on', () => {
     expect(tall).toMatch(/overflow:\s*hidden/);
     expect(rule('.sm-hud-rest')).toMatch(/flex:\s*1 1 0/);
     expect(rule('.sm-hud-rest')).toMatch(/min-height:\s*0/);
-    for (const area of ['words', 'stick', 'bite', 'acts']) {
+    for (const area of ['words', 'stick', 'acts']) {
       expect(rule(`.sm-hud-${area}`)).toMatch(new RegExp(`grid-area:\\s*${area}`));
     }
+    // What nobody can see until they have tabbed to it has no room to itself, and is in the way of nothing.
+    expect(rule('.sm-hud-bite')).toMatch(/position:\s*absolute/);
+    expect(rule('.sm-hud-bite')).toMatch(/pointer-events:\s*none/);
+    expect(GLOBAL_CSS).not.toMatch(/"[^"\n]*\bbite\b[^"\n]*"/);
     // Wide: the words and the acts share a row, so the bottom of the frame is
     // as tall as the taller of them rather than as tall as both.
     const wide = /@media \(min-aspect-ratio: 1\/1\)\s*\{([\s\S]*?)\n  \}/.exec(GLOBAL_CSS);

@@ -35,6 +35,7 @@ import {
   type SoundsFromAnywhere,
   type StationProgrammingManifest,
 } from './schema.js';
+import { inTurns, isOfTheGame, PLATE, rowsOf } from './voice.js';
 
 /* -------------------------------------------------------------------------- */
 /* Issue reporting                                                            */
@@ -332,6 +333,64 @@ function validateArrival(issues: Issues, path: string, value: unknown): void {
   range(issues, `${path}.walkSeconds`, value['walkSeconds'], 1, 300);
 }
 
+/** One line, on one plate. */
+function line(issues: Issues, path: string, value: unknown): void {
+  const said = str(issues, path, value);
+  if (said === null) return;
+  if (rowsOf(said) > PLATE.rows) issues.add(path, `must fit on ${PLATE.rows} rows of ${PLATE.letters} letters`);
+  if (isOfTheGame(said)) issues.add(path, 'must be about the place, and not about the game');
+}
+
+/** A line that is told in turns, each of which has a plate to itself. */
+function turns(issues: Issues, path: string, value: unknown, most = 2): void {
+  const said = str(issues, path, value);
+  if (said === null) return;
+  const told = inTurns(said);
+  if (told.length > most) issues.add(path, `must be told in no more than ${most} turns`);
+  for (const turn of told) line(issues, path, turn);
+}
+
+/** What there is of something here, by what it goes by. */
+const idsOf = (list: unknown, key = 'id'): readonly string[] => (Array.isArray(list) ? list.filter(isRecord).map((one) => String(one[key])) : []);
+
+/** Everything that has something to say has a line, and no line is about something that is not here. */
+function validateSays(issues: Issues, path: string, value: unknown, { scene, secrets, fuel, activities }: Record<string, unknown>): void {
+  if (!isRecord(value)) {
+    issues.add(path, 'must be an object');
+    return;
+  }
+  const things = landmarkIds(scene);
+  const pools = Array.isArray(activities) ? activities.filter(isRecord).find(({ id }) => id === 'tide-pooling') : undefined;
+
+  /** A line for each of `all`, and for nothing that is not one of `any`. */
+  const each = (key: string, all: readonly string[], any: readonly string[], check: typeof line): void => {
+    const said = value[key];
+    if (said === undefined && all.length === 0) return;
+    if (!isRecord(said)) {
+      issues.add(`${path}.${key}`, 'must be an object');
+      return;
+    }
+    for (const id of new Set([...all, ...Object.keys(said)])) {
+      if (any.includes(id)) check(issues, `${path}.${key}.${id}`, said[id]);
+      else issues.add(`${path}.${key}.${id}`, 'there is no such thing here');
+    }
+  };
+
+  const way = ['heard', 'seen', 'underfoot', 'there', 'trail'];
+  each('way', way, way, line);
+  const place = ['ground', 'lie', 'echo', 'wind', 'cold', 'exposure', 'insects', ...(pools ? ['tide'] : [])];
+  each('place', place, place, line);
+  each('things', things, things, turns);
+  each('covered', pools && typeof pools['at'] === 'string' ? [pools['at']] : [], things, turns);
+  each('finds', idsOf(secrets), idsOf(secrets), turns);
+  const woods = isRecord(fuel) ? idsOf(fuel['sources'], 'woodId') : [];
+  each('wood', woods, woods, line);
+  turns(issues, `${path}.machine`, value['machine']);
+  line(issues, `${path}.radio`, value['radio']);
+  // A rail is walked again and again, and there is one for each of the first three goes at it.
+  each('tips', [], idsOf(activities), (all, where, said) => turns(all, where, said, where.endsWith('.rail-walking') ? 3 : 2));
+}
+
 function validateScene(issues: Issues, path: string, value: unknown): void {
   if (!isRecord(value)) {
     issues.add(path, 'must be an object');
@@ -383,6 +442,7 @@ function validateScene(issues: Issues, path: string, value: unknown): void {
         if (stands['northward'] !== undefined && (typeof stands['northward'] !== 'boolean' || stands['from'] !== 'shore')) issues.add(`${lmPath}.stands.northward`, 'must be a boolean, along the shore');
         if (stands['roomM'] !== undefined) num(issues, `${lmPath}.stands.roomM`, stands['roomM'], 0.2, 12);
         if (stands['behindM'] !== undefined) num(issues, `${lmPath}.stands.behindM`, stands['behindM'], 0, 12);
+        if (stands['afar'] !== undefined && stands['afar'] !== true) issues.add(`${lmPath}.stands.afar`, 'must be true, or not there');
         if (stands['wings'] !== undefined) {
           const { wings } = stands;
           if (!isRecord(wings)) issues.add(`${lmPath}.stands.wings`, 'must be an object when present');
@@ -394,7 +454,6 @@ function validateScene(issues: Issues, path: string, value: unknown): void {
       }
     }
     str(issues, `${lmPath}.note`, landmark['note']);
-    if (landmark['covered'] !== undefined) str(issues, `${lmPath}.covered`, landmark['covered']);
   });
 
   const water = value['water'];
@@ -756,11 +815,9 @@ function validateActivities(issues: Issues, path: string, value: unknown, { scen
     }
     const pools = id === 'tide-pooling';
     if (pools) {
-      str(issues, `${ePath}.covered`, entry['covered']);
       str(issues, `${ePath}.resident`, entry['resident']);
-      str(issues, `${ePath}.uncovered`, entry['uncovered']);
       if (at === undefined || at === 'water-edge') issues.add(`${ePath}.at`, 'must be the shelf they are in');
-    } else if (['covered', 'uncovered', 'resident'].some((word) => entry[word] !== undefined)) issues.add(ePath, 'only tide pools are covered, or lived in');
+    } else if (entry['resident'] !== undefined) issues.add(ePath, 'only tide pools are lived in');
     const book = entry['book'];
     if (book !== undefined) validateBook(issues, `${ePath}.book`, book, (secret) => has(secrets, secret));
     if (KEEPS.includes(id) || book !== undefined) {
@@ -1027,6 +1084,7 @@ export function validateEnvironment(value: unknown, pathPrefix?: string): readon
 
   validateCharacter(issues, `${path}.character`, value['character']);
   validateArrival(issues, `${path}.arrival`, value['arrival']);
+  validateSays(issues, `${path}.says`, value['says'], value);
   validateScene(issues, `${path}.scene`, value['scene']);
   validateWeather(issues, `${path}.weather`, value['weather'], value['scene']);
   prose(issues, `${path}.weatherCharacter`, value['weatherCharacter'], [

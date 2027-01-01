@@ -36,6 +36,51 @@ export const LONGLIGHT_SHORE: EnvironmentManifest = {
       'You come around the end of a drift log the size of a bus and the wind stops, completely, and the fire is right there in the pocket of stillness behind it.',
     walkSeconds: { min: 30, max: 46 },
   },
+  says: {
+    way: {
+      heard: 'The surf. One slow breath in, and one slow breath out.',
+      seen: 'A light, sweeping round, long before you see a fire.',
+      underfoot: 'Wet planks, then dry sand that squeaks.',
+      there: 'You come round the end of the big log, and the wind stops.',
+      trail: 'Wet salal to your shoulders, and then, all at once, beach.',
+    },
+    place: {
+      ground: 'Firelight makes a crater of every footprint.',
+      lie: 'Dead flat, all the way to the water.',
+      echo: 'What you shout at the sea never comes back.',
+      wind: 'The wind never lets up, except behind the log.',
+      cold: 'The cold is in the damp, on the side away from the fire.',
+      exposure: 'The log is the only windbreak on the beach.',
+      insects: 'One sand fly, ticking against the lantern.',
+      tide: 'There is black rock out at the north end tonight.',
+    },
+    things: {
+      the_big_log: 'Twenty metres of spruce, and no wind behind it.',
+      point_light: 'It comes round every nine seconds, and never says why.',
+      plank_walk: 'There is a boot heel stuck between two of them.',
+      wrack_line: 'It is different every time, and you never see it move.',
+      tide_pools: 'Three pools, and there is somebody in all of them.',
+    },
+    covered: {
+      tide_pools: 'The pools are under there, and the tide is over them.',
+    },
+    finds: {
+      ls_float_with_a_name: 'The date is next year. The paint is very old.',
+      ls_light_stutters: 'Forty seconds of real dark, and the fire is all there is.',
+      ls_boot_in_the_planks: 'Under it is a permit for a campsite a long way from here. It is stamped, and was never used.',
+      ls_fox_brings_something: 'A bottle cap, a spoon, once a key. It has decided this is where things get put.',
+    },
+    wood: {
+      driftwood: 'Off the wrack line. Dry on top, soaked underneath.',
+      pine: 'A bundle somebody carried down and did not use.',
+      oak: 'One broken pallet slat, nail holes and all.',
+    },
+    machine: 'Salt has been at it for years, and it still runs perfectly.',
+    radio: 'Static that breathes in time with the surf.',
+    tips: {
+      'stone-skipping': 'Two skips here is a triumph.',
+    },
+  },
   scene: {
     ground: 'fine-sand',
     groundNote:
@@ -78,7 +123,6 @@ export const LONGLIGHT_SHORE: EnvironmentManifest = {
         handcrafted: true,
         stands: { from: 'shore', outM: 0.8, asideM: 13, northward: true, roomM: 3.2, behindM: 3.4 },
         note: 'A low shelf of black rock at the north end, still wet. The sea has left three pools in the top of it, and there is somebody in all of them.',
-        covered: 'The pools are under there. The tide is over them tonight, and you can hear it going in and out of the holes.',
       },
     ],
     elevation: 'flat',
@@ -233,8 +277,6 @@ export const LONGLIGHT_SHORE: EnvironmentManifest = {
       prominence: 'signature',
       note: 'North end, low water only. Anemones close as your light passes; a hermit crab wearing a bottle cap lives in the third pool and is there every visit.',
       at: 'tide_pools',
-      covered: 'North end, low water only, and tonight the sea is over them.',
-      uncovered: 'The tide is a long way out. There is black rock showing at the north end that is not usually there.',
       resident: 'There is a hermit crab in the third pool, wearing a bottle cap. It was in.',
     },
     { id: 'stargazing', label: 'Stargaze', prominence: 'available', note: 'The sky opens all the way up when the marine layer lifts, which it does about one visit in three. The most open sky in the catalogue.' },

@@ -156,6 +156,7 @@ import { Soak } from './Soak.js';
 import { besideTub, canReachTub, headOverTub, sitsIn, tubId, upToTub } from './soak.js';
 import { TidePools } from './TidePools.js';
 import { LEFT_IT_M, besidePool, downAt, headOver, poolNamed } from './pools.js';
+import { seen } from './said.js';
 import { MothSheet } from './MothSheet.js';
 import { backFromSheet, canReachSheet, hasLeftSheet, headAtSheet, isAtSheet, onSheet, upAtSheet, upToSheet, worthSeeing } from './mothsheet.js';
 import { NightSky } from './NightSky.js';
@@ -935,7 +936,7 @@ export function World({
     if (heldOutSeconds.current < HOLD_OUT_SECONDS) return;
     heldOutTo.current = near.accountId;
     if (fire.offer(MARSHMALLOW_OBJECT_ID, 'marshmallow', near.accountId)) {
-      store.setSubtitle(`[you hold it out to ${near.name}]`);
+      store.report(seen(`you hold it out to ${near.name}`));
     }
   };
 
@@ -1831,7 +1832,8 @@ export function World({
           const result = gatherFuel(ritual, patchId);
           if (result.full) store.setNotice('Your arms are full. Take it back to the fire first.');
           else if (result.empty) store.setNotice('Nothing left here worth carrying.');
-          else if (result.taken) store.setNotice(result.introduction ?? describeArmful(ritual.gathering));
+          else if (result.introduction) store.setNotice(result.introduction);
+          else if (result.taken) store.report(seen(describeArmful(ritual.gathering)));
           store.touch();
         }}
         onTakeWood={(woodId) => {
@@ -1850,7 +1852,7 @@ export function World({
            * rate off a panel.
            */
           const wood = WOOD_TYPES[woodId];
-          if (wood) store.tell(`wood:${woodId}`, [`${wood.label}. ${wood.note}`]);
+          if (wood) store.tell(`wood:${woodId}`, inTurns(`${wood.label}. ${wood.note}`));
           store.touch();
         }}
         {...(walkable.basin ? { basin: walkable.basin } : {})}
@@ -2074,12 +2076,13 @@ export function World({
            */
           if (inward > BANK_SWEEP) {
             tendFire(ritual, { type: 'bank' });
-            store.setNotice('Ash over the coals. They will keep.');
+            store.explain('ash over the coals', 'Ash over the coals. They will keep.');
           } else if (ritual.gathering.armful.length > 0) {
             const before = describeArrangement(ritual.fire);
             if (layFuel(ritual, { spot: { x, z } })) {
               const after = describeArrangement(ritual.fire);
-              store.setNotice(after !== before ? arrangementNote(after) : describeArmful(ritual.gathering));
+              if (after !== before) store.explain(`wood laid ${after}`, arrangementNote(after));
+              else store.report(seen(describeArmful(ritual.gathering)));
             }
           } else {
             tendFire(ritual, { type: 'rake' });
@@ -2097,7 +2100,7 @@ export function World({
           const before = describeArrangement(ritual.fire);
           tendFire(ritual, { type: 'move-log', logId, spot: { x, z } });
           const after = describeArrangement(ritual.fire);
-          if (after !== before) store.setNotice(arrangementNote(after));
+          if (after !== before) store.explain(`wood laid ${after}`, arrangementNote(after));
           store.touch();
         }}
         canTouch={() => atThePit(player) && handsFreeForTheFire(ritual.stage)}

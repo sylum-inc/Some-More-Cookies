@@ -35,6 +35,48 @@ export const PINE_HOLLOW: EnvironmentManifest = {
       'The trees open into a bowl maybe fifteen metres across. The fire ring is already going low and orange, and the SM-01 stands at the edge of the light with its idle lamp on.',
     walkSeconds: { min: 22, max: 38 },
   },
+  says: {
+    way: {
+      heard: 'The creek, like white noise, and it never changes.',
+      seen: 'One orange reflector, on the post for site 11.',
+      underfoot: 'Gravel, then needles that give a little with every step.',
+      there: 'The trees open into a bowl. One small lamp is on at the edge.',
+      trail: 'Down between two rows of pines, and the road goes quiet.',
+    },
+    place: {
+      ground: 'Rust-brown needles, worn to bare dirt around the fire.',
+      lie: 'A shallow bowl. The smoke pools in it, and so does the quiet.',
+      echo: 'A clap comes back short and dry, off the trunks.',
+      wind: 'You hear the wind in the tops before you feel it.',
+      cold: 'Warm at the fire. Three steps back, it is not.',
+      exposure: 'Sheltered on three sides, and tonight it is the fourth.',
+      insects: 'Stand up too fast, and every cricket stops.',
+    },
+    things: {
+      site_post_11: 'Site 11. It has always been site 11.',
+      bear_box: 'Dented, top left, by something that wanted in.',
+      leaning_snag: 'It creaks in the wind, and it never falls.',
+      creek_stones: 'The middle one wobbles.',
+      clothesline: 'The groove in the stump behind it is as wide as a torch.',
+    },
+    finds: {
+      ph_carved_initials: 'Two sets of initials, always together, four different years. Then one set alone, much later, in a shakier hand.',
+      ph_lantern_on_the_road: 'The wrong way for a car, and too steady for a person. It passes, and the crickets pick up again.',
+      ph_creek_tin: 'A photograph of this site, with a different fire ring. And a note: "if you find this, put it back."',
+      ph_squirrel_hoard: 'Cones, a bottle cap, and foil off a marshmallow bag.',
+    },
+    wood: {
+      pine: 'Split rounds by the bear box, sold on trust.',
+      oak: 'Two heavy pieces somebody left, half buried in the needles.',
+      aspen: 'Deadfall from the edge of the bowl. It snaps dry.',
+    },
+    machine: 'The pad it stands on is older than it is. Damp gets in the gasket, and the first close rarely takes.',
+    radio: 'Soft hiss, and the ghost of a station three counties over.',
+    tips: {
+      flashlight: 'The reflector on the site post answers from anywhere.',
+      fishing: 'Small trout, behind the stones.',
+    },
+  },
   scene: {
     ground: 'pine-duff',
     groundNote:

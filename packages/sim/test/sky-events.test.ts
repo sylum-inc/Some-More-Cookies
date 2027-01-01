@@ -174,7 +174,7 @@ describe('a storm eighty kilometres off', () => {
   });
 
   it('is what the thunder at the coulee comes from', () => {
-    const thunder = { id: 'far_thunder', label: 'Thunder', weight: 5, minGapSeconds: 60, note: 'After the flash.', during: 'heat-lightning' } as const;
+    const thunder = { id: 'far_thunder', label: 'Thunder', weight: 5, minGapSeconds: 60, during: 'heat-lightning' } as const;
     const heardWith = (skyEvent: SkyEvent): number => {
       const place = createPlace();
       const rng = createRng(6);

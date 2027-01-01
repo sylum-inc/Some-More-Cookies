@@ -35,6 +35,49 @@ export const CEDAR_SWITCHBACK: EnvironmentManifest = {
       'The last switchback comes out onto a flat bench between two enormous cedars, and the fire is there, and the sound of the creek drops by half because the bench is out of the slot.',
     walkSeconds: { min: 38, max: 58 },
   },
+  says: {
+    way: {
+      heard: 'The creek, and then the creek again, from the other way.',
+      seen: 'One trunk, filling everything, with moss growing on the moss.',
+      underfoot: 'Wet cedar stairs, with chicken wire for grip.',
+      there: 'Two enormous cedars, and the creek drops to half.',
+      trail: 'Switchbacks, stairs, ferns at head height. It smells green.',
+    },
+    place: {
+      ground: 'Red cedar litter under moss, silent to walk on.',
+      lie: 'The bench is flat because somebody cut it flat, long ago.',
+      echo: 'A shout comes back twice, off one wall and then the other.',
+      wind: 'The wind is up in the canopy. It never gets down here.',
+      cold: 'The trees are a lid. It is warmer here than up the slope.',
+      exposure: 'Rain gets here as one big drop at a time.',
+      insects: 'One cranefly, bumping into things.',
+    },
+    things: {
+      the_two_cedars: 'One is hollow, and dry inside in any weather.',
+      plank_bridge: 'Some of the cable is newer than the rest.',
+      the_slot: 'The pool at the bottom stays green, even at night.',
+      trail_sign: 'One arrow has been prised off.',
+      the_cache_box: 'Three lighters, a pencil stub and a small ceramic bird.',
+    },
+    finds: {
+      cs_hollow_cedar: 'Dry maple, stacked, and eleven candle stubs in a row. Somebody means to come back, and never seems to.',
+      cs_cache_logbook: 'Everyone writes about the trees. One line, in pencil: "heard it twice, same as last year."',
+      cs_bridge_signal: 'Four notes of a music box, with this creek behind them. Nobody ever finds a transmitter.',
+      cs_missing_arrow: 'It is nailed to a tree, ninety metres up the wrong side. It points back at the bench.',
+    },
+    wood: {
+      pine: 'Hemlock off the slope, damp all the way through.',
+      birch: 'Red alder from the creek. It breaks easily.',
+      oak: 'Split maple, kept dry inside the hollow cedar.',
+      driftwood: 'Jammed in by high water, and dried there by the wind.',
+    },
+    machine: 'Somebody scrapes the moss off, and it always comes back. The canyon makes it sound enormous.',
+    radio: 'Deep, soft static, with the top taken off it by the trees.',
+    tips: {
+      'echo-calling': 'Clap, shout, sing a note, hold it.',
+      flashlight: 'Point it straight up.',
+    },
+  },
   scene: {
     ground: 'moss-duff',
     groundNote:
@@ -208,7 +251,7 @@ export const CEDAR_SWITCHBACK: EnvironmentManifest = {
       'The best space in the product. The slot returns a hard first reflection at about 0.4 seconds and the far canyon wall gives a second at 1.6, so a shout comes back twice, distinctly. The two cedars add a close wooden warmth on top.',
     echoes: [
       { afterS: 0.4, level: 0.62, darker: 0.08, off: 'the_slot' },
-      { afterS: 1.6, level: 0.36, darker: 0.62, voice: 'it comes back twice, hard off the slot and then low off the far wall', clap: 'two claps back, a hard one off the slot and a dull one off the far wall' },
+      { afterS: 1.6, level: 0.36, darker: 0.62, voice: 'it comes back twice, hard, and then low off the far wall', clap: 'two claps back, a hard one and then a dull one' },
     ],
     distantEvents: [
       { id: 'canopy_drop', label: 'A canopy drop lands', weight: 6, minGapSeconds: 40, from: 'anywhere', note: 'One very large drop hitting a fern from sixty metres up. It is not raining. It is never entirely not raining.' },

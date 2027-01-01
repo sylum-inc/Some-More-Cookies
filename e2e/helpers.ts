@@ -254,6 +254,8 @@ export const HUD_CHANNELS = [
   'notice',
   'reach',
   'subtitle',
+  'doing',
+  'heat',
   'survey',
   'corner-controls',
   'company',
@@ -284,7 +286,8 @@ export async function hudBoxes(page: Page): Promise<HudBox[]> {
     for (const id of ids) {
       const channel = document.querySelector(`[data-testid="${id}"]`);
       const box = channel?.getBoundingClientRect();
-      if (!box || box.width <= 0 || box.height <= 0) continue;
+      // One dot of it is what there is only for somebody who is having it read to them.
+      if (!box || box.width <= 2 || box.height <= 2) continue;
       const onScreen = box.right > 0 && box.bottom > 0 && box.left < window.innerWidth && box.top < window.innerHeight;
       if (!onScreen) continue;
       // Only as much of a line as shows. The top of a long one goes when there is no room for it.
@@ -294,6 +297,12 @@ export async function hudBoxes(page: Page): Promise<HudBox[]> {
     return found;
   }, HUD_CHANNELS);
 }
+
+/** The plates a campsite says things on. Only ever one of them is up. */
+export const VOICES: readonly string[] = ['guidance', 'notice', 'subtitle', 'doing', 'survey'];
+
+/** Which of those are up at this moment. */
+export const speaking = async (page: Page): Promise<string[]> => (await hudBoxes(page)).map(({ id }) => id).filter((id) => VOICES.includes(id));
 
 /** What is wrong with the buttons at a selector: which of them are too small for a finger, not all in the picture, or have something over any of them. */
 export async function outOfReach(page: Page, buttons: string): Promise<{ wrong: string[]; many: number }> {

@@ -36,6 +36,48 @@ export const CICADA_BOTTOMS: EnvironmentManifest = {
       'The boardwalk widens into a platform and the fire is in a rusted half-drum on legs, throwing orange up into a low canopy of moss. Everything around the light is completely black water.',
     walkSeconds: { min: 24, max: 40 },
   },
+  says: {
+    way: {
+      heard: 'Cicadas and frogs, all at once, too loud to talk over.',
+      seen: 'Fireflies, a whole slow field of them, nearly in time.',
+      underfoot: 'Boards that give a little, and knock behind you.',
+      there: 'The fire is in half a drum, and all around it is black water.',
+      trail: 'Two planks wide, no handrail. It flexes, and it talks.',
+    },
+    place: {
+      ground: 'Grey boards, and mud in the gaps. One always creaks.',
+      lie: 'Level water, level boards, and a ceiling of moss.',
+      echo: 'It sounds like indoors, out on a plank over a swamp.',
+      wind: 'There is hardly ever any wind in here.',
+      cold: 'The fire is not for heat here. It is for the light.',
+      exposure: 'Rain reaches the water long before it reaches the fire.',
+      insects: 'Sometimes it all stops, for two seconds. Nobody knows why.',
+    },
+    things: {
+      the_platform: 'Two chairs, and a shelf of coffee cans full of tackle.',
+      drum_fire: 'It is rusted through in one place, and the light gets out.',
+      sunken_boat: 'There is a small tree growing out of it.',
+      gauge_board: 'It is never quite the same number twice.',
+      the_far_light: 'A porch. It has to be a porch.',
+    },
+    finds: {
+      cb_coffee_can_tackle: 'Under the hooks, a photograph of two people and a huge fish. It is this platform, eleven years ago. They are laughing.',
+      cb_gauge_reading: 'There is a dark line on every trunk, three metres up. That is how high it came, once.',
+      cb_the_far_light_goes_out: 'The light across the water goes out. Nothing else changes. You keep looking at where it was.',
+      cb_boat_name: 'A name, and a home port. The river report on the radio reads it out every night.',
+    },
+    wood: {
+      oak: 'Water oak, stacked up out of the mud on two bricks.',
+      pine: 'Fat lighter, in a coffee can. It is for starting fires.',
+      driftwood: 'Cypress off the pilings. It needs a day to dry.',
+    },
+    machine: 'There is a puddle under one foot that never dries. The stain is the exact shape of the machine.',
+    radio: 'Warm static that flutters when the moss moves.',
+    tips: {
+      flashlight: 'The fireflies would rather you put that out.',
+      fishing: 'Watch the float. Sometimes it goes under.',
+    },
+  },
   scene: {
     ground: 'boardwalk-plank',
     groundNote:

@@ -6,6 +6,7 @@ import {
   createHandGeometry,
   HAND_SHEET,
   heldSide,
+  nextMouthful,
   HELD_TURN,
   paintHand,
   sideAsSeen,
@@ -117,6 +118,25 @@ describe('the hand holds the s’more', () => {
       expect(Math.abs(turnInFingers(bite.depths))).toBeLessThanOrEqual(Math.PI + 1e-9);
     }
     expect(bite.finished).toBe(true);
+  });
+
+  it('is bitten from the front, for whoever does it with one key', () => {
+    const smore = { appearance: { crumbs: 0.4, firmness: 0.6 } } as SandwichRecord;
+    const rng = { range: () => 0.1, chance: () => false } as unknown as Rng;
+    const bite: BiteState = createBiteState();
+    const seen: number[] = [];
+    for (let n = 0; n < 40 && !bite.finished; n++) {
+      const side = nextMouthful(bite.depths);
+      expect(bite.depths[side], `bite ${n + 1} is out of something`).toBeLessThan(1);
+      seen.push(sideAsSeen(side, bite.depths));
+      takeBite(bite, smore, side, rng);
+    }
+    expect(bite.finished).toBe(true);
+    // In front of them, then to either side of that, and it is gone in about as many as anybody takes.
+    expect(seen[0]).toBe(0);
+    expect([...seen.slice(1, 3)].sort()).toEqual([1, 7]);
+    expect(seen.length).toBeGreaterThan(6);
+    expect(seen.length).toBeLessThan(15);
   });
 
   it('puts each target of the keyboard’s ring on the side it bites', () => {

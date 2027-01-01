@@ -69,27 +69,27 @@ export interface FishKind {
 const RESIDENTS: Partial<Record<WaterKind, readonly FishKind[]>> = {
   lake: [
     { label: 'a smallmouth', presence: 5, massKg: 0.7, fight: 0.7, note: 'All shoulders, and it goes straight down.' },
-    { label: 'a walleye', presence: 3, massKg: 1.1, fight: 0.4, note: 'Comes up like a wet sack and then wakes up at the net.' },
+    { label: 'a walleye', presence: 3, massKg: 1.1, fight: 0.4, note: 'A wet sack, until it wakes up at the net.' },
     { label: 'a perch', presence: 6, massKg: 0.2, fight: 0.2, note: 'Barred, spiny, and much too small.' },
-    { label: 'something much larger', presence: 0.4, massKg: 6.5, fight: 0.95, unseen: true, note: 'It moves off without hurrying and there is nothing you can do about it.' },
+    { label: 'something much larger', presence: 0.4, massKg: 6.5, fight: 0.95, unseen: true, note: 'It moves off, in no hurry, and there is nothing you can do.' },
   ],
   river: [
     { label: 'a channel cat', presence: 5, massKg: 1.8, fight: 0.6, note: 'Dark, whiskered, and heavier than it looks.' },
-    { label: 'a shiner', presence: 6, massKg: 0.1, fight: 0.1, note: 'Silver, and off the hook before it clears the water.' },
+    { label: 'a shiner', presence: 6, massKg: 0.1, fight: 0.1, note: 'Silver, and off the hook before it is out.' },
     { label: 'the thing that rolls after midnight', presence: 0.3, massKg: 9, fight: 1, unseen: true, note: 'You never see it. You only feel the river change its mind.' },
   ],
   creek: [
-    { label: 'a small trout', presence: 6, massKg: 0.15, fight: 0.45, note: 'Spotted, cold, and back in the water in four seconds.' },
+    { label: 'a small trout', presence: 6, massKg: 0.15, fight: 0.45, note: 'Spotted, cold, and gone again in four seconds.' },
     { label: 'a chub', presence: 4, massKg: 0.2, fight: 0.2, note: 'Blunt-nosed and entirely unbothered.' },
   ],
   blackwater: [
     { label: 'a bluegill', presence: 6, massKg: 0.2, fight: 0.3, note: 'Comes up sideways, the way they do.' },
-    { label: 'a bowfin', presence: 1.6, massKg: 2.4, fight: 0.85, note: 'Prehistoric, furious, and best admired from a distance.' },
+    { label: 'a bowfin', presence: 1.6, massKg: 2.4, fight: 0.85, note: 'Prehistoric, furious, and let go quickly.' },
     { label: 'a warmouth', presence: 3, massKg: 0.25, fight: 0.3, note: 'Red-eyed, out of a hollow log.' },
   ],
   sea: [
-    { label: 'a surfperch', presence: 5, massKg: 0.5, fight: 0.5, note: 'Comes in on the back of a wave and fights the whole way.' },
-    { label: 'a small rockfish', presence: 3, massKg: 0.8, fight: 0.4, note: 'Orange, indignant, and let straight back.' },
+    { label: 'a surfperch', presence: 5, massKg: 0.5, fight: 0.5, note: 'In on the back of a wave, and fighting.' },
+    { label: 'a small rockfish', presence: 3, massKg: 0.8, fight: 0.4, note: 'Orange, indignant, and let go.' },
     { label: 'a length of kelp', presence: 4, massKg: 0.6, fight: 0.05, note: 'For a moment it was the fish of your life.' },
   ],
   tarn: [],

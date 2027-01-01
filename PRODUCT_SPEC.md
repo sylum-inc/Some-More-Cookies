@@ -267,19 +267,21 @@ Each launch environment has its own systemic personality: soundscape · weather 
 
 **And its SM-01 is its own.** Each site's manifest weights which quirks the local unit tends to have and names the sticker it tends to carry. A campsite that says damp gets into the door gasket gets a unit whose door is more likely to stick. This is recognition, never difficulty (§3.3): coming back and finding the same fault is the point of it.
 
-**A campsite remarks on itself, when the remark is true.** Each environment carries a paragraph of sensory writing — what the ground is, what shape the land is in, what the wind does here and what it moves through, how cold it gets, whether there are insects, how the place sounds, and three or four things you might hear a long way off. None of it is read out on arrival, and the ground and the shape of the land are never volunteered at all: they are in front of whoever is standing there. The wind note lands when the wind actually gets up; the cold note when the night actually turns cold; what this place does to a fire, while it is doing it. Each lands once, and says one sentence. Distant sounds are rare by their own stated minimum gaps and are subtitled, because they are sounds. Asking what is around you answers with whatever of it is true at that moment.
+**Nobody is told what they can see.** This is a place to look at, and every word is over the picture of it. So there is one line up at a time and never two, and it is two short rows at the most. It says what cannot be seen from there: *The middle one wobbles. Somebody looks after it, and nobody is ever here. The door does not lock.* What to press is a key, or what a finger does, and a word or two for what comes of it. Each of those is shown once, and is not there again tomorrow. What *can* be seen is said as well, but only to somebody who has the picture read to them (§12).
+
+**A campsite remarks on itself, when the remark is true.** Each has a line for its wind, its cold, its insects and what it does to a fire, and the wind's comes when the wind actually gets up; the cold's when the night actually turns cold. It waits for a moment when nothing else is being said and somebody is just standing there, and each is said once, ever. What the ground is and how the land lies are never volunteered at all: they are in front of whoever is standing there. Distant sounds are rare by their own stated minimum gaps and have a caption of a few words, because they are sounds.
 
 **And it is a different night every night.** Each environment names five things about itself that change between visits, with a range and a unit for each: how much wood is on the stack, how wet the duff is, whether the marine layer is in, how high the creek is, how far off the storm is, how bold the grey jay is tonight. They are rolled from the campsite *and which visit this is* — so going back finds the same place on a different night, a shared night is the same night for everybody at that fire, and a replay is the same night again. Each draws from its own named stream, so adding one to a campsite cannot change the others. What stays fixed between visits is stated separately, as the campsite's invariants: the site post and its violet card, the dent in the bear box, the loose middle stepping stone. The roll never rewrites the place: a salt flat whose manifest gives fog a weight of zero does not fog, however hazy the night rolls, and an animal is never made so shy it cannot be found. About a fifth of what is declared drives nothing yet, and is recorded as driving nothing rather than quietly ignored.
 
 **And its horizon is as closed as it says it is.** How much canopy a campsite has is an axis the catalogue grades every environment on, from a salt pan with none to a temperate rainforest with the sky in shreds. The treeline is drawn from that axis; the vegetation kits decide what grows underneath and where inside its band a particular wood sits.
 
-**The survey says what a campsite is for.** Every environment marks one activity as the thing it exists to offer — the tide pools at the north end, the slot that answers you back at two delays, the box you can sit in with steam coming off it. A player who can see the screen finds those by walking into them. Asking what is around you names it, because otherwise that player finds it by accident or not at all.
+**Asking what is around you is a short list, and what the campsite is for is at the top of it.** Every environment marks one activity as the thing it exists to offer — the tide pools at the north end, the slot that answers you back at two delays, the box you can sit in with steam coming off it. It comes after the fire and before everything that is nearer, each with an arrow that turns as you do and how many paces it is. Somebody who has the screen read to them is told more: what is in reach, what the ground and the night are like, and how that one thing is done, because otherwise they find it by accident or not at all.
 
 **Construction:** modular biome kits + data-driven scene manifests + procedural variation + handcrafted landmarks. An environment is *data*; adding one requires no engine change.
 
-**The arrival is the campsite's own.** Each environment describes its walk in as five beats — the path, the first thing audible before anything is visible, the first thing that resolves out of the dark, what the ground does underfoot, and the moment the site is finally *there*. The path in is one sentence on the title. One of the other four is said on the walk, up for the whole of it so that it can be read, and the next visit says the next; a second tap goes straight in: nobody is held in a title sequence.
+**The arrival is the campsite's own.** Each environment describes its walk in as five beats — the path, the first thing audible before anything is visible, the first thing that resolves out of the dark, what the ground does underfoot, and the moment the site is finally *there*. On the title there are two names, the game's and the campsite's, and the way in. One of the five is said on the walk, up for the whole of it so that it can be read, and the next visit says the next; a second tap goes straight in: nobody is held in a title sequence.
 
-**Landmarks are things you can walk to.** Each campsite names four to six and describes them exactly — a numbered site post with a violet laminated card, an olive-drab bear box dented on the top left, a dead pine caught in the crotch of a living one, three flat stones with the middle one wobbling. Each one is made to its own sentence and to no other, still by rule and from code, so the dent is on the top left and the middle stone does wobble. Each stands where its sentence puts it: eleven metres up the trail, back from the water, across the creek with an end on either bank. You walk round them, and on to the ones that were built to be walked on. What grows there grows round them. Reaching one tells you what it is, in the words written for it, once: a sentence to a press, with a mark when there is another. The SM-01 is told the same way.
+**Landmarks are things you can walk to.** Each campsite names four to six and describes them exactly — a numbered site post with a violet laminated card, an olive-drab bear box dented on the top left, a dead pine caught in the crotch of a living one, three flat stones with the middle one wobbling. Each one is made to its own sentence and to no other, still by rule and from code, so the dent is on the top left and the middle stone does wobble. Each stands where its sentence puts it: eleven metres up the trail, back from the water, across the creek with an end on either bank. You walk round them, and on to the ones that were built to be walked on. What grows there grows round them. Reaching one tells you something about it that you cannot see, once: a sentence to a press, with a mark when there is another. The SM-01 is told the same way.
 
 **Geography:** environments are fictional but inspired by recognisable landscapes. Approximate region may lightly weight which environments appear early. **Every player must eventually be able to discover every core environment** — region never locks content.
 
@@ -327,6 +329,8 @@ Four consequences are binding, not incidental:
 - **Photographs are developed, not displayed.** A photograph is a runtime capture with no palette. It is box-filtered down to a print about eighty pixels across and ordered-dithered onto the panel's own paper-to-ink ramp — a halftone print in the booklet's ink, which is what a photograph in a campground scrapbook is. It is never an `<img>` floating over the buffer.
 - **Type has two sizes, and the text slider still has twenty stops.** A five-pixel bitmap face has 1x and 2x and nothing between. Inside a drawn panel the accessibility dial lands on those; the rest of its range buys line spacing and page margin, which is the half of "larger text" a bitmap face can actually deliver. Everywhere else in the interface the same letters grow by one pixel of the screen at a time, which is more steps than two.
 - **§5.3 is unchanged and unrelaxed.** The Passport is a record of sandwiches. Moving it into the buffer is not an invitation to add a number to it.
+
+**A s'more is kept as a picture of itself**, with its class and the day under it. The wafers, the melt, the brown of it and how far it leaned are that one's own; the receipt with every word of it is on the terminal's page. What has been found goes by its name.
 
 **What has not happened yet is drawn as the room left for it.** A dotted ring where a stamp goes, four mounts for a photograph, the outline of a ticket, a line to write on. A new booklet does not say four times over that it is empty.
 
@@ -483,12 +487,18 @@ Accessibility is part of the architecture, not a settings screen bolted on.
   player is told about the arrow keys rather than told to drag. A path nobody
   is told about is a path nobody takes, and it is not a settings toggle: there
   is nothing to find and nothing to switch on. A hint goes once it has been
-  acted on. The whole list is in Settings, drawn as keys.
+  read or acted on, and stays for anybody who would rather it did ("Keep the
+  hints up"). The whole list is in Settings, drawn as keys.
+- What is on the screen is not said on the screen, and it *is* said to somebody
+  who is having the screen read to them. One voice at a time is a rule for the
+  picture and not for the page: nothing is left out of that.
 - Every act in the ritual is the act, not a control that performs it. Taking the
   marshmallow off the fire is pulling the stick back past the coals; taking the
   sandwich out is taking hold of it and lifting. Where a button remains for the
-  alternate control scheme it is in the accessibility tree and not on the
-  screen, so neither path is a degraded version of the other.
+  alternate control scheme it is always in the accessibility tree, and on the
+  screen only for whoever is using that scheme, so neither path is a degraded
+  version of the other. Neither is one a longer way round: there is one key for
+  taking it out and for every bite.
 - Guidance follows the state of the thing it is about. A machine mid-cycle does
   not ask to be loaded, and a stage that needs nothing from the player says so
   rather than repeating the last instruction it had.

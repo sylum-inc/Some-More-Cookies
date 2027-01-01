@@ -67,6 +67,7 @@ import { drawText, type PanelSurface, type Rect } from './surface.js';
 import { clipSurface, fillRect } from './surface.js';
 import { ditherGradient, scrim } from './dither.js';
 import { drawKeyCap, drawPlaces } from './places.js';
+import { drawSmore } from './smore.js';
 import {
   drawAperture,
   drawButtonChrome,
@@ -215,9 +216,11 @@ function paintBlock(surface: PanelSurface, block: LaidOutBlock, options: DrawPan
   }
 
   const seedOf = options.stampSeed ?? stampSeed;
-  for (const mark of block.marks) {
-    drawStamp(surface, mark.rect, { label: mark.label, seed: seedOf(mark.id) });
-  }
+  const made = block.block.kind === 'smores' ? block.block.smores : null;
+  block.marks.forEach((mark, n) => {
+    if (made === null) drawStamp(surface, mark.rect, { label: mark.label, seed: seedOf(mark.id) });
+    else drawSmore(surface, mark.rect, made[n]!.look);
+  });
 
   for (const print of block.photos) {
     drawPrintCard(surface, print.rect);

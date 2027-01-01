@@ -4,6 +4,7 @@
  */
 
 import { LOCOMOTION, SHELF, bedAt, vec3, type PlayerState, type RitualState, type RockPool, type TidepoolEvent, type Vec3 } from '@somemore/sim';
+import { seen, type Said } from './said.js';
 
 /** What one of them is called among the things there are to reach for. */
 export const poolId = (pool: number): string => `pool:${pool}`;
@@ -83,27 +84,28 @@ export function nearestIn({ x, z, radiusM }: RockPool, to: { readonly x: number;
 }
 
 /** The first time, any other time, and how many seconds before there is one. */
-interface Said {
+interface Words {
   readonly first: string;
   readonly again?: string;
   readonly gapS: number;
+  readonly seen?: true;
 }
 const ONCE = Infinity;
 const SAID = {
   lifted: { first: 'it was very cold in there', gapS: ONCE },
-  light: { first: 'the light goes over them, and one after another they shut', again: 'they shut', gapS: 12 },
+  light: { first: 'the light goes over them, and one after another they shut', again: 'they shut', gapS: 12, seen: true },
   finger: { first: 'it shuts on the end of your finger, and holds on', again: 'it holds on', gapS: 9 },
-  darted: { first: 'something the colour of the rock goes over to the other side', gapS: 25 },
+  darted: { first: 'something the colour of the rock crosses to the other side', gapS: 25, seen: true },
   'was met': { first: 'a hermit crab, wearing a bottle cap', gapS: ONCE },
-  'went in': { first: 'it goes in, and pulls the bottle cap down after it', gapS: 6 },
-  'came out': { first: 'two eyes, and then the rest of it', gapS: 6 },
-} as const satisfies Record<string, Said>;
+  'went in': { first: 'it goes in, and pulls the bottle cap down after it', gapS: 6, seen: true },
+  'came out': { first: 'two eyes, and then the rest of it', gapS: 6, seen: true },
+} as const satisfies Record<string, Words>;
 
 /** As far off as anybody can see that a thing that size has shut. */
 const SEEN_FROM_M = 4;
 
 /** What to say about something that has happened in one, if it is worth saying. `said` is when each thing last was. */
-export function saidOfPool(event: TidepoolEvent, ritual: RitualState, said: Map<string, number>): string | null {
+export function saidOfPool(event: TidepoolEvent, ritual: RitualState, said: Map<string, number>): Said | null {
   const { kind } = event;
   const what = kind === 'shut' ? event.by : kind === 'crab' ? event.did : kind;
   if (!(what in SAID)) return null;
@@ -112,9 +114,10 @@ export function saidOfPool(event: TidepoolEvent, ritual: RitualState, said: Map<
     const { position } = ritual.presence;
     if (Math.hypot(x - position.x, z - position.z) > SEEN_FROM_M) return null;
   }
-  const { first, again = first, gapS }: Said = SAID[what as keyof typeof SAID];
+  const { first, again = first, gapS, seen: there }: Words = SAID[what as keyof typeof SAID];
   const last = said.get(what);
   if (last !== undefined && event.at - last < gapS) return null;
   said.set(what, event.at);
-  return last === undefined ? first : again;
+  const words = last === undefined ? first : again;
+  return there ? seen(words) : words;
 }

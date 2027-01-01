@@ -246,11 +246,11 @@ const CHARACTERS: Record<StationCharacter, CharacterProfile> = {
 };
 
 const LABELS: Record<SegmentKind, readonly string[]> = {
-  'music-bed': ['a slow instrumental', 'something with a lot of tape hiss', 'a long, unhurried record', 'a warm loop'],
-  ident: ['the station name, once', 'a station ident recorded a long time ago', 'a callsign and nothing else'],
+  'music-bed': ['a slow instrumental', 'something under tape hiss', 'a long, unhurried record', 'a warm loop'],
+  ident: ['the station name, once', 'a very old station ident', 'a callsign and nothing else'],
   spoken: ['someone talking, unhurried', 'a list read in order', 'a forecast', 'a long pause, then more of it'],
   silence: ['nothing at all', 'dead air', 'a held silence'],
-  interference: ['a wash of interference', 'something beating against the carrier', 'a burst of noise'],
+  interference: ['a wash of interference', 'something else beating in it', 'a burst of noise'],
   code: ['a sequence, read out', 'a pattern under the signal'],
   carrier: ['an unmodulated carrier', 'a carrier and a room tone'],
 };

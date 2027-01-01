@@ -414,7 +414,7 @@ test.describe('accessibility', () => {
 
     // Before a key is touched the line teaches the gesture, because a pointer
     // is what most people arrive with.
-    await expect(page.getByTestId('guidance')).toContainText('Drag');
+    await expect(page.getByTestId('guidance')).toContainText('drag');
 
     const before = await rotation();
     // No waiting between presses, deliberately. Every press must reach the
@@ -428,7 +428,8 @@ test.describe('accessibility', () => {
 
     // And having used a key, the line now names the keys. The non-gestural
     // path is worth little if nobody is told it is there (spec §12).
-    await expect(page.getByTestId('guidance')).toContainText('Arrows');
+    await expect(page.getByTestId('guidance')).toContainText('left and right');
+    await expect(page.getByTestId('guidance')).not.toContainText('drag');
   });
 });
 
@@ -484,7 +485,10 @@ test.describe('the last two acts are acts, not buttons', () => {
 
     // Nothing offering to do it for you.
     await offScreenButOffered(page, /take it to the plate/i);
-    await expect(page.getByTestId('guidance')).toContainText(/pull/i);
+    // And how it comes off is said once it is worth taking off.
+    await expect(page.getByTestId('guidance')).not.toContainText(/pull/i);
+    await page.evaluate(() => window.__someMore!.store.state.ritual.marshmallow.patches.forEach((patch) => void (patch.brown = 0.6)));
+    await expect(page.getByTestId('guidance')).toContainText(/pull right back/i);
 
     const box = page.viewportSize()!;
     await page.mouse.move(box.width / 2, box.height * 0.35);
@@ -504,6 +508,31 @@ test.describe('the last two acts are acts, not buttons', () => {
     expect(await page.evaluate(() => window.__someMore!.store.state.ritual.stage)).toBe(
       'assembling',
     );
+  });
+
+  /*
+   * One that is left on fire for long enough drops off. There was a bare stick
+   * then, and the only thing that said how to go on from there was a button
+   * nobody with a finger could see.
+   */
+  test('one that has dropped into the fire is followed by another, for pulling the stick back', async ({ page }) => {
+    await page.goto('/?camp=camp-dropped&env=pine_hollow');
+    await page.waitForFunction(() => Boolean(window.__someMore?.three));
+    await act(page, 'arrive');
+    await act(page, 'beginRoasting');
+    await waitForWorld(page, "r.stage === 'roasting'", 'roasting');
+    await page.evaluate(() => void Object.assign(window.__someMore!.store.state.ritual.marshmallow, { fallen: true }));
+    const guidance = page.getByTestId('guidance');
+    await expect(guidance).toContainText('It fell in. pull right back take another');
+    await expect.poll(async () => (await guidance.boundingBox())?.width ?? 0, { message: 'where it can be read', timeout: 10_000 }).toBeGreaterThan(100);
+
+    const box = page.viewportSize()!;
+    await page.mouse.move(box.width / 2, box.height * 0.35);
+    await page.mouse.down();
+    await page.mouse.move(box.width / 2, box.height * 0.99, { steps: 20 });
+    await page.mouse.up();
+    await waitForWorld(page, "r.stage === 'roasting' && !r.marshmallow.fallen", 'another one on the stick', 10_000);
+    await expect(guidance).not.toContainText('It fell in');
   });
 
   test('the sandwich comes out because you lift it out', async ({ page }) => {
@@ -563,7 +592,7 @@ test.describe('the last two acts are acts, not buttons', () => {
     await page.waitForTimeout(1200);
 
     await offScreenButOffered(page, /^take it$/i);
-    await expect(page.getByTestId('guidance')).toContainText(/lift/i);
+    await expect(page.getByTestId('guidance')).toHaveText('pull it out');
 
     /*
      * Found by looking, not computed: the reveal is a composed shot and the
@@ -621,6 +650,45 @@ test.describe('the last two acts are acts, not buttons', () => {
     await runMachine(page);
     await page.getByRole('button', { name: 'Take it', exact: true }).click({ timeout: 10_000 });
     await waitForWorld(page, "r.stage === 'eating'", 'off the tray');
+  });
+});
+
+test.describe('a finished one, with nothing but the keys', () => {
+  /*
+   * "Take it out." "Bite from whichever side you like." And there was no key for
+   * either of them: there was a button to be tabbed to, or eight.
+   */
+  test('one key takes it out and bites it, and it is the one it says', async ({ page }) => {
+    await page.goto('/?camp=camp-lift&env=pine_hollow');
+    await page.waitForFunction(() => Boolean(window.__someMore?.three));
+    await act(page, 'arrive');
+    await act(page, 'beginRoasting');
+    await waitForWorld(page, "r.stage === 'roasting'", 'roasting');
+    await page.keyboard.press('ArrowRight');
+    await act(page, 'finishRoasting');
+    await waitForWorld(page, "r.stage === 'assembling'", 'off the fire');
+    for (let i = 0; i < 4; i += 1) {
+      await act(page, 'holdComponent');
+      await act(page, 'placeComponent');
+    }
+    await runMachine(page);
+    const guidance = page.getByTestId('guidance');
+    await expect(guidance).toHaveText('Enter take it out');
+    await page.keyboard.press('Enter');
+    await waitForWorld(page, "r.stage === 'eating'", 'in their hand', 10_000);
+    await expect(guidance).toHaveText('Enter take a bite');
+    await page.keyboard.press('Enter');
+    await waitForWorld(page, 'r.bite.bites === 1', 'a bite', 10_000);
+    await expect(guidance, 'and then they know').toHaveText('');
+    let bites = 1;
+    while (bites < 16 && (await page.evaluate(() => window.__someMore!.store.state.ritual.stage)) === 'eating') {
+      await page.keyboard.press('Enter');
+      bites += 1;
+      await waitForWorld(page, `r.bite.bites === ${String(bites)} || r.stage === 'after'`, `bite ${String(bites)}`, 10_000);
+    }
+    // eslint-disable-next-line no-console
+    console.log(`  gone in ${String(bites)}`);
+    await waitForWorld(page, "r.stage === 'after'", 'all of it', 10_000);
   });
 });
 

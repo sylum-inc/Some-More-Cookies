@@ -13,6 +13,7 @@ import {
   bankDistance,
   bearingFromFire,
   surveySurroundings,
+  waysFrom,
   castLine,
   clamp01,
   createPlayer,
@@ -164,6 +165,7 @@ import { draggedBy, saidOfShadows } from './scene/shadowplay.js';
 import { BEGINS, placeBook, registerId, saidOfRegister } from './scene/register.js';
 import { foldAt, goesOn, pulledBy, pullsOn, saidOfWall, stoneAt, wallId, type Pull, type SaidOfWall } from './scene/listening.js';
 import { saidOfWhistle } from './scene/whistle.js';
+import { seen, type Said } from './scene/said.js';
 import { CHAIR, LINE, WAY_OUT } from './scene/line.js';
 import { underfoot } from './scene/underfoot.js';
 import { howFar, isAway, isFarOut, saidOfRail } from './scene/rail.js';
@@ -171,7 +173,7 @@ import { aimedWhenPressed } from './interaction/aimed.js';
 import { KeyboardMovement, MovementController, marchToGround } from './interaction/movementControl.js';
 import { UntilClick } from './interaction/untilClick.js';
 import { since } from './state/log.js';
-import { getEnvironment, inTurns, opening } from '@somemore/content';
+import { getEnvironment, inTurns } from '@somemore/content';
 import { campsiteRadiusM, worldContentFor } from './state/worldContent.js';
 import { nextCampsite, rootSeed, settleAt } from './state/journey.js';
 import { Hud, changesByItself } from './ui/Hud.js';
@@ -182,7 +184,8 @@ import { RadioDial } from './ui/RadioDial.js';
 import { GLOBAL_CSS, SR_ONLY, TOKENS, type } from './ui/styles.js';
 import { Title } from './ui/Title.js';
 import { saidOnTheWay, walkMs } from './state/arrival.js';
-import { Store } from './state/store.js';
+import { Asides, goesBy, type GoingBy } from './ui/voice.js';
+import { Store, toldOf } from './state/store.js';
 import {
   AdaptiveQuality,
   applyRenderSettings,
@@ -226,7 +229,7 @@ import { useViewportSize, useWakeLock } from './pwa/viewport.js';
 import { Frame, MotionBlink, MotionVignette, bezelInset } from './ui/Frame.js';
 import { Sprite } from './ui/Sprite.js';
 import { biteSprite } from './ui/iconography.js';
-import { sideAsSeen } from './render/hand.js';
+import { nextMouthful, sideAsSeen } from './render/hand.js';
 import { ThumbStick } from './ui/ThumbStick.js';
 
 export interface AppProps {
@@ -563,11 +566,9 @@ export function App({ store }: AppProps): React.ReactElement {
        * the channel that does not depend on subtitles being on, because the
        * alternative was an ordinary campsite with no word about the link.
        */
-      store.setNotice("That link led to somebody else's fire, and this campsite has no signal tonight. This one is your own.");
+      store.setNotice('No signal, so no way to their fire. This one is your own.');
       return;
     }
-
-    let subtitleTimer: ReturnType<typeof setTimeout> | null = null;
 
     const fire = new Campfire({
       transport: {
@@ -600,21 +601,8 @@ export function App({ store }: AppProps): React.ReactElement {
       }),
       onAdopt: (shared, seed, environmentId) => store.adoptRitual(shared, seed, environmentId),
       onHint: (line) => store.setNotice(line),
-      /*
-       * Everything the fire says out loud, said in text as well (spec §12) —
-       * and then taken away again. The simulation's own cues expire on a timer
-       * inside `onSimStep`; these arrive from the socket, outside that loop, so
-       * they need their own. Without it "somebody is coming down the trail"
-       * stayed on screen for the rest of the night.
-       */
-      onSubtitle: (line) => {
-        store.setSubtitle(line);
-        if (subtitleTimer !== null) clearTimeout(subtitleTimer);
-        subtitleTimer = setTimeout(() => {
-          subtitleTimer = null;
-          if (store.state.subtitle === line) store.setSubtitle(null);
-        }, 3_200);
-      },
+      // Everything the fire says out loud, said in text as well (spec §12). It goes by like any other: see `goesBy`.
+      onSubtitle: (line) => store.setSubtitle(line),
       onChange: () => {
         /*
          * Republish the stage as well as nudging React.
@@ -669,7 +657,6 @@ export function App({ store }: AppProps): React.ReactElement {
 
     return () => {
       cancelled = true;
-      if (subtitleTimer !== null) clearTimeout(subtitleTimer);
       bindCampfire(null);
       store.campfire = null;
       setCampfire(null);
@@ -752,18 +739,15 @@ export function App({ store }: AppProps): React.ReactElement {
    * should be held in a title sequence.
    */
   const arrival = useMemo(() => getEnvironment(state.environmentId)?.arrival ?? null, [state.environmentId]);
+  /** What nobody would guess about doing something here, by what it is. */
+  const tips = useMemo((): Readonly<Record<string, string | undefined>> => getEnvironment(state.environmentId)?.says.tips ?? {}, [state.environmentId]);
 
-  /*
-   * One sentence before the first tap and one thing said on the way in, both
-   * filtered on the way to the screen like every other line the catalogue says
-   * out loud. See `state/arrival.ts` for why it is one and not four.
-   */
-  const approachLine = useMemo(() => (arrival ? opening(arrival.approach) : ''), [arrival]);
+  // One thing is said on the way in. See `state/arrival.ts` for why it is one and not five.
   const walkFor = walkMs(arrival, state.render.reducedMotion);
-  const wayLine = useMemo(
-    () => (arrival ? saidOnTheWay(arrival, ritual.options.visitIndex, walkFor) : ''),
-    [arrival, ritual, walkFor],
-  );
+  const wayLine = useMemo(() => {
+    const says = getEnvironment(state.environmentId)?.says;
+    return says ? saidOnTheWay(says.way, ritual.options.visitIndex) : '';
+  }, [state.environmentId, ritual]);
 
   const [walking, setWalking] = useState(false);
 
@@ -1011,7 +995,7 @@ export function App({ store }: AppProps): React.ReactElement {
         // It takes both hands. The stone goes back where it came from.
         dropStone(ritual.skipping);
         takeFishingRod(ritual);
-        store.setSubtitle('[you pick up the rod]');
+        store.report(seen('you pick up the rod'));
         break;
       case 'nibble':
         strikeLine(ritual);
@@ -1024,25 +1008,25 @@ export function App({ store }: AppProps): React.ReactElement {
         break;
       default:
         if (castLine(ritual, 0.55, player.facing)) audioRef.current?.playFoley('stick');
-        else store.setSubtitle('[the water is too far off from here]');
+        else store.report('the water is too far off from here');
     }
     store.touch();
   }, [ritual, player, store]);
   const handleStowRod = useCallback(() => {
     stowFishingRod(ritual);
-    store.setSubtitle('[you lean the rod back on the bank]');
+    store.report(seen('you lean the rod back on the bank'));
     store.touch();
   }, [ritual, store]);
 
   /** The torch: off the log, on and off, and back from behind the sheet if that is where they stood it. */
   const handleTorch = useCallback(() => {
     const { torch, mothSheet } = ritual;
-    if (torch.stood && !(mothSheet && canReachSheet(mothSheet, player))) store.setSubtitle('[you left it behind the sheet]');
+    if (torch.stood && !(mothSheet && canReachSheet(mothSheet, player))) store.report('you left it behind the sheet');
     else {
       const [held, stood] = [torch.held, torch.stood !== null];
       if (held) toggleTorch(ritual);
       else takeTorchFromLog(ritual);
-      store.setSubtitle(held ? describeTorch(torch) : stood ? '[you take the torch back]' : '[you pick the torch up off the log]');
+      store.report(seen(held ? describeTorch(torch) : stood ? 'you take the torch back' : 'you pick the torch up off the log'));
       audioRef.current?.playFoley('stick');
     }
     store.touch();
@@ -1082,13 +1066,13 @@ export function App({ store }: AppProps): React.ReactElement {
       if (inspectingRef.current === secretId) {
         inspectingRef.current = null;
         stopLooking(ritual);
-        store.setSubtitle('[you straighten up]');
+        store.report(seen('you straighten up'));
         return;
       }
       const curio = lookCloser(ritual, secretId);
       if (!curio) return;
       inspectingRef.current = secretId;
-      store.setSubtitle(`[you crouch over ${curio.label.toLowerCase()}]`);
+      store.report(seen(`you crouch over ${curio.label.toLowerCase()}`));
       audioRef.current?.playFoley('stick');
       store.touch();
       return;
@@ -1098,7 +1082,7 @@ export function App({ store }: AppProps): React.ReactElement {
     if (poolNamed(ritual, id) !== null) {
       const up = inspectingRef.current === id;
       inspectingRef.current = up ? null : id;
-      store.setSubtitle(up ? '[you straighten up]' : '[you get down beside it]');
+      store.report(seen(up ? 'you straighten up' : 'you get down beside it'));
       audioRef.current?.playFootstep('gravel', 0.5);
       store.touch();
       return;
@@ -1123,7 +1107,7 @@ export function App({ store }: AppProps): React.ReactElement {
         state.environmentId,
       );
       settleAt(next);
-      store.setSubtitle('[you walk back up the trail]');
+      store.report(seen('you walk back up the trail'));
       audioRef.current?.playFoley('stick');
       /*
        * The interval and `pagehide` both fold the night away, and this is the
@@ -1185,7 +1169,7 @@ export function App({ store }: AppProps): React.ReactElement {
         standFromSeat(ritual);
       } else {
         const not = whyNotGetIn(soak);
-        if (not) store.setSubtitle(`[${not}]`);
+        if (not) store.report(not);
         else {
           const ground = terrainHeight(soak.x, soak.z, walkable.seed, walkable.amplitude, walkable.basin);
           climbIn(player, id, seatInTub(soak, ground));
@@ -1210,11 +1194,11 @@ export function App({ store }: AppProps): React.ReactElement {
           break;
         case 'look closer':
           inspectingRef.current = id;
-          store.setSubtitle('[you put your nose to it]');
+          store.report(seen('you put your nose to it'));
           break;
         case 'step back':
           inspectingRef.current = null;
-          store.setSubtitle('[you step back from it]');
+          store.report(seen('you step back from it'));
           break;
       }
       store.touch();
@@ -1223,7 +1207,7 @@ export function App({ store }: AppProps): React.ReactElement {
 
     const met = visitLandmark(ritual, id);
     if (met) {
-      if (!store.tell(id, met.telling ? inTurns(met.telling) : [])) store.setSubtitle(`[${met.label}]`);
+      if (!store.tell(id, met.telling ? inTurns(met.telling) : [])) store.report(seen(met.label));
       audioRef.current?.playFoley('stick');
       store.touch();
       return;
@@ -1237,8 +1221,9 @@ export function App({ store }: AppProps): React.ReactElement {
       } else if (result.taken) {
         audioRef.current?.playFoley('stick');
         // The catalogue's own line about this place, once, the first time you
-        // take anything from it. After that, just what is in your arms.
-        store.setNotice(result.introduction ?? describeArmful(ritual.gathering));
+        // take anything from it. After that there is what is in your arms to look at.
+        if (result.introduction) store.setNotice(result.introduction);
+        else store.report(seen(describeArmful(ritual.gathering)));
       }
       store.touch();
       return;
@@ -1261,7 +1246,7 @@ export function App({ store }: AppProps): React.ReactElement {
         if (ritual.gathering.armful.length > 0) {
           layFuel(ritual);
           audioRef.current?.playFoley('stick');
-          store.setNotice(describeArmful(ritual.gathering));
+          store.report(seen(describeArmful(ritual.gathering)));
         } else if (ritual.fire.flame <= 0.02 && ritual.fire.emberMass <= 0.03) {
           /*
            * A pit with nothing in it. Raking does nothing here — there is
@@ -1286,10 +1271,10 @@ export function App({ store }: AppProps): React.ReactElement {
           tendFire(ritual, { type: 'strike' });
           const tinder = ritual.fire.logs.some((log) => log.grade === 'tinder' && log.mass > 0);
           if (!tinder) {
-            store.setNotice('Nothing in the pit will take a light. It wants something fine and dry.');
+            store.setNotice('It wants something fine and dry to start it.');
           } else if (ritual.fire.emberTemp > before + 1) {
             audioRef.current?.playFoley('stick');
-            store.setNotice('It catches, and goes up quick. Feed it while it is hungry.');
+            store.setNotice('Feed it while it is hungry.');
           } else {
             store.setNotice('The light does not take. Damp, probably.');
           }
@@ -1351,7 +1336,7 @@ export function App({ store }: AppProps): React.ReactElement {
         break;
       case 'stones': {
         const stone = takeStone(ritual);
-        if (stone) store.setSubtitle(`[${stone.note}]`);
+        if (stone) store.report(seen(stone.note));
         break;
       }
       case 'water-edge':
@@ -1360,7 +1345,7 @@ export function App({ store }: AppProps): React.ReactElement {
         if (ritual.skipping.held) throwHeldStone();
         else {
           const stone = takeStone(ritual);
-          if (stone) store.setSubtitle(`[${stone.note}]`);
+          if (stone) store.report(seen(stone.note));
         }
         break;
       case 'rod':
@@ -1419,15 +1404,13 @@ export function App({ store }: AppProps): React.ReactElement {
   const handleTorchFocus = useCallback(() => {
     if (!ritual.torch.held) return;
     twistTorchHead(ritual);
-    store.setSubtitle(describeTorch(ritual.torch));
+    store.report(seen(describeTorch(ritual.torch)));
     store.touch();
   }, [ritual, store]);
   const handleSurvey = useCallback(() => {
-    store.setSurvey(
-      store.state.survey === null
-        ? surveySurroundings(ritual, player, walkable, { places: ritual.presence.places })
-        : null,
-    );
+    // The store's own copy, since a key is listened for with whatever was so when that began.
+    if (store.state.survey !== null) store.setSurvey(null);
+    else store.setSurvey(surveySurroundings(ritual, player, walkable, { places: ritual.presence.places }), waysFrom(ritual, player, walkable));
   }, [ritual, player, walkable, store]);
 
   // --- Pointer handling --------------------------------------------------
@@ -1805,18 +1788,23 @@ export function App({ store }: AppProps): React.ReactElement {
    * Their head goes down after it, because from there a level look has it just
    * under the bottom of the picture.
    *
-   * Declared up here rather than beside `handleTakeSandwich` where it belongs
-   * because the keyboard effect below closes over it, and a dependency array
-   * cannot name a `const` declared after it.
+   * This and taking it out are declared up here, and not with the other
+   * actions, because the keyboard effect below closes over both and a
+   * dependency array cannot name a `const` declared after it.
    */
   const handleLeaveSandwich = useCallback(() => {
     const { x, z } = setDownSpot(player, walkable);
     if (!leaveSandwichAction(ritual, x, z)) return;
     glanceRef.current = { x, z };
-    store.setNotice('You set it down on the ground and step back from it.');
+    store.report(seen('you set it down on the ground and step back from it'));
     audioRef.current?.playFoley('stick');
     store.touch();
   }, [ritual, player, store, walkable]);
+
+  const handleTakeSandwich = useCallback(() => {
+    takeSandwichAction(ritual);
+    store.touch();
+  }, [ritual, store]);
 
   // --- Keyboard ----------------------------------------------------------
   useEffect(() => {
@@ -1891,18 +1879,11 @@ export function App({ store }: AppProps): React.ReactElement {
        * volunteers — a world that describes itself unprompted is one nobody is
        * standing in — and it is delivered on the screen as well as to the live
        * region, because a survey that only some people can have is the §12 rule
-       * broken by the feature written to keep it.
+       * broken by the feature written to keep it. On the screen it is the way
+       * to each thing, and to the live region it is sentences.
        */
       if (event.key === 'q') {
-        // `store.state` rather than the `state` this handler closed over: the
-        // effect does not re-register when the survey changes, so the captured
-        // copy still says `null` after the first press and the toggle would
-        // only ever open.
-        store.setSurvey(
-          store.state.survey === null
-            ? surveySurroundings(ritual, player, walkable, { places: ritual.presence.places })
-            : null,
-        );
+        handleSurvey();
         return;
       }
       // Who is at the fire. A key as well as a button, because every social
@@ -1945,7 +1926,9 @@ export function App({ store }: AppProps): React.ReactElement {
           intentRef.current.lookRate = handsFull ? NO_LOOK : lookOrPush();
         }
         // Once a press. Held down, it took the torch, lit it, and put it out.
-        if ((event.key === 'e' || event.key === 'Enter' || event.key === ' ') && !event.repeat) handleUse();
+        const enter = event.key === 'Enter' || event.key === ' ';
+        if (enter && !event.repeat && ritual.stage === 'eating') handleBite(nextMouthful(ritual.bite.depths));
+        else if ((event.key === 'e' || enter) && !event.repeat) handleUse();
       }
       // Keyboard alternatives for the secondary activities (spec §12). Every
       // one of them reaches the same intent the gesture does; none of them
@@ -1956,7 +1939,7 @@ export function App({ store }: AppProps): React.ReactElement {
           // Twisting the head. Flood for close in, spot for the treeline — and
           // the spot is what scares things off from further away.
           twistTorchHead(ritual);
-          store.setSubtitle(describeTorch(ritual.torch));
+          store.report(seen(describeTorch(ritual.torch)));
           store.touch();
         }
         // Your hands, and your voice if it is held. Up breaks it, as sliding does.
@@ -1997,6 +1980,10 @@ export function App({ store }: AppProps): React.ReactElement {
           if (event.key === '[') held.spin = clamp01(held.spin - 0.12);
           if (event.key === ']') held.spin = clamp01(held.spin + 0.12);
           if (event.key === 't') throwHeldStone();
+          if (event.key === 'x') {
+            dropStone(ritual.skipping);
+            store.touch();
+          }
         }
         if (ritual.fishing.phase !== 'stowed' && !event.repeat) {
           // One key for the whole rod: cast, strike and go on holding to wind
@@ -2138,7 +2125,8 @@ export function App({ store }: AppProps): React.ReactElement {
             break;
           case 'Enter':
           case ' ':
-            operate({ type: 'confirm' });
+            if (canPerform(machine, 'take-sandwich')) handleTakeSandwich();
+            else operate({ type: 'confirm' });
             break;
           case 'p':
             operate({ type: 'pull-lever' });
@@ -2207,7 +2195,10 @@ export function App({ store }: AppProps): React.ReactElement {
     handlePlug,
     handleWalkBack,
     handleTorch,
+    handleTakeSandwich,
+    handleBite,
     handleLeaveSandwich,
+    handleSurvey,
     player,
     throwHeldStone,
     campfire,
@@ -2215,14 +2206,23 @@ export function App({ store }: AppProps): React.ReactElement {
 
   // --- Simulation-driven audio and subtitles ------------------------------
   /*
-   * The line being shown, and for how many seconds it has been.
+   * The two lines that go by themselves, and for how many seconds they have.
    *
    * Counted in the simulation's own seconds, which allow a frame at most a
    * quarter of one. By the clock on the wall a line said while the first frames
    * were still compiling was taken down a tenth of a second after it could
    * first be read, and on a slow enough device before that.
    */
-  const lastSubtitle = useRef<{ text: string; shown: number } | null>(null);
+  const caption = useRef<GoingBy | null>(null);
+  const sight = useRef<GoingBy | null>(null);
+  /** What the campsite would like to say, and whether anybody is saying anything. The HUD knows that. */
+  const asides = useRef(new Asides());
+  const speaking = useRef(false);
+  const handleSpeaking = useCallback((is: boolean) => {
+    speaking.current = is;
+  }, []);
+  /** They have had that hint. */
+  const handleTold = useCallback((hint: string) => store.tellOnce(hint), [store]);
   const listenerScratch = useRef({ eye: vec3(), look: vec3() });
   /** The last weather change already announced, so it is said once. */
   const lastWeatherAt = useRef(-1);
@@ -2275,44 +2275,17 @@ export function App({ store }: AppProps): React.ReactElement {
       // delivered through a single channel).
       const events = r.machine.events;
       if (events.length > 0) {
-        const described = describeMachineEvent(events);
-        if (described) {
-          lastSubtitle.current = { text: described, shown: 0 };
-          store.setSubtitle(described);
-        }
+        store.report(describeMachineEvent(events));
       }
       /*
-       * The weather saying what it is about to do.
+       * What there is to try with the thing they have just started doing, at a
+       * campsite where that is not to be guessed: that the torch has another
+       * setting, or that somebody out on the water will answer.
        *
-       * Written as a notice rather than a subtitle because it is not the
-       * description of a sound: it is the thing a person sitting by a fire
-       * notices and acts on. It lands as the change starts, which is the best
-       * part of a minute before it arrives — long enough to sweep the ash over
-       * the coals and bring the wood in off the stones.
-       */
-      /*
-       * What this campsite makes of the thing you have just started doing.
-       *
-       * Every environment says what each of its activities is like *here* —
-       * "small trout behind the stones, and mostly an excuse to sit on a
-       * rock", "only a ragged patch of sky through the crowns, which makes the
-       * meteor that crosses it feel personal". Nine notes per campsite, twelve
-       * campsites, and not one of them had ever been shown to anybody.
-       *
-       * Said the first time you do the thing, because that is when it is about
-       * you rather than about the manifest, and only for activities that
-       * actually exist — a note about something a player cannot do would be
-       * worse than no note at all.
-       *
-       * Passed through `inWorld` first. Twenty-two of the catalogue's notes
-       * carry a sentence addressed to the team rather than to the player —
-       * "the most patient activity in the game and people love it", "the
-       * reference implementation", "the reason the audio engine has a canyon
-       * impulse response" — and when this started reading notes out verbatim,
-       * a person sitting at a fire in the cicada bottoms was told the first of
-       * those. The design commentary stays in the manifest, where it is the
-       * best record anywhere of what each campsite is for; it just does not
-       * get read out at the fire.
+       * What doing it is like was said here as well, nine sentences to a
+       * campsite, over the thing itself as they began it. Nobody lying back
+       * under a ragged patch of sky needs to be told that it is one. That is in
+       * the manifest still, for whoever draws the next campsite.
        */
       const doingNow =
         r.fishing.phase === 'soaking' || r.fishing.phase === 'nibble'
@@ -2328,32 +2301,35 @@ export function App({ store }: AppProps): React.ReactElement {
                   : canCallOut(r)
                     ? // The one that is said as it is offered. It is an invitation.
                       r.calling.place!.activityId
-                    : r.gathering.gathered > 0
-                      ? 'foraging'
-                      : null;
+                    : null;
       // They are about the campsite. Nobody is lying on the platform who is lying back four hundred metres down the line from it.
       if (doingNow && !isAway(r) && !activitiesMet.current.has(doingNow)) {
         activitiesMet.current.add(doingNow);
-        const entry = getEnvironment(state.environmentId)?.activities.find((a) => a.id === doingNow);
-        const note = entry ? opening(entry.note) : '';
-        if (note) store.setNotice(note);
+        const tip = tips[doingNow];
+        const what = `${state.environmentId}:${doingNow}`;
+        if (tip && !store.hasTold(what)) {
+          // That there is somebody to call to is an invitation, and comes before how it is done.
+          if (canCallOut(r)) store.explain(what, tip);
+          else asides.current.add({ what, words: tip });
+        }
       }
 
       /*
        * The campsite saying what it is like, when the saying is true.
        *
-       * A remark is prose the environment wrote about itself and lands once,
-       * as it becomes true — the wind note when the wind gets up, the cold
-       * note when the night turns cold. A distant sound is something heard a
-       * long way off, and goes to the subtitle channel because that is what it
-       * is: a sound, which somebody who cannot hear it still has to be told
-       * about (§12).
+       * A remark is made once, ever, on an evening when it is so: the one about
+       * the wind when the wind gets up, the one about the cold when the night
+       * turns cold. A sound a long way off goes to the subtitles, because that
+       * is what it is, and somebody who cannot hear it still has to be told
+       * about it (§12). What it is, that is, and not what to make of it.
        */
-      if (r.place.remark) store.setNotice(opening(r.place.remark.telling));
+      if (r.place.remark) {
+        const what = `${state.environmentId}:${r.place.remark.id}`;
+        if (!store.hasTold(what)) asides.current.add({ what, words: r.place.remark.telling });
+      }
       if (r.place.heard) {
-        const heard = `[${opening(r.place.heard.note)}]`;
-        lastSubtitle.current = { text: heard, shown: 0 };
-        store.setSubtitle(heard);
+        const { label } = r.place.heard;
+        store.report(`${label.charAt(0).toLowerCase()}${label.slice(1)}`);
         const felt = FELT_MS[r.place.heard.id];
         if (felt && store.state.accessibility.haptics && typeof navigator.vibrate === 'function') navigator.vibrate(felt);
       }
@@ -2384,10 +2360,8 @@ export function App({ store }: AppProps): React.ReactElement {
       /*
        * The night turning over into its next part.
        *
-       * A remark, not a milestone. Nothing unlocks and nothing is scored —
-       * staying out is not rewarded and never will be — but until this existed
-       * the only progression the product has, the night going by, was
-       * something a player could sit through without ever being told.
+       * It is to be seen, in the sky and up in the corner, so it is read out
+       * and not written over the sky.
        *
        * To somebody who is here to be told, that is, and so with the weather
        * and the fire. The title can be left up for as long as anybody likes,
@@ -2396,12 +2370,14 @@ export function App({ store }: AppProps): React.ReactElement {
       const here = r.stage !== 'arriving';
       if (r.windowChangedTo && here) {
         const said = describeWindow(r.windowChangedTo);
-        if (said) store.setNotice(said);
+        if (said) store.report(seen(said));
       }
+      // What the weather is about to do. It is said as the change starts, the best part of a minute before that
+      // gets here: long enough to sweep the ash over the coals, or to find what is dry.
       const weatherEvent = r.weatherEvents[r.weatherEvents.length - 1];
       if (weatherEvent && weatherEvent.at !== lastWeatherAt.current) {
         lastWeatherAt.current = weatherEvent.at;
-        if (here) store.setNotice(weatherEvent.telling);
+        if (here) asides.current.add({ what: 'weather', words: weatherEvent.telling, soon: true });
       }
       /*
        * What the campsite gives up when somebody looks properly.
@@ -2414,7 +2390,7 @@ export function App({ store }: AppProps): React.ReactElement {
        *
        * `noticing` is deliberately quiet — the world leaning in at 60% of the
        * hold, which is the player's only sign that staying put is working. It
-       * is a subtitle, not a marker and not a meter (§5.3).
+       * is three words, not a marker and not a meter (§5.3).
        */
       const discovery = r.discoveryEvents[r.discoveryEvents.length - 1];
       if (discovery && discovery.at !== lastDiscoveryAt.current) {
@@ -2426,7 +2402,9 @@ export function App({ store }: AppProps): React.ReactElement {
           // is offered normally. Unless it is a pool they are down at, or the sheet.
           if (r.tidepools?.over == null && !isAtSheet(r, inspectingRef.current)) inspectingRef.current = null;
         } else {
-          store.setSubtitle('[there is more here than you first thought]');
+          // Bent over a thing they are looking at it, and otherwise they are only there. Either way it is going on with it that does it.
+          if (inspectingRef.current !== null) store.setNotice('Keep looking.');
+          else asides.current.add({ what: 'noticing', words: 'Stay a while.', soon: true });
         }
       }
       /*
@@ -2438,16 +2416,14 @@ export function App({ store }: AppProps): React.ReactElement {
        * the simulation, like every other line the world speaks, and there is
        * never a number in them — no nights kept, no run, nothing to protect.
        *
-       * On reaching the pit rather than on arriving at the campsite. The first
-       * frame at the fire already carries the campsite's own remark about
-       * itself, and two notices in one frame means the player reads whichever
-       * was written second — this landed and was gone before it drew. It is
-       * also simply truer: you find out what is in a pit by standing over it.
+       * On reaching the pit rather than on arriving at the campsite: you find
+       * out what is in a pit by standing over it. And only to somebody who has
+       * been here before. On a first evening nobody has left anything in it.
        */
-      if (!saidHearth.current && r.presence.places.includes('fireside')) {
+      if (!saidHearth.current && here && r.presence.places.includes('fireside')) {
         saidHearth.current = true;
-        const pit = describeHearth(r.hearth);
-        if (pit) store.setNotice(pit);
+        const pit = r.options.visitIndex > 1 ? describeHearth(r.hearth) : null;
+        if (pit) asides.current.add({ what: 'hearth', words: pit, theirs: true });
       }
 
       /*
@@ -2460,6 +2436,8 @@ export function App({ store }: AppProps): React.ReactElement {
        * that may have stepped many times since it last ran, and these are the
        * two rarest lines in the product. The fire's re-arms only once it has
        * genuinely been brought back up; daybreak happens once a night.
+       *
+       * Somebody at the fireside is looking at what has become of it.
        */
       // One that was down when they came is how they found it. The pit has its own words for that, once they are at it.
       if (!here) toldFireLow.current = r.fireLow;
@@ -2468,7 +2446,8 @@ export function App({ store }: AppProps): React.ReactElement {
         store.setNotice(describeDaybreak());
       } else if (r.fireLow && !toldFireLow.current) {
         toldFireLow.current = true;
-        store.setNotice(describeFailingFire(r.fire));
+        if (r.presence.places.includes('fireside')) store.report(seen(describeFailingFire(r.fire)));
+        else store.setNotice(describeFailingFire(r.fire));
       }
       if (!r.fireLow) toldFireLow.current = false;
 
@@ -2491,26 +2470,23 @@ export function App({ store }: AppProps): React.ReactElement {
         store.setNotice(describeOffering(r.offeringTaken));
       }
 
-      if (r.marshmallow.ignitedThisStep) {
-        lastSubtitle.current = { text: '[the marshmallow catches fire]', shown: 0 };
-        store.setSubtitle('[the marshmallow catches fire]');
-      }
+      if (r.marshmallow.ignitedThisStep) store.report(seen('the marshmallow catches fire'));
       // The radio and the wildlife say what they are: the copy comes from the
       // simulation (`describeReception`, `describeSighting`), never from here.
-      if (cue && cue.text !== lastSubtitle.current?.text) {
-        lastSubtitle.current = { text: cue.text, shown: 0 };
-        store.setSubtitle(cue.text);
-      }
-      // A line said from outside this loop — a reach act, a key — is timed
-      // from here too. "[you pick the torch up off the log]" used to stay on
-      // screen through the sweep, the refocus and everything after.
-      const showing = store.state.subtitle;
-      if (showing !== null && showing !== lastSubtitle.current?.text) {
-        lastSubtitle.current = { text: showing, shown: 0 };
-      }
-      if (lastSubtitle.current && (lastSubtitle.current.shown += SIM_DT) > 2.6) {
-        lastSubtitle.current = null;
-        store.setSubtitle(null);
+      if (cue && cue.text !== caption.current?.text) store.setSubtitle(cue.text);
+      // A caption has its two and a half seconds once whoever was speaking has done, if that is not long after the sound.
+      caption.current = goesBy(caption.current, store.state.subtitle, SIM_DT, store.state.notice !== null);
+      if (caption.current === null) store.setSubtitle(null);
+      sight.current = goesBy(sight.current, store.state.seen, SIM_DT);
+      if (sight.current === null) store.setSeen(null);
+
+      // And then the campsite, if it has something to say and there is nothing else to listen to.
+      const free = here && (r.stage === 'at-fire' || r.stage === 'after') && inspectingRef.current === null && store.state.survey === null && store.state.overlay === 'none';
+      const aside = asides.current.next(SIM_DT, !free || speaking.current, r.wildlife.stillnessSeconds);
+      if (aside) {
+        store.setNotice(aside.words);
+        // About tonight, those, and there is another tonight tomorrow.
+        if (!['weather', 'hearth', 'noticing'].includes(aside.what)) store.tellOnce(aside.what);
       }
 
       /*
@@ -2528,7 +2504,8 @@ export function App({ store }: AppProps): React.ReactElement {
       const { fishing } = r;
       if (fishing.phase === 'playing') playLine(r, winding.current === null ? 0 : 1);
       for (const event of since(r.fishingEvents, lastFish)) {
-        if (event.kind === 'missed' || event.kind === 'released') store.setSubtitle(`[${event.label}]`);
+        if (event.kind === 'missed') store.report(event.label);
+        if (event.kind === 'released') store.report(seen(event.label));
         if (event.kind === 'lost') store.setNotice(`${event.label.charAt(0).toUpperCase()}${event.label.slice(1).replace(/\.$/, '')}.`);
         if (event.kind === 'landed') store.setNotice(describeCatch(fishing.caught[fishing.caught.length - 1]!));
         if (event.kind === 'landed' || event.kind === 'lost' || event.kind === 'released') bridge?.playPlop(0.8);
@@ -2545,55 +2522,39 @@ export function App({ store }: AppProps): React.ReactElement {
             : event.kind === 'answered'
               ? answered![event.near ? 'near' : 'far']
               : undefined;
-        if (said) store.setSubtitle(`[${said}]`);
+        if (said) store.report(said);
       }
       // And whoever is in the rock pools, about a light or the end of a finger.
       for (const event of since(r.tidepoolEvents, lastInPool)) {
-        const said = saidOfPool(event, r, saidOfPools.current);
-        if (said) store.setSubtitle(`[${said}]`);
+        store.report(saidOfPool(event, r, saidOfPools.current));
         if (event.kind === 'dipped') bridge?.playPlop(0.14);
         else if (event.kind === 'lifted') bridge?.playFoley('drips');
         else if (event.kind === 'darted') bridge?.playFoley('flick');
         else if (event.kind === 'crab' && event.did === 'went in') bridge?.playFoley('bottle-cap');
       }
       // And the box, by whoever has a hand in it, or all of them.
-      for (const event of since(r.soakEvents, lastInTub)) {
-        const said = saidOfSoak(event, r.soak!);
-        if (said) store.setSubtitle(`[${said}]`);
-      }
+      for (const event of since(r.soakEvents, lastInTub)) store.report(saidOfSoak(event, r.soak!));
       // And whoever has turned up on the sheet, and what they make of a finger.
-      for (const event of since(r.mothSheetEvents, lastAtSheet)) {
-        const said = saidOfSheet(event, r, saidOfSheets.current);
-        if (said) store.setSubtitle(`[${said}]`);
-      }
+      for (const event of since(r.mothSheetEvents, lastAtSheet)) store.report(saidOfSheet(event, r, saidOfSheets.current));
       // And what their own hands have turned into, on the rock.
-      for (const event of since(r.shadowPlayEvents, lastShadow)) {
-        const said = saidOfShadows(event);
-        if (said) store.setSubtitle(`[${said}]`);
-      }
-      for (const event of since(r.registerEvents, lastWritten)) {
-        const said = saidOfRegister(event);
-        if (said) store.setSubtitle(`[${said}]`);
-      }
+      for (const event of since(r.shadowPlayEvents, lastShadow)) store.report(saidOfShadows(event));
+      for (const event of since(r.registerEvents, lastWritten)) store.report(saidOfRegister(event));
       // How it went with a blade of grass, and which way it was wrong.
       for (const event of since(r.whistleEvents, lastBlown)) {
-        const said = saidOfWhistle(event, r.whistleEvents, player.facing);
-        if (said) store.setSubtitle(`[${said}]`);
+        store.report(saidOfWhistle(event, r.whistleEvents, player.facing));
         // What one is as they pick it, and that it takes several goes as the first of those comes to nothing.
         if (!r.whistle!.can && (event.kind === 'picked' || event.kind === 'blew')) {
           activitiesMet.current.add(WHISTLING);
-          const note = getEnvironment(state.environmentId)?.activities.find(({ id }) => id === WHISTLING)?.note;
-          if (note) store.tell(WHISTLING, inTurns(note));
+          const tip = tips[WHISTLING];
+          if (tip) store.tell(WHISTLING, inTurns(tip));
         }
       }
       // Up on a rail: which way it is going, and, when it has gone, how far that was. Nobody writes it down.
       for (const event of since(r.railEvents, lastOnRail)) {
-        const said = saidOfRail(event, r.rail!);
-        if (said) store.setSubtitle(`[${said}]`);
+        store.report(saidOfRail(event, r.rail!));
         if (event.kind === 'up') {
           // A line of it each time they get up there, and nothing to press for the next one: what there is to press is to get down.
-          const note = getEnvironment(state.environmentId)?.activities.find(({ id }) => id === 'rail-walking')?.note;
-          const line = note && inTurns(note)[r.rail!.times - 1];
+          const line = inTurns(tips['rail-walking'] ?? '')[r.rail!.times - 1];
           if (line) store.setNotice(line);
         } else if (event.kind === 'reached') {
           const { found } = r.options.world.rail!.ends[event.end > 0 ? 'out' : 'back'];
@@ -2607,16 +2568,16 @@ export function App({ store }: AppProps): React.ReactElement {
         }
       }
       // And what comes through the wall, to an ear that is up against it.
-      for (const event of since(r.listeningEvents, lastAtWall)) {
-        const said = saidOfWall(event, r.listening!, saidOfWalls.current);
-        if (said) store.setSubtitle(`[${said}]`);
-      }
+      for (const event of since(r.listeningEvents, lastAtWall)) store.report(saidOfWall(event, r.listening!, saidOfWalls.current));
       const lean = leaning.current;
       if (lean && !lean.slid && covering.current === null && performance.now() - lean.since >= PRESS_S * 1000) handleOver(lean.by);
       // It lives at the water. Gone from there, it has been left there.
       if (fishing.phase !== 'stowed' && walkable.basin && bankDistance(walkable.basin, player.position.x, player.position.z) > 6) {
         handleStowRod();
       }
+
+      // Whoever is looking for the way somewhere has it turn as they turn.
+      if (store.state.survey !== null) store.setWays(waysFrom(r, player, walkable));
 
       const beside = (r.soak && canReachTub(r.soak, player)) || (r.mothSheet && canReachSheet(r.mothSheet, player));
       const says = `${changesByItself(r, player.seated, throwRef.current)}/${beside}`;
@@ -2628,7 +2589,7 @@ export function App({ store }: AppProps): React.ReactElement {
         store.touch();
       }
     },
-    [player, store, walkable, handleStowRod, handleOver, handleWalkOn],
+    [player, store, walkable, tips, handleStowRod, handleOver, handleWalkOn],
   );
 
   /**
@@ -2721,11 +2682,6 @@ export function App({ store }: AppProps): React.ReactElement {
   }, [ritual, store, walkable, handleOver, handleTap]);
 
   // --- Actions -----------------------------------------------------------
-  const handleTakeSandwich = useCallback(() => {
-    takeSandwichAction(ritual);
-    store.touch();
-  }, [ritual, store]);
-
   /** Whether they have found their feet, on this visit or an earlier one. */
   const steps = useRef(0);
   const [onFoot, setOnFoot] = useState(ritual.options.visitIndex > 1);
@@ -2847,7 +2803,7 @@ export function App({ store }: AppProps): React.ReactElement {
 
   const handleBank = useCallback(() => {
     tendFire(ritual, { type: 'bank' });
-    store.setNotice('Ash over the coals. They will keep.');
+    store.explain('ash over the coals', 'Ash over the coals. They will keep.');
     store.touch();
   }, [ritual, store]);
 
@@ -3087,9 +3043,15 @@ export function App({ store }: AppProps): React.ReactElement {
         withdraw={withdraw}
         onFoot={onFoot}
         survey={state.survey}
+        ways={state.ways}
         textScale={state.accessibility.textScale}
         highContrast={state.accessibility.highContrast}
         subtitlesEnabled={state.accessibility.subtitles}
+        seen={state.seen}
+        told={toldOf(state.passport)}
+        keepHints={state.accessibility.keepHints}
+        onTold={handleTold}
+        onSpeaking={handleSpeaking}
         {...(/* Exactly when walking is live, which is not the same as
                 `exploring` above: that one also hides while a sandwich is in
                 hand, and you can absolutely walk around eating one. This is
@@ -3107,10 +3069,9 @@ export function App({ store }: AppProps): React.ReactElement {
           : {})}
         {...((state.stage === 'eating' || state.stage === 'after') && ritual.sandwich && state.overlay === 'none'
           ? {
-              bottomCentre: (
+              biteRing: (
                 <BiteRing
                   onBite={handleBite}
-                  textScale={state.accessibility.textScale}
                   finished={ritual.bite.finished}
                   depths={ritual.bite.depths}
                 />
@@ -3253,7 +3214,7 @@ export function App({ store }: AppProps): React.ReactElement {
               store.set({ passport: { ...store.state.passport, linkedProvider: previous } });
               // Not a transcript of a sound, so not a subtitle: this has to
               // arrive whether or not subtitles are switched on.
-              store.setNotice('This campsite cannot sign you in yet. Your Passport stays on this device.');
+              store.setNotice('No signing in here yet. Your Passport stays on this device.');
             });
           }}
         />
@@ -3286,11 +3247,11 @@ export function App({ store }: AppProps): React.ReactElement {
             void (async () => {
               const result = await syncRef.current?.resolveInvite(token);
               if (result === undefined || !result.ok) {
-                store.setNotice('That invitation leads to a fire this campsite cannot reach tonight.');
+                store.setNotice('That fire is out of reach tonight.');
                 return;
               }
               if (result.value.sessionId === null) {
-                store.setNotice(`${result.value.campsiteName} has no fire lit tonight. Try again when they are there.`);
+                store.setNotice(`Nobody is at ${result.value.campsiteName} tonight.`);
                 return;
               }
               const url = new URL(location.href);
@@ -3349,7 +3310,7 @@ export function App({ store }: AppProps): React.ReactElement {
       {/* The opening image: a trail in the dark. */}
       {state.stage === 'arriving' && (
         <Title
-          line={walking ? wayLine : approachLine}
+          line={walking ? wayLine : getEnvironment(state.environmentId)?.name ?? ''}
           walking={walking}
           textScale={state.accessibility.textScale}
           reducedMotion={state.render.reducedMotion}
@@ -3414,12 +3375,10 @@ function SideButton({ label, onClick, textScale }: { label: string; onClick: () 
 /** Eight bite targets arranged around the sandwich, matching the model. */
 function BiteRing({
   onBite,
-  textScale,
   finished,
   depths,
 }: {
   onBite: (position: number) => void;
-  textScale: number;
   finished: boolean;
   /** How much of each side has gone, which is what decides how it is held. */
   depths: readonly number[];
@@ -3452,28 +3411,14 @@ function BiteRing({
    * ring cannot count — there is no first one and no last one — and it starts
    * reading as what it is, which is a choice about where to bite.
    *
-   * Sized so the ring is 44px targets on a circle that fits inside the width a
-   * phone has left after the thumb pad and the verb cluster: 150px across at
-   * the default text scale, and it grows with the setting like everything else.
+   * 44px targets, on as small a circle as they can be on without sharing any
+   * pixels: eight squares at 45 degrees want a radius of the target times root
+   * two, and 52 put a thumb in a seam on whichever of them the DOM had last.
+   * They do not grow with the text. Nothing is written on them, nobody reaches
+   * for one with a finger, and on the smallest phone at the largest size they
+   * were over the buttons.
    */
-  const target = Math.max(44, 30 * textScale);
-  /*
-   * Derived from the target, not chosen beside it.
-   *
-   * Eight square targets spaced at 45 degrees are disjoint only when the
-   * radius is at least the target times root two: any tighter and adjacent
-   * squares share pixels. A 44-pixel target on a radius of 52 — which is what
-   * this was — put neighbouring centres 39.8 pixels apart and overlapped them
-   * by 7 by 29, so a thumb landing in a seam got whichever button the DOM
-   * happened to put last. Every device in the mobile sweep failed on it, and
-   * all eight collisions were ring-against-ring.
-   *
-   * The two numbers cannot be picked independently, which is what the old
-   * pair of `Math.max` calls quietly assumed: at the 1.8 text scale they
-   * diverged furthest, needing 76 and giving 68. This is the ring the design
-   * wants — a row read as a progress meter, which is why it became a ring —
-   * and the design survives a bigger one intact.
-   */
+  const target = 44;
   const radius = Math.ceil(target * Math.SQRT2);
   const box = radius * 2 + target;
   return (
@@ -3620,14 +3565,15 @@ function easeInOut(t: number): number {
   return t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2;
 }
 
-function describeMachineEvent(events: readonly MachineEvent[]): string | null {
-  if (events.includes('completion-tone')) return '[the machine finishes]';
-  if (events.includes('compressor-start')) return '[the compressor starts]';
-  if (events.includes('latch-clunk')) return '[the latch clunks shut]';
-  if (events.includes('beep-reject')) return '[two low beeps: no]';
-  if (events.includes('vapour-release')) return '[cold vapour spills out]';
-  if (events.includes('stage-blue')) return '[the light turns blue]';
-  if (events.includes('door-seal')) return '[the door seals]';
+/** What the machine is up to. That it has done, and that it will not, are to be heard; there are lights on it for the rest. */
+function describeMachineEvent(events: readonly MachineEvent[]): Said | null {
+  if (events.includes('completion-tone')) return 'the machine finishes';
+  if (events.includes('compressor-start')) return seen('the compressor starts');
+  if (events.includes('latch-clunk')) return seen('the latch clunks shut');
+  if (events.includes('beep-reject')) return 'two low beeps: no';
+  if (events.includes('vapour-release')) return seen('cold vapour spills out');
+  if (events.includes('stage-blue')) return seen('the light turns blue');
+  if (events.includes('door-seal')) return seen('the door seals');
   return null;
 }
 

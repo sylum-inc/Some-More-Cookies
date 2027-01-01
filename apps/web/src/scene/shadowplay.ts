@@ -22,6 +22,7 @@ import {
 } from '@somemore/sim';
 import { SHADOW_FOV } from './framing.js';
 import type { Hold } from './hold.js';
+import { seen, type Said } from './said.js';
 
 /** Just clear of the stones, on the side of the fire that it is all thrown from. */
 const SEAT_M = 1.02;
@@ -102,28 +103,28 @@ export function hintAtShadows(ritual: RitualState, keys: boolean, onFoot: boolea
   const { shadowPlay: play, shadowPlayEvents } = ritual;
   if (!play) return null;
   if (play.being !== null) {
-    if (play.made.length < 2) return keys ? 'H makes it something else. The arrows move it.' : 'Tap it to make it something else. Slide to move it.';
-    if (!shadowPlayEvents.some(({ kind }) => kind === 'worked')) return keys ? 'Hold H, and it moves.' : 'Hold the button down, and it moves.';
+    if (play.made.length < 2) return keys ? '{H} make another {arrows} move it' : '{tap} make another {slide} move it';
+    if (!shadowPlayEvents.some(({ kind }) => kind === 'worked')) return keys ? '{hold H} bring it to life' : '{hold} bring it to life';
     return '';
   }
   // They know how to walk by then, and nobody is told a second time.
   if (!onFoot || play.made.length > 0) return null;
   const why = whyNoShadows(ritual);
-  if (why === 'flame') return 'With some flame on it, the fire would throw a shadow right across the rock.';
+  if (why === 'flame') return 'With some flame, the fire would throw a shadow here.';
   if (why !== null) return null;
-  return keys ? 'H puts a hand up to the fire, to see what it throws on the rock.' : 'Put a hand up to the fire, and see what it throws on the rock.';
+  return keys ? '{H} put a hand up to the fire' : 'Put a hand up to the fire.';
 }
 
 const NAMED: Readonly<Record<Puppet, string>> = { hand: 'a hand, right across the rock', coyote: 'a coyote', hare: 'a hare', bird: 'both hands, and a bird' };
 
-export function saidOfShadows(event: ShadowPlayEvent): string | null {
+export function saidOfShadows(event: ShadowPlayEvent): Said | null {
   switch (event.kind) {
     case 'became':
-      return NAMED[event.who];
+      return seen(NAMED[event.who]);
     case 'dark':
-      return 'there is not the light left to make one with';
+      return 'there is not the light left for it';
     case 'down':
-      return 'you put your hands down';
+      return seen('you put your hands down');
     case 'answered':
       return 'ridges away, one of them takes it up. Then there are six';
     case 'hid':

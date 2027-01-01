@@ -35,6 +35,50 @@ export const LOONWATER_NARROWS: EnvironmentManifest = {
       'You come out onto the point and the lake opens on three sides at once. The fire is on the rock in an iron grate, low and orange, doubled exactly in water that is not moving at all.',
     walkSeconds: { min: 30, max: 48 },
   },
+  says: {
+    way: {
+      heard: 'Water against rock. Then, far out, a loon.',
+      seen: 'The rock, pale enough to walk on without a light.',
+      underfoot: 'Roots, then bare rock, still warm through your boots.',
+      there: 'The lake opens on three sides at once.',
+      trail: 'Birch and roots, and then all at once, granite.',
+    },
+    place: {
+      ground: 'Pink-grey granite, with a seam of quartz across the point.',
+      lie: 'Sound carries a long way from up here.',
+      echo: 'A clap comes back off the island, seconds later.',
+      wind: 'The wind comes down the whole lake, pushing small waves.',
+      cold: 'Sitting on the granite is warm. Standing up is not.',
+      exposure: 'Somebody put the grate up here for the view, not for the fire.',
+      insects: 'The mosquitoes stay behind the point. The rock is yours.',
+    },
+    things: {
+      the_point: 'The rock steps down here, just where you would sit.',
+      iron_grate: 'Bolted into the granite. The bolts are shiny from boots.',
+      portage_sign: 'The distance is in rods. Nobody uses rods for anything else.',
+      the_quartz_seam: 'It goes straight down into the water, and keeps going.',
+      canoe_rest: 'Polished on top by years of canoes.',
+      far_island: 'Everybody ends up looking at it.',
+    },
+    finds: {
+      ln_the_island_light: 'It behaves exactly like a campfire, including going out. There is no campsite marked on the island.',
+      ln_the_quartz_seam: 'Five stones, stacked on the seam, three metres down. Nobody could have stood there.',
+      ln_the_rods: 'Behind it, face in, is a much older sign. It is a hundred and forty rods out, to somewhere else.',
+      ln_the_answer: 'It comes right in, black and white and enormous. It looks at you for a while, then dives without a sound.',
+    },
+    wood: {
+      birch: 'Birch from behind the point. The bark lights in any weather.',
+      pine: 'Dead spruce twigs, from under live branches. Dry in rain.',
+      driftwood: 'Stranded on the lee shore, bleached and light.',
+      aspen: 'Poplar the beavers cut. The tooth marks are still in it.',
+    },
+    machine: 'Bolted to the same granite as the grate. The island sends its tone back, and regulars wait for it.',
+    radio: 'Clean, cold static with slow swells in it.',
+    tips: {
+      'loon-answering': 'Cup your hands and try the wail.',
+      flashlight: 'Sweep the shoreline, and the lichen lights up pale green.',
+    },
+  },
   scene: {
     ground: 'shield-rock',
     groundNote:
@@ -51,7 +95,7 @@ export const LOONWATER_NARROWS: EnvironmentManifest = {
       { id: 'portage_sign', label: 'The portage sign', kind: 'signage', handcrafted: true, stands: { from: 'trail', outM: 8.6, asideM: 2.1, roomM: 0.5 }, note: 'A yellow plastic sign on a birch, with a canoe pictogram and a distance in rods, which is a unit nobody uses for anything else.' },
       { id: 'the_quartz_seam', label: 'The quartz seam', kind: 'natural', handcrafted: true, stands: { from: 'shore', outM: 1, asideM: 2.2, roomM: 0.5 }, note: 'A white band a hand wide running across the point and straight down into the water, visible under the surface for several metres.' },
       { id: 'canoe_rest', label: 'The canoe rest', kind: 'built', handcrafted: false, stands: { from: 'trail', outM: 13, asideM: -3.2, roomM: 1.6 }, note: 'Two peeled poles lashed between two birches at shoulder height, on the portage, polished smooth on top.' },
-      { id: 'far_island', label: 'The island', kind: 'natural', handcrafted: true, stands: { from: 'shore', outM: 0.8, asideM: -3.4, roomM: 0.8 }, note: 'A dark humped shape four hundred metres out with three tall spruce on it. It is the thing everybody looks at.' },
+      { id: 'far_island', label: 'The island', kind: 'natural', handcrafted: true, stands: { from: 'shore', outM: 0.8, asideM: -3.4, roomM: 0.8, afar: true }, note: 'A dark humped shape four hundred metres out with three tall spruce on it. It is the thing everybody looks at.' },
     ],
     elevation: 'bench',
     elevationNote:
@@ -104,7 +148,7 @@ export const LOONWATER_NARROWS: EnvironmentManifest = {
   fuel: {
     sources: [
       { woodId: 'birch', weight: 7, foundAs: 'Downed birch behind the point, and bark peeled from a dead trunk that lights in any weather.', moistureBias: 0.02 },
-      { woodId: 'pine', weight: 3, foundAs: 'Dead spruce branches from the underside of live trees — the classic squaw-wood, dry in rain.', moistureBias: -0.04 },
+      { woodId: 'pine', weight: 3, foundAs: 'Dead spruce branches from the underside of live trees, which stay dry when nothing else has.', moistureBias: -0.04 },
       { woodId: 'driftwood', weight: 3, foundAs: 'Wave-stranded on the lee shore, bleached and light.', moistureBias: 0.08 },
       { woodId: 'aspen', weight: 2, foundAs: 'Beaver-cut poplar washed across from the island, still showing the tooth marks.', moistureBias: 0.18 },
     ],

@@ -139,11 +139,12 @@ test.describe('visual regression', () => {
          * meant to be edited, and a suite that goes red because somebody
          * improved a sentence teaches people to update baselines without
          * reading them. An empty line at a stage that should have one *is* a
-         * failure — that is the guidance not rendering at all.
+         * failure — that is the guidance not rendering at all. There is the
+         * name on the title, and nobody needs telling how to go on eating.
          */
         const guidance = (await page.getByTestId('guidance').textContent())?.trim() ?? '';
         guidanceByStage[stage] = guidance;
-        if (guidance === '' && stage !== 'arrival') {
+        if (guidance === '' && stage !== 'arrival' && stage !== 'bitten') {
           failures.push(`${stage}: the guidance line is empty`);
         }
 

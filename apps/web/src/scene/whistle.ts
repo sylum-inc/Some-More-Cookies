@@ -7,6 +7,7 @@
  */
 
 import { angleDelta, canWhistle, type Blown, type RitualState, type WhistleEvent } from '@somemore/sim';
+import { seen, type Said } from './said.js';
 
 /** What came of a breath that was not a note, and which way it was wrong. */
 const CAME: Readonly<Record<Exclude<Blown, 'sounded'>, string>> = {
@@ -34,10 +35,10 @@ function whereabouts(bearing: number, facing: number): string {
 }
 
 /** What is said of one of these, to somebody facing that way. */
-export function saidOfWhistle(event: WhistleEvent, log: readonly WhistleEvent[], facing: number): string | null {
+export function saidOfWhistle(event: WhistleEvent, log: readonly WhistleEvent[], facing: number): Said | null {
   switch (event.kind) {
     case 'picked':
-      return 'you pick a broad one';
+      return seen('you pick a broad one');
     case 'blew':
       if (event.came !== 'sounded') return CAME[event.came];
       // The one it was learned with has been said something about already.
@@ -65,11 +66,11 @@ export function hintAtWhistle(ritual: RitualState, keys: boolean): string | null
   if (!whistle || !canWhistle(ritual)) return null;
   const picked = whistle.idleS !== null;
   if (whistle.blownS === null && !whistleEvents.some(({ kind }) => kind === 'blew')) {
-    return keys ? 'H picks a blade of grass. Hold it, and you are blowing on it.' : 'Tap to pick a blade of grass. Hold, and you are blowing on it.';
+    return keys ? '{H} pick a blade of grass {hold H} blow on it' : '{tap} pick a blade of grass {hold} blow on it';
   }
   if (!picked) return null;
   if (whistle.can) return '';
-  return keys ? 'The up arrow pulls it tighter as you blow. Down slackens it.' : 'Slide up as you blow to pull it tighter, and down to slacken it.';
+  return keys ? '{up} tighter {down} slacker' : '{slide up} tighter {slide down} slacker';
 }
 
 /** Whether there is one between their thumbs, which is before anything else there might be to do. */

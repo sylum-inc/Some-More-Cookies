@@ -1,4 +1,4 @@
-# Handoff — 31 December 2026
+# Handoff — 1 January 2027
 
 For whoever picks this up next. It says where the work stands, what it is trying
 to be, what to do next and what will trip you up. It is a note and not a
@@ -20,8 +20,8 @@ to 26 are this stretch of work, and "Known shortfalls" is the list),
 - Merging is the owner's to do: #4, then #5, which GitHub points at `main` by
   itself once #4's branch is gone. The public site changes only when the Pages
   workflow is run by hand after that, and that is the owner's too.
-- Nothing is half done and nothing is uncommitted. On 31 December the types, the
-  5,621 unit tests and all twenty-one browser suites passed in the container this was
+- Nothing is half done and nothing is uncommitted. On 1 January the types, the
+  5,685 unit tests and all twenty-one browser suites passed in the container this was
   written in.
 - **GitHub has run none of it.** From 17:34 UTC on 30 December it has started no job
   for this repository, so every check since is red without having looked at anything.
@@ -37,8 +37,9 @@ A handheld game from the early 2000s made by the best people who made them: PS1
 corners and dots, and richer than anything that machine ever ran. Cozy and a
 little eerie, and never horror. Four things steer everything:
 
-- **Show it, and do not say it.** A line or two at a time, and the rest only for
-  somebody who asks.
+- **Show it, and do not say it.** One line at a time, two short rows at the most, and
+  only what cannot be seen from there. Whoever has the picture read to them is told
+  the rest.
 - **What is on the screen belongs to this moment**, is drawn in the game's own
   dots, and can be pressed.
 - **Moving the camera is an event.** What is bright drags, the sun flares through
@@ -46,12 +47,12 @@ little eerie, and never horror. Four things steer everything:
 - **No marks out of ten.** One list of what is wrong with it, worst first, and
   work goes on the top of the list.
 
-That came out of five things the owner asked for. Four of them are done, so keep them
+That came out of five things the owner asked for. All of them are done, so keep them
 that way and do not start them again:
 
 | Asked for | |
 | --- | --- |
-| Less text | A line or two at a time since Session 22. The owner finds that it is still too much, so it goes on: the first thing on the list below. |
+| Less text | **Done** (Session 22, and then properly in Session 26). One voice at a time, each hint and each remark once ever, and nothing that can be seen. What is new to be said at a campsite goes into its file's `says`, and `validate.ts` and `plates.test.ts` hold it to two rows. |
 | A rich HUD that fits the moment and can be pressed | **Done.** Drawn icons that change with what you are doing. |
 | Sprite sheets, and a much richer world | **Done**, for the woods, the ground, the landmarks and the HUD. |
 | Far more to see when the camera moves | **Done** (Session 22). |
@@ -76,7 +77,7 @@ These are the ideas that found nearly everything worth fixing.
 3. **Look first. Then measure, then fix, then prove the test fails on the old
    build.** Guessing from the code has been wrong more often than right.
 4. **What is said at every campsite is true at every campsite**, in the words of
-   somebody who is there. One sentence at a time.
+   somebody who is there. And it is worth saying only if they cannot see it from there.
 5. **What you press is the thing**, and not the ground behind it.
 6. **Nothing painted is one dot wide, and no noise has a direction.** Both turn
    into sparkle and stripes at 240 lines.
@@ -87,17 +88,12 @@ These are the ideas that found nearly everything worth fixing.
 
 The S numbers are rows in "Known shortfalls".
 
-1. **Far less text (S36).** Up to four plates of it are on the screen at once, and most lines say
-   what can be seen. One plate at a time, and whatever is urgent first; hints as a key or a gesture,
-   and each of them once ever; nothing said that is there to be seen, except to somebody who has it
-   read to them; two short rows at the most; and a campsite that speaks when it is quiet and never
-   says the same thing twice.
-2. **Look at what nobody has looked at (S31).** Each thing on that list has had something
+1. **Look at what nobody has looked at (S31).** Each thing on that list has had something
    wrong with it when somebody did.
-3. **The small things (S32)**, and the two that are left of S29.
-4. **The frost on each campsite's own machine (S34)**, which twelve files describe and nothing
+2. **The small things (S32).**
+3. **The frost on each campsite's own machine (S34)**, which twelve files describe and nothing
    draws.
-5. **Two s'mores at once at a shared fire (S35).** Now each is somebody's, but there is one
+4. **Two s'mores at once at a shared fire (S35).** Now each is somebody's, but there is one
    stick, one stump and one machine. It is the largest thing on the list and changes what the
    place is, so ask the owner first.
 
@@ -123,7 +119,7 @@ Which branches you may push to is theirs to tell you.
 ```bash
 git checkout claude/landmarks-and-coals && npm install
 npm run typecheck && npx tsc -p e2e --noEmit     # a minute
-npx vitest run                                   # two minutes, 5,621 tests
+npx vitest run                                   # two minutes, 5,685 tests
 npm run look:build -- now                        # six seconds
 npm run look -- now sheet "pine_hollow;noon"     # any campsite, hour, weather and place
 npm run look:what -- now "pine_hollow;noon" 0.5,0.8   # what is drawn there
@@ -165,6 +161,13 @@ run the suites it touches, write a line in the plan, commit, push.
 - **With the clock held nothing moves until it is let go**, not even what the page is
   waiting for. `openHeld` gets a campsite open that way, and `time.pass(ms)` lets some of
   it go. It is also how to ask what is told to the page and when.
+- **A note in a campsite's file never reaches the screen.** It is for whoever draws the place.
+  What is said is in `says`, and what could be seen goes to `seen(…)`, which is only read out:
+  a test that waits for it on a plate waits for ever.
+- **A hint is had once ever**, so a test that plays two evenings in one browser sees it in
+  the first. `keepHints` leaves them up.
+- **Whatever has a `filter` is what anything `position: absolute` inside it is placed against.**
+  The box at the foot of the screen has one until a key is used.
 - **With reduced motion the picture is black for a moment** each time the game takes somebody
   somewhere. `waitForCameraStill` waits for their eyes to be open.
 - **After `act(page, 'arrive')`, wait** for the stage to be `at-fire` and for

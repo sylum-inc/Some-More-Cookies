@@ -47,7 +47,7 @@ import {
   wallId,
   type SaidOfWall,
 } from '../src/scene/listening.js';
-import { camp, groundOf, models, SEEDS, undergrowth } from './camp.js';
+import { camp, groundOf, inWords, models, SEEDS, undergrowth } from './camp.js';
 
 const FELLS = 'foxglove_fells';
 /** The shapes of picture there are: a wide one, one the shape of a tablet, and two phones held upright. */
@@ -395,7 +395,7 @@ describe('what is said of it', () => {
   const event = (over: object): ListeningEvent => ({ at: 0, ...over }) as ListeningEvent;
   const words = (state: ListeningState): ((over: object) => string | null) => {
     const last: SaidOfWall = { hz: 0 };
-    return (over) => saidOfWall(event(over), state, last);
+    return (over) => inWords(saidOfWall(event(over), state, last));
   };
 
   it('is what each of them is like, and then how it is next to the last one', () => {
@@ -404,6 +404,9 @@ describe('what is said of it', () => {
     const [low, high] = [byPitch[0]!, byPitch.at(-1)!];
     const say = words(state);
     expect(say({ kind: 'leant' })).toBe('you put your ear to the wall');
+    // Which anybody can see. What there is to hear in it they may not.
+    expect(saidOfWall(event({ kind: 'leant' }), state, { hz: 0 })).toEqual({ seen: 'you put your ear to the wall' });
+    expect(typeof saidOfWall(event({ kind: 'heard', gap: low, loud: 1, past: null }), state, { hz: 0 })).toBe('string');
     expect(say({ kind: 'heard', gap: low, loud: 1, past: null })).toMatch(/^(low|a low hum)/);
     expect(say({ kind: 'heard', gap: low, loud: 1, past: null })).toBe('the same note');
     expect(say({ kind: 'heard', gap: high, loud: 1, past: null })).toMatch(/high/);
@@ -448,13 +451,13 @@ describe('what is said of it', () => {
     const line = (events: object[], keys = false): string | null => hintAtWall({ ...ritual, listening, listeningEvents: events.map(event) }, keys);
     expect(line([])).toBeNull();
     putEarTo(listening);
-    expect(line([])).toMatch(/^Pull the stones/);
-    expect(line([], true)).toMatch(/arrows/);
+    expect(line([])).toBe('{drag} along the wall, or up');
+    expect(line([], true)).toBe('{arrows} along the wall, or up');
     const heard = [{ kind: 'heard', gap: 3 }, { kind: 'heard', gap: 4 }];
-    expect(line(heard.slice(1)), 'the first of them they were put down at').toMatch(/^Pull the stones/);
-    expect(line(heard)).toMatch(/^Press and hold/);
-    expect(line(heard, true)).toMatch(/Hold H/);
-    expect(line([{ kind: 'heard', gap: 3 }, { kind: 'found', first: true }])).toMatch(/^Press and hold/);
+    expect(line(heard.slice(1)), 'the first of them they were put down at').toMatch(/^\{drag\}/);
+    expect(line(heard)).toBe('{hold} a finger over the gap');
+    expect(line(heard, true)).toBe('{hold H} a finger over the gap');
+    expect(line([{ kind: 'heard', gap: 3 }, { kind: 'found', first: true }])).toMatch(/^\{hold\}/);
     expect(line([...heard, { kind: 'stopped', gap: 4 }])).toBe('');
   });
 });

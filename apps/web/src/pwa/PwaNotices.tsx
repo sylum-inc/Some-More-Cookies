@@ -101,7 +101,7 @@ export function PwaNotices({
           textScale={textScale}
           highContrast={highContrast}
           title="A newer campsite"
-          body="An update finished downloading. It will be used the next time you reload."
+          body="It is here the next time you reload."
           confirmLabel="Reload now"
           onConfirm={() => pwa.applyUpdate()}
           onDismiss={() => setUpdateRefused(true)}
@@ -112,7 +112,7 @@ export function PwaNotices({
           textScale={textScale}
           highContrast={highContrast}
           title="Keep the campsite"
-          body="Some More can be added to your home screen. It works with no signal at all."
+          body="On your home screen, with or without a signal."
           confirmLabel="Add it"
           onConfirm={() => {
             void pwa.promptInstall();

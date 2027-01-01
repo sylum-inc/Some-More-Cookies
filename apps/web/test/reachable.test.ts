@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { createObservation, createRitual, createRng, hasDiscovered, LOCOMOTION, SIM_DT, stepDiscovery } from '@somemore/sim';
+import { createObservation, createPlayer, createRitual, createRng, hasDiscovered, LOCOMOTION, SIM_DT, stepDiscovery, surveySurroundings, vec3 } from '@somemore/sim';
 import { ENVIRONMENTS } from '@somemore/content';
 import { campsiteRadiusM, worldContentFor, RADIUS_CAP_M } from '../src/state/worldContent.js';
+import { camp } from './camp.js';
 
 /**
  * Everything the simulation places is somewhere the player can stand.
@@ -145,5 +146,32 @@ describe('the radius call sites', () => {
       expect(direct, `${path} reads the authored radius without the cap: ${direct.join(' | ')}`).toEqual([]);
       expect(source, `${path} never calls campsiteRadiusM`).toContain('campsiteRadiusM(');
     }
+  });
+});
+
+/*
+ * Whoever cannot see the picture has all of it read out to them on asking, and
+ * what had no name of its own was called by the name it has in here: "Fuel birch
+ * tinder is behind you, about five paces away."
+ */
+describe('what everything there is called, to somebody who asks', () => {
+  it.each(ENVIRONMENTS.map(({ id }) => id))('is in words: %s', (id) => {
+    const { ritual, world } = camp(id, 'hollow');
+    const heard = new Set<string>();
+    for (const { x, z } of world.interactables) {
+      // From as far off as it is pointed out from, and from right beside it.
+      for (const off of [3, 0.4]) for (const line of surveySurroundings(ritual, createPlayer(vec3(x + off, 0, z), Math.PI), world)) heard.add(line);
+    }
+    const all = [...heard].join(' ');
+    for (const { id: name, label } of world.interactables) {
+      if (!/[-_:]/.test(name)) continue;
+      expect(all, name).not.toContain(name);
+      // One that has a name in the campsite's own file goes by that, and some of those are nearly the same.
+      if (!label) expect(all.toLowerCase(), name).not.toContain(name.replace(/[-_:]/g, ' '));
+    }
+    // And the wood is what it is, and what it is good for.
+    const { patches } = ritual.gathering;
+    expect(patches.length).toBeGreaterThan(0);
+    for (const { label } of patches) expect(all.toLowerCase()).toContain(label);
   });
 });

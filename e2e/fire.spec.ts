@@ -759,7 +759,8 @@ test.describe('a fire that outlives the tab', () => {
     expect(await noticed()).toEqual([]);
 
     await act(page, 'arrive');
-    await expect.poll(noticed, { timeout: 20_000 }).toEqual([expect.stringMatching(/warmth left in the bed|heat coming up through it|still going under there/)]);
+    // Once how to walk has had its turn, and nobody has said anything for a moment.
+    await expect.poll(noticed, { timeout: 40_000 }).toEqual([expect.stringMatching(/warmth left in the bed|heat is coming up through it|still going underneath/)]);
   });
 
   test('a pit that went out can be brought back', async ({ page }) => {
@@ -835,13 +836,13 @@ test.describe('a fire that outlives the tab', () => {
     let caught = false;
     for (let attempt = 0; attempt < 8 && !caught; attempt++) {
       const said = (await page.getByTestId('notice').textContent()) ?? '';
-      if (said.startsWith('It catches')) {
+      if (said.startsWith('Feed it')) {
         caught = true;
         break;
       }
       await page.getByTestId('reach').click();
       await page.waitForTimeout(500);
-      caught = ((await page.getByTestId('notice').textContent()) ?? '').startsWith('It catches');
+      caught = ((await page.getByTestId('notice').textContent()) ?? '').startsWith('Feed it');
     }
     expect(caught, 'eight matches and a cold pit never took a light').toBe(true);
   });

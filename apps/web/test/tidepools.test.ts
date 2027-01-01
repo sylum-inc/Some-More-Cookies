@@ -7,7 +7,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { getEnvironment } from '@somemore/content';
+import { getEnvironment, PLATE, rowsOf } from '@somemore/content';
 import {
   LOCOMOTION,
   ROCK_POOLS,
@@ -37,7 +37,7 @@ import { PoolView, makePools, poolSurface, restsAt } from '../src/render/tidepoo
 import { POOL_FOV, lensFor } from '../src/scene/framing.js';
 import { besidePool, downAt, headOver, nearestIn, poolId, poolNamed, saidOfPool, seenInPool } from '../src/scene/pools.js';
 import { campsiteRadiusM, worldContentFor } from '../src/state/worldContent.js';
-import { SEEDS, camp, groundOf, models } from './camp.js';
+import { SEEDS, camp, groundOf, inWords, models } from './camp.js';
 
 const SHORE = 'longlight_shore';
 const LOW = SEEDS.filter((seed) => camp(SHORE, seed).ritual.tidepools!.low);
@@ -294,17 +294,17 @@ describe('what is said about it', () => {
     const [near] = ritual.tidepools!.pools;
     setPresence(ritual, { position: vec3(near!.x + 0.8, 0.28, near!.z) });
     const said = new Map<string, number>();
-    const lines = all.map((event) => saidOfPool(event, ritual, said));
+    const lines = all.map((event) => inWords(saidOfPool(event, ritual, said)));
     expect(lines[0]).toBeNull();
     for (const line of lines.slice(1)) {
       expect(line).toMatch(/^[a-z]/);
-      expect(line!.length).toBeLessThan(64);
+      expect(rowsOf(`[${line}]`), line!).toBeLessThanOrEqual(PLATE.rows);
       expect(line).not.toMatch(/[.!]$/);
     }
     expect(new Set(lines).size).toBe(lines.length);
     // All of them shut, and it is one remark.
     expect(all.map((event) => saidOfPool(event, ritual, said))).toEqual(all.map(() => null));
-    const later = all.map((event) => saidOfPool({ ...event, at: 60 }, ritual, said));
+    const later = all.map((event) => inWords(saidOfPool({ ...event, at: 60 }, ritual, said)));
     expect(later.filter(Boolean)).toHaveLength(5);
     expect(later[1], 'the water is cold once').toBeNull();
     expect(later[2]).not.toBe(lines[2]);

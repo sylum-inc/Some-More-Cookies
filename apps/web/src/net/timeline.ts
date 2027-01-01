@@ -510,19 +510,19 @@ export class SharedTimeline {
     const notes: string[] = [];
     if (this.truncated) {
       notes.push(
-        'This fire has been burning longer than the campsite remembers, so what you are looking at is close but not exact.',
+        'This fire has burned a long time. What you see of it is close, not exact.',
       );
     }
     if (this.mutedByBlock.size > 0) {
       notes.push(
-        'Somebody here is blocked, so nothing they do reaches this fire. You are no longer watching quite the same fire they are.',
+        'Somebody here is blocked. Nothing they do reaches you.',
       );
     }
     if (this.lateInputs > 0) {
-      notes.push(`${this.lateInputs} thing(s) arrived after their moment had passed, and were not applied.`);
+      notes.push('Something was done here too late for it to count.');
     }
     if (this.strayed) {
-      notes.push('You carried on without the others for a while. When they come back, this fire will be theirs again.');
+      notes.push('You carried on without the others. When they are back, so is their fire.');
     }
     return notes;
   }

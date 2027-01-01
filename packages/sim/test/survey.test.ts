@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest';
 
 import { createPlayer, createWorld } from '../src/locomotion.js';
 import { vec3 } from '../src/types.js';
-import { createRitual, stepRitual } from '../src/ritual.js';
+import { createRitual, stepRitual, type ActivityHint } from '../src/ritual.js';
 import { offLine } from '../src/rail.js';
-import { relativeBearing, surveySurroundings } from '../src/survey.js';
+import { relativeBearing, surveySurroundings, waysFrom } from '../src/survey.js';
 
 /**
  * The survey exists because the product narrates *change* and nobody had a way
@@ -32,6 +32,10 @@ function ritualAt() {
   return createRitual({ campsiteSeed: 'survey', environmentId: 'pine_hollow' });
 }
 
+/** Something with a name, stood where a test wants it. */
+type Place = ReturnType<typeof ritualAt>['landmarks'][number];
+const place = (id: string, x: number, z: number, over: Partial<Place> = {}): Place => ({ id, label: `The ${id}`, note: '', kind: 'built', x, z, rotation: 0, introduced: false, afar: false, ...over }) as Place;
+
 describe('surveying the campsite', () => {
   it('leads with what is in reach, because that is what you can act on', () => {
     const player = createPlayer(vec3(0.9, 0, 0));
@@ -56,6 +60,14 @@ describe('surveying the campsite', () => {
     // Nothing beyond the walking radius, and never a wall of text.
     expect(lines.join(' ')).not.toMatch(/water/i);
     expect(lines.length).toBeLessThanOrEqual(9);
+  });
+
+  it('knows one thing from several', () => {
+    const thing = (id: string, label?: string) => ({ id, x: 3, z: 0, reach: 1, ...(label ? { label } : {}) });
+    const said = (...things: ReturnType<typeof thing>[]): string => surveySurroundings(ritualAt(), createPlayer(vec3(0, 0, 0)), createWorld({ radius: 14, seed: 7, interactables: things })).join(' ');
+    for (const many of ['The tide pools', 'The initials on the table', 'Creek stepping stones', 'The two cedars']) expect(said(thing('one', many))).toContain(`${many.charAt(0)}${many.slice(1).toLowerCase()} are `);
+    for (const one of ['The line of stakes', 'The boot in the planks', 'The canoe rest', 'Red moss', 'The gauge board reads high']) expect(said(thing('one', one))).toContain(`${one.charAt(0)}${one.slice(1).toLowerCase()} is `);
+    expect(said(thing('stones'), thing('marshmallows'))).toMatch(/A scatter of flat stones is .*The bag of marshmallows is /);
   });
 
   it('describes the fire it actually finds, not the fire in general', () => {
@@ -162,31 +174,36 @@ describe('beside a railway', () => {
  * "what is here".
  */
 describe('what this campsite is for', () => {
-  const withActivities = () =>
-    createRitual({
+  const withActivities = (tip?: string) => {
+    const ritual = createRitual({
       campsiteSeed: 'survey',
       environmentId: 'loonwater_narrows',
       world: {
         activities: [
-          { id: 'fire-tending', label: 'Tend the fire', prominence: 'notable', note: 'Birch bark.' },
-          {
-            id: 'loon-answering',
-            label: 'Answer the loon',
-            prominence: 'signature',
-            note: 'Cup your hands and try the wail.',
-          },
-          { id: 'fishing', label: 'Fish the seam', prominence: 'available', note: '' },
+          { id: 'fire-tending', label: 'Tend the fire', prominence: 'notable' },
+          { id: 'loon-answering', label: 'Answer the loon', prominence: 'signature', at: 'the_point', ...(tip ? { tip } : {}) },
+          { id: 'fishing', label: 'Fish the seam', prominence: 'available' },
         ],
       },
     });
+    ritual.landmarks.push(place('the_point', 0.9, -12, { label: 'The point' }));
+    return ritual;
+  };
 
-  it('names the signature activity and nothing else from the list', () => {
+  it('names the signature activity and where that is, and nothing else from the list', () => {
     const lines = surveySurroundings(withActivities(), createPlayer(vec3(0.9, 0, 0)), world());
     const text = lines.join(' ');
     expect(text).toContain('Answer the loon. That is the thing this campsite is for.');
-    expect(text).toContain('Cup your hands and try the wail.');
+    // Facing east, with the point to the north of them.
+    expect(text).toContain('The point is to your left, about 16 paces away.');
     expect(text).not.toContain('Tend the fire');
     expect(text).not.toContain('Fish the seam');
+  });
+
+  it('and how, where the campsite has something to say about that', () => {
+    const lines = surveySurroundings(withActivities('Cup your hands and try the wail.'), createPlayer(vec3(0.9, 0, 0)), world());
+    const what = lines.findIndex((line) => line.includes('is for.'));
+    expect(lines.slice(what, what + 3)).toEqual(['Answer the loon. That is the thing this campsite is for.', 'Cup your hands and try the wail.', 'The point is to your left, about 16 paces away.']);
   });
 
   it('says nothing at all where the caller passes no activities', () => {
@@ -194,12 +211,12 @@ describe('what this campsite is for', () => {
     expect(lines.join(' ')).not.toContain('is for');
   });
 
-  it('names the activity even when its note is empty', () => {
+  it('names the activity even when it is not at anything', () => {
     const ritual = createRitual({
       campsiteSeed: 'survey',
       environmentId: 'mirror_flats',
       world: {
-        activities: [{ id: 'stargazing', label: 'Stargaze', prominence: 'signature', note: '' }],
+        activities: [{ id: 'stargazing', label: 'Stargaze', prominence: 'signature' }],
       },
     });
     const text = surveySurroundings(ritual, createPlayer(vec3(0.9, 0, 0)), world()).join(' ');
@@ -212,5 +229,86 @@ describe('what this campsite is for', () => {
     const forWhat = lines.findIndex((line) => /is for/.test(line));
     expect(reach).toBeGreaterThanOrEqual(0);
     expect(forWhat).toBeGreaterThan(reach);
+  });
+});
+
+/**
+ * The same question, from somebody who can see.
+ *
+ * They had the survey as well, as a page: two hundred words over a quarter of
+ * the picture. What they are after is which way, and how far.
+ */
+describe('the ways there are from here', () => {
+  const camp = (places: readonly Place[], activities: readonly ActivityHint[] = []): ReturnType<typeof ritualAt> => {
+    const ritual = createRitual({ campsiteSeed: 'ways', environmentId: 'pine_hollow', world: { activities } });
+    ritual.landmarks.splice(0, ritual.landmarks.length, ...places);
+    return ritual;
+  };
+  const dry = createWorld({ radius: 14, seed: 7 });
+  const by = (x: number, z: number, id = 'water-edge') => createWorld({ radius: 14, seed: 7, interactables: [{ id, x, z, reach: 1.9 }] });
+
+  it('is the fire, then what this campsite is for, and then the rest of it, the nearest first', () => {
+    const ritual = camp([place('gate', 9, 0), place('post', 4, 0), place('line', 12, 0), place('stile', 7, 0)], [
+      { id: 'moth-sheet', label: 'Hang the moth sheet', prominence: 'signature', at: 'line' },
+      { id: 'wind-listening', label: 'Listen to the wall', prominence: 'notable', at: 'stile' },
+      { id: 'fishing', label: 'Fish', prominence: 'notable' },
+    ]);
+    const ways = waysFrom(ritual, createPlayer(vec3(-3, 0, 0)), dry);
+    // What there is to do somewhere is what it goes by.
+    expect(ways.map(({ name }) => name)).toEqual(['The fire', 'Hang the moth sheet', 'The post', 'Listen to the wall', 'The gate']);
+    expect(ways.map(({ paces }) => paces)).toEqual([4, 20, 9, 13, 16]);
+  });
+
+  it('points at each of them, and goes on pointing as they turn and as they walk', () => {
+    const ritual = camp([place('post', 6, 0)]);
+    const player = createPlayer(vec3(0, 0, 0));
+    const to = (): { eighth: number; paces: number | null } => {
+      const { eighth, paces } = waysFrom(ritual, player, dry).find(({ id }) => id === 'post')!;
+      return { eighth, paces };
+    };
+    // Round to the left an eighth of a turn at a time, and it goes round to the right of them.
+    const turned = Array.from({ length: 8 }, (_, i) => {
+      player.facing = (-i * Math.PI) / 4;
+      return to().eighth;
+    });
+    expect(turned).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
+    player.facing = 0;
+    const walked = [0, 2, 4, 5.5].map((x) => {
+      player.position.x = x;
+      return to();
+    });
+    expect(walked).toEqual([{ eighth: 0, paces: 8 }, { eighth: 0, paces: 5 }, { eighth: 0, paces: 3 }, { eighth: 0, paces: 1 }]);
+    player.position.x = 9;
+    expect(to()).toEqual({ eighth: 4, paces: 4 });
+    // Which is what it says to somebody who is having it read to them.
+    expect(relativeBearing(player, 6, 0)).toBe('behind you');
+  });
+
+  it('has no number on what nobody walks to, and has that last', () => {
+    const ritual = camp([place('island', 5, 0, { afar: true }), place('post', 9, 0)]);
+    expect(waysFrom(ritual, createPlayer(vec3(0, 0, 0)), dry).map(({ id, paces }) => [id, paces])).toEqual([['post', 12], ['island', null]]);
+  });
+
+  it('does not send anybody to where they are, or give them more than a list', () => {
+    const places = Array.from({ length: 12 }, (_, i) => place(`post ${String(i)}`, 3 + i, 0));
+    const ways = waysFrom(camp(places), createPlayer(vec3(0.5, 0, 0)), dry);
+    expect(ways.some(({ id }) => id === 'fire')).toBe(false);
+    expect(ways).toHaveLength(6);
+    expect(waysFrom(camp(places), createPlayer(vec3(2, 0, 0)), dry)).toHaveLength(7);
+  });
+
+  it('has the water, unless one of the others is that already', () => {
+    const here = createPlayer(vec3(0, 0, 0));
+    const water = (ritual: ReturnType<typeof ritualAt>, world = by(8, 0)): string[] => waysFrom(ritual, here, world).map(({ name }) => name);
+    expect(water(camp([]))).toEqual(['The water']);
+    expect(water(camp([], [{ id: 'stone-skipping', label: 'Skip a stone', prominence: 'signature', at: 'water-edge' }]))).toEqual(['Skip a stone']);
+    expect(water(camp([place('beck', 9, 1, { kind: 'water' })]))).toEqual(['The beck']);
+    expect(water(camp([place('weir', -9, 1, { kind: 'water' })])), 'and another one, on the other side').toEqual(['The water', 'The weir']);
+    expect(water(camp([]), by(8, 0, 'log-seat'))).toEqual([]);
+  });
+
+  it('does not say that a wall is where the shadows are, which are thrown from the fire', () => {
+    const ritual = camp([place('wall', 6, 0)], [{ id: 'shadow-puppets', label: 'Make shadows', prominence: 'signature', at: 'wall' }]);
+    expect(waysFrom(ritual, createPlayer(vec3(0, 0, 0)), dry).map(({ name }) => name)).toEqual(['The wall']);
   });
 });

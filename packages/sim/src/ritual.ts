@@ -162,6 +162,7 @@ import {
 import {
   createSkipping,
   drainSkipEvents,
+  dropStone,
   pickUpStone,
   skipEvidence,
   stepSkipping,
@@ -496,12 +497,9 @@ export interface RitualWorldContent {
    * `EnvironmentManifest.activities` — what there is to do here, and which of
    * it this campsite is *for*.
    *
-   * `prominence` is the field that matters: it marks the one activity a
-   * campsite exists to offer, and the survey is the only place a player who
-   * cannot see the screen could ever learn it. `note` must already have been
-   * put through the catalogue's own `inWorld` filter before it arrives here —
-   * this package cannot depend on `@somemore/content`, and the raw notes are
-   * half design commentary.
+   * `prominence` marks what a campsite exists to offer, and the survey is the
+   * only place a player who cannot see the screen could ever learn it. `at` is
+   * the landmark it is done at, so that somebody can be told the way there.
    */
   readonly activities?: readonly ActivityHint[];
   /** Where the client's own props already stand, so nothing is placed inside one. */
@@ -532,15 +530,15 @@ export interface LineEnd {
   readonly kept: string;
 }
 
-/** One entry from a campsite's activity list, in the words a player may hear. */
+/** One entry from a campsite's activity list. */
 export interface ActivityHint {
   readonly id: string;
   readonly label: string;
   readonly prominence: 'available' | 'notable' | 'signature';
-  /** Already filtered for author asides. Empty is a valid and common answer. */
-  readonly note: string;
-  /** What is said instead, on a night when the sea is over where it is done. */
-  readonly covered?: string;
+  /** Where it is done: one of the landmarks, or `water-edge`. Left out, anywhere. */
+  readonly at?: string;
+  /** What this campsite says about how, if it says anything. */
+  readonly tip?: string;
 }
 
 /** A campsite with nothing on the dial. Silence is a valid radio profile. */
@@ -822,8 +820,8 @@ const DAY_WARMTH = 3;
  * follow them there a second time.
  */
 export function describeFailingFire(fire: { emberMass: number; ashCover: number }): string {
-  if (fire.ashCover > 0.6) return 'The fire has gone down to a grey lid with the heat still under it.';
-  if (fire.emberMass > 0.25) return 'The flames have dropped away. There is a good bed of coals under there and nothing on top of them.';
+  if (fire.ashCover > 0.6) return 'The fire is a grey lid now, with the heat still under it.';
+  if (fire.emberMass > 0.25) return 'The flames have gone down to a good bed of coals.';
   return 'The fire is down to a few coals.';
 }
 
@@ -839,12 +837,12 @@ export function describeFailingFire(fire: { emberMass: number; ashCover: number 
  * none. The same goes for everything said here and in `weather.ts`.
  */
 export function describeDaybreak(): string {
-  return 'The sky has gone grey along one edge. That is the night gone.';
+  return 'It is getting light. That is the night gone.';
 }
 
 /** What reaching for the marshmallows by day gets you. Not a refusal: a time. */
 export function describeTooEarly(): string {
-  return 'Not in daylight. That is for after dark, with the fire down to coals.';
+  return 'Not in daylight. That is for after dark.';
 }
 
 /**
@@ -857,7 +855,7 @@ export function describeTooEarly(): string {
  * wildlife model into a transaction. §5.3: nothing here is a score.
  */
 export function describeOffering(taken: { readonly label: string }): string {
-  return `${capitalise(taken.label)} took it, and went with it into the dark.`;
+  return `${capitalise(taken.label)} took it off into the dark.`;
 }
 
 function capitalise(text: string): string {
@@ -870,7 +868,7 @@ export function describeWindow(window: ActivityWindow): string | null {
     case 'dawn':
       return 'There is grey in the east. That went quickly.';
     case 'morning':
-      return 'The sun is properly up, and the cold is coming out of everything.';
+      return 'The sun is properly up, and the cold is going.';
     case 'midday':
       return 'The light is straight down and everything has gone quiet.';
     case 'afternoon':
@@ -889,7 +887,7 @@ export function describeWindow(window: ActivityWindow): string | null {
        * A session that *starts* at dusk still hears nothing, because
        * `windowChangedTo` only fires on a change.
        */
-      return 'The light is going out of the day. Whatever you meant to do before dark, it is now.';
+      return 'The light is going. It is evening again.';
     case 'early-night':
       return 'The last of the light has gone out of the sky.';
     case 'deep-night':
@@ -1859,8 +1857,12 @@ function stepWorld(ritual: RitualState, dt: number): void {
   // --- the water -----------------------------------------------------------
   if (ritual.water) stepWater(ritual.water, dt, ritual.weather);
 
-  // --- a stone in the air --------------------------------------------------
+  // --- a stone, in the air or in their hand --------------------------------
   if (ritual.water) stepSkipping(ritual.skipping, dt, ritual.water);
+  // It goes back where it came from as they leave there. There was always
+  // another after a throw and nothing put it down, so one stone was in the way
+  // of everything else that wants a hand, and of looking about, all night.
+  if (ritual.skipping.held && !presence.places.includes('water-edge')) dropStone(ritual.skipping);
 
   // --- the sky -------------------------------------------------------------
   stepStargazing(

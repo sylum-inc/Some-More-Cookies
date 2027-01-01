@@ -116,7 +116,8 @@ const UP_M = 0.4;
 
 /** Off to use a thing: where to stand for it, and what to be looking at by the time they are there. */
 export function overTo(target: Interactable, from: PlayerState, world: WalkableWorld): Goal {
-  const { x, z, reach, up = UP_M } = target;
+  const { x, z, reach, up = UP_M, stand } = target;
+  if (stand) return { ...vec3(stand.x, 0, stand.z), at: vec3(x, stand.lookAtY, z) };
   return { ...approachPoint(target, from, Math.max(0.7, reach * 0.62), world), at: vec3(x, footing(world, x, z) + up, z) };
 }
 

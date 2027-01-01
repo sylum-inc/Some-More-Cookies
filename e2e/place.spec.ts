@@ -753,27 +753,15 @@ test.describe('the trail out', () => {
 });
 
 /**
- * The twenty-eight secrets that could not be found.
+ * The small things there are to find, each on or in or under one of the named
+ * ones: what is cut into the underside of the table, and the tin beneath the
+ * stone that wobbles.
  *
- * `defaultConditions` infers `{ kind: 'inspecting', targetId: secret.id }` for
- * every `notes` and `strange-objects` secret, and until the curios were placed
- * nothing in the product ever wrote `presence.inspecting`. A shelf of shift
- * entries stopping mid-sentence with the pencil still in the fold was written,
- * validated, shipped, and impossible to reach. The unit tests cover the
- * placement and the hold; this covers the part only a browser can answer —
- * whether the thing is offered, whether it is *on screen* when it is offered,
- * and whether crouching over it ends with the catalogue's own sentence in
- * front of the player.
+ * Where each of them is, is for the unit tests. This is for what only a browser
+ * can answer: whether it is offered, whether going on looking puts it in the
+ * middle of the picture and opens it, and whether that ends with the sentence
+ * that somebody wrote for it.
  */
-/** The first there is. Any of them can be found on a first visit: they ask for nothing but the look. */
-async function firstVisitCurio(
-  page: import('@playwright/test').Page,
-): Promise<{ secretId: string; label: string; x: number; z: number }> {
-  const curio = await page.evaluate(() => window.__someMore!.store.state.ritual.curios[0] ?? null);
-  expect(curio, 'there is nothing here to look at').not.toBeNull();
-  return curio!;
-}
-
 test.describe('the things you find by looking', () => {
   test.beforeEach(async ({ page }) => {
     await page.goto('/?camp=curio-camp&env=pine_hollow');
@@ -787,105 +775,131 @@ test.describe('the things you find by looking', () => {
     });
   });
 
+  /** Beside what one of them is on, which has already said what it is. */
+  async function besideFind(page: import('@playwright/test').Page, id: string): Promise<{ label: string; x: number; z: number }> {
+    return page.evaluate((id) => {
+      const { finds, player, store } = window.__someMore!;
+      const find = finds!.find((one) => one.id === id)!;
+      const { at, stand } = find;
+      for (const landmark of store.state.ritual.landmarks) landmark.introduced = true;
+      // A step back from where it is looked at, and facing it.
+      const back = Math.atan2(stand.z - at.z, stand.x - at.x);
+      player!.position.x = stand.x + Math.cos(back) * 0.35;
+      player!.position.z = stand.z + Math.sin(back) * 0.35;
+      player!.facing = back + Math.PI;
+      player!.pitch = -0.3;
+      return { label: find.label, x: at.x, z: at.z };
+    }, id);
+  }
+
+  /** How far their eyes are from where they should be for it. */
+  const headOff = (page: import('@playwright/test').Page, id: string): Promise<number> =>
+    page.evaluate((id) => {
+      const { finds, three } = window.__someMore!;
+      const { x, y, z } = finds!.find((one) => one.id === id)!.eye;
+      const { position } = three!.camera;
+      return Math.hypot(position.x - x, position.y - y, position.z - z);
+    }, id);
+
+  /** What lies over any of it on the page, or that it is off the edge of that; and how much of the page it is, the longer way. */
+  const onPage = (page: import('@playwright/test').Page, id: string): Promise<{ over: string[]; share: number }> =>
+    page.evaluate((id) => {
+      const { finds, three } = window.__someMore!;
+      const { wide, high } = finds!.find((one) => one.id === id)!;
+      const { camera, scene } = three!;
+      // Where it is drawn, and the corners of it square to the line from their eyes.
+      const at = scene.getObjectByName(`look:${id}`)!.position;
+      const look = at.clone().sub(camera.position).normalize();
+      const right = look.clone().cross(camera.up).normalize();
+      const up = right.clone().cross(look);
+      const corners = [-0.5, 0.5].flatMap((a) => [-0.5, 0.5].map((b) => at.clone().addScaledVector(right, a * wide).addScaledVector(up, b * high).project(camera)));
+      const [x, y] = [corners.map((one) => ((one.x + 1) / 2) * innerWidth), corners.map((one) => ((1 - one.y) / 2) * innerHeight)];
+      const [l, r, t, b] = [Math.min(...x), Math.max(...x), Math.min(...y), Math.max(...y)];
+      const over = [...document.querySelectorAll('button, [data-testid="notice"], [data-testid="guidance"], [data-testid="subtitle"], [data-testid="doing"], [data-testid="status-cluster"]')].flatMap((one) => {
+        const box = one.getBoundingClientRect();
+        return box.width > 2 && box.left < r && box.right > l && box.top < b && box.bottom > t ? [one.getAttribute('aria-label') ?? one.getAttribute('data-testid') ?? one.textContent ?? 'something'] : [];
+      });
+      if (l < 0 || t < 0 || r > innerWidth || b > innerHeight) over.push('the edge of the page');
+      return { over, share: Math.max((r - l) / innerWidth, (b - t) / innerHeight) };
+    }, id);
+
   test('are each somewhere you can walk to, and each offered by name', async ({ page }) => {
-    const curios = await page.evaluate(() => {
-      const ritual = window.__someMore!.store.state.ritual as unknown as {
-        curios: { secretId: string; label: string; x: number; z: number }[];
-      };
-      const world = window.__someMore!.walkable!;
+    const found = await page.evaluate(() => {
+      const { finds, store, walkable } = window.__someMore!;
       return {
-        curios: ritual.curios,
-        radius: world.radius,
-        offered: world.interactables.filter((i) => i.id.startsWith('look:')).map((i) => i.id),
+        curios: store.state.ritual.curios.map(({ secretId, label }) => ({ secretId, label })),
+        finds: finds!.map(({ id, stand }) => ({ id, out: Math.hypot(stand.x, stand.z) })),
+        radius: walkable!.radius,
+        offered: walkable!.interactables.filter((i) => i.id.startsWith('look:')).map((i) => i.id),
       };
     });
 
-    expect(curios.curios.length, 'this campsite has nothing to look at').toBeGreaterThan(0);
-    for (const curio of curios.curios) {
-      const distance = Math.hypot(curio.x, curio.z);
-      expect(distance, `${curio.secretId} is in the fire`).toBeGreaterThan(2.2);
-      expect(distance, `${curio.secretId} is outside the fence`).toBeLessThan(curios.radius);
+    expect(found.curios.length, 'this campsite has nothing to look at').toBeGreaterThan(0);
+    expect(found.finds.map(({ id }) => id).sort()).toEqual(found.curios.map(({ secretId }) => secretId).sort());
+    for (const { id, out } of found.finds) {
+      expect(out, `${id} is in the fire`).toBeGreaterThan(2.2);
+      expect(out, `${id} is outside the fence`).toBeLessThan(found.radius);
+    }
+    for (const { secretId, label } of found.curios) {
       // Offered under its own name, which is the title the catalogue wrote.
-      expect(curios.offered).toContain(`look:${curio.secretId}`);
-      expect(curio.label.length, `${curio.secretId} has nothing to call it`).toBeGreaterThan(0);
+      expect(found.offered).toContain(`look:${secretId}`);
+      expect(label.length, `${secretId} has nothing to call it`).toBeGreaterThan(0);
     }
   });
 
-  test('are on screen when the prompt for them is', async ({ page }) => {
-    /*
-     * The failure this exists to catch: the eye is at a metre and a half and a
-     * tin on its side is sixteen centimetres tall, so from standing, at the
-     * range that offers the prompt, the thing is a good twenty degrees *below*
-     * the bottom of the frame. The first build of this shipped a button
-     * reading "Look closely at the tin in the creek" over an empty patch of
-     * ground. Coming within reach now stoops the body, which is what brings it
-     * into shot — so this asserts the stoop, in metres, at the moment the
-     * button appears.
-     */
-    const curio = await firstVisitCurio(page);
+  for (const id of ['ph_carved_initials', 'ph_creek_tin']) {
+    test(`are got down to, and looked at from nearer and nearer with nothing over them, on any shape of page: ${id}`, async ({ page }) => {
+      const { label } = await besideFind(page, id);
+      await page.getByRole('button', { name: `Look closely at ${label.toLowerCase()}` }).click();
+      await page.waitForFunction((id) => window.__someMore!.store.state.ritual.presence.inspecting === id, id, { timeout: 15_000 });
+      // Within what the ground as it is drawn is out from the ground as it is walked on.
+      await expect.poll(async () => Math.round((await headOff(page, id)) * 100), { message: 'their head never got to where it is seen from', timeout: 15_000 }).toBeLessThan(6);
+      const fov = (): Promise<number> => page.evaluate(() => (window.__someMore!.three!.camera as unknown as { fov: number }).fov);
+      const wide = await fov();
+      await page.waitForFunction((id) => window.__someMore!.store.state.ritual.discovery.records.some((one) => one.secretId === id), id, { timeout: 40_000 });
+      expect(await fov(), 'going on looking did not bring it any closer').toBeLessThan(wide * 0.85);
 
-    const standing = await page.evaluate(() => window.__someMore!.player!.stance);
-    expect(standing, 'the player did not start on their feet').toBeGreaterThan(0.9);
+      for (const [width, height] of [[1280, 720], [844, 390], [390, 844], [320, 568]] as const) {
+        await page.setViewportSize({ width, height });
+        // As much as is ever said.
+        await page.evaluate(() => window.__someMore!.store.setNotice('Somebody has written down everything there is to be said about it.'));
+        await expect.poll(async () => (await onPage(page, id)).over, { message: `over it, at ${width} by ${height}`, timeout: 15_000 }).toEqual([]);
+        expect((await onPage(page, id)).share, `lost in the middle of ${width} by ${height}`).toBeGreaterThan(0.45);
+      }
+    });
+  }
 
-    await stand(page, curio.x, curio.z);
-    await expect(
-      page.getByRole('button', { name: `Look closely at ${curio.label.toLowerCase()}` }),
-    ).toBeVisible({ timeout: 10_000 });
-
-    const stooped = await page.evaluate(() => window.__someMore!.player!.stance);
-    expect(stooped, 'the prompt appeared but the body never went down to it').toBeLessThan(0.75);
-  });
-
-  test('tell you what they are when you crouch and hold', async ({ page }) => {
-    const curio = await firstVisitCurio(page);
-
-    await stand(page, curio.x, curio.z);
-    await page.getByRole('button', { name: `Look closely at ${curio.label.toLowerCase()}` }).click();
+  test('tell you what they are when you go on looking, and let you up when you have had enough', async ({ page }) => {
+    const { label } = await besideFind(page, 'ph_carved_initials');
+    await page.getByRole('button', { name: `Look closely at ${label.toLowerCase()}` }).click();
 
     // Latched, and the prompt is now the way back out of it.
-    await expect(page.getByRole('button', { name: 'Straighten up' })).toBeVisible({ timeout: 5_000 });
-    expect(await page.evaluate(() => window.__someMore!.store.state.ritual.presence.inspecting)).toBe(
-      curio.secretId,
-    );
-
-    // A rare secret asks about eleven seconds of a held look; twenty-five is
-    // past the longest of them with room for a slow frame.
-    await page.waitForFunction(
-      (id) => {
-        const ritual = window.__someMore!.store.state.ritual as unknown as {
-          discovery: { records: { secretId: string }[] };
-        };
-        return ritual.discovery.records.some((record) => record.secretId === id);
-      },
-      curio.secretId,
-      { timeout: 25_000 },
-    );
+    const up = page.getByRole('button', { name: 'Straighten up' });
+    await expect(up).toBeVisible({ timeout: 5_000 });
+    await page.waitForFunction(() => window.__someMore!.store.state.ritual.discovery.records.some((one) => one.secretId === 'ph_carved_initials'), null, { timeout: 40_000 });
 
     // And the find reaches the player as the sentence somebody wrote for it,
     // not as a log line or a counter (§5.3).
-    const telling = await page.evaluate(() => {
-      const ritual = window.__someMore!.store.state.ritual as unknown as {
-        discoveryEvents: { kind: string; secretId: string; telling: string }[];
-      };
-      return ritual.discoveryEvents.find((event) => event.kind === 'discovered')?.telling ?? '';
-    });
+    const telling = await page.evaluate(() => window.__someMore!.store.state.ritual.discoveryEvents.find((event) => event.kind === 'discovered')?.telling ?? '');
     expect(telling.length, 'the secret was found and never told').toBeGreaterThan(20);
     // The first line of it, which is all of it that is said at once.
     await expect(page.getByText(telling.slice(0, 40).split('. ')[0]!, { exact: false })).toBeVisible({ timeout: 5_000 });
 
-    /*
-     * Found, so you are back on your feet: the look does not stay latched on a
-     * thing that has nothing left to say. Waited for rather than asserted flat
-     * — the record lands inside the simulation step and the crouch is released
-     * by the client reading the event afterwards, so a bare read here catches
-     * the one frame in between and fails on a product that is behaving.
-     */
-    await page.waitForFunction(
-      () => window.__someMore!.store.state.ritual.presence.inspecting === null,
-      null,
-      { timeout: 5_000 },
-    );
-    await expect(page.getByRole('button', { name: 'Straighten up' })).toHaveCount(0);
+    // It does not send them away: they are down at it until they get up.
+    await expect(up).toBeVisible();
+    await up.click();
+    await page.waitForFunction(() => window.__someMore!.store.state.ritual.presence.inspecting === null, null, { timeout: 5_000 });
+    await expect(up).toHaveCount(0);
+  });
+
+  test('are left by walking away from them', async ({ page }) => {
+    const { label } = await besideFind(page, 'ph_carved_initials');
+    await page.getByRole('button', { name: `Look closely at ${label.toLowerCase()}` }).click();
+    await page.waitForFunction(() => window.__someMore!.store.state.ritual.presence.inspecting !== null, null, { timeout: 15_000 });
+    await page.keyboard.down('s');
+    await page.waitForFunction(() => window.__someMore!.store.state.ritual.looking === null, null, { timeout: 5_000 });
+    await page.keyboard.up('s');
+    await expect.poll(() => page.evaluate(() => window.__someMore!.player!.stance), { timeout: 10_000 }).toBeGreaterThan(0.95);
   });
 });
 

@@ -56,7 +56,9 @@ describe('pressing a thing from over by the fire', () => {
         const { world } = camp(id, `visit ${visit}`);
         for (const thing of world.interactables) {
           if (theirs.has(thing.id) || thing.id.startsWith('pool:')) continue;
-          const inside = world.obstacles.filter((o) => Math.hypot(o.x - thing.x, o.z - thing.z) < o.radius - 0.35).map((o) => o.id);
+          // What is under a table is under it, and is looked at from the end of it.
+          const at = thing.stand ?? thing;
+          const inside = world.obstacles.filter((o) => Math.hypot(o.x - at.x, o.z - at.z) < o.radius - 0.35).map((o) => o.id);
           expect(inside, `${thing.id} at ${id}, visit ${visit}`).toEqual([]);
         }
       }

@@ -76,10 +76,11 @@ export function lensFor(stage: RitualStage, aspect: number, binoculars: boolean,
  * It was one angle for everything, a little over a degree: nothing through the
  * lens they walk about with, and a fifth of the way across a phone through the
  * one for the reveal. The head stopped short every time, and always on the same
- * side, so the s'more was never in the middle of its own picture.
+ * side, so the s'more was never in the middle of its own picture. So it goes by
+ * how wide a view they have, in degrees.
  */
-export function nearEnough(stage: RitualStage, aspect: number): number {
-  const half = Math.tan((lensFor(stage, aspect, false) * Math.PI) / 360) * Math.min(1, aspect);
+export function nearEnough(lens: number, aspect: number): number {
+  const half = Math.tan((lens * Math.PI) / 360) * Math.min(1, aspect);
   return Math.min(0.02, half * 0.03);
 }
 

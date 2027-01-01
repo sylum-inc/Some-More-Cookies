@@ -923,8 +923,9 @@ export interface RitualState {
   gathering: GatheringState;
   /** The named things at this campsite, and where they turned out to be. */
   landmarks: PlacedLandmark[];
-  /** Things you find by crouching over them (see `curios.ts`). */
+  /** Things you find by looking at them (see `curios.ts`), and which of them they are down at, or on their way down to. */
   curios: PlacedCurio[];
+  looking: string | null;
   /** The campsite's own voice: what it has said about itself, and when. */
   place: PlaceState;
   weather: WeatherState;
@@ -1295,6 +1296,7 @@ export function createRitual(options: RitualOptions): RitualState {
     place: createPlace(),
     landmarks,
     curios,
+    looking: null,
     gathering: createGathering({
       sources: world.fuel ?? [],
       radius: walkableRadiusM,
@@ -2593,6 +2595,8 @@ export function offered(
   if (ritual.listening?.ear) return STRAIGHTEN_UP;
   // With both feet on a rail, there is stepping off it.
   if (isUp(ritual.rail)) return STEP_OFF;
+  // And down at a thing there is to find, there is getting up from it.
+  if (ritual.looking !== null) return { ...STRAIGHTEN_UP, id: LOOK + ritual.looking };
   // In something with sides to it, there is getting out.
   if (player.climb) return world.interactables.find(({ id }) => id === player.climb!.seat) ?? null;
   if (ritual.gathering.armful.length > 0) {
@@ -2627,20 +2631,32 @@ export function offered(
     return Math.hypot(dx, dz) < LOADS_FROM_M && off > 0.6 ? machine : null;
   }
   // A torch that is standing behind a sheet is not on the log.
-  const best = focused(player, world, ritual.torch.stood ? 'torch' : null);
-  if (best?.id === 'stones' || best?.id === 'water-edge') {
+  const best = focused(player, world, (id) => id !== 'torch' || !ritual.torch.stood);
+  if (best?.id === 'stones' || best?.id === 'water-edge' || best?.id.startsWith(LOOK)) {
     // There are always more stones. What this place has to say about its creek
     // it says once, and the stones on the bank were in front of it every time.
+    // And what a thing is comes before what somebody has cut into the underside of it.
     const told = reachable(player, world).find(
       ({ interactable: { id }, facing }) =>
         facing > 0.6 && ritual.landmarks.some((landmark) => landmark.id === id && !landmark.introduced),
     );
     if (told) return told.interactable;
   }
+  // Once it has said what it is, and if that is all it is for, there is whatever there is to find on it.
+  const done = !best || (ritual.landmarks.some(({ id, introduced }) => id === best.id && introduced) && !isUsed(ritual, best.id));
+  const find = done ? focused(player, world, (id) => id.startsWith(LOOK)) : null;
+  if (find && !ritual.curios.some(({ secretId, looked }) => looked && LOOK + secretId === find.id)) return find;
   // A rail goes by a good many things, and is there to be stepped up on beside any of them that has nothing more to say.
   const rail = railInReach(ritual);
-  return rail && (!best || ritual.landmarks.some(({ id, introduced }) => id === best.id && introduced)) ? rail : best;
+  return rail && (!best || ritual.landmarks.some(({ id, introduced }) => id === best.id && introduced)) ? rail : (find ?? best);
 }
+
+/** What comes before the name of a secret, to make it the name of something to walk up to. */
+const LOOK = 'look:';
+
+/** Whether one of the named things is for something: to be got into, or hung, or read, or listened to. */
+const isUsed = ({ options: { world } }: RitualState, id: string): boolean =>
+  [world.soak, world.mothSheet, world.register, world.listening].some((it) => it?.at === id);
 
 /** What there is to do about having sat down with their back to the fire. */
 export const GET_UP: Interactable = { id: 'shadows', x: 0, z: 0, reach: 0, arc: 0, label: 'Get up' };
@@ -2936,18 +2952,14 @@ export function setPresence(ritual: RitualState, update: Partial<PresenceInput>)
 }
 
 /**
- * Crouches over one of the campsite's small things, or straightens up again.
+ * Gets down to one of the campsite's small things, or straightens up again.
  *
- * The whole of the discovery model's `inspecting` condition, which nothing in
- * the product could satisfy before this existed. It is a *posture*, not a
- * press: `stepDiscovery` wants the condition held continuously for five to
- * twelve seconds depending on how rare the thing is, and lets it drain at one
- * and a half times that rate when it lapses. A verb that set `inspecting` for
- * one frame would discover nothing, ever, and would have shipped green.
- *
- * So the client latches it and keeps writing it through `setPresence` until
- * the player walks away, stands up, or looks at something else — and this
- * only says which thing is being looked at.
+ * It is a *posture*, not a press: `stepDiscovery` wants the `inspecting`
+ * condition held continuously for five to twelve seconds depending on how rare
+ * the thing is, and lets it drain at one and a half times that rate when it
+ * lapses. So the client keeps writing it through `setPresence`, from when their
+ * head is there until they walk away, stand up, or look at something else, and
+ * this only says which thing it is.
  *
  * Returns the curio, so the caller can say its name.
  */
@@ -2955,12 +2967,13 @@ export function lookCloser(ritual: RitualState, secretId: string): PlacedCurio |
   const curio = curioAt(ritual.curios, secretId);
   if (!curio) return null;
   curio.looked = true;
-  ritual.presence.inspecting = secretId;
+  ritual.looking = secretId;
   return curio;
 }
 
 /** Straightens up. Anything held stops being held. */
 export function stopLooking(ritual: RitualState): void {
+  ritual.looking = null;
   ritual.presence.inspecting = null;
 }
 

@@ -27,7 +27,7 @@ export const CELLS = layOut(LANDMARK_SHEET, {
 const INK: Ink = [26, 24, 24];
 
 /** Long grain with cracks in it, and a knot or two. */
-function wood(put: Put, cell: Cell, rng: Rng, pale: Ink, dark: Ink, { cracks = 3, knots = 1, joins = 0 } = {}): void {
+export function wood(put: Put, cell: Cell, rng: Rng, pale: Ink, dark: Ink, { cracks = 3, knots = 1, joins = 0 } = {}): void {
   const tone: number[] = [];
   let t = 0.5;
   for (let x = 0; x < cell.w; x++) tone.push((t = Math.max(0, Math.min(1, t + rng.range(-0.34, 0.34)))));
@@ -57,7 +57,7 @@ function wood(put: Put, cell: Cell, rng: Rng, pale: Ink, dark: Ink, { cracks = 3
 }
 
 /** Rings, off the middle, with a split across them. */
-function endGrain(put: Put, cell: Cell, rng: Rng, pale: Ink, dark: Ink): void {
+export function endGrain(put: Put, cell: Cell, rng: Rng, pale: Ink, dark: Ink): void {
   const [mx, my] = [cell.w * 0.46, cell.h * 0.54];
   fillCell(put, cell, (x, y) => {
     const d = Math.hypot(x - mx, y - my);
@@ -67,7 +67,7 @@ function endGrain(put: Put, cell: Cell, rng: Rng, pale: Ink, dark: Ink): void {
 }
 
 /** Rock: grain, a few cracks, and what has grown on it. */
-function rock(put: Put, cell: Cell, rng: Rng, face: Ink, dark: Ink, lichen: Ink, grown = 0.72): void {
+export function rock(put: Put, cell: Cell, rng: Rng, face: Ink, dark: Ink, lichen: Ink, grown = 0.72): void {
   const [big, small, patch] = [blotches(rng, 12), blotches(rng, 3.4), blotches(rng, 6)];
   fillCell(put, cell, (x, y) => {
     const base = mix(face, dark, 0.55 * big(x, y) + 0.4 * small(x, y));
@@ -191,7 +191,7 @@ function drystone(put: Put, cell: Cell, rng: Rng): void {
 }
 
 /** Rounded stones lying on one another, on `bed`. */
-function pebbles(put: Put, cell: Cell, rng: Rng, tones: readonly Ink[], bed: Ink, from: number, to: number): void {
+export function pebbles(put: Put, cell: Cell, rng: Rng, tones: readonly Ink[], bed: Ink, from: number, to: number): void {
   fillCell(put, cell, () => bed, () => 0.7 + rng.next() * 0.4);
   for (let i = 0; i < (cell.w * cell.h) / ((from + to) ** 2 * 0.42); i++) {
     const [cx, cy, r] = [rng.next() * cell.w, rng.next() * cell.h, rng.range(from, to)];
@@ -209,7 +209,7 @@ function pebbles(put: Put, cell: Cell, rng: Rng, tones: readonly Ink[], bed: Ink
 }
 
 /** Painted or bare sheet metal, going to rust from the bottom and wherever it is scratched. */
-function metal(put: Put, cell: Cell, rng: Rng, face: Ink, { ribs = 0, rust = 0.35, runs = 4 } = {}): void {
+export function metal(put: Put, cell: Cell, rng: Rng, face: Ink, { ribs = 0, rust = 0.35, runs = 4 } = {}): void {
   const [spangle, spots] = [blotches(rng, 3), blotches(rng, 5)];
   const bottom = Array.from({ length: cell.w }, () => rng.range(0.05, 0.42));
   const RUST: Ink = [122, 66, 36];
@@ -231,12 +231,13 @@ function metal(put: Put, cell: Cell, rng: Rng, face: Ink, { ribs = 0, rust = 0.3
 }
 
 /** A board with something written on it. */
-function sign(put: Put, cell: Cell, rng: Rng, ground: Ink, ink: Ink, words: readonly (readonly [text: string, x: number, y: number])[], worn = 0.06): void {
+export function sign(put: Put, cell: Cell, rng: Rng, ground: Ink, ink: Ink, words: readonly (readonly [text: string, x: number, y: number])[], worn = 0.06): void {
   const dirt = blotches(rng, 7);
   fillCell(put, cell, (x, y) => mix(ground, [ground[0] * 0.66, ground[1] * 0.64, ground[2] * 0.6], dirt(x, y) * 0.7), () => 0.95 + rng.next() * 0.1);
   for (const [text, x, y] of words) {
     blitText((px, py) => {
-      if (!rng.chance(worn)) put(cell.x + px, cell.y + py, ink, 0.92 + rng.next() * 0.16);
+      // Where it is worn there is some of it left.
+      put(cell.x + px, cell.y + py, rng.chance(worn) ? mix(ink, ground, 0.55) : ink, 0.92 + rng.next() * 0.16);
     }, x, y, text);
   }
 }

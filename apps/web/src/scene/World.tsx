@@ -14,6 +14,7 @@ import {
   advance,
   animalsPresent,
   bearingFromFire,
+  clamp,
   clamp01,
   createClock,
   createPlayer,
@@ -54,6 +55,7 @@ import {
   climbOut,
   isClimbing,
   stanceTarget,
+  stopLooking,
   leanIn,
   SIM_DT,
   seatOf,
@@ -113,6 +115,8 @@ import { LAST_LOOK_S } from './carry.js';
 import { Crumbs } from './Crumbs.js';
 import { LeftOut } from './LeftOut.js';
 import { createCrumbs, shed } from './crumbs.js';
+import { Finds } from './Finds.js';
+import { Seen, aimAt, awayFrom, downTo, findsOn, hasLeftFind, lensOn, stanceFor, type Free, type PlacedFind } from './finds.js';
 import { LISTENING_FOV, POOL_FOV, SHADOW_FOV, SHEET_FOV, STAGE_STANCE, approachFor, focusFor, isAnchored, isAtTheJob, lensFor, nearEnough } from './framing.js';
 import { closeEyes, createBlink, holdsStill, standsOnTheWay, stepBlink } from './blink.js';
 import { HELD_OUT, HELD_TO_EAT, asideFor, holdPointFor } from './hold.js';
@@ -156,6 +160,7 @@ import { Soak } from './Soak.js';
 import { besideTub, canReachTub, headOverTub, sitsIn, tubId, upToTub } from './soak.js';
 import { TidePools } from './TidePools.js';
 import { ME, type Tracks } from './tracks.js';
+import { standLandmarks } from './landmarks.js';
 import { LEFT_IT_M, besidePool, downAt, headOver, poolNamed } from './pools.js';
 import { seen } from './said.js';
 import { MothSheet } from './MothSheet.js';
@@ -224,12 +229,9 @@ const CURIO_STOOP_M = 1.35;
 /** As a cosine: this near to straight in front of them, nobody turns their head to see a thing. */
 const LOOKING_AT_IT = 0.8;
 
-/** True when there is something small enough to miss right beside you. */
-function atACurio(player: PlayerState, ritual: RitualState): boolean {
-  for (const curio of ritual.curios) {
-    if (Math.hypot(curio.x - player.position.x, curio.z - player.position.z) < CURIO_STOOP_M) return true;
-  }
-  return false;
+/** True when there is something small enough to miss right beside you. What is where it should be is got down to when it is looked at, and not before. */
+function atACurio(player: PlayerState, ritual: RitualState, finds: readonly PlacedFind[]): boolean {
+  return ritual.curios.some(({ secretId, x, z }) => Math.hypot(x - player.position.x, z - player.position.z) < CURIO_STOOP_M && !finds.some(({ id }) => id === secretId));
 }
 
 /**
@@ -411,6 +413,8 @@ export interface WorldProps {
    * honest way to stop a look that has been abandoned.
    */
   inspectingRef?: React.MutableRefObject<string | null>;
+  /** Where on the page there is nothing over that. */
+  freeRef?: React.RefObject<Free | null>;
   /** What is holding a finger in a rock pool, or a hand in the box, that is not a finger: a key, or a button. */
   dippingRef?: React.RefObject<number | 'key' | null>;
   /** The plug of a box of water, by its chain. */
@@ -488,6 +492,7 @@ export function World({
   player,
   intentRef,
   inspectingRef,
+  freeRef,
   dippingRef,
   onPlug,
   glanceRef,
@@ -657,6 +662,15 @@ export function World({
   const reading = (): ReadingSeat | null => (isReading(ritual) ? readingSeat : null);
   /** The fold that has a wall to listen to, at the one campsite that has one. */
   const fold = useMemo(() => foldAt(ritual), [ritual]);
+  /** How much has been seen of each of the small things there are to find. */
+  const seenOf = useRef(new Seen());
+  /** Which of them they are down at. */
+  const findBefore = (): PlacedFind | null => finds.find(({ id }) => id === (inspectingRef?.current ?? null)) ?? null;
+  /** Up from it. */
+  const leaveFind = (): void => {
+    if (inspectingRef) inspectingRef.current = null;
+    stopLooking(ritual);
+  };
   /** Back to where the whole of it can be seen from, and looking at it. */
   const standBackFrom = (sheet: MothSheetState): void => {
     const [to, look] = [backFromSheet(sheet, player), onSheet(sheet, SHEET.middle, groundAt(sheet.x, sheet.z))];
@@ -672,6 +686,8 @@ export function World({
     if (pool) return { head: () => headOver(player, pool), much: downAt(player, pool) };
     const sheet = sheetBefore();
     if (sheet) return { head: () => headAtSheet(sheet, player, groundAt(sheet.x, sheet.z)), much: upAtSheet(sheet, player) };
+    const find = findBefore();
+    if (find) return { head: () => find.eye, much: downTo(find, player) };
     const hands = handsUp();
     if (hands) return { head: () => headBefore(hands, player.position.y), much: settledAt(hands, player) };
     const seat = reading();
@@ -699,6 +715,8 @@ export function World({
   };
   /** How wide a view they have of whatever they are doing. */
   const lensNow = (doing: RitualStage): number => {
+    const find = bentOver(doing) && findBefore();
+    if (find) return lensOn(find, size, freeRef?.current ?? null, seenOf.current.of(find.id), settings.reducedMotion);
     const closeTo = poolBeside() ? POOL_FOV : ritual.mothSheet?.close ? SHEET_FOV : handsUp() ? SHADOW_FOV : isListening(ritual) ? LISTENING_FOV : undefined;
     return lensFor(doing, size.width / size.height, ritual.stargazing.binoculars, closeTo);
   };
@@ -758,6 +776,8 @@ export function World({
   const wallEye = useRef(vec3());
   /** The curio being looked at last frame, so the head is aimed once and not every frame. */
   const lastInspected = useRef<string | null>(null);
+  /** Which of the small things they were last turned to, and what of the page was free for it. */
+  const aimed = useRef<{ at: PlacedFind | null; free: Free | null }>({ at: null, free: null });
   /*
    * Last frame's held-object swing, kept in a ref because of frame ordering.
    *
@@ -785,6 +805,25 @@ export function World({
     const grid = terrainGridFor(walkable.seed, Math.max(drawDistance, walkable.radius), walkable.basin);
     return walkable.line ? dugOut(grid) : grid;
   }, [walkable, drawDistance]);
+  /** What there is to find on the named things, standing on the ground as it is drawn. */
+  const finds = useMemo(
+    () =>
+      findsOn(
+        standLandmarks({
+          environmentId: state.environmentId,
+          seed: walkable.seed,
+          radius: walkable.radius,
+          basin: walkable.basin,
+          ground: (x, z) => drawnTerrainHeight(x, z, drawnGrid),
+          landmarks: ritual.landmarks,
+          planOnly: true,
+        }),
+        ritual.curios,
+      ),
+    [state.environmentId, walkable, drawnGrid, ritual.landmarks, ritual.curios],
+  );
+  /** And what nobody has found the place of yet. */
+  const unplaced = useMemo(() => ritual.curios.filter(({ secretId }) => !finds.some(({ id }) => id === secretId)), [ritual.curios, finds]);
   /** How high a thing lies here: on the ground as it is drawn, or on what is on it. */
   const liesAt = useCallback(
     (x: number, z: number): number => {
@@ -1072,9 +1111,11 @@ export function World({
        * thing by the goal below.
        */
       const inspecting = inspectingRef?.current ?? null;
+      const find = findBefore();
+      const how = find && stanceFor(find, footing(walkable, find.stand.x, find.stand.z));
       // A sheet on a line is where a head is already.
-      const kneels = inspecting !== null && sheetBefore() === null;
-      const overACurio = kneels || atACurio(player, ritual);
+      const kneels = find ? how === 'kneel' : inspecting !== null && sheetBefore() === null;
+      const overACurio = find ? how !== 'stand' : kneels || atACurio(player, ritual, finds);
       const onRail = ritual.rail !== null && ritual.rail.on !== null;
       const crouches = !onRail && (stance === 'crouch' || atTheFire || overACurio || handsUp() !== null);
       intentRef.current.kneel = restingIntent.kneel = stance === 'kneel' || kneels;
@@ -1111,7 +1152,11 @@ export function World({
           delete intentRef.current.target;
           lookGoal.current = onSheet(sheet, at, groundAt(sheet.x, sheet.z));
         }
-        const curio = inspecting === null ? undefined : ritual.curios.find((c) => c.secretId === inspecting);
+        if (find) {
+          setOff(find.stand);
+          delete intentRef.current.target;
+        }
+        const curio = inspecting === null || find ? undefined : ritual.curios.find((c) => c.secretId === inspecting);
         if (curio) {
           lookGoal.current = [
             curio.x,
@@ -1121,7 +1166,16 @@ export function World({
             curio.z,
           ];
         }
+      } else if (find) {
+        // Anywhere they go now is up and away from there.
+        const { move, target } = intentRef.current;
+        if (target || move?.forward || move?.strafe) leaveFind();
       }
+      // It goes where nothing lies over it. That is somewhere else if the phone is turned round, or there is one more button.
+      const free = freeRef?.current ?? null;
+      if (find && (aimed.current.at !== find || aimed.current.free !== free)) lookGoal.current = aimAt(find, size, free);
+      aimed.current.at = find;
+      aimed.current.free = free;
       if (player.climb !== lastClimb.current) {
         lastClimb.current = player.climb;
         // They sit down in it facing the fire, whichever side they came in over, and with the water in front of them.
@@ -1272,8 +1326,8 @@ export function World({
         const eye = eyeAt(doing);
         const wantFacing = Math.atan2(goal[2] - eye.z, goal[0] - eye.x);
         const flat = Math.hypot(goal[0] - eye.x, goal[2] - eye.z);
-        // No further down than a neck goes, or it is never got to.
-        const wantPitch = Math.max(LOCOMOTION.minPitch, Math.atan2(goal[1] - eye.y, Math.max(0.05, flat)));
+        // No further down than a neck goes, nor up, or it is never got to.
+        const wantPitch = clamp(Math.atan2(goal[1] - eye.y, Math.max(0.05, flat)), LOCOMOTION.minPitch, LOCOMOTION.maxPitch);
         const rate = 1 - Math.exp(-5 * dt);
         const turn = angleDelta(player.facing, wantFacing);
         player.facing += turn * rate;
@@ -1287,7 +1341,8 @@ export function World({
         const eyeSettled = Math.abs(eye.y - lastEyeY.current) < 0.002;
         lastEyeY.current = eye.y;
         // And they are there: somebody walking is looking where they are going.
-        const near = nearEnough(doing, aspect);
+        // A thing with words on it is as large as there is room for, so there is less to spare at the sides of it.
+        const near = nearEnough(lensNow(doing), aspect) * (findBefore() ? 0.4 : 1);
         if (eyeSettled && !player.moveTarget && !isClimbing(player) && Math.abs(turn) < near && Math.abs(wantPitch - player.pitch) < near) {
           lookGoal.current = null;
         }
@@ -1346,8 +1401,11 @@ export function World({
        */
       const looking = inspectingRef?.current ?? null;
       const upTo = sheetBefore();
+      const find = findBefore();
       if (upTo) {
         if (player.seated || hasLeftSheet(upTo, player)) inspectingRef!.current = null;
+      } else if (find) {
+        if (hasLeftFind(find, player) && !isSent()) leaveFind();
       } else if (looking !== null) {
         const pool = poolBeside();
         const thing = pool ?? ritual.curios.find((c) => c.secretId === looking);
@@ -1362,6 +1420,12 @@ export function World({
       const sheet = sheetBefore();
       if (ritual.mothSheet) leanIn(ritual.mothSheet, sheet !== null && upAtSheet(sheet, player) > 0.5);
       presenceScratch.inspecting = pool === null && sheet === null ? (inspectingRef?.current ?? null) : null;
+      // It is looked at from when their head is there, and not from when they set out for it.
+      const at = findBefore();
+      const isThere = at !== null && down.current > 0.9 && lastOver.current !== null;
+      if (at && !isThere) presenceScratch.inspecting = null;
+      seenOf.current.step(dt, at && isThere ? at.id : null, ritual.discovery.secrets.find(({ secret }) => secret.id === at?.id)?.requiredSeconds ?? 8);
+      if (ritual.looking !== null && ritual.looking !== (inspectingRef?.current ?? null)) stopLooking(ritual);
       setPresence(ritual, presenceScratch);
       // At a shared fire this can be two steps of the world, or none, and there
       // are things that are only true for one.
@@ -1752,6 +1816,8 @@ export function World({
     camera.lookAt(targetRef.current);
   });
 
+  /** What year it is, which is written on some of what there is to find. */
+  const whenItIs = useCallback(() => ({ year: new Date(ritual.stargazing.epochMs).getUTCFullYear(), ago: 0 }), [ritual]);
   const inHand = useRef([]) as HandLit;
   /** Both hands are on something, or in front of the eyes, and what else they had is put by. */
   const callingRef = useRef(false);
@@ -1798,7 +1864,7 @@ export function World({
         fuelPatches={ritual.gathering.patches}
         landmarks={ritual.landmarks}
         onGrown={setPlantings}
-        curios={ritual.curios}
+        curios={unplaced}
         onLookCloser={(secretId) => touchIfInReach(`look:${secretId}`)}
         onVisitLandmark={(id) => {
           // Reachable only from where you are standing, for the same reason
@@ -1937,6 +2003,18 @@ export function World({
         />
       )}
 
+      <Finds
+        finds={finds}
+        settings={settings}
+        when={whenItIs}
+        seen={seenOf.current}
+        looking={() => findBefore()?.id ?? null}
+        torchOn={() => ritual.torch.held && ritual.torch.on}
+        daylight={() => ritual.stargazing.sky.sun.daylight}
+        // Pressed while they are looking at it, it is only their finger on it.
+        onTouch={(id) => (findBefore() && id === `look:${findBefore()!.id}` ? footwork(id, true) : touchIfInReach(id))}
+      />
+
       {ritual.mothSheet && (
         <MothSheet
           ritual={ritual}
@@ -1965,6 +2043,10 @@ export function World({
         ground={groundAt}
         swing={heldSwing}
         leanRef={leaningOut}
+        closeTo={() => {
+          const find = findBefore();
+          return find && { away: awayFrom(find), across: Math.max(find.wide, find.high) * 0.62 };
+        }}
         handMaterial={handMaterial}
         busy={handsBusy}
         onTouch={touchTorch}

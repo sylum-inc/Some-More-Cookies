@@ -206,6 +206,8 @@ export interface Interactable {
   readonly arc?: number;
   /** How far off the ground it is, metres. Left out, about as high as a log. */
   readonly up?: number;
+  /** Where somebody has to be for it, where it matters which side of it that is, and how high it is there. */
+  readonly stand?: { readonly x: number; readonly z: number; readonly lookAtY: number };
   /**
    * What this is called out loud.
    *
@@ -1009,9 +1011,9 @@ export function reachable(player: PlayerState, world: WalkableWorld): ReachResul
   return results;
 }
 
-/** The single best thing to act on, or null. */
-export function focused(player: PlayerState, world: WalkableWorld, but: string | null = null): Interactable | null {
-  const candidates = reachable(player, world).filter(({ interactable }) => interactable.id !== but);
+/** The single best thing to act on, or null. Of any that `which` will have, if it says. */
+export function focused(player: PlayerState, world: WalkableWorld, which: (id: string) => boolean = () => true): Interactable | null {
+  const candidates = reachable(player, world).filter(({ interactable }) => which(interactable.id));
   if (candidates.length === 0) return null;
   // Prefer what the player is actually looking at over what is merely nearest.
   let best = candidates[0] as ReachResult;

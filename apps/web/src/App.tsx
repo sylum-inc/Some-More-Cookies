@@ -155,6 +155,7 @@ import {
 import { isAnchored } from './scene/framing.js';
 import { Swing } from './scene/Swing.js';
 import { World } from './scene/World.js';
+import type { Free } from './scene/finds.js';
 import { CARRIED_UP, LOWERED, atTheStump, onBench, setDown, stackTop, stepOnBench } from './scene/bench.js';
 import { LAYOUT, hashSeed } from './scene/layout.js';
 import { buildCampground } from './scene/campground.js';
@@ -354,6 +355,8 @@ export function App({ store }: AppProps): React.ReactElement {
    * posture should cost.
    */
   const inspectingRef = useRef<string | null>(null);
+  /** And where on the page there is nothing over it. */
+  const freeRef = useRef<Free | null>(null);
   /** Something they have just put down, and look at once. */
   const glanceRef = useRef<{ x: number; z: number } | null>(null);
   /** Frames the render loop has reported, and who is waiting on the second. */
@@ -410,10 +413,11 @@ export function App({ store }: AppProps): React.ReactElement {
       handle.player = player;
       handle.walkable = walkable;
       handle.tracks = tracks;
+      handle.finds = campground.finds;
       handle.describeHearth = describeHearth;
       handle.describeOffering = describeOffering;
     }
-  }, [player, walkable, tracks]);
+  }, [player, walkable, tracks, campground]);
 
   // Inject the global stylesheet once.
   useEffect(() => {
@@ -1083,7 +1087,7 @@ export function App({ store }: AppProps): React.ReactElement {
       const curio = lookCloser(ritual, secretId);
       if (!curio) return;
       inspectingRef.current = secretId;
-      store.report(seen(`you crouch over ${curio.label.toLowerCase()}`));
+      store.report(seen(`you look closely at ${curio.label.toLowerCase()}`));
       audioRef.current?.playFoley('stick');
       store.touch();
       return;
@@ -1373,6 +1377,10 @@ export function App({ store }: AppProps): React.ReactElement {
     }
     store.touch();
   }, [player, walkable, ritual, state.environmentId, store, throwHeldStone, handleRod, handleTorch]);
+
+  useEffect(() => {
+    if (window.__someMore) window.__someMore.use = useReach;
+  }, [useReach]);
 
   /** The plug, by its chain: up and over the side, or back in the hole. */
   const handlePlug = useCallback(() => {
@@ -2407,14 +2415,11 @@ export function App({ store }: AppProps): React.ReactElement {
       if (discovery && discovery.at !== lastDiscoveryAt.current) {
         lastDiscoveryAt.current = discovery.at;
         if (discovery.kind === 'discovered') {
+          // And they go on looking at it for as long as they like.
           store.recount(inTurns(discovery.telling));
-          // The look is over: it has been seen. Straightening up here rather
-          // than leaving the crouch latched means the next thing you walk to
-          // is offered normally. Unless it is a pool they are down at, or the sheet.
-          if (r.tidepools?.over == null && !isAtSheet(r, inspectingRef.current)) inspectingRef.current = null;
         } else {
-          // Bent over a thing they are looking at it, and otherwise they are only there. Either way it is going on with it that does it.
-          if (inspectingRef.current !== null) store.setNotice('Keep looking.');
+          // Down at a thing, it can be seen to be opening. Anywhere else there is nothing yet to see, and it is going on being there that does it.
+          if (inspectingRef.current !== null) store.report(seen('keep looking'));
           else asides.current.add({ what: 'noticing', words: 'Stay a while.', soon: true });
         }
       }
@@ -2949,6 +2954,7 @@ export function App({ store }: AppProps): React.ReactElement {
           onStrike={handleStrike}
           quality={quality}
           inspectingRef={inspectingRef}
+          freeRef={freeRef}
           dippingRef={dipping}
           onPlug={handlePlug}
           glanceRef={glanceRef}
@@ -3070,9 +3076,11 @@ export function App({ store }: AppProps): React.ReactElement {
                 hand, and you can absolutely walk around eating one. This is
                 the condition the pointer handler uses to decide whether
                 movement input means anything, so the pad is on screen if and
-                only if it would do something. And not over a book. */
+                only if it would do something. And not over a book, nor over what
+                they have knelt down to look at. */
         coarsePointer &&
         !isReading(ritual) &&
+        ritual.looking === null &&
         !isAnchored(state.stage) &&
         state.stage !== 'arriving' &&
         state.overlay === 'none'
@@ -3097,6 +3105,7 @@ export function App({ store }: AppProps): React.ReactElement {
         onTakeSandwich={handleTakeSandwich}
         onLeaveSandwich={handleLeaveSandwich}
         inspecting={inspectingRef.current}
+        freeRef={freeRef}
         onPhoto={handlePhoto}
         onOpenTerminal={() => store.setOverlay('terminal')}
       />

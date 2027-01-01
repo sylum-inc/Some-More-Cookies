@@ -58,6 +58,7 @@ export const PINE_HOLLOW: EnvironmentManifest = {
       leaning_snag: 'It creaks in the wind, and it never falls.',
       creek_stones: 'The middle one wobbles.',
       clothesline: 'The groove in the stump behind it is as wide as a torch.',
+      picnic_table: 'Every year somebody drags it to the fire, and it goes back.',
     },
     finds: {
       ph_carved_initials: 'Two sets of initials, always together, four different years. Then one set alone, much later, in a shakier hand.',
@@ -147,6 +148,14 @@ export const PINE_HOLLOW: EnvironmentManifest = {
         handcrafted: true,
         stands: { from: 'trail', outM: 1, asideM: -5.5, roomM: 1.5, behindM: 0.8 },
         note: 'A cord between two peeled poles, with a pale sheet folded over one end of it. Behind that is a stump with a block nailed to the top, and a groove worn in the block about as wide as a torch.',
+      },
+      {
+        id: 'picnic_table',
+        label: 'The picnic table',
+        kind: 'built',
+        handcrafted: true,
+        stands: { from: 'across', outM: 4.5, roomM: 1.3, behindM: 1.1 },
+        note: 'Five planks across two timber frames, grey on top and still yellow underneath, where the weather does not get and everybody who ever sat here did.',
       },
     ],
     elevation: 'basin',

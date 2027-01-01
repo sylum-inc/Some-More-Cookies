@@ -350,22 +350,23 @@ export const GLOBAL_CSS = `
     .sm-reading { --sm-words: max(24vw, var(--sm-clear, 0px)); }
     .sm-named .sm-hud-acts { max-width: calc(120px + 11ch); }
   }
-  /* And upright that is at the foot of the picture, so what is said goes up into the sky, and what a thumb can do to the bottom. */
+  /* And upright that is at the foot of the picture, so what is said goes up into the sky, and what a thumb can do to the bottom.
+     So it does for whatever else they have their nose to: between the two there is most of the picture left for it. */
   @media (max-aspect-ratio: 1/1) {
-    .sm-reading {
+    .sm-nose {
       height: 100%;
       grid-template-rows: minmax(0, 1fr) auto;
       grid-template-areas: "words" "thumbs";
     }
-    .sm-reading .sm-hud-words { align-self: start; }
+    .sm-nose .sm-hud-words { align-self: start; }
     /* Or at the top of it, where there is no room for it any lower: then beside what a thumb can do, as it is in a wide one. */
-    .sm-reading.sm-overhead {
+    .sm-nose.sm-overhead {
       height: auto;
       grid-template-columns: minmax(0, 1fr) auto;
       grid-template-areas: "words acts" "stick acts";
     }
     .sm-overhead .sm-hud-thumbs { display: contents; }
-    .sm-overhead .sm-hud-words { align-self: end; }
+    .sm-nose.sm-overhead .sm-hud-words { align-self: end; }
   }
   /*
     The HUD sits under the picture's light. See \`ui/hudKey.ts\`.

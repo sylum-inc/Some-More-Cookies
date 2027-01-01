@@ -56,6 +56,8 @@ export interface TorchProps {
   swing: React.RefObject<HeldSwing>;
   /** How far the head has gone out over something, and the hand with this in it: metres, and `w` how much of the way. */
   leanRef: React.RefObject<THREE.Vector4>;
+  /** If what it has gone to is something small: how far off that is, and how much of it there is, metres. */
+  closeTo?: () => { readonly away: number; readonly across: number } | null;
   handMaterial: THREE.Material;
   /** Whether both hands are wanted for something else just now. */
   busy: () => boolean;
@@ -93,6 +95,8 @@ const STOOD = { strength: 11, angle: 0.86, penumbra: 1, reachM: 3.6 };
 const HELD = { reach: 0.4, below: 0.215, aside: -0.2 };
 const AIMS_AT_M = 7;
 const LEANING_AIMS_AT_M = 0.9;
+/** How bright it is on something small that somebody is holding it up to, however near that is. */
+const UP_CLOSE = 1.5;
 const eyeScratch = vec3();
 
 export function Torch({
@@ -103,6 +107,7 @@ export function Torch({
   ground,
   swing,
   leanRef,
+  closeTo,
   handMaterial,
   busy,
   onTouch,
@@ -148,6 +153,7 @@ export function Torch({
           settings={settings}
           swing={swing}
           leanRef={leanRef}
+          closeTo={closeTo}
           body={body}
           material={material}
           handMaterial={handMaterial}
@@ -229,6 +235,7 @@ function TorchStanding({ stood, settings, ground, body, material, lightRef, targ
 }
 
 interface TorchInTheHandProps extends Pick<TorchProps, 'torch' | 'player' | 'settings' | 'swing' | 'leanRef' | 'handMaterial' | 'busy'> {
+  closeTo: TorchProps['closeTo'] | undefined;
   body: THREE.BufferGeometry;
   material: THREE.Material;
   lightRef: React.RefObject<THREE.SpotLight | null>;
@@ -242,6 +249,7 @@ function TorchInTheHand({
   settings,
   swing,
   leanRef,
+  closeTo,
   body,
   material,
   handMaterial,
@@ -265,22 +273,26 @@ function TorchInTheHand({
     const wide = Math.tan((camera.fov * Math.PI) / 360) * camera.aspect;
     const lag = swing.current;
     const lean = leanRef.current;
+    const close = closeTo?.() ?? null;
+    const aims = close?.away ?? LEANING_AIMS_AT_M;
+    // Held back from something small, or it would be through the other side of it.
+    const reach = THREE.MathUtils.lerp(HELD.reach, Math.min(HELD.reach, aims * 0.34), lean.w);
     const point = holdPointFor(
       player,
       lag,
-      { ...HELD, aside: Math.max(HELD.aside, -HELD.reach * wide * 0.72), below: HELD.below + raised.current * 0.22 },
+      { reach, aside: Math.max(HELD.aside, -reach * wide * 0.72), below: HELD.below * (reach / HELD.reach) + raised.current * 0.22 },
       player.pitch,
     );
     const [x, y, z] = [point[0] + lean.x, point[1] + lean.y, point[2] + lean.z];
     // At something out in front of the eye, from beside it.
     const eye = { x: player.position.x + lean.x, z: player.position.z + lean.z };
     const yaw = torch.yaw + lag.yaw;
-    const out = THREE.MathUtils.lerp(AIMS_AT_M, LEANING_AIMS_AT_M * Math.cos(torch.pitch), lean.w);
+    const out = THREE.MathUtils.lerp(AIMS_AT_M, aims * Math.cos(torch.pitch), lean.w);
     const aimX = eye.x + Math.cos(yaw) * out;
     const aimZ = eye.z + Math.sin(yaw) * out;
     const bearing = Math.atan2(aimZ - z, aimX - x);
     // Level with the view, until what is looked at is nearer than an arm is long and that would light the near side of it.
-    const under = eyePosition(player, eyeScratch).y + lean.y + Math.sin(torch.pitch) * LEANING_AIMS_AT_M - y;
+    const under = eyePosition(player, eyeScratch).y + lean.y + Math.sin(torch.pitch) * aims - y;
     const steep = THREE.MathUtils.lerp(torch.pitch, Math.atan2(under, Math.hypot(aimX - x, aimZ - z)), lean.w);
     const pitch = steep + 0.03 + raised.current * 0.5;
     held.position.set(x, y, z);
@@ -338,6 +350,12 @@ function TorchInTheHand({
      * it too, because the torch is the second brightest thing out here.
      */
     light.intensity = (torch.ultraviolet ? 46 : 72 + torch.focus * 96) * settings.fireBrightness * (1 - 0.75 * lean.w);
+    if (close) {
+      // Opened out to take all of it in, and as bright as eyes that near to it would have it.
+      const off = Math.max(0.1, close.away - reach - TORCH_LENS_M);
+      light.angle = THREE.MathUtils.lerp(light.angle, Math.max(light.angle, Math.atan(close.across / off)), lean.w);
+      light.intensity = THREE.MathUtils.lerp(light.intensity, UP_CLOSE * off ** light.decay * settings.fireBrightness, lean.w);
+    }
     /*
      * A soft-edged cone. Half a penumbra still left a readable ring on the
      * ground, and a beam with a traceable outline reads as a projected
@@ -345,7 +363,7 @@ function TorchInTheHand({
      * Focusing the beam tightens the edge as well as narrowing it, because
      * that is what focusing a torch does.
      */
-    light.penumbra = 0.92 - torch.focus * 0.24;
+    light.penumbra = THREE.MathUtils.lerp(0.92 - torch.focus * 0.24, 1, close ? lean.w : 0);
   });
 
   return (

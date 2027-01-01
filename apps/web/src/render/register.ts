@@ -95,7 +95,7 @@ export function linesOf(hand: Handwriting, text: string, wide: number): string[]
   return lines;
 }
 
-function write(put: Put, hand: Handwriting, text: string, x: number, y: number, rng: Rng): void {
+export function write(put: Put, hand: Handwriting, text: string, x: number, y: number, rng: Rng): void {
   const { ink, lean, loose, unsteady, faint } = HANDS[hand];
   for (const letter of written(hand, text)) {
     const { at, from, wide } = letterOf(hand, letter);

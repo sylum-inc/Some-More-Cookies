@@ -7,7 +7,15 @@ import {
   stepRitual,
   hasDiscovered,
   isLookedAt,
+  createPlayer,
+  createWorld,
+  offered,
+  overTo,
+  setPresence,
+  vec3,
+  visitLandmark,
   SIM_DT,
+  type Interactable,
   type RitualState,
   type SecretDefinition,
 } from '../src/index.js';
@@ -80,10 +88,11 @@ function campsite(): RitualState {
   return ritual;
 }
 
-/** Runs the world forward, holding the look the way a crouching player does. */
+/** Runs the world forward, with their head down at it all the while, or not. */
 function crouchFor(ritual: RitualState, seconds: number, secretId: string | null): void {
+  if (secretId !== null) lookCloser(ritual, secretId);
   for (let step = 0; step < Math.round(seconds / SIM_DT); step++) {
-    if (secretId !== null) lookCloser(ritual, secretId);
+    setPresence(ritual, { inspecting: secretId });
     stepRitual(ritual, SIM_DT);
   }
 }
@@ -188,6 +197,14 @@ describe('the things you find by looking', () => {
     expect(hasDiscovered(rare.discovery, 'the_thirty_second_stake')).toBe(true);
   });
 
+  it('does not count the getting down to it as looking at it', () => {
+    const ritual = campsite();
+    lookCloser(ritual, 'the_tackle_cans');
+    for (let step = 0; step < 20 / SIM_DT; step++) stepRitual(ritual, SIM_DT);
+    expect(ritual.looking).toBe('the_tackle_cans');
+    expect(hasDiscovered(ritual.discovery, 'the_tackle_cans')).toBe(false);
+  });
+
   it('finds nothing at all if you only ever brush past it', () => {
     /*
      * The invariant the hold exists for: attention drains at one and a half
@@ -208,6 +225,7 @@ describe('the things you find by looking', () => {
     crouchFor(ritual, 5, 'the_tackle_cans');
     stopLooking(ritual);
     expect(ritual.presence.inspecting).toBeNull();
+    expect(ritual.looking).toBeNull();
     crouchFor(ritual, 60, null);
     expect(hasDiscovered(ritual.discovery, 'the_tackle_cans')).toBe(false);
   });
@@ -226,5 +244,49 @@ describe('the things you find by looking', () => {
     crouchFor(ritual, 6, 'the_tackle_cans');
     const noticing = ritual.discoveryEvents.filter((event) => event.kind === 'noticing');
     expect(noticing.map((event) => event.secretId)).toContain('the_tackle_cans');
+  });
+});
+
+describe('what is offered where there is something to find', () => {
+  /** A table with the tackle cans under it, and somebody in front of both. */
+  function atTheTable(): { ritual: RitualState; offer: () => string | null } {
+    const ritual = createRitual({
+      campsiteSeed: 'curio-camp',
+      environmentId: 'pine_hollow',
+      now: 0,
+      walkableRadiusM: 34,
+      world: { secrets: SECRETS, trailBearing: 0.69, landmarks: [{ id: 'the_table', label: 'The table', kind: 'built', note: 'A table.', stands: { from: 'across', outM: 6, roomM: 1 } }] },
+    });
+    arrive(ritual);
+    const interactables: Interactable[] = [
+      { id: 'the_table', x: 6, z: 0, reach: 1.5, label: 'The table' },
+      { id: 'look:the_tackle_cans', x: 6, z: 0, reach: 1.5, label: 'The tackle cans', stand: { x: 5.2, z: 0.4, lookAtY: 0.7 } },
+    ];
+    const world = createWorld({ seed: 1, radius: 34, obstacles: [], interactables });
+    const player = createPlayer(vec3(5, 0, 0), 0);
+    return { ritual, offer: () => offered(ritual, player, world)?.id ?? null };
+  }
+
+  it('is what it is on, until that has been looked at, and then it is that', () => {
+    const { ritual, offer } = atTheTable();
+    expect(offer()).toBe('the_table');
+    visitLandmark(ritual, 'the_table');
+    expect(offer()).toBe('look:the_tackle_cans');
+  });
+
+  it('is getting up again, for as long as they are down at it', () => {
+    const { ritual, offer } = atTheTable();
+    visitLandmark(ritual, 'the_table');
+    lookCloser(ritual, 'the_tackle_cans');
+    expect(offer()).toBe('look:the_tackle_cans');
+    stopLooking(ritual);
+    expect(ritual.curios.find(({ secretId }) => secretId === 'the_tackle_cans')?.looked).toBe(true);
+  });
+
+  it('walks to where it is looked at from, and ends up facing it', () => {
+    const world = createWorld({ seed: 1, radius: 34, obstacles: [], interactables: [] });
+    const goal = overTo({ id: 'look:x', x: 6, z: 0, reach: 1.5, stand: { x: 5.2, z: 0.4, lookAtY: 0.7 } }, createPlayer(vec3(0, 0, 0), 0), world);
+    expect([goal.x, goal.z]).toEqual([5.2, 0.4]);
+    expect(goal.at).toMatchObject({ x: 6, y: 0.7, z: 0 });
   });
 });

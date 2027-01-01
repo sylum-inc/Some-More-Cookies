@@ -274,7 +274,7 @@ describe('getting over the side of it', () => {
     const tub = { id: 'the_tub', x: FRONT.x, z: FRONT.z, reach: 1.5, arc: 1, label: 'The soaking box' };
     const world = { ...NOTHING_ROUND, interactables: [{ id: 'fire', x: stands.x, z: stands.z, reach: 3, arc: 7, label: 'The fire' }, tub] } as unknown as WalkableWorld;
     const player = createPlayer(vec3(stands.x, 0, stands.z), 0);
-    const ritual = { gathering: { armful: [] }, rail: null } as unknown as RitualState;
+    const ritual = { gathering: { armful: [] }, rail: null, looking: null } as unknown as RitualState;
     climbIn(player, 'the_tub', seat());
     step(player, 3);
     expect(offered(ritual, player, world)?.id).toBe('the_tub');

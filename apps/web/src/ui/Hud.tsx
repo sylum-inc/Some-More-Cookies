@@ -7,7 +7,7 @@
  * and the two corner affordances (Passport, settings).
  */
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { RitualStage, RitualState, WayTo } from '@somemore/sim';
 import { Sprite, type SpriteName } from './Sprite.js';
 import { hudKey } from './hudKey.js';
@@ -19,6 +19,7 @@ import { hintAtWall, wallId } from '../scene/listening.js';
 import { hasBlade, hintAtWhistle } from '../scene/whistle.js';
 import { hintAtRail, isFarOut } from '../scene/rail.js';
 import { CHAIR } from '../scene/line.js';
+import type { Free } from '../scene/finds.js';
 import { PixelNote } from './PixelPanel.js';
 import type { PanelBlock } from './pixel/index.js';
 import { HINT_MS, READ_MS, STUCK_MS, between, isByHand, onTheKey, signsOf, whoSpeaks, type Speaker } from './voice.js';
@@ -67,6 +68,8 @@ export interface HudProps {
   /** Who has the roasting stick at a shared fire, when it is not you. */
   /** What the player is crouched over, so the prompt can offer to end it. */
   inspecting?: string | null;
+  /** Kept to where there is nothing over that, while it is one of the small things there are to find. */
+  freeRef?: React.MutableRefObject<Free | null>;
   stickHolder?: string | null;
   /** The acts that have no object to touch: posture, glasses, the beam, the survey. */
   onLieBack?: () => void;
@@ -414,6 +417,15 @@ export function waysPage(ways: readonly WayTo[]): readonly PanelBlock[] {
   return [{ kind: 'ways', id: 'ways', rows: ways.map((way) => ({ arrow: ARROWS[way.eighth]!, what: way.name, far: far(way) })) }];
 }
 
+/** Between what is in the corners, a line and the buttons, what there is of the page with nothing over it. */
+function leftBetween(corners: Element, line: Element, buttons: Element): Free {
+  const [all, said, acts] = [corners, line, buttons].map((one) => one.getBoundingClientRect()) as [DOMRect, DOMRect, DOMRect];
+  // Upright what is said is over it and the buttons are under it, and on a wide one it is under it and they are beside it. See `styles.ts`.
+  if (innerWidth <= innerHeight) return { left: all.left, right: all.right, top: said.bottom, bottom: acts.top };
+  const [signs, pages] = [corners.firstElementChild?.lastElementChild, corners.lastElementChild].map((one) => one?.getBoundingClientRect());
+  return { left: signs?.right ?? all.left, right: Math.min(acts.left, pages?.left ?? all.right), top: all.top, bottom: said.top };
+}
+
 /** As long as a line of theirs ever is, for the room that takes. Nobody sees it. */
 const LONGEST = 'words '.repeat(10).trimEnd();
 
@@ -720,8 +732,8 @@ export function changesByItself(ritual: RitualState, seated: boolean, grip: Thro
   const { rail } = ritual;
   const line = rail ? `${isUp(rail)}${rail.wants.on > 0}${isFarOut(ritual)}` : '';
   // How far along the one being made is. At a shared fire that is somebody else's doing, or what we did a moment ago.
-  const { making, whose, assembly, machine } = ritual;
-  const one = `${making}${whose}${assembly.heldKind}${assembly.components.length}${machine.stage}`;
+  const { making, whose, assembly, machine, looking } = ritual;
+  const one = `${making}${whose}${assembly.heldKind}${assembly.components.length}${machine.stage}/${looking ?? ''}`;
   // And one on the ground, which somebody else put there.
   const leftOut = ritual.offering ? `${ritual.offering.x},${ritual.offering.z}` : '';
   return `${one}/${leftOut}/${heat}/${seated}/${ritual.stargazing.posture}/${ritual.fishing.phase}/${calling}/${pools}/${box}/${sheet}/${shadows}/${book}/${wall}/${grass}/${line}/${activityLine(ritual, grip) ?? ''}`;
@@ -799,6 +811,8 @@ export function Hud(props: HudProps): React.ReactElement {
    * while they apply: "Lie back" once you are sitting, the binoculars once
    * you are lying back, the beam only while the torch is in hand.
    */
+  /** Whether they are down at something that wants most of the picture to itself. */
+  const closeUp = isReading(ritual) || ritual.looking !== null;
   const acts: {
     label: string;
     /** The part of that to write on it, where there is anything written on them and all of it would be two lines. */
@@ -833,6 +847,8 @@ export function Hud(props: HudProps): React.ReactElement {
         testId: 'act-torch-focus',
       });
     }
+  }
+  if (props.exploring && !closeUp) {
     if (ritual.fishing.phase === 'ready' || ritual.fishing.phase === 'soaking') {
       acts.push({ label: 'Put the rod back', icon: 'verb-rod-back', onClick: props.onStowRod, testId: 'act-stow-rod' });
     }
@@ -866,6 +882,9 @@ export function Hud(props: HudProps): React.ReactElement {
     }
     if (isUp(ritual.rail)) acts.push({ label: 'Walk on', icon: 'verb-rail-on', onHold: props.onWalkOn, held: ritual.rail!.wants.on > 0, testId: 'act-rail' });
     else if (isFarOut(ritual)) acts.push({ label: 'Walk back to the fire', word: 'back to the fire', icon: 'verb-walk-back', onClick: props.onWalkBack, testId: 'act-walk-back' });
+  }
+  // And not while they have their nose to one of the things that are.
+  if (props.exploring && (!closeUp || props.survey !== null)) {
     acts.push({
       label: props.survey === null ? 'What is around me?' : 'Enough',
       icon: 'verb-look',
@@ -1115,6 +1134,22 @@ export function Hud(props: HudProps): React.ReactElement {
   // A hint that is kept up says nothing new, and a campsite would wait for the end of it all night.
   const isBusy = speaks !== null && !(speaks === 'hint' && props.keepHints);
   useEffect(() => onSpeaking?.(isBusy), [isBusy, onSpeaking]);
+  /*
+   * What is left for whatever they have their nose to.
+   *
+   * Measured off the page and not worked out: what lies over the picture goes by
+   * the shape of the window, the size of the letters, whether the buttons have
+   * their names on, and the notch in a telephone.
+   */
+  const corners = useRef<HTMLDivElement>(null);
+  const longest = useRef<HTMLDivElement>(null);
+  const thumbs = useRef<HTMLDivElement>(null);
+  const { freeRef } = props;
+  useLayoutEffect(() => {
+    if (!freeRef) return;
+    const [free, was] = [ritual.looking === null ? null : leftBetween(corners.current!, longest.current!, thumbs.current!), freeRef.current];
+    if (!free || !was || free.left !== was.left || free.right !== was.right || free.top !== was.top || free.bottom !== was.bottom) freeRef.current = free;
+  });
   /** What everything that is said is in: no wider than it can be read across, and no nearer the buttons than they are. */
   const saidIn: React.CSSProperties = {
     padding: scale(12),
@@ -1208,6 +1243,7 @@ export function Hud(props: HudProps): React.ReactElement {
       <div style={{ flex: 'none', pointerEvents: 'none' }}>
         <div
           data-testid="corner-controls"
+          ref={corners}
           className="sm-hud-chrome"
           style={{
             display: 'flex',
@@ -1357,7 +1393,7 @@ export function Hud(props: HudProps): React.ReactElement {
         </div>
       )}
       <div
-        className={`sm-hud-bottom sm-hud-chrome${isReading(ritual) ? ` sm-reading${props.book?.overhead ? ' sm-overhead' : ''}${highContrast ? ' sm-named' : ''}` : ''}`}
+        className={`sm-hud-bottom sm-hud-chrome${closeUp ? ' sm-nose' : ''}${isReading(ritual) ? ` sm-reading${props.book?.overhead ? ' sm-overhead' : ''}${highContrast ? ' sm-named' : ''}` : ''}`}
         style={{
           ['--sm-clear' as string]: `${String(Math.max(0, (props.book?.clearPx ?? 0) - (props.frameInset ?? 0)))}px`,
         }}
@@ -1506,7 +1542,7 @@ export function Hud(props: HudProps): React.ReactElement {
         and move nothing.
       */}
       <div className="sm-hud-words sm-hud-longest" aria-hidden="true" style={saidIn}>
-        <div style={plate(textScale, highContrast)}>{LONGEST}</div>
+        <div ref={longest} style={plate(textScale, highContrast)}>{LONGEST}</div>
       </div>
 
       {/*
@@ -1541,6 +1577,7 @@ export function Hud(props: HudProps): React.ReactElement {
         is on cannot change how far it is from the corner.
       */}
       <div
+        ref={thumbs}
         className="sm-hud-acts"
         style={{
           padding: scale(12),

@@ -10,7 +10,7 @@
 import * as THREE from 'three';
 import type { Heap, Rng } from '@somemore/sim';
 import { CELLS, DRYSTONE, LANDMARK_SHEET } from './landmarkSheet.js';
-import { Solid, add, between, cross, length, sub, unit, type Cell, type Point } from './tubes.js';
+import { Solid, add, between, cross, dot, length, sub, unit, type Cell, type Point } from './tubes.js';
 
 export type Flat = readonly [x: number, z: number];
 
@@ -118,6 +118,33 @@ export interface Perch {
   readonly wet: boolean;
 }
 
+/**
+ * Somewhere that there is something to find, and how it is looked at.
+ *
+ * It is made as a picture is, for somebody in front of it: +X to their right,
+ * +Y up, and +Z out of it and at them. So wherever it is, under a table or at
+ * the bottom of a hole, what it is made of is the same way round to whoever
+ * makes it.
+ */
+export interface Find {
+  /** What is found there. */
+  readonly id: string;
+  readonly lies: THREE.Matrix4;
+  /** What they look at, where their eyes are while they do, and where their feet are. */
+  readonly at: Point;
+  readonly eye: Point;
+  readonly stand: Flat;
+  /** How much of it there is to see, metres. */
+  readonly wide: number;
+  readonly high: number;
+}
+
+/** Which way the front of something is, and which way is up it. */
+interface Lies {
+  readonly faces?: Point;
+  readonly up?: Point;
+}
+
 /** How big a dot is on anything that has to have its picture in pieces, which is about what one is on the ground. */
 const DOT_M = 0.036;
 /** And how big it may be before it does. */
@@ -142,14 +169,20 @@ export class Made extends Solid {
   readonly clears: Round[] = [];
   /** Where an animal would sit. */
   readonly perches: Perch[] = [];
+  /** What there is to find on it, and where anything is that was left behind when it was. */
+  readonly finds: Find[] = [];
+  readonly kept: { readonly id: string; readonly lies: THREE.Matrix4 }[] = [];
   /** A gate on its hinges. */
   swings: Moving | null = null;
   /** How many corners of it there are without what can be taken away, which is built last. All of them, if nothing can. */
   left = Infinity;
   private frame: THREE.Matrix4 | null = null;
 
-  constructor(readonly spot: Spot) {
-    super(LANDMARK_SHEET);
+  constructor(
+    readonly spot: Spot,
+    sheet = LANDMARK_SHEET,
+  ) {
+    super(sheet);
   }
 
   /** Builds something turned `yaw` and standing at `[x, z]`, `up` off the ground there. */
@@ -225,6 +258,27 @@ export class Made extends Solid {
    */
   perch(at: Point, { faces, wet = false }: { faces?: Point; wet?: boolean } = {}): void {
     this.perches.push({ at: this.out(at), wet, ...(faces ? { faces: sub(this.out(add(at, faces)), this.out(at)) } : {}) });
+  }
+
+  private lies(at: Point, { faces = [0, 0, 1], up = [0, 1, 0] }: Lies): THREE.Matrix4 {
+    const out = unit(faces);
+    const over = unit(sub(up, [out[0] * dot(up, out), out[1] * dot(up, out), out[2] * dot(up, out)]));
+    const own = new THREE.Matrix4().makeBasis(new THREE.Vector3(...cross(over, out)), new THREE.Vector3(...over), new THREE.Vector3(...out)).setPosition(...at);
+    return this.frame ? this.frame.clone().multiply(own) : own;
+  }
+
+  /**
+   * Something to find, here: what it is made of is `findModels.ts`. Looked at
+   * from `eye`, by somebody whose feet are at `stand`, where no tree is.
+   */
+  find(id: string, at: Point, { eye, stand, wide, high, ...lies }: Lies & { eye: Point; stand: Flat; wide: number; high: number }): void {
+    this.clear(...stand, 0.5);
+    this.finds.push({ id, lies: this.lies(at, lies), at: this.out(at), eye: this.out(eye), stand: this.flat(...stand), wide, high });
+  }
+
+  /** And where whatever was left behind by finding it is, on any night after that. */
+  keeps(id: string, at: Point, lies: Lies = {}): void {
+    this.kept.push({ id, lies: this.lies(at, lies) });
   }
 
   /** Something to stand on, along the middle of it from `from` to `to`. It is stone, unless this says that it is boards. */
@@ -312,8 +366,8 @@ export class Made extends Solid {
     return top;
   }
 
-  /** A board from one place to another, grain along it, `wide` across and lying flat unless rolled. */
-  plank(a: Point, b: Point, wide: number, thick: number, cell?: Cell, { roll = 0, end = C.endOld }: { roll?: number; end?: Cell } = {}): void {
+  /** A board from one place to another, grain along it, `wide` across and lying flat unless rolled. What `lies` on something has no underside. */
+  plank(a: Point, b: Point, wide: number, thick: number, cell?: Cell, { roll = 0, end = C.endOld, lies = false }: { roll?: number; end?: Cell; lies?: boolean } = {}): void {
     const [dx, dy, dz] = sub(b, a);
     const long = Math.hypot(dx, dy, dz);
     this.slab({
@@ -325,6 +379,7 @@ export class Made extends Solid {
       top: cell ?? this.pick([C.board, C.boardOld]),
       side: end,
       end: C.boardOld,
+      lies,
     });
   }
 

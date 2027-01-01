@@ -13,6 +13,7 @@ import { ROCK_POOLS, SHEET, SHELF, TUB, WALL, cordAt } from '@somemore/sim';
 import { CELLS as C } from './landmarkSheet.js';
 import { Made, type Flat, type Spot } from './landmarkMaker.js';
 import { PLATFORM, graded, lineYaw } from './line.js';
+import { POLE_PAINTED, TABLE_TOP } from './measures.js';
 import { add, between, sub, type Point } from './tubes.js';
 
 type Build = (m: Made) => void;
@@ -87,14 +88,50 @@ const bearBox: Build = (m) =>
     });
   });
 
+/** The boards of a table, this high and this thick, and how somebody under the end of it sees the underside of them: which is what there is to find, and all of it. */
+function tableTop(m: Made, high: number, thick: number, id: string): void {
+  const { boards, every, wide, long } = TABLE_TOP;
+  for (const i of upTo(boards)) {
+    const z = (i - (boards - 1) / 2) * every;
+    m.plank([-long / 2, high, z], [long / 2, high, z], wide, thick, undefined, { lies: true });
+  }
+  const under = high - thick / 2;
+  m.find(id, [0.16, under, 0], { faces: [0, -1, 0], up: [1, 0, 0], eye: [0.76, under - 0.467, 0.04], stand: [1.36, 0.02], wide: 0.58, high: 0.27 });
+}
+
+const timberTable: Build = (m) =>
+  m.within([0, -1.1], 0, () => {
+    const high = 0.76;
+    const half = TABLE_TOP.long / 2;
+    tableTop(m, high, 0.042, 'ph_carved_initials');
+    for (const side of [-1, 1]) {
+      for (const k of [0, 1]) m.plank([-half, 0.45, side * (0.64 + k * 0.16)], [half, 0.45, side * (0.64 + k * 0.16)], 0.15, 0.042);
+      const x = side * 0.79;
+      // Two legs to a frame, leaning in to each other, with a beam across for the benches and a batten for the top.
+      for (const z of [-1, 1]) m.plank([x, m.ground(x, z * 0.66) - 0.05, z * 0.66], [x, high - 0.02, z * 0.24], 0.045, 0.1, C.boardOld);
+      m.plank([x + side * 0.045, 0.385, -0.84], [x + side * 0.045, 0.385, 0.84], 0.045, 0.1, C.boardOld);
+      m.plank([x + side * 0.045, high - 0.065, -0.36], [x + side * 0.045, high - 0.065, 0.36], 0.045, 0.085, C.boardOld);
+    }
+    // Somebody's jar, for whatever was out.
+    for (const x of [-0.6, 0, 0.6]) m.stop(x, 0, 0.64);
+    m.perch([0.5, high + 0.02, 0.2]);
+    m.perch([-0.62, high + 0.02, -0.24]);
+    m.perch([-0.3, 0.475, 0.8]);
+  });
+
 const creekStones: Build = (m) => {
   const { spot } = m;
   const top = spot.water + 0.1;
-  for (const [i, t] of [0.2, 0.5, 0.8].entries()) {
-    const [x, z] = spot.shore(-spot.wideM * t, i === 1 ? 0.1 : -0.05);
-    // "The middle one wobbles", which is to say that it does not sit flat.
-    m.rock(x, z, [0.86, 0.5, 0.7], { flat: true, sides: 8, from: top - 0.5, sink: 0, lean: i === 1 ? [0.05, 0.04] : [0, 0] });
-  }
+  const [near, mid, far] = [spot.shore(-spot.wideM * 0.2, -0.05), spot.shore(-spot.wideM * 0.5, 0.1), spot.shore(-spot.wideM * 0.8, -0.05)];
+  for (const [x, z] of [near, far]) m.rock(x, z, [0.86, 0.5, 0.7], { flat: true, sides: 8, from: top - 0.5, sink: 0 });
+  // "The middle one wobbles": it is a flat one on the top of another, and there is something between them.
+  m.rock(...mid, [0.9, 0.48, 0.74], { flat: true, sides: 8, from: spot.water - 0.5, sink: 0 });
+  m.rock(...mid, [0.84, 0.08, 0.68], { flat: true, sides: 8, from: top - 0.08, sink: 0, turn: 0.3 });
+  // From the one before it, on the side that the tin is under.
+  const [dx, dz] = [near[0] - mid[0], near[1] - mid[1]];
+  const gap = Math.hypot(dx, dz);
+  const edge: Point = [mid[0] + (dx / gap) * 0.4, top - 0.05, mid[1] + (dz / gap) * 0.4];
+  m.find('ph_creek_tin', edge, { faces: [dx / gap, 0.72, dz / gap], eye: [edge[0] + (dx / gap) * 0.52, top + 0.44, edge[2] + (dz / gap) * 0.52], stand: near, wide: 0.36, high: 0.28 });
   const [a, b] = [spot.shore(0.1, 0), spot.shore(-spot.wideM - 0.1, 0)];
   m.tread([a[0], top, a[1]], [b[0], top, b[1]], 0.7);
 };
@@ -219,7 +256,9 @@ const plankWalk: Build = (m) => {
   }
   // "One with a boot heel still stuck between them."
   const [x, z] = spot.trail(6.4 + 9.5 * 0.205, 0.2);
-  m.slab({ at: m.on(x, z, 0.075), size: [0.075, 0.034, 0.07], yaw: 0.5, roll: 0.35, top: C.black });
+  const [bx, bz] = spot.trail(6.4 + 9.5 * 0.205 - 1, 0.2);
+  const back: Flat = [bx - x, bz - z];
+  m.find('ls_boot_in_the_planks', m.on(x, z, 0.085), { faces: [back[0], 1.35, back[1]], eye: m.on(x + back[0] * 0.56, z + back[1] * 0.56, 0.58), stand: [x + back[0] * 0.66, z + back[1] * 0.66], wide: 0.2, high: 0.14 });
 };
 
 const wrackLine: Build = (m) => {
@@ -237,8 +276,23 @@ const wrackLine: Build = (m) => {
   }
   for (const i of upTo(6)) {
     const [x, z] = tide(-5 + i * 1.9 + rng.range(-0.4, 0.4));
-    m.rock(x, z, [rng.range(0.4, 0.75), rng.range(0.1, 0.19), rng.range(0.3, 0.5)], { flat: true, cell: C.kelp, top: C.kelp, sides: 7 });
+    m.rock(x, z, [rng.range(0.4, 0.75), rng.range(0.1, 0.19), rng.range(0.3, 0.5)], { heap: true, cell: C.kelp, top: C.kelp, sides: 7 });
   }
+  // One of glass, with a net on it, where the last tide left it.
+  const along = -2.15;
+  const [gx, gz] = tide(along);
+  const [ix, iz] = spot.shore(3, along);
+  const inland = Math.hypot(ix - gx, iz - gz);
+  const up: Flat = [(ix - gx) / inland, (iz - gz) / inland];
+  // What it is lying in, for whoever gets down to it.
+  const weed = rng.split('weed');
+  for (const i of upTo(9)) {
+    const [a, bend, long, own] = [weed.range(0, TAU), weed.range(-0.7, 0.7), weed.range(0.14, 0.27), weed.range(0.62, 1.1)];
+    const [cx, cz] = [gx + weed.range(-0.36, 0.36), gz + weed.range(-0.11, 0.11)];
+    const at = (k: number): Flat => [cx + Math.cos(a + bend * k) * long * k, cz + Math.sin(a + bend * k) * long * k];
+    m.tinted([own, own, own * 0.9], () => m.strip([at(-1), at(-0.4), at(0.3), at(1)], (t) => 0.008 + 0.05 * Math.sin(Math.PI * (0.06 + 0.9 * t)), C.kelp, 0.04 + i * 0.004, 0.008));
+  }
+  m.find('ls_float_with_a_name', m.on(gx, gz, 0.1), { faces: [up[0], 0.9, up[1]], eye: m.on(gx + up[0] * 0.5, gz + up[1] * 0.5, 0.58), stand: [gx + up[0] * 0.72, gz + up[1] * 0.72], wide: 0.25, high: 0.27 });
   // A fishing float, and the rope that was on it.
   const [fx, fz] = tide(0.5);
   m.rock(fx + 0.1, fz + 0.12, [0.34, 0.33, 0.34], { cell: C.orange, top: C.orange, sides: 9, sink: 0.12, turn: 0 });
@@ -248,7 +302,7 @@ const wrackLine: Build = (m) => {
     const r = 0.16 + i * 0.028;
     return m.on(fx - 0.25 + Math.cos(a) * r, fz + 0.12 + Math.sin(a) * r * 0.8, 0.03);
   });
-  for (const i of upTo(14)) m.tube({ rings: [rope[i]!, rope[i + 1]!].map((at) => ({ at, wide: 0.018, deep: 0.018 })), back: [0, 1, 0], sides: 4, cell: C.rope });
+  for (const i of upTo(14)) m.tube({ rings: [rope[i]!, rope[i + 1]!].map((at) => ({ at, wide: 0.018, deep: 0.018 })), back: [0, 1, 0], sides: 3, cell: C.rope });
   for (const i of upTo(7)) {
     const [x, z] = tide(-4.6 + i * 1.5);
     m.slab({ at: m.on(x + rng.range(-0.2, 0.2), z + rng.range(-0.15, 0.2), 0.05), size: [0.035, 0.006, 0.17], yaw: rng.range(0, TAU), pitch: rng.range(-0.5, -0.1), top: i % 3 === 0 ? C.black : C.white });
@@ -900,10 +954,10 @@ const picnicTable: Build = (m) =>
   m.within([0, -1.3], 0, () => {
     m.slab({ at: [0, 0.03, 0], size: [2.9, 0.16, 2.5], top: C.concrete, side: C.edgeLine, end: C.edgeLine, back: C.edgeLine });
     const y = 0.11;
-    for (const i of upTo(5)) m.plank([-0.95, y + 0.75, -0.32 + i * 0.16], [0.95, y + 0.75, -0.32 + i * 0.16], 0.146, 0.04);
+    tableTop(m, y + 0.75, 0.04, 'mf_the_table_carving');
     for (const side of [-1, 1]) {
       for (const k of [0, 1]) m.plank([-0.95, y + 0.45, side * (0.66 + k * 0.16)], [0.95, y + 0.45, side * (0.66 + k * 0.16)], 0.146, 0.04);
-      const x = side * 0.7;
+      const x = side * 0.82;
       for (const z of [-1, 1]) {
         m.pole([x, y, z * 0.62], [x, y + 0.72, z * 0.2], 0.026, 0.026, C.galvanised, 5);
         m.slab({ at: [x, y + 0.01, z * 0.62], size: [0.14, 0.02, 0.14], top: C.steel });
@@ -938,6 +992,7 @@ const boatRamp: Build = (m) => {
     m.post(0, 0, { high: 1.72, thick: 0.05, sides: 4, lean: [0.03, 0] });
     board(m, [0.03, 1.5, 0.062], [0.72, 0.54, 0.02], 'noWake', 'steel');
     m.stop(0, 0, 0.08);
+    m.find('mf_the_ramp_sign', [0.03, 1.5, 0.074], { eye: [0.05, 1.53, 0.72], stand: [0.05, 0.86], wide: 0.38, high: 0.28 });
   });
 };
 
@@ -968,8 +1023,36 @@ const rangeLookout: Build = (m) =>
 const measuringPole: Build = (m) => {
   const [x, z] = m.spot.shore(-15, 0);
   const { water } = m.spot;
-  m.pole([x, m.ground(x, z) - 0.3, z], [x + 0.1, water + 3.1, z], 0.075, 0.075, C.stripes, 6, C.white);
+  const [foot, top, r]: [Point, Point, number] = [[x, m.ground(x, z) - 0.3, z], [x + 0.1, water + 3.1, z], 0.075];
+  // Its stripes again every so often, and it is thinner behind what is painted round it low down, or the two of them come through each other.
+  const pieces = Math.round((top[1] - foot[1]) / 1.5);
+  const up = (over: number): number => (water + over - foot[1]) / (top[1] - foot[1]);
+  const [from, to] = [up(POLE_PAINTED.from + 0.01), up(POLE_PAINTED.to - 0.01)];
+  for (const i of upTo(pieces)) {
+    const [low, high] = [i / pieces, (i + 1) / pieces];
+    const waist = [from, to].filter((t) => t > low && t < high).flatMap((t) => [t - 0.001, t + 0.001]);
+    const rings = [low, ...waist, high];
+    m.tube({
+      rings: rings.map((t) => ({ at: between(foot, top, t), wide: t > from && t < to ? r * 0.8 : r, deep: t > from && t < to ? r * 0.8 : r })),
+      down: rings.map((t) => (t - low) / (high - low)),
+      back: [0, 0, 1],
+      sides: 12,
+      cell: C.stripes,
+    });
+  }
+  m.disc(top, r, r, C.white, 12);
   m.stop(x, z, 0.08);
+  // "Forty centimetres up", which is over the knees of whoever has waded out to it.
+  const [nx, nz] = m.spot.shore(-14, 0);
+  const at: Point = [x + 0.026, water + POLE_PAINTED.at, z];
+  m.find('mf_the_pole_mark', [at[0] + (nx - x) * 0.078, at[1], at[2] + (nz - z) * 0.078], {
+    faces: [nx - x, 0, nz - z],
+    up: [0.0273, 1, 0],
+    eye: [x + (nx - x) * 0.6, water + 0.62, z + (nz - z) * 0.6],
+    stand: [x + (nx - x) * 0.74, z + (nz - z) * 0.74],
+    wide: 0.2,
+    high: 0.3,
+  });
   // And the last of the ones it was measured from, at the edge.
   m.rock(0.2, -0.6, [0.5, 0.26, 0.4], { flat: true, cell: C.salt, top: C.salt });
 };
@@ -1489,7 +1572,7 @@ const islandLookout: Build = (m) =>
 
 /** By the campsite and the thing. What is not here is grown with the wood. */
 export const LANDMARK_MODELS: Readonly<Record<string, Readonly<Record<string, Build>>>> = {
-  pine_hollow: { site_post_11: sitePost, bear_box: bearBox, creek_stones: creekStones, clothesline },
+  pine_hollow: { site_post_11: sitePost, bear_box: bearBox, creek_stones: creekStones, clothesline, picnic_table: timberTable },
   longlight_shore: { the_big_log: bigLog, plank_walk: plankWalk, wrack_line: wrackLine, tide_pools: tidePools },
   lantern_mesa: { the_butte: butteLookout, cairn_line: cairnLine, pothole, ring_of_rocks: ringOfRocks, dry_wash: dryWash },
   meltwater_cirque: { headwall: headwallLookout, the_tarn: tarnSlab, shelter_wall: shelterWall, snow_patches: snowPatches, boot_cache: bootCache },

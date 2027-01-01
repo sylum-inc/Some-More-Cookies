@@ -140,6 +140,7 @@ import {
   discoveryEvidence,
   discoverySignals,
   drainDiscoveryEvents,
+  permanentEvidence,
   stepDiscovery,
   type DiscoveryEvent,
   type DiscoveryObservation,
@@ -926,6 +927,8 @@ export interface RitualState {
   /** Things you find by looking at them (see `curios.ts`), and which of them they are down at, or on their way down to. */
   curios: PlacedCurio[];
   looking: string | null;
+  /** What only ever happens once and has: whatever that left here, and how many visits ago it was. It is not there to be found again. */
+  readonly leftHere: readonly { readonly secretId: string; readonly ago: number }[];
   /** The campsite's own voice: what it has said about itself, and when. */
   place: PlaceState;
   weather: WeatherState;
@@ -1287,6 +1290,13 @@ export function createRitual(options: RitualOptions): RitualState {
     dry: free,
     rng: rng.split('curios'),
   });
+  const discovery = createDiscovery({
+    campsiteSeed: seed,
+    secrets: world.secrets ?? [],
+    visitIndex: options.visitIndex ?? 1,
+    known: options.knownSecrets,
+  });
+  const leftHere = permanentEvidence(discovery).map(({ secretId, visitIndex }) => ({ secretId, ago: Math.max(1, discovery.visitIndex - visitIndex) }));
 
   return {
     stage: 'arriving',
@@ -1295,8 +1305,10 @@ export function createRitual(options: RitualOptions): RitualState {
     fire,
     place: createPlace(),
     landmarks,
-    curios,
+    // Put in their places first, so that the rest of them are where they were.
+    curios: curios.filter(({ secretId }) => !leftHere.some((one) => one.secretId === secretId)),
     looking: null,
+    leftHere,
     gathering: createGathering({
       sources: world.fuel ?? [],
       radius: walkableRadiusM,
@@ -1331,12 +1343,7 @@ export function createRitual(options: RitualOptions): RitualState {
       // The stations were on the air before anyone arrived.
       startOffsetSeconds: rng.split('radio-clock').range(0, 3600),
     }),
-    discovery: createDiscovery({
-      campsiteSeed: seed,
-      secrets: world.secrets ?? [],
-      visitIndex: options.visitIndex ?? 1,
-      known: options.knownSecrets,
-    }),
+    discovery,
     // A dry campsite simply has no water. Every activity that needs it checks
     // first, and none of them treats its absence as a failure.
     water,

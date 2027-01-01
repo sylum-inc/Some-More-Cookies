@@ -39,6 +39,7 @@ export const unit = (a: V3): V3 => {
   return [a[0] / l, a[1] / l, a[2] / l];
 };
 const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
+const clamp01 = (x: number): number => Math.max(0, Math.min(1, x));
 /** A direction from a bearing and a rise, both in radians. */
 export const heading = (bearing: number, rise = 0): V3 => [
   Math.cos(bearing) * Math.cos(rise),
@@ -105,9 +106,16 @@ export interface Limb {
   readonly fork: V3;
 }
 
+export interface Ring {
+  readonly at: V3;
+  readonly radius: number;
+}
+
 export class FloraSurfaces {
   /** What there is to sit on in it. */
   readonly limbs: Limb[] = [];
+  /** And the first thing that was made of it, which is the trunk: ring by ring, how high, and how far out it comes there from where. */
+  trunk: readonly Ring[] = [];
   readonly positions: number[] = [];
   readonly normals: number[] = [];
   readonly uvs: number[] = [];
@@ -132,6 +140,7 @@ export class FloraSurfaces {
   /** A trunk or a limb: a ring of sides swept along a path. */
   tube(path: readonly V3[], radii: readonly number[], options: TubeOptions, rng: Rng): void {
     const { sides } = options;
+    if (this.trunk.length === 0) this.trunk = path.map((at, j) => ({ at, radius: radii[j] as number }));
     const baseRadius = Math.max(...radii);
     // Whole texels per side, so no side samples a sliver of its neighbour.
     const texels = Math.max(2, Math.min(32, Math.round(((baseRadius * Math.PI * 2) / sides) * BARK_DENSITY)));
@@ -965,26 +974,38 @@ const BUILDERS: Record<SpeciesId, Builder> = {
   },
 };
 
-/** The limbs of whatever has been grown so far, by species and campsite. */
-const grown = new Map<string, readonly (readonly Limb[])[]>();
+/** The limbs and the trunk of whatever has been grown so far, by species and campsite. */
+const grown = new Map<string, { readonly limbs: readonly Limb[]; readonly trunk: readonly Ring[] }[]>();
 
-/** What there is to sit on in each shape of a species, in the shape's own metres. */
-export function limbsOf(species: SpeciesId, seed: number): readonly (readonly Limb[])[] {
+function shapesOf(species: SpeciesId, seed: number): readonly { readonly limbs: readonly Limb[]; readonly trunk: readonly Ring[] }[] {
   const key = `${species}/${seed}`;
   if (!grown.has(key)) for (const geometry of createSpeciesGeometries(species, seed)) geometry.dispose();
   return grown.get(key)!;
 }
 
+/** What there is to sit on in each shape of a species, in the shape's own metres. */
+export const limbsOf = (species: SpeciesId, seed: number): readonly (readonly Limb[])[] => shapesOf(species, seed).map(({ limbs }) => limbs);
+
+/** Where the middle of one's trunk is so high up it, and how far out the wood of it comes there, in the same. */
+export function trunkAt(species: SpeciesId, seed: number, variant: number, high: number): Ring {
+  const rings = shapesOf(species, seed)[variant]?.trunk ?? [];
+  const above = Math.max(1, rings.findIndex(({ at }) => at[1] > high));
+  const [a, b] = [rings[above - 1], rings[above]];
+  if (!a || !b) return { at: [0, high, 0], radius: 0 };
+  const t = clamp01((high - a.at[1]) / (b.at[1] - a.at[1]));
+  return { at: [lerp(a.at[0], b.at[0], t), high, lerp(a.at[2], b.at[2], t)], radius: lerp(a.radius, b.radius, t) };
+}
+
 /** The shapes of one species at one campsite. */
 export function createSpeciesGeometries(species: SpeciesId, seed: number): THREE.BufferGeometry[] {
   const spec = SPECIES_SPEC[species];
-  const limbs: Limb[][] = [];
-  grown.set(`${species}/${seed}`, limbs);
+  const shapes: { limbs: readonly Limb[]; trunk: readonly Ring[] }[] = [];
+  grown.set(`${species}/${seed}`, shapes);
   return Array.from({ length: spec.variants }, (_, variant) => {
     const surfaces = new FloraSurfaces();
     const rng = new Rng((seed ^ Math.imul(SPECIES.indexOf(species) + 1, 0x9e3779b1)) + variant * 977);
     BUILDERS[species](surfaces, rng, spec, variant);
-    limbs.push(surfaces.limbs);
+    shapes.push({ limbs: surfaces.limbs, trunk: surfaces.trunk });
     // Bark tints are baked, so two species on one tile painter still differ.
     for (let i = 0; i < surfaces.flora.length / 3; i++) {
       if ((surfaces.flora[i * 3] as number) > 0.5) continue;

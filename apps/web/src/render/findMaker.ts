@@ -101,6 +101,19 @@ function stageAt(stages: readonly Stage[], open: number, out: THREE.Matrix4): TH
   return out.compose(new THREE.Vector3(mid(a, b, 0), mid(a, b, 1), mid(a, b, 2)), TURN.setFromEuler(EULER), ONE);
 }
 
+/**
+ * For a part that is inside another until it comes out of it: what to call a
+ * place outside, and which way it is turned there, once that other has stopped
+ * where this says. What goes there is then there, and not in what it came out of.
+ */
+export function outside(of: Stage, where: Point, turn: Point = STRAIGHT): readonly [at: Point, turn: Point] {
+  const own = stageAt([of, of], 1, new THREE.Matrix4()).invert();
+  const there = stageAt([[0, where, turn], [0, where, turn]], 1, new THREE.Matrix4()).premultiply(own);
+  const at = new THREE.Vector3().setFromMatrixPosition(there);
+  const { x, y, z } = new THREE.Euler().setFromRotationMatrix(there, 'YXZ');
+  return [[at.x, at.y, at.z], [x, y, z]];
+}
+
 /** One of them, all in one piece to draw, however many it is in. */
 export class MadeFind {
   private readonly rest: Float32Array;

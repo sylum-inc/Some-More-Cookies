@@ -116,7 +116,7 @@ import { Crumbs } from './Crumbs.js';
 import { LeftOut } from './LeftOut.js';
 import { createCrumbs, shed } from './crumbs.js';
 import { Finds } from './Finds.js';
-import { Seen, aimAt, awayFrom, downTo, findsOn, hasLeftFind, lensOn, stanceFor, type Free, type PlacedFind } from './finds.js';
+import { Seen, aimAt, awayFrom, downTo, findsOn, hasLeftFind, leftOn, lensOn, stanceFor, type Free, type PlacedFind } from './finds.js';
 import { LISTENING_FOV, POOL_FOV, SHADOW_FOV, SHEET_FOV, STAGE_STANCE, approachFor, focusFor, isAnchored, isAtTheJob, lensFor, nearEnough } from './framing.js';
 import { closeEyes, createBlink, holdsStill, standsOnTheWay, stepBlink } from './blink.js';
 import { HELD_OUT, HELD_TO_EAT, asideFor, holdPointFor } from './hold.js';
@@ -160,7 +160,7 @@ import { Soak } from './Soak.js';
 import { besideTub, canReachTub, headOverTub, sitsIn, tubId, upToTub } from './soak.js';
 import { TidePools } from './TidePools.js';
 import { ME, type Tracks } from './tracks.js';
-import { standLandmarks } from './landmarks.js';
+import { asDrawn, standLandmarks } from './landmarks.js';
 import { LEFT_IT_M, besidePool, downAt, headOver, poolNamed } from './pools.js';
 import { seen } from './said.js';
 import { MothSheet } from './MothSheet.js';
@@ -170,6 +170,7 @@ import { reclineLift, skyAzimuth } from './skyAim.js';
 import type { Vec3 } from '@somemore/sim';
 import { arrangementNote, describeArrangement } from '@somemore/sim';
 import { MARSHMALLOW_OBJECT_ID } from '../net/authority.js';
+import { weatherLook } from '../render/daylight.js';
 import { QUALITY, type QualityTier, type RenderSettings } from '../render/ps1.js';
 import { createPs1Material } from '../render/ps1.js';
 import { sideAt } from '../render/smore.js';
@@ -805,23 +806,19 @@ export function World({
     const grid = terrainGridFor(walkable.seed, Math.max(drawDistance, walkable.radius), walkable.basin);
     return walkable.line ? dugOut(grid) : grid;
   }, [walkable, drawDistance]);
-  /** What there is to find on the named things, standing on the ground as it is drawn. */
-  const finds = useMemo(
-    () =>
-      findsOn(
-        standLandmarks({
-          environmentId: state.environmentId,
-          seed: walkable.seed,
-          radius: walkable.radius,
-          basin: walkable.basin,
-          ground: (x, z) => drawnTerrainHeight(x, z, drawnGrid),
-          landmarks: ritual.landmarks,
-          planOnly: true,
-        }),
-        ritual.curios,
-      ),
-    [state.environmentId, walkable, drawnGrid, ritual.landmarks, ritual.curios],
-  );
+  /** What there is to find on the named things, standing on the ground as it is drawn; and what there is of what was found here before, for good. */
+  const [finds, left] = useMemo(() => {
+    const standing = standLandmarks({
+      environmentId: state.environmentId,
+      seed: walkable.seed,
+      radius: walkable.radius,
+      basin: walkable.basin,
+      ...asDrawn(drawnGrid),
+      landmarks: ritual.landmarks,
+      planOnly: true,
+    });
+    return [[...findsOn(standing, ritual.curios), ...campground.finds.filter(({ onATree }) => onATree)], leftOn(standing, ritual.leftHere)] as const;
+  }, [state.environmentId, walkable, drawnGrid, ritual.landmarks, ritual.curios, ritual.leftHere, campground.finds]);
   /** And what nobody has found the place of yet. */
   const unplaced = useMemo(() => ritual.curios.filter(({ secretId }) => !finds.some(({ id }) => id === secretId)), [ritual.curios, finds]);
   /** How high a thing lies here: on the ground as it is drawn, or on what is on it. */
@@ -1816,8 +1813,11 @@ export function World({
     camera.lookAt(targetRef.current);
   });
 
-  /** What year it is, which is written on some of what there is to find. */
-  const whenItIs = useCallback(() => ({ year: new Date(ritual.stargazing.epochMs).getUTCFullYear(), ago: 0 }), [ritual]);
+  /** What year it is, which is written on some of what there is to find, and how long the rest has been there. */
+  const whenItIs = useCallback(
+    (id: string) => ({ year: new Date(ritual.stargazing.epochMs).getUTCFullYear(), ago: ritual.leftHere.find(({ secretId }) => secretId === id)?.ago ?? 0 }),
+    [ritual],
+  );
   const inHand = useRef([]) as HandLit;
   /** Both hands are on something, or in front of the eyes, and what else they had is put by. */
   const callingRef = useRef(false);
@@ -2005,12 +2005,14 @@ export function World({
 
       <Finds
         finds={finds}
+        left={left}
         settings={settings}
         when={whenItIs}
         seen={seenOf.current}
         looking={() => findBefore()?.id ?? null}
         torchOn={() => ritual.torch.held && ritual.torch.on}
         daylight={() => ritual.stargazing.sky.sun.daylight}
+        damp={() => weatherLook(ritual.weather).wet}
         // Pressed while they are looking at it, it is only their finger on it.
         onTouch={(id) => (findBefore() && id === `look:${findBefore()!.id}` ? footwork(id, true) : touchIfInReach(id))}
       />

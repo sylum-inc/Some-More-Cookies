@@ -1943,7 +1943,7 @@ What that brought up:
   off with them. There is always room for the longest line now, so none of them moves anything. The
   pad and the buttons are in one row over it, which has both of them lower than they were.
 
-**What there is to find is where its file says it is** (S37, the first seven of them). "Crouch and
+**What there is to find is where its file says it is** (S37, twenty of them). "Crouch and
 look up: the underside is a hundred summers of initials", it says at Pine Hollow. What was there was
 a board lying out on the needles, at a place drawn by lot, and no table. There is one now, and
 somebody can get down under it and read what is cut into the boards, with one pair of initials in it
@@ -1952,6 +1952,25 @@ At Longlight Shore the glass float in the weed has a name painted on it and a da
 yet, and the boot heel between two planks has a folded permit under it for a campsite a long way
 off. At Mirror Flats there are years burned into the underside of the table, a mark on the measuring
 pole higher than anybody living has seen the water, and a photograph behind the sign.
+
+Then thirteen more, at eight other campsites. A sixth cairn points at a word scratched in the rock,
+upside down, and a brass disk has a second height on it that somebody disagreed with. There are
+drawings by a child in a tobacco tin under the stone the buffalo wore smooth, and a photograph of two
+people and a huge fish at the bottom of a coffee can. The sunken boat has its name on its stern. The
+bench by the hot tub has years of CLEAN and ALGAE pencilled under it, and there is one more stake
+after the last. The stone over the gap in the wall has a year on it and the same two pairs of
+initials twice. Under the peat nobody came back for is a spade that is still sharp. The box on the
+trail has a book in it, the platform has a brass button that was not there before, the portage sign
+has an older one behind it, and the arrow that is missing from the trail sign is up a tree on the
+wrong side of the camp. What lies on something lies on it at every campsite, and everything that is
+to be read was looked at on a phone both ways and on a laptop, at night, by torch, in the rain and
+at noon.
+
+**What is only ever found once is not offered again.** It was, every evening after, and no amount of
+looking came to anything. What is there the next evening is what came of it: the tin shut on the
+picnic table, the photograph back behind its sign, the disk polished, the boat's name clean, the
+arrow nailed up again with four odd screws, and a loon's feather on the quartz with a small stone on
+it.
 
 Nothing is said about them that can be seen. Going on looking brings it nearer and opens it, and that
 is the whole of the hint; when it has all been seen the campsite says its one sentence. It is as large
@@ -2117,10 +2136,10 @@ method, and what each tool can and cannot prove, is in
 | --- | --- | --- |
 | Simulation step ≤ 1.5 ms | worst stage (roasting) **0.0156 ms mean, 0.093 ms p99** | ~96× inside |
 | Retained heap growth | **0.264 B/step over 115,200 steps** (32 simulated minutes) | flat, no leak |
-| ≤ 120 draw calls | **89 peak**, at arrival | 74 % |
-| ≤ 75,000 triangles | 50,483, at arrival | 67 % |
-| ≤ 24 MB textures | 6.48 MB, at the reveal | 27 % |
-| ≤ 200 draw calls and 88,000 triangles on the `high` setting | 164 at Loonwater Narrows, 83,172 at Cedar Switchback | 82 % and 95 % |
+| ≤ 120 draw calls | **91 peak**, at arrival | 76 % |
+| ≤ 75,000 triangles | 50,977, at arrival | 68 % |
+| ≤ 24 MB textures | 6.70 MB, at the reveal | 28 % |
+| ≤ 200 draw calls and 88,000 triangles on the `high` setting | 167 and 84,994, both at Cedar Switchback | 84 % and 97 % |
 | ≤ 6 dynamic lights in the world, ≤ 10 in the anchored close-ups | 5, and 10 in reveal/eating | accepted, and the budget rewritten to say so |
 | Audio: no clipping | **0 clipped samples across 25 sounds**, largest DC offset 0.0064 | pass |
 
@@ -2241,7 +2260,7 @@ Recorded plainly, because a plan that only lists wins is not a plan.
 | S34 | **The frost is the same on all twelve machines.** Each campsite's file says how it comes and goes there (`machine.frostNote`): a very faint gold at Sweetgrass Coulee, because it picks up the dust as it forms; a clean oval at Longlight Shore, where it loses at the corners; thick and gone in running water at Cedar Switchback; still on the panel an hour later at Meltwater Cirque. | It is most of a minute with nothing to do but watch it, at every s'more. | `render/rime.ts` paints when each place on the glass gets some, and `stepMachine` says how fast. What the file says can be said again where it is true, and while the frost is coming rather than over what comes out. |
 | S35 | **At a shared fire one s'more is made at a time.** There is one stick, one stump and one machine, so the second person waits until the first has theirs off the tray, and somebody who has wandered off with the page still open in front of them keeps it. (A page that nobody is looking at lets go after five minutes.) One torch is on the wire, so only one person's light is seen by the others. When a page's world has to be put together again after a lost connection, its own small things begin again: the torch in the hand, the rod, the seat, what the landmarks have said. And a page that is opened again half-way through eating has nothing in its hand; it is in the Passport. | Two to four people are meant to be there, and most of them watch. | More than one needs intents that say which (`hold_component` and `place_component` name nothing), and a ritual that has several. |
 | S36 | ~~There is still too much to read.~~ **Closed** (Session 26). One plate of words at a time, two short rows at the most, nothing said that can be seen, each hint and each remark once ever, and lines of its own in each campsite's file (`says`). | Up to four of them were up at once, over what they were about. | — |
-| S37 | **Most of what there is to find is four plain shapes, and in the wrong places.** Twenty-eight of the forty-seven secrets are found by getting down to something and looking at it, and each file says what it is and where: a brass disk on top of the butte, a boat's name under the algae, eleven candle stubs in a hollow cedar. ~~Initials cut into the underside of the picnic table, a netted glass float in the wrack line, a boot heel between two planks.~~ (Seven are where their file has them since Session 26, and the register at Meltwater Cirque is.) What there is of the other twenty is a tin, a board, a stake or a slab, at a place in the clearing that was drawn by lot. What the ones that can only happen once leave behind them (`leavesEvidence`), such as the new vent beside the tub, is not drawn either. | They are the last of the stand-ins, and they are what somebody is asked to look at from half a metre away. | Where each of them is comes from the landmark it is part of (`Made.find`), and what it is from `render/findModels.ts` (ARCHITECTURE 4.1am). |
+| S37 | **Most of what there is to find is four plain shapes, and in the wrong places.** Twenty-eight of the forty-seven secrets are found by getting down to something and looking at it, and each file says what it is and where: eleven candle stubs in a hollow cedar. ~~A brass disk on top of the butte, a boat's name under the algae, initials cut into the underside of the picnic table, a netted glass float in the wrack line, a boot heel between two planks.~~ (Twenty are where their file has them since Session 26, and the register at Meltwater Cirque is.) What there is of the other seven is a tin, a board, a stake or a slab, at a place in the clearing that was drawn by lot, because what they are in or on is not there: the pack frame on the bed of the tarn, the stones on the quartz where it goes on under the lake, the tide mark on Cicada's gauge, the shelf inside the relay hut, the hollow in the big cedar, the ravens' shelf in the bowed pine, and the maker's plate on a windmill that is a painting a long way off. What the ones that can only happen once leave behind them (`leavesEvidence`) is drawn where somebody finds them by looking. What is left by those that happen by themselves, such as the new vent beside the tub, and the two that go into the Passport, is not. | They are the last of the stand-ins, and they are what somebody is asked to look at from half a metre away. | What they are in has to be built first. Then where each of them is comes from the landmark it is part of (`Made.find`), and what it is from `render/found` (ARCHITECTURE 4.1am). |
 | S38 | **Nineteen things are told as if they had just happened, and one of them happens.** A lantern goes by on the loop road, the light on the point misses a turn, all three vents stop, a lamp is burning on a post that has had none for decades: somebody who sits still for long enough is told so, and is looking at the same picture as before. Only the loon comes in. | It is a promise in the game's own voice, as S29 was, and it is the eerie half of what the place is. | The far lights (`scene/skylines.ts`), the vents, the lamp post and the radio are all there to do it with. It has to happen first, and be told after. |
 | S7 | **Audio is unheard.** Five hundred and forty tests cover its maths, its loudness, its scheduling and whether it does what the campsites' files say it does; no human has listened to it. | The SM-01's mechanical narrative is carried by sound, and so is most of what a night is like. | Someone with speakers. `npm run audio:soundscape` leaves a WAV of each night and each far-off sound in `artifacts/audio`, and `npm run audio:record` takes them down from the game itself. |
 

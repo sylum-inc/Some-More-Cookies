@@ -31,11 +31,15 @@ export interface Camp extends Campground {
 
 const camps = new Map<string, Camp>();
 
-export function camp(id: string, seed: string): Camp {
-  const key = `${id}/${seed}`;
+/** One of them, for the first time, or two visits after each of these was found. */
+export function camp(id: string, seed: string, found: readonly string[] = []): Camp {
+  const key = [id, seed, ...found].join('/');
   const known = camps.get(key);
   if (known) return known;
   const environment = getEnvironment(id)!;
+  const knownSecrets = environment.secrets
+    .filter((secret) => found.includes(secret.id))
+    .map(({ id: secretId, oneTime, leavesEvidence }) => ({ secretId, at: 60, visitIndex: 2, oneTime, evidence: oneTime ? leavesEvidence : null }));
   const ritual = createRitual({
     campsiteSeed: seed,
     environmentId: id,
@@ -44,6 +48,7 @@ export function camp(id: string, seed: string): Camp {
     // The size it really is. Left out, everything was put where it would go in
     // a clearing thirteen metres across, and that was the campsite tested.
     walkableRadiusM: campsiteRadiusM(environment),
+    ...(knownSecrets.length > 0 ? { visitIndex: 4, knownSecrets } : {}),
   });
   const made = { ...buildCampground(id, seed, ritual), ritual, landmarks: ritual.landmarks };
   camps.set(key, made);

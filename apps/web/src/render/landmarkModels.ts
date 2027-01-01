@@ -9,12 +9,12 @@
  * at it from. Four of them are trees, and those are grown with the wood.
  */
 
-import { ROCK_POOLS, SHEET, SHELF, TUB, WALL, cordAt } from '@somemore/sim';
+import { ROCK_POOLS, SHEET, SHELF, TUB, WALL, cordAt, lerp } from '@somemore/sim';
 import { CELLS as C } from './landmarkSheet.js';
-import { Made, type Flat, type Spot } from './landmarkMaker.js';
+import { Made, type Flat, type Lump, type Spot } from './landmarkMaker.js';
 import { PLATFORM, graded, lineYaw } from './line.js';
-import { POLE_PAINTED, TABLE_TOP } from './measures.js';
-import { add, between, sub, type Point } from './tubes.js';
+import { BUTTON, CACHE, CAN, LAST_STAKE, LINTEL, POLE_PAINTED, RUB, TABLE_TOP, TRANSOM, TURVES, UNDER_BENCH } from './measures.js';
+import { add, between, cross, length, sub, type Cell, type Point } from './tubes.js';
 
 type Build = (m: Made) => void;
 
@@ -30,11 +30,28 @@ const CEDAR_GREY: Point = [0.92, 0.88, 0.84];
 const upTo = (n: number): number[] => Array.from({ length: n }, (_, i) => i);
 
 /** A flat stone big enough to stand on and look out from. */
-function lookout(m: Made, [x, z]: Flat, [w, h, d]: Point, turn = 0.4): void {
-  m.rock(x, z, [w, h, d], { flat: true, sides: 9, turn, sink: 0.3 });
+function lookout(m: Made, [x, z]: Flat, [w, h, d]: Point, turn = 0.4): Lump {
+  const stone = m.rock(x, z, [w, h, d], { flat: true, sides: 9, turn, sink: 0.3 });
   const top = m.ground(x, z) + h * 0.7;
   m.tread([x, top, z - d * 0.48], [x, top, z + d * 0.48], w * 0.94, { round: h * 0.5 });
+  return stone;
 }
+
+/** Where somebody's eyes are, that far from what they look at and looking that far down at it, and where their feet are, a bit further back: from straight out along that way from it. */
+function downAt(at: Point, [x, z]: Flat, down: number, away: number, back = 0.2): { readonly faces: Point; readonly eye: Point; readonly stand: Flat } {
+  const k = Math.hypot(x, z);
+  const [near, up] = [Math.cos(down), Math.sin(down)];
+  const [ox, oz] = [x / k, z / k];
+  return {
+    faces: [ox * near, up, oz * near],
+    eye: [at[0] + ox * near * away, at[1] + up * away, at[2] + oz * near * away],
+    stand: [at[0] + ox * (near * away + back), at[2] + oz * (near * away + back)],
+  };
+}
+
+/** Where the edge of water that high would go across a flat piece of something: from one side of it to another, or nowhere. */
+const levelOn = ([a, b, c]: readonly [Point, Point, Point], y: number): Point[] =>
+  ([[a, b], [b, c], [c, a]] as const).filter(([p, q]) => p[1] > y !== q[1] > y).map(([p, q]) => between(p, q, (y - p[1]) / (q[1] - p[1])));
 
 /** A board on something, facing out along +Z. */
 const board = (m: Made, at: Point, size: Point, side: keyof typeof C, back: keyof typeof C, edge: keyof typeof C = back, more: { yaw?: number; roll?: number; pitch?: number } = {}): void =>
@@ -88,6 +105,16 @@ const bearBox: Build = (m) =>
     });
   });
 
+/** A block of something without the front of it, when that is what there is to find. */
+function frontless(m: Made, at: Point, [w, h, d]: Point, back: Cell, edges: Cell): void {
+  const corner = (x: number, y: number, z: number): Point => add(at, [(x * w) / 2, (y * h) / 2, (z * d) / 2]);
+  m.panel(corner(1, 1, -1), [-w, 0, 0], [0, -h, 0], back, [1, 1], at);
+  for (const side of [-1, 1]) {
+    m.panel(corner(-1, side, -1), [w, 0, 0], [0, 0, d], edges, [1, 1], at);
+    m.panel(corner(side, 1, -1), [0, 0, d], [0, -h, 0], edges, [1, 1], at);
+  }
+}
+
 /** The boards of a table, this high and this thick, and how somebody under the end of it sees the underside of them: which is what there is to find, and all of it. */
 function tableTop(m: Made, high: number, thick: number, id: string): void {
   const { boards, every, wide, long } = TABLE_TOP;
@@ -112,8 +139,9 @@ const timberTable: Build = (m) =>
       m.plank([x + side * 0.045, 0.385, -0.84], [x + side * 0.045, 0.385, 0.84], 0.045, 0.1, C.boardOld);
       m.plank([x + side * 0.045, high - 0.065, -0.36], [x + side * 0.045, high - 0.065, 0.36], 0.045, 0.085, C.boardOld);
     }
-    // Somebody's jar, for whatever was out.
     for (const x of [-0.6, 0, 0.6]) m.stop(x, 0, 0.64);
+    // "Sits closed on the picnic table on every later visit."
+    m.keeps('ph_creek_tin', [-0.1, high + 0.021, 0.1], { faces: [0.3, 0, 1] });
     m.perch([0.5, high + 0.02, 0.2]);
     m.perch([-0.62, high + 0.02, -0.24]);
     m.perch([-0.3, 0.475, 0.8]);
@@ -486,10 +514,28 @@ const tidePools: Build = (m) => {
 
 const butteLookout: Build = (m) =>
   m.tinted(SANDSTONE, () => {
-    lookout(m, [0, -1.1], [2.7, 0.46, 1.9]);
+    const stone = lookout(m, [0, -1.1], [2.7, 0.46, 1.9]);
     m.rock(-1.6, -1.9, [1.5, 0.34, 1.1], { flat: true, sides: 8 });
     m.rock(1.5, -0.4, [0.7, 0.3, 0.6], { flat: true });
+    // "A brass disk set into the rock at the edge of the bench, easy to walk over a hundred times."
+    const [x, z] = [0.5, -1.6];
+    const at: Point = [x, stone.top(x, z) + 0.03, z];
+    const { eye, stand } = downAt(at, [0, 1], 0.75, 0.56);
+    // Put in crooked, leaning to whoever was putting it in.
+    m.find('lm_survey_marker', at, { faces: [0, 1, 0.24], up: [0, 0, -1], eye, stand, wide: 0.108, high: 0.095 });
   });
+
+/** "The sixth one leads somewhere the others do not": a long stone on the top of it, and where that points, off to one side of the way. */
+function pointsAt(m: Made, [x, up, z]: Point, [sx, sz]: Flat): void {
+  const [dx, dz] = [x - sx, z - sz];
+  const far = Math.hypot(dx, dz);
+  m.slab({ at: [x - (dx / far) * 0.07, up + 0.025, z - (dz / far) * 0.07], size: [0.15, 0.06, 0.62], yaw: Math.atan2(-dx, -dz), top: C.slabTop, side: C.stone });
+  const at: Point = [sx, m.ground(sx, sz) + 0.17, sz];
+  const { eye, stand } = downAt(at, [dx, dz], 0.72, 1.06, 0.1);
+  // Tipped towards the trail a little, as it has always lain.
+  m.find('lm_sixth_cairn', at, { faces: [(dx / far) * 0.16, 1, (dz / far) * 0.16], up: [-dx, 0, -dz], eye, stand, wide: 0.62, high: 0.36 });
+  m.stop(sx, sz, 0.34);
+}
 
 const cairnLine: Build = (m) =>
   m.tinted(SANDSTONE, () => {
@@ -500,7 +546,10 @@ const cairnLine: Build = (m) =>
         m.cairn(x, z, 0.62, 0.6, { lean: [0.22, 0.12] });
         m.rock(x + 0.5, z + 0.32, [0.36, 0.13, 0.28], { flat: true });
         m.rock(x + 0.72, z - 0.1, [0.26, 0.1, 0.22], { flat: true });
-      } else m.cairn(x, z, m.spot.rng.range(0.82, 1.05), m.spot.rng.range(0.52, 0.64));
+      } else {
+        const up = m.cairn(x, z, m.spot.rng.range(0.82, 1.05), m.spot.rng.range(0.52, 0.64));
+        if (i === 5) pointsAt(m, [x, up, z], m.spot.trail(7.85 + i * 3.4, 4.2));
+      }
       m.stop(x, z, 0.3);
     }
   });
@@ -719,7 +768,15 @@ const buffaloRub: Build = (m) =>
   m.within([0, -1.25], 0, () => {
     m.tinted([0.98, 0.94, 0.92], () => {
       // Polished as high as a bison's shoulder, on the one side.
-      m.rock(0, -0.05, [2.5, 2.1, 2], { sides: 11, turn: 0.35, worn: { cell: C.polished, up: 0.8 } });
+      const stone = m.rock(0, -0.05, [2.5, 2.1, 2], { sides: 11, turn: 0.35, level: true, worn: { cell: C.polished, up: 0.8 } });
+      // "There is a gap under the polished side big enough for a hand."
+      const x = 0.24;
+      const low = m.ground(x, 1) + 0.03;
+      const at: Point = [x, low + 0.146, stone.front(x, low + 0.05) + 0.25];
+      m.find('sg_the_rub_stone', at, { ...downAt(at, [0, 1], RUB.down, 0.68), wide: 0.255, high: 0.26 });
+      // "On the flat top of the stone", which is a hand higher than somebody's eyes, and so at the edge of it.
+      const edge = stone.front(-0.12, stone.peak[1] - 0.03) - 0.08;
+      m.keeps('sg_the_rub_stone', [-0.12, stone.top(-0.12, edge), edge], { faces: [-0.2, 0, 1] });
     });
     trodden(m, [0, 0.8], [3.7, 2.4], 3.4);
     m.stop(0, 0, 1.05);
@@ -762,6 +819,12 @@ const fishingPlatform: Build = (m) => {
   m.plank([1.6, top + 0.98, far + 0.1], [1.6, top + 0.98, -2.3], 0.24, 0.035, C.board);
   for (const i of upTo(5)) {
     const [z, r] = [far + 0.5 + i * 0.29 + rng.range(-0.05, 0.05), rng.range(0.052, 0.07)];
+    if (i === 2) {
+      // The third one, which can be gone through: from beside the chair, and not through it.
+      const at: Point = [1.54, top + 1.148, z + 0.037];
+      m.find('cb_coffee_can_tackle', at, { ...downAt(at, [-0.74, 0.67], CAN.down, 0.6), wide: 0.25, high: 0.24 });
+      continue;
+    }
     m.drum(1.58, z, [r, top + 1], [r, top + 1 + r * 2.5], C.can, { sides: 7, times: 1 });
     m.disc([1.58, top + 1 + r * 2.2, z], r, r, C.black, 7);
     if (i % 2 === 0) m.pole([1.58, top + 1.05, z], [1.6 + rng.range(-0.05, 0.05), top + 1.27, z + 0.05], 0.006, 0.004, C.steel, 4);
@@ -770,6 +833,8 @@ const fishingPlatform: Build = (m) => {
   m.within([0.55, -3], 3.4, () => lawnChair(m), { up: top - m.ground(0.55, -3) });
   m.stop(-0.62, -2.9, 0.22);
   m.stop(0.55, -3, 0.22);
+  // As near to the boat as anybody gets.
+  m.lookout('cb_boat_name', [0, top + 1.5, far + 0.36], [0, far + 0.48]);
   // The top of a post, and the water under the edge of the boards.
   m.perch([-1.62, top + 1.95, far + 0.1]);
   for (const x of [-1, 1]) m.perch([x * (w / 2 + 0.6), spot.water, far + 1.2], { wet: true, faces: [-x, 0, 0.4] });
@@ -803,18 +868,27 @@ const drumFire: Build = (m) =>
 
 const sunkenBoat: Build = (m) => {
   const [x, z] = m.spot.shore(-13.6, 1.2);
-  // Low by the stern and over on one side, with the water inside it as black as the water outside.
-  m.within([x, z], 1.15, () => {
-    const [long, wide, tall] = [3.9, 1.3, 0.5];
+  // Nose down and over on one side, with the water inside it as black as the
+  // water outside; and what is out of the water is the end of it with a name on,
+  // which is turned to the far end of the platform, or near enough.
+  const [px, pz] = m.spot.shore(-3, 8.2);
+  const [dx, dz] = [px - x, pz - z];
+  for (let t = 0.1; t < 0.9; t += 0.1) m.clear(x + dx * t, z + dz * t, 0.8);
+  m.within([x, z], Math.atan2(dz, -dx) + 0.24, () => {
+    const { wide, high, narrows } = TRANSOM;
+    const [long, tall, slopes] = [3.9, 0.5, 0.1];
     const hull = (from: Point, across: Point, down: Point, n: Flat, inside: Point): void => {
       m.panel(from, across, down, C.olive, n, inside);
-      m.panel(from, across, down, C.galvanised, n, [-inside[0] * 9, inside[1] * -9 + 1, -inside[2] * 9]);
+      // And the other side of the same skin, seen from as far out as that is in.
+      m.panel(from, across, down, C.galvanised, n, sub(add(add(add(from, from), across), down), inside));
     };
     for (const side of [-1, 1]) {
-      hull([-long / 2, tall, (side * wide) / 2], [long, 0, 0], [0, -tall, -side * 0.12], [3, 1], [0, 0.2, 0]);
+      hull([-long / 2, tall, (side * wide) / 2], [long, 0, 0], [slopes, -tall, -side * narrows], [3, 1], [0, 0.2, 0]);
       m.slab({ at: [0, tall + 0.012, (side * wide) / 2], size: [long, 0.03, 0.06], top: C.galvanised });
     }
-    hull([-long / 2, tall, -wide / 2], [0, 0, wide], [0.1, -tall, 0], [1, 1], [0, 0.2, 0]);
+    // The outside of that is what there is to find, and the inside of it is the same as the rest.
+    m.panel([-long / 2, tall, -wide / 2], [0, 0, wide], [slopes, -tall, 0], C.galvanised, [1, 1], [-9, 0, 0]);
+    m.find('cb_boat_name', [-long / 2 + slopes / 2 - 0.004, tall / 2, 0], { faces: [-tall, -slopes, 0], up: [0, 1, 0], wide: wide + 0.1, high });
     hull([long / 2, tall, -wide / 2], [0, 0, wide], [-0.5, -tall, 0], [1, 1], [0, 0.2, 0]);
     for (const at of [-1.2, 0.1, 1.2]) m.slab({ at: [at, tall - 0.12, 0], size: [0.24, 0.03, wide - 0.06], top: C.boardOld });
     // "One small tree growing out of it."
@@ -822,7 +896,7 @@ const sunkenBoat: Build = (m) => {
     m.pole([-0.72, 1.3, 0.32], [-0.95, 1.95, 0.3], 0.018, 0.008, C.silver, 4);
     m.pole([-0.66, 0.95, 0.24], [-0.36, 1.6, 0.52], 0.014, 0.006, C.silver, 4);
     for (const [lx, ly, lz, s] of [[-0.95, 1.95, 0.3, 0.62], [-0.34, 1.6, 0.54, 0.5], [-0.74, 1.5, 0.12, 0.46]] as const) m.rock(lx, lz, [s, s * 0.62, s * 0.9], { cell: C.turf, top: C.turf, from: ly - s * 0.3, sink: 0, sides: 6 });
-  }, { up: m.spot.water - m.ground(x, z) - 0.32, roll: 0.05, pitch: 0.34 });
+  }, { up: m.spot.water - m.ground(x, z) - 0.28, roll: -0.15, pitch: 0.2 });
   m.stop(x, z, 0.9);
 };
 
@@ -881,6 +955,9 @@ const soakingBox: Build = (m) =>
     for (const bz of [0.5, -0.35]) m.slab({ at: [1.15, 0.2, bz], size: [0.26, 0.44, 0.06], top: C.cedar });
     m.pole([1.46, 0.14, 0.42], [1.3, 1.32, 0.12], 0.014, 0.014, C.pole, 5);
     m.slab({ at: [1.48, 0.08, 0.46], size: [0.09, 0.22, 0.3], yaw: 0.2, roll: 0.12, top: C.rope });
+    // "A pencilled note under the bench", between the boards and the leg of it.
+    const note: Point = [1.34, 0.42, -0.3];
+    m.find('ab_who_keeps_the_tub', note, { ...downAt(note, [1, 0], UNDER_BENCH.down, 0.5), wide: 0.142, high: 0.142 });
     for (const sx of [-0.55, 0, 0.55]) m.stop(sx, 0, 0.56);
     m.stop(1.15, 0.35, 0.24);
     m.stop(1.15, -0.2, 0.24);
@@ -899,6 +976,10 @@ const stakeLine: Build = (m) => {
     m.pole(between(foot, top, 0.55), top, 0.023, 0.023, C.yellow, 4, C.yellow);
     m.stop(x, z, 0.03);
   }
+  // "Walk out past the last stake in the direction the line was going."
+  const at = m.on(...m.spot.trail(35.8, -1.5), LAST_STAKE.high / 2);
+  const eye = m.on(...m.spot.trail(33.45, -1.32), 1.5);
+  m.find('ab_thirty_second_stake', at, { faces: [eye[0] - at[0], 0, eye[2] - at[2]], up: [0, 1, 0], eye, stand: m.spot.trail(33.3, -1.3), wide: 0.34, high: LAST_STAKE.high });
 };
 
 const steamVents: Build = (m) => {
@@ -993,6 +1074,8 @@ const boatRamp: Build = (m) => {
     board(m, [0.03, 1.5, 0.062], [0.72, 0.54, 0.02], 'noWake', 'steel');
     m.stop(0, 0, 0.08);
     m.find('mf_the_ramp_sign', [0.03, 1.5, 0.074], { eye: [0.05, 1.53, 0.72], stand: [0.05, 0.86], wide: 0.38, high: 0.28 });
+    // In the one side of it, with enough behind the plate to hold it there, and over none of what that says.
+    m.keeps('mf_the_ramp_sign', [0.455, 1.545, 0.049], { up: [0.07, 1, 0] });
   });
 };
 
@@ -1075,7 +1158,11 @@ const sheepfold: Build = (m) =>
       m.slab({ at: m.on(side * 0.84, cz + r - 0.03, 0.94), size: [0.34, 2.1, 0.52], yaw: side * 0.04, top: C.slabTop, side: C.stone });
       m.stop(side * 0.86, cz + r - 0.03, 0.26);
     }
-    board(m, m.on(0, cz + r - 0.02, 2.13), [2.14, 0.3, 0.56], 'lintel', 'stone', 'slabTop');
+    const { wide, high, deep } = LINTEL;
+    const [, y, z] = m.on(0, cz + r - 0.02, 2.13);
+    frontless(m, [0, y, z], [wide, high, deep], C.stone, C.slabTop);
+    const front = z + deep / 2;
+    m.find('ff_lintel_date', [0, y, front], { faces: [0, 0, 1], up: [0, 1, 0], eye: [0, y - 0.44, front + 0.74], stand: [0, front + 0.84], wide: 0.66, high: 0.27 });
     // "A stone-lined hearth against the north wall."
     const [nx, nz] = spot.north;
     m.within([nx * (r - 0.62), cz + nz * (r - 0.62)], Math.atan2(-nx, -nz), () => {
@@ -1166,11 +1253,19 @@ const peatCutting: Build = (m) => {
       for (const i of upTo(5 - row)) {
         const across = row % 2 === 0;
         const at = (i - (4 - row) / 2) * 0.2;
-        m.slab({ at: [across ? at : 0, 0.07 + row * 0.125, across ? 0 : at], size: across ? [0.16, 0.12, 0.4] : [0.4, 0.12, 0.16], yaw: rng.range(-0.12, 0.12), roll: rng.range(-0.06, 0.06), top: C.soil, side: C.peatFace });
+        const [yaw, roll] = [rng.range(-0.12, 0.12), rng.range(-0.06, 0.06)];
+        // "Underneath the stack", where there ought to be another of them.
+        if (row === 0 && i === 2) continue;
+        m.slab({ at: [across ? at : 0, 0.07 + row * 0.125, across ? 0 : at], size: across ? [0.16, 0.12, 0.4] : [0.4, 0.12, 0.16], yaw, roll, top: C.soil, side: C.peatFace });
       }
     }
+    const before: Point = [0, 0.22, 0.62];
+    m.find('ff_turves_that_never_dried', before, { ...downAt(before, [0, 1], TURVES.down, 0.75), wide: 0.52, high: 0.3 });
+    m.keeps('ff_turves_that_never_dried/cloth', [0.02, 0.51, 0], { faces: [0.1, 0, 1] });
     m.stop(0, 0, 0.34);
   });
+  // "The spade stands upright in the cutting face": at the foot of that, leaning back on it.
+  m.keeps('ff_turves_that_never_dried', m.on(-0.55, face + 0.2, 0.02), { faces: [0.12, 0.13, 1], up: [-0.05, 1, -0.13] });
   // Nobody walks up a face as high as their waist. Round to the back of it, and
   // up onto the moor, which has not stopped growing.
   for (const i of upTo(7)) m.stop(-w / 2 + (i * w) / 6, face - 0.5, 0.45, { grown: true });
@@ -1263,6 +1358,8 @@ const trailSign: Build = (m) =>
     for (const [i, cell] of (['trailA', 'trailB', 'trailC'] as const).entries()) {
       board(m, [0.015 * (i - 1), 1.7 - i * 0.255, 0.075], [1.24, 0.218, 0.04], cell, 'board', 'cedar', { roll: [0.012, -0.02, 0.03][i]! });
     }
+    // "One arrow has been prised off, leaving four clean screw holes." When it is back it is under those, on the post, pointing the way it did.
+    m.keeps('cs_missing_arrow', [0.47, 0.995, 0.056], { up: [0.05, -1, 0] });
   });
 
 const cacheBox: Build = (m) =>
@@ -1277,8 +1374,8 @@ const cacheBox: Build = (m) =>
     for (const x of [-1, 1]) m.slab({ at: [(x * w) / 2, top + h / 2, 0.02], size: [0.012, h, d], top: C.olive });
     // Open, because somebody has always just been.
     m.slab({ at: [0, top + h + 0.09, -d / 2 - 0.035], size: [w, d + 0.01, 0.014], pitch: -0.42, top: C.olive });
-    m.slab({ at: [-0.09, top + h - 0.03, 0.02], size: [0.2, 0.03, 0.15], yaw: 0.1, top: C.pages });
-    m.pole([-0.16, top + h - 0.008, 0.06], [-0.05, top + h - 0.008, 0], 0.006, 0.004, C.yellow, 4);
+    const over: Point = [-0.02, top + h + 0.15, 0.1];
+    m.find('cs_cache_logbook', over, { ...downAt(over, [0, 1], CACHE.down, 0.52, 0.22), wide: 0.165, high: 0.2 });
     for (const [i, cell] of (['orange', 'yellow', 'green'] as const).entries()) m.slab({ at: [0.075 + i * 0.03, top + h - 0.03, 0.06], size: [0.022, 0.075, 0.014], roll: 0.2, top: C[cell] });
     // "And a small ceramic bird."
     m.rock(0.16, -0.02, [0.06, 0.05, 0.09], { from: top + h - 0.03, sink: 0, cell: C.white, top: C.white, sides: 6, turn: 0 });
@@ -1311,7 +1408,13 @@ const platform: Build = (m) => {
   const { spot } = m;
   const { near, far, from, to } = PLATFORM;
   const steps = upTo(17).map((i) => from + ((to - from) * i) / 16);
-  const top = (out: number): number => graded(m, out, -5.2) + 0.42;
+  const tops = steps.map((out) => graded(m, out, -5.2) + 0.42);
+  // It is laid in lengths, each of them flat, and what is on it lies on those and not on the lie of the land.
+  const top = (out: number): number => {
+    const along = Math.min(15.999, Math.max(0, ((out - from) / (to - from)) * 16));
+    const i = Math.floor(along);
+    return lerp(tops[i]!, tops[i + 1]!, along - i);
+  };
   const at = (out: number, aside: number, up = 0): Point => {
     const [x, z] = spot.trail(out, aside);
     return [x, top(out) + up, z];
@@ -1345,6 +1448,10 @@ const platform: Build = (m) => {
   const [ax, az] = spot.trail(6.25, near + 0.2);
   const [bx, bz] = spot.trail(7.55, near + 0.2);
   m.tread([ax, top(6.9) - 0.19, az], [bx, top(6.9) - 0.19, bz], 0.42);
+  // On the edge of it, past the line, where somebody with wings would put a thing down.
+  const left = at(7.7, far + 0.12, 0.002);
+  const feet = at(7.7, far + 1.12);
+  m.find('ch_the_trade', left, { ...downAt(left, [feet[0] - left[0], feet[2] - left[2]], BUTTON.down, 0.5, 0.24), wide: 0.075, high: 0.05 });
 };
 
 const lampPost: Build = (m) =>
@@ -1508,8 +1615,8 @@ const fireGrate: Build = (m) =>
 
 const portageSign: Build = (m) => {
   // The birch behind it is planted with the wood.
-  board(m, m.on(0, 0.01, 1.62), [0.58, 0.45, 0.014], 'portage', 'white', 'yellow', { roll: -0.03 });
-  for (const y of [1.76, 1.47]) m.slab({ at: m.on(0, 0.022, y), size: [0.025, 0.025, 0.01], top: C.steel });
+  const [x, y, z] = m.on(0, 0.036, 1.62);
+  m.find('ln_the_rods', [x, y, z], { faces: [0, 0, 1], up: [0, 1, 0], eye: [x, y - 0.02, z + 0.95], stand: [x, z + 1.05], wide: 0.65, high: 0.43 });
 };
 
 const quartzSeam: Build = (m) => {
@@ -1520,15 +1627,13 @@ const quartzSeam: Build = (m) => {
   const top = Math.max(m.ground(0, 0) + 0.3, water + 0.42);
   const height = (u: number, v: number): number => top + u * 0.16 - 0.72 * (u * u + v * v);
   const half = (u: number): number => Math.sqrt(Math.max(0.04, 1 - u * u * 0.94));
-  const rows = upTo(9).map((j) => -1 + j / 4);
+  const corner = (j: number, k: number): Point => {
+    const u = -1 + j / 4;
+    const v = (-1 + (k / 5) * 2) * half(u);
+    return [(v * w) / 2, height(u, v) + 0.02 * Math.sin(j * 2.1 + k * 1.3), mid + (u * long) / 2];
+  };
   m.tinted(PINK_GRANITE, () => {
-    m.bare(
-      rows.map((u, j) => upTo(6).map((k): Point => {
-        const v = (-1 + (k / 5) * 2) * half(u);
-        return [(v * w) / 2, height(u, v) + 0.02 * Math.sin(j * 2.1 + k * 1.3), mid + (u * long) / 2];
-      })),
-      C.slabTop,
-    );
+    m.bare(upTo(9).map((j) => upTo(6).map((k) => corner(j, k))), C.slabTop);
     m.rock(1.8, 0.5, [0.7, 0.4, 0.6], { sides: 7 });
     m.rock(-1.7, -0.3, [0.5, 0.3, 0.44], { sides: 7 });
   });
@@ -1537,6 +1642,18 @@ const quartzSeam: Build = (m) => {
     return [x, height(u, (x * 2) / w) + 0.035, mid + (u * long) / 2];
   };
   m.cloth(upTo(13).map((i) => [seam(-0.9 + i * 0.15, -1), seam(-0.9 + i * 0.15, 1)]), C.snow);
+  // "On the rock at the waterline": out at the end of it, where the white goes under and where somebody who has walked out along the top is looking, and along the edge of the water as if that had left it.
+  const edges = upTo(4).flatMap((j) => {
+    const [a, b, c, d] = [corner(j, 2), corner(j, 3), corner(j + 1, 3), corner(j + 1, 2)];
+    return ([[a, b, c], [a, c, d]] as const).flatMap(([p, q, r]) => {
+      const [white, far] = levelOn([p, q, r], water + 0.05).sort((one, other) => one[0] - other[0]);
+      return white && far ? [{ white, far, up: cross(sub(r, p), sub(q, p)) }] : [];
+    });
+  });
+  const runs = ({ white, far }: (typeof edges)[number]): number => length(sub(far, white));
+  const [edge] = edges.sort((one, other) => runs(other) - runs(one));
+  // As far along that from the white as there is flat rock for it to lie on.
+  if (edge) m.keeps('ln_the_answer', between(edge.far, edge.white, 0.13 / runs(edge)), { faces: sub(edge.far, edge.white), up: edge.up });
   m.tread([0, top, mid - long / 2], [0, top, mid + long / 2], w, { round: 0.62 });
 };
 

@@ -21,7 +21,7 @@ to 26 are this stretch of work, and "Known shortfalls" is the list),
   itself once #4's branch is gone. The public site changes only when the Pages
   workflow is run by hand after that, and that is the owner's too.
 - Nothing is half done and nothing is uncommitted. On 1 January the types, the
-  6,017 unit tests and all twenty-one browser suites passed in the container this was
+  6,061 unit tests and all twenty-one browser suites passed in the container this was
   written in.
 - **GitHub has run none of it.** From 17:34 UTC on 30 December it has started no job
   for this repository, so every check since is red without having looked at anything.
@@ -56,7 +56,7 @@ that way and do not start them again:
 | A rich HUD that fits the moment and can be pressed | **Done.** Drawn icons that change with what you are doing. |
 | Sprite sheets, and a much richer world | **Done**, for the woods, the ground, the landmarks and the HUD. |
 | Far more to see when the camera moves | **Done** (Session 22). |
-| Modelled like a big game on a handheld of the early 2000s | **Done.** The animals (Session 23), and then the other people at a shared fire (Session 26). What there is to find is still to do (S37). |
+| Modelled like a big game on a handheld of the early 2000s | **Done.** The animals (Session 23), and then the other people at a shared fire (Session 26). The last seven of what there is to find are still to do (S37). |
 
 Settled, and not to be opened again: the colour of the ground stays as it is.
 Trees are the species the file names, at the heights it gives. The fire throws a
@@ -89,8 +89,10 @@ These are the ideas that found nearly everything worth fixing.
 The S numbers are rows in "Known shortfalls".
 
 1. **What there is to find (S37).** Twenty-eight things are looked at from half a metre away.
-   Eight of them are where their campsite's file has them. The other twenty are still four plain
-   shapes at places drawn by lot. How one is made is in ARCHITECTURE 4.1am.
+   Twenty-one of them are where their campsite's file has them. The other seven are still plain
+   shapes at places drawn by lot, and want something built first: a hole in the big cedar, an
+   inside to the relay hut, a windmill to walk up to, the bed of a lake. How one is made is in
+   ARCHITECTURE 4.1am.
 2. **What is told and does not happen (S38).** Eighteen of them.
 3. **What is left of the small things (S32).**
 4. **The frost on each campsite's own machine (S34)**, which twelve files describe and nothing
@@ -121,7 +123,7 @@ Which branches you may push to is theirs to tell you.
 ```bash
 git checkout claude/landmarks-and-coals && npm install
 npm run typecheck && npx tsc -p e2e --noEmit     # a minute
-npx vitest run                                   # two minutes, 6,017 tests
+npx vitest run                                   # two minutes, 6,061 tests
 npm run look:build -- now                        # six seconds
 npm run look -- now sheet "pine_hollow;noon"     # any campsite, hour, weather and place
 npm run look:what -- now "pine_hollow;noon" 0.5,0.8   # what is drawn there
@@ -137,10 +139,10 @@ run the suites it touches, write a line in the plan, commit, push.
 - **GitHub runs everything on every push, and a push cancels the run before it.**
   It is 23 checks and takes 25 to 40 minutes once it starts. Finish the piece and
   then push.
-- **Room to spare.** On the middle setting 89 draw calls of 120 and 50,483
-  triangles of 75,000, both at arrival. On `high` 164 of 200 at Loonwater and
-  83,172 of 88,000 at Cedar Switchback, which is not much: something has to
-  come out of Cedar before a lot more goes in. Three kinds of animal at once are up
+- **Room to spare.** On the middle setting 91 draw calls of 120 and 50,977
+  triangles of 75,000, both at arrival. On `high` 167 of 200 and 84,994 of
+  88,000, both at Cedar Switchback, which is not much: something has to come
+  out of Cedar before a lot more goes in. Three kinds of animal at once are up
   to eleven more draws and 18,000 more triangles, most at Longlight and Foxglove,
   which have the room. Three other people are seven more and 3,000 more on the middle
   setting, and about sixteen and 7,000 on `high`. `invariants` allows it 18 kinds of

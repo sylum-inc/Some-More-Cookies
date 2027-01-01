@@ -63,7 +63,7 @@ export const CEDAR_SWITCHBACK: EnvironmentManifest = {
       cs_hollow_cedar: 'Dry maple, stacked, and eleven candle stubs in a row. Somebody means to come back, and never seems to.',
       cs_cache_logbook: 'Everyone writes about the trees. One line, in pencil: "heard it twice, same as last year."',
       cs_bridge_signal: 'Four notes of a music box, with this creek behind them. Nobody ever finds a transmitter.',
-      cs_missing_arrow: 'It is nailed to a tree, ninety metres up the wrong side. It points back at the bench.',
+      cs_missing_arrow: 'It is nailed to a tree, a long way up the wrong side. It points back at the bench.',
     },
     wood: {
       pine: 'Hemlock off the slope, damp all the way through.',

@@ -31,6 +31,7 @@ import { campsiteRadiusM } from '../state/worldContent.js';
 import { layTrunks, trunksInTheWay, type Trunk } from './fallen.js';
 import { landmarksCover, landmarksInTheWay, landmarksKeepClear, landmarksUnderfoot, standLandmarks, type StandingLandmark } from './landmarks.js';
 import { findsOn, type PlacedFind } from './finds.js';
+import { findsInTheWood, isOnATree } from './findsInTheWood.js';
 import { BAG_AT, LAYOUT, benchToWorld, campFurniture, hashSeed } from './layout.js';
 import { foldAt, troddenBeside } from './listening.js';
 import { CHAIR, WAY_OUT, walkedAt } from './line.js';
@@ -40,6 +41,9 @@ import { BESIDE_IT_M, frontOfTub, tubId } from './soak.js';
 import { bareRockBefore } from './shadowplay.js';
 import { layStones, rockOf, stonesInTheWay, type Stone } from './stones.js';
 import { TRAIL_BEARING, plantWood, type Wood } from './wood.js';
+
+/** As far as anybody leans, or looks down at anything from, metres. What is any further off than that is across the water. */
+const NEAR_ENOUGH_M = 3;
 
 export interface Campground {
   readonly world: WalkableWorld;
@@ -54,6 +58,23 @@ export interface Campground {
   readonly finds: readonly PlacedFind[];
   /** Everything standing or reachable here, and the room each needs. */
   readonly keepOut: readonly { readonly x: number; readonly z: number; readonly radius: number }[];
+}
+
+/** What there is to reach for where a thing to find is. */
+function lookedAt({ id, label, at, eye, stand }: PlacedFind): Interactable {
+  // Something a long way off is got to by going to where it can be seen from.
+  const away = Math.hypot(at.x - stand.x, at.z - stand.z);
+  const near = Math.min(1, NEAR_ENOUGH_M / away);
+  return {
+    id: `look:${id}`,
+    x: stand.x + (at.x - stand.x) * near,
+    z: stand.z + (at.z - stand.z) * near,
+    // From wherever it is got down to, and from a step further off than that.
+    reach: Math.max(1.5, away * near + 0.5),
+    arc: 1.3,
+    stand: { ...stand, lookAtY: eye.y + (at.y - eye.y) * near },
+    label,
+  };
 }
 
 export function buildCampground(
@@ -198,18 +219,9 @@ export function buildCampground(
      * fixed names above. An arc, because a thing this size is not
      * something you notice with your back to it.
      */
-    ...finds.map(({ id, label, at, stand }) => ({
-      id: `look:${id}`,
-      x: at.x,
-      z: at.z,
-      // From wherever it is got down to, and from a step further off than that.
-      reach: Math.max(1.5, Math.hypot(at.x - stand.x, at.z - stand.z) + 0.5),
-      arc: 1.3,
-      stand: { ...stand, lookAtY: at.y },
-      label,
-    })),
+    ...finds.map(lookedAt),
     // Those that nobody has found the place of yet are out on the ground.
-    ...ritual.curios.filter(({ secretId }) => !finds.some(({ id }) => id === secretId)).map((curio) => ({
+    ...ritual.curios.filter(({ secretId }) => !isOnATree(secretId) && !finds.some(({ id }) => id === secretId)).map((curio) => ({
       id: `look:${curio.secretId}`,
       x: curio.x,
       z: curio.z,
@@ -278,9 +290,12 @@ export function buildCampground(
     ...stonesInTheWay(stones, ground),
     ...trunksInTheWay(fallen),
   ];
-  const world = createWorld({ seed, radius, ...(basin ? { basin } : {}), obstacles, interactables, decks: landmarksUnderfoot(standing), ...(ritual.rail ? { line: { ...WAY_OUT, topAt: (along: number, aside: number) => walkedAt(ground, along, aside) } } : {}) });
+  // And what is on one of the trees, now that there are some.
+  const onTrees = findsInTheWood(ritual.curios, { seed, radius, ...(basin ? { basin } : {}), trees: wood?.trees ?? [], obstacles, ground });
+  keepOut.push(...onTrees.map(({ stand }) => ({ ...stand, radius: 0.5 })));
+  const world = createWorld({ seed, radius, ...(basin ? { basin } : {}), obstacles, interactables: [...interactables, ...onTrees.map(lookedAt)], decks: landmarksUnderfoot(standing), ...(ritual.rail ? { line: { ...WAY_OUT, topAt: (along: number, aside: number) => walkedAt(ground, along, aside) } } : {}) });
 
-  return { wood, stones, fallen, standing, finds, keepOut, world: ritual.mothSheet ? withSheet(world, ritual.mothSheet, sheetId(ritual)!) : world };
+  return { wood, stones, fallen, standing, finds: [...finds, ...onTrees], keepOut, world: ritual.mothSheet ? withSheet(world, ritual.mothSheet, sheetId(ritual)!) : world };
 }
 
 /**

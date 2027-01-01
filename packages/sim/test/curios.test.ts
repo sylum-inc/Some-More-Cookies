@@ -71,8 +71,9 @@ const SECRETS: readonly SecretDefinition[] = [
 ];
 
 /** Somebody who is there: nothing is found by anybody who is still on the way in. */
-function campsite(): RitualState {
+function campsite(before: Pick<Parameters<typeof createRitual>[0], 'visitIndex' | 'knownSecrets'> = {}): RitualState {
   const ritual = createRitual({
+    ...before,
     campsiteSeed: 'curio-camp',
     environmentId: 'pine_hollow',
     now: 0,
@@ -171,6 +172,19 @@ describe('the things you find by looking', () => {
     }).curios.find((c) => c.secretId === 'the_thirty_second_stake');
     expect(after?.x).toBe(before?.x);
     expect(after?.z).toBe(before?.z);
+  });
+
+  it('has what is found only once there only until it is, and then what that left, and all the rest where it was', () => {
+    const known = (secretId: string, visitIndex: number) => {
+      const secret = SECRETS.find(({ id }) => id === secretId)!;
+      return { secretId, at: 90, visitIndex, oneTime: secret.oneTime, evidence: secret.oneTime ? secret.leavesEvidence : null };
+    };
+    const where = (ritual: RitualState) => ritual.curios.map(({ secretId, x, z }) => ({ secretId, x, z }));
+    const first = campsite();
+    expect(first.leftHere).toEqual([]);
+    const later = campsite({ visitIndex: 5, knownSecrets: [known('the_thirty_second_stake', 3), known('the_tackle_cans', 2)] });
+    expect(where(later)).toEqual(where(first).filter(({ secretId }) => secretId !== 'the_thirty_second_stake'));
+    expect(later.leftHere).toEqual([{ secretId: 'the_thirty_second_stake', ago: 2 }]);
   });
 
   it('finds it when you crouch over it and keep looking', () => {

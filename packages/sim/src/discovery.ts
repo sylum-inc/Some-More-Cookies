@@ -573,10 +573,11 @@ export function hasDiscovered(state: DiscoveryState, secretId: string): boolean 
 }
 
 /**
- * The permanent marks left by one-time events.
+ * The permanent marks left by one-time events, tonight's among them.
  *
- * The renderer places these on every later visit. That is why nobody is ever
- * stranded by a missed event: the story is still standing in the world.
+ * Those from before tonight are the ones there is something to see of
+ * (`RitualState.leftHere`). That is why nobody is ever stranded by a missed
+ * event: the story is still standing in the world.
  */
 export function permanentEvidence(state: DiscoveryState): readonly EvidenceMark[] {
   const marks: EvidenceMark[] = [];

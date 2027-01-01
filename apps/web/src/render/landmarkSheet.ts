@@ -18,9 +18,9 @@ export const CELLS = layOut(LANDMARK_SHEET, {
   board: [16, 64], boardOld: [16, 64], silver: [32, 64], bark: [32, 64], birch: [32, 64], gauge: [14, 64], cedar: [16, 48], pole: [12, 48], sleeper: [16, 48], track: [48, 40],
   stripes: [8, 48], kelp: [16, 48], concrete: [48, 48], stone: [48, 48], drystone: [64, 48], brick: [48, 48], cobbles: [48, 48], bearDoor: [64, 44],
   gravel: [32, 32], ballast: [32, 32], wetRock: [32, 32], corrugated: [48, 32], rust: [32, 32], galvanised: [32, 32], olive: [32, 32], slabTop: [32, 32], peatFace: [64, 32], iron: [16, 32],
-  portage: [44, 34], sand: [32, 32], roof: [32, 32], polished: [48, 24], salt: [24, 24], greenPool: [24, 24], turf: [24, 24], char: [24, 24], duckweed: [24, 24], noWake: [32, 24],
+  sand: [32, 32], roof: [32, 32], polished: [48, 24], salt: [24, 24], greenPool: [24, 24], turf: [24, 24], char: [24, 24], duckweed: [24, 24], noWake: [32, 24],
   cacheLid: [40, 22], webbing: [16, 16], endGrain: [16, 16], endOld: [16, 16], card: [14, 18], glowHole: [16, 16], snow: [16, 16], soil: [16, 16], rope: [16, 8],
-  plate: [16, 14], halt: [100, 16], trailA: [74, 13], trailB: [74, 13], trailC: [74, 13], lintel: [32, 11], edgeLine: [48, 8], yellowLine: [32, 8], rail: [8, 32], can: [16, 12], pages: [12, 12],
+  plate: [16, 14], halt: [100, 16], trailA: [74, 13], trailB: [74, 13], trailC: [74, 13], edgeLine: [48, 8], yellowLine: [32, 8], rail: [8, 32], can: [16, 12], pages: [12, 12],
   reflector: [8, 8], sulphur: [16, 16], redGlass: [6, 6], greenGlass: [6, 6], green: [4, 4], white: [4, 4], black: [4, 4], yellow: [4, 4], orange: [4, 4], steel: [4, 4], brass: [4, 4],
 });
 
@@ -389,12 +389,12 @@ export function paintLandmarks(): { readonly paint: Uint8Array; readonly glow: U
       wood(put, cell, own(words), [150, 98, 66], [104, 64, 46], { cracks: 0, knots: 0 });
       blitText((x, y) => put(cell.x + x, cell.y + y, routed), 4, 3, words);
       blitText((x, y) => put(cell.x + x, cell.y + y, routed), 61 - miles.length * 6, 3, miles);
-      for (let k = 0; k < 9; k++) {
+      for (let k = 0; k < (arrow ? 9 : 11); k++) {
         const wide = k < 5 ? 3 - Math.abs(k - 4) + 1 : 1;
         for (let j = -Math.min(3, wide); j <= Math.min(3, wide); j++) {
           if (arrow) put(cell.x + 72 - k, cell.y + 6 + (k < 4 ? Math.sign(j) * Math.min(Math.abs(j), k) : Math.abs(j) < 1 ? 0 : 99), routed);
-          // Where it was: cleaner wood, and the two holes that held it.
-          else put(cell.x + 63 + k, cell.y + 6 + j, k === 2 || k === 7 ? (j === 0 ? INK : [182, 128, 92]) : [182, 128, 92]);
+          // Where it was, pointing the other way: cleaner wood, and the four holes that held it.
+          else put(cell.x + 62 + k, cell.y + 6 + j, (k === 3 || k === 6) && Math.abs(j) === 1 ? INK : [182, 128, 92]);
         }
       }
     };
@@ -402,15 +402,7 @@ export function paintLandmarks(): { readonly paint: Uint8Array; readonly glow: U
     trail(C.trailB, 'N FORK', '11', true);
     trail(C.trailC, 'LAKE', '3.4', false);
 
-    sign(put, C.portage, own('portage'), [206, 168, 44], INK, [['90 RODS', 1, 23]], 0.03);
-    // A canoe, on its side and under a pair of legs: carried.
-    for (let x = 0; x < 30; x++) {
-      const deep = 5.4 * Math.sqrt(Math.max(0, 1 - ((x - 14.5) / 15.5) ** 2));
-      for (let y = 0; y < deep; y++) put(C.portage.x + 7 + x, C.portage.y + 11 - y, INK);
-    }
-    for (let y = 11; y < 20; y++) for (const x of [20, 21, 24, 25]) put(C.portage.x + x + (y > 15 ? (x < 22 ? -1 : 1) : 0), C.portage.y + y, INK);
     sign(put, C.cacheLid, own('cache'), [76, 82, 54], [206, 188, 92], [['TRAIL', 6, 2], ['CACHE', 6, 11]], 0.12);
-    sign(put, C.lintel, own('lintel'), [146, 142, 134], [92, 88, 84], [['1741', 5, 2]], 0.34);
     // Tenths, and a figure at every foot.
     const gauge = own('gauge');
     fillCell(put, C.gauge, () => [212, 208, 192], () => 0.88 + gauge.next() * 0.14);

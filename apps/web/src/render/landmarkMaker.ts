@@ -101,6 +101,8 @@ interface RockOptions {
   sides?: number;
   /** Flat on top, and thin. */
   flat?: boolean;
+  /** Level along the top of it, whatever the rest of it is like. */
+  level?: boolean;
   /** Something heaped rather than something hard: no sides to it at all. */
   heap?: boolean;
   /** What it is worn to on the side facing +Z, and how high that goes, 0 to 1. */
@@ -130,13 +132,30 @@ export interface Find {
   /** What is found there. */
   readonly id: string;
   readonly lies: THREE.Matrix4;
-  /** What they look at, where their eyes are while they do, and where their feet are. */
+  /** What they look at, where their eyes are while they do, and where their feet are, unless that is on another of them. */
   readonly at: Point;
-  readonly eye: Point;
-  readonly stand: Flat;
+  readonly eye?: Point;
+  readonly stand?: Flat;
   /** How much of it there is to see, metres. */
   readonly wide: number;
   readonly high: number;
+}
+
+/** Where something on another of them is looked at from, when it is nowhere near that one's own front. */
+export interface Lookout {
+  readonly id: string;
+  readonly eye: Point;
+  readonly stand: Flat;
+}
+
+/** A stone that has been made, for whatever is to go on it or under it. */
+export interface Lump {
+  /** The middle of its top. */
+  readonly peak: Point;
+  /** How high the top of it is there. */
+  top(x: number, z: number): number;
+  /** How far forward the side of it comes, so far across and so high up. */
+  front(x: number, y: number): number;
 }
 
 /** Which way the front of something is, and which way is up it. */
@@ -172,6 +191,8 @@ export class Made extends Solid {
   /** What there is to find on it, and where anything is that was left behind when it was. */
   readonly finds: Find[] = [];
   readonly kept: { readonly id: string; readonly lies: THREE.Matrix4 }[] = [];
+  /** And where somebody stands for what there is to find on another of them. */
+  readonly lookouts: Lookout[] = [];
   /** A gate on its hinges. */
   swings: Moving | null = null;
   /** How many corners of it there are without what can be taken away, which is built last. All of them, if nothing can. */
@@ -268,12 +289,19 @@ export class Made extends Solid {
   }
 
   /**
-   * Something to find, here: what it is made of is `findModels.ts`. Looked at
-   * from `eye`, by somebody whose feet are at `stand`, where no tree is.
+   * Something to find, here: what it is made of is in `found/`. Looked at
+   * from `eye`, by somebody whose feet are at `stand`, where no tree is; or from
+   * wherever another landmark says that it is (`lookout`).
    */
-  find(id: string, at: Point, { eye, stand, wide, high, ...lies }: Lies & { eye: Point; stand: Flat; wide: number; high: number }): void {
+  find(id: string, at: Point, { eye, stand, wide, high, ...lies }: Lies & { eye?: Point; stand?: Flat; wide: number; high: number }): void {
+    if (stand) this.clear(...stand, 0.5);
+    this.finds.push({ id, lies: this.lies(at, lies), at: this.out(at), wide, high, ...(eye ? { eye: this.out(eye) } : {}), ...(stand ? { stand: this.flat(...stand) } : {}) });
+  }
+
+  /** Where that one, which is on another of them, is looked at from. */
+  lookout(id: string, eye: Point, stand: Flat): void {
     this.clear(...stand, 0.5);
-    this.finds.push({ id, lies: this.lies(at, lies), at: this.out(at), eye: this.out(eye), stand: this.flat(...stand), wide, high });
+    this.lookouts.push({ id, eye: this.out(eye), stand: this.flat(...stand) });
   }
 
   /** And where whatever was left behind by finding it is, on any night after that. */
@@ -389,7 +417,7 @@ export class Made extends Solid {
    * Its top is cut from its own cell, because a stone's top is where the
    * weather and the lichen are.
    */
-  rock(x: number, z: number, [w, h, d]: Point, { cell = C.stone, top = C.slabTop, sides = 7, flat = false, heap = false, sink = 0.18, from, lean = [0, 0], turn, worn }: RockOptions = {}): void {
+  rock(x: number, z: number, [w, h, d]: Point, { cell = C.stone, top = C.slabTop, sides = 7, flat = false, level = false, heap = false, sink = 0.18, from, lean = [0, 0], turn, worn }: RockOptions = {}): Lump {
     const { rng } = this.spot;
     const foot = (from === undefined ? this.ground(x, z) : from) - h * sink;
     const outline: Flat[] = heap ? [[1, 0], [0.82, 0.52], [0.48, 0.88]] : flat ? [[0.93, 0], [1, 0.5], [0.94, 1]] : [[0.88, 0], [1, 0.36], [0.84, 0.76], [0.46, 1]];
@@ -401,7 +429,7 @@ export class Made extends Solid {
         const own = out * bulge[k % sides]! * (1 + 0.1 * Math.sin((k % sides) * 5.1 + j * 2.3 + spin));
         return [
           x + Math.sin(angle) * own * w * 0.5 + lean[0] * up,
-          foot + h * up * (1 + (j === outline.length - 1 ? 0.12 * Math.sin((k % sides) * 2.9 + spin) * (flat || heap ? 0.5 : 1) : 0)),
+          foot + h * up * (1 + (j === outline.length - 1 && !level ? 0.12 * Math.sin((k % sides) * 2.9 + spin) * (flat || heap ? 0.5 : 1) : 0)),
           z + Math.cos(angle) * own * d * 0.5 + lean[1] * up,
         ];
       }),
@@ -432,7 +460,7 @@ export class Made extends Solid {
       }
     }
     const last = rings[rings.length - 1]!;
-    const peak: Point = [x + lean[0], foot + h * (flat ? 1 : 1.08), z + lean[1]];
+    const peak: Point = [x + lean[0], foot + h * (flat ? 1 : level ? 1.01 : 1.08), z + lean[1]];
     const over = ([px, , pz]: Point): Point =>
       this.uv(top.x + top.w * Math.max(0.03, Math.min(0.97, 0.5 + (px - peak[0]) / (w * 1.1))), top.y + top.h * Math.max(0.03, Math.min(0.97, 0.5 + (pz - peak[2]) / (d * 1.1))));
     for (let k = 0; k < sides; k++) {
@@ -449,10 +477,37 @@ export class Made extends Solid {
         this.uv(top.x + 0.5 + some(k + 20) * (top.w - 1 - wide / dot) + (px - west) / dot, top.y + 0.5 + some(k + 40) * (top.h - 1 - deep / dot) + (pz - north) / dot);
       this.triangle(a, b, peak, slice(a), slice(b), slice(peak), mid);
     }
+    return {
+      peak,
+      top: (px, pz) => {
+        for (let k = 0; k < sides; k++) {
+          const [a, b] = [last[k]!, last[k + 1]!];
+          const area = (b[0] - a[0]) * (peak[2] - a[2]) - (b[2] - a[2]) * (peak[0] - a[0]);
+          const [u, v] = [((px - a[0]) * (peak[2] - a[2]) - (pz - a[2]) * (peak[0] - a[0])) / area, ((b[0] - a[0]) * (pz - a[2]) - (b[2] - a[2]) * (px - a[0])) / area];
+          if (u >= 0 && v >= 0 && u + v <= 1) return a[1] * (1 - u - v) + b[1] * u + peak[1] * v;
+        }
+        return peak[1];
+      },
+      front: (px, y) => {
+        // All the way round it at that height, and as far forward as any of that is.
+        let j = 0;
+        while (j < rings.length - 2 && rings[j + 1]![0]![1] < y) j++;
+        const [low, high] = [rings[j]!, rings[j + 1]!];
+        const t = Math.max(0, Math.min(1, (y - low[0]![1]) / (high[0]![1] - low[0]![1])));
+        const round = low.map((p, k) => between(p, high[k]!, t));
+        let out = z;
+        for (let k = 0; k < sides; k++) {
+          const [a, b] = [round[k]!, round[k + 1]!];
+          const along = (px - a[0]) / (b[0] - a[0]);
+          if (along >= 0 && along <= 1) out = Math.max(out, a[2] + (b[2] - a[2]) * along);
+        }
+        return out;
+      },
+    };
   }
 
-  /** Flat stones one on another. */
-  cairn(x: number, z: number, high: number, wide: number, { cell, top, lean = [0, 0] }: { cell?: Cell; top?: Cell; lean?: Flat } = {}): void {
+  /** Flat stones one on another. Gives back how high they came to. */
+  cairn(x: number, z: number, high: number, wide: number, { cell, top, lean = [0, 0] }: { cell?: Cell; top?: Cell; lean?: Flat } = {}): number {
     const { rng } = this.spot;
     let up = this.ground(x, z);
     const foot = up;
@@ -467,6 +522,7 @@ export class Made extends Solid {
       );
       up += thick * 0.94;
     }
+    return up;
   }
 
   /** A stretch of a cell this many texels long, from anywhere along it. */

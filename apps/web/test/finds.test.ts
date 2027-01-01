@@ -9,9 +9,30 @@ import * as THREE from 'three';
 import { ENVIRONMENTS } from '@somemore/content';
 import { LOCOMOTION, createPlayer, isLookedAt, overTo, stepPlayer, vec3, wayTo } from '@somemore/sim';
 import { makeFinds, type MadeFind } from '../src/render/findMaker.js';
-import { FINDS } from '../src/render/findModels.js';
-import { Seen, aimAt, awayFrom, downTo, findsOn, hasLeftFind, lensOn, stanceFor, type Free, type PlacedFind } from '../src/scene/finds.js';
-import { EVERY_CAMP, SEEDS, camp, groundOf, models } from './camp.js';
+import { FINDS, LEFT } from '../src/render/findModels.js';
+import { terrainGridFor } from '../src/render/geometry.js';
+import { Seen, aimAt, awayFrom, downTo, findsOn, hasLeftFind, leftOn, lensOn, stanceFor, type Free, type PlacedFind } from '../src/scene/finds.js';
+import { asDrawn, standLandmarks, type StandingLandmark } from '../src/scene/landmarks.js';
+import { dugOut } from '../src/scene/line.js';
+import { EVERY_CAMP, SEEDS, camp, groundOf, models, standing } from './camp.js';
+
+/** What lies on the top of something, until it is found; and what was left lying there when it had been. */
+const LIES_ON_IT = new Set(['ch_the_trade', 'cb_coffee_can_tackle']);
+const LEFT_ON_IT = new Set(['ph_creek_tin', 'sg_the_rub_stone', 'ff_turves_that_never_dried/cloth', 'ln_the_answer']);
+
+/** How far over what is under it the lowest of something is, metres; less than nothing if it is in it. */
+function overWhatIsUnder(one: MadeFind, lies: THREE.Matrix4, standing: readonly THREE.Object3D[]): number {
+  one.pose(0);
+  const corners = one.geometry.getAttribute('position') as THREE.BufferAttribute;
+  const down = new THREE.Vector3(0, -1, 0);
+  let least = Infinity;
+  for (let i = 0; i < corners.count; i += 1) {
+    const at = new THREE.Vector3().fromBufferAttribute(corners, i).applyMatrix4(lies);
+    const [hit] = new THREE.Raycaster(at.clone().setY(at.y + 0.4), down).intersectObjects([...standing]);
+    if (hit) least = Math.min(least, at.y - hit.point.y);
+  }
+  return least;
+}
 
 /** Some pages there are, and what is left of each while somebody looks at something: `leftBetween` in `Hud.tsx`, measured. */
 const PAGES: readonly (readonly [string, { readonly width: number; readonly height: number }, Free])[] = [
@@ -33,19 +54,37 @@ function onPage(find: PlacedFind, page: { readonly width: number; readonly heigh
 }
 
 const WHEN = { year: 2026, ago: 1 };
-const { made } = makeFinds(FINDS, () => WHEN);
+/** All of them, each off the sheet that its own campsite has. */
+const every = (models: typeof FINDS): ReadonlyMap<string, MadeFind> =>
+  new Map(ENVIRONMENTS.flatMap(({ secrets }) => [...makeFinds(Object.fromEntries(Object.entries(models).filter(([id]) => secrets.some((secret) => secret.id === id.split('/')[0]))), () => WHEN).made]));
+const [made, left] = [every(FINDS), every(LEFT)];
 const shots = (find: PlacedFind): THREE.Vector3[] => [find.at, find.eye].map(({ x, y, z }) => new THREE.Vector3(x, y, z));
+
+const box = (one: MadeFind, open: number): THREE.Box3 => {
+  one.pose(open);
+  return new THREE.Box3().setFromBufferAttribute(one.geometry.getAttribute('position') as THREE.BufferAttribute);
+};
+/** The named things as they stand, to ask what is where. */
+const meshed = (landmarks: readonly StandingLandmark[]): THREE.Mesh[] =>
+  landmarks.map((one) => {
+    const mesh = new THREE.Mesh(one.made.finish(), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
+    mesh.position.set(one.x, one.y, one.z);
+    mesh.rotation.y = Math.PI / 2 - one.rotation;
+    mesh.updateMatrixWorld();
+    return mesh;
+  });
 
 describe.each(EVERY_CAMP)('what there is to find at %s, seed "%s"', (id, seed) => {
   const { world, ritual, finds } = camp(id, seed);
   const landmarks = models(id, seed);
   const placed = findsOn(landmarks, ritual.curios);
+  const standingIn = meshed(landmarks);
 
   it('is somewhere, if it has been made, and is in one place', () => {
     const wanted = ritual.curios.map(({ secretId }) => secretId).filter((one) => FINDS[one]);
-    expect(placed.map((find) => find.id).sort()).toEqual(wanted.sort());
-    // The plan of a campsite has them where the one that is drawn does.
-    expect(finds.map(({ id: of, at, eye, stand }) => ({ of, at, eye, stand }))).toEqual(placed.map(({ id: of, at, eye, stand }) => ({ of, at, eye, stand })));
+    expect(finds.map((find) => find.id).sort()).toEqual(wanted.sort());
+    // The plan of a campsite has them where the one that is drawn does, but for those on a tree, which both have from the one wood.
+    expect(finds.filter(({ onATree }) => !onATree).map(({ id: of, at, eye, stand }) => ({ of, at, eye, stand }))).toEqual(placed.map(({ id: of, at, eye, stand }) => ({ of, at, eye, stand })));
   });
 
   it('can be got to, and is looked at from there', () => {
@@ -73,7 +112,8 @@ describe.each(EVERY_CAMP)('what there is to find at %s, seed "%s"', (id, seed) =
       expect(eye.y - groundOf(id, seed)(eye.x, eye.z), `${find.id}: their head is in the ground`).toBeGreaterThan(0.16);
       expect(eye.y, `${find.id}: nobody is as tall as that`).toBeLessThan(groundOf(id, seed)(stand.x, stand.z) + LOCOMOTION.eyeHeight + 0.75);
       expect(awayFrom(find), find.id).toBeGreaterThan(0.25);
-      expect(awayFrom(find), find.id).toBeLessThan(4.5);
+      // Nobody can get any nearer to the boat than that.
+      expect(awayFrom(find), find.id).toBeLessThan(find.id === 'cb_boat_name' ? 12 : 4.5);
       // No steeper down than a neck goes, nor up, wherever on the page it has to be.
       for (const [page, size, free] of PAGES) {
         const [x, y, z] = aimAt(find, size, free);
@@ -85,17 +125,45 @@ describe.each(EVERY_CAMP)('what there is to find at %s, seed "%s"', (id, seed) =
   });
 
   it('has nothing in front of it', () => {
-    const around = landmarks.map((one) => {
-      const mesh = new THREE.Mesh(one.made.finish(), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
-      mesh.position.set(one.x, one.y, one.z);
-      mesh.rotation.y = Math.PI / 2 - one.rotation;
-      mesh.updateMatrixWorld();
-      return mesh;
-    });
-    for (const find of placed) {
+    for (const find of finds) {
       const [at, eye] = shots(find);
       const ray = new THREE.Raycaster(eye, at!.clone().sub(eye!).normalize(), 0.01, at!.distanceTo(eye!) - 0.03);
-      expect(ray.intersectObjects(around).map(({ distance }) => distance.toFixed(2)), `${find.id} is behind something`).toEqual([]);
+      expect(ray.intersectObjects(standingIn).map(({ distance }) => distance.toFixed(2)), `${find.id} is behind something`).toEqual([]);
+      const [dx, dz] = [at!.x - eye!.x, at!.z - eye!.z];
+      for (const { x, z, trunk } of standing(id, seed)) {
+        const t = Math.max(0, Math.min(1, ((x - eye!.x) * dx + (z - eye!.z) * dz) / (dx * dx + dz * dz)));
+        expect(Math.hypot(eye!.x + dx * t - x, eye!.z + dz * t - z), `${find.id} is behind a tree`).toBeGreaterThan(trunk * 0.9);
+      }
+    }
+  });
+
+  if (placed.some((one) => LIES_ON_IT.has(one.id))) it('lies on what it is on, by the plan of the ground and by the ground as it is drawn', () => {
+    const grid = terrainGridFor(world.seed, world.radius, world.basin);
+    const drawn = standLandmarks({ environmentId: id, seed: world.seed, radius: world.radius, basin: world.basin, ...asDrawn(world.line ? dugOut(grid) : grid), landmarks: ritual.landmarks });
+    for (const [find, on] of [...placed.map((one) => [one, standingIn] as const), ...findsOn(drawn, ritual.curios).map((one) => [one, meshed(drawn)] as const)]) {
+      if (!LIES_ON_IT.has(find.id)) continue;
+      const over = overWhatIsUnder(made.get(find.id)!, find.lies, on);
+      expect(over, `${find.id} is not on anything`).toBeLessThan(0.004);
+      expect(over, `${find.id} is in it`).toBeGreaterThan(-0.004);
+    }
+  });
+
+  it('has nothing to find again of what is only ever found once, and has what that left', () => {
+    const once = ENVIRONMENTS.find((one) => one.id === id)!.secrets.filter(({ oneTime }) => oneTime).map((secret) => secret.id);
+    const later = camp(id, seed, once);
+    // All the rest of it is where it was.
+    const places = (of: typeof ritual) => of.curios.filter(({ secretId }) => !once.includes(secretId)).map(({ secretId, x, z }) => ({ secretId, x, z }));
+    expect(places(later.ritual)).toEqual(places(ritual));
+    expect(later.ritual.curios.filter(({ secretId }) => once.includes(secretId))).toEqual([]);
+    expect(later.world.interactables.filter((one) => once.includes(one.id.replace('look:', '')))).toEqual([]);
+    const there = leftOn(landmarks, later.ritual.leftHere).filter((one) => LEFT[one.id]);
+    expect(there.map((one) => one.id).sort()).toEqual(Object.keys(LEFT).filter((one) => once.includes(one.split('/')[0]!)).sort());
+    expect(later.ritual.leftHere.every(({ ago }) => ago === 2)).toBe(true);
+    // What lies on something lies on it, and not over it or in it.
+    for (const one of there.filter((each) => LEFT_ON_IT.has(each.id))) {
+      const over = overWhatIsUnder(left.get(one.id)!, one.lies, standingIn);
+      expect(over, `${one.id} is not on anything`).toBeLessThan(0.02);
+      expect(over, `${one.id} is in it`).toBeGreaterThan(-0.03);
     }
   });
 });
@@ -106,13 +174,16 @@ describe('each of them', () => {
     for (const id of Object.keys(FINDS)) expect(all).toContain(id);
   });
 
-  const box = (one: MadeFind, open: number): THREE.Box3 => {
-    one.pose(open);
-    return new THREE.Box3().setFromBufferAttribute(one.geometry.getAttribute('position') as THREE.BufferAttribute);
-  };
+  it('leaves something behind only if that is the one time it is found', () => {
+    const once = ENVIRONMENTS.flatMap(({ secrets }) => secrets.filter(({ oneTime }) => oneTime).map((secret) => secret.id));
+    for (const id of Object.keys(LEFT)) expect(once).toContain(id.split('/')[0]);
+  });
 
   /** Where not all of it is to be looked at: it is a part of something larger, or something that was over it is put to one side. */
-  const SOME_OF_IT = new Set(['ph_carved_initials', 'mf_the_table_carving', 'mf_the_pole_mark', 'ls_boot_in_the_planks']);
+  const SOME_OF_IT = new Set([
+    ...['ph_carved_initials', 'mf_the_table_carving', 'mf_the_pole_mark', 'lm_survey_marker', 'lm_sixth_cairn', 'ab_thirty_second_stake', 'ff_lintel_date', 'ln_the_rods'],
+    ...['ls_boot_in_the_planks', 'cb_coffee_can_tackle', 'cs_cache_logbook', 'ff_turves_that_never_dried'],
+  ]);
 
   it.each(PAGES)('can all be seen by the time it has been looked at, with nothing over it and as large as that leaves room for, on %s', (_, page, free) => {
     for (const find of EVERY_CAMP.filter(([, seed]) => seed === SEEDS[0]).flatMap(([id, seed]) => camp(id, seed).finds)) {
@@ -128,7 +199,8 @@ describe('each of them', () => {
         expect(is.top, `${find.id}, its top`).toBeGreaterThan(free.top);
         expect(is.bottom, `${find.id}, the foot of it`).toBeLessThan(free.bottom);
       }
-      expect(Math.max(wide / (free.right - free.left), high / (free.bottom - free.top)), `${find.id} could be larger`).toBeGreaterThan(0.8);
+      // The lens goes no narrower than that, however far off it is.
+      if (lensOn(find, page, free, 1, false) > 8.5) expect(Math.max(wide / (free.right - free.left), high / (free.bottom - free.top)), `${find.id} could be larger`).toBeGreaterThan(0.8);
     }
   });
 
@@ -151,7 +223,7 @@ describe('each of them', () => {
   });
 
   it('costs next to nothing', () => {
-    for (const [id, { geometry }] of made) expect(geometry.getAttribute('position').count / 3, id).toBeLessThan(420);
+    for (const [id, { geometry }] of [...made, ...left]) expect(geometry.getAttribute('position').count / 3, id).toBeLessThan(420);
   });
 });
 

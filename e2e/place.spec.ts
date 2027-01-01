@@ -763,8 +763,7 @@ test.describe('the trail out', () => {
  * that somebody wrote for it.
  */
 test.describe('the things you find by looking', () => {
-  test.beforeEach(async ({ page }) => {
-    await page.goto('/?camp=curio-camp&env=pine_hollow');
+  const walkIn = async (page: import('@playwright/test').Page): Promise<void> => {
     await page.waitForFunction(() => Boolean(window.__someMore?.three));
     await page.waitForTimeout(1200);
     await page.locator('canvas').click({ position: { x: 640, y: 400 } });
@@ -773,6 +772,11 @@ test.describe('the things you find by looking', () => {
     await page.waitForFunction(() => window.__someMore!.store.state.stage !== 'arriving', null, {
       timeout: 20_000,
     });
+  };
+
+  test.beforeEach(async ({ page }) => {
+    await page.goto('/?camp=curio-camp&env=pine_hollow');
+    await walkIn(page);
   });
 
   /** Beside what one of them is on, which has already said what it is. */
@@ -890,6 +894,55 @@ test.describe('the things you find by looking', () => {
     await up.click();
     await page.waitForFunction(() => window.__someMore!.store.state.ritual.presence.inspecting === null, null, { timeout: 5_000 });
     await expect(up).toHaveCount(0);
+  });
+
+  test('are found once if that is all they can be, and then there is what that left', async ({ page }) => {
+    const { label } = await besideFind(page, 'ph_creek_tin');
+    await page.getByRole('button', { name: `Look closely at ${label.toLowerCase()}` }).click();
+    await page.waitForFunction(() => window.__someMore!.store.state.ritual.presence.inspecting === 'ph_creek_tin', null, { timeout: 15_000 });
+    // Most of the looking is in the two above.
+    await page.evaluate(() => {
+      const tin = window.__someMore!.store.state.ritual.discovery.secrets.find((one) => one.secret.id === 'ph_creek_tin')!;
+      tin.heldSeconds = Math.max(tin.heldSeconds, tin.requiredSeconds * 0.9);
+    });
+    await page.waitForFunction(() => window.__someMore!.store.state.ritual.discovery.records.some((one) => one.secretId === 'ph_creek_tin'), null, { timeout: 20_000 });
+
+    /** Everything there is to find, and what there is of what was. */
+    const there = (): Promise<{ visit: number; finds: string[]; offered: string[]; drawn: string[] }> =>
+      page.evaluate(() => {
+        const { finds, store, three, walkable } = window.__someMore!;
+        const drawn: string[] = [];
+        three!.scene.traverse((one) => void (/^(look|left):/.test(one.name) && drawn.push(one.name)));
+        return {
+          visit: store.state.ritual.options.visitIndex ?? 0,
+          finds: finds!.map(({ id }) => id).sort(),
+          offered: walkable!.interactables.map(({ id }) => id).filter((id) => id.startsWith('look:')).sort(),
+          drawn: drawn.sort(),
+        };
+      });
+    expect(await there()).toEqual({
+      visit: 1,
+      finds: ['ph_carved_initials', 'ph_creek_tin'],
+      offered: ['look:ph_carved_initials', 'look:ph_creek_tin'],
+      drawn: ['look:ph_carved_initials', 'look:ph_creek_tin'],
+    });
+
+    // Another evening. It is not in the creek any more. It is on the table, shut.
+    await page.reload();
+    await walkIn(page);
+    expect(await there()).toEqual({
+      visit: 2,
+      finds: ['ph_carved_initials'],
+      offered: ['look:ph_carved_initials'],
+      drawn: ['left:ph_creek_tin', 'look:ph_carved_initials'],
+    });
+    const away = await page.evaluate(() => {
+      const { finds, three } = window.__someMore!;
+      const tin = three!.scene.getObjectByName('left:ph_creek_tin')!;
+      const { at } = finds!.find(({ id }) => id === 'ph_carved_initials')!;
+      return tin.visible && tin.matrixWorld.elements[13]! > at.y ? Math.hypot(tin.matrixWorld.elements[12]! - at.x, tin.matrixWorld.elements[14]! - at.z) : Infinity;
+    });
+    expect(away, 'it is not on the top of the table with the initials under it').toBeLessThan(1);
   });
 
   test('are left by walking away from them', async ({ page }) => {

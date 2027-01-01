@@ -80,7 +80,7 @@ import {
 } from '../render/geometry.js';
 import { createSplitLogGeometry, createWholeLogGeometry, woodTexture } from '../render/firewood.js';
 import { Landmarks, touch } from './Landmarks.js';
-import { earthOver, landmarksDrifts, standLandmarks } from './landmarks.js';
+import { asDrawn, earthOver, landmarksDrifts, standLandmarks } from './landmarks.js';
 
 /** One empty list, so that a default is not a new one every render. */
 const NOTHING: readonly never[] = [];
@@ -893,8 +893,8 @@ export function Campsite({
    * that is left of them here is something to tap, which is never drawn.
    */
   const standing = useMemo(
-    () => standLandmarks({ environmentId: environmentId ?? '', seed, radius: walkableRadius, basin, ground: groundAt, ...(hasLine ? { level: levelOf(terrainGrid), trees: seenFromAfar(wood) } : {}), landmarks: landmarks ?? [] }),
-    [environmentId, seed, walkableRadius, basin, groundAt, hasLine, terrainGrid, wood, landmarks],
+    () => standLandmarks({ environmentId: environmentId ?? '', seed, radius: walkableRadius, basin, ...asDrawn(terrainGrid), ...(hasLine ? { trees: seenFromAfar(wood) } : {}), landmarks: landmarks ?? [] }),
+    [environmentId, seed, walkableRadius, basin, hasLine, terrainGrid, wood, landmarks],
   );
 
   /** Some of them are the floor, or have some of it blown up against them. */

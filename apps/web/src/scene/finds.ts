@@ -9,7 +9,6 @@
 
 import * as THREE from 'three';
 import { clamp, clamp01, smoothstep, vec3, type PlacedCurio, type PlayerState, type Vec3 } from '@somemore/sim';
-import type { Find } from '../render/landmarkMaker.js';
 import type { StandingLandmark } from './landmarks.js';
 
 export interface PlacedFind {
@@ -25,27 +24,48 @@ export interface PlacedFind {
   readonly high: number;
   /** The frame it is made in, in the world. */
   readonly lies: THREE.Matrix4;
+  /** It is on one of the trees, and those stand where they were planted, whatever the ground under them is drawn like. */
+  readonly onATree?: true;
 }
 
 const frameOf = ({ x, y, z, rotation }: StandingLandmark): THREE.Matrix4 => new THREE.Matrix4().makeRotationY(Math.PI / 2 - rotation).setPosition(x, y, z);
 
-function placed(find: Find, label: string, frame: THREE.Matrix4): PlacedFind {
-  const out = (x: number, y: number, z: number): Vec3 => {
-    const p = new THREE.Vector3(x, y, z).applyMatrix4(frame);
-    return vec3(p.x, p.y, p.z);
-  };
-  const { x, z } = out(find.stand[0], 0, find.stand[1]);
-  return { id: find.id, label, at: out(...find.at), eye: out(...find.eye), stand: { x, z }, wide: find.wide, high: find.high, lies: frame.clone().multiply(find.lies) };
-}
+const through = (frame: THREE.Matrix4, [x, y, z]: readonly [number, number, number]): Vec3 => {
+  const p = new THREE.Vector3(x, y, z).applyMatrix4(frame);
+  return vec3(p.x, p.y, p.z);
+};
 
 /** Each of the things there is to find tonight that has a place of its own. */
 export function findsOn(standing: readonly StandingLandmark[], curios: readonly Pick<PlacedCurio, 'secretId' | 'label'>[]): PlacedFind[] {
   return standing.flatMap((one) =>
-    one.made.finds.flatMap((find) => {
+    one.made.finds.flatMap((find): PlacedFind[] => {
       const curio = curios.find(({ secretId }) => secretId === find.id);
-      return curio ? [placed(find, curio.label, frameOf(one))] : [];
+      // From here, or from wherever it can be seen from.
+      const other = standing.find(({ made }) => made.lookouts.some(({ id }) => id === find.id));
+      const [from, { eye, stand }] = other ? [other, other.made.lookouts.find(({ id }) => id === find.id)!] : [one, find];
+      if (!curio || !eye || !stand) return [];
+      const [frame, theirs] = [frameOf(one), frameOf(from)];
+      const { x, z } = through(theirs, [stand[0], 0, stand[1]]);
+      return [{ id: find.id, label: curio.label, at: through(frame, find.at), eye: through(theirs, eye), stand: { x, z }, wide: find.wide, high: find.high, lies: frame.clone().multiply(find.lies) }];
     }),
   );
+}
+
+/** What there is where something was found on some other evening, that is only ever found the once. */
+export interface LeftBehind {
+  /** Whose it is; and where there are two things, what the second of them is. */
+  readonly id: string;
+  readonly lies: THREE.Matrix4;
+}
+
+/** All there is of that here: wherever it was taken to, or else where it was. */
+export function leftOn(standing: readonly StandingLandmark[], left: readonly { readonly secretId: string }[]): LeftBehind[] {
+  const where = (of: 'kept' | 'finds', secretId: string): LeftBehind[] =>
+    standing.flatMap((one) => one.made[of].filter(({ id }) => id === secretId || id.startsWith(`${secretId}/`)).map(({ id, lies }) => ({ id, lies: frameOf(one).multiply(lies) })));
+  return left.flatMap(({ secretId }) => {
+    const kept = where('kept', secretId);
+    return kept.length > 0 ? kept : where('finds', secretId);
+  });
 }
 
 /** From this near to where it is looked at from, somebody's head is on its way there, metres, and from this near it is there. */
@@ -87,7 +107,7 @@ const LEAST = 0.3;
 /** How much wider a view of it they begin with than they end with. */
 const FROM = 1.5;
 /** No lens is any narrower than that, nor wider than this, degrees. */
-const LENS = [13, 84] as const;
+const LENS = [8.5, 84] as const;
 const DEGREES = 180 / Math.PI;
 
 /** Where the middle of something that long goes, between those two: as near the middle of the picture as there is room for. */

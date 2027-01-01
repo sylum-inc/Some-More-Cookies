@@ -14,6 +14,7 @@
  * here may ask what quality tier the device is on.
  */
 
+import * as THREE from 'three';
 import { Rng, mixSeeds, terrainHeight, type Obstacle, type WaterBasin } from '@somemore/sim';
 import { CANOE_REST_M } from '../render/landmarkModels.js';
 import { BOWED_PINE, KITS_WITHIN_TREES, KIT_SPECIES, LONE_BIRCH, SPECIES_SPEC, commonShapes, trunkOf, type SpeciesId } from '../render/floraSpecies.js';
@@ -44,6 +45,10 @@ export interface WoodTree {
   readonly tone: number;
   readonly landmarkId?: string;
 }
+
+/** Its own frame, for where anything on it is. */
+export const treeStands = ({ x, y, z, rotation, tilt, scale }: WoodTree): THREE.Matrix4 =>
+  new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(0, rotation, tilt, 'YXZ')).scale(new THREE.Vector3().setScalar(scale)).setPosition(x, y, z);
 
 /** A gap in the wood with nothing big in it, so there is somewhere to look out. */
 export interface WoodWindow {

@@ -98,6 +98,9 @@ function walkEverywhere(world: WalkableWorld): (x: number, z: number, within: nu
   };
 }
 
+/** All there is of this is something to look at, so it is made with those (`found/`), and is in `finds.test.ts`. */
+const IS_A_FIND = new Set(['portage_sign']);
+
 describe.each(EVERY_CAMP)('the models at %s, seed "%s"', (id, seed) => {
   const standing = stand(id, seed);
   const { world, landmarks } = camp(id, seed);
@@ -106,14 +109,17 @@ describe.each(EVERY_CAMP)('the models at %s, seed "%s"', (id, seed) => {
     const wanted = getEnvironment(id)!.scene.landmarks.filter((one) => one.kind !== 'sky' && !TREE_LANDMARKS.has(one.id));
     expect(standing.filter((one) => !isTheLine(one.id)).map((one) => one.id)).toEqual(wanted.map((one) => one.id));
     expect(standing.filter((one) => isTheLine(one.id)).map((one) => one.id)).toEqual(id === 'copperline_halt' ? [BY_THE_PLATFORM, ...FURTHER_OUT] : []);
-    for (const one of standing) expect(triangles(one), one.id).toBeGreaterThan(10);
+    for (const one of standing) {
+      if (IS_A_FIND.has(one.id)) expect(one.made.finds, one.id).toHaveLength(1);
+      else expect(triangles(one), one.id).toBeGreaterThan(10);
+    }
   });
 
   it('stands each of them on the ground, and in front of whoever has come to look at it', () => {
     // "Twenty metres out, one gunwale above water."
     const farOff = new Set(['sunken_boat', BY_THE_PLATFORM, ...FURTHER_OUT]);
-    // And these two, which have a test of their own, are fastened to trees.
-    const onBirches = new Set(['portage_sign', 'canoe_rest']);
+    // And this, which has a test of its own, is fastened to trees.
+    const onBirches = new Set(['canoe_rest']);
     const level = (x: number, z: number): number => terrainHeight(x, z, world.seed, world.amplitude, world.basin);
     // Out along the line it was levelled, by whoever laid the line.
     const ground = (name: string, x: number, z: number): number => {
@@ -121,7 +127,7 @@ describe.each(EVERY_CAMP)('the models at %s, seed "%s"', (id, seed) => {
       const { along, aside } = onLine(LINE, x, z);
       return groundBeside(level, along, aside);
     };
-    for (const one of standing) {
+    for (const one of standing.filter((it) => !IS_A_FIND.has(it.id))) {
       let clearance = Infinity;
       let nearest = Infinity;
       for (const [across, up, out] of corners(one)) {
@@ -398,7 +404,8 @@ describe('what the catalogue counts out', () => {
   it('has as many as it says', () => {
     expect(STAKES).toBe(31);
     expect(one('ashfall_barrens', 'stake_line').stops).toHaveLength(31);
-    expect(one('lantern_mesa', 'cairn_line').stops).toHaveLength(7);
+    // Seven of them, and the slab that the sixth points at.
+    expect(one('lantern_mesa', 'cairn_line').stops).toHaveLength(8);
   });
 
   it('steams, holds water, hangs and swings where it says it does', () => {

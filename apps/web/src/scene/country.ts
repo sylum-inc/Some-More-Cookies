@@ -17,7 +17,7 @@ import { outOf } from './landmarks.js';
 import { LAYOUT } from './layout.js';
 import { STONE_RADIUS_M } from './stones.js';
 import { ventsOf, type Planting } from './undergrowth.js';
-import { TRAIL_BEARING, type WoodTree } from './wood.js';
+import { TRAIL_BEARING, treeStands, type WoodTree } from './wood.js';
 
 /** How low and how high a branch can be and somebody still see what is sitting on it, metres. */
 const LOW_M = 0.5;
@@ -33,10 +33,7 @@ const A_STONE_M = 0.2;
 function inTree(tree: WoodTree, seed: number, of: string): Place[] {
   const trunk = trunkOf(tree);
   const places: Place[] = trunk > A_TRUNK_M ? [{ of, x: tree.x, y: tree.y, z: tree.z, trunk }] : [];
-  const stands = new THREE.Matrix4()
-    .makeRotationFromEuler(new THREE.Euler(0, tree.rotation, tree.tilt, 'YXZ'))
-    .scale(new THREE.Vector3().setScalar(tree.scale))
-    .setPosition(tree.x, tree.y, tree.z);
+  const stands = treeStands(tree);
   const put = (at: readonly number[]): THREE.Vector3 => new THREE.Vector3(at[0], at[1], at[2]).applyMatrix4(stands);
   return places.concat(
     (limbsOf(tree.species, seed)[tree.variant] ?? [])

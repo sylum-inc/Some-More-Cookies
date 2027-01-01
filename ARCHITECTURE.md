@@ -1759,8 +1759,10 @@ make the others, and told `takesPrints`.
 "Crouch and look up: the underside is a hundred summers of initials." Twenty-eight of the
 forty-seven secrets are something small on, in or under something that is there already, and
 they are found by getting down to it and going on looking. What each of them is, is in
-`render/findModels.ts`. Where it is, is in the model of the thing that it is on
-(`Made.find`), `scene/finds.ts` is how it is looked at, and `scene/Finds.tsx` draws it.
+`render/found`, a file to a campsite, and what they are made of (letters that are cut, painted or
+written, paper, a photograph, a feather) is in `render/findParts.ts`. Where it is, is in the
+model of the thing that it is on (`Made.find`), or for what is up a tree in
+`scene/findsInTheWood.ts`. `scene/finds.ts` is how it is looked at, and `scene/Finds.tsx` draws it.
 
 - **The thing it is on says how it is looked at**: where it is, where somebody's eyes are for
   it, where their feet are, and how much of it there is to see. So it can be under a table or
@@ -1790,12 +1792,27 @@ they are found by getting down to it and going on looking. What each of them is,
   night, or what is left of the day.
 - **What cannot be seen from there is left out.** Corners are put on the dots of the picture, and
   the underside of a board came through the letters burned into a board a finger's breadth below it.
+- **What lies on something lies on the flat pieces of it that are drawn**, and not on the curve they
+  stand for. A button on Copperline's platform was in the concrete at one campsite and over it at the
+  next. And whatever a thing is on has to be where the page thinks it is, so there is one way to
+  stand a campsite's landmarks on the ground as it is drawn (`asDrawn`).
+- **It gets as wet as everything round it.** A dry notebook in the rain looked lit.
 
-Seven have a place so far, at Pine Hollow, Longlight Shore and Mirror Flats, and Pine Hollow has
-the picnic table that its own file always said there was. The other twenty are still put down by
-`placeCurios` somewhere in the clearing, as a tin, a board, a stake or a slab. A new one wants an
-entry in `FINDS`, a `find` in the model it is on, and a look at it on a phone both ways and on a
-laptop: `finds.test.ts` knows whether it can be seen, and not whether it can be read.
+**What can only be found once is not there again, and something of it is.** The next evening the
+tin out of the creek is shut, on the picnic table. The arrow is back on its sign with four screws
+that do not match, the boat has had its name scraped clean, and the spade is stood against the peat
+with the oilcloth folded on the stack. `RitualState.leftHere` is which of them there are and how
+many visits ago that was, `LEFT` is what each is now, and the model of what it is on says where it
+lies (`Made.keeps`) unless that is where it was. Nobody can get down to it, and nothing is said about
+it. The boot heel leaves nothing, because what was in it belongs in the Passport, and that is not
+drawn yet.
+
+Twenty have a place, at eleven of the campsites. The other seven want something built first: a hole
+in the big cedar, an inside to the relay hut, a windmill that can be walked up to, and the bed of a
+lake that can be seen from a rock. Until then they are put down by `placeCurios` somewhere in the
+clearing, as a tin, a board, a stake or a slab. A new one wants an entry in its campsite's file, a
+`find` in the model it is on, and a look at it on a phone both ways and on a laptop, at night, in the
+rain and at noon: `finds.test.ts` knows whether it can be seen, and not whether it can be read.
 
 ### 4.2 The fidelity bump
 

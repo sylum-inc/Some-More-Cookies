@@ -156,16 +156,19 @@ describe('the undergrowth a campsite is described as having', () => {
     expect([...wrong]).toEqual([]);
   });
 
-  it.each([['foxglove_fells', 'peat_cutting', 0.5], ['ashfall_barrens', 'ash_dunes', 0.25]] as const)('grows on the earth at %s that is in the %s, and not under it', (id, landmark, up) => {
+  it.each([['foxglove_fells', 'peat_cutting', 0.5, 75], ['ashfall_barrens', 'ash_dunes', 0.25, 6]] as const)('grows on the earth at %s that is in the %s, and not under it', (id, landmark, up, atLeast) => {
+    let grown = 0;
     for (const seed of SEEDS) {
       const heap = models(id, seed).filter((one) => one.id === landmark);
       expect(heap).toHaveLength(1);
       const bare = groundOf(id, seed);
       const over = earthOver(heap, bare);
       const on = undergrowth(id, seed).flatMap((planting) => planting.plants).filter((p) => over(p.x, p.z) - bare(p.x, p.z) > up);
-      expect(on.length, seed).toBeGreaterThan(id === 'foxglove_fells' ? 25 : 1);
       for (const p of on) expect(Math.abs(p.y - over(p.x, p.z))).toBeLessThan(0.03);
+      grown += on.length;
     }
+    // Hardly anything grows in ash, and on one night in ten none of that is on the dunes.
+    expect(grown).toBeGreaterThan(atLeast);
   });
 
   it('grows in a hollow that is lower than the lake and nowhere near it', () => {

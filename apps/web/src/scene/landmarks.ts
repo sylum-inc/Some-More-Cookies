@@ -20,12 +20,13 @@ import {
   type PlacedLandmark,
   type WaterBasin,
 } from '@somemore/sim';
+import { drawnTerrainHeight, type TerrainGrid } from '../render/geometry.js';
 import { Made, type DriftOf, type Flat, type Round, type Spot } from '../render/landmarkMaker.js';
 import { makeLandmark } from '../render/landmarkModels.js';
 import { layFurther, layGantry, layGrove, layTrack } from '../render/line.js';
 import type { Point } from '../render/tubes.js';
 import { LAYOUT } from './layout.js';
-import { GANTRY, HALT } from './line.js';
+import { GANTRY, HALT, levelOf } from './line.js';
 import { ventsOf } from './undergrowth.js';
 import { TRAIL_BEARING } from './wood.js';
 
@@ -47,6 +48,12 @@ export interface LandmarkGround {
   /** Only what is in the way of what: for walking about in, not for looking at. */
   readonly planOnly?: boolean;
 }
+
+/** The ground as it is drawn, for them to stand on; and as it was, if some of it has been dug out. */
+export const asDrawn = (grid: TerrainGrid): Pick<LandmarkGround, 'ground' | 'level'> => ({
+  ground: (x, z) => drawnTerrainHeight(x, z, grid),
+  ...(grid.dug ? { level: levelOf(grid) } : {}),
+});
 
 export interface StandingLandmark extends Front {
   readonly id: string;

@@ -90,35 +90,46 @@ describe('where the wood is', () => {
   });
 });
 
-describe('wood that somebody has stacked', () => {
-  const TREE = { id: 'the_two_cedars', x: -8, z: 3, rotation: 0.6 };
-  const inTheTree = { ...SOURCES[1]!, called: 'split maple', stacked: { by: TREE.id, log: [4, 1, 0.1], kindling: [3, 2, 0] } } as const;
+describe('wood that is kept by something', () => {
+  const TREE = { id: 'the_two_cedars', x: -8, z: 3 };
+  const inTheTree: FuelSourceSpec = { ...SOURCES[1]!, called: 'split maple', by: TREE.id };
   const gathered = (oak: FuelSourceSpec, landmarks = [TREE]) => createGathering({ sources: [SOURCES[0]!, oak, { ...SOURCES[0]!, woodId: 'birch' }], radius: 13, humidity: 0.4, rng: new Rng(7), landmarks }).patches;
+  const of = (woodId: string, patches: ReturnType<typeof gathered>) => patches.filter((patch) => patch.woodId === woodId);
 
-  it('is by what it is said to be by, the way that faces', () => {
-    for (const [grade, [aside, out, upM]] of [['log', [4, 1, 0.1]], ['kindling', [3, 2, 0]]] as const) {
-      const patch = gathered(inTheTree).find((one) => one.woodId === 'oak' && one.grade === grade)!;
-      const [dx, dz] = [patch.x - TREE.x, patch.z - TREE.z];
-      const [cos, sin] = [Math.cos(TREE.rotation), Math.sin(TREE.rotation)];
-      expect(dx * cos + dz * sin, 'how far out from the front').toBeCloseTo(out, 6);
-      expect(dx * sin - dz * cos, 'how far to the right of it').toBeCloseTo(aside, 6);
-      expect(patch.stacked).toEqual({ rotation: TREE.rotation, upM });
+  it('is where that is, all of it', () => {
+    const maple = of('oak', gathered(inTheTree));
+    expect(maple.map(({ grade }) => grade)).toEqual(['kindling', 'log']);
+    for (const patch of maple) expect(patch).toMatchObject({ x: TREE.x, z: TREE.z, by: TREE.id });
+  });
+
+  it('is of the sorts it is said to be, and as many pieces as are counted', () => {
+    const posts = of('oak', gathered({ ...inTheTree, sorts: { log: 2 } }));
+    expect(posts.map(({ grade, stock, remaining }) => [grade, stock, remaining])).toEqual([['log', 2, 2]]);
+    // `true` is as much as there would be of it anyway, and what is for lighting a fire comes first.
+    const asUsual = of('oak', gathered(inTheTree)).find(({ grade }) => grade === 'log')!;
+    const sorted = of('oak', gathered({ ...inTheTree, sorts: { log: true, tinder: 3 } }));
+    expect(sorted.map(({ grade, stock }) => [grade, stock])).toEqual([['tinder', 3], ['log', asUsual.stock]]);
+  });
+
+  it('is called what it is, and moves nothing else', () => {
+    const [kept, lying] = [gathered(inTheTree), gathered(SOURCES[1]!)];
+    expect(kept.find(({ id }) => id === 'fuel-oak-log')).toMatchObject({ called: 'split maple', label: 'split maple for the fire' });
+    expect(lying.find(({ id }) => id === 'fuel-oak-log')).toMatchObject({ label: 'oak for the fire' });
+    // As much of it, as dry, and every other wood where it was: whatever of it there is.
+    const rest = (all: typeof kept) => all.map(({ id, woodId, x, z, moisture, stock }) => ({ id, moisture, stock, ...(woodId === 'oak' ? {} : { x, z }) }));
+    expect(rest(kept)).toEqual(rest(lying));
+    for (const sorts of [{ log: 1 }, { tinder: true, kindling: true, log: true }] as const) {
+      const others = (all: typeof kept) => all.filter(({ woodId }) => woodId !== 'oak').map(({ id, x, z, stock }) => ({ id, x, z, stock }));
+      expect(others(gathered({ ...inTheTree, sorts }))).toEqual(others(lying));
     }
   });
 
-  it('is called what it is, and is in the way of nothing else', () => {
-    const [stacked, lying] = [gathered(inTheTree), gathered(SOURCES[1]!)];
-    expect(stacked.find(({ id }) => id === 'fuel-oak-log')).toMatchObject({ called: 'split maple', label: 'split maple for the fire' });
-    expect(lying.find(({ id }) => id === 'fuel-oak-log')).toMatchObject({ label: 'oak for the fire' });
-    // As much of it, as dry, and every other wood where it was.
-    const rest = (all: typeof stacked) => all.map(({ id, woodId, x, z, moisture, stock }) => ({ id, moisture, stock, ...(woodId === 'oak' ? {} : { x, z }) }));
-    expect(rest(stacked)).toEqual(rest(lying));
-  });
-
-  it('lies anyhow where there is nothing of that name to stack it by', () => {
-    const nowhere = gathered(inTheTree, []).find(({ id }) => id === 'fuel-oak-log')!;
-    expect(nowhere.stacked).toBeUndefined();
-    expect(Math.hypot(nowhere.x, nowhere.z)).toBeLessThan(13);
+  it('lies anyhow where nothing here has that name, and still says what it lies under', () => {
+    // A kind of tree: where those are is for whoever plants them to say.
+    const lost = gathered(inTheTree, []).find(({ id }) => id === 'fuel-oak-log')!;
+    const lying = gathered(SOURCES[1]!).find(({ id }) => id === 'fuel-oak-log')!;
+    expect(lost).toMatchObject({ by: TREE.id, x: lying.x, z: lying.z });
+    expect(Math.hypot(lost.x, lost.z)).toBeLessThan(13);
   });
 });
 

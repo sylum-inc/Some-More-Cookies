@@ -1069,9 +1069,9 @@ export function wayRound(
 
   let nearest = Infinity;
   for (const { x, z, radius } of obstacles) {
-    const room = radius + LOCOMOTION.bodyRadius + ROOM_M;
-    // Somebody who is going to stand against a thing is not going round it.
-    if (Math.hypot(goal.x - x, goal.z - z) < room) continue;
+    // One that is going to stand against a thing goes round it no further off than it will stand, and one that will be on it goes straight there.
+    const room = Math.min(radius + LOCOMOTION.bodyRadius + ROOM_M, Math.hypot(goal.x - x, goal.z - z) - 0.01);
+    if (room < radius) continue;
     const cx = x - from.x;
     const cz = z - from.z;
     const along = cx * ux + cz * uz;

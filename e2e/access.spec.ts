@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { act, advanceUntil, capture, hudBoxes, hudCollisions, outOfReach, readWorld, runMachine, waitForWorld } from './helpers.js';
+import { act, advanceUntil, capture, hudBoxes, hudCollisions, outOfReach, readWorld, runMachine, standBeside, waitForWorld } from './helpers.js';
 import { openWorld, waitForCameraStill } from './stages.js';
 
 /**
@@ -892,16 +892,8 @@ test.describe('the heads-up display does not cover itself', () => {
      * the walk in happened to be up still. The walk in has to be let go of as
      * well, or it carries them back to the fire.
      */
-    const there = await page.evaluate(() => {
-      const patch = window.__someMore!.store.state.ritual.gathering.patches[0];
-      if (!patch) return false;
-      const player = window.__someMore!.player!;
-      player.moveTarget = null;
-      player.position.x = patch.x;
-      player.position.z = patch.z;
-      return true;
-    });
-    expect(there, 'this campsite has no firewood to walk to').toBe(true);
+    const patch = await page.evaluate(() => window.__someMore!.store.state.ritual.gathering.patches[0]?.id ?? '');
+    expect(await standBeside(page, patch), 'this campsite has no firewood to walk to').toBe(true);
     const prompt = page.getByTestId('reach');
     await expect(prompt).toHaveAttribute('aria-label', /^Gather/, { timeout: 20_000 });
     await prompt.click();

@@ -29,6 +29,29 @@ export function act(page: Page, name: string, ...args: unknown[]): Promise<unkno
   );
 }
 
+/**
+ * Puts them beside something there is to reach, looking at it, where there is
+ * the most room to stand. Everything round about has had its say by then, so
+ * that it is this that is offered. False if there is no such thing.
+ */
+export function standBeside(page: Page, id: string, offM = 0.75): Promise<boolean> {
+  return page.evaluate(
+    ([id, offM]) => {
+      const { store, player, walkable } = window.__someMore!;
+      const it = walkable!.interactables.find((one) => one.id === id);
+      if (!it) return false;
+      for (const landmark of store.state.ritual.landmarks) landmark.introduced = true;
+      const room = ({ x, z }: { x: number; z: number }): number => Math.min(...walkable!.obstacles.map((one) => Math.hypot(one.x - x, one.z - z) - one.radius));
+      const round = Array.from({ length: 24 }, (_, i) => (i * Math.PI) / 12).map((way) => ({ x: it.x + Math.cos(way) * offM, z: it.z + Math.sin(way) * offM }));
+      const at = round.reduce((best, one) => (room(one) > room(best) ? one : best));
+      Object.assign(player!.position, at);
+      Object.assign(player!, { facing: Math.atan2(it.z - at.z, it.x - at.x), pitch: -0.7, moveTarget: null });
+      return true;
+    },
+    [id, offM] as const,
+  );
+}
+
 /** A compact readout of the world, used for assertions and for logging. */
 export function readWorld(page: Page): Promise<{
   stage: string;

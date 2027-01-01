@@ -22,7 +22,7 @@
  * one wood, and you will not have been anywhere.
  */
 
-import { outOfFrame, type DryGround, type PlacedLandmark } from './landmarks.js';
+import type { DryGround, PlacedLandmark } from './landmarks.js';
 import { clamp, clamp01, lerp } from './math.js';
 import { woodType, type FuelGrade } from './fire.js';
 import type { Rng } from './rng.js';
@@ -40,9 +40,11 @@ export interface FuelPatch {
    * finger-thick sticks and a stack of split logs are different places.
    */
   readonly grade: FuelGrade;
-  /** Where it is, metres from the fire pit. */
+  /** Where it is, metres from the fire pit. If it is kept by something, this is that, and where by it is for whoever draws the two of them to say. */
   readonly x: number;
   readonly z: number;
+  /** What it is kept by, or lies under, of what there is here. What nobody has said that of lies where there is room. */
+  readonly by?: string;
   /** How wet a piece from here is when you pick it up, before weather. */
   readonly moisture: number;
   /** The catalogue's own sentence about this wood. Said once, on the first pick. */
@@ -51,8 +53,6 @@ export interface FuelPatch {
   readonly label: string;
   /** And what the wood is called here, where that is not what its kind is. */
   readonly called?: string;
-  /** For what somebody has stacked, which way the ends of it look and how far off the ground it is. What nobody has lies anyhow. */
-  readonly stacked?: { readonly rotation: number; readonly upM: number };
   /** Pieces here when you arrived, so the renderer can thin what it draws. */
   readonly stock: number;
   /** Pieces left here tonight. */
@@ -77,10 +77,8 @@ export interface GatheringState {
   gathered: number;
 }
 
-/** Where somebody has stacked it: by which of the named things, and how far to the right of the front of that each sort is, how far out from it, and how far off the ground, metres. */
-export interface StackedAt extends Partial<Readonly<Record<FuelGrade, readonly [asideM: number, outM: number, upM: number]>>> {
-  readonly by: string;
-}
+/** Which sorts of a wood there are at a campsite, and how many pieces of each, if that is known. */
+export type SortsOfWood = Partial<Readonly<Record<FuelGrade, number | true>>>;
 
 /** The catalogue's shape, restated so the simulation does not import content. */
 export interface FuelSourceSpec {
@@ -90,7 +88,9 @@ export interface FuelSourceSpec {
   readonly weight: number;
   readonly foundAs: string;
   readonly moistureBias: number;
-  readonly stacked?: StackedAt;
+  /** What it is kept by: one of the named things, or a kind of tree. */
+  readonly by?: string;
+  readonly sorts?: SortsOfWood;
 }
 
 /**
@@ -110,9 +110,16 @@ function distanceFor(weight: number, radius: number): number {
  *
  * Every source yields split logs somewhere. The commoner ones also leave the
  * small stuff lying about — twigs and finger-thick sticks, which is what a
- * fire has to be started with and what the pile at camp does not have.
+ * fire has to be started with and what the pile at camp does not have. Unless
+ * the campsite says what there is, and two fence posts are two fence posts.
  */
 function gradesFor(source: FuelSourceSpec, index: number): FuelGrade[] {
+  const { sorts } = source;
+  if (sorts) return (['tinder', 'kindling', 'log'] as const).filter((grade) => sorts[grade] !== undefined);
+  return commonlyOf(source, index);
+}
+
+function commonlyOf(source: FuelSourceSpec, index: number): FuelGrade[] {
   if (source.weight >= 4) return ['tinder', 'kindling', 'log'];
   if (source.weight >= 2 || index === 0) return ['kindling', 'log'];
   return ['log'];
@@ -140,8 +147,8 @@ function stockFor(grade: FuelGrade, weight: number, plenty: number, size: number
 export interface GatheringOptions {
   /** Where there is no water. Absent where there is none to be in. */
   readonly dry?: DryGround;
-  /** What there is here with a name, for what is stacked in any of it. */
-  readonly landmarks?: readonly Pick<PlacedLandmark, 'id' | 'x' | 'z' | 'rotation'>[];
+  /** What there is here with a name, for what is kept by any of it. */
+  readonly landmarks?: readonly Pick<PlacedLandmark, 'id' | 'x' | 'z'>[];
   sources: readonly FuelSourceSpec[];
   /** Walkable radius of the campsite, metres. */
   radius: number;
@@ -186,15 +193,18 @@ export function createGathering(options: GatheringOptions): GatheringState {
     // per campsite stops every site in the catalogue having the same map.
     const bearing = index * 2.399963229728653 + rng.range(-0.3, 0.3);
     const distance = distanceFor(source.weight, radius);
-    const within = source.stacked && options.landmarks?.find(({ id }) => id === source.stacked?.by);
+    const keeper = source.by === undefined ? undefined : options.landmarks?.find(({ id }) => id === source.by);
+    // Rolled for as many sorts as its weight makes, whatever there is of it: what
+    // one wood is made of moves none of the others.
+    const spreads = new Map(commonlyOf(source, index).map((grade) => [grade, rng.range(-0.5, 0.5)]));
     for (const grade of gradesFor(source, index)) {
       // Small stuff is scattered nearer than the fallen trunk it came off.
       const pull = grade === 'tinder' ? 0.78 : grade === 'kindling' ? 0.88 : 1;
-      const spread = rng.range(-0.5, 0.5);
       const angle = bearing + (grade === 'log' ? 0 : grade === 'kindling' ? 0.24 : -0.24);
-      const r = clamp(distance * pull + spread, 2.4, radius - 1.2);
-      const put = within && source.stacked?.[grade];
-      const { x, z } = put ? outOfFrame(within, put[0], put[1]) : onDryGround(angle, r, options.dry);
+      const r = clamp(distance * pull + (spreads.get(grade) ?? 0), 2.4, radius - 1.2);
+      const { x, z } = keeper ?? onDryGround(angle, r, options.dry);
+      const many = source.sorts?.[grade];
+      const stock = typeof many === 'number' ? many : stockFor(grade, source.weight, plenty, size);
       patches.push({
         id: `fuel-${source.woodId}-${grade}`,
         woodId: wood.id,
@@ -212,9 +222,9 @@ export function createGathering(options: GatheringOptions): GatheringState {
         foundAs: source.foundAs,
         label: `${source.called ?? wood.label.toLowerCase()} ${grade === 'log' ? 'for the fire' : grade}`,
         ...(source.called === undefined ? {} : { called: source.called }),
-        ...(put ? { stacked: { rotation: within.rotation, upM: put[2] } } : {}),
-        stock: stockFor(grade, source.weight, plenty, size),
-        remaining: stockFor(grade, source.weight, plenty, size),
+        ...(source.by === undefined ? {} : { by: source.by }),
+        stock,
+        remaining: stock,
         introduced: false,
       });
     }

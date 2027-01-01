@@ -557,23 +557,28 @@ function landmarkIds(scene: unknown): string[] {
 
 const FUEL_SORTS = keysOf<FuelGrade>({ tinder: true, kindling: true, log: true });
 
-/** How far each way from the front of a landmark there can be a stack of anything, and how far up. */
-const STACKED_WITHIN = [[-12, 12], [-12, 12], [0, 1]] as const;
+/** As many pieces as a campsite can say that there are of anything: after that it is "a stack". */
+const PIECES = [1, 12] as const;
 
-/** Where a wood is stacked: by something there is here, and somewhere by it for each sort. */
-function validateStack(issues: Issues, path: string, value: unknown, scene: unknown): void {
+/** Which sorts of a wood there are: at least one of them, and how many where that is known. */
+function validateSorts(issues: Issues, path: string, value: unknown): void {
   if (!isRecord(value)) {
     issues.add(path, 'must be an object');
     return;
   }
-  const { by, ...sorts } = value;
-  oneOf(issues, `${path}.by`, by, landmarkIds(scene));
-  if (Object.keys(sorts).length === 0) issues.add(path, 'must say where at least one sort of it is');
-  for (const [sort, at] of Object.entries(sorts)) {
+  if (Object.keys(value).length === 0) issues.add(path, 'must have at least one sort of it in it');
+  for (const [sort, many] of Object.entries(value)) {
     oneOf(issues, `${path}.${sort}`, sort, FUEL_SORTS);
-    const numbers = arrayOf(issues, `${path}.${sort}`, at, STACKED_WITHIN.length, STACKED_WITHIN.length);
-    if (numbers) for (const [i, [least, most]] of STACKED_WITHIN.entries()) num(issues, `${path}.${sort}[${i}]`, numbers[i], least, most);
+    if (many === true) continue;
+    const pieces = num(issues, `${path}.${sort}`, many, ...PIECES);
+    if (pieces !== null && !Number.isInteger(pieces)) issues.add(`${path}.${sort}`, `must be a whole number of pieces (got ${pieces})`);
   }
+}
+
+/** What grows here, by the kits that it is planted from. */
+function kitIds(scene: unknown): string[] {
+  const kits = isRecord(scene) && Array.isArray(scene['vegetation']) ? scene['vegetation'] : [];
+  return kits.flatMap((kit) => (isRecord(kit) && typeof kit['kitId'] === 'string' ? [kit['kitId']] : []));
 }
 
 function validateFuel(issues: Issues, path: string, value: unknown, scene: unknown): void {
@@ -603,7 +608,8 @@ function validateFuel(issues: Issues, path: string, value: unknown, scene: unkno
     str(issues, `${sPath}.foundAs`, source['foundAs']);
     num(issues, `${sPath}.moistureBias`, source['moistureBias'], -1, 1);
     if (source['called'] !== undefined) str(issues, `${sPath}.called`, source['called'], 24);
-    if (source['stacked'] !== undefined) validateStack(issues, `${sPath}.stacked`, source['stacked'], scene);
+    if (source['by'] !== undefined) oneOf(issues, `${sPath}.by`, source['by'], [...landmarkIds(scene), ...kitIds(scene)]);
+    if (source['sorts'] !== undefined) validateSorts(issues, `${sPath}.sorts`, source['sorts']);
   });
 }
 

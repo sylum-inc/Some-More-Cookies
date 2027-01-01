@@ -2025,6 +2025,19 @@ is the whole of the hint; when it has all been seen the campsite says its one se
 as what is free of the page, whatever shape the page is, so that what is written on it can be read on
 a phone.
 
+**And the firewood is where it is said to be kept** (S39). Whoever picks up a piece is told where it came
+from, and there are thirty-nine such sentences: split rounds by the bear box, sleeper offcuts stacked square
+by somebody methodical, one broken pallet slat with the nail holes and all. What there was to see, but for
+the maple in the cedar, was one dark brown log strewn about wherever the lot had put it. Kindling was the
+spokes of a wheel round a flat brown lid, and the one pallet slat was six logs. Now each is what its sentence
+says, as many of them as it says, in the place that it says. There is a stack under a tarp by the tub at
+Ashfall Barrens, and a slate on two stones with birch under it at Foxglove Fells. At Cicada Bottoms the water
+oak is up out of the mud on two bricks, and the fat lighter is on end in a coffee can. Two old fence posts lie
+along the foot of the fence at Sweetgrass Coulee with the staples still in them, and the poplar at Loonwater
+Narrows has the marks of teeth in it. What came down off a tree is under one of that kind, and what was washed
+up is at the edge of the water. The pile by the fire is that campsite's own wood as well. The last piece that
+was put down is the first to be taken, and none of the others moves.
+
 **With less to move, nobody is swung about** (S31). Somebody who had asked for that was spared
 the bob of the walk and the shake, which are the small part of it. They were still carried in
 along the trail, down to the coals, over to the stump, over to the machine and half way round
@@ -2061,6 +2074,13 @@ What turned up on the way:
 
 - **What had been found was in the Passport under the name its file has for it**,
   `ph_carved_initials`. It goes by its title.
+- **Twigs were under the needles.** What lies on the floor is a centimetre and a half over the ground out to
+  nine metres from the fire, and a twig is thinner than that. There was a button to take one, and little or
+  nothing of it to be seen.
+- **A finch hopped straight through a boulder** at Meltwater Cirque. An animal goes round what is in its way,
+  but not if it was going to stand beside that, and then it did not matter which side of it that was.
+- **A thing that had said what it was went on being offered**, and not the wood that lay beside it, and
+  somebody with only the keys has no other way to take any.
 - **At a fire with no voice, everybody there was told which of the service's settings were
   missing.**
 - **A finished s'more could not be bitten by touching it on a phone held sideways.** The eight
@@ -2184,10 +2204,10 @@ method, and what each tool can and cannot prove, is in
 | --- | --- | --- |
 | Simulation step ≤ 1.5 ms | worst stage (roasting) **0.0156 ms mean, 0.093 ms p99** | ~96× inside |
 | Retained heap growth | **0.264 B/step over 115,200 steps** (32 simulated minutes) | flat, no leak |
-| ≤ 120 draw calls | **91 peak**, at arrival | 76 % |
-| ≤ 75,000 triangles | 50,977, at arrival | 68 % |
-| ≤ 24 MB textures | 6.98 MB, at the reveal | 29 % |
-| ≤ 200 draw calls and 88,000 triangles on the `high` setting | 170 and 85,241, both at Cedar Switchback | 85 % and 97 % |
+| ≤ 120 draw calls | **89 peak**, at arrival | 74 % |
+| ≤ 75,000 triangles | 51,286, at arrival | 68 % |
+| ≤ 24 MB textures | 7.17 MB, at the reveal | 30 % |
+| ≤ 200 draw calls and 88,000 triangles on the `high` setting | 167 at Loonwater Narrows, and 84,658 at Cedar Switchback | 84 % and 96 % |
 | ≤ 6 dynamic lights in the world, ≤ 10 in the anchored close-ups | 5, and 10 in reveal/eating | accepted, and the budget rewritten to say so |
 | Audio: no clipping | **0 clipped samples across 25 sounds**, largest DC offset 0.0064 | pass |
 
@@ -2198,8 +2218,8 @@ objects at arrival) and reached 122 as the secondary activities landed. The
 deviation entry named the fix and the fix was done: the trees, rocks and
 woodpile are instanced, and the peak came down to 83. It is 89 now, with fifteen
 kinds of tree in the catalogue and not one, and everything a campsite is said to
-have standing in it. The woodpile still picks its wood by
-`instanceId`, so reaching for a particular log still means a particular wood.
+have standing in it. The woodpile is one thing to draw for each wood that is in it,
+so reaching for a particular log still means a particular wood.
 
 What is counted is lamps that are lit. All thirteen are always there (Session 20),
 and at Pine Hollow a fourteenth, which is the sheet.
@@ -2310,7 +2330,7 @@ Recorded plainly, because a plan that only lists wins is not a plan.
 | S36 | ~~There is still too much to read.~~ **Closed** (Session 26). One plate of words at a time, two short rows at the most, nothing said that can be seen, each hint and each remark once ever, and lines of its own in each campsite's file (`says`). | Up to four of them were up at once, over what they were about. | — |
 | S37 | ~~Most of what there is to find is four plain shapes, and in the wrong places.~~ **Closed** (Session 26). All twenty-eight of the things that are found by getting down to them and looking are where their campsite's file says, and are what it says. What somebody finds only once leaves something behind. | They were the last of the stand-ins, and they are looked at from half a metre away. | — |
 | S38 | **Nineteen things are told as if they had just happened, and one of them happens.** A lantern goes by on the loop road, the light on the point misses a turn, all three vents stop, a lamp is burning on a post that has had none for decades: somebody who sits still for long enough is told so, and is looking at the same picture as before. Only the loon comes in. What they leave behind them is not drawn either, such as the new vent beside the tub, nor are the two things that belong in the Passport: the permit out of the boot, and the fog's own station. | It is a promise in the game's own voice, as S29 was, and it is the eerie half of what the place is. | The far lights (`scene/skylines.ts`), the vents, the lamp post and the radio are all there to do it with. It has to happen first, and be told after. |
-| S39 | **The wood is not where the campsite says it is kept.** Somebody who picks up a piece is told where it came from, and looks up: split rounds by the bear box at Pine Hollow, a neat stack behind the fire ring at Lantern Mesa, dwarf birch under the wall at Meltwater Cirque, fence posts at Sweetgrass Coulee, water oak on two bricks and fat lighter in a coffee can at Cicada Bottoms, a stack under a tarp by the tub at Ashfall Barrens, a bundle in the truck and slats behind the sign at Mirror Flats, birch under a slate at Foxglove Fells, offcuts stacked square behind the hut at Copperline Halt. It is all strewn about on the ground, wherever the lot put it. ~~Split maple inside the hollow cedar.~~ (Session 26) | It is the same as S37, and everybody who feeds the fire sees it. | `fuel.sources[].stacked` says by which landmark it is and where in that, and `scene/stacks.ts` draws it (ARCHITECTURE 4.1an). What it is in or on, such as the tarp and the can, has to be made. |
+| S39 | ~~The wood is not where the campsite says it is kept.~~ **Closed** (Session 26). All thirty-nine woods are kept by what their campsite's file says, each of them looks like that wood, and there are as many pieces as it says there are. | It is the same as S37, and everybody who feeds the fire sees it. | — |
 | S7 | **Audio is unheard.** Five hundred and forty tests cover its maths, its loudness, its scheduling and whether it does what the campsites' files say it does; no human has listened to it. | The SM-01's mechanical narrative is carried by sound, and so is most of what a night is like. | Someone with speakers. `npm run audio:soundscape` leaves a WAV of each night and each far-off sound in `artifacts/audio`, and `npm run audio:record` takes them down from the game itself. |
 
 ---

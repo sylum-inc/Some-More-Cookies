@@ -379,20 +379,27 @@ describe('fuels', () => {
     }
   });
 
-  it('is stacked by something that is there, or not at all', () => {
+  it('is kept by something that is there, or under a tree that grows there', () => {
     const base = requireEnvironment('cedar_switchback');
     const wrong = (over: Record<string, unknown>): string[] => {
-      const sources = base.fuel.sources.map((source) => (source.stacked ? { ...source, ...over } : source));
+      const sources = base.fuel.sources.map((source) => (source.woodId === 'oak' ? { ...source, ...over } : source));
       return validateEnvironment({ ...base, fuel: { ...base.fuel, sources } } as EnvironmentManifest).map(({ path }) => path.replace(/^.*sources\[\d\]\./, ''));
     };
-    const by = 'the_two_cedars';
-    expect(wrong({ stacked: { by, log: [4.3, 0.7, 0.05] } })).toEqual([]);
-    expect(wrong({ stacked: { by: 'the_third_cedar', log: [4.3, 0.7, 0.05] } })).toEqual(['stacked.by']);
-    expect(wrong({ stacked: { by } })).toEqual(['stacked']);
-    expect(wrong({ stacked: { by, planks: [1, 1, 0] } })).toEqual(['stacked.planks']);
-    expect(wrong({ stacked: { by, log: [4.3, 0.7] } })).toContain('stacked.log');
-    expect(wrong({ stacked: { by, log: [40, 0.7, 0.05] } })).toEqual(['stacked.log[0]']);
+    expect(wrong({ by: 'the_two_cedars' })).toEqual([]);
+    expect(wrong({ by: 'kit_hemlock' })).toEqual([]);
+    expect(wrong({ by: 'the_third_cedar' })).toEqual(['by']);
+    expect(wrong({ by: 'kit_cottonwood' }), 'which does not grow there').toEqual(['by']);
+    expect(wrong({ sorts: { log: 2, kindling: true } })).toEqual([]);
+    expect(wrong({ sorts: {} }), 'then there is none of it').toEqual(['sorts']);
+    expect(wrong({ sorts: { planks: 2 } })).toContain('sorts.planks');
+    for (const many of [0, 13, 1.5, false, 'two']) expect(wrong({ sorts: { log: many } }), String(many)).toEqual(['sorts.log']);
     expect(wrong({ called: 'the good split maple that somebody left' })).toEqual(['called']);
+  });
+
+  it('says of every wood where it is kept, but what is found where it fell', () => {
+    const anywhere = ENVIRONMENTS.flatMap(({ id, fuel }) => fuel.sources.filter(({ by }) => by === undefined).map(({ woodId }) => `${id} ${woodId}`));
+    // Left behind in the needles, off the edge of the bowl, one limb of it, and dead on the slabs.
+    expect(anywhere).toEqual(['pine_hollow oak', 'pine_hollow aspen', 'lantern_mesa pine', 'meltwater_cirque pine']);
   });
 
   it('never lists the same wood twice at one campsite', () => {

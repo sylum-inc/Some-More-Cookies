@@ -147,10 +147,10 @@ export const LOONWATER_NARROWS: EnvironmentManifest = {
   },
   fuel: {
     sources: [
-      { woodId: 'birch', weight: 7, foundAs: 'Downed birch behind the point, and bark peeled from a dead trunk that lights in any weather.', moistureBias: 0.02 },
-      { woodId: 'pine', weight: 3, foundAs: 'Dead spruce branches from the underside of live trees, which stay dry when nothing else has.', moistureBias: -0.04 },
-      { woodId: 'driftwood', weight: 3, foundAs: 'Wave-stranded on the lee shore, bleached and light.', moistureBias: 0.08 },
-      { woodId: 'aspen', weight: 2, foundAs: 'Beaver-cut poplar washed across from the island, still showing the tooth marks.', moistureBias: 0.18 },
+      { woodId: 'birch', weight: 7, foundAs: 'Downed birch behind the point, and bark peeled from a dead trunk that lights in any weather.', moistureBias: 0.02, by: 'the_point' },
+      { woodId: 'pine', called: 'spruce', weight: 3, foundAs: 'Dead spruce branches from the underside of live trees, which stay dry when nothing else has.', moistureBias: -0.04, by: 'kit_black_spruce', sorts: { kindling: true, tinder: true } },
+      { woodId: 'driftwood', weight: 3, foundAs: 'Wave-stranded on the lee shore, bleached and light.', moistureBias: 0.08, by: 'the_quartz_seam' },
+      { woodId: 'aspen', called: 'poplar', weight: 2, foundAs: 'Beaver-cut poplar washed across from the island, still showing the tooth marks.', moistureBias: 0.18, by: 'far_island' },
     ],
     note:
       'Birch bark is the best natural tinder in the product and this is the site that teaches you that: a curl of it takes a spark in rain, in wind, wet, every time. Birch itself burns fast and bright and makes a decent bed; the dead spruce underneath live trees is the trick that makes a fire possible on a wet night here.',

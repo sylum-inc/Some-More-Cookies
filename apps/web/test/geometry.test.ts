@@ -12,6 +12,7 @@ import {
   createTerrainGeometry,
   drawnTerrainHeight,
   mergeGeometries,
+  onTheLitter,
 } from '../src/render/geometry.js';
 import { ENVIRONMENTS } from '@somemore/content';
 import { bankDistance } from '@somemore/sim';
@@ -184,6 +185,23 @@ describe('the ground', () => {
       expect(above).toBeGreaterThan(-0.01);
       expect(above).toBeLessThan(0.05);
     }
+  });
+
+  it('has whatever lies there on top of the litter, and past the end of that on the ground', () => {
+    // A twig is thinner than that is deep, and a handful of them could not be found.
+    const grid = { size: 46, segments: 26, seed: 7, amplitude: 0.7 };
+    const height = (x: number, z: number): number => drawnTerrainHeight(x, z, grid);
+    const { duff, worn } = createGroundCoverGeometry({ seed: 7, outerRadius: 9.4, grid, height });
+    const top = onTheLitter(height, 9.4);
+    for (const mat of [duff, worn]) {
+      const position = mat.getAttribute('position');
+      for (let i = 0; i < position.count; i++) {
+        const [x, y, z] = [position.getX(i), position.getY(i), position.getZ(i)];
+        if (Math.hypot(x, z) < 9) expect(y - top(x, z)).toBeLessThan(1e-4);
+      }
+    }
+    expect(top(3, 5) - height(3, 5)).toBeCloseTo(0.015, 6);
+    expect(top(9, 4)).toBe(height(9, 4));
   });
 
   it.each(ENVIRONMENTS.map((one) => one.id))('has its litter lying on it at %s, all of it', (id) => {

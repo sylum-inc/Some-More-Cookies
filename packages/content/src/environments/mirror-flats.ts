@@ -143,9 +143,9 @@ export const MIRROR_FLATS: EnvironmentManifest = {
   },
   fuel: {
     sources: [
-      { woodId: 'mesquite', weight: 5, foundAs: 'A bundle in the bed of the maintenance truck that is parked at the trailhead and never moves.', moistureBias: -0.1 },
-      { woodId: 'driftwood', weight: 4, foundAs: 'Wood from an old shoreline, deposited when the lake was a lake, salt-cured and unnaturally light.', moistureBias: -0.14 },
-      { woodId: 'oak', weight: 2, foundAs: 'Broken pallet slats stacked behind the boat ramp sign.', moistureBias: -0.08 },
+      { woodId: 'mesquite', weight: 5, foundAs: 'A bundle in the bed of the maintenance truck that is parked at the trailhead and never moves.', moistureBias: -0.1, by: 'the_causeway', sorts: { log: true, kindling: true } },
+      { woodId: 'driftwood', weight: 4, foundAs: 'Wood from an old shoreline, deposited when the lake was a lake, salt-cured and unnaturally light.', moistureBias: -0.14, by: 'the_pole' },
+      { woodId: 'oak', called: 'a pallet slat', weight: 2, foundAs: 'Broken pallet slats stacked behind the boat ramp sign.', moistureBias: -0.08, by: 'boat_ramp', sorts: { log: true, kindling: true } },
     ],
     note:
       'Ancient shoreline driftwood is so dry and so salt-loaded that it lights instantly and burns with a pale, almost white flame with green at the edges. It is the strangest-looking fire in the catalogue and the fire reflected in the water beneath it doubles the effect exactly.',

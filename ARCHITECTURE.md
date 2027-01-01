@@ -1895,10 +1895,50 @@ taller than anybody, and behind that is a room of charcoal with a shelf cut into
 - **What stops anybody is the tree as it is drawn.** It has buttresses a metre deep, and with one circle
   round all of it somebody either stood well away from the bark or had their head in it.
   `hollow.test.ts` walks at it from all round.
-- **What burns is where it is said to be kept.** `fuel.sources[].stacked` in the campsite's file says by
-  which landmark, and where in that. Wood that is stacked lies in rows with its split ends to whoever
-  comes for it (`scene/stacks.ts`), one fewer for each that is taken, and so does the pile at camp. What
-  nobody has said that about is still wherever the lot put it.
+- **What burns is where it is said to be kept**, here and at every campsite: 4.1ao.
+
+### 4.1ao What there is to burn
+
+"A stack of condemned hardwood sleeper offcuts behind the hut, cut short and stacked square by somebody
+methodical." Each campsite's file has a sentence like that for each of its three or four woods, and
+whoever picks up a piece is told where it came from. There are thirty-nine of them, and what there was to
+see, but for the maple in that cedar, was one brown log strewn about wherever the lot had put it.
+
+- **The file says what each is kept by** (`fuel.sources[].by`): one of that campsite's landmarks, or one of
+  the kinds of tree there, for what has come down off those. `sorts` is which of logs, kindling and tinder
+  there are of it, and how many pieces where the sentence says so: two heavy ones, one pallet slat. Four
+  are kept by nothing in particular, and lie where there is room.
+- **Where that is, is in the model of the landmark** (`Made.wood`), next to what the wood is in or on: two
+  bricks, a tarp, a slate on two stones, a coffee can. Nobody who makes a beach knows where the one rock on
+  it is going to be, so it can give several places. `scene/heaps.ts` takes the first of them that is dry
+  and level and off the way in, has nothing else in it, and has somewhere in front of it to stand.
+- **It is down before the trees are**, and they keep off it. What lies under a kind of tree is put there
+  after them, beside the nearest that has room. Only a tree with a name is there before either: the big
+  cedar is nearly seven metres through at the foot, and has its own place.
+- **How it lies is worked out a piece at a time** (`render/laid.ts`), and each goes by nothing but the ones
+  that are there before it. So the last of them is the one that is taken, and none of what is left has
+  moved. What somebody has kept is in rows with its ends to whoever comes, or square, or one board on
+  another, or in a bundle with a cord round it until the first is taken, or on end in a can. What came down
+  by itself is on the ground or across whatever is there already, and not inside a rock.
+- **It lies on what can be seen.** The litter is a centimetre and a half over the ground, as far out as
+  there is any, and a twig that lay on the ground was under it (`onTheLitter`). A strip of sand or gravel is
+  ground as well.
+- **Each has a picture of its own** (`render/woods.ts`), and there are as many shapes as there are ways for
+  wood to be: split, as it grew, twisted by the wind, sawn with the nails still in it, curled up, cut by a
+  beaver. They are all laid out as the fire's own picture is (`firewood.ts`), so that any shape can be cut
+  out of any of them, and the bark is painted by what paints it on the trees. Where the cracks in that are
+  fine they are twice the size here: this is looked down at by somebody who is standing, and a row of cracks
+  that are each thinner than a dot is a row of spots.
+- **A lot of it is one thing to draw**, made again when something is taken from it, and darker in between the
+  pieces: that is what makes it a stack and not a striped wall. What has a roof over it has no rain and no
+  snow on it. The pile by the fire is some of everything that there is at that campsite.
+- **It is offered once the thing that it is kept by has said what it is** (`offered` in `ritual.ts`). The big
+  button went on offering to look at that, and somebody with only the keys has no other way to take the wood
+  beside it.
+
+`fuel.test.ts` asks of every lot, at every campsite, on three visits: is it on what is there, is it in
+nobody's way, can somebody walk up to it and be offered it, are there as many pieces as its sentence says,
+and is it kept by what its file says, and nothing else by anything.
 
 ### 4.2 The fidelity bump
 

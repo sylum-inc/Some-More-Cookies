@@ -1,7 +1,7 @@
 /** Code-authored low-poly geometry (ADR-0002): the ground, and what stands on it. */
 
 import * as THREE from 'three';
-import { clamp01, creekWander, terrainHeight, WATER_Y, type Heap, type WaterBasin } from '@somemore/sim';
+import { clamp01, creekWander, smoothstep, terrainHeight, WATER_Y, type Heap, type WaterBasin } from '@somemore/sim';
 
 // --- Campsite props --------------------------------------------------------
 
@@ -981,6 +981,18 @@ function laneFalloff(angle: number, lane: WornLane): number {
   return Math.exp(-t * t);
 }
 
+/**
+ * How far over the ground the litter lies: enough to win the depth test against
+ * the coarse grid under it, and under a pixel where it ends.
+ */
+const LITTER_UP_M = 0.015;
+
+/** The top of what there is underfoot: the litter, as far out as there is any, and past that the ground. A twig that lay on the ground was under it. */
+export const onTheLitter =
+  (height: (x: number, z: number) => number, outerRadius: number) =>
+  (x: number, z: number): number =>
+    height(x, z) + LITTER_UP_M * (1 - smoothstep(outerRadius - 0.4, outerRadius + 0.4, Math.hypot(x, z)));
+
 export function createGroundCoverGeometry(options: {
   seed: number;
   /**
@@ -1090,11 +1102,7 @@ export function createGroundCoverGeometry(options: {
       const r = radiiAt(s)[step] as number;
       const x = Math.cos(angle) * r;
       const z = Math.sin(angle) * r;
-      // Lifted a centimetre and a half. Enough to win the depth test against
-      // the coarse grid it lies on everywhere between that grid's vertices,
-      // small enough that the lip is under a pixel at the distance the mat
-      // ends.
-      const y = height(x, z) + 0.015;
+      const y = height(x, z) + LITTER_UP_M;
       return [x, y, z, tone(x, z, step / steps, s / spokes), x / tile, z / tile];
     };
 
@@ -1233,7 +1241,7 @@ export function createGroundCoverGeometry(options: {
           if (at.some(([x, z]) => inCreek(grid.basin, x, z))) continue;
           for (const [k, [x, z]] of at.entries()) {
             const from = boundaryAt(Math.atan2(z, x));
-            laid.positions.push(x, height(x, z) + 0.015, z);
+            laid.positions.push(x, height(x, z) + LITTER_UP_M, z);
             laid.normals.push(0, 1, 0);
             laid.uvs.push(x / duffTile, z / duffTile);
             laid.colors.push(...tone(x, z, clamp01(((radii[k] as number) - from) / (outerRadius - from))));

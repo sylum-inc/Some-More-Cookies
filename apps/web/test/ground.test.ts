@@ -2,7 +2,7 @@
  * What is lying about at a campsite: in the dry, off the path, and solid.
  */
 import { describe, expect, it } from 'vitest';
-import { bankDistance, createPlayer, createRitual, LOCOMOTION, offered, SIM_DT, stepPlayer, vec3 } from '@somemore/sim';
+import { bankDistance, createPlayer, createRitual, LOCOMOTION, offered, SIM_DT, stepPlayer, vec3, WATER_Y } from '@somemore/sim';
 import { getEnvironment } from '@somemore/content';
 import { buildCampground } from '../src/scene/campground.js';
 import { A_STEP_M, TRUNK } from '../src/scene/fallen.js';
@@ -18,7 +18,7 @@ const ends = ({ x, z, rotationY, scale }: { x: number; z: number; rotationY: num
   });
 
 describe.each(EVERY_CAMP)('%s / %s', (id, seed) => {
-  const { world, ritual, stones, fallen } = camp(id, seed);
+  const { world, ritual, fuel, stones, fallen } = camp(id, seed);
   const dry = ({ x, z }: { x: number; z: number }): number => (world.basin ? bankDistance(world.basin, x, z) : Infinity);
 
   it('has nothing you are sent to on the bed of the lake', () => {
@@ -26,7 +26,11 @@ describe.each(EVERY_CAMP)('%s / %s', (id, seed) => {
       // One that is at the water is on the edge of it.
       expect(dry(landmark), landmark.id).toBeGreaterThan(landmark.kind === 'water' ? 0 : 0.7);
     }
-    for (const patch of ritual.gathering.patches) expect(dry(patch), patch.id).toBeGreaterThan(1);
+    // Nor is any wood, but for what is said to be in the water, and that floats.
+    for (const place of fuel) {
+      const { called } = ritual.gathering.patches.find((patch) => patch.id === place.id)!;
+      if (called !== 'cypress') expect(dry(place) > 1 || groundOf(id, seed)(place.x, place.z) > WATER_Y, place.id).toBe(true);
+    }
     expect(dry(world.interactables.find(({ id: name }) => name === 'trailhead')!)).toBeGreaterThan(1);
   });
 

@@ -8,7 +8,8 @@
  */
 
 import * as THREE from 'three';
-import type { Heap, Indoors, Rng } from '@somemore/sim';
+import type { FuelGrade, Heap, Indoors, Rng } from '@somemore/sim';
+import type { Lay, Under } from './laid.js';
 import { CELLS, DRYSTONE, LANDMARK_SHEET } from './landmarkSheet.js';
 import { Solid, add, between, cross, dot, length, sub, unit, type Cell, type Point } from './tubes.js';
 
@@ -204,6 +205,32 @@ const DOT_M = 0.036;
 /** And how big it may be before it does. */
 const COARSE_M = 0.05;
 
+/** Somewhere for wood to be: what it lies in, which is turned as somebody would come for it, and what it lies on in there. */
+export interface WoodPlace {
+  readonly lies: THREE.Matrix4;
+  readonly ground: Under['ground'];
+  readonly solid: NonNullable<Under['solid']>;
+}
+
+/** Wood that is kept somewhere, or in the next best place if there is something there already; and how it lies, if not anyhow. */
+export interface KeptWood {
+  readonly places: readonly WoodPlace[];
+  readonly lay?: Lay;
+  /** No weather gets to it. */
+  readonly roofed: boolean;
+  /** There is a cord round it, until somebody takes the first of it. */
+  readonly corded: boolean;
+}
+
+/** How it is turned from the way the landmark is; and how far up off the ground, if it is on something level, or whether it is afloat where there is water. */
+interface KeptHow {
+  readonly turned?: number;
+  readonly up?: number;
+  readonly afloat?: boolean;
+  readonly roofed?: boolean;
+  readonly corded?: boolean;
+}
+
 /** What a heap of the floor is a heap of. */
 export type DriftOf = 'ground' | 'blown' | 'snow';
 
@@ -229,6 +256,12 @@ export class Made extends Solid {
   readonly kept: { readonly id: string; readonly lies: THREE.Matrix4 }[] = [];
   /** And where somebody stands for what there is to find on another of them. */
   readonly lookouts: Lookout[] = [];
+  /** The firewood that is kept by it, by the id of what there is of each. What it looks like is in `woods.ts`. */
+  readonly woods = new Map<string, KeptWood>();
+  /** What lies flat on the ground: as good as the ground, to whatever is put down there. It is over it here and there, where the ground dips. */
+  private readonly laidFlat: (readonly [Point, Point, Point])[] = [];
+  /** Round the widest of every rock. */
+  private readonly rocks: (readonly Flat[])[] = [];
   /** A gate on its hinges. */
   swings: Moving | null = null;
   /** And a windmill's wheel. */
@@ -390,6 +423,57 @@ export class Made extends Solid {
     this.kept.push({ id, lies: this.lies(at, lies) });
   }
 
+  /**
+   * Wood for the fire, as it is kept here, with its front to whoever comes for
+   * it. What is not laid in any way lies as it came down. Of several places it
+   * is in the first that has nothing else in it: nobody who makes a beach knows
+   * where the one rock on it is going to be.
+   */
+  wood(woodId: string, sort: FuelGrade, at: Flat | readonly Flat[], lay?: Lay, { turned = 0, up, afloat = false, roofed = false, corded = false }: KeptHow = {}): void {
+    const places: WoodPlace[] = [];
+    for (const one of typeof at[0] === 'number' ? [at as Flat] : (at as readonly Flat[])) {
+      this.within(one, turned, () => {
+        const lies = this.frame!;
+        const ground = (x: number, z: number): number => {
+          const high = this.inFrame(lies, () => Math.max(this.ground(x, z), this.topOfWhatLies(x, z)));
+          return afloat ? Math.max(high, this.spot.water - lies.elements[13]! - 0.02) : high;
+        };
+        places.push({ lies, ground: up === undefined ? ground : () => 0, solid: (x, z) => this.inFrame(lies, () => this.isInRock(...this.flat(x, z))) });
+      }, { up: up ?? 0 });
+    }
+    this.woods.set(`fuel-${woodId}-${sort}`, { places, ...(lay ? { lay } : {}), roofed, corded });
+  }
+
+  /** What something comes to in there, asked from anywhere else. */
+  private inFrame<T>(frame: THREE.Matrix4, ask: () => T): T {
+    const before = this.frame;
+    this.frame = frame;
+    const answer = ask();
+    this.frame = before;
+    return answer;
+  }
+
+  /** Whether that is in the widest of any rock that there is here, in the landmark's own frame. */
+  private isInRock(x: number, z: number): boolean {
+    return this.rocks.some((round) => round.reduce((inside, [ax, az], i) => {
+      const [bx, bz] = round[(i + 1) % round.length]!;
+      return az > z !== bz > z && x < ax + ((bx - ax) * (z - az)) / (bz - az) ? !inside : inside;
+    }, false));
+  }
+
+  /** How high the top of any strip is that has been laid there. */
+  private topOfWhatLies(x: number, z: number): number {
+    const [px, pz] = this.flat(x, z);
+    let high = -Infinity;
+    for (const [a, b, c] of this.laidFlat) {
+      const across = (b[0] - a[0]) * (c[2] - a[2]) - (c[0] - a[0]) * (b[2] - a[2]);
+      const s = ((px - a[0]) * (c[2] - a[2]) - (c[0] - a[0]) * (pz - a[2])) / across;
+      const t = ((b[0] - a[0]) * (pz - a[2]) - (px - a[0]) * (b[2] - a[2])) / across;
+      if (s >= 0 && t >= 0 && s + t <= 1) high = Math.max(high, a[1] + (b[1] - a[1]) * s + (c[1] - a[1]) * t);
+    }
+    return high - (this.frame?.elements[13] ?? 0);
+  }
+
   /** Something to stand on, along the middle of it from `from` to `to`. It is stone, unless this says that it is boards, or the one of them that always creaks. */
   tread(from: Point, to: Point, wide: number, { round, boards, creaks }: { round?: number; boards?: true; creaks?: true } = {}): void {
     this.treads.push({ from: this.out(from), to: this.out(to), wide, ...(round === undefined ? {} : { round }), ...(boards ? { boards } : {}), ...(creaks ? { boards: true, creaks } : {}) });
@@ -521,6 +605,7 @@ export class Made extends Solid {
         ];
       }),
     );
+    this.rocks.push(rings[heap ? 0 : 1]!.slice(0, sides).map(([px, , pz]) => this.flat(px, pz)));
     const mid: Point = [x, foot + h * 0.45, z];
     const some = (k: number): number => {
       const n = Math.sin(k * 12.9898 + x * 78.233 + z * 37.719) * 43758.5453;
@@ -775,6 +860,7 @@ export class Made extends Solid {
     for (let j = 0; j < pieces; j++) {
       for (let k = 0; k < columns; k++) {
         const [a, b, c, e] = [rows[j]![k]!, rows[j]![k + 1]!, rows[j + 1]![k + 1]!, rows[j + 1]![k]!];
+        this.laidFlat.push([this.out(a), this.out(b), this.out(c)], [this.out(a), this.out(c), this.out(e)]);
         const [w, h] = [Math.min(cell.w, Math.max(2, Math.hypot(b[0] - a[0], b[2] - a[2]) / texel)), Math.min(cell.h, Math.max(2, Math.hypot(e[0] - a[0], e[2] - a[2]) / texel))];
         const [x, y] = [cell.x + rng.next() * (cell.w - w), cell.y + rng.next() * (cell.h - h)];
         const under: Point = [(a[0] + c[0]) / 2, a[1] - 4, (a[2] + c[2]) / 2];

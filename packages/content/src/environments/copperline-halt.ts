@@ -137,9 +137,9 @@ export const COPPERLINE_HALT: EnvironmentManifest = {
   },
   fuel: {
     sources: [
-      { woodId: 'aspen', weight: 6, foundAs: 'Deadfall from the clone, everywhere, light and dry and snapping cleanly.', moistureBias: -0.08 },
-      { woodId: 'oak', weight: 3, foundAs: 'A stack of condemned hardwood sleeper offcuts behind the hut, cut short and stacked square by somebody methodical.', moistureBias: -0.14 },
-      { woodId: 'pine', weight: 2, foundAs: 'Broken fencing from the stock pen, still with staples in it.', moistureBias: -0.05 },
+      { woodId: 'aspen', weight: 6, foundAs: 'Deadfall from the clone, everywhere, light and dry and snapping cleanly.', moistureBias: -0.08, by: 'kit_aspen_invasion' },
+      { woodId: 'oak', called: 'a sleeper offcut', weight: 3, foundAs: 'A stack of condemned hardwood sleeper offcuts behind the hut, cut short and stacked square by somebody methodical.', moistureBias: -0.14, by: 'the_hut', sorts: { log: true } },
+      { woodId: 'pine', called: 'broken fence', weight: 2, foundAs: 'Broken fencing from the stock pen, still with staples in it.', moistureBias: -0.05, by: 'stock_tank' },
     ],
     note:
       'The sleeper offcuts are the good stuff and they burn hot, slow and slightly strangely — old preservative in the wood puts a green fringe on the flame edges for the first few minutes and makes the coals sit an unusually deep orange. Aspen alone is a bright, fast, disposable fire; the offcuts are what make an ember bed here.',

@@ -2648,7 +2648,10 @@ export function offered(
   if (find && !ritual.curios.some(({ secretId, looked }) => looked && LOOK + secretId === find.id)) return find;
   // A rail goes by a good many things, and is there to be stepped up on beside any of them that has nothing more to say.
   const rail = railInReach(ritual);
-  return rail && (!best || ritual.landmarks.some(({ id, introduced }) => id === best.id && introduced)) ? rail : (find ?? best);
+  if (rail && (!best || ritual.landmarks.some(({ id, introduced }) => id === best.id && introduced))) return rail;
+  // And so is any wood that is kept there.
+  const wood = done ? focused(player, world, ({ id }) => ritual.gathering.patches.some((patch) => patch.id === id && patch.remaining > 0)) : null;
+  return wood ?? find ?? best;
 }
 
 /** What comes before the name of a secret, to make it the name of something to walk up to. */

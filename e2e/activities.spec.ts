@@ -4,7 +4,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 import { BEGINS } from '../apps/web/src/scene/register.js';
 import { TRAIL_BEARING } from '../apps/web/src/scene/wood.js';
-import { LONG_NIGHT, act, advanceSeconds, capture, holdWeather, pinNight, waitForWorld } from './helpers.js';
+import { LONG_NIGHT, act, advanceSeconds, capture, holdWeather, pinNight, standBeside, waitForWorld } from './helpers.js';
 import { openWorld, waitForCameraStill } from './stages.js';
 import { besideTheFold } from './fold.js';
 import { onTheLine, onTheRail, walkIt, type Balancer } from './line.js';
@@ -1340,25 +1340,22 @@ test.describe('the woods answer', () => {
     await act(page, 'arrive');
     await waitForWorld(page, "r.stage === 'at-fire'", 'at the fire', 40_000);
     await waitForCameraStill(page);
+    // The last of them, which has none of the others lying beside it.
     const patch = await page.evaluate(() => {
-      const { store, player } = window.__someMore!;
-      const { patches } = (store.state.ritual as unknown as { gathering: { patches: { id: string; grade: string; x: number; z: number }[] } }).gathering;
-      const chosen = patches.find((one) => one.grade === 'kindling') ?? patches[0]!;
-      const out = Math.hypot(chosen.x, chosen.z);
-      // On the fire's side of it, looking down at it.
-      player!.position.x = chosen.x * (1 - 1.1 / out);
-      player!.position.z = chosen.z * (1 - 1.1 / out);
-      player!.facing = Math.atan2(chosen.z, chosen.x);
-      player!.pitch = -0.7;
-      player!.moveTarget = null;
-      return chosen.id;
+      const { patches } = window.__someMore!.store.state.ritual.gathering;
+      return patches.filter(({ grade }) => grade === 'kindling').at(-1)!.id;
     });
+    expect(await standBeside(page, patch)).toBe(true);
+    // A lot of wood is one thing to draw, with every piece of it in that.
     const lying = (): Promise<number> =>
-      page.evaluate((id) => (window.__someMore!.three!.scene.getObjectByName(id) as unknown as { count: number } | undefined)?.count ?? 0, patch);
+      page.evaluate((id) => {
+        const lot = window.__someMore!.three!.scene.getObjectByName(id) as unknown as { geometry: { getAttribute(name: string): { count: number } } } | undefined;
+        return lot?.geometry.getAttribute('position').count ?? 0;
+      }, patch);
     const before = await lying();
-    expect(before).toBeGreaterThan(3);
+    expect(before, 'corners in the lot before any of it is taken').toBeGreaterThan(0);
     const reach = page.getByTestId('reach');
-    await expect(reach).toBeVisible();
+    await expect(reach).toHaveAttribute('aria-label', 'Gather kindling');
     for (let i = 0; i < 3; i++) {
       await reach.click();
       await page.waitForTimeout(350);

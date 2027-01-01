@@ -141,9 +141,9 @@ export const FOXGLOVE_FELLS: EnvironmentManifest = {
   },
   fuel: {
     sources: [
-      { woodId: 'birch', weight: 5, foundAs: 'A bag of cut birch by the hearth, left by whoever was here last, kept dry under a slate.', moistureBias: 0.05 },
-      { woodId: 'aspen', weight: 3, foundAs: 'Willow scrub from the gill, green and difficult.', moistureBias: 0.28 },
-      { woodId: 'oak', weight: 2, foundAs: 'Bog oak — black, dense, thousands of years old, dug out of a peat hag.', moistureBias: 0.2 },
+      { woodId: 'birch', weight: 5, foundAs: 'A bag of cut birch by the hearth, left by whoever was here last, kept dry under a slate.', moistureBias: 0.05, by: 'the_fold' },
+      { woodId: 'aspen', called: 'willow', weight: 3, foundAs: 'Willow scrub from the gill, green and difficult.', moistureBias: 0.28, by: 'the_beck' },
+      { woodId: 'oak', called: 'bog oak', weight: 2, foundAs: 'Bog oak — black, dense, thousands of years old, dug out of a peat hag.', moistureBias: 0.2, by: 'peat_cutting', sorts: { log: true } },
     ],
     note:
       'The dried peat turves burn like nothing else in the product: they barely flame, they glow deep red all the way through, and the smoke is sweet and low and smells like the whole history of the place. Bog oak on a peat bed makes an ember pit that will outlast the night, and it takes real patience to get there.',

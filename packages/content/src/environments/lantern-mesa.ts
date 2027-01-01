@@ -132,9 +132,9 @@ export const LANTERN_MESA: EnvironmentManifest = {
   },
   fuel: {
     sources: [
-      { woodId: 'mesquite', weight: 7, foundAs: 'A neat stack behind the fire ring, left by whoever built it, bone dry.', moistureBias: -0.08 },
-      { woodId: 'oak', weight: 3, foundAs: 'Scrub oak from the head of the wash, hard as bone and half the size you want.', moistureBias: -0.06 },
-      { woodId: 'pine', weight: 1, foundAs: 'A single pinyon limb, resinous, that will flare and be gone.', moistureBias: -0.05 },
+      { woodId: 'mesquite', weight: 7, foundAs: 'A neat stack behind the fire ring, left by whoever built it, bone dry.', moistureBias: -0.08, by: 'ring_of_rocks' },
+      { woodId: 'oak', called: 'scrub oak', weight: 3, foundAs: 'Scrub oak from the head of the wash, hard as bone and half the size you want.', moistureBias: -0.06, by: 'dry_wash' },
+      { woodId: 'pine', called: 'the pinyon limb', weight: 1, foundAs: 'A single pinyon limb, resinous, that will flare and be gone.', moistureBias: -0.05, sorts: { log: 1 } },
     ],
     note:
       'Mesquite is slow to take and then simply refuses to stop. Get it lit early and by the time you want to roast there is a bed of coals the colour of a streetlight that will still be usable an hour later. This is the site that teaches patience.',

@@ -32,7 +32,6 @@ import {
   overTo,
   pointedAt,
   reachesMachine,
-  patchAt,
   visitLandmark,
   sandwichHeight,
   terrainHeight,
@@ -1864,6 +1863,7 @@ export function World({
         // The world is drawn at least as far as it can be walked.
         walkableRadius={walkable.radius}
         fuelPatches={ritual.gathering.patches}
+        fuelPlaces={campground.fuel}
         landmarks={ritual.landmarks}
         onGrown={setPlantings}
         onVisitLandmark={(id) => {
@@ -1904,9 +1904,9 @@ export function World({
            * the armful filled itself on the way over and the walk that was
            * meant to be the cost of the wood cost nothing at all.
            */
-          const patch = patchAt(ritual.gathering, patchId);
-          if (!patch) return;
-          const inReach = Math.hypot(player.position.x - patch.x, player.position.z - patch.z) <= GATHER_REACH;
+          const there = campground.fuel.find(({ id }) => id === patchId);
+          if (!there) return;
+          const inReach = Math.hypot(player.position.x - there.x, player.position.z - there.z) <= GATHER_REACH;
           footwork(patchId, inReach);
           if (!inReach) return;
           const result = gatherFuel(ritual, patchId);

@@ -146,10 +146,10 @@ export const CEDAR_SWITCHBACK: EnvironmentManifest = {
   },
   fuel: {
     sources: [
-      { woodId: 'pine', weight: 4, foundAs: 'Hemlock deadfall from the slope, everywhere, and damp all the way through.', moistureBias: 0.22 },
-      { woodId: 'birch', weight: 3, foundAs: 'Red alder from the creek bank, straight and easy to break.', moistureBias: 0.16 },
-      { woodId: 'oak', called: 'split maple', weight: 2, foundAs: 'Split maple from a stack inside the hollow cedar, dry because the tree is a roof.', moistureBias: -0.12, stacked: { by: 'the_two_cedars', log: [4.76, 1.02, 0.05], kindling: [3.58, 1.42, 0.05] } },
-      { woodId: 'driftwood', weight: 2, foundAs: 'Wedged in the slot by high water and dried out by wind funnelling through the gorge.', moistureBias: 0.02 },
+      { woodId: 'pine', called: 'hemlock', weight: 4, foundAs: 'Hemlock deadfall from the slope, everywhere, and damp all the way through.', moistureBias: 0.22, by: 'kit_hemlock' },
+      { woodId: 'birch', called: 'red alder', weight: 3, foundAs: 'Red alder from the creek bank, straight and easy to break.', moistureBias: 0.16, by: 'plank_bridge' },
+      { woodId: 'oak', called: 'split maple', weight: 2, foundAs: 'Split maple from a stack inside the hollow cedar, dry because the tree is a roof.', moistureBias: -0.12, by: 'the_two_cedars' },
+      { woodId: 'driftwood', weight: 2, foundAs: 'Wedged in the slot by high water and dried out by wind funnelling through the gorge.', moistureBias: 0.02, by: 'the_slot' },
     ],
     note:
       'Everything on the forest floor is wet. The stack inside the hollow cedar is the answer and it is the best-kept secret in the catalogue: a dry woodshed inside a living tree, restocked by nobody in particular. Cedar bark shredded off a trunk lights in one strike and smells like the entire coast.',

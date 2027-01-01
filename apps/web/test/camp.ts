@@ -7,11 +7,13 @@
 
 import * as THREE from 'three';
 import { ENVIRONMENTS, getEnvironment } from '@somemore/content';
-import { createRitual, terrainHeight, type RitualState } from '@somemore/sim';
+import { createRitual, terrainHeight, type FuelPatch, type RitualState } from '@somemore/sim';
 import { createSpeciesGeometries } from '../src/render/flora.js';
 import { ATLAS_SIZE, paintFloraAtlas } from '../src/render/floraAtlas.js';
 import { SPECIES_SPEC, trunkOf } from '../src/render/floraSpecies.js';
+import { WOODS, type SortOfWood } from '../src/render/woods.js';
 import { buildCampground, type Campground } from '../src/scene/campground.js';
+import { heapOf, type FuelPlace, type Heap } from '../src/scene/heaps.js';
 import { earthOver, standLandmarks, type StandingLandmark } from '../src/scene/landmarks.js';
 import { HALT } from '../src/scene/line.js';
 import { plantUndergrowth, type Planting } from '../src/scene/undergrowth.js';
@@ -103,6 +105,24 @@ export function models(id: string, seed: string): StandingLandmark[] {
 export function groundOf(id: string, seed: string): (x: number, z: number) => number {
   const { world } = camp(id, seed);
   return (x, z) => terrainHeight(x, z, world.seed, 0.7, world.basin);
+}
+
+/** Some of one sort of one wood: what the rules have of it, where that is, what a piece of it is like, and every one that there was. */
+export interface Lot {
+  readonly patch: FuelPatch;
+  readonly place: FuelPlace;
+  readonly sort: SortOfWood;
+  readonly heap: Heap;
+}
+
+/** All the wood there is at one of them but the pile by the fire. */
+export function lots(id: string, seed: string): Lot[] {
+  const { ritual, fuel, world } = camp(id, seed);
+  const site = { environmentId: id, seed: world.seed, standing: models(id, seed), ground: groundOf(id, seed) };
+  return ritual.gathering.patches.map((patch) => {
+    const place = fuel.find((one) => one.id === patch.id)!;
+    return { patch, place, sort: WOODS[id]![patch.woodId]![patch.grade]!, heap: heapOf(patch, place, site) };
+  });
 }
 
 /** What the undergrowth is told about the trees. */

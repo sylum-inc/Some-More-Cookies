@@ -676,6 +676,9 @@ const BARK_PAINTERS: Record<BarkKind, BarkPainter> = {
   },
 };
 
+/** The bark of one kind of tree, a tile of it: for what has come down off one as well as for what has not. */
+export const barkPainter = (kind: BarkKind, seed: number): ((x: number, y: number) => Rgb) => BARK_PAINTERS[kind](new Rng(seed ^ 0x6b17), seed | 0);
+
 /* -------------------------------------------------------------------------- */
 /* The tile                                                                   */
 /* -------------------------------------------------------------------------- */
@@ -686,8 +689,7 @@ const LUMA = [0.2126, 0.7152, 0.0722] as const;
 export function paintFloraAtlas(bark: BarkKind, leaf: LeafKind, seed: number): FloraAtlas {
   const data = new Uint8Array(ATLAS_SIZE * ATLAS_SIZE * 4);
 
-  const rng = new Rng(seed ^ 0x6b17);
-  const painter = BARK_PAINTERS[bark](rng, seed | 0);
+  const painter = barkPainter(bark, seed);
   const sum = [0, 0, 0];
   for (let y = 0; y < BARK_HEIGHT; y++) {
     for (let x = 0; x < BARK_WIDTH; x++) {

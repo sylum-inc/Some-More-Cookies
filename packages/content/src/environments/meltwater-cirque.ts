@@ -144,9 +144,9 @@ export const MELTWATER_CIRQUE: EnvironmentManifest = {
   },
   fuel: {
     sources: [
-      { woodId: 'pine', weight: 5, foundAs: 'Dead krummholz limbs, dense as bone and no thicker than a wrist.', moistureBias: -0.06 },
-      { woodId: 'birch', weight: 3, foundAs: 'A bundle of dwarf birch someone hauled up and cached under the wall.', moistureBias: 0.02 },
-      { woodId: 'aspen', weight: 2, foundAs: 'Driftwood off the tarn shore — floated in, then frozen and thawed a hundred times.', moistureBias: 0.16 },
+      { woodId: 'pine', called: 'krummholz', weight: 5, foundAs: 'Dead krummholz limbs, dense as bone and no thicker than a wrist.', moistureBias: -0.06 },
+      { woodId: 'birch', called: 'dwarf birch', weight: 3, foundAs: 'A bundle of dwarf birch someone hauled up and cached under the wall.', moistureBias: 0.02, by: 'shelter_wall', sorts: { kindling: true } },
+      { woodId: 'aspen', called: 'driftwood', weight: 2, foundAs: 'Driftwood off the tarn shore — floated in, then frozen and thawed a hundred times.', moistureBias: 0.16, by: 'the_tarn' },
     ],
     note:
       'Nothing here is big. The fire is built from a hundred small dense pieces, it burns hot and fast, and it will not make a bed unless you feed it patiently and keep it out of the katabatic push. Get it right and the coals sit in the rock hollow radiating upward like a hotplate.',

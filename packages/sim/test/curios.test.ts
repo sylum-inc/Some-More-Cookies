@@ -3,6 +3,7 @@ import {
   arrive,
   createRitual,
   curiosAmong,
+  gatherFuel,
   lookCloser,
   stopLooking,
   stepRitual,
@@ -201,19 +202,25 @@ describe('the things you find by looking', () => {
 });
 
 describe('what is offered where there is something to find', () => {
-  /** A table with the tackle cans under it, and somebody in front of both. */
+  /** A table with the tackle cans under it and some wood beside it, and somebody in front of all three. */
   function atTheTable(): { ritual: RitualState; offer: () => string | null } {
     const ritual = createRitual({
       campsiteSeed: 'curio-camp',
       environmentId: 'pine_hollow',
       now: 0,
       walkableRadiusM: 34,
-      world: { secrets: SECRETS, trailBearing: 0.69, landmarks: [{ id: 'the_table', label: 'The table', kind: 'built', note: 'A table.', stands: { from: 'across', outM: 6, roomM: 1 } }] },
+      world: {
+        secrets: SECRETS,
+        trailBearing: 0.69,
+        landmarks: [{ id: 'the_table', label: 'The table', kind: 'built', note: 'A table.', stands: { from: 'across', outM: 6, roomM: 1 } }],
+        fuel: [{ woodId: 'pine', weight: 1, foundAs: 'Under the table.', moistureBias: 0, by: 'the_table', sorts: { log: 3 } }],
+      },
     });
     arrive(ritual);
     const interactables: Interactable[] = [
       { id: 'the_table', x: 6, z: 0, reach: 1.5, label: 'The table' },
       { id: 'look:the_tackle_cans', x: 6, z: 0, reach: 1.5, label: 'The tackle cans', stand: { x: 5.2, z: 0.4, lookAtY: 0.7 } },
+      { id: 'fuel-pine-log', x: 5.9, z: 0.6, reach: 1.3, arc: 1.4, label: 'pine for the fire' },
     ];
     const world = createWorld({ seed: 1, radius: 34, obstacles: [], interactables });
     const player = createPlayer(vec3(5, 0, 0), 0);
@@ -224,6 +231,19 @@ describe('what is offered where there is something to find', () => {
     const { ritual, offer } = atTheTable();
     expect(offer()).toBe('the_table');
     visitLandmark(ritual, 'the_table');
+    expect(offer()).toBe('look:the_tackle_cans');
+  });
+
+  it('is the wood that is kept there after that, for as long as there is any', () => {
+    // It was the table over again, and the wood was only to be had by whoever pressed on it.
+    const { ritual, offer } = atTheTable();
+    visitLandmark(ritual, 'the_table');
+    lookCloser(ritual, 'the_tackle_cans');
+    stopLooking(ritual);
+    for (let taken = 0; taken < 3; taken++) {
+      expect(offer()).toBe('fuel-pine-log');
+      expect(gatherFuel(ritual, 'fuel-pine-log')).toBeTruthy();
+    }
     expect(offer()).toBe('look:the_tackle_cans');
   });
 

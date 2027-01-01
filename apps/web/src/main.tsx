@@ -198,16 +198,11 @@ if (typeof window !== 'undefined') {
         described: describeArmful(store.state.ritual.gathering),
       }),
       fuelPatches: () =>
-        store.state.ritual.gathering.patches.map((p) => ({
-          id: p.id,
-          woodId: p.woodId,
-          grade: p.grade,
-          x: p.x,
-          z: p.z,
-          moisture: p.moisture,
-          remaining: p.remaining,
-          foundAs: p.foundAs,
-        })),
+        store.state.ritual.gathering.patches.map((p) => {
+          // Where it is, which is for the campground to say.
+          const { x, z } = handle.walkable?.interactables.find(({ id }) => id === p.id) ?? p;
+          return { id: p.id, woodId: p.woodId, grade: p.grade, x, z, moisture: p.moisture, remaining: p.remaining, foundAs: p.foundAs };
+        }),
       // --- Secondary activities (spec §5.2) --------------------------------
       // The same entry points the interface calls when a player walks up to
       // the log, the shore or the water and touches something.

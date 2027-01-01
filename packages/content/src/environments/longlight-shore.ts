@@ -172,9 +172,9 @@ export const LONGLIGHT_SHORE: EnvironmentManifest = {
   },
   fuel: {
     sources: [
-      { woodId: 'driftwood', weight: 8, foundAs: 'Anywhere along the wrack line, silver-dry on top and soaked underneath.', moistureBias: 0.05 },
-      { woodId: 'pine', weight: 2, foundAs: 'A bundle someone carried down and did not use, going soft in the damp.', moistureBias: 0.12 },
-      { woodId: 'oak', weight: 1, foundAs: 'A single broken pallet slat, nail holes and all.', moistureBias: -0.05 },
+      { woodId: 'driftwood', weight: 8, foundAs: 'Anywhere along the wrack line, silver-dry on top and soaked underneath.', moistureBias: 0.05, by: 'wrack_line' },
+      { woodId: 'pine', weight: 2, foundAs: 'A bundle someone carried down and did not use, going soft in the damp.', moistureBias: 0.12, by: 'the_big_log', sorts: { log: 7 } },
+      { woodId: 'oak', called: 'the pallet slat', weight: 1, foundAs: 'A single broken pallet slat, nail holes and all.', moistureBias: -0.05, by: 'wrack_line', sorts: { log: 1 } },
     ],
     note:
       'Salt in the driftwood throws green and lilac into the flame edges and spits without warning. Turn a piece over before you commit — the underside is always wetter than it looks, and the steam it makes is half the character of this fire.',

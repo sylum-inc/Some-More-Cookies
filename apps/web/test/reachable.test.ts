@@ -67,7 +67,9 @@ describe('what the simulation places', () => {
       });
 
       it('puts every patch of firewood somewhere you can reach', () => {
-        for (const patch of ritual.gathering.patches) {
+        const { fuel } = camp(environment.id, `reachable-${environment.id}`);
+        expect(fuel).toHaveLength(ritual.gathering.patches.length);
+        for (const patch of fuel) {
           const distance = Math.hypot(patch.x, patch.z);
           expect(distance, `${patch.id} is ${distance.toFixed(1)} m out, past a ${radius} m fence`).toBeLessThanOrEqual(
             standableRadius(radius),

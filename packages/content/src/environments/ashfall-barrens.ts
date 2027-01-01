@@ -143,9 +143,9 @@ export const ASHFALL_BARRENS: EnvironmentManifest = {
   },
   fuel: {
     sources: [
-      { woodId: 'pine', weight: 5, foundAs: 'Dead limbs off the survivor pines, silvered and resin-hard.', moistureBias: -0.02 },
-      { woodId: 'birch', weight: 4, foundAs: 'A stack under a tarp by the tub, replenished by whoever looks after this place.', moistureBias: -0.06 },
-      { woodId: 'driftwood', weight: 2, foundAs: 'Pieces washed down the melt channel and dried on the warm ground beside a vent.', moistureBias: -0.12 },
+      { woodId: 'pine', weight: 5, foundAs: 'Dead limbs off the survivor pines, silvered and resin-hard.', moistureBias: -0.02, by: 'kit_survivor_pine' },
+      { woodId: 'birch', weight: 4, foundAs: 'A stack under a tarp by the tub, replenished by whoever looks after this place.', moistureBias: -0.06, by: 'the_tub' },
+      { woodId: 'driftwood', weight: 2, foundAs: 'Pieces washed down the melt channel and dried on the warm ground beside a vent.', moistureBias: -0.12, by: 'steam_vents' },
     ],
     note:
       'Anything left on the warm ground by a vent for an hour comes out drier than it went in, which is a genuinely useful trick and one nobody tells you. Birch bark from the tarp stack lights in a breath, even in rain.',

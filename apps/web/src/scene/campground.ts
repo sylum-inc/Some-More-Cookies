@@ -32,6 +32,7 @@ import { layTrunks, trunksInTheWay, type Trunk } from './fallen.js';
 import { landmarksCover, landmarksInTheWay, landmarksIndoors, landmarksKeepClear, landmarksUnderfoot, standLandmarks, type StandingLandmark } from './landmarks.js';
 import { findsOn, type PlacedFind } from './finds.js';
 import { findsInTheWood } from './findsInTheWood.js';
+import { placedBefore, placedUnderTrees, type FuelPlace } from './heaps.js';
 import { BAG_AT, LAYOUT, benchToWorld, campFurniture, hashSeed } from './layout.js';
 import { foldAt, troddenBeside } from './listening.js';
 import { CHAIR, WAY_OUT, walkedAt } from './line.js';
@@ -40,7 +41,7 @@ import { poolId } from './pools.js';
 import { BESIDE_IT_M, frontOfTub, tubId } from './soak.js';
 import { bareRockBefore } from './shadowplay.js';
 import { layStones, rockOf, stonesInTheWay, type Stone } from './stones.js';
-import { TRAIL_BEARING, plantWood, type Wood } from './wood.js';
+import { TRAIL_BEARING, namedTrunks, plantWood, type Wood } from './wood.js';
 
 /** As far as anybody leans, or looks down at anything from, metres. What is any further off than that is across the water. */
 const NEAR_ENOUGH_M = 3;
@@ -56,8 +57,18 @@ export interface Campground {
   readonly standing: readonly StandingLandmark[];
   /** What there is to find on them tonight, and how it is looked at. */
   readonly finds: readonly PlacedFind[];
+  /** Where each lot of firewood is. */
+  readonly fuel: readonly FuelPlace[];
   /** Everything standing or reachable here, and the room each needs. */
   readonly keepOut: readonly { readonly x: number; readonly z: number; readonly radius: number }[];
+}
+
+/**
+ * What there is to reach for where there is some wood, which the same list of
+ * places has drawn there: and how wet what you pick up is goes by what it is.
+ */
+function woodAt({ id, x, z, up }: FuelPlace, label: string): Interactable {
+  return { id, x, z, reach: 1.3, arc: 1.4, up, label };
 }
 
 /** What there is to reach for where a thing to find is. */
@@ -104,6 +115,46 @@ export function buildCampground(
   // What was built here, or fell here with a name, was here before the wood was.
   const standing = standLandmarks({ environmentId, seed, radius, basin: basin ?? undefined, ground, landmarks: ritual.landmarks, planOnly: true });
   const finds = findsOn(standing, ritual.curios);
+  const { patches } = ritual.gathering;
+  // Everything at the water only exists where there is water.
+  const atTheWater: readonly Interactable[] = shore && spec
+    ? [
+        { id: 'water-edge', x: shoreX, z: shoreZ, reach: 1.9, up: 0 },
+        ...(spec.skippable
+          ? [
+              {
+                id: 'stones',
+                x: shoreX - Math.sin(shore.bearing) * 0.6,
+                z: shoreZ + Math.cos(shore.bearing) * 0.6,
+                reach: 1.2,
+                up: 0,
+              },
+            ]
+          : []),
+        ...(spec.fishable
+          ? [
+              {
+                id: 'rod',
+                x: shoreX + Math.sin(shore.bearing) * 0.7,
+                z: shoreZ - Math.cos(shore.bearing) * 0.7,
+                reach: 1.2,
+                up: 0.7,
+              },
+            ]
+          : []),
+      ]
+    : [];
+  const kits = (environment?.scene.vegetation ?? []).map((kit) => ({ kitId: kit.kitId, density: kit.density, minHeight: kit.heightRange.min, maxHeight: kit.heightRange.max }));
+  // What there is to do there, and what there is to find, has the place to itself. So have the trees with names, one of which is seven metres through.
+  const taken = [
+    ...namedTrunks({ seed, kits, landmarks: ritual.landmarks, ...(basin ? { basin } : {}) }),
+    ...atTheWater.map(({ x, z }) => ({ x, z, radius: 0.6 })),
+    ...finds.flatMap(({ at, stand }) => [{ x: at.x, z: at.z, radius: 0.4 }, { ...stand, radius: 0.5 }]),
+    ...(ritual.tidepools?.pools ?? []).map(({ x, z, radiusM }) => ({ x, z, radius: radiusM + 0.4 })),
+  ];
+  const fuel = placedBefore(patches, { environmentId, seed, standing, ground }, { taken, radius });
+  const named = new Map(patches.map(({ id, label }) => [id, label]));
+  const toGather = (places: readonly FuelPlace[]): Interactable[] => places.map((place) => woodAt(place, named.get(place.id)!));
 
   const interactables: Interactable[] = [
     /*
@@ -147,51 +198,9 @@ export function buildCampground(
     // A little more reach than the radio: the torch lies low on the log,
     // and at 0.9 m you are standing over it and looking past it.
     { id: 'torch', x: LAYOUT.torch[0], z: LAYOUT.torch[2], reach: 1.35 },
-    // Everything at the water only exists where there is water.
-    ...(shore && spec
-      ? ([
-          { id: 'water-edge', x: shoreX, z: shoreZ, reach: 1.9, up: 0 },
-          ...(spec.skippable
-            ? [
-                {
-                  id: 'stones',
-                  x: shoreX - Math.sin(shore.bearing) * 0.6,
-                  z: shoreZ + Math.cos(shore.bearing) * 0.6,
-                  reach: 1.2,
-                  up: 0,
-                },
-              ]
-            : []),
-          ...(spec.fishable
-            ? [
-                {
-                  id: 'rod',
-                  x: shoreX + Math.sin(shore.bearing) * 0.7,
-                  z: shoreZ - Math.cos(shore.bearing) * 0.7,
-                  reach: 1.2,
-                  up: 0.7,
-                },
-              ]
-            : []),
-        ] as Interactable[])
-      : []),
-    /*
-     * The places at this campsite where there is wood.
-     *
-     * Positions come from the simulation rather than being invented here,
-     * because the same list decides where the sticks are drawn and how wet
-     * what you pick up is — the catalogue's own account of the firewood at
-     * this site, which until now nothing had ever shown anybody.
-     */
-    ...ritual.gathering.patches.map((patch) => ({
-      id: patch.id,
-      x: patch.x,
-      z: patch.z,
-      reach: 1.3,
-      arc: 1.4,
-      up: 0.1,
-      label: patch.label,
-    })),
+    ...atTheWater,
+    // The places where there is wood, but for what has come down off a tree that is not planted yet.
+    ...toGather(fuel),
     /*
      * And the named things that make this campsite this campsite.
      *
@@ -244,12 +253,7 @@ export function buildCampground(
         radius,
         cover: environment.character.treeCover,
         skyOpenness: environment.scene.skyOpenness,
-        kits: environment.scene.vegetation.map((kit) => ({
-          kitId: kit.kitId,
-          density: kit.density,
-          minHeight: kit.heightRange.min,
-          maxHeight: kit.heightRange.max,
-        })),
+        kits,
         ...(basin ? { basin } : {}),
         keepOut: clear,
         landmarks: ritual.landmarks,
@@ -258,14 +262,19 @@ export function buildCampground(
 
   // What grows low can grow on the line and in the wash, and does.
   const keepOut = [...reachables, ...landmarksCover(standing), ...campFurniture(), ...(ritual.shadowPlay ? bareRockBefore(ritual.shadowPlay) : []), ...(fold ? troddenBeside(fold) : [])];
-  const taken = [...clear, ...keepOut];
+  const inUse = [...clear, ...keepOut];
   /** Whether something this wide could lie there: not in the water, not on the way in, not in the machine. */
   const free = (x: number, z: number, room: number): boolean => {
     if (basin && bankDistance(basin, x, z) < room) return false;
     const along = x * Math.cos(TRAIL_BEARING) + z * Math.sin(TRAIL_BEARING);
     if (along > 0 && Math.abs(z * Math.cos(TRAIL_BEARING) - x * Math.sin(TRAIL_BEARING)) < room + 0.7) return false;
-    return taken.every((thing) => Math.hypot(thing.x - x, thing.z - z) > thing.radius + room);
+    return inUse.every((thing) => Math.hypot(thing.x - x, thing.z - z) > thing.radius + room);
   };
+  const offTrees = placedUnderTrees(patches, { trees: wood?.trees ?? [], radius, free }, fuel);
+  fuel.push(...offTrees);
+  const under = offTrees.map(({ x, z }) => ({ x, z, radius: 0.9 }));
+  inUse.push(...under);
+  keepOut.push(...under);
   const stones = layStones({ seed: mixSeeds(seed, hashString(environmentId)), rock: rockOf(environmentId), ground, free });
   const fallen = layTrunks({ seed, wood, ground, free });
   const obstacles: readonly Obstacle[] = [
@@ -282,9 +291,9 @@ export function buildCampground(
   // And what is on one of the trees, now that there are some.
   const onTrees = findsInTheWood(ritual.curios, { seed, radius, ...(basin ? { basin } : {}), trees: wood?.trees ?? [], obstacles, ground });
   keepOut.push(...onTrees.map(({ stand }) => ({ ...stand, radius: 0.5 })));
-  const world = createWorld({ seed, radius, ...(basin ? { basin } : {}), obstacles, interactables: [...interactables, ...onTrees.map(lookedAt)], decks: landmarksUnderfoot(standing), indoors: landmarksIndoors(standing), ...(ritual.rail ? { line: { ...WAY_OUT, topAt: (along: number, aside: number) => walkedAt(ground, along, aside) } } : {}) });
+  const world = createWorld({ seed, radius, ...(basin ? { basin } : {}), obstacles, interactables: [...interactables, ...toGather(offTrees), ...onTrees.map(lookedAt)], decks: landmarksUnderfoot(standing), indoors: landmarksIndoors(standing), ...(ritual.rail ? { line: { ...WAY_OUT, topAt: (along: number, aside: number) => walkedAt(ground, along, aside) } } : {}) });
 
-  return { wood, stones, fallen, standing, finds: [...finds, ...onTrees], keepOut, world: ritual.mothSheet ? withSheet(world, ritual.mothSheet, sheetId(ritual)!) : world };
+  return { wood, stones, fallen, standing, fuel, finds: [...finds, ...onTrees], keepOut, world: ritual.mothSheet ? withSheet(world, ritual.mothSheet, sheetId(ritual)!) : world };
 }
 
 /**

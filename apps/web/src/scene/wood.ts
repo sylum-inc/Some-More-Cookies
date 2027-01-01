@@ -133,6 +133,31 @@ function angleBetween(a: number, b: number): number {
   return d;
 }
 
+/** The trees among what grows here, and what its file says of each. */
+function speciesOf(kits: readonly WoodKit[]): Map<SpeciesId, WoodKit> {
+  const wanted = new Map<SpeciesId, WoodKit>();
+  for (const kit of kits) {
+    const species = KIT_SPECIES[kit.kitId];
+    if (species) wanted.set(species, kit);
+  }
+  return wanted;
+}
+
+/** What there is to walk into of the trees that have names: those are where they are before there is any other. */
+export function namedTrunks({ seed, basin, kits, landmarks = [] }: Pick<WoodOptions, 'seed' | 'basin' | 'kits' | 'landmarks'>): { readonly x: number; readonly z: number; readonly radius: number }[] {
+  const trunks: { x: number; z: number; radius: number }[] = [];
+  const tools: LandmarkTools = {
+    stand: (species, x, z, heightM, { variant = 0, trunk } = {}) => {
+      if (species !== 'redcedar' || variant !== HOLLOW_CEDAR) trunks.push({ x, z, radius: trunk ?? trunkOf({ species, variant, scale: heightM / SPECIES_SPEC[species].nominalM }) });
+    },
+    ground: (x, z) => terrainHeight(x, z, seed, 0.7, basin),
+    wanted: speciesOf(kits),
+    other: (id) => landmarks.find((one) => one.id === id),
+  };
+  for (const landmark of landmarks) plantLandmark(landmark, tools);
+  return trunks;
+}
+
 export function plantWood(options: WoodOptions): Wood {
   const { seed, radius, basin, kits } = options;
   const keepOut = options.keepOut ?? [];
@@ -142,11 +167,7 @@ export function plantWood(options: WoodOptions): Wood {
   /** Trunk radius of each planted tree, alongside `trees`. */
   const trunks: number[] = [];
 
-  const wanted = new Map<SpeciesId, WoodKit>();
-  for (const kit of kits) {
-    const species = KIT_SPECIES[kit.kitId];
-    if (species) wanted.set(species, kit);
-  }
+  const wanted = speciesOf(kits);
 
   const cover = treesForCover(
     options.cover,
@@ -276,7 +297,7 @@ export function plantWood(options: WoodOptions): Wood {
   /* --- The named ones, which everything else keeps clear of ---------------- */
 
   for (const landmark of options.landmarks ?? []) {
-    plantLandmark(landmark, { rng, stand, ground, wanted, other: (id) => options.landmarks?.find((one) => one.id === id) });
+    plantLandmark(landmark, { stand, ground, wanted, other: (id) => options.landmarks?.find((one) => one.id === id) });
   }
 
   /* --- The big ones first --------------------------------------------------- */
@@ -579,7 +600,6 @@ interface Extra {
 }
 
 interface LandmarkTools {
-  rng: Rng;
   stand: (species: SpeciesId, x: number, z: number, heightM: number, extra?: Extra) => void;
   ground: (x: number, z: number) => number;
   wanted: ReadonlyMap<SpeciesId, WoodKit>;

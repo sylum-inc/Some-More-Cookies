@@ -10,6 +10,7 @@
  */
 
 import { ROCK_POOLS, SHEET, SHELF, TUB, WALL, cordAt, lerp } from '@somemore/sim';
+import { bundled, crosswise, inRows, onEnd, piled } from './laid.js';
 import { CELLS as C } from './landmarkSheet.js';
 import { Made, type Flat, type Lump, type Spot } from './landmarkMaker.js';
 import { PLATFORM, graded, lineYaw } from './line.js';
@@ -29,6 +30,10 @@ const SALTED: Point = [1.4, 1.38, 1.32];
 const CEDAR_GREY: Point = [0.92, 0.88, 0.84];
 
 const upTo = (n: number): number[] => Array.from({ length: n }, (_, i) => i);
+
+/** From there by steps to the one side and the other, for what is to lie in the first of them that has room: no further than `most` either way, metres. */
+const about = (first: number, most: number, step = 0.7): number[] =>
+  upTo(Math.ceil((most * 4) / step)).map((i) => first + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * step).filter((along) => Math.abs(along) <= most);
 
 /** A flat stone big enough to stand on and look out from. */
 function lookout(m: Made, [x, z]: Flat, [w, h, d]: Point, turn = 0.4): Lump {
@@ -92,18 +97,20 @@ const bearBox: Build = (m) =>
     m.slab({ at: [0, 0.16 + h * 0.48, d / 2 + 0.024], size: [0.19, 0.055, 0.05], top: C.steel });
     m.stop(-0.32, 0, 0.42);
     m.stop(0.32, 0, 0.42);
-    // "Firewood is stacked against its north side."
+    // "Firewood is stacked against its north side", and "sold on the honour system": so there is a can for the money.
     const [x, z] = northWall(m);
     m.within([(x * w) / 2, (z * d) / 2], Math.atan2(x, z), () => {
-      for (const [row, n] of [4, 3, 4, 2].entries()) {
-        for (const i of upTo(n)) {
-          const [r, long] = [m.spot.rng.range(0.062, 0.084), m.spot.rng.range(0.24, 0.29)];
-          const [y, out] = [0.07 + row * 0.132, 0.1 + i * 0.155 + (row % 2) * 0.07];
-          m.pole([-long + m.spot.rng.range(-0.04, 0.04), y, out], [long, y + m.spot.rng.range(-0.012, 0.012), out], r, r * 0.94, C.bark, 6, C.endGrain);
-        }
-      }
-      m.stop(0, 0.34, 0.36);
+      // Along the back of it, from there.
+      const back = x || 1;
+      m.wood('pine', 'log', [-0.08 * back, 0.25], inRows(4));
+      m.wood('pine', 'kindling', [0.6 * back, 0.24], inRows(5));
+      m.wood('pine', 'tinder', [0.98 * back, 0.2], inRows(5));
+      m.stop(-0.08 * back, 0.26, 0.35);
     });
+    const [cx, cz, lid] = [x * (w / 2 - 0.13) + z * 0.3, z * (d / 2 - 0.13) + x * 0.16, 0.2 + h];
+    m.drum(cx, cz, [0.064, lid], [0.064, lid + 0.14], C.can, { sides: 9 });
+    m.disc([cx, lid + 0.141, cz], 0.064, 0.064, C.steel, 9);
+    m.slab({ at: [cx, lid + 0.143, cz], size: [0.052, 0.006, 0.014], yaw: 0.5, top: C.black });
   });
 
 /** A block of something without the front of it, when that is what there is to find. */
@@ -261,6 +268,8 @@ const bigLog: Build = (m) => {
     const [x, z] = at(from + (to - from) * t);
     m.stop(x, z, thick(t) + 0.03);
   }
+  // "A bundle someone carried down and did not use", up against it.
+  m.wood('pine', 'log', about(3.4, 15, 1.1).map((along) => at(along, 4.72)), bundled, { turned: 0.5, corded: true });
 };
 
 const plankWalk: Build = (m) => {
@@ -293,7 +302,7 @@ const plankWalk: Build = (m) => {
 const wrackLine: Build = (m) => {
   const { spot } = m;
   const { rng } = spot;
-  const tide = (along: number): Flat => spot.shore(0.72 + 0.4 * Math.sin(along * 0.8 + 1) + 0.22 * Math.sin(along * 2.1), along);
+  const tide = (along: number, over = 0): Flat => spot.shore(0.72 + 0.4 * Math.sin(along * 0.8 + 1) + 0.22 * Math.sin(along * 2.1) + over, along);
   for (const i of upTo(22)) {
     const along = -6.4 + i * 0.6 + rng.range(-0.2, 0.2);
     const by = rng.range(-0.14, 0.14);
@@ -341,6 +350,13 @@ const wrackLine: Build = (m) => {
     const [a, long] = [rng.range(0, TAU), rng.range(0.3, 0.8)];
     m.pole(m.on(x - Math.cos(a) * long, z - Math.sin(a) * long * 0.5, 0.05), m.on(x + Math.cos(a) * long, z + Math.sin(a) * long * 0.5, 0.04), 0.032, 0.014, C.silver, 5);
   }
+  // And what of it burns: driftwood anywhere along it, and one slat of a pallet.
+  // But for where the float is, and its rope.
+  const washedUp = (first: number): Flat[] => about(first, 6.4).filter((by) => Math.abs(by - 0.5) > 1.4).map((by) => tide(by, 0.45));
+  m.wood('driftwood', 'log', washedUp(3.2));
+  m.wood('driftwood', 'kindling', washedUp(-4.1));
+  m.wood('driftwood', 'tinder', washedUp(1.6));
+  m.wood('oak', 'log', washedUp(5.2));
 };
 
 /** How far the hole for a pool is cut back from the pool, which has a collar of its own to cover the difference. */
@@ -588,6 +604,11 @@ const ringOfRocks: Build = (m) =>
     }
     for (const [a, long] of [[0.4, 0.34], [1.9, 0.28], [3.6, 0.3]] as const) m.pole(m.on(-Math.cos(a) * long, -Math.sin(a) * long, 0.05), m.on(Math.cos(a) * long, Math.sin(a) * long, 0.09), 0.034, 0.02, C.char, 5);
     m.stop(0, 0, 0.62);
+    // "A neat stack behind the fire ring, left by whoever built it."
+    m.wood('mesquite', 'log', [0.06, -1.24], inRows(4));
+    m.wood('mesquite', 'kindling', [0.78, -1.06], inRows(5), { turned: 0.12 });
+    m.wood('mesquite', 'tinder', [-0.7, -1.08], inRows(5), { turned: -0.1 });
+    m.stop(0.06, -1.24, 0.35);
   });
 
 const dryWash: Build = (m) => {
@@ -609,6 +630,9 @@ const dryWash: Build = (m) => {
     }
   });
   for (const i of upTo(8)) m.rock(rng.range(-6, 6), -0.75 + rng.range(-0.5, 0.4), [rng.range(0.16, 0.38), rng.range(0.12, 0.24), rng.range(0.16, 0.3)], { sides: 6, sink: 0.3 });
+  // "From the head of the wash", which is as far up it as there is any.
+  m.wood('oak', 'log', [-4.4, -1.9]);
+  m.wood('oak', 'kindling', [-2.9, -1.6]);
 };
 
 /* --- Meltwater Cirque ------------------------------------------------------ */
@@ -634,6 +658,9 @@ const tarnSlab: Build = (m) => {
   // And past the end of them it is deep, and as clear as it is anywhere. It stands in what has come down off the headwall since.
   const [x, z] = PACK.at;
   const bed = m.ground(x, z);
+  // What floats in is left along the edge of it.
+  m.wood('aspen', 'log', about(2.7, 7).map((along) => m.spot.shore(0.55, along)));
+  m.wood('aspen', 'kindling', about(-2.3, 7).map((along) => m.spot.shore(0.55, along)));
   m.find('mc_thing_in_the_tarn', [x, bed + PACK.up, z], { faces: [Math.sin(PACK.turned), 0.09, Math.cos(PACK.turned)], up: [0.05, 1, 0], eye: [-0.3, next + PACK.eye, -3.55], stand: [-0.3, -3.15], wide: 0.5, high: 0.78 });
   for (const [dx, dz, w, h] of [[-0.24, 0.02, 0.26, 0.15], [0.2, 0.09, 0.3, 0.13], [0.02, -0.15, 0.34, 0.16], [0.42, -0.2, 0.2, 0.12], [-0.5, 0.3, 0.3, 0.14]] as const) m.rock(x + dx, z + dz, [w, h, w * 0.8], { sides: 6, sink: 0.25 });
 };
@@ -655,6 +682,8 @@ const shelterWall: Build = (m) => {
   m.perch([x, m.ground(x, z) + 0.51, z]);
   m.rock(-0.4, -1.2, [0.4, 0.16, 0.34], { flat: true });
   m.disc(m.on(0.1, -1.7, 0.03), 0.36, 0.36, C.char, 9);
+  // "A bundle of dwarf birch someone hauled up and cached under the wall": along the foot of it, inside.
+  m.wood('birch', 'kindling', [-0.68, -2.38], bundled, { turned: 0.62, corded: true });
 };
 
 const bootCache: Build = (m) =>
@@ -760,6 +789,8 @@ const fenceLine: Build = (m) => {
     }
     last = foot;
   }
+  // "Two cedar fence posts, replaced and stacked": along the foot of it, on the side that the fire is.
+  m.wood('oak', 'log', spot.shore(24.8, 3.3), undefined, { turned: Math.PI });
 };
 
 const gravelBar: Build = (m) => {
@@ -773,6 +804,8 @@ const gravelBar: Build = (m) => {
     m.tinted(rng.chance(0.4) ? [1.12, 0.98, 0.84] : [0.9, 0.94, 1], () => m.rock(x, z, [s * 1.25, s * 0.55, s], { sides: 7, cell: C.polished, top: C.polished, sink: 0.3 }));
     if (i > 24) break;
   }
+  // "Stranded by a high water", and some of it has been since before the grass had grown round that.
+  for (const [sort, first] of [['log', 1.7], ['kindling', -1.7], ['tinder', 3.1]] as const) m.wood('driftwood', sort, about(first, 4.2).map((along) => spot.shore(1, along)));
 };
 
 const buffaloRub: Build = (m) =>
@@ -853,6 +886,26 @@ const fishingPlatform: Build = (m) => {
   m.perch([-1.62, top + 1.95, far + 0.1]);
   for (const x of [-1, 1]) m.perch([x * (w / 2 + 0.6), spot.water, far + 1.2], { wet: true, faces: [-x, 0, 0.4] });
   m.tread([0, top, near], [0, top, far], w, { boards: true });
+  // On the side of it that is away from the way in: there is a gauge at the other. "Split and stacked, up off the mud on two bricks": one under each of the bottom two.
+  const side = spot.shore(0, 1)[0] < 0 ? -1 : 1;
+  const stack: Flat = [side * (w / 2 + 0.62), near - 0.2];
+  m.within(stack, 0.1, () => {
+    for (const x of [-0.17, 0.17]) m.slab({ at: m.on(x, 0, 0.03), size: [0.105, 0.075, 0.215], top: C.brick });
+  });
+  m.wood('oak', 'log', stack, crosswise(3, 2), { turned: 0.1, up: 0.068 });
+  m.wood('oak', 'kindling', [stack[0] + side * 0.56, near - 0.1], inRows(5), { turned: 0.1 });
+  m.wood('oak', 'tinder', [stack[0] + side * 0.9, near + 0.02], inRows(5), { turned: 0.1 });
+  m.stop(...stack, 0.34);
+  // "Fat lighter, in a coffee can", on the near end of the boards.
+  const can: Flat = [-side * (w / 2 - 0.3), near - 0.32];
+  const tin = { radius: 0.082, high: 0.17 };
+  m.drum(...can, [tin.radius, top], [tin.radius, top + tin.high], C.can, { sides: 9 });
+  m.drum(...can, [tin.radius * 0.94, top + 0.06], [tin.radius * 0.94, top + tin.high], C.rust, { sides: 9, inside: true });
+  m.disc([can[0], top + 0.07, can[1]], tin.radius * 0.94, tin.radius * 0.94, C.black, 9);
+  m.wood('pine', 'tinder', can, onEnd(tin.radius * 0.9, tin.high), { up: top - m.ground(...can) + 0.01 });
+  // And what has come down the river and been caught by the posts.
+  m.wood('driftwood', 'log', [-side * (w / 2 + 0.42), -1.75], undefined, { turned: Math.PI / 2, afloat: true });
+  m.wood('driftwood', 'kindling', [side * (w / 2 + 0.4), -2.2], undefined, { turned: Math.PI / 2, afloat: true });
 };
 
 const drumFire: Build = (m) =>
@@ -988,7 +1041,25 @@ const soakingBox: Build = (m) =>
     const note: Point = [aside - 0.19, high - 0.045, to - 0.25];
     m.find('ab_who_keeps_the_tub', note, { ...downAt(note, [-1, 0], UNDER_BENCH.down, 0.5), wide: 0.142, high: 0.142 });
     for (const sx of [-0.55, 0, 0.55]) m.stop(sx, 0, 0.56);
+    underATarp(m);
   });
+
+/** "A stack under a tarp by the tub, replenished by whoever looks after this place": at the end of it that the bench is not. */
+function underATarp(m: Made): void {
+  const [x, z] = [TUB.wideM / 2 + 1.12, 0.1];
+  m.within([x, z], 0.16, () => {
+    m.wood('birch', 'log', [-0.24, 0], inRows(4), { roofed: true });
+    m.wood('birch', 'kindling', [0.28, 0.02], inRows(6), { roofed: true });
+    m.wood('birch', 'tinder', [0.52, 0.08], undefined, { roofed: true });
+    // Four sticks, the front two longer, and it hangs down at the back.
+    const [half, front, back] = [0.66, 0.36, -0.36];
+    const corner = (side: number, end: number): Point => m.on(side * half, end, end > 0 ? 0.78 : 0.56);
+    for (const side of [-1, 1]) for (const end of [front, back]) m.pole(m.on(side * half, end, -0.15), add(corner(side, end), [0, 0.03, 0]), 0.018, 0.016, C.pole, 4);
+    const sag = (side: number, end: number): Point => add(between(between(corner(-1, end), corner(1, end), (side + 1) / 2), corner(0, end), 0), [0, -0.07 * (1 - side * side), 0]);
+    const hem = (side: number): Point => m.on(side * half * 1.02, back - 0.13, 0.2 + 0.05 * Math.sin(side * 3 + 1));
+    m.cloth([1, 0, -1, -2].map((row) => [-1, -0.33, 0.33, 1].map((side): Point => (row === 1 ? add(sag(side, front), [0, 0, 0.1]) : row === 0 ? add(between(sag(side, front), sag(side, back), 0.5), [0, -0.05 * (1 - side * side), 0]) : row === -1 ? sag(side, back) : hem(side)))), C.olive, [1, 1]);
+  });
+}
 
 /** "The count is always thirty-one." */
 export const STAKES = 31;
@@ -1026,6 +1097,11 @@ const steamVents: Build = (m) => {
       m.stop(0, 0, 0.34);
     });
   }
+  // "Dried on the warm ground beside a vent", and not in the channel that it came down.
+  const beside = (...order: readonly number[]): Flat[] =>
+    order.flatMap((k) => [[1.25, 0.2], [-1.25, 0.2], [0.9, 0.9], [-0.9, 0.9], [1, -0.8], [-1, -0.8]].map(([x, z]) => [m.spot.vents[k % m.spot.vents.length]![0] + x!, m.spot.vents[k % m.spot.vents.length]![1] + z!] as const));
+  m.wood('driftwood', 'log', beside(0, 1, 2));
+  m.wood('driftwood', 'kindling', beside(1, 2, 0));
 };
 
 const ashDunes: Build = (m) => {
@@ -1103,6 +1179,9 @@ const boatRamp: Build = (m) => {
     m.find('mf_the_ramp_sign', [0.03, 1.5, 0.074], { eye: [0.05, 1.53, 0.72], stand: [0.05, 0.86], wide: 0.38, high: 0.28 });
     // In the one side of it, with enough behind the plate to hold it there, and over none of what that says.
     m.keeps('mf_the_ramp_sign', [0.455, 1.545, 0.049], { up: [0.07, 1, 0] });
+    // "Stacked behind the boat ramp sign."
+    m.wood('oak', 'log', [0.1, -0.5], piled(3), { turned: Math.PI / 2 });
+    m.wood('oak', 'kindling', [0.72, -0.46], piled(3, 0.3));
   });
 };
 
@@ -1121,6 +1200,9 @@ const causeway: Build = (m) => {
     const [bx, bz] = spot.trail(4.16 + i * 0.36, (i % 2 ? 0.12 : -0.12));
     m.tinted([0.36, 0.35, 0.37], () => m.strip([[x, z], [bx, bz]], 0.1, C.gravel, 0.044));
   }
+  // As far as anybody has carried it from the truck that is at the other end.
+  m.wood('mesquite', 'log', spot.trail(6.9, 1.75), bundled, { turned: 0.5, corded: true });
+  m.wood('mesquite', 'kindling', spot.trail(6.3, 1.9), bundled, { turned: -0.3, corded: true });
 };
 
 const rangeLookout: Build = (m) =>
@@ -1165,6 +1247,8 @@ const measuringPole: Build = (m) => {
   });
   // And the last of the ones it was measured from, at the edge.
   m.rock(0.2, -0.6, [0.5, 0.26, 0.4], { flat: true, cell: C.salt, top: C.salt });
+  // "Wood from an old shoreline", which is further up than there is any now.
+  for (const [sort, first] of [['log', -1.9], ['kindling', 1.7], ['tinder', 3]] as const) m.wood('driftwood', sort, about(first, 9).map((along) => m.spot.shore(1.9, along)));
 };
 
 /* --- Foxglove Fells -------------------------------------------------------- */
@@ -1200,6 +1284,20 @@ const sheepfold: Build = (m) =>
       m.slab({ at: [0, 0.95, 0], size: [1.66, 0.2, 0.7], top: C.slabTop, side: C.stone });
       m.slab({ at: [0, 0.45, -0.26], size: [1.04, 0.9, 0.1], top: C.char });
       m.disc([0, 0.03, 0.1], 0.5, 0.42, C.char, 9);
+      // "Cut birch by the hearth, left by whoever was here last, kept dry under a slate", and the bag that it came in.
+      m.within([1.38, 0.2], -0.16, () => {
+        for (const x of [-0.46, 0.46]) m.slab({ at: m.on(x, 0, 0.2), size: [0.12, 0.56, 0.36], top: C.stone });
+        m.slab({ at: m.on(0, 0, 0.505), size: [1.14, 0.045, 0.52], roll: 0.02, top: C.slabTop, side: C.stone });
+        m.wood('birch', 'log', [0, 0.02], inRows(4), { roofed: true });
+        for (const [x, round] of [[-0.46, 0.22], [0, 0.35], [0.46, 0.22]] as const) m.stop(x, 0, round);
+      });
+      const bag: Flat = [-1.24, 0.22];
+      m.tinted([0.92, 0.84, 0.7], () => {
+        m.drum(...bag, [0.19, m.ground(...bag) - 0.03], [0.15, m.ground(...bag) + 0.25], C.sand, { sides: 9, times: 1, rough: 0.1 });
+        m.drum(...bag, [0.14, m.ground(...bag) + 0.05], [0.15, m.ground(...bag) + 0.25], C.sand, { sides: 9, times: 1, inside: true });
+      });
+      m.wood('birch', 'kindling', bag, onEnd(0.14, 0.25), { up: 0.01 });
+      m.wood('birch', 'tinder', [-1.66, 0.3]);
     });
   });
 
@@ -1220,6 +1318,8 @@ const beck: Build = (m) => {
       if (s > 0.7) m.stop(x, z, s * 0.42);
     }
   });
+  m.wood('aspen', 'log', about(2.5, 6).map((along) => spot.shore(1, along)));
+  m.wood('aspen', 'kindling', about(-2.3, 6).map((along) => spot.shore(1, along)));
 };
 
 const waymarkCairn: Build = (m) =>
@@ -1297,6 +1397,8 @@ const peatCutting: Build = (m) => {
   // up onto the moor, which has not stopped growing.
   for (const i of upTo(7)) m.stop(-w / 2 + (i * w) / 6, face - 0.5, 0.45, { grown: true });
   for (const x of [-3, -1, 1, 3]) m.clear(x, face - 1.8, 2);
+  // "Dug out of a peat hag", and left on the edge of it.
+  m.wood('oak', 'log', [-1.95, face + 0.85]);
 };
 
 const gateToNowhere: Build = (m) => {
@@ -1351,6 +1453,8 @@ const plankBridge: Build = (m) => {
     }
     m.tread([0, 0.035, -0.1], [0, 0.035, long + 0.1], 0.68, { boards: true });
   }, { up: y - m.ground(...near) });
+  m.wood('birch', 'log', about(-2, 7).map((along) => spot.shore(1.05, along)));
+  m.wood('birch', 'kindling', about(1.6, 7).map((along) => spot.shore(1.1, along)));
 };
 
 const slot: Build = (m) => {
@@ -1374,6 +1478,9 @@ const slot: Build = (m) => {
   // "A pool at the bottom that holds a green light even at night."
   const [x, z] = spot.shore(-spot.wideM * 0.52, 0.2);
   m.disc([x, spot.water + 0.012, z], Math.min(1.5, spot.wideM * 0.42), Math.min(1.15, spot.wideM * 0.42), C.greenPool, 14);
+  // "Wedged in the slot by high water", which was over the rocks on this side.
+  m.wood('driftwood', 'log', about(1.9, 3.4).map((along) => spot.shore(0.55, along)));
+  m.wood('driftwood', 'kindling', about(-1.5, 3.4).map((along) => spot.shore(0.55, along)));
 };
 
 const trailSign: Build = (m) =>
@@ -1437,6 +1544,8 @@ const theTwoCedars: Build = (m) => {
     for (const side of x === 0 ? [1] : [-1, 1]) m.stop(aside + x * side, z, radius);
   }
   // And what is stacked in it, which has the one side to itself.
+  m.wood('oak', 'log', [aside + 0.46, 1.02], inRows(5), { up: 0.05, roofed: true });
+  m.wood('oak', 'kindling', [aside - 0.72, 1.42], inRows(5), { up: 0.05, roofed: true });
   m.stop(aside + 0.46, 0.96, 0.4);
   // Nothing grows in there, nor where whoever keeps it full has gone in and out.
   m.clear(aside, middle, 1.1, 'trodden');
@@ -1642,6 +1751,9 @@ const stockTank: Build = (m) =>
       m.pole(at(i), at(i + 1), 0.026, 0.026, C.galvanised, 4);
     }
     m.disc([0, h - 0.26, 0], r - 0.02, r - 0.02, C.duckweed, 16);
+    // What there is left of the pen that it watered.
+    m.wood('pine', 'log', [1.62, 0.5], piled(2, 0.5), { turned: 0.5 });
+    m.wood('pine', 'kindling', [-1.6, 0.55]);
     // "A float valve that has not worked in years."
     m.pole([-0.95, -0.1, -0.78], [-0.95, h + 0.12, -0.78], 0.03, 0.03, C.galvanised, 5);
     m.pole([-0.95, h + 0.1, -0.78], [-0.2, h - 0.14, -0.2], 0.012, 0.012, C.brass, 4);
@@ -1728,6 +1840,11 @@ const platelayersHut: Build = (m) =>
     shut([jamb + 0.13, mz], [mx - 0.26, mz]);
     shut([HUT.bench.from + 0.1, HUT.bench.deep - room[1] - 0.1], [HUT.bench.to - 0.08, HUT.bench.deep - room[1] - 0.1], 0.1);
     shut([room[0] - 0.3, hearth.from + 0.1], [room[0] - 0.3, hearth.to - 0.1], 0.14);
+
+    // "Behind the hut, cut short and stacked square by somebody methodical."
+    m.wood('oak', 'log', [0.5, -front - 0.46], crosswise(2), { turned: Math.PI });
+    m.stop(0.5, -front - 0.46, 0.34);
+    m.clear(0.5, -front - 1.6, 1.05, 'trodden');
 
     const { shelf } = HUT;
     const at: Point = [shelf.at, floor + shelf.high + shelf.over, shelf.deep - room[1]];
@@ -1833,7 +1950,16 @@ const thePoint: Build = (m) =>
     m.rock(-1.25, -1.5, [1.9, 0.86, 1], { flat: true, sides: 8, from: height(0.4, -0.46) - 0.5, sink: 0, turn: 0.3 });
     m.rock(1.7, 0.7, [0.9, 0.5, 0.8], { sides: 8 });
     m.rock(-2.2, 0.9, [0.6, 0.34, 0.5], { sides: 7 });
+    downBehindThePoint(m);
   });
+
+/** "Downed birch behind the point, and bark peeled from a dead trunk that lights in any weather." */
+function downBehindThePoint(m: Made): void {
+  const behind = (...first: Flat[]): Flat[] => [...first, ...about(0, 4.5, 1.3).flatMap((x): Flat[] => [[x, 3], [x, 4.2]])];
+  m.wood('birch', 'log', behind([-2, 2.7], [2.2, 2.7]));
+  m.wood('birch', 'kindling', behind([-3.1, 1.8], [3.2, 1.8]));
+  m.wood('birch', 'tinder', behind([-3.3, 3.2], [3.4, 3.2]));
+}
 
 const fireGrate: Build = (m) =>
   m.within([0, -0.62], 0, () => {
@@ -1916,6 +2042,8 @@ const quartzSeam: Build = (m) => {
   // As far along that from the white as there is flat rock for it to lie on.
   if (edge) m.keeps('ln_the_answer', between(edge.far, edge.white, 0.13 / runs(edge)), { faces: sub(edge.far, edge.white), up: edge.up });
   m.tread([0, top, mid - long / 2], [0, top, mid + long / 2], w, { round: 0.62 });
+  m.wood('driftwood', 'log', about(-2.4, 9).map((along) => spot.shore(1, along)));
+  m.wood('driftwood', 'kindling', about(2.5, 9).map((along) => spot.shore(1, along)));
 };
 
 /** How far apart the two birches are, and so how long the poles have to be. */
@@ -1940,11 +2068,15 @@ const canoeRest: Build = (m) => {
   });
 };
 
-const islandLookout: Build = (m) =>
+const islandLookout: Build = (m) => {
   m.tinted(PINK_GRANITE, () => {
     lookout(m, [0, -0.9], [2.2, 0.5, 1.7], 0.6);
     m.rock(-1.5, -0.6, [0.8, 0.55, 0.7], { sides: 8 });
   });
+  // "Beaver-cut poplar washed across from the island."
+  m.wood('aspen', 'log', about(-2, 7).map((along) => m.spot.shore(1, along)));
+  m.wood('aspen', 'kindling', about(1.9, 7).map((along) => m.spot.shore(1, along)));
+};
 
 /* --- All of them ----------------------------------------------------------- */
 

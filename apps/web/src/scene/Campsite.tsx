@@ -18,7 +18,6 @@ import {
   isRising,
   mixSeeds,
   terrainHeight,
-  WOOD_TYPES,
   indoorsAt,
   type FuelPatch,
   type PlaceState,
@@ -74,13 +73,14 @@ import {
   createDriftGeometry,
   createTerrainGeometry,
   drawnTerrainHeight,
+  onTheLitter,
   terrainGridFor,
-  mergePlaced,
 } from '../render/geometry.js';
-import { createSplitLogGeometry, createWholeLogGeometry, woodTexture } from '../render/firewood.js';
+import { createWholeLogGeometry, woodTexture } from '../render/firewood.js';
 import { Landmarks, touch } from './Landmarks.js';
 import { asDrawn, earthOver, highWaterBy, landmarksDrifts, landmarksIndoors, standLandmarks } from './landmarks.js';
-import { STACKED_M, stackOf, stacked } from './stacks.js';
+import { Fuel, PileAtCamp } from './Fuel.js';
+import type { FuelPlace } from './heaps.js';
 
 /** One empty list, so that a default is not a new one every render. */
 const NOTHING: readonly never[] = [];
@@ -99,6 +99,7 @@ export interface CampsiteProps {
    * found something. What is drawn thins as you work a place over.
    */
   fuelPatches?: readonly FuelPatch[];
+  fuelPlaces?: readonly FuelPlace[];
   /** Reaching for a piece at one of them. */
   onGather?: (patchId: string) => void;
   /**
@@ -202,11 +203,6 @@ const MOON_FLOOR = 12;
 const SWEEP_COLOUR = 0xfff3d6;
 const SWEEP_ON_THE_CAMP = 3;
 
-const PALE = new THREE.Color(0xffffff);
-/** A wood that has been split. Half its bark's colour: the split faces are on the same sheet, and the whole of it would paint the pale half of a pile dark brown. */
-const ofSplit = (woodId: string, settings: RenderSettings): THREE.MeshStandardMaterial =>
-  createPs1Material({ settings, map: woodTexture(), color: new THREE.Color(WOOD_TYPES[woodId]?.bark ?? 0x5a4632).lerp(PALE, 0.5), roughness: 1 });
-
 /** Scratch, so easing the sky every frame allocates nothing. */
 const TMP_COLOR = new THREE.Color();
 /** A second one: the hour now moves four albedos, not one. */
@@ -278,6 +274,9 @@ const WET_DARKENING = 0.5;
  */
 const EARTH = { terrain: [1.09, 0.98, 0.9], duff: [1.19, 0.96, 0.855], worn: [1.08, 0.985, 0.9] } as const;
 
+/** As far out from the fire as the litter is laid, metres. */
+const LITTER_TO_M = 9.4;
+
 /**
  * Lying snow, as paint for the *ground*.
  *
@@ -331,6 +330,7 @@ export function Campsite({
   fallen = NOTHING,
   onTakeWood,
   fuelPatches,
+  fuelPlaces,
   onGather,
   landmarks,
   onVisitLandmark,
@@ -675,7 +675,7 @@ export function Campsite({
     const cover = createGroundCoverGeometry({
       seed,
       spokes: drawDistance < 26 ? 14 : drawDistance < 36 ? 20 : 26,
-      outerRadius: 9.4,
+      outerRadius: LITTER_TO_M,
       height: groundAt,
       grid: terrainGrid,
       lanes: wornLanes,
@@ -1069,64 +1069,10 @@ export function Campsite({
     return out;
   }, [rocks, fallen]);
 
-  /** The woodpile, as one instanced stack, with the ends of it towards the fire. */
-  const woodpileItems = useMemo(() => stacked({ x: 1.7, y: 0, z: -0.9, rotation: 0 }, 'log', 12), []);
-
-  /**
-   * The pile, split into one instanced group per species it holds.
-   *
-   * Interleaved rather than sorted into blocks: a real pile is mixed, and a
-   * neat row of each kind would read as a shop shelf. The species a log
-   * belongs to is decided by its position in the stack, exactly as `onPick`
-   * always assumed.
-   */
-  const woodpileBySpecies = useMemo(() => {
-    const groups = new Map<string, ScatterItem[]>();
-    woodpileItems.forEach((item, i) => {
-      const woodId = fuelIds[i % fuelIds.length] ?? 'oak';
-      const bucket = groups.get(woodId);
-      if (bucket) bucket.push(item);
-      else groups.set(woodId, [item]);
-    });
-    return [...groups].map(([woodId, items]) => ({ woodId, items, material: ofSplit(woodId, settings) }));
-  }, [woodpileItems, fuelIds, settings]);
-
   const grown = useMemo(() => (landmarks ?? []).filter((landmark) => wood?.trees.some((tree) => tree.landmarkId === landmark.id)), [landmarks, wood]);
   const weathered = useRef({ wet: 0 });
 
-  /** One bark material per wood, shared by every place that wood is found. */
-  const deadfallMaterials = useMemo(() => {
-    const byWood: Record<string, THREE.Material> = {
-      __fallback: createPs1Material({
-        settings,
-        map: woodTexture(),
-        color: 0x5a4632,
-        roughness: 1,
-      }),
-    };
-    for (const patch of fuelPatches ?? []) {
-      if (byWood[patch.woodId]) continue;
-      // Paler than the standing tree: dead wood is, and it has to clear the
-      // 5-bit floor by torchlight or it is not there.
-      const pale = new THREE.Color(WOOD_TYPES[patch.woodId]?.bark ?? 0x5a4632).lerp(new THREE.Color(0xcfc3a6), 0.45);
-      byWood[patch.woodId] = createPs1Material({
-        settings,
-        map: woodTexture(),
-        color: pale.getHex(),
-        roughness: 1,
-      });
-    }
-    return byWood;
-  }, [fuelPatches, settings]);
-  const stackedMaterials = useMemo(
-    () => Object.fromEntries((fuelPatches ?? []).filter((patch) => patch.stacked).map(({ woodId }) => [woodId, ofSplit(woodId, settings)])),
-    [fuelPatches, settings],
-  );
-
-  const litterMaterial = useMemo(
-    () => createPs1Material({ settings, map: getTexture('bark', { size: 64, seed }), color: 0xb9a98a, roughness: 1 }),
-    [settings, seed],
-  );
+  const fuelSite = useMemo(() => ({ environmentId: environmentId ?? '', seed, standing, ground: onTheLitter(groundAt, LITTER_TO_M) }), [environmentId, seed, standing, groundAt]);
 
   /**
    * The stones lying in the dirt.
@@ -1149,11 +1095,9 @@ export function Campsite({
   /**
    * The sticks and needles lying on the clearing floor.
    *
-   * Its own material rather than the fuel patches' litter heap, because that
-   * one is also worn by a bare `coneGeometry` and this one asks for vertex
-   * colours — a geometry without the attribute under a material that wants it
-   * reads the generic vertex attribute, which is the black-ground trap this
-   * whole pass exists to close.
+   * It asks for vertex colours, and a geometry without the attribute under a
+   * material that wants it reads the generic vertex attribute, which is the
+   * black-ground trap this whole pass exists to close.
    */
   const sprigMaterial = useMemo(
     () =>
@@ -1167,85 +1111,6 @@ export function Campsite({
     [settings, seed],
   );
   const logGeometry = useMemo(() => createWholeLogGeometry(1.9, 0.19), []);
-  const woodpileGeometry = useMemo(() => createSplitLogGeometry(0.55, 0.07), []);
-
-  /*
-   * Deadfall, kindling and twigs, where the campsite says they are.
-   *
-   * Three sizes because they are three different things to find: a fallen limb
-   * you have to break up, a scatter of finger-thick sticks, and the litter
-   * underneath that a fire actually gets started with. What is drawn thins as
-   * a place is worked over, so somewhere you have been three times looks it.
-   */
-  const deadfallGeometries = useMemo(
-    () => ({
-      log: createWholeLogGeometry(0.72, 0.085, { broken: true, stubs: 1 }),
-      // Thicker than life, on purpose: at internal resolution a
-      // finger-thick stick twenty metres from the fire is under one pixel,
-      // and the frame that exists to show "here is the wood" was black.
-      kindling: createWholeLogGeometry(0.5, 0.035, { broken: true, sides: 5 }),
-      tinder: createWholeLogGeometry(0.32, 0.024, { broken: true, sides: 4 }),
-    }),
-    [],
-  );
-  /** What somebody has split and stacked. */
-  const stackedGeometries = useMemo(
-    () => ({ log: woodpileGeometry, kindling: createSplitLogGeometry(...STACKED_M.kindling), tinder: createSplitLogGeometry(...STACKED_M.tinder) }),
-    [woodpileGeometry],
-  );
-
-  // The simulation takes from the patches where they lie, so the list is the
-  // same list however much has gone from it, and a heap somebody had carried
-  // off to the last stick was still there.
-  const lying = fuelPatches?.map((patch) => patch.remaining).join() ?? '';
-  /**
-   * A low heap of litter under the sticks at each, so the patch reads as a
-   * place from a distance and the sticks read as lying on something. One thing
-   * to draw, however many places there are.
-   */
-  const litterHeaps = useMemo(() => {
-    const cone = new THREE.ConeGeometry(0.8, 0.07, 7);
-    const heaps = (fuelPatches ?? [])
-      .filter(({ grade, stacked: put }) => grade !== 'log' && !put)
-      .map(({ grade, x, z }) => {
-        const across = grade === 'kindling' ? 0.55 : 0.4;
-        return { geometry: cone, position: [x, terrainHeight(x, z, seed, 0.7, basin) + 0.01, z] as const, scale: [across, 1, across] as const };
-      });
-    const made = heaps.length > 0 ? mergePlaced(heaps) : null;
-    cone.dispose();
-    return made;
-  }, [fuelPatches, seed, basin]);
-  useEffect(() => () => litterHeaps?.dispose(), [litterHeaps]);
-
-  const deadfallGroups = useMemo(() => {
-    if (!fuelPatches || fuelPatches.length === 0) return [];
-    return fuelPatches.map((patch) => {
-      // All of it that there is, and not some to show that there is some.
-      if (patch.stacked) return { patch, items: stackOf(patch, terrainHeight(patch.x, patch.z, seed, 0.7, basin)) };
-      const rng = mulberry(seed ^ hashPatchId(patch.id));
-      const drawn = patch.grade === 'log' ? 4 : patch.grade === 'kindling' ? 9 : 13;
-      const left = patch.stock > 0 ? patch.remaining / patch.stock : 0;
-      const count = Math.max(patch.remaining > 0 ? 1 : 0, Math.round(drawn * left));
-      const spread = patch.grade === 'log' ? 0.75 : patch.grade === 'kindling' ? 0.55 : 0.4;
-      const items: ScatterItem[] = [];
-      for (let i = 0; i < count; i++) {
-        const angle = rng() * Math.PI * 2;
-        const distance = Math.sqrt(rng()) * spread;
-        const x = patch.x + Math.cos(angle) * distance;
-        const z = patch.z + Math.sin(angle) * distance;
-        items.push({
-          x,
-          y: terrainHeight(x, z, seed, 0.7, basin) + (patch.grade === 'log' ? 0.085 : patch.grade === 'kindling' ? 0.035 : 0.024),
-          rotationY: rng() * Math.PI * 2,
-          scale: 0.75 + rng() * 0.5,
-          z,
-        });
-      }
-      return { patch, items };
-    });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [fuelPatches, lying, seed, basin]);
-
   // --- Sky ---------------------------------------------------------------
   /*
    * The hour, from the simulation, or the curated night if there is no
@@ -2138,26 +2003,6 @@ export function Campsite({
         receiveShadow
       />
 
-      {/* Woodpile — the fuel source the player draws from. Taking a log is a
-          matter of reaching for one, not of pressing a labelled control, and
-          which log you reach for still decides which wood you get: the
-          instance the ray hit is the log in your hand. */}
-      {/*
-        One instanced stack per species, so the pile is visibly mixed.
-        
-        `onPick` has always handed back the species of the individual log the
-        ray hit, which makes the woodpile the most consequential choice at the
-        campsite: pine catches from almost nothing and leaves you nothing,
-        mesquite will not light on a cold fire and leaves a bed worth roasting
-        over. Drawn in one material, that choice was real and completely
-        unknowable -- indistinguishable from picking at random.
-        
-        Splitting the stack by species costs one draw call per wood the
-        environment actually offers, which is two or three, and turns the pile
-        into something you can read: pale logs are the light fast ones, dark
-        logs are the dense slow ones. That is true of real wood, and it is the
-        entire lesson this system exists to teach.
-      */}
       {/*
         The named things.
 
@@ -2186,39 +2031,9 @@ export function Campsite({
           </mesh>
         ))}
 
-
-      {/*
-        The firewood that is not at camp.
-
-        One instanced call per place. `onPick` carries which place was touched,
-        so reaching for a stick out on the slope means that slope's wood, at
-        that slope's moisture, exactly as reaching into the pile means the pile.
-      */}
-      {litterHeaps && <mesh name="litter-heaps" geometry={litterHeaps} material={litterMaterial} receiveShadow />}
-      {deadfallGroups.map(({ patch, items }) => (
-        <Scatter
-          key={patch.id}
-          name={patch.id}
-          geometry={(patch.stacked ? stackedGeometries : deadfallGeometries)[patch.grade]}
-          material={(patch.stacked ? stackedMaterials : deadfallMaterials)[patch.woodId] ?? (deadfallMaterials['__fallback'] as THREE.Material)}
-          items={items}
-          // A stick is thinner than one dot of either shadow map, from as far off as these lie. And what is stacked is under something.
-          castShadow={patch.grade === 'log' && !patch.stacked}
-          receiveShadow
-          {...(onGather ? { onPick: () => onGather(patch.id) } : {})}
-        />
-      ))}
-
-      {woodpileBySpecies.map((group) => (
-        <Scatter
-          key={group.woodId}
-          name="woodpile"
-          geometry={woodpileGeometry}
-          material={group.material}
-          items={group.items}
-          {...(onTakeWood ? { onPick: () => onTakeWood(group.woodId) } : {})}
-        />
-      ))}
+      {/* The firewood: what is not at camp yet, and what is. */}
+      {fuelPatches && fuelPlaces && <Fuel patches={fuelPatches} places={fuelPlaces} site={fuelSite} settings={settings} weathered={weathered.current} onGather={onGather} />}
+      <PileAtCamp woodIds={fuelIds} site={fuelSite} settings={settings} weathered={weathered.current} onTake={onTakeWood} />
 
       {/* Precipitation */}
       <lineSegments
@@ -2420,16 +2235,6 @@ function lightPosition(altitude: number, azimuth: number, floor = 6, distance = 
   return [x * distance, Math.max(floor, y * distance), z * distance];
 }
 
-/** A stable small hash of a patch id, so each place scatters differently. */
-function hashPatchId(id: string): number {
-  let hash = 0x811c9dc5;
-  for (let i = 0; i < id.length; i++) {
-    hash ^= id.charCodeAt(i);
-    hash = Math.imul(hash, 0x01000193) >>> 0;
-  }
-  return hash;
-}
-
 /** One placed instance: where it stands, which way it faces, how big it is. */
 /**
  * One dark pool per prop, and one draw call for all of them.
@@ -2547,8 +2352,6 @@ export interface ScatterItem {
   z: number;
   rotationY: number;
   scale: number;
-  /** Leaning over, radians. */
-  tilt?: number;
   /** Lighter or darker than the next one, about 1. All of them have one or none has. */
   tone?: number;
 }
@@ -2561,9 +2364,6 @@ export interface ScatterItem {
  * over the 120-call budget in ARCHITECTURE §10, and was recorded as a known
  * deviation whose stated fix was exactly this. Fifty-odd trunks become four
  * calls; nothing about the picture changes.
- *
- * `onPick` still gets which instance was touched, so reaching for a particular
- * log in the pile keeps meaning a particular wood.
  */
 function Scatter({
   geometry,
@@ -2573,7 +2373,6 @@ function Scatter({
   innerRef,
   receiveShadow = false,
   castShadow = true,
-  onPick,
 }: {
   geometry: THREE.BufferGeometry;
   material: THREE.Material;
@@ -2595,7 +2394,6 @@ function Scatter({
    * standing among.
    */
   castShadow?: boolean;
-  onPick?: (index: number) => void;
 }): React.ReactElement | null {
   const ownRef = useRef<THREE.InstancedMesh>(null);
   const meshRef = innerRef ?? ownRef;
@@ -2608,8 +2406,7 @@ function Scatter({
     for (let i = 0; i < items.length; i++) {
       const item = items[i] as ScatterItem;
       dummy.position.set(item.x, item.y, item.z);
-      // Rolled about its own length, and then turned.
-      dummy.rotation.set(item.tilt ?? 0, item.rotationY, 0, 'YXZ');
+      dummy.rotation.set(0, item.rotationY, 0);
       dummy.scale.setScalar(item.scale);
       dummy.updateMatrix();
       mesh.setMatrixAt(i, dummy.matrix);
@@ -2630,21 +2427,6 @@ function Scatter({
       castShadow={castShadow}
       receiveShadow={receiveShadow}
       {...(name ? { name } : {})}
-      {...(onPick
-        ? {
-            onClick: (event: { stopPropagation: () => void; instanceId?: number }) => {
-              event.stopPropagation();
-              onPick(event.instanceId ?? 0);
-            },
-            onPointerOver: (event: { stopPropagation: () => void }) => {
-              event.stopPropagation();
-              if (typeof document !== 'undefined') document.body.style.cursor = 'pointer';
-            },
-            onPointerOut: () => {
-              if (typeof document !== 'undefined') document.body.style.cursor = 'auto';
-            },
-          }
-        : {})}
     />
   );
 }

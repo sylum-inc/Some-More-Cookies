@@ -7,20 +7,19 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { requireEnvironment } from '@somemore/content';
-import { LOCOMOTION, SIM_DT, createPlayer, gatherFuel, indoorsAt, overTo, reachable, stepPlayer, vec3, wayTo } from '@somemore/sim';
+import { LOCOMOTION, SIM_DT, createPlayer, indoorsAt, overTo, reachable, stepPlayer, vec3, wayTo } from '@somemore/sim';
 import { createSpeciesGeometries } from '../src/render/flora.js';
 import { HOLLOW_CEDAR } from '../src/render/floraSpecies.js';
 import { HOLLOW } from '../src/render/measures.js';
 import { outOf } from '../src/scene/landmarks.js';
-import { STACKED_M, stackOf, stacked } from '../src/scene/stacks.js';
 import { treeStands } from '../src/scene/wood.js';
-import { SEEDS, camp, groundOf, models } from './camp.js';
+import { SEEDS, camp, groundOf, lots, models } from './camp.js';
 
 const CEDAR = 'cedar_switchback';
 const seenFromBothSides = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
 
 describe.each(SEEDS)('the hollow cedar, on the visit called %s', (seed) => {
-  const { world, wood, ritual } = camp(CEDAR, seed);
+  const { world, wood } = camp(CEDAR, seed);
   const one = models(CEDAR, seed).find(({ id }) => id === 'the_two_cedars')!;
   const tree = wood!.trees.filter(({ species, variant }) => species === 'redcedar' && variant === HOLLOW_CEDAR);
   const bark = new THREE.Mesh(createSpeciesGeometries('redcedar', world.seed)[HOLLOW_CEDAR]!, seenFromBothSides);
@@ -30,7 +29,7 @@ describe.each(SEEDS)('the hollow cedar, on the visit called %s', (seed) => {
   inside.position.set(one.x, one.y, one.z);
   inside.rotation.y = Math.PI / 2 - one.rotation;
   inside.updateMatrixWorld();
-  const patches = ritual.gathering.patches.filter(({ stacked: how }) => how);
+  const kept = lots(CEDAR, seed).filter(({ patch }) => patch.by === 'the_two_cedars');
   const [room] = world.indoors!;
   const [fx, fz] = outOf(one, [HOLLOW.aside, HOLLOW.middle]);
   const floor = groundOf(CEDAR, seed)(fx, fz);
@@ -76,23 +75,16 @@ describe.each(SEEDS)('the hollow cedar, on the visit called %s', (seed) => {
     expect(out).toBe(0);
   });
 
-  it('has the split maple in it, and the sticks, in rows that lie in one another, and no more of it than there is', () => {
-    expect(patches.map(({ id }) => id).sort()).toEqual(['fuel-oak-kindling', 'fuel-oak-log']);
-    const ground = groundOf(CEDAR, seed);
-    for (const patch of patches) {
-      expect(indoorsAt(world.indoors!, patch.x, patch.z), `${patch.id} is out in the rain`).not.toBeNull();
-      const pieces = stackOf(patch, ground(patch.x, patch.z));
-      expect(pieces).toHaveLength(patch.stock);
-      const [long, thick] = STACKED_M[patch.grade];
-      for (const [i, a] of pieces.entries()) {
-        for (const b of pieces.slice(i + 1)) expect(Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z), 'two of them in one place').toBeGreaterThan(thick * 1.7);
-        // No end of it, nor either side, out through the wall of the tree.
+  it('has the split maple in it, and the sticks, and no end of any of it out through the wall', () => {
+    expect(kept.map(({ patch }) => patch.id).sort()).toEqual(['fuel-oak-kindling', 'fuel-oak-log']);
+    for (const { patch, place, sort, heap } of kept) {
+      expect(indoorsAt(world.indoors!, place.x, place.z), `${patch.id} is out in the rain`).not.toBeNull();
+      expect(heap.roofed, `it rains on ${patch.id}`).toBe(true);
+      for (const piece of heap.pieces) {
         for (const end of [-1, 1]) {
           for (const side of [-1, 1]) {
-            const [cos, sin] = [Math.cos(a.rotationY), Math.sin(a.rotationY)];
-            const [x, z] = [(end * long) / 2, side * thick * 0.8];
-            const from = new THREE.Vector3(room!.x, a.y, room!.z);
-            const to = new THREE.Vector3(a.x + cos * x + sin * z, a.y, a.z - sin * x + cos * z);
+            const to = new THREE.Vector3((end * sort.longM) / 2, 0, side * sort.wideM * 0.4).applyMatrix4(piece);
+            const from = new THREE.Vector3(room!.x, to.y, room!.z);
             const ray = new THREE.Raycaster(from, to.clone().sub(from).normalize(), 0, from.distanceTo(to));
             // The floor is a wall to nobody.
             expect(ray.intersectObject(inside).filter(({ face }) => Math.abs(face!.normal.y) < 0.7).length, `a piece of ${patch.id} is in the wall`).toBe(0);
@@ -103,7 +95,7 @@ describe.each(SEEDS)('the hollow cedar, on the visit called %s', (seed) => {
   });
 
   it('gives up what is in it to whoever walks in, from wherever they were', () => {
-    for (const patch of patches) {
+    for (const { patch, place } of kept) {
       const thing = world.interactables.find(({ id }) => id === patch.id)!;
       for (let k = 0; k < 8; k++) {
         const bearing = one.rotation + (k / 8) * Math.PI * 2;
@@ -114,7 +106,7 @@ describe.each(SEEDS)('the hollow cedar, on the visit called %s', (seed) => {
         for (const target of wayTo(world, player.position, overTo(thing, player, world))) {
           for (let t = 0; t < 30 && Math.hypot(target.x - player.position.x, target.z - player.position.z) > 0.12; t += SIM_DT) stepPlayer(player, world, { target: vec3(target.x, 0, target.z) }, SIM_DT);
         }
-        player.facing = Math.atan2(patch.z - player.position.z, patch.x - player.position.x);
+        player.facing = Math.atan2(place.z - player.position.z, place.x - player.position.x);
         expect(reachable(player, world).map(({ interactable }) => interactable.id), `${patch.id}, from ${k} eighths of the way round`).toContain(patch.id);
       }
     }
@@ -144,24 +136,10 @@ describe.each(SEEDS)('the hollow cedar, on the visit called %s', (seed) => {
   });
 });
 
-it('is what its file says of it, and is taken from the top', () => {
+it('is what its file says of it', () => {
   const { fuel, says } = requireEnvironment(CEDAR);
   const maple = fuel.sources.find(({ woodId }) => woodId === 'oak')!;
-  expect(maple.stacked?.by).toBe('the_two_cedars');
+  expect(maple.by).toBe('the_two_cedars');
   expect(maple.called).toBe('split maple');
   expect(says.wood['oak']).toMatch(/^Split maple, kept dry/);
-
-  const all = stacked({ x: 0, y: 0, z: 0, rotation: 0.4 }, 'log', 14);
-  for (let left = 14; left >= 0; left--) expect(stacked({ x: 0, y: 0, z: 0, rotation: 0.4 }, 'log', 14, left)).toEqual(all.slice(0, left));
-  // Nothing is in the air over where there is no longer anything.
-  for (const [i, piece] of all.entries()) if (piece.y > 0.1) expect(all.slice(0, i).filter((under) => Math.abs(piece.y - under.y - 0.112) < 1e-6 && Math.hypot(piece.x - under.x, piece.z - under.z) < 0.14).length, `${i} lies on nothing`).toBe(2);
-});
-
-it('has less to see of it with every armful', () => {
-  // A camp of its own, because this takes something from it.
-  const { ritual } = camp(CEDAR, 'taken from');
-  const log = ritual.gathering.patches.find(({ id }) => id === 'fuel-oak-log')!;
-  const before = stackOf(log, 0).length;
-  gatherFuel(ritual, log.id);
-  expect(stackOf(log, 0)).toHaveLength(before - 1);
 });

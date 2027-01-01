@@ -143,9 +143,9 @@ export const CICADA_BOTTOMS: EnvironmentManifest = {
   },
   fuel: {
     sources: [
-      { woodId: 'oak', weight: 6, foundAs: 'Water oak split and stacked under the platform, up off the mud on two bricks.', moistureBias: 0.14 },
-      { woodId: 'pine', weight: 3, foundAs: 'Fat lighter — resin-soaked heart pine in a coffee can, saved for starting.', moistureBias: -0.15 },
-      { woodId: 'driftwood', weight: 2, foundAs: 'Cypress limbs caught against the pilings, needing a full day on the rail to be worth anything.', moistureBias: 0.3 },
+      { woodId: 'oak', called: 'water oak', weight: 6, foundAs: 'Water oak split and stacked under the platform, up off the mud on two bricks.', moistureBias: 0.14, by: 'the_platform' },
+      { woodId: 'pine', called: 'fat lighter', weight: 3, foundAs: 'Fat lighter — resin-soaked heart pine in a coffee can, saved for starting.', moistureBias: -0.15, by: 'the_platform', sorts: { tinder: true } },
+      { woodId: 'driftwood', called: 'cypress', weight: 2, foundAs: 'Cypress limbs caught against the pilings, needing a full day on the rail to be worth anything.', moistureBias: 0.3, by: 'the_platform' },
     ],
     note:
       'Everything here has taken on damp, so every fire starts with a long steamy sulk before it decides to burn. The fat lighter in the coffee can is the answer and finding it is one of the small pleasures of the place. Once the oak is going it makes a slow, low, humid ember bed that roasts beautifully.',

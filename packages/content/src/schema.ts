@@ -19,7 +19,7 @@
  *    something is not expressible, and the validator rejects any attempt.
  */
 
-import type { ActivityWindow, SkyEvent, StackedAt, WeatherKind, WeatherProfile, WildlifeHaunt } from '@somemore/sim';
+import type { ActivityWindow, SkyEvent, SortsOfWood, WeatherKind, WeatherProfile, WildlifeHaunt } from '@somemore/sim';
 
 /* -------------------------------------------------------------------------- */
 /* Small shared shapes                                                        */
@@ -333,8 +333,10 @@ export interface FuelSource {
   readonly foundAs: string;
   /** Added to the wood's default moisture. Negative = drier than usual. */
   readonly moistureBias: number;
-  /** Where somebody has stacked it, if they have: by which of the landmarks, and how far to the right of its front, out from that, and off the ground. Anything else lies about. */
-  readonly stacked?: StackedAt;
+  /** What it is kept by: one of the landmarks, or one of the kits that there are trees of, for what came down off those. Anything else lies where there is room. */
+  readonly by?: string;
+  /** Which sorts of it there are, and how many pieces of each where `foundAs` says so: "two heavy pieces". Otherwise that goes by its weight. */
+  readonly sorts?: SortsOfWood;
 }
 
 export interface FuelProfile {

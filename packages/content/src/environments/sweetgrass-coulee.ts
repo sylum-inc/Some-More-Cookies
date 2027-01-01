@@ -144,10 +144,10 @@ export const SWEETGRASS_COULEE: EnvironmentManifest = {
   },
   fuel: {
     sources: [
-      { woodId: 'aspen', weight: 5, foundAs: 'Cottonwood deadfall, light as paper and everywhere along the bank.', moistureBias: -0.04 },
-      { woodId: 'driftwood', weight: 4, foundAs: 'Stranded on the gravel bar by a high water that happened months ago.', moistureBias: -0.02 },
-      { woodId: 'oak', weight: 2, foundAs: 'Two cedar fence posts, replaced and stacked, that are technically not oak but burn like it.', moistureBias: -0.1 },
-      { woodId: 'birch', weight: 1, foundAs: 'A single piece somebody brought from somewhere else and did not burn.', moistureBias: 0.05 },
+      { woodId: 'aspen', called: 'cottonwood', weight: 5, foundAs: 'Cottonwood deadfall, light as paper and everywhere along the bank.', moistureBias: -0.04, by: 'the_cottonwood' },
+      { woodId: 'driftwood', weight: 4, foundAs: 'Stranded on the gravel bar by a high water that happened months ago.', moistureBias: -0.02, by: 'gravel_bar' },
+      { woodId: 'oak', called: 'a fence post', weight: 2, foundAs: 'Two cedar fence posts, replaced and stacked, that are technically not oak but burn like it.', moistureBias: -0.1, by: 'fence_line', sorts: { log: 2 } },
+      { woodId: 'birch', called: 'the birch', weight: 1, foundAs: 'A single piece somebody brought from somewhere else and did not burn.', moistureBias: 0.05, by: 'the_cottonwood', sorts: { log: 1 } },
     ],
     note:
       'Cottonwood is fast, bright and gone — a beautiful flame and a useless ember. The river driftwood is the good stuff, sun-bleached and dry all the way through, and the two fence posts will hold a bed until dawn if you can bring yourself to burn them.',

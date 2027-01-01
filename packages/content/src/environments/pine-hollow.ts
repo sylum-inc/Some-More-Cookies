@@ -206,8 +206,8 @@ export const PINE_HOLLOW: EnvironmentManifest = {
   },
   fuel: {
     sources: [
-      { woodId: 'pine', weight: 6, foundAs: 'Split rounds stacked against the bear box, sold on the honour system.', moistureBias: -0.04 },
-      { woodId: 'oak', weight: 2, foundAs: 'Two heavy pieces someone left behind, half buried in duff.', moistureBias: 0.06 },
+      { woodId: 'pine', weight: 6, foundAs: 'Split rounds stacked against the bear box, sold on the honour system.', moistureBias: -0.04, by: 'bear_box' },
+      { woodId: 'oak', weight: 2, foundAs: 'Two heavy pieces someone left behind, half buried in duff.', moistureBias: 0.06, sorts: { log: 2 } },
       { woodId: 'aspen', weight: 3, foundAs: 'Deadfall limbs from the edge of the bowl, snapping dry.', moistureBias: 0 },
     ],
     note:

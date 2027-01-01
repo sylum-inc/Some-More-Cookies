@@ -509,6 +509,22 @@ describe('being sent somewhere', () => {
     const against = { x: -2.75 + 0.7, z: 1.75 };
     expect(wayRound({ x: 1, z: 3.4 }, against, WORLD.obstacles)).toMatchObject(against);
   });
+
+  it('goes round what it is going to stand beside, where that is on the far side of it', () => {
+    // A finch went to the lee of a boulder by way of the middle of the boulder.
+    const [boulder, goal, at] = [{ id: 'boulder', x: 0, z: 0, radius: 0.95 }, { x: 1.1, z: 0 }, { x: -2.4, z: 0.1 }];
+    let nearest = Infinity;
+    for (let i = 0; i < 300 && Math.hypot(goal.x - at.x, goal.z - at.z) > 0.03; i++) {
+      const to = wayRound(at, goal, [boulder]);
+      const far = Math.hypot(to.x - at.x, to.z - at.z);
+      const step = Math.min(0.03, far) / far;
+      at.x += (to.x - at.x) * step;
+      at.z += (to.z - at.z) * step;
+      nearest = Math.min(nearest, Math.hypot(at.x, at.z));
+    }
+    expect(Math.hypot(goal.x - at.x, goal.z - at.z)).toBeLessThan(0.031);
+    expect(nearest).toBeGreaterThan(boulder.radius);
+  });
 });
 
 describe('things to stand on', () => {

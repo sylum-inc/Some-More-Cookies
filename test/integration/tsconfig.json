@@ -14,6 +14,7 @@
   },
   "include": [
     "**/*.ts",
+    "../setup.ts",
     "../../packages/*/src/**/*.ts",
     "../../services/api/src/**/*.ts",
     "../../services/api/test/**/*.ts",

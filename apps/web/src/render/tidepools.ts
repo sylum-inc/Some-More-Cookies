@@ -18,6 +18,7 @@ import { Body, Pose, footfall, glance, type Hide, type Hoop, type Placed } from 
 import { CUT_BACK } from './landmarkModels.js';
 import { blotches, fillCell, layOut, mix, paintSheet, sheetTexture, type Ink, type Put } from './sheet.js';
 import type { Cell, Point } from './tubes.js';
+import { leftOf } from './underwater.js';
 
 const PAGE = { w: 160, h: 128 };
 const TAU = Math.PI * 2;
@@ -667,9 +668,7 @@ export class PoolView {
     for (let i = 0; i < count; i++) {
       const under = clamp01((SHELF.waterM - this.at[i * 3 + 1]!) / DEEP_M);
       const wet = this.at[i * 3 + 1]! < SHELF.waterM + 0.01 ? 1 : 0.92;
-      color[i * 3]! *= wet * lerp(1, 0.6, under);
-      color[i * 3 + 1]! *= wet * lerp(1, 0.8, under);
-      color[i * 3 + 2]! *= wet * lerp(1, 0.78, under);
+      for (const channel of [0, 1, 2] as const) color[i * 3 + channel]! *= wet * leftOf(channel, under);
     }
     this.geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, SHELF.waterM, 0), pool.radiusM * 1.6);
   }

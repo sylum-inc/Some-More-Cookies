@@ -21,7 +21,7 @@ import { hintAtRail, isFarOut } from '../scene/rail.js';
 import { CHAIR } from '../scene/line.js';
 import { OTHER_SET } from '../scene/radios.js';
 import type { Free } from '../scene/finds.js';
-import { PixelNote } from './PixelPanel.js';
+import { PixelNote, type KeepClear } from './PixelPanel.js';
 import type { PanelBlock } from './pixel/index.js';
 import { HINT_MS, READ_MS, STUCK_MS, between, isByHand, onTheKey, signsOf, whoSpeaks, type Speaker } from './voice.js';
 import {
@@ -56,7 +56,10 @@ import {
   TOKENS,
   machineText,
   plate,
+  isCramped,
+  isLow,
   px as uiPx,
+  roomFor,
   type,
 } from './styles.js';
 
@@ -88,6 +91,8 @@ export interface HudProps {
   onWalkOn?: HudProps['onCall'];
   /** Back to the fire from however far off. */
   onWalkBack?: () => void;
+  /** To tend the fire with by pressing, for whoever has asked for that. */
+  tending?: { readonly onAddLog: () => void; readonly onRake: () => void; readonly onBank: () => void };
   /** A finger in a rock pool, or a hand in a box of hot water, held there the same way. */
   onDip?: (by: number | 'key' | null) => void;
   /** Both of them, up to a fire with bare rock behind them: the first press of it, and then whatever they are made into. */
@@ -439,6 +444,20 @@ function leftBetween(corners: Element, line: Element, buttons: Element): Free {
   return { left: signs?.right ?? all.left, right: Math.min(acts.left, pages?.left ?? all.right), top: all.top, bottom: said.top };
 }
 
+/** What there is on the page that a list of what is around them is not to lie over. */
+function keepClear(corners: Element, stick: Element, buttons: Element): KeepClear {
+  const around = (all: Iterable<Element>): KeepClear['corners'] => {
+    const boxes = [...all].map((one) => one.getBoundingClientRect()).filter(({ width }) => width > 2);
+    if (boxes.length === 0) return [];
+    const [least, most] = [(side: 'left' | 'top') => Math.min(...boxes.map((box) => box[side])), (side: 'right' | 'bottom') => Math.max(...boxes.map((box) => box[side]))];
+    return [{ left: least('left'), top: least('top'), right: most('right'), bottom: most('bottom') }];
+  };
+  return {
+    corners: [...corners.children].flatMap(({ children }) => around(children)),
+    thumbs: [...around(stick.children), ...around(buttons.querySelectorAll('button'))],
+  };
+}
+
 /** As long as a line of theirs ever is, for the room that takes. Nobody sees it. */
 const LONGEST = 'words '.repeat(10).trimEnd();
 
@@ -735,6 +754,12 @@ function heatAtTheStick(ritual: RitualState): HeatBand {
   return heat === 'burning' ? 'scorching' : heat;
 }
 
+/** Whether somebody is where a fire can be tended from: over it with the stick, or up and about beside it. */
+function canTend(ritual: RitualState, exploring: boolean): boolean {
+  if (ritual.stage === 'roasting') return true;
+  return exploring && ritual.stargazing.posture !== 'reclined' && ritual.presence.places.includes('fireside');
+}
+
 /**
  * Everything on this screen that changes without anybody doing anything.
  *
@@ -760,7 +785,7 @@ export function changesByItself(ritual: RitualState, seated: boolean, grip: Thro
   const line = rail ? `${isUp(rail)}${rail.wants.on > 0}${isFarOut(ritual)}` : '';
   // How far along the one being made is. At a shared fire that is somebody else's doing, or what we did a moment ago.
   const { making, whose, assembly, machine, looking, presence } = ritual;
-  const one = `${making}${whose}${assembly.heldKind}${assembly.components.length}${machine.stage}/${looking ?? ''}${presence.onLadder}`;
+  const one = `${making}${whose}${assembly.heldKind}${assembly.components.length}${machine.stage}/${looking ?? ''}${presence.onLadder}${presence.places.includes('fireside')}`;
   // And one on the ground, which somebody else put there.
   const leftOut = ritual.offering ? `${ritual.offering.x},${ritual.offering.z}` : '';
   return `${one}/${leftOut}/${heat}/${seated}/${ritual.stargazing.posture}/${ritual.fishing.phase}/${calling}/${pools}/${box}/${sheet}/${shadows}/${book}/${wall}/${grass}/${line}/${activityLine(ritual, grip) ?? ''}`;
@@ -797,7 +822,7 @@ export function Hud(props: HudProps): React.ReactElement {
   // Whole pixels. A HUD drawn over a nearest-neighbour buffer cannot afford
   // half-pixel padding any more than it can afford half-pixel type; see `px`
   // in styles.ts for what the fractions were doing to the letterforms.
-  const scale = (n: number) => uiPx(n, textScale);
+  const scale = (n: number) => uiPx(n, roomFor(textScale));
 
   const heat = stage === 'roasting' ? heatAtTheStick(ritual) : 'cold';
   const atTheRadio = Boolean(props.dock);
@@ -844,7 +869,7 @@ export function Hud(props: HudProps): React.ReactElement {
   const closeUp = isReading(ritual) || ritual.looking !== null;
   const acts: {
     label: string;
-    /** The part of that to write on it, where there is anything written on them and all of it would be two lines. */
+    /** The word or two of that to write on it, where there is anything written on them: all of it, and they are as wide as the page. */
     word?: string;
     icon: SpriteName;
     onClick?: (() => void) | undefined;
@@ -855,7 +880,7 @@ export function Hud(props: HudProps): React.ReactElement {
   const isWithThem = ritual.radio.stands === null;
   if (atTheRadio) {
     // Nothing else, until they have let go of it. What it shows is that it comes with them, and the big one that it stays here.
-    const [label, word] = isWithThem ? ['Walk on with the radio', 'walk on'] : ['Take the radio along', 'take it along'];
+    const [label, word] = isWithThem ? ['Walk on with the radio', 'walk on'] : ['Take the radio along', 'along'];
     acts.push({ label, word, icon: 'verb-radio-along', onClick: props.onRadio, testId: 'act-radio' });
   } else if (props.exploring && isReading(ritual)) {
     // Both of them at either end of it as well: one that goes when it is pressed leaves something else under the finger.
@@ -867,6 +892,7 @@ export function Hud(props: HudProps): React.ReactElement {
     if (reclined) {
       acts.push({
         label: ritual.stargazing.binoculars ? 'Lower the binoculars' : 'Raise the binoculars',
+        word: 'binoculars',
         icon: 'obj-binoculars',
         onClick: props.onBinoculars,
         testId: 'act-binoculars',
@@ -874,8 +900,10 @@ export function Hud(props: HudProps): React.ReactElement {
       acts.push({ label: 'Sit up', icon: 'verb-stand', onClick: props.onLieBack, testId: 'act-sit-up' });
     }
     if (ritual.torch.held && ritual.torch.on) {
+      const next = nextTwist(ritual.torch);
       acts.push({
-        label: { wide: 'Widen the beam', narrow: 'Narrow the beam', ultraviolet: 'Twist it further' }[nextTwist(ritual.torch)],
+        label: { wide: 'Widen the beam', narrow: 'Narrow the beam', ultraviolet: 'Twist it further' }[next],
+        word: { wide: 'widen', narrow: 'narrow', ultraviolet: 'twist it' }[next],
         icon: 'obj-torch',
         onClick: props.onTorchFocus,
         testId: 'act-torch-focus',
@@ -884,30 +912,30 @@ export function Hud(props: HudProps): React.ReactElement {
   }
   if (props.exploring && !closeUp && !atTheRadio) {
     if (ritual.fishing.phase === 'ready' || ritual.fishing.phase === 'soaking') {
-      acts.push({ label: 'Put the rod back', icon: 'verb-rod-back', onClick: props.onStowRod, testId: 'act-stow-rod' });
+      acts.push({ label: 'Put the rod back', word: 'rod back', icon: 'verb-rod-back', onClick: props.onStowRod, testId: 'act-stow-rod' });
     }
     const calling = ritual.calling.heldS !== null;
     if ((ritual.tidepools?.over ?? null) !== null) {
-      acts.push({ label: 'Put a finger in', icon: 'verb-dip', onHold: props.onDip, held: ritual.tidepools!.finger !== null, testId: 'act-dip' });
+      acts.push({ label: 'Put a finger in', word: 'a finger in', icon: 'verb-dip', onHold: props.onDip, held: ritual.tidepools!.finger !== null, testId: 'act-dip' });
     }
     if (props.tub) {
       const { within, hand, plugged } = props.tub;
-      acts.push({ label: within ? 'Move a hand through it' : 'Feel how hot it is', icon: 'verb-dip', onHold: props.onDip, held: hand !== null, testId: 'act-dip' });
-      acts.push({ label: plugged ? 'Pull the plug' : 'Put the plug back', icon: plugged ? 'verb-unplug' : 'verb-plug', onClick: props.onPlug, testId: 'act-plug' });
+      acts.push({ label: within ? 'Move a hand through it' : 'Feel how hot it is', word: within ? 'a hand' : 'how hot', icon: 'verb-dip', onHold: props.onDip, held: hand !== null, testId: 'act-dip' });
+      acts.push({ label: plugged ? 'Pull the plug' : 'Put the plug back', word: 'plug', icon: plugged ? 'verb-unplug' : 'verb-plug', onClick: props.onPlug, testId: 'act-plug' });
     }
     if (props.sheet?.close) {
-      acts.push({ label: 'Put a finger to it', icon: 'verb-touch', onHold: props.onDip, held: props.sheet.finger !== null, testId: 'act-dip' });
+      acts.push({ label: 'Put a finger to it', word: 'a finger', icon: 'verb-touch', onHold: props.onDip, held: props.sheet.finger !== null, testId: 'act-dip' });
     }
-    if (props.sheet && ritual.torch.stood) acts.push({ label: 'Take the torch back', icon: 'obj-torch', onClick: props.onTorch, testId: 'act-torch-back' });
+    if (props.sheet && ritual.torch.stood) acts.push({ label: 'Take the torch back', word: 'torch', icon: 'obj-torch', onClick: props.onTorch, testId: 'act-torch-back' });
     const { shadowPlay } = ritual;
     if (shadowPlay?.being) {
-      acts.push({ label: 'Another one. Hold it, and it moves', icon: 'verb-shadow', onHold: props.onHands, held: shadowPlay.heldS !== null, testId: 'act-shadow' });
+      acts.push({ label: 'Another one. Hold it, and it moves', word: 'another', icon: 'verb-shadow', onHold: props.onHands, held: shadowPlay.heldS !== null, testId: 'act-shadow' });
     } else if (whyNoShadows(ritual) === null) {
       // Not until the finger is off it: "Get up" comes up under there, and a tap is a press on whatever is under it when it ends.
-      acts.push({ label: 'Put a hand up to the fire', icon: 'verb-shadow', onClick: () => props.onHands?.('key'), testId: 'act-shadow' });
+      acts.push({ label: 'Put a hand up to the fire', word: 'a hand up', icon: 'verb-shadow', onClick: () => props.onHands?.('key'), testId: 'act-shadow' });
     }
     if (isListening(ritual)) {
-      acts.push({ label: 'Put a finger over the gap', icon: 'verb-cover', onHold: props.onOver, held: ritual.listening!.finger, testId: 'act-finger' });
+      acts.push({ label: 'Put a finger over the gap', word: 'a finger', icon: 'verb-cover', onHold: props.onOver, held: ritual.listening!.finger, testId: 'act-finger' });
     }
     if (calling || canCallOut(ritual)) acts.push({ label: 'Call out', icon: 'verb-call', onHold: props.onCall, held: calling, testId: 'act-call' });
     if (canWhistle(ritual)) {
@@ -915,18 +943,38 @@ export function Hud(props: HudProps): React.ReactElement {
       acts.push({ label: picked ? 'Blow on it' : 'Pick a blade of grass', word: picked ? 'Blow on it' : 'grass', icon: 'verb-whistle', onHold: props.onCall, held: ritual.whistle!.held, testId: 'act-whistle' });
     }
     if (isUp(ritual.rail)) acts.push({ label: 'Walk on', icon: 'verb-rail-on', onHold: props.onWalkOn, held: ritual.rail!.wants.on > 0, testId: 'act-rail' });
-    else if (isFarOut(ritual)) acts.push({ label: 'Walk back to the fire', word: 'back to the fire', icon: 'verb-walk-back', onClick: props.onWalkBack, testId: 'act-walk-back' });
+    else if (isFarOut(ritual)) acts.push({ label: 'Walk back to the fire', word: 'to the fire', icon: 'verb-walk-back', onClick: props.onWalkBack, testId: 'act-walk-back' });
   }
   if (props.exploring && !atTheRadio && isWithThem && canWorkRadio(ritual)) acts.push({ label: 'The radio', icon: 'obj-radio', onClick: props.onRadio, testId: 'act-radio' });
   // And not while they have their nose to one of the things that are.
   if (props.exploring && (!closeUp || props.survey !== null) && !atTheRadio) {
     acts.push({
-      label: props.survey === null ? 'What is around me?' : 'Enough',
+      ...(props.survey === null ? { label: 'What is around me?', word: 'around me' } : { label: 'Enough' }),
       icon: 'verb-look',
       onClick: props.onSurvey,
       testId: 'act-survey',
     });
   }
+  /*
+   * The three things to do to a fire, for somebody who cannot drag one way and
+   * not another, or for whom a walk to the woodpile for every log is a wall and
+   * not a rhythm. All of them for as long as they are at it: to whoever needs
+   * these a button that comes and goes is worse than one that is always there.
+   *
+   * And nobody else is offered them. Which log to lay on is the one thing there
+   * is to decide at a campsite, and a button for it decides it for them.
+   *
+   * They were three plates of words in a column of their own half-way up the
+   * left of the picture, over whatever else was there: in large letters on a
+   * telephone that was the pad, the list, the camera, and what was being said.
+   */
+  if (props.tending && canTend(ritual, props.exploring) && !closeUp && !atTheRadio) {
+    acts.push({ label: 'Add wood', word: 'wood', icon: 'verb-add-log', onClick: props.tending.onAddLog, testId: 'act-add-log' });
+    acts.push({ label: 'Rake the coals', word: 'rake', icon: 'verb-rake', onClick: props.tending.onRake, testId: 'act-rake' });
+    acts.push({ label: 'Bank the coals', word: 'bank', icon: 'verb-bank', onClick: props.tending.onBank, testId: 'act-bank' });
+  }
+  /** All there is of the page for what there is to press, and what is said across the top. Not for what they have bent down to on a wide one: there it is under that, and out of the way. */
+  const isTight = isCramped(textScale, highContrast) && (ritual.looking === null || innerHeight > innerWidth);
   const actsRow =
     acts.length > 0 ? (
       <div className="sm-hud-row" style={{ gap: scale(8), pointerEvents: 'auto' }}>
@@ -1007,7 +1055,7 @@ export function Hud(props: HudProps): React.ReactElement {
           border: `2px solid ${highContrast ? TOKENS.amber : REACH_BORDER}`,
           boxShadow:
             'inset 2px 2px 0 rgba(221,201,163,0.16), inset -2px -2px 0 rgba(0,0,0,0.6), 0 2px 12px rgba(0,0,0,0.55)',
-          padding: `${uiPx(9, textScale)} ${uiPx(12, textScale)}`,
+          padding: `${scale(9)} ${scale(12)}`,
           ...type(textScale),
           borderRadius: 0,
           textAlign: 'right',
@@ -1028,11 +1076,9 @@ export function Hud(props: HudProps): React.ReactElement {
             ...(atTheRadio ? { next: 'verb-radio-back' as const } : {}),
             ...(reach.climbs ? { next: isDownAt(reach.id, props.inspecting) ? ('verb-climb-down' as const) : ('verb-climb' as const) } : {}),
           })}
-          scale={2}
+          scale={isLow() && (highContrast || atTheRadio) ? 1 : 2}
         />
-        {highContrast ? (
-          <span>{reachWords}</span>
-        ) : null}
+        {highContrast ? <span>{atTheRadio ? (isWithThem ? 'Down' : 'Leave') : reachWords}</span> : null}
       </button>
     ) : null;
 
@@ -1182,6 +1228,14 @@ export function Hud(props: HudProps): React.ReactElement {
   const corners = useRef<HTMLDivElement>(null);
   const longest = useRef<HTMLDivElement>(null);
   const thumbs = useRef<HTMLDivElement>(null);
+  const stick = useRef<HTMLDivElement>(null);
+  /** And of that, what the list of what is around them keeps clear of. */
+  const [clearOf, setClearOf] = useState<KeepClear>({ corners: [], thumbs: [] });
+  useLayoutEffect(() => {
+    if (!surveyOpen) return;
+    const now = keepClear(corners.current!, stick.current!, thumbs.current!);
+    setClearOf((was) => (JSON.stringify(was) === JSON.stringify(now) ? was : now));
+  });
   const { freeRef } = props;
   useLayoutEffect(() => {
     if (!freeRef) return;
@@ -1384,6 +1438,7 @@ export function Hud(props: HudProps): React.ReactElement {
             label="What is around you"
             testId="survey"
             blocks={waysBlocks}
+            clearOf={clearOf}
             said={survey.join('\n')}
             textScale={textScale}
             highContrast={highContrast}
@@ -1431,7 +1486,7 @@ export function Hud(props: HudProps): React.ReactElement {
         </div>
       )}
       <div
-        className={`sm-hud-bottom sm-hud-chrome${closeUp ? ' sm-nose' : ''}${isReading(ritual) ? ` sm-reading${props.book?.overhead ? ' sm-overhead' : ''}${highContrast ? ' sm-named' : ''}` : ''}`}
+        className={`sm-hud-bottom sm-hud-chrome${highContrast ? ' sm-hud-named' : ''}${isTight ? ' sm-hud-cramped' : ''}${atTheRadio ? ' sm-hud-docked' : ''}${closeUp ? ' sm-nose' : ''}${isReading(ritual) ? ` sm-reading${props.book?.overhead ? ' sm-overhead' : ''}${highContrast ? ' sm-named' : ''}` : ''}`}
         style={{
           ['--sm-clear' as string]: `${String(Math.max(0, (props.book?.clearPx ?? 0) - (props.frameInset ?? 0)))}px`,
         }}
@@ -1461,14 +1516,14 @@ export function Hud(props: HudProps): React.ReactElement {
         <div role="status" aria-live="polite" aria-atomic="true" data-testid="seen" style={SR_ONLY}>
           {props.seen}
         </div>
-        {/* What is written on it, for anybody who cannot read five people's handwriting at five dots to a letter. With nothing but their own page in front of them, it is what they put there, and would only be in the way of it. */}
+        {/* What is written on it, for anybody who cannot read five people's handwriting at five dots to a letter. With nothing but their own page in front of them, it is what they put there, and would only be in the way of it. And where there is no room for two plates, it waits until what is said has been said. */}
         {isReading(ritual) && (
           <div
             role="status"
             aria-live="polite"
             aria-atomic="true"
             data-testid="open-book"
-            style={!surveyOpen && inPrint(textScale, highContrast) && !(ritual.register!.across === 1 && canDrawOn(ritual.register!)) ? plate(textScale, highContrast) : SR_ONLY}
+            style={!surveyOpen && !(isTight && speaks !== null && speaks !== 'doing') && inPrint(textScale, highContrast) && !(ritual.register!.across === 1 && canDrawOn(ritual.register!)) ? plate(textScale, highContrast) : SR_ONLY}
           >
             {readAloud(ritual)}
           </div>
@@ -1597,6 +1652,7 @@ export function Hud(props: HudProps): React.ReactElement {
       */}
       <div className="sm-hud-thumbs">
       <div
+        ref={stick}
         className="sm-hud-stick"
         style={{
           // What is to the right of it has as much to the left of itself.
@@ -1619,10 +1675,6 @@ export function Hud(props: HudProps): React.ReactElement {
         className="sm-hud-acts"
         style={{
           padding: scale(12),
-          display: 'flex',
-          flexDirection: 'column',
-          alignItems: 'flex-end',
-          justifyContent: 'flex-end',
           gap: scale(8),
           /*
            * Shrinks, and its rows wrap inside it. Refusing to shrink read fine
@@ -1635,7 +1687,7 @@ export function Hud(props: HudProps): React.ReactElement {
         }}
       >
         {/* With their names on they are as wide as they have to be. */}
-        <div className={highContrast ? 'sm-hud-small' : 'sm-hud-small sm-hud-pairs'} style={{ gap: scale(8), '--sm-button': `${36 + 2 * Math.round(8 * textScale)}px` } as React.CSSProperties}>
+        <div className={highContrast ? 'sm-hud-small' : 'sm-hud-small sm-hud-pairs'} style={{ gap: scale(8), '--sm-button': `${36 + 2 * Math.round(8 * roomFor(textScale))}px` } as React.CSSProperties}>
         {actsRow}
         {(stage === 'reveal' || stage === 'eating' || stage === 'after' || stage === 'at-fire') && !(highContrast && isReading(ritual)) && !atTheRadio && (
           <div data-testid="photo-control" className="sm-hud-row" style={{ gap: 8, pointerEvents: 'auto' }}>
@@ -1823,7 +1875,8 @@ function CornerButton({
   testId?: string;
 }): React.ReactElement {
   const scale = size === 'large' ? 2 : 1;
-  const pad = (size === 'large' ? 8 : 6) * textScale;
+  const room = roomFor(textScale);
+  const pad = (size === 'large' ? 8 : 6) * room;
   const showWord = highContrast || icon === undefined;
   /** Whether what is about to be called a click is the end of a key being held. */
   const byKey = useRef(false);
@@ -1857,7 +1910,7 @@ function CornerButton({
       style={{
         display: 'flex',
         alignItems: 'center',
-        gap: Math.round(6 * textScale),
+        gap: Math.round(6 * room),
         // As wide as there is room for, and what it is called goes on to another line.
         maxWidth: '100%',
         // It is what there is to press, and never the row that it is in.
@@ -1879,7 +1932,7 @@ function CornerButton({
           : held
             ? 'inset 2px 2px 0 rgba(0,0,0,0.6), inset -2px -2px 0 rgba(200,215,235,0.16)'
             : 'inset 2px 2px 0 rgba(200,215,235,0.20), inset -2px -2px 0 rgba(0,0,0,0.55), 0 2px 4px rgba(0,0,0,0.5)',
-        padding: `${Math.round(pad)}px ${Math.round(pad + (showWord ? 6 : 2) * textScale)}px`,
+        padding: `${Math.round(pad)}px ${Math.round(pad + (showWord ? 6 : 2) * room)}px`,
         ...type(textScale),
         textTransform: 'uppercase',
         borderRadius: 0,

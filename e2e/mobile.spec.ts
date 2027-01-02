@@ -19,7 +19,7 @@
  */
 
 import { expect, test, type Page } from '@playwright/test';
-import { SHOTS, act, capture, hudBoxes, hudCollisions, speaking } from './helpers.js';
+import { SHOTS, act, capture, hudBoxes, hudCollisions, inTheWay, outOfReach, speaking, standBeside } from './helpers.js';
 import { advanceUntil } from './helpers.js';
 import { waitForCameraStill } from './stages.js';
 
@@ -818,6 +818,78 @@ test.describe('a line under the buttons', () => {
     }
   });
 });
+
+/*
+ * The largest letters there are on the smallest telephone there is, with the
+ * names on the buttons and without. Whoever has it like this has it like this
+ * because they have to.
+ *
+ * Of what was being said there was a dark strip, or nothing at all. "Take the
+ * radio along" was cut in half, the list of what is around them was an empty
+ * sheet that lay over the button for putting it away, the buttons for the fire
+ * stood on the pad and the camera, and our name was under "Settings".
+ */
+for (const [width, height] of [[320, 568], [568, 320]] as const) {
+  test.describe(`the largest letters at ${width}x${height}`, () => {
+    test.use({ viewport: { width, height }, deviceScaleFactor: 2, hasTouch: true, isMobile: true });
+
+    test('can all be read, and every button pressed', async ({ page }) => {
+      const PRESSED = '.sm-hud-acts button';
+      const wrong: string[] = [];
+      /** Both ways round, and what is wrong with either. */
+      const look = async (where: string, what: () => Promise<readonly string[]>): Promise<void> => {
+        for (const highContrast of [false, true]) {
+          await page.evaluate((highContrast) => window.__someMore!.store.updateAccessibility({ textScale: 1.8, highContrast }), highContrast);
+          await page.waitForTimeout(250);
+          wrong.push(...(await what()).map((one) => `${where}${highContrast ? ', with names' : ''}: ${one}`));
+        }
+      };
+      const pressed = async (): Promise<readonly string[]> => (await outOfReach(page, PRESSED)).wrong;
+      const said = async (): Promise<readonly string[]> => {
+        await page.evaluate((line) => window.__someMore!.store.setNotice(line), 'Under it is a permit for a campsite a long way from here.');
+        await expect(page.getByTestId('notice')).toHaveCount(1);
+        return [...(await inTheWay(page, 'notice', `${PRESSED}, [data-testid="stick"]`)), ...(await pressed())];
+      };
+
+      await page.goto('/?camp=camp-hud&env=pine_hollow');
+      await page.waitForFunction(() => Boolean(window.__someMore?.three));
+      await look('the title', () => inTheWay(page, 'logotype', '[data-testid="corner-controls"] button'));
+
+      await page.evaluate(() => window.__someMore!.store.updateAccessibility({ simplifiedGestures: true }));
+      await act(page, 'arrive');
+      await waitForCameraStill(page);
+      await expect(page.getByTestId('stick')).toHaveCount(1);
+      await look('the fire', async () => {
+        const all = await page.locator(PRESSED).evaluateAll((buttons) => buttons.map((button) => button.getAttribute('aria-label')));
+        return [...(await said()), ...['Add wood', 'Rake the coals', 'Bank the coals'].filter((name) => !all.includes(name)).map((name) => `no "${name}" with the others`)];
+      });
+      await page.evaluate(() => window.__someMore!.store.updateAccessibility({ simplifiedGestures: false }));
+
+      await page.keyboard.press('q');
+      await expect(page.getByTestId('survey')).toHaveCount(1);
+      await look('what is around them', async () => [...(await inTheWay(page, 'survey', `${PRESSED}, [data-testid="stick"]`)), ...(await pressed())]);
+      await page.keyboard.press('q');
+
+      await standBeside(page, 'torch', 0.9);
+      await expect(page.getByTestId('reach')).toHaveCount(1, { timeout: 15_000 });
+      await look('something in reach', said);
+
+      await standBeside(page, 'radio', 0.9);
+      await expect(page.getByTestId('reach')).toHaveAttribute('aria-label', /radio/i, { timeout: 15_000 });
+      await page.getByTestId('reach').click();
+      await expect(page.getByTestId('act-radio')).toHaveCount(1);
+      await look('the radio', said);
+      await capture(page, `mobile-largest-${width}`);
+      await page.keyboard.press('Escape');
+      await expect(page.getByTestId('act-radio')).toHaveCount(0);
+
+      await act(page, 'lieBack');
+      await expect(page.getByTestId('act-binoculars')).toHaveCount(1);
+      await look('lying back', said);
+      expect(wrong).toEqual([]);
+    });
+  });
+}
 
 test.describe('an armful of wood', () => {
   test.use({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, hasTouch: true, isMobile: true });

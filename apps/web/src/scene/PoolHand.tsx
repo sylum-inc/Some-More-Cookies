@@ -54,6 +54,7 @@ export function PoolHand({ ritual, player, settings, handMaterial, upRef }: Pool
         return true;
       },
       waterY: () => SHELF.waterM,
+      deepM: SHELF.waterM - SHELF.bedM,
       toEdge: (x, z, ax, az) => {
         const pool = over()?.pool;
         if (!pool) return null;

@@ -6,7 +6,8 @@
  * beside them, and is turned every frame to lie along whatever line there is
  * from the one to the other: from the elbow and not from the shoulder, because
  * somebody who is looking down their own arm sees a sleeve and no hand. Where
- * there is water, and it goes through the top of that, there are rings.
+ * there is water, and it goes through the top of that, there are rings, and as
+ * much of it as is in there is the colour that the water makes of it.
  */
 
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -16,6 +17,7 @@ import type { PlayerState } from '@somemore/sim';
 import type { RenderSettings } from '../render/ps1.js';
 import type { SmallRings } from '../render/rings.js';
 import type { Point } from '../render/tubes.js';
+import { Dipped } from '../render/underwater.js';
 import { LitInTheHand, type HandRig } from './HandLights.js';
 
 /** From the eye: across, down and out. */
@@ -34,8 +36,9 @@ const RING_EVERY_S = 0.3;
 export interface Dip {
   /** Where the end of the hand is wanted, in the world, written to `out`. False for not at all. */
   readonly wanted: (out: THREE.Vector3) => boolean;
-  /** How high the top of the water is, if this is water. */
+  /** How high the top of the water is, if this is water, and how far under that a thing is as much the colour of it as it will be. */
   readonly waterY?: () => number;
+  readonly deepM?: number;
   /** How far under where it is the lowest of it is, when that is not the end of a finger. */
   readonly below?: number;
   /** From there, going that way, how far it is to the edge of whatever holds it. Null, or not there, for nothing in the way. */
@@ -88,6 +91,7 @@ function Hand({ name, dip, hands, which, arm: armLies, rig, lit, rings, frameRef
     [upRef],
   );
   const at = useRef({ up: 0, tip: new THREE.Vector3(), wet: false });
+  const dipped = useMemo(() => new Map(dip.waterY && dip.deepM ? hands.map((made) => [made, new Dipped(made)] as const) : []), [dip, hands]);
   const scratch = useMemo(
     () => ({ to: new THREE.Vector3(), end: new THREE.Vector3(), arm: new THREE.Vector3(), lies: new THREE.Vector3(), turn: new THREE.Quaternion() }),
     [],
@@ -132,6 +136,11 @@ function Hand({ name, dip, hands, which, arm: armLies, rig, lit, rings, frameRef
       const [right, up, away] = armLies;
       lies.set(-right, up, away).applyQuaternion(hand.quaternion);
       hand.quaternion.premultiply(turn.setFromUnitVectors(lies, arm));
+      const inIt = dipped.get(mesh.current.geometry);
+      if (inIt) {
+        hand.updateMatrixWorld();
+        inIt.in(mesh.current.matrixWorld, dip.waterY!(), dip.deepM!);
+      }
     }
 
     // Where it goes through the top of the water, going in, coming out and being moved.

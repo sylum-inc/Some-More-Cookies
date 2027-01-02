@@ -520,8 +520,10 @@ const tidePools: Build = (m) => {
     [1.25, -6.25, 2.5, 1.72, 1.5, 2.7, -0.2], [-0.35, -6.35, 1.5, 0.98, 1.15, 1.9, 0.16], [2.95, -5.75, 1.25, 0.86, 1.0, 0.9, -0.1], [-1.35, -6.6, 0.8, 0.66, 0.7, 0.2, 0],
     [-3.75, -5.05, 1.35, 1.02, 1.1, 0.4, 0.06],
   ] as const) {
-    m.rock(x, z, [w, h, d], { ...stand, turn, sides: 9, lean: [lx, 0.05] });
+    const { peak } = m.rock(x, z, [w, h, d], { ...stand, turn, sides: 9, lean: [lx, 0.05] });
     m.stop(x, z, Math.min(w, d) * 0.46);
+    // Out of the reach of most waves, and with a view of whoever is coming. The small one is under half of them.
+    if (h > 0.8) m.perch(peak);
   }
   for (const i of upTo(5)) {
     const [x, z] = at(0.5 + i * 0.62 + rng.range(-0.2, 0.2), rng.range(1.08, 1.32));

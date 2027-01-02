@@ -34,6 +34,8 @@ const DIPPED_M = 0.004;
 const TRAILED_M = 0.016;
 /** What there is of a hand below the middle of it. */
 const FINGERS_M = 0.05;
+/** It comes up with some of the ground in it: this far down and a thing is the colour of the water. */
+const CLOUDS_BY_M = 0.09;
 /** What comes out of the pipe makes another ring this often. */
 const LANDS_EVERY_S = 0.34;
 /** Up out of the water as they sit down in it. */
@@ -156,6 +158,7 @@ export function Soak({ ritual, player, settings, water, groundY, handMaterial, o
         return true;
       },
       waterY: () => groundY + waterAt(soak.level),
+      deepM: CLOUDS_BY_M,
       below: FINGERS_M,
       toEdge: (x, z, ax, az) => (sitsIn(ritual, player) ? null : toTheSide(soak, x, z, ax, az)),
       room: (x, z) => roomInTub(soak, x, z),

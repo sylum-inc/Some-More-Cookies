@@ -151,6 +151,26 @@ describe.each(EVERY_CAMP)('the models at %s, seed "%s"', (id, seed) => {
     }
   });
 
+  it('has something under the feet of whatever sits on it', () => {
+    const down = new THREE.Raycaster();
+    for (const one of standing) {
+      const dry = one.made.perches.filter(({ wet }) => !wet);
+      if (dry.length === 0) continue;
+      const solid = new THREE.Mesh(one.made.finish(), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
+      const wires = Array.from({ length: one.made.wires.length / 2 }, (_, i) => new THREE.Line3(new THREE.Vector3(...one.made.wires[i * 2]!), new THREE.Vector3(...one.made.wires[i * 2 + 1]!)));
+      for (const { at } of dry) {
+        const here = new THREE.Vector3(...at);
+        // Two feet are further apart than two boards are.
+        const under = [[0, 0], [0.02, 0], [-0.02, 0], [0, 0.02], [0, -0.02]].flatMap(([x, z]) => {
+          down.set(new THREE.Vector3(at[0] + x!, at[1] + 0.3, at[2] + z!), new THREE.Vector3(0, -1, 0));
+          return down.intersectObject(solid).map(({ distance }) => Math.abs(distance - 0.3));
+        });
+        const off = Math.min(...under, ...wires.map((wire) => wire.closestPointToPoint(here, true, new THREE.Vector3()).distanceTo(here)));
+        expect(off, `${one.id}, at ${at.map((m) => m.toFixed(2)).join(', ')}`).toBeLessThan(0.03);
+      }
+    }
+  });
+
   it('costs what was set aside for it', () => {
     const costs = (all: readonly StandingLandmark[]): number => all.reduce((sum, one) => sum + triangles(one), 0);
     expect(costs(standing.filter((one) => !FURTHER_OUT.includes(one.id)))).toBeLessThan(3800);

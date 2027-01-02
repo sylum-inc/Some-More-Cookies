@@ -2179,6 +2179,14 @@ is around you is a list with an arrow and a number of paces to each, and no long
 hundred words. What somebody is carrying is drawn in the corner, and a s'more in the Passport is a
 picture of that one.
 
+**And whoever needs the largest letters on a small phone can read it** (S32). They had a dark strip with
+the tops of some letters in it where the words should have been. "What is around me?" was an empty page,
+the buttons of somebody lying back were cut in half, and the three for the fire that come with simpler gestures
+were over the pad. A new test that looks at the smallest phone there is, both ways round and with and
+without the names on the buttons, found 75 things wrong in six places. It finds none now. It is the letters
+that grow there and not the margins, the pictures and the pad as well, and where that is not enough what
+is said goes across the top of the page and everything under it is for the thumbs.
+
 On an upright phone, lighting the torch put up 33 words over 22 % of the picture, and is 5 over 3
 %. Lying back on the log was 30 and is 4, and then none. Once somebody has walked a few steps there
 is nothing over the fire at all. `hud` has everything talk at once for most of an evening, and
@@ -2186,6 +2194,12 @@ looks at every picture for two of them.
 
 What turned up on the way:
 
+- **"What is around me?" was an empty page**, in large letters on a small phone. Every name was given what was left beside the
+  longest number, which is the "3 paces" that says what they all are. That was one letter to a row, the row was higher than
+  the page, and what does not fit a page is not drawn. Each leaves room for its own number now.
+- **Every test passed and the tests failed.** vitest takes a minute without an answer for a failure, and a file that works out
+  an evening's sound is busy for longer than that when the machine has other things to do. After each test everything else
+  gets a turn now (`test/setup.ts`).
 - **The fire came back louder than it was.** How loud an echo is had been set by the loudest single moment of it, and a fire
   goes on. In the woods it was three decibels over the fire, in a canyon ten. The one tool that measures the sound took a
   reverb for silence, and wrote that under every number it gave.
@@ -2398,7 +2412,7 @@ Both breaches are now resolved rather than tolerated.
 Draw calls crossed 120 the moment the campsite became explorable (148 → 175
 objects at arrival) and reached 122 as the secondary activities landed. The
 deviation entry named the fix and the fix was done: the trees, rocks and
-woodpile are instanced, and the peak came down to 83. It is 89 now, with fifteen
+woodpile are instanced, and the peak came down to 83. It is 87 now, with fifteen
 kinds of tree in the catalogue and not one, and everything a campsite is said to
 have standing in it. The woodpile is one thing to draw for each wood that is in it,
 so reaching for a particular log still means a particular wood.
@@ -2505,7 +2519,7 @@ Recorded plainly, because a plan that only lists wins is not a plan.
 | S29 | ~~Four campsites promise something you cannot do.~~ **Closed** (Sessions 24 to 26). Every campsite can do what it is for, and so can the smaller things be done that were only described. The last two were words only, and the words were what was wrong with them: nobody at Copperline Halt is told any more that what they left has been taken, when they have left nothing, and at Cedar Switchback what is in the box is told by whoever opens it. | It was a promise in the game's own voice. | — |
 | S30 | ~~At night in the rain half of the floor is a grey sheet.~~ **Closed** (Session 26). What shines is what stands up out of it. | It hid the floors, which are half of every picture, in weather most campsites have. | — |
 | S31 | ~~Nobody has looked at some of it.~~ **Closed** (Session 26). The other people at a shared fire were boxes, and everybody there had everybody's s'more in their hand; with reduced motion everybody was still swung about; and the lighthouse was a dot, shining through a cliff. All of that has been looked at since, and put right. | What had not been looked at had something wrong with it every time. | — |
-| S32 | **Small things.** ~~Open water is knee deep and never deeper, and nobody anywhere has ever left a footprint.~~ (Both done, Session 26.) The oystercatcher never stands on the rock shelf. The part of an arm that is under water is the colour of the part that is not. With their names on the buttons and the text at its largest, a phone held upright has no room for what is said, and the top button of somebody lying back is cut in half. On the smallest phone there is, with the text at its largest and a hand on the radio, only the last row of what is said is left. | Each is small, and they are in every visit. | `npm run look`. |
+| S32 | ~~Small things.~~ **Closed** (Session 26). There is deep water, and there are footprints. The oystercatcher stands on a rock of its own. An arm in the water is the colour of the water. And everything that is said can be read, and every button pressed, with the largest letters on the smallest phone. | Each was small, and they were in every visit. | — |
 | S33 | ~~Fifty-two sounds are a caption and nothing else~~, and every animal has a voice made out of the letters of its name. **Closed** (Session 26). All fifty-four are heard, from where they are; each animal says what its own note says it says, or nothing; and the wind, the water, whatever sings and what is underfoot are that campsite's. | Somebody who can hear was told that they had just heard something. | Ears (S7). |
 | S34 | **The frost is the same on all twelve machines.** Each campsite's file says how it comes and goes there (`machine.frostNote`): a very faint gold at Sweetgrass Coulee, because it picks up the dust as it forms; a clean oval at Longlight Shore, where it loses at the corners; thick and gone in running water at Cedar Switchback; still on the panel an hour later at Meltwater Cirque. | It is most of a minute with nothing to do but watch it, at every s'more. | `render/rime.ts` paints when each place on the glass gets some, and `stepMachine` says how fast. What the file says can be said again where it is true, and while the frost is coming rather than over what comes out. |
 | S35 | **At a shared fire one s'more is made at a time.** There is one stick, one stump and one machine, so the second person waits until the first has theirs off the tray, and somebody who has wandered off with the page still open in front of them keeps it. (A page that nobody is looking at lets go after five minutes.) One torch is on the wire, so only one person's light is seen by the others. When a page's world has to be put together again after a lost connection, its own small things begin again: the torch in the hand, the rod, the seat, what the landmarks have said. And a page that is opened again half-way through eating has nothing in its hand; it is in the Passport. | Two to four people are meant to be there, and most of them watch. | More than one needs intents that say which (`hold_component` and `place_component` name nothing), and a ritual that has several. |

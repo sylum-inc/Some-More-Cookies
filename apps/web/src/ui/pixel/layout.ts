@@ -1328,10 +1328,17 @@ function flowKeys(
  * A row to each way: the arrow, the name, and how far, one under another.
  *
  * As narrow as the longest of them, so that the number is never at the far side of a
- * wide page from what it is about. Where even that is too much the name goes on to a
- * second row, and where there is no room for a number beside any name there is none.
+ * wide page from what it is about. A name that is too long for the page goes on to a
+ * second row, with its number at the end of the last of them.
+ *
+ * Each leaves room for its own number and no other. They all left it for the longest,
+ * and that is the one that says what it is the number of: in large letters on a small
+ * telephone "The fire" had one letter to a row, down the side of "3 paces", and as
+ * that was higher than the page is there was nothing on it at all. Where there is no
+ * room for one it is on a row of its own, and has the last word of the name with it:
+ * an 8 with nothing beside it is not a number of anything.
  */
-function flowWays(block: WaysBlock, width: number, metrics: PanelMetrics, top: number, atoms: Atom[]): { lines: LaidOutLine[]; height: number } {
+function flowWays(block: WaysBlock, width: number, metrics: PanelMetrics, top: number, atoms: Atom[], high: number): { lines: LaidOutLine[]; height: number } {
   const lines: LaidOutLine[] = [];
   const style = bodyStyle(metrics);
   const [ink, step] = [inkHeightFor(style, metrics), lineHeightFor(style, metrics)];
@@ -1339,22 +1346,37 @@ function flowWays(block: WaysBlock, width: number, metrics: PanelMetrics, top: n
   const widest = (texts: readonly string[]): number => Math.max(0, ...texts.map(across));
   const gap = metrics.controlGap * 2;
   const from = widest(block.rows.map(({ arrow }) => arrow)) + gap;
-  const wanted = widest(block.rows.map(({ far }) => far));
-  const fars = from + gap + wanted < width ? wanted : 0;
-  const room = Math.min(widest(block.rows.map(({ what }) => what)), Math.max(1, width - from - gap - fars));
+  const room = Math.max(1, width - from);
+  const ways = block.rows.map(({ arrow, what, far: number }) => {
+    // None at all on a page that it does not go on to.
+    const far = across(number) <= room ? number : '';
+    const own = far === '' ? 0 : gap + across(far);
+    const names = [...wrapText(what, room, style)];
+    let at = names.length - 1;
+    if (across(names[at]!) + own > room) {
+      at += 1;
+      // But "3 paces" says what it is, and "The fire" is better in one piece.
+      const words = names[at - 1]!.split(' ');
+      if (!far.includes(' ') && words.length > 1 && across(words.at(-1)!) + own <= room) names.splice(at - 1, 1, words.slice(0, -1).join(' '), words.at(-1)!);
+    }
+    const last = names[at];
+    return { arrow, names, far, at, reach: Math.max(widest(names), last === undefined ? across(far) : across(last) + own) };
+  });
+  /** Where every number ends. */
+  const edge = from + Math.max(0, ...ways.map(({ reach }) => reach));
   const put = (text: string, x: number, y: number, tone: PanelTone = 'ink'): void => {
     if (text !== '') lines.push({ text, rect: { x, y, width: across(text), height: ink }, tone, style });
   };
   let y = top;
-  for (const { arrow, what, far } of block.rows) {
-    const first = y;
+  for (const { arrow, names, far, at } of ways) {
+    const rows = Math.max(names.length, at + 1);
     put(arrow, 0, y);
-    if (fars > 0) put(far, from + room + gap + fars - across(far), y, 'soft');
-    for (const words of wrapText(what, room, style)) {
-      put(words, from, y);
-      y += step;
-    }
-    atoms.push({ top: first, bottom: y - step + ink });
+    for (const [n, words] of names.entries()) put(words, from, y + n * step);
+    put(far, edge - across(far), y + at * step, 'soft');
+    // In one piece, but for one that is higher than a page is.
+    if ((rows - 1) * step + ink <= high) atoms.push({ top: y, bottom: y + (rows - 1) * step + ink });
+    else for (let n = 0; n < rows; n += 1) atoms.push({ top: y + n * step, bottom: y + n * step + ink });
+    y += rows * step;
   }
   return { lines, height: Math.max(0, y - step + ink - top) };
 }
@@ -1490,7 +1512,7 @@ export function layoutPanel(spec: PanelSpec): PanelLayout {
         break;
       }
       case 'ways': {
-        ({ lines, height } = flowWays(block, content.width, metrics, top, atoms));
+        ({ lines, height } = flowWays(block, content.width, metrics, top, atoms, content.height - metrics.cutMark));
         break;
       }
       case 'aperture': {

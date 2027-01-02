@@ -367,6 +367,8 @@ fallback — so it should feel like a way of playing rather than a way of coping
   and did each press feel like it landed?
 - Was there anything you simply could not reach without a pointer? Anything at
   all counts, including a button you could not tab to.
+- On a phone, turn the text all the way up in Settings and make another one. Was
+  there anything you could not read, or not press?
 - If you use a screen reader, keyboard or switch access normally, please ignore
   the key list above and tell us what you actually reached for. Where we have
   guessed wrong is more useful to us than where we have guessed right.

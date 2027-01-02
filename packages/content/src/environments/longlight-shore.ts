@@ -193,7 +193,7 @@ export const LONGLIGHT_SHORE: EnvironmentManifest = {
       investigatesObjects: false,
       traces: ['a broken shell on a flat stone, opened neatly'],
       note: 'Black and white and orange-billed, and audible long before it is visible. Objects to you at length.',
-      haunt: { on: 'shallows', offM: 9.3, wadesM: 0.04, pace: 0.7, roamsM: 6 },
+      haunt: { on: 'perch', by: 'tide_pools', flies: true, pace: 9 },
     },
     {
       id: 'sanderling',

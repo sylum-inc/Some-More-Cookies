@@ -7,6 +7,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
+import * as THREE from 'three';
 import { getEnvironment, PLATE, rowsOf } from '@somemore/content';
 import {
   LOCOMOTION,
@@ -34,6 +35,7 @@ import {
 import { CUT_BACK } from '../src/render/landmarkModels.js';
 import { ARM_FROM_THE_FINGER, createPointingGeometry } from '../src/render/hand.js';
 import { PoolView, makePools, poolSurface, restsAt } from '../src/render/tidepools.js';
+import { Dipped } from '../src/render/underwater.js';
 import { POOL_FOV, lensFor } from '../src/scene/framing.js';
 import { besidePool, downAt, headOver, nearestIn, poolId, poolNamed, saidOfPool, seenInPool } from '../src/scene/pools.js';
 import { campsiteRadiusM, worldContentFor } from '../src/state/worldContent.js';
@@ -239,6 +241,39 @@ describe('a finger where they are looking', () => {
     expect(lowest).toBeGreaterThan(-0.012);
     expect(lowest).toBeLessThan(0);
     expect(furthest, 'and there is enough arm to leave the picture').toBeGreaterThan(1);
+  });
+
+  it('is the colour of the water as far up as it is in, and its own again when it is out', () => {
+    const hand = createPointingGeometry();
+    const colours = (): number[] => [...hand.getAttribute('color').array];
+    const own = colours();
+    const dipped = new Dipped(hand);
+    const deepM = SHELF.waterM - SHELF.bedM;
+    // Straight up out of it, with the end of the finger on the bottom.
+    const [right, up, away] = ARM_FROM_THE_FINGER;
+    const stands = new THREE.Matrix4().makeRotationFromQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(-right, up, away), new THREE.Vector3(0, 1, 0))).setPosition(3, SHELF.bedM, -2);
+    dipped.in(stands, SHELF.waterM, deepM);
+    const wet = colours();
+    const at = hand.getAttribute('position');
+    const by = new THREE.Vector3();
+    let [under, over] = [0, 0];
+    for (let i = 0; i < at.count; i++) {
+      const down = (SHELF.waterM - by.fromBufferAttribute(at, i).applyMatrix4(stands).y) / deepM;
+      const left = [0, 1, 2].map((k) => (own[i * 3 + k]! > 0 ? wet[i * 3 + k]! / own[i * 3 + k]! : 1));
+      if (down <= 0) {
+        expect(left).toEqual([1, 1, 1]);
+        over++;
+        continue;
+      }
+      under++;
+      // The red of it goes first, some of that at once, and more with every hand's breadth.
+      expect(left[0]).toBeLessThan(0.86);
+      expect(left[0]!).toBeCloseTo(1 - 0.4 * (0.4 + 0.6 * Math.min(1, down)), 4);
+      expect(left[1]! - left[0]!).toBeGreaterThan(0.07);
+    }
+    expect(Math.min(under, over)).toBeGreaterThan(40);
+    dipped.in(stands.setPosition(3, 2, -2), SHELF.waterM, deepM);
+    expect(colours()).toEqual(own);
   });
 });
 

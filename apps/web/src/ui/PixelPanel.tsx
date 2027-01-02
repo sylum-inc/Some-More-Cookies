@@ -74,6 +74,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
+  bottom,
   canvasSurface,
   controlById,
   drawBevelBox,
@@ -215,14 +216,13 @@ export function pageRect(
   blocks: readonly PanelBlock[],
   scale: number,
   metrics: Partial<PanelMetrics>,
-  maxFraction = 1,
   snug = false,
 ): Rect {
   const inset = 1 + 2 + (metrics.padding ?? 4 * scale);
   const widest = Math.min(area.width, MEASURE_CHARACTERS * 6 * scale + inset * 2);
   const width = snug ? Math.min(widest, intrinsicWidth({ rect: { ...area, width: widest }, blocks, scale, metrics })) : widest;
   const wanted = intrinsicHeight({ rect: { ...area, width }, blocks, scale, metrics });
-  const height = Math.min(Math.round(area.height * maxFraction), wanted);
+  const height = Math.min(area.height, wanted);
   return {
     x: area.x + Math.floor((area.width - width) / 2),
     y: area.y + Math.floor((area.height - height) / 2),
@@ -246,39 +246,87 @@ export function overlayPage(
   frameInset: number,
   blocks: readonly PanelBlock[],
   textScale: number,
-  options: { readonly anchor?: 'centre' | 'corner'; readonly maxFraction?: number; readonly snug?: boolean } = {},
 ): { view: OverlayView; spec: PanelSpec } {
   const view = overlayView(viewportWidth, viewportHeight, frameInset);
-  // `base` rises when a buffer pixel is only one screen pixel across, which
-  // happens in a small window: at 1x a five-pixel letter is five screen pixels,
-  // and that is not type, it is a texture.
-  const type = panelTextMetrics(textScale, view.scale <= 1 ? 2 : 1);
-  const area =
-    options.anchor === 'corner'
-      ? (() => {
-          // Under the corner affordances, which are 52 screen pixels tall.
-          const top = view.area.y + Math.ceil(52 / view.scale);
-          return {
-            x: view.area.x,
-            y: top,
-            width: view.area.width,
-            height: Math.max(1, view.area.y + view.area.height - top),
-          };
-        })()
-      : // With room above it for the tab.
-        { ...view.area, y: view.area.y + TAB_UP - 2, height: Math.max(1, view.area.height - TAB_UP + 2) };
-  const sized = pageRect(area, blocks, type.scale, type.metrics, options.maxFraction ?? 1, options.snug);
-  return {
-    view,
-    spec: {
-      // A note sits in the corner of the frame; a dialog is a place you have
-      // been taken to and sits in the middle of it.
-      rect: options.anchor === 'corner' ? { ...sized, x: area.x, y: area.y } : sized,
-      blocks,
-      scale: type.scale,
-      metrics: type.metrics,
-    },
-  };
+  const type = typeOn(view, textScale);
+  // With room above it for the tab.
+  const area = { ...view.area, y: view.area.y + TAB_UP - 2, height: Math.max(1, view.area.height - TAB_UP + 2) };
+  return { view, spec: { rect: pageRect(area, blocks, type.scale, type.metrics), blocks, scale: type.scale, metrics: type.metrics } };
+}
+
+/**
+ * `base` rises when a buffer pixel is only one screen pixel across, which
+ * happens in a small window: at 1x a five-pixel letter is five screen pixels,
+ * and that is not type, it is a texture.
+ */
+const typeOn = (view: OverlayView, textScale: number): ReturnType<typeof panelTextMetrics> => panelTextMetrics(textScale, view.scale <= 1 ? 2 : 1);
+
+/** What else there is on the screen that a note is not to lie over, in CSS pixels: in the corners, and under their thumbs. */
+export interface KeepClear {
+  readonly corners: readonly Edges[];
+  readonly thumbs: readonly Edges[];
+}
+
+type Edges = { readonly left: number; readonly top: number; readonly right: number; readonly bottom: number };
+
+/**
+ * Where a note goes: in the corner of the frame, clear of whatever there is to
+ * press, where a dialog is a place you have been taken to and sits in the middle
+ * of it.
+ *
+ * What puts it away again is one of the buttons under their thumb, and the pad is
+ * what they walk with while it is up and its arrows turn, so it is never over
+ * those. Where there is no room in the corner for all of it, it is over what is in
+ * the corners, which nobody needs for as long as they are reading it; and where
+ * that is not enough either it is beside the pad. It took three fifths of the
+ * frame whatever was there, and on a small telephone the button for putting it
+ * away was under it.
+ */
+export function notePage(
+  viewportWidth: number,
+  viewportHeight: number,
+  frameInset: number,
+  blocks: readonly PanelBlock[],
+  textScale: number,
+  { corners, thumbs }: KeepClear,
+): { view: OverlayView; spec: PanelSpec } {
+  const view = overlayView(viewportWidth, viewportHeight, frameInset);
+  const { scale, metrics } = typeOn(view, textScale);
+  const [above, below] = [corners, thumbs].map((all) =>
+    all.map(({ left, top, right, bottom: foot }) => ({
+      left: Math.floor(left / view.scale) - GUTTER,
+      top: Math.floor(top / view.scale) - GUTTER,
+      right: Math.ceil(right / view.scale) + GUTTER,
+      bottom: Math.ceil(foot / view.scale) + GUTTER,
+    })),
+  ) as [Edges[], Edges[]];
+  let best: { spec: PanelSpec; shows: number } | null = null;
+  const beside = below.map(({ right }) => ({ ...view.area, x: right, width: view.area.x + view.area.width - right }));
+  const inAll = (areas: readonly Rect[]): Rect[][] => [[...above, ...below], below].map((taken) => areas.flatMap((area) => roomsIn(area, taken)));
+  for (const rooms of [...inAll([view.area]), ...inAll(beside)]) {
+    for (const room of rooms) {
+      const spec: PanelSpec = { rect: { ...pageRect(room, blocks, scale, metrics, true), x: room.x, y: room.y }, blocks, scale, metrics };
+      const { cut, content, contentHeight } = layoutPanel(spec);
+      const shows = cut === null ? 1 : (cut.y - content.y) / contentHeight;
+      // The most of it, and then in the fewest rows.
+      if (best === null || shows > best.shows || (shows === best.shows && spec.rect.height < best.spec.rect.height)) best = { spec, shows };
+    }
+    if (best?.shows === 1) break;
+  }
+  return { view, spec: best?.spec ?? { rect: view.area, blocks, scale, metrics } };
+}
+
+/** Every place at the left of it that has none of those in it, as large as it can be, from the top down. */
+function roomsIn(area: Rect, taken: readonly Edges[]): Rect[] {
+  const rooms: Rect[] = [];
+  const end = area.x + area.width;
+  for (const y of [area.y, ...taken.map((one) => one.bottom).sort((a, b) => a - b)]) {
+    for (const right of [end, ...taken.map(({ left }) => Math.min(end, left)).sort((a, b) => b - a)]) {
+      const foot = Math.min(bottom(area), ...taken.filter((one) => one.left < right && one.right > area.x && one.bottom > y).map(({ top }) => top));
+      if (y >= area.y && right > area.x && foot > y) rooms.push({ x: area.x, y, width: right - area.x, height: foot - y });
+    }
+  }
+  return rooms;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -1260,8 +1308,8 @@ export interface PixelNoteProps {
   readonly highContrast?: boolean;
   readonly frameInset?: number;
   readonly testId?: string;
-  /** How much of the frame's height the note may take. */
-  readonly maxFraction?: number;
+  /** What it is not to lie over. */
+  readonly clearOf: KeepClear;
 }
 
 /**
@@ -1284,22 +1332,9 @@ export function PixelNote(props: PixelNoteProps): React.ReactElement {
   const viewport = useViewportSize();
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const inset = props.frameInset ?? readFrameInset();
-  /*
-   * Under the corner affordances, up against the left rail.
-   *
-   * The same placement the CSS survey had and for the same reason: at the
-   * largest text scale on the narrowest phone, a panel wide enough to be worth
-   * reading and a pair of buttons wide enough to be worth pressing do not both
-   * fit across one row.
-   */
   const { view, spec } = useMemo(
-    () =>
-      overlayPage(viewport.width, viewport.height, inset, props.blocks, props.textScale, {
-        anchor: 'corner',
-        maxFraction: props.maxFraction ?? 0.62,
-        snug: true,
-      }),
-    [viewport.width, viewport.height, inset, props.blocks, props.textScale, props.maxFraction],
+    () => notePage(viewport.width, viewport.height, inset, props.blocks, props.textScale, props.clearOf),
+    [viewport.width, viewport.height, inset, props.blocks, props.textScale, props.clearOf],
   );
 
   const scroll = usePageScroll(spec, view.scale, null);

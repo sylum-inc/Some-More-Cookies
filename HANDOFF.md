@@ -21,7 +21,7 @@ to 26 are this stretch of work, and "Known shortfalls" is the list),
   itself once #4's branch is gone. The public site changes only when the Pages
   workflow is run by hand after that, and that is the owner's too.
 - Nothing is half done and nothing is uncommitted. On 2 January the types, the
-  7,096 unit tests and all twenty-one browser suites passed in the container this was
+  7,138 unit tests and all twenty-one browser suites passed in the container this was
   written in.
 - **GitHub has run none of it.** From 17:34 UTC on 30 December it has started no job
   for this repository, so every check since is red without having looked at anything.
@@ -90,18 +90,18 @@ These are the ideas that found nearly everything worth fixing.
    in every test there was sound, and whoever had only the keys heard nothing. A radio
    measured by itself was well, and beside the fire nobody could hear it. So ask once in
    a while the way somebody who plays it would: with the keys alone, on a phone, from
-   the seat, with everything else going on. And what a tool says it cannot do is where to
-   look next. The one that measures the sound could not do an echo, and said so under every
-   number, and at three campsites the echo was louder than what it was the echo of.
+   the seat, in the largest letters there are, with everything else going on. And what
+   a tool says it cannot do is where to look next. The one that measures the sound could
+   not do an echo, and said so under every number, and at three campsites the echo was
+   louder than what it was the echo of.
 
 ## What to do next, worst first
 
 The S numbers are rows in "Known shortfalls".
 
-1. **What is left of the small things (S32).**
-2. **The frost on each campsite's own machine (S34)**, which twelve files describe and nothing
+1. **The frost on each campsite's own machine (S34)**, which twelve files describe and nothing
    draws.
-3. **Two s'mores at once at a shared fire (S35).** Now each is somebody's, but there is one
+2. **Two s'mores at once at a shared fire (S35).** Now each is somebody's, but there is one
    stick, one stump and one machine. It is the largest thing on the list and changes what the
    place is, so ask the owner first.
 
@@ -135,7 +135,7 @@ Which branches you may push to is theirs to tell you.
 ```bash
 git checkout claude/landmarks-and-coals && npm install
 npm run typecheck && npx tsc -p e2e --noEmit     # a minute
-npx vitest run                                   # two minutes, 7,096 tests
+npx vitest run                                   # two minutes, 7,138 tests
 npm run look:build -- now                        # six seconds
 npm run look -- now sheet "pine_hollow;noon"     # any campsite, hour, weather and place
 npm run look:what -- now "pine_hollow;noon" 0.5,0.8   # what is drawn there

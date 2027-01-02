@@ -7,13 +7,15 @@
  * the walk says.
  */
 
-import { useMemo } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import { FRAMES, logotype, logotypeFrame } from './pixel/logotype.js';
 import { type, typePixel } from './styles.js';
 
 /** Flickers a second. */
 const FLICKER = 8;
+/** Between our name and what it is under. */
+const CLEAR_PX = 10;
 
 /** Every flicker of the name, one under another, for the stylesheet to step down. */
 function strip(stacked: boolean): { url: string; width: number; height: number } {
@@ -29,10 +31,11 @@ function strip(stacked: boolean): { url: string; width: number; height: number }
   return { url: canvas.toDataURL(), width: logo.width, height: logo.height };
 }
 
-export function Title({ line, walking, textScale, reducedMotion, width, height }: {
+export function Title({ line, walking, textScale, highContrast, reducedMotion, width, height }: {
   line: string;
   walking: boolean;
   textScale: number;
+  highContrast: boolean;
   reducedMotion: boolean;
   width: number;
   height: number;
@@ -40,11 +43,21 @@ export function Title({ line, walking, textScale, reducedMotion, width, height }
   const stacked = height > width;
   const logo = useMemo(() => strip(stacked), [stacked]);
   const size = Math.max(1, Math.floor(Math.min((width * (stacked ? 0.8 : 0.58)) / logo.width, (height * 0.3) / logo.height)));
+  const name = useRef<HTMLDivElement>(null);
+  const [down, setDown] = useState(0);
+  // Under what is in the corner, where that is in the way of it: with its name on, on a small telephone, "Settings" was over half of ours.
+  useLayoutEffect(() => {
+    const pages = document.querySelector('[data-testid="corner-controls"]')?.lastElementChild?.getBoundingClientRect();
+    const own = name.current!.getBoundingClientRect();
+    const isInTheWay = pages !== undefined && pages.left < own.right && pages.bottom > own.top - down;
+    setDown(isInTheWay ? Math.ceil(pages.bottom - own.top + down) + CLEAR_PX : 0);
+  }, [width, height, size, down, textScale, highContrast]);
 
   const dot = typePixel(textScale);
   return (
     <div style={{ position: 'fixed', inset: 0, pointerEvents: 'none', zIndex: 15 }}>
       <div
+        ref={name}
         className="sm-logotype"
         data-testid="logotype"
         role="img"
@@ -52,7 +65,7 @@ export function Title({ line, walking, textScale, reducedMotion, width, height }
         style={{
           position: 'absolute',
           left: `calc(50% - ${(logo.width * size) / 2}px)`,
-          top: stacked ? '15%' : '13%',
+          top: `calc(${stacked ? '15%' : '13%'} + ${down}px)`,
           width: logo.width * size,
           height: logo.height * size,
           backgroundImage: `url(${logo.url})`,

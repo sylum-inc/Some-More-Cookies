@@ -431,17 +431,30 @@ store).
 fire, what the campsite is for, the five nearest places after that, and something moving if
 anything is. Each has an arrow that turns as they do and a number of paces. It was a page of
 prose over a quarter of the picture, to find out which way the clothesline was. The prose is
-still what is read out (`surveySurroundings`).
+still what is read out (`surveySurroundings`). It lies in the corner, where the HUD has measured
+that there is nothing to press (`notePage`). Where there is no room for all of it, it goes over
+"Passport" and "Settings", which nobody needs while they are reading it, or beside the pad. It is
+never over the pad or the button that puts it away.
 
-**It is what is said that gives way, and not what there is to press.** The words are in a
-box no taller than there is room for. On an upright picture they are under the buttons, and
-the longest there is is always there where nobody can see it (`.sm-hud-longest`), so that no
-line that comes or goes moves a button under a thumb. Over that are the pad and the buttons,
-one to a thumb, in a row that goes on to a second where they are too wide for it. With high
-contrast on, every button has its name beside the picture on it, the corner goes on to a
-second row sooner than off the edge, and a name too long for where it is has a shorter one
-written there (`word`), which is always a part of the one that is read out. `access` presses
-all of them on a picture 360 across with the text at 1.6.
+**What is said and what there is to press are both there, whole.** On an upright picture the
+words are under the buttons, and the longest there is is always there where nobody can see it
+(`.sm-hud-longest`), so that no line that comes or goes moves a button under a thumb. Over
+that are the pad and the buttons, one to a thumb, in a row that goes on to a second where
+they are too wide for it. With high contrast on, every button has its name beside the picture
+on it, the corner goes on to a second row sooner than off the edge, and a name too long for
+where it is has a word or two of it there (`word`), which are always a part of what is read
+out.
+
+**On a small page it is the letters that grow, and nothing else.** At the largest there are
+about twenty of them to a row on a phone 320 across. The margins, the pad and the pictures on the
+buttons had grown with them, and of a line of what is said there was a dark strip left, with the
+tops of some letters in it. How much room there is round a thing is `roomFor` in `ui/styles.ts`
+now: as much more as the letters are larger where there is page for it, and on a phone what it
+always was. Where that is not enough either (`isCramped`), what is said goes across the top of
+the page, and everything under it is for what there is to press. It may lie over what is in the
+corners there. A line is gone again in seconds, and those are pressed once in an evening. `mobile`
+looks at the smallest phone there is both ways round, with and without the names, and asks of
+each place that somebody can be in if the whole line is there and if each button can be pressed.
 
 **And nothing to press is in the middle of an upright picture.** That is where whatever they
 have leant in to look at is. The small buttons go two to a row there and not in one long one
@@ -1318,6 +1331,11 @@ kind of material before the first picture (§4.1s) and three animals are nothing
   swimming goes in rings, through the same twelve the skipping stones use.
 - **What goes on at the fire weakens with distance** (`carries`). It did not, so a
   good fire frightened a moose on the far side of a lake.
+- **Whatever is on something has something under its feet.** A place to sit is written down with
+  the model of what it is on (`m.perch`), and a test looks for the rock or the board under each.
+  The oystercatcher has the small stack at the seaward end of the rock shelf, the same one on
+  every visit, which is still dry when the tide is over the shelf itself. It had been in the edge
+  of the waves twelve metres off, black on black water.
 - **One of them has a home** (`haunt.home`). The squirrel at Pine Hollow comes out of a
   split in the leaning snag. It looks out for a second, goes down the outside of that
   head first and over the ground to the tree that it sits in, and when it has had enough
@@ -1449,6 +1467,12 @@ water and what happens to it, and neither knows about screens or keys.
 - **It is a hand first and a walk second.** From within reach it is a hand, and a step
   nearer if their arm is not long enough. From further off the first press is the way
   over. Getting down to a pool puts their head out over it.
+- **As much of it as is in the water is the colour of the water** (`render/underwater.ts`): greener
+  and darker the further down it is, with the red gone first, and some of that as soon as it is in
+  at all. What lies in a pool for good is painted that way when it is made, out of the same
+  numbers. An arm goes in and out, so its corners are asked every frame how far down they are, and
+  it has its own colours again once it is out. Without that it lay on the water, and the tub and
+  the pools had a picture of an arm on them.
 - **What lives there answers.** An anemone shuts on a finger and opens again in its
   own time, the hermit crab goes into its bottle cap, the fish goes round the other
   side. All of them shut for a torch, one after another, and get used to one that is
@@ -2612,6 +2636,14 @@ back to the campsite, and a button only a mouse has touched gives way at once. A
 pointer on the world owns it until it lifts, and the walking pad keeps its own:
 both thumbs' movement reaches the same handler, and each was being measured from
 where the other was.
+
+**Whoever has asked for simpler gestures tends the fire with three buttons**: wood on it, the
+coals raked and the coals banked. They are there for as long as somebody is beside the fire or
+has the stick over it, whether the fire wants anything or not, because to whoever needs them a
+button that comes and goes is worse than one that is always there. And they are with all the
+others, at the thumb. They were a column of their own half-way up the left of the picture, which
+on a small phone was over the pad. Nobody else is offered them: which log to lay on is the one
+thing there is to decide at a campsite, and a button for it decides it for them.
 
 **Nothing in the simulation tells React.** What the screen says about things that
 change by themselves (heat on the stick, a float, sitting down) is listed in

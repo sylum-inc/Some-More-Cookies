@@ -36,7 +36,6 @@ import {
   reachesMachine,
   isLeftInIt,
   isTakingPlace,
-  rainIsComing,
   raiseBinoculars,
   releaseCatch,
   sitOnSeat,
@@ -197,7 +196,7 @@ import { Passport } from './ui/Passport.js';
 import { Settings } from './ui/Settings.js';
 import { Terminal } from './ui/Terminal.js';
 import { RadioDial, isForTheSet } from './ui/RadioDial.js';
-import { GLOBAL_CSS, SR_ONLY, TOKENS, type } from './ui/styles.js';
+import { GLOBAL_CSS, SR_ONLY, TOKENS } from './ui/styles.js';
 import { Title } from './ui/Title.js';
 import { saidOnTheWay, walkMs } from './state/arrival.js';
 import { Asides, goesBy, type GoingBy } from './ui/voice.js';
@@ -1570,9 +1569,6 @@ export function App({ store }: AppProps): React.ReactElement {
   /** Or on the s'more in their hand, which is in the way of the ground as well. */
   const onTheSmore = useRef<{ side: number; pointerId: number } | null>(null);
 
-  /** Stages where the fire is the thing in front of you and your hands are free. */
-  const FIRESIDE_STAGES: ReadonlySet<string> = new Set(['at-fire', 'roasting', 'after']);
-
   /** What is on the stump under a point on the page: a piece being carried, or the top of the stack. */
   const findOnStump = useCallback(
     (clientX: number, clientY: number, held = 1) => {
@@ -2921,25 +2917,6 @@ export function App({ store }: AppProps): React.ReactElement {
     }
   }, [state.environmentId, ritual, walkable, store, openPassport]);
 
-  /*
-   * What the fire is asking for, if anything.
-   *
-   * Read from the simulation rather than from a timer, so the prompt appears
-   * because the fire is genuinely dying back or genuinely smothered — which is
-   * also the moment a person would look up from the marshmallow and notice.
-   */
-  const fireWantsWood = ritual.fire.flame < 0.34;
-  const fireWantsRaking = ritual.fire.oxygen < 0.55 && ritual.fire.emberMass > 0.2;
-  /*
-   * Rain in the air, and an open fire under it.
-   *
-   * The diegetic route is to sweep the ash over the coals with your hand, and
-   * that is the one the game teaches. This offers the same act to a player who
-   * cannot perform a directional drag, and — because weather announces itself
-   * a minute ahead — it appears while there is still time to use it.
-   */
-  const fireWantsBanking = rainIsComing(ritual.weather) && ritual.fire.ashCover < 0.55;
-
   /** Who else is roasting one, at a shared fire. There is one stick, so until they are done there is not one for you. */
   const maker = ritual.whose === 'theirs' && ritual.making === 'roasting' ? (campfire?.maker ?? null) : null;
   const stickHolder = maker === null ? null : campfire!.roster.nameOf(maker);
@@ -3266,6 +3243,7 @@ export function App({ store }: AppProps): React.ReactElement {
         freeRef={freeRef}
         onPhoto={handlePhoto}
         onOpenTerminal={() => store.setOverlay('terminal')}
+        {...(state.accessibility.simplifiedGestures && state.overlay === 'none' ? { tending: { onAddLog: handleAddLog, onRake: handleRake, onBank: handleBank } } : {})}
       />
 
       {/* "Keep this campsite" and "there is a newer one" — both quiet, both
@@ -3276,83 +3254,6 @@ export function App({ store }: AppProps): React.ReactElement {
         textScale={state.accessibility.textScale}
         highContrast={state.accessibility.highContrast}
       />
-
-      {/* Fire tending affordances, shown only where they make sense */}
-      {/* Kept as an accessibility fallback for anyone who cannot walk to the
-          woodpile or aim a tap; the diegetic route is to reach for them. */}
-      {/*
-        Offered when they would do something, not for the whole roast.
-
-        These two sat on screen for every second of roasting, which is the
-        opposite of the spec's ethos -- you are supposed to reach for the
-        woodpile, not press a button labelled with what pressing it does. They
-        cannot simply go: while roasting your hands are on the stick and
-        movement is locked, so there is no route to the woodpile without
-        abandoning the marshmallow, and a fire you cannot feed is worse than a
-        button.
-
-        So they appear when the fire actually wants them. A flame dying back
-        wants wood; a bed of coals that has gone quiet under ash wants raking.
-        The rest of the time the frame belongs to the fire. Simplified gestures
-        keeps both permanently, because for somebody relying on that setting a
-        control that comes and goes is worse than one that is always there.
-      */}
-      {/*
-        Raking is a thing you can do with a stick in your hand. Feeding the
-        fire is not.
-        
-        "Add wood" was the shortcut that let a player skip the only genuinely
-        consequential decision at the campsite. The woodpile has always handed
-        back the species of the log you reached for, and the six woods differ
-        by a factor of three in how fast they burn and by more than that in the
-        bed they leave -- so a button that picks for you is a button that plays
-        the fire game on your behalf and then hands you a worse sandwich for
-        reasons you cannot see.
-        
-        Taking it away is what makes the rhythm real: you set the marshmallow
-        down, walk to the pile, choose, and come back. Nothing is lost by
-        leaving the fire for a minute -- the ember bed has a quarter of an hour
-        in it -- and that is exactly the slack the night is supposed to have.
-        
-        Simplified gestures keeps both controls, because for somebody relying
-        on that setting a walk to the woodpile is not a rhythm, it is a wall.
-      */}
-      {/*
-        Only while your hands are free and you are at the fire.
-
-        These sat over the top of the reveal and the first bite until this
-        condition existed: a player looking at the sandwich they came for was
-        being offered two controls for a fire behind them.
-      */}
-      {FIRESIDE_STAGES.has(state.stage) &&
-        state.accessibility.simplifiedGestures &&
-        state.overlay === 'none' && (
-        <div
-          style={{
-            position: 'fixed',
-            // In landscape on a notched phone the left inset is 59 pixels, and
-            // without this both of these sit under the camera housing.
-            left: 'calc(14px + env(safe-area-inset-left, 0px))',
-            top: '50%',
-            transform: 'translateY(-50%)',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 8,
-            zIndex: 25,
-          }}
-        >
-          {state.accessibility.simplifiedGestures && (
-            <SideButton label="Add wood" onClick={handleAddLog} textScale={state.accessibility.textScale} />
-          )}
-          {(state.stage === 'roasting' || fireWantsRaking) && (
-            <SideButton label="Rake coals" onClick={handleRake} textScale={state.accessibility.textScale} />
-          )}
-          {(
-            <SideButton label="Bank the coals" onClick={handleBank} textScale={state.accessibility.textScale} />
-          )}
-        </div>
-      )}
-
 
       {state.overlay === 'passport' && (
         <Passport
@@ -3484,6 +3385,7 @@ export function App({ store }: AppProps): React.ReactElement {
           line={walking ? wayLine : getEnvironment(state.environmentId)?.name ?? ''}
           walking={walking}
           textScale={state.accessibility.textScale}
+          highContrast={state.accessibility.highContrast}
           reducedMotion={state.render.reducedMotion}
           width={viewport.width}
           height={viewport.height}
@@ -3531,26 +3433,6 @@ const FOUND_THEIR_FEET = 3;
 
 /** When what is in front of them is the place, and not something in their hands. */
 const ON_THEIR_FEET: ReadonlySet<RitualStage> = new Set(['arriving', 'at-fire', 'after']);
-
-function SideButton({ label, onClick, textScale }: { label: string; onClick: () => void; textScale: number }): React.ReactElement {
-  return (
-    <button
-      className="sm-focus"
-      onClick={onClick}
-      style={{
-        ...type(textScale),
-        background: 'linear-gradient(180deg, rgba(46,54,66,0.82), rgba(14,18,24,0.86))',
-        color: 'rgba(232,224,205,0.92)',
-        border: '2px solid rgba(166,179,194,0.34)',
-        boxShadow: 'inset 2px 2px 0 rgba(200,215,235,0.20), inset -2px -2px 0 rgba(0,0,0,0.55)',
-        padding: `${7 * textScale}px ${12 * textScale}px`,
-        borderRadius: 0,
-      }}
-    >
-      {label}
-    </button>
-  );
-}
 
 /** Eight bite targets arranged around the sandwich, matching the model. */
 function BiteRing({

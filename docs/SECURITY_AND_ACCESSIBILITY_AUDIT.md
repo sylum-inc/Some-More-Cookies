@@ -458,7 +458,7 @@ All **verified** unless marked.
 | §12 clause | State | Note |
 | --- | --- | --- |
 | subtitles | **now reaches assistive technology** | The setting and the on-screen band existed; the region had no `role`/`aria-live`, so a screen reader never announced the one feature whose whole job is carrying sound to somebody who cannot hear it. Now `role="status" aria-live="polite" aria-atomic="true"`. Same for the guidance line, which also changes without any focus moving. **Verified** by `e2e/access.spec.ts`. |
-| text scaling | present | 0.85–1.8, multiplies every font size and every touch target but the eight round a s'more, which are 44 px whatever it is: there is nothing to read on them, and any larger they would lie over the buttons. |
+| text scaling | present, **and until 2 January 2027 unreadable on a small phone at its largest** | 0.85–1.8, multiplies every font size. Where there is page for it, every touch target as well, but the eight round a s'more: those are 44 px whatever it is, since there is nothing to read on them and any larger they would lie over the buttons. On a phone the letters grow and the targets stay as they are. See A10. |
 | reduced motion | present | Honoured from `prefers-reduced-motion` on first run, and separately settable. |
 | reduced flicker | present | `render.flicker`, 0–1. |
 | contrast options | present | `accessibility.highContrast`, and `render.contrast`. |
@@ -516,6 +516,7 @@ one.
 | A7 | A keyboard player could not turn their head at all, so every aimed activity in §5.2 was behind a pointer | **critical for §12** | fixed |
 | A8 | A pointer look delta was applied once per *simulation step* rather than once, so one drag turned the player as far as the renderer was slow | medium | fixed |
 | A9 | A player with only the keys had no sound at all, nor the captions of the animals and the radio | **critical for §12** | fixed (2 January 2027) |
+| A10 | With the largest text on a small phone, what was said could not be read and some buttons could not be pressed | **critical for §12** | fixed (2 January 2027) |
 
 ### A1 — Two assists a player could not reach · fixed
 
@@ -535,7 +536,9 @@ could not see this.
 Fixed: two toggles under Assists. `e2e/access.spec.ts` checks them by role, sets
 them through the interface, reads `localStorage` back, and then asserts the
 consequence — with simplified gestures on, the fire-tending controls are present
-wherever the player is standing.
+at the fire. (They were there from any distance, in a column of their own over the
+left of the picture. Since 2 January 2027 they are with the other buttons, and there
+for as long as somebody is beside the fire or has the stick over it.)
 
 ### A2 — The ritual stopped, for anyone who cannot use a pointer · fixed
 
@@ -673,6 +676,29 @@ nothing of the page until they have pressed: it says for itself when it can be h
 the version before, the first and the last of them fail.
 
 A browser with no WebAudio in it at all still has neither of those two kinds of caption.
+
+### A10 — The largest letters were for everybody but those with a small phone · fixed
+
+**Verified, on a page 320 by 568 and one 568 by 320, with the text at 1.8.** Everything grew
+with the letters: the margins, the plate that the words are on, the pad, the pictures on the
+buttons. On a small page nothing was left for the words themselves, and a line of what is
+said was cut off at the top until there was a dark strip with parts of letters in it. A screen
+reader had all of it, and the person the setting is for had nothing. The same went for what
+there is to press. Of somebody lying back the top button was cut in half, the three for the fire
+were over the walking pad, and "What is around me?" was an empty sheet that lay over the button
+for putting it away.
+
+It had been looked at on a picture 360 across with the text at 1.6, where it only just worked.
+
+**Fix.** On a small page it is the letters that grow and nothing else (`roomFor` in
+`ui/styles.ts`), and where that is not enough what is said goes across the top of the page and
+everything under it is left to what there is to press (`isCramped`). `e2e/mobile.spec.ts` →
+*"the largest letters at 320x568"* and *"at 568x320"* go through six places that somebody can be
+in, with and without the names on the buttons, and want the whole line there and every button
+where it can be pressed. On the version before they find 75 things wrong.
+
+What is left is a choice. On those two pages a line lies over "Passport" and "Settings" for the
+seconds that it is up.
 
 ### A3 — The keys were nowhere written down · fixed
 
@@ -962,8 +988,7 @@ not shortcuts. This compounds the plan's existing shortfall S2.
 
 **No real device, so no real screen.** Whether `fireBrightness: 0.35` still
 reads as a fire, whether high contrast is actually higher contrast on an OLED at
-night, whether the text at 1.8× still fits its containers on a 375 px phone —
-all pictures, and this environment's SwiftShader renderer plus the plan's own
+night — all pictures, and this environment's SwiftShader renderer plus the plan's own
 lesson about badly-set-up scenes means I did not try to judge them from a
 screenshot.
 

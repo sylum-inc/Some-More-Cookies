@@ -74,7 +74,7 @@ import { Terminal, terminalPage } from '../src/ui/Terminal.js';
 import { CampfirePanel, campfirePage } from '../src/ui/Campfire.js';
 import { waysPage } from '../src/ui/Hud.js';
 import { bezelInset } from '../src/ui/Frame.js';
-import { closeRect, overlayPage, overlayView } from '../src/ui/PixelPanel.js';
+import { closeRect, notePage, overlayPage, overlayView, type KeepClear } from '../src/ui/PixelPanel.js';
 import { GLOBAL_CSS, TOKENS } from '../src/ui/styles.js';
 import { hasGlyph } from '../src/render/bitmapFont.js';
 import { ENVIRONMENTS } from '@somemore/content';
@@ -550,9 +550,31 @@ describe('the ways there are from here, as a page', () => {
     { id: 'far_range', name: 'The far range', eighth: 1, paces: null },
     { id: 'something', name: 'Something moving', eighth: 5, paces: null },
   ];
-  const listed = (ways: readonly WayTo[], [width, height]: readonly [number, number], text: number) => {
-    const { spec, view } = overlayPage(width, height, 10, waysPage(ways), text, { anchor: 'corner', maxFraction: 0.62, snug: true });
-    return { spec, view, layout: layoutPanel(spec) };
+  type Size = readonly [number, number];
+  const SMALL: readonly Size[] = [[320, 568], [375, 667], [568, 320], [667, 375]];
+  const SIZES: readonly Size[] = [...WINDOWS, ...SMALL];
+  /** What the HUD has on a page that large, as near as makes no difference: in the corners, the pad, and the two buttons that there always are. */
+  const clear = ([width, height]: Size, names = false): KeepClear => {
+    const [button, row] = names ? [170, 56] : [48, 48];
+    const isWide = width > height;
+    return {
+      corners: [
+        { left: 21, top: 21, right: 130, bottom: 65 },
+        { left: width - 21 - (names && !isWide ? button : button * 2 + 8), top: 21, right: width - 21, bottom: 21 + (names && !isWide ? row * 2 + 8 : row) },
+      ],
+      thumbs: [
+        { left: 21, top: height - 125, right: 125, bottom: height - 21 },
+        { left: width - 21 - button, top: height - 21 - row * 2 - 8, right: width - 21, bottom: height - 21 },
+      ],
+    };
+  };
+  const listed = (ways: readonly WayTo[], size: Size, text: number, clearOf = clear(size)) => {
+    const { spec, view } = notePage(...size, 10, waysPage(ways), text, clearOf);
+    const layout = layoutPanel(spec);
+    // Where it is, on the page itself.
+    const { x, y, width, height } = spec.rect;
+    const on = { left: x * view.scale, top: y * view.scale, right: (x + width) * view.scale, bottom: (y + height) * view.scale };
+    return { spec, view, layout, on };
   };
 
   it('has an arrow that the font can draw for every way there is, and no two the same', () => {
@@ -569,39 +591,61 @@ describe('the ways there are from here, as a page', () => {
     expect(near!.kind === 'ways' && near!.rows.map(({ far }) => far)).toEqual(['', '1 pace', '12']);
   });
 
-  it('has each number at the end of its own row, and never on the words', () => {
-    for (const ways of [usual, most]) for (const size of WINDOWS) for (const text of [0.85, 1, 1.45, 1.8]) {
+  it('has each number at the end of its own name, and never on the words', () => {
+    for (const ways of [usual, most]) for (const size of SIZES) for (const text of [0.85, 1, 1.45, 1.8]) {
       const { layout } = listed(ways, size, text);
       const at = `${size.join('x')} at ${String(text)}`;
-      const lines = layout.blocks[0]!.lines;
+      const lines = [...layout.blocks[0]!.lines];
+      const arrows = ways.map(({ eighth }) => lines.splice(lines.findIndex(({ text: said }) => said === ARROW_OF[eighth]), 1)[0]!);
       const ends = new Set<number>();
       for (const [i, { name, paces }] of ways.entries()) {
-        const arrow = lines.findIndex(({ text: said }, n) => said === ARROW_OF[ways[i]!.eighth] && n >= i);
-        const row = lines[arrow]!;
-        const own = lines.filter(({ rect }) => rect.y === row.rect.y);
-        // The arrow, the beginning of its name, and the number, from left to right.
-        expect(own.length, `${name}, ${at}`).toBe(paces === null ? 2 : 3);
-        const [a, b, c] = [...own].sort((one, other) => one.rect.x - other.rect.x);
-        expect(name.startsWith(b!.text), `${name}, ${at}`).toBe(true);
-        expect(a!.rect.x + a!.rect.width, at).toBeLessThan(b!.rect.x);
-        if (c) {
-          expect(b!.rect.x + b!.rect.width, at).toBeLessThan(c.rect.x);
-          ends.add(c.rect.x + c.rect.width);
-        }
+        const own = lines.filter(({ rect }) => rect.y >= arrows[i]!.rect.y && rect.y < (arrows[i + 1]?.rect.y ?? Infinity));
+        const number = paces === null ? null : own.find(({ tone }) => tone === 'soft')!;
+        const said = own.filter((line) => line !== number);
+        // All of the name, a row at a time, from the row that its arrow is on.
+        expect(said.map(({ text: words }) => words).join(' '), at).toBe(name);
+        expect(said[0]!.rect.y, `${name}, ${at}`).toBe(arrows[i]!.rect.y);
+        for (const { rect } of said) expect(arrows[i]!.rect.x + arrows[i]!.rect.width, `${name}, ${at}`).toBeLessThan(rect.x);
+        if (!number) continue;
+        ends.add(number.rect.x + number.rect.width);
+        const last = said.at(-1)!;
+        if (number.rect.y === last.rect.y) expect(last.rect.x + last.rect.width, `${name}, ${at}`).toBeLessThan(number.rect.x);
+        // And by itself only if it says what it is the number of, or the name is one word.
+        else expect(number.text.includes('pace') || !last.text.includes(' '), `${name} over ${number.text}, ${at}`).toBe(true);
+        expect(number.rect.y, `${name}, ${at}`).toBeGreaterThanOrEqual(last.rect.y);
       }
       expect(ends.size, at).toBe(1);
     }
   });
 
+  it('is never over what puts it away or what they walk with, and never empty', () => {
+    const over = (a: KeepClear['corners'][number], b: KeepClear['corners'][number]): boolean => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+    for (const ways of [usual, most]) for (const size of SIZES) for (const text of [1, 1.4, 1.8]) for (const names of [false, true]) {
+      const clearOf = clear(size, names);
+      const { layout, on } = listed(ways, size, text, clearOf);
+      const at = `${size.join('x')} at ${String(text)}${names ? ', with names' : ''}`;
+      for (const one of clearOf.thumbs) expect(over(on, one), at).toBe(false);
+      expect(on.left >= 0 && on.top >= 0 && on.right <= size[0] && on.bottom <= size[1], at).toBe(true);
+      // Over the corners as well only where the page is small for it.
+      if (ways === usual && text === 1 && size[1] > 500) for (const one of clearOf.corners) expect(over(on, one), at).toBe(false);
+      // The nearest thing at the least, and as far down as it takes to all of them.
+      const first = layout.blocks[0]!.lines.filter(({ rect }) => rect.y < (layout.blocks[0]!.lines.find(({ text: said }) => said === ARROW_OF[ways[1]!.eighth])?.rect.y ?? 0));
+      const foot = layout.cut?.y ?? layout.content.y + layout.content.height;
+      expect(first.length, at).toBeGreaterThan(2);
+      for (const { rect, text: said } of first) expect(rect.y + rect.height, `"${said}", ${at}`).toBeLessThanOrEqual(foot);
+      if (layout.cut) expect(layout.scroll.max, at).toBeGreaterThan(0);
+    }
+  });
+
   it('is no bigger than what is on it, and all of it is to be seen at once', () => {
-    for (const size of WINDOWS) {
+    for (const size of SIZES) {
       const { spec, view, layout } = listed(usual, size, 1);
       const at = size.join('x');
       expect(layout.overflow, at).toBe(false);
       const [left, right] = [Math.min(...layout.blocks[0]!.lines.map(({ rect }) => rect.x)), Math.max(...layout.blocks[0]!.lines.map(({ rect }) => rect.x + rect.width))];
       expect(spec.rect.width - (right - left), at).toBeLessThan(32 * layout.metrics.scale);
-      // Less than a fifth of the picture, on anything but the smallest phone there is. It was up to three fifths, and there was more to scroll to.
-      expect((spec.rect.width * spec.rect.height * view.scale ** 2) / (size[0] * size[1]), at).toBeLessThan(size[0] === 360 ? 0.27 : 0.2);
+      // Less than a fifth of the picture, on anything but the smallest phones there are. It was up to three fifths, and there was more to scroll to.
+      expect((spec.rect.width * spec.rect.height * view.scale ** 2) / (size[0] * size[1]), at).toBeLessThan(Math.min(...size) <= 375 ? 0.27 : 0.2);
     }
   });
 });

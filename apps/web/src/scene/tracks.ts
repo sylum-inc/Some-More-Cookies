@@ -56,7 +56,6 @@ const ON_FOOT: Readonly<Record<string, Tread>> = {
   horned_lark: tread('claw', 0.035, 0.19, 0.03),
   ptarmigan: tread('claw', 0.055, 0.22, 0.045),
   arctic_hare: tread('hare', 0.52, 1.25),
-  oystercatcher: tread('claw', 0.055, 0.22, 0.04),
   sanderling: tread('dab', 0.025, 0.16, 0.025),
   shore_fox: tread('paw', 0.055, 0.36, 0.035),
   kangaroo_rat: tread('hop', 0.1, 0.42),

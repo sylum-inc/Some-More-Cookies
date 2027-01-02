@@ -88,6 +88,29 @@ export function px(n: number, scale = 1): string {
   return `${Math.round(n * scale)}px`;
 }
 
+/** The smaller side of a page on which the room round a thing is what it was drawn with. */
+const A_PAGE_PX = 400;
+
+/**
+ * How much of that room there is: as much more as the letters are larger, where
+ * there is page for it. On a telephone it is the letters that grow and nothing
+ * else, or there is no room left for the words they are in.
+ */
+export function roomFor(textScale = 1): number {
+  const side = typeof innerWidth === 'number' && typeof innerHeight === 'number' ? Math.min(innerWidth, innerHeight) : Infinity;
+  return Math.min(textScale, Math.max(0.75, side / A_PAGE_PX));
+}
+
+/** Whether a page is so low that what is over the radio, or has its name on it, has to do with one row. */
+export const isLow = (): boolean => typeof innerHeight === 'number' && innerHeight < 600;
+
+/**
+ * Whether a page is so small for letters of that size that what is said goes
+ * across the top of it, and everything else there is of it is left to what there
+ * is to press. That is more with the names on. See `.sm-hud-cramped`.
+ */
+export const isCramped = (textScale = 1, hasNames = false): boolean => typeof innerHeight === 'number' && innerHeight < (innerHeight <= innerWidth ? 210 : hasNames ? 480 : 420) * textScale;
+
 /**
  * What the heads-up display is made of.
  *
@@ -154,7 +177,7 @@ export function plate(textScale: number, high = false): React.CSSProperties {
     borderLeft: high ? SURFACE.rule : SURFACE.ruleQuiet,
     borderRadius: 0,
     boxShadow: SURFACE.bevelIn,
-    padding: `${px(7, textScale)} ${px(12, textScale)}`,
+    padding: `${px(7, roomFor(textScale))} ${px(12, roomFor(textScale))}`,
     ...type(textScale),
     textAlign: 'left',
   };
@@ -305,16 +328,18 @@ export const GLOBAL_CSS = `
     grid-template-columns: 1fr;
     grid-template-rows: auto minmax(0, 1fr);
     grid-template-areas: "thumbs" "words";
-    /* No further up than the corners come down, and it is what is said that
-       gives way: with every channel talking at once at 1.8x text the oldest
-       line goes, and not whatever is over it. That was the buttons, on a small
-       phone, for as long as there was anything to read. Every one of those
-       channels is a live region as well, so nothing said is lost, only
-       unshown. */
+    /* No further up than the corners come down. */
     max-height: 100%;
     overflow: hidden;
   }
-  .sm-hud-words { grid-area: words; align-self: end; min-height: 0; max-height: 100%; overflow: hidden; }
+  /*
+    What is said is there to the last letter. Where there is no room left for it
+    it lies over the pad for as long as it is up, which is next to it in either
+    shape and works just as well from under there. It was cut off at the top
+    instead, and whoever needed the largest letters on a small telephone had a
+    dark strip to read.
+  */
+  .sm-hud-words { grid-area: words; align-self: end; z-index: 1; }
   /* Upright the buttons are over it, and this is the room that is kept for the longest line of it. */
   .sm-hud-longest { visibility: hidden; }
   /* Upwards, so that it is the pad that stays at the bottom if they are one over the other. */
@@ -326,7 +351,7 @@ export const GLOBAL_CSS = `
   .sm-hud-bite { position: absolute; top: 0; left: 50%; transform: translateX(-50%); pointer-events: none; }
   .sm-hud-bite:focus-within { z-index: 1; }
   @media (max-width: 500px) { .sm-hud-bite { left: 12px; transform: none; } }
-  .sm-hud-acts { grid-area: acts; margin-left: auto; }
+  .sm-hud-acts { grid-area: acts; margin-left: auto; display: flex; flex-direction: column; align-items: flex-end; justify-content: flex-end; }
   .sm-hud-small { display: contents; }
   .sm-hud-row { display: flex; flex-wrap: wrap; justify-content: flex-end; }
   /* Two to a row on a telephone held upright, and the camera is one of them. A
@@ -337,6 +362,10 @@ export const GLOBAL_CSS = `
     .sm-hud-pairs { display: flex; flex-wrap: wrap; justify-content: flex-end; max-width: max(36vw, calc(2 * var(--sm-button) + 16px)); }
     .sm-hud-pairs > .sm-hud-row:not([data-testid]) { display: contents; }
   }
+  /* And one, with their names on. Two of those leave no room for the pad beside them, and went up over it, to where the s'more is. */
+  @media (max-aspect-ratio: 1/1) and (max-width: 500px) { .sm-hud-named .sm-hud-row { flex-direction: column; align-items: flex-end; } }
+  /* The two that there are with a hand on the radio, where there is not much left over that. */
+  @media (min-aspect-ratio: 1/1), (max-height: 599px) { .sm-hud-docked .sm-hud-acts { flex-flow: row wrap; } }
   @media (min-aspect-ratio: 1/1) {
     /* What the acts are taller by is over the words, and not shared out with a pad that may not be there. */
     .sm-hud-bottom {
@@ -345,6 +374,10 @@ export const GLOBAL_CSS = `
       grid-template-areas: "words acts" "stick acts";
     }
     .sm-hud-thumbs { display: contents; }
+    /* From the top down where it is too long, and not up over the corners. */
+    .sm-hud-words { align-self: safe end; }
+    /* With their names on they are one over another, and leave half of it to what is said. */
+    .sm-hud-named .sm-hud-acts { max-width: 50vw; }
     /* No further in from the side than a book that is open in front of them,
        and no more buttons than there is to the other side of it. */
     .sm-reading { --sm-words: max(24vw, var(--sm-clear, 0px)); }
@@ -367,6 +400,34 @@ export const GLOBAL_CSS = `
     }
     .sm-overhead .sm-hud-thumbs { display: contents; }
     .sm-nose.sm-overhead .sm-hud-words { align-self: end; }
+  }
+  /*
+    And across the top of it, whatever they are doing, where the page is small
+    for the letters. At the foot of an upright one the words had all there is,
+    and the buttons stood in the middle of the picture, over the s'more; and next
+    to the buttons of a wide one there was room for eight letters to a row. Under
+    the corners for as long as there is room for it, and up over them where there
+    is none: what is in there is pressed once in an evening, and a line is gone
+    again in seconds. All the rest of the page is for what there is to press.
+  */
+  .sm-hud-bottom.sm-hud-cramped {
+    --sm-words: 100%;
+    height: 100%;
+    overflow: visible;
+    grid-template-rows: minmax(0, 1fr) auto;
+  }
+  /* What is under it takes up whatever is left, and where nothing is left it goes up and not down. */
+  .sm-hud-bottom.sm-hud-cramped .sm-hud-words { align-self: stretch; min-height: 0; }
+  .sm-hud-cramped .sm-hud-words::after { content: ''; flex: 1 1 0; }
+  .sm-hud-cramped .sm-hud-small { display: flex; flex-wrap: wrap; justify-content: flex-end; }
+  .sm-hud-cramped .sm-hud-small > .sm-hud-row:not([data-testid]) { display: contents; }
+  @media (max-aspect-ratio: 1/1) {
+    .sm-hud-bottom.sm-hud-cramped { grid-template-columns: minmax(0, 1fr); grid-template-areas: "words" "thumbs"; }
+    .sm-hud-cramped .sm-hud-thumbs { display: flex; }
+  }
+  @media (min-aspect-ratio: 1/1) {
+    .sm-hud-bottom.sm-hud-cramped { grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "words words" "stick acts"; }
+    .sm-hud-cramped.sm-hud-named .sm-hud-acts { max-width: none; }
   }
   /*
     The HUD sits under the picture's light. See \`ui/hudKey.ts\`.

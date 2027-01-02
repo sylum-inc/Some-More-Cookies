@@ -328,10 +328,7 @@ export async function hudBoxes(page: Page): Promise<HudBox[]> {
       // One dot of it is what there is only for somebody who is having it read to them.
       if (!box || box.width <= 2 || box.height <= 2) continue;
       const onScreen = box.right > 0 && box.bottom > 0 && box.left < window.innerWidth && box.top < window.innerHeight;
-      if (!onScreen) continue;
-      // Only as much of a line as shows. The top of a long one goes when there is no room for it.
-      const top = Math.max(box.top, channel!.closest('.sm-hud-words')?.getBoundingClientRect().top ?? box.top);
-      if (box.bottom - top > 0) found.push({ id, box: { x: box.x, y: top, width: box.width, height: box.bottom - top } });
+      if (onScreen) found.push({ id, box: { x: box.x, y: box.y, width: box.width, height: box.height } });
     }
     return found;
   }, HUD_CHANNELS);
@@ -358,6 +355,30 @@ export async function outOfReach(page: Page, buttons: string): Promise<{ wrong: 
     });
     return { wrong, many: all.length };
   }, buttons);
+}
+
+/** What is wrong with where something is: how much of it is cut away by what it is in or by the edge of the page, and which of the things at a selector it lies over, whether or not it lets a press through to them. */
+export async function inTheWay(page: Page, testId: string, others: string): Promise<string[]> {
+  return page.evaluate(([testId, others]) => {
+    const one = document.querySelector(`[data-testid="${testId}"]`);
+    const box = one?.getBoundingClientRect();
+    if (!box || box.width <= 2) return [`no ${testId}`];
+    let shown = { left: Math.max(0, box.left), top: Math.max(0, box.top), right: Math.min(innerWidth, box.right), bottom: Math.min(innerHeight, box.bottom) };
+    for (let up = one!.parentElement; up; up = up.parentElement) {
+      if (getComputedStyle(up).overflowY === 'visible') continue;
+      const edge = up.getBoundingClientRect();
+      shown = { left: Math.max(shown.left, edge.left), top: Math.max(shown.top, edge.top), right: Math.min(shown.right, edge.right), bottom: Math.min(shown.bottom, edge.bottom) };
+    }
+    const [wide, high] = [box.width - Math.max(0, shown.right - shown.left), box.height - Math.max(0, shown.bottom - shown.top)].map(Math.round) as [number, number];
+    const over = [...document.querySelectorAll(others)].filter((other) => {
+      const { left, top, right, bottom, width } = other.getBoundingClientRect();
+      return width > 2 && Math.min(right, shown.right) - Math.max(left, shown.left) > 1 && Math.min(bottom, shown.bottom) - Math.max(top, shown.top) > 1;
+    });
+    return [
+      ...(wide > 1 || high > 1 ? [`${testId}: ${wide} by ${high} of ${Math.round(box.width)} by ${Math.round(box.height)} cut away`] : []),
+      ...over.map((other) => `${testId} over "${other.getAttribute('aria-label') ?? (other as HTMLElement).dataset['testid'] ?? 'something'}"`),
+    ];
+  }, [testId, others] as const);
 }
 
 /** Every pair of visible channels that shares pixels. */

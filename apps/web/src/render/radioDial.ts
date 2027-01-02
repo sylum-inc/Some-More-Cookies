@@ -96,7 +96,8 @@ export function marksOn(plan: BandPlan, dots: number, stations: RadioProfileSpec
     numbers,
     lines,
     seams: parts.slice(1).map(({ left }) => Math.round(left * dots)),
-    stations: stations.filter((station) => station.band === band && station.reception >= IS_MARKED).map(({ dial }) => Math.floor(at(dial))),
+    // And not one that is only there sometimes, or somewhere else: that would be a mark with nobody at it.
+    stations: stations.filter((station) => station.band === band && station.reception >= IS_MARKED && !station.comesIn).map(({ dial }) => Math.floor(at(dial))),
   };
 }
 

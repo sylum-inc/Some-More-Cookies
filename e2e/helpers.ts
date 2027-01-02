@@ -183,14 +183,15 @@ export async function advanceSeconds(page: Page, seconds: number): Promise<void>
 /**
  * Somebody has sat still for as long as that one takes, and nothing else is
  * about to happen. What brings each of them on is for the unit tests: this is
- * for what somebody sees of it.
+ * for what somebody sees of it. What is on the radio waits for that station and
+ * for nothing else, and is left to: nobody is quiet with a radio on.
  */
 export async function bringOn(page: Page, secretId: string): Promise<void> {
   await page.evaluate((id) => {
-    const { discovery } = window.__someMore!.store.state.ritual as unknown as { discovery: { secrets: { secret: { id: string } }[] } };
+    const { discovery } = window.__someMore!.store.state.ritual as unknown as { discovery: { secrets: { secret: { id: string; onAir?: unknown } }[] } };
     for (const one of discovery.secrets) {
       if (one.secret.id !== id) Object.assign(one, { discovered: true });
-      else Object.assign(one, { conditions: [{ kind: 'quiet', seconds: 1 }], requiredSeconds: 1, secret: { ...one.secret, rarity: 1 } });
+      else Object.assign(one, { requiredSeconds: 1, secret: { ...one.secret, rarity: 1 } }, one.secret.onAir ? {} : { conditions: [{ kind: 'quiet', seconds: 1 }] });
     }
   }, secretId);
 }

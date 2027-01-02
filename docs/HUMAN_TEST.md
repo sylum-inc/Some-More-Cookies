@@ -109,6 +109,7 @@ Open it and do nothing for thirty seconds. Just look.
 
 Now walk in.
 
+- Could you hear the place on the way in, or did the sound only begin later?
 - Did the walk feel like arriving somewhere, or like a loading screen?
 - **Did you read what was on the screen, or look past it?** There is one line at
   a time now, and each is told once. If there was ever a moment when you did not
@@ -292,8 +293,19 @@ band it has.
 - Could you find a station without looking at the numbers?
 - Was tuning satisfying or fiddly? Let go of it close to somebody and it goes the
   rest of the way by itself. Is that a help, or does it take it out of your hand?
+- Is it as loud as a radio beside a fire is? It was made so by measuring.
 - Is the hiss between stations pleasant enough to leave on?
 - Would you leave it playing while you did something else? That is the bar.
+
+Nobody has heard any of the next three. Each is at its own campsite (`?env=` and its name,
+see "Useful URLs").
+
+- **`copperline_halt`, FM 107.3.** Is that a piano, a bass and brushes, and are they any
+  good? Somebody else has left a radio on, in the hut by the line. How near do you have to
+  come before you can tell? Then try AM 1440, with that one on and with it off.
+- **`foxglove_fells`, AM 1278, in a fog.** Is it an old record? Stay until it runs out.
+- **`cedar_switchback`, AM 1710.** There is nobody there by the fire. Take the radio along
+  (the small button beside it, or N), and walk over the plank bridge with it.
 
 ---
 
@@ -319,6 +331,7 @@ the corners of the screen is a real button you can reach with Tab.
 This is the alternate control scheme (spec §12) and it is a real path, not a
 fallback — so it should feel like a way of playing rather than a way of coping.
 
+- Was there sound from the first key you pressed?
 - Did you ever have to guess a key? The guidance line follows whatever you last
   used and should have named the keys for you. If it told you to drag something
   after you had been playing on the keys, that is a bug — say where.

@@ -9,7 +9,7 @@
  * be impossible without importing the renderer into the state layer.
  */
 
-import { bankDistance, inSpate, type WaterBasin } from '@somemore/sim';
+import { bankDistance, inSpate, type RadioPlace, type WaterBasin } from '@somemore/sim';
 
 /** Where everything stands. The fire pit is the origin of the world. */
 export const LAYOUT = {
@@ -37,6 +37,12 @@ export const LAYOUT = {
   machineRotation: 1.03,
   trailStart: [7.5, 0, 6.2] as [number, number, number],
 };
+
+/** The radio on the log again, as the rules have it: where its feet are, and the bearing of its front. */
+export const ON_THE_LOG: RadioPlace = { x: LAYOUT.radio[0], y: LAYOUT.radio[1], z: LAYOUT.radio[2], facing: Math.PI / 2 - LAYOUT.radioTurned };
+
+/** As far out from the fire as the litter is laid, metres. */
+export const LITTER_TO_M = 9.4;
 
 /**
  * How low the ground is where the water covers it. Just above the surface,

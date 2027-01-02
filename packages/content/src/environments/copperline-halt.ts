@@ -67,7 +67,7 @@ export const COPPERLINE_HALT: EnvironmentManifest = {
     finds: {
       ch_the_hut_shelf: 'A notebook of shifts that stops in the middle of a sentence. The pencil is still in the fold.',
       ch_the_trade: 'A brass button, and it was not here before. A trade, for something you have not missed yet.',
-      ch_the_carrier_delay: 'The hum is playing KCHL too, four seconds late. Turn yours off, and that one keeps playing.',
+      ch_the_carrier_delay: 'The hum is playing KCHL too, four seconds late. Turn the set in the hut off, and that one keeps playing.',
       ch_the_lamp_lights: 'A hurricane lantern, hung on the bracket, burning steadily. There is nobody there.',
     },
     wood: {
@@ -280,17 +280,18 @@ export const COPPERLINE_HALT: EnvironmentManifest = {
   ],
   radio: {
     stations: [
-      { id: 'kchl_1073', dial: 107.3, band: 'fm', name: 'KCHL — The Long Night', character: 'lofi', reception: 0.74, note: 'Six hours of slow instrumentals with no adverts and no idents except a single spoken station name at the top of each hour, by someone who sounds like they are enjoying themselves.' },
+      { id: 'kchl_1073', dial: 107.3, band: 'fm', name: 'KCHL — The Long Night', character: 'lofi', reception: 0.74, note: 'Six hours of slow instrumentals with no adverts and no idents except a single spoken station name at the top of each hour, by someone who sounds like they are enjoying themselves.', plays: [{ sounds: 'slow-trio', forS: [142, 168], said: 'piano, bass and brushes' }, { sounds: 'between-records', forS: [4, 7] }, { sounds: 'slow-trio', forS: [142, 168], said: 'another slow one' }, { sounds: 'station-name', forS: [8, 10], said: 'its own name, once' }] },
       { id: 'dispatch_1608', dial: 1608, band: 'am', name: 'Rail dispatch, archived', character: 'environmental', reception: 0.66, note: 'Track warrants, mileposts, and crew names, in the clipped rhythm of the job — and every so often the milepost for this halt, read out for a train that is not coming.' },
       { id: 'sw_9330', dial: 9330, band: 'shortwave', name: '9330 kHz', character: 'strange', reception: 0.46, note: 'A very loud station in an unidentifiable language, brass instruments, and a man who laughs once at something. Present every night at exactly the same time.' },
       { id: 'kwea_1625', dial: 162.4, band: 'fm', name: 'Regional forecast', character: 'weather-service', reception: 0.7, note: 'Zone forecasts for counties in a line, in order, which happens to be the order the railway goes.' },
-      { id: 'the_halt_carrier', dial: 1440, band: 'am', name: 'The carrier that hums', character: 'strange', reception: 0.52, note: 'A carrier with a 50 Hz hum and, underneath, a room tone. Occasionally a chair. Occasionally, faintly, a radio playing KCHL — a few seconds behind yours.' },
+      { id: 'the_halt_carrier', dial: 1440, band: 'am', name: 'The carrier that hums', character: 'strange', reception: 0.52, note: 'A carrier with a 50 Hz hum and, underneath, a room tone. Occasionally a chair. Occasionally, faintly, a radio playing KCHL — a few seconds behind yours.', plays: [{ sounds: 'hum-in-a-room', forS: [150, 300], said: 'a hum, and a room behind it' }] },
       { id: 'kgrs_945', dial: 94.5, band: 'fm', name: 'Automated country', character: 'community', reception: 0.6, note: 'From a town seventy kilometres up the line. Adverts for a feed store, a tyre place, and a fair that was three months ago.' },
     ],
     baseReception: 0.82,
     receptionNote:
       'The best reception anywhere. A long-wire aerial already strung, kilometres of steel rail acting as a ground plane, no terrain, and no local noise floor whatsoever. Everything gets in.',
     betweenStations: 'A busy, layered static full of half-signals, with the 50 Hz hum from the carrier bleeding faintly across two channels either side of it.',
+    leftOn: { station: 'kchl_1073', at: 'the_hut' },
   },
   secrets: [
     {
@@ -327,6 +328,8 @@ export const COPPERLINE_HALT: EnvironmentManifest = {
       telling:
         'The carrier is carrying KCHL too, about four seconds late, from a room with someone in it. If you turn your radio off, the one in the carrier keeps playing. That is the whole of it and it is never explained.',
       channels: ['radio'],
+      onAir: { station: 'the_halt_carrier', besides: 'kchl_1073' },
+      happens: { toldAtS: 16, seenS: 14, heard: 'A radio in the hum, four seconds late' },
       oneTime: false,
       leavesEvidence: null,
       rarity: 0.22,

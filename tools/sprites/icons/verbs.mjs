@@ -1074,6 +1074,22 @@ export const SPRITES = [
   },
 
   {
+    // On its strap, and on the way to wherever they are going.
+    name: 'verb-radio-along',
+    draw(pix) {
+      const strap = [[5, 16], [7, 9], [11, 4], [16, 2], [21, 4], [25, 9], [27, 16]];
+      for (let i = 1; i < strap.length; i++) {
+        const [[x0, y0], [x1, y1]] = [strap[i - 1], strap[i]];
+        pix.line(x0, y0 + 1, x1, y1 + 1, 'wood2');
+        pix.line(x0, y0, x1, y1, 'wood4');
+      }
+      arrow(pix, 22, 11, 1, 0, 11);
+      radio(pix, 3, 15);
+      pix.outline();
+    },
+  },
+
+  {
     // Back where it was, on top of the log.
     name: 'verb-radio-back',
     draw(pix) {

@@ -16,6 +16,7 @@ import {
   ACTIVITY_WINDOWS as SIM_ACTIVITY_WINDOWS,
   HAUNTS_ANYWHERE,
   QUIRK_POOL,
+  RADIO_SOUNDS,
   WOOD_TYPES,
   type FuelGrade,
   type GiftKind,
@@ -896,7 +897,7 @@ function validateActivities(issues: Issues, path: string, value: unknown, { scen
   }
 }
 
-function validateRadio(issues: Issues, path: string, value: unknown): void {
+function validateRadio(issues: Issues, path: string, value: unknown, scene: unknown): void {
   if (!isRecord(value)) {
     issues.add(path, 'must be an object');
     return;
@@ -905,7 +906,32 @@ function validateRadio(issues: Issues, path: string, value: unknown): void {
   str(issues, `${path}.receptionNote`, value['receptionNote']);
   str(issues, `${path}.betweenStations`, value['betweenStations']);
 
-  validateStationList(issues, `${path}.stations`, value['stations'], 1, 12);
+  validateStationList(issues, `${path}.stations`, value['stations'], 1, 12, landmarkIds(scene));
+  const left = value['leftOn'];
+  if (left === undefined) return;
+  if (!isRecord(left)) {
+    issues.add(`${path}.leftOn`, 'must be an object');
+    return;
+  }
+  oneOf(issues, `${path}.leftOn.station`, left['station'], stationIds(value));
+  oneOf(issues, `${path}.leftOn.at`, left['at'], landmarkIds(scene));
+}
+
+const stationIds = (radio: unknown): readonly string[] =>
+  isRecord(radio) && Array.isArray(radio['stations']) ? radio['stations'].flatMap((station) => (isRecord(station) && typeof station['id'] === 'string' ? [station['id']] : [])) : [];
+
+/** Where on the dial something is that is on the radio: on one of the stations here, and in something that station plays. */
+function validateOnAir(issues: Issues, path: string, value: unknown, radio: unknown): void {
+  if (!isRecord(value) || !isRecord(radio)) {
+    issues.add(path, 'must be an object');
+    return;
+  }
+  const { station, during, besides } = value;
+  oneOf(issues, `${path}.station`, station, stationIds(radio));
+  const plays = (radio['stations'] as readonly unknown[]).find((one) => isRecord(one) && one['id'] === station);
+  const blocks = isRecord(plays) && Array.isArray(plays['plays']) ? plays['plays'] : [];
+  if (during !== undefined) oneOf(issues, `${path}.during`, during, blocks.flatMap((block) => (isRecord(block) ? [block['sounds'] as string] : [])));
+  if (besides !== undefined) oneOf(issues, `${path}.besides`, besides, isRecord(radio['leftOn']) ? [radio['leftOn']['station'] as string] : []);
 }
 
 /** How they are found that there is something to look at, and nothing that has to happen first. */
@@ -997,7 +1023,7 @@ function validateBrought(issues: Issues, path: string, value: unknown, scene: un
   arrayOf(issues, `${path}.things`, things, 1, MOST_BROUGHT)?.forEach((thing, i) => oneOf(issues, `${path}.things[${i}]`, thing, GIFTS));
 }
 
-function validateSecrets(issues: Issues, path: string, value: unknown, activities: unknown, scene: unknown, wildlife: unknown): void {
+function validateSecrets(issues: Issues, path: string, value: unknown, activities: unknown, scene: unknown, wildlife: unknown, radio: unknown): void {
   // Spec §8: two to four optional discoveries per environment.
   const list = arrayOf(issues, path, value, 2, 4);
   if (!list) return;
@@ -1031,6 +1057,7 @@ function validateSecrets(issues: Issues, path: string, value: unknown, activitie
     }
     if (entry['brought'] !== undefined) validateBrought(issues, `${ePath}.brought`, entry['brought'], scene, wildlife);
     if (entry['happens'] !== undefined) validateHappens(issues, `${ePath}.happens`, entry['happens'], entry['channels'], scene);
+    if (entry['onAir'] !== undefined) validateOnAir(issues, `${ePath}.onAir`, entry['onAir'], radio);
 
     // The two rules that are not negotiable (spec §8).
     if (entry['optional'] !== true) {
@@ -1226,8 +1253,8 @@ export function validateEnvironment(value: unknown, pathPrefix?: string): readon
   validateWildlife(issues, `${path}.wildlife`, value['wildlife'], value['scene']);
   validateAmbience(issues, `${path}.ambience`, value['ambience'], value['scene']);
   validateActivities(issues, `${path}.activities`, value['activities'], value);
-  validateRadio(issues, `${path}.radio`, value['radio']);
-  validateSecrets(issues, `${path}.secrets`, value['secrets'], value['activities'], value['scene'], value['wildlife']);
+  validateRadio(issues, `${path}.radio`, value['radio'], value['scene']);
+  validateSecrets(issues, `${path}.secrets`, value['secrets'], value['activities'], value['scene'], value['wildlife'], value['radio']);
   validateMachine(issues, `${path}.machine`, value['machine']);
   validateProcedural(issues, `${path}.procedural`, value['procedural']);
   validateDiscovery(issues, `${path}.discovery`, value['discovery']);
@@ -1346,6 +1373,8 @@ function validateStationList(
   value: unknown,
   minLength: number,
   maxLength: number,
+  /** The landmarks there are, where that is known. */
+  landmarks: readonly string[] | null = null,
 ): void {
   const stations = arrayOf(issues, path, value, minLength, maxLength);
   if (!stations) return;
@@ -1370,7 +1399,48 @@ function validateStationList(
     oneOf(issues, `${sPath}.character`, station['character'], STATION_CHARACTERS);
     unit(issues, `${sPath}.reception`, station['reception']);
     str(issues, `${sPath}.note`, station['note']);
+    if (station['plays'] !== undefined) validatePlays(issues, `${sPath}.plays`, station['plays']);
+    if (station['comesIn'] !== undefined) validateComesIn(issues, `${sPath}.comesIn`, station['comesIn'], landmarks);
   });
+}
+
+/** What a station plays. Of something there is no way to make the sound of, there would be nothing on the dial but a name. */
+function validatePlays(issues: Issues, path: string, value: unknown): void {
+  arrayOf(issues, path, value, 1, 12)?.forEach((block, i) => {
+    const bPath = `${path}[${i}]`;
+    if (!isRecord(block)) {
+      issues.add(bPath, 'must be an object');
+      return;
+    }
+    oneOf(issues, `${bPath}.sounds`, block['sounds'], Object.keys(RADIO_SOUNDS));
+    fromTo(issues, `${bPath}.forS`, block['forS'], 2, 1200, 'up');
+    if (block['said'] !== undefined) str(issues, `${bPath}.said`, block['said'], 40);
+  });
+}
+
+/** Where and when it is there. Each goes from where there is none of it to where there is all of it, either way round, and not in no distance at all. */
+function validateComesIn(issues: Issues, path: string, value: unknown, landmarks: readonly string[] | null): void {
+  if (!isRecord(value) || Object.keys(value).length === 0) {
+    issues.add(path, 'must say where or when');
+    return;
+  }
+  const { near, fog } = value;
+  if (near !== undefined) {
+    if (isRecord(near)) {
+      if (landmarks) oneOf(issues, `${path}.near.what`, near['what'], landmarks);
+      else str(issues, `${path}.near.what`, near['what'], 64);
+      if (near['overM'] !== undefined) num(issues, `${path}.near.overM`, near['overM'], 0, 40);
+      fromTo(issues, `${path}.near.m`, near['m'], 0, 60, 'down');
+    } else issues.add(`${path}.near`, 'must be an object');
+  }
+  if (fog !== undefined) fromTo(issues, `${path}.fog`, fog, 0, 1);
+}
+
+/** Two numbers, and which of them is the greater where that matters. */
+function fromTo(issues: Issues, path: string, value: unknown, min: number, max: number, goes?: 'up' | 'down'): void {
+  const [from, to] = (arrayOf(issues, path, value, 2, 2) ?? []).map((each, i) => num(issues, `${path}[${i}]`, each, min, max));
+  if (from === null || to === null || from === undefined || to === undefined) return;
+  if (goes === 'up' ? from > to : goes === 'down' ? from <= to : from === to) issues.add(path, goes === 'up' ? 'must be the least and then the most' : 'must be from where there is none of it to where there is all of it');
 }
 
 /**

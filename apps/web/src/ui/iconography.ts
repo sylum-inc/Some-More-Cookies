@@ -34,6 +34,7 @@ export const REACH_SPRITES: Record<string, SpriteName> = {
   plate: 'obj-plate',
   'log-seat': 'obj-seat',
   radio: 'obj-radio',
+  'other-set': 'obj-radio',
   torch: 'obj-torch',
   stones: 'obj-stone',
   'water-edge': 'obj-stone',

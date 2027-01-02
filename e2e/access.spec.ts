@@ -516,6 +516,58 @@ test.describe('one key does one thing', () => {
   });
 });
 
+/**
+ * A page may be heard once somebody has pressed something. Playwright looks into
+ * one in a way that counts as that, so in every other suite it could be from the
+ * start, and nobody noticed who it was that could not hear it: whoever had only
+ * the keys, all evening, and on a phone everybody until they pressed a second
+ * time, which is after the way in. So here not a thing is asked of the page
+ * before it is pressed: it says for itself when it can be, and when it is heard.
+ */
+test.describe('the sound', () => {
+  for (const how of ['a key', 'a mouse', 'a finger'] as const) {
+    test(`is there from the first press of ${how}`, async ({ browser }) => {
+      const context = await browser.newContext(how === 'a finger' ? { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true } : {});
+      const page = await context.newPage();
+      await page.addInitScript(() => {
+        const Real = window.AudioContext;
+        const made: AudioContext[] = [];
+        window.AudioContext = class extends Real {
+          constructor(...options: ConstructorParameters<typeof AudioContext>) {
+            super(...options);
+            made.push(this);
+          }
+        };
+        const says = (what: string, until: () => boolean): void => {
+          const timer = setInterval(() => {
+            if (!until()) return;
+            clearInterval(timer);
+            // eslint-disable-next-line no-console
+            console.log(what);
+          }, 100);
+        };
+        says('there is a campsite', () => Boolean(window.__someMore?.three));
+        says('and it can be heard', () => made.some(({ state, currentTime }) => state === 'running' && currentTime > 0.2));
+      });
+      const said = (what: string, timeout: number) => page.waitForEvent('console', { predicate: (line) => line.text() === what, timeout });
+      const isThere = said('there is a campsite', 60_000);
+      await page.goto(CAMP);
+      await isThere;
+      await page.waitForTimeout(1500);
+
+      const isHeard = said('and it can be heard', 20_000);
+      if (how === 'a key') await page.keyboard.press('Enter');
+      else if (how === 'a mouse') await page.mouse.click(500, 300);
+      else await page.touchscreen.tap(195, 420);
+      await isHeard;
+      // And that was on the way in.
+      const { stage, audioReady } = await page.evaluate(() => window.__someMore!.store.state);
+      expect({ stage, audioReady }).toEqual({ stage: 'arriving', audioReady: true });
+      await context.close();
+    });
+  }
+});
+
 test.describe('what a screen reader is given', () => {
   test('subtitles are announced, not merely drawn', async ({ page }) => {
     await boot(page);

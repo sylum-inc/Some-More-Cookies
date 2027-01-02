@@ -41,7 +41,7 @@ import {
   type SkyLook,
 } from '../render/daylight.js';
 import { SKY, aroundTheEye, createDomeMaterial, skyDirection } from '../render/sky.js';
-import { LAYOUT, isWater } from './layout.js';
+import { LAYOUT, LITTER_TO_M, isWater } from './layout.js';
 import { meshKey } from './meshKey.js';
 import { useWood } from './Trees.js';
 import { type Wood } from './wood.js';
@@ -287,9 +287,6 @@ const WET_DARKENING = 0.5;
  * rather than earth. It is the same at every campsite, whatever it is made of.
  */
 const EARTH = { terrain: [1.09, 0.98, 0.9], duff: [1.19, 0.96, 0.855], worn: [1.08, 0.985, 0.9] } as const;
-
-/** As far out from the fire as the litter is laid, metres. */
-const LITTER_TO_M = 9.4;
 
 /**
  * Lying snow, as paint for the *ground*.

@@ -30,7 +30,7 @@
  * significance model comes out through {@link discoveryEvidence}.
  */
 
-import { begin, begunAgo, canBeTold, comesOf, isOver, stepHappening, type Happening, type HappeningSpec, type Later } from './happening.js';
+import { MADE_OUT, begin, begunAgo, canBeTold, comesOf, isOver, stepHappening, type Happening, type HappeningSpec, type Later, type OnAir, type OnTheirRadio } from './happening.js';
 import { clamp01, lerp } from './math.js';
 import { Rng, hashString, mixSeeds } from './rng.js';
 import { createEvidence, type SignificanceEvidence } from './significance.js';
@@ -78,6 +78,8 @@ export interface SecretDefinition {
   readonly mirroredIn?: string;
   /** What there is to look at is what an animal brings, one thing at a time, when it knows them: so there is none of it to begin with (see `gift.ts`). */
   readonly brought?: GiftSpec;
+  /** It is on the radio, and to have that station on is what finds it. */
+  readonly onAir?: OnAir;
   /** What takes place, for one that is there to be witnessed. What it says is said when they have had that to see, and not before. */
   readonly happens?: HappeningSpec;
   /** Fires at most once per campsite per player. */
@@ -154,6 +156,8 @@ export type DiscoveryCondition =
       readonly tolerance?: number;
       readonly clarity?: number;
     }
+  /** There is another set here, and it is on, and on this station. */
+  | { readonly kind: 'other-set'; readonly stationId: string }
   /** Something has been photographed at some point this session. */
   | { readonly kind: 'photographed'; readonly subjectId: string }
   /** Looking closely at a prop — crouched with a flashlight, binoculars up. */
@@ -192,11 +196,16 @@ export interface SecretConditions {
 export function defaultConditions(secret: SecretDefinition): readonly DiscoveryCondition[] {
   if (secret.calledIn !== undefined) return [{ kind: 'called-in', speciesId: secret.calledIn }];
   if (secret.mirroredIn !== undefined || secret.brought !== undefined) return [{ kind: 'inspecting', targetId: secret.id }];
+  if (secret.onAir) {
+    // Where and when that station comes in is for the station to say. And there is no being quiet with a radio on.
+    const { station, besides } = secret.onAir;
+    return [{ kind: 'tuned', stationId: station, clarity: MADE_OUT }, ...(besides === undefined ? [] : [{ kind: 'other-set', stationId: besides } as const])];
+  }
   const conditions: DiscoveryCondition[] = [];
   for (const channel of secret.channels) {
     switch (channel) {
       case 'radio':
-        conditions.push({ kind: 'tuned', clarity: 0.4 });
+        conditions.push({ kind: 'tuned', clarity: MADE_OUT });
         break;
       case 'notes':
       case 'strange-objects':
@@ -240,8 +249,10 @@ export interface DiscoveryObservation {
   /** What the weather is on its way to, if it is on its way to anything. */
   weatherNext: WeatherKind | null;
   skyEvent: SkyEvent;
-  /** What the radio is receiving, or null when it is off. */
-  radio: { stationId: string | null; dial: number; band: RadioBand; clarity: number } | null;
+  /** What the radio is receiving, or null when it is off, or nowhere near them. */
+  radio: (OnTheirRadio & { readonly dial: number; readonly band: RadioBand }) | null;
+  /** And what the other one here is on, if there is one, and it is on. */
+  otherSet: string | null;
   /** Subjects photographed during this step. */
   photographed: readonly string[];
   /** Animals present right now. */
@@ -271,6 +282,7 @@ export function createObservation(overrides: Partial<DiscoveryObservation> = {})
     weatherNext: null,
     skyEvent: 'none',
     radio: null,
+    otherSet: null,
     photographed: [],
     wildlife: [],
     inspecting: null,
@@ -486,7 +498,7 @@ function conditionMet(
     case 'tuned': {
       const radio = observation.radio;
       if (!radio) return false;
-      if (radio.clarity < (condition.clarity ?? 0.4)) return false;
+      if (radio.clarity < (condition.clarity ?? MADE_OUT)) return false;
       if (condition.band !== undefined && radio.band !== condition.band) return false;
       if (condition.stationId !== undefined && radio.stationId !== condition.stationId) return false;
       if (condition.dial !== undefined) {
@@ -495,6 +507,8 @@ function conditionMet(
       }
       return true;
     }
+    case 'other-set':
+      return observation.otherSet === condition.stationId;
     case 'photographed':
       return state.photographed.includes(condition.subjectId);
     case 'inspecting':
@@ -674,7 +688,7 @@ export function stepDiscovery(
       if (!rng.chance(chance)) continue;
     }
 
-    if (happens) start(state, runtime, begin(runtime.secret.id, happens));
+    if (happens) start(state, runtime, begin(runtime.secret.id, happens, runtime.secret.onAir));
     else find(state, runtime);
   }
 }

@@ -77,6 +77,7 @@ Pure, deterministic, framework-free. Fixed-timestep, explicitly advanced by the 
 | `gift` | The one of them that brings somebody something: when it makes up its mind to, and how many there are by now |
 | `swarm` | What comes in its hundreds: lights that nearly keep time, a column over a vent, a carpet along the water |
 | `radio` | Who is on the air and how well they come in: the bands and what there is on each, what a hand on the dial does, and what every station is in the middle of |
+| `radioPlace` | Where somebody can put their radio down: level, dry, in nothing, and turned to them |
 | `calling` | A pair of hands and a voice: what of it a place sends back and when, how like a wail it was, and whether anybody answers |
 | `familiarity` | What an animal remembers about you, in two layers — a shallow species floor that travels with the player, a deeper individual bond that stays with the campsite |
 | `ritual` | The session state machine binding every stage together, including the night's length and the s'more left on the ground |
@@ -1739,6 +1740,20 @@ what is under somebody's boots.
 - **Whatever goes on is worked out once and goes round.** One turn of anything periodic is a table
   (`turnOf`), and the rest is read out of it. A night's worth of loops was up to half a second on
   the thread that draws, and is a tenth of one at the most.
+- **What a station plays is written down, and then somebody plays it.** `audio/stations.ts` has the scores: a trio that
+  plays its tune twice, something else, and the tune; a dance band on a record that is not quite round; four notes and a
+  creek. `audio/players.ts` is who plays. There is one note of each of them, or two or three, worked out sample by sample
+  the first time anybody has that station on, and it is played higher and lower. `audio/bandstand.ts` keeps the time.
+  Somebody who comes upon the station in the middle of a piece is in the middle of it, and the same station on two sets is
+  on the same note. `audio/saying.ts` is a voice. It has the station's name to say, once an hour, and four words that are
+  "not clear" and "unmistakably warm".
+- **How loud a thing is gets asked of the whole night, and not of the thing.** A radio by the fire was twenty-four decibels
+  under the fire, and turned right up it was still twenty under. By itself it had sounded well for as long as there had
+  been one. `audio-stations.test.ts` has an evening with a set in it and the same evening with that one set unplugged, and
+  from the seat beside it there may be no more than ten between it and everything else. It is about five.
+- **A set is in a room or it is not**, and so is whoever hears it (`placeRadio`). From the fire the one in the hut is a
+  murmur with no top to it. Three metres from the door it is louder than the rest of the night, and in there it is what
+  there is to hear.
 - **Nobody has listened to it.** What is tested is the sentences: that the foghorn is two notes and
   low, that the hinge goes twice and then stops, that the lake never becomes a rhythm until a boat has
   gone by, and that there is no place in anything that goes round where it can be heard to. Whether
@@ -2087,7 +2102,7 @@ things to go and look at, so they are (4.1am).
 - **At a shared fire it goes by the clock**, which is the one thing that everybody there has in common
   (`together`). Only what wants nothing but quiet and the right weather comes there, which is three of the twelve.
   What they have in sight, and what they have a torch on, is each person's own, so the light on the ridge stops
-  for whoever has theirs on it and for nobody else.
+  for whoever has theirs on it and for nobody else. So is what they have on their radio.
 - **What it does to what can be heard** is in `DOES_TO_THE_BEDS`, beside what the far-off sounds do: whatever
   sings at Pine Hollow stops as the lantern comes round, and starts again as one.
 
@@ -2124,8 +2139,22 @@ The other five are each in the picture of whatever they happen to:
   they have only misjudged it, and whoever wants to know where a thing is now asks `nowAt`. It is told to somebody who has
   been to where it ought to be and then has it in front of them. Somebody who comes on it another way has come to a cairn.
 
-`happenings.test.ts` wants something drawn for everything that a file says happens, and has the list of the three
-that are still only told. Nothing is ever to go on to that list.
+The last three are on the radio, for whoever has that station on (`secrets[].onAir`). There is nothing of them to be
+seen, so what they want is that station, and to be heard well enough that somebody would know what it was (`MADE_OUT`).
+Two of them used to be told to whoever had anybody on for long enough. The third asked for quiet as well, and a radio is a
+noise like any other.
+
+- **The four notes are all that their station plays**, so nothing has to happen. They are told of when somebody has had
+  them on for long enough. What was missing was that anything could be heard there, and a way to be on the bridge with a
+  radio.
+- **The chair and the four words are in the room that the record is playing in.** They wait for it to be over
+  (`during`), and begin a second and a half into the end of whichever record that is. For somebody who comes upon the
+  station when that is half gone they wait for the next one (`IN_TIME_S`).
+- **The hum has another set in it, four seconds late.** What comes out of that one is the station itself as it was four
+  seconds ago (`segmentAgo`). So it goes on when the one in the hut is switched off, and never was the one in the hut.
+
+`happenings.test.ts` wants something drawn for everything that a file says happens, or a station that has it on. There
+was a list there of what was only told, and there is nothing left to put on it.
 
 ### 4.1aq A hand on the radio
 
@@ -2161,6 +2190,24 @@ the log that it stands on.
 - **Its keys are its own, and the rest are the campsite's.** Any other key takes the hand off it and does what it
   always does. To drag the world about is to look round with a hand on the radio, and it stays. A tap on the world is
   somewhere else to be.
+- **It comes along** (`takeRadio`). "Reception is a place you walk to rather than a thing you tune for", it says at Cedar
+  Switchback, and the radio was on the log. It has a strap. There is a small button for that beside its face, and the key
+  is N, and it plays on from just in front of them. With a hand on it they can walk about: a tap is somewhere to go and
+  the dial stays where it is, and the keys that walk still walk. Whatever wants both their hands has its face put away,
+  and not its sound.
+- **It is put down where they stand** (`placeForRadio`): a step in front of them, level, dry, in nothing, and turned to
+  them. From within reach of the log that is where it was to begin with. Their head goes down after it, since it is at
+  their feet. Where there is no room for it they are told so, and have it still. Whoever reaches for it asks where it is
+  (`toReach`), so nothing has to be put together again when it has moved. And the plan of a campsite has it on the log
+  for ever, or every tree would stand somewhere else for it.
+- **Somebody can be there only somewhere, or sometimes** (`comesIn`): near one of the landmarks, or in so much fog. They
+  come up and go down again as the radio is carried there or the fog comes in. The glass has no mark for one of those,
+  because it was printed where the set was made.
+- **What one of them plays can be written down in the file** (`plays`): what comes after what, for how long, and what is
+  said of it when it begins. It goes round. Each part of it is the name of a score (`RADIO_SOUNDS`), and what that sounds
+  like is nothing to the rules. Whoever has nothing written down has one of the six recipes, by what kind of a station it is.
+- **Somebody left one on** (`radio.leftOn`), over the fireplace in the hut at Copperline Halt. It has one station, and is
+  at the same note of it as theirs would be. It can be switched off, and on again.
 - **The one on the log is the same set** (`render/radioSet.ts`). Both of them are given the same seven things (`SetNow`)
   and have the same marks on the glass (`render/radioDial.ts`), so the needle on the log is where the needle in front of
   them is. It is one mesh with one small painted sheet, and only the glass, the keys and the knobs are painted again,
@@ -2193,6 +2240,8 @@ The generators are behind a `MaterialSource` interface; a glTF/texture-atlas sou
 ## 5. Audio (`apps/web/src/audio`)
 
 Fully synthesised WebAudio (ADR-0002). Buses: `ambience`, `fire`, `machine`, `foley`, `ui`, `voice`, each independently attenuable for accessibility, and each with something on the end of it. The fire, the wind, the water and whatever sings go on for as long as anybody is there and are driven by simulation state; machine and foley are event-triggered voices, and so are the animals and what is a long way off (§4.1ai). What falls is a layer of its own on the ambience bus (`falling.ts`: rain in the trees and rain close by, snow on a sleeve, and thunder), and `pages.ts` is the paper and the keys of the interface. The flash and the thunder are one strike: `daylight.ts` decides when, and the engine is told how long after it to sound. Reverb uses procedurally generated impulse responses per space type. Spatialisation goes through `PannerNode`s so multiplayer voice can attach to the same path.
+
+**A page may be heard once somebody has pressed something**, and a browser is particular about which part of that it was: a mouse button going down, a finger being lifted, or any key but Escape. Asked at the wrong one it keeps quiet, and nothing says so. So it is asked at all four of them until there is a sound (`App.tsx`). It was only asked when something was pressed down, and whoever had the keys and nothing else heard nothing all evening, and was shown none of the lines that go with what is heard. On a phone the whole way in was silent. No test could have noticed, because looking into a page with Playwright counts as a press: the one that holds this asks nothing of the page until it has pressed (`access`, "the sound").
 
 ---
 
@@ -2272,6 +2321,10 @@ is what each of the others has in theirs, so that a friend who sets theirs down 
 (`posture`) and what they are doing go round in the clear and into nobody's simulation. `posture`
 can be left out, and somebody who does not say is standing. What is left out of an update is as
 it was.
+
+**Everybody has a radio of their own.** What it is on, where they have put it and whether the one in the hut has been
+switched off is in nobody's inputs. Every station is at the same note of the same piece for all of them, since that goes
+by the clock that they do have in common. So two people who have found the same one hear the same thing.
 
 **Walking in is nobody else's business.** `arrive` moves the walker's own stage, and what is
 being made goes on without them. Somebody whose page had to be put together again, and who had

@@ -102,6 +102,7 @@ const KEYS: readonly { readonly what: string; readonly keys: readonly string[] }
   { what: 'Rod: cast, strike, wind', keys: ['R'] },
   { what: 'Stone or rod: put it down', keys: ['X'] },
   { what: 'Tub: the plug', keys: ['P'] },
+  { what: 'Radio: take it along', keys: ['N'] },
   { what: 'Book: turn the pages', keys: ['A', 'D'] },
   { what: 'Who is at the fire', keys: ['K'] },
   { what: 'Close', keys: ['Esc'] },

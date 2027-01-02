@@ -74,6 +74,7 @@ export const CEDAR_SWITCHBACK: EnvironmentManifest = {
     machine: 'Somebody scrapes the moss off, and it always comes back. The canyon makes it sound enormous.',
     radio: 'Deep, soft static, with the top taken off it by the trees.',
     tips: {
+      radio: 'In here, reception is a place you walk to.',
       'echo-calling': 'Clap, shout, sing a note, hold it.',
       flashlight: 'Point it straight up.',
     },
@@ -279,7 +280,7 @@ export const CEDAR_SWITCHBACK: EnvironmentManifest = {
       { id: 'kcdr_889', dial: 88.9, band: 'fm', name: 'KCDR — Community', character: 'lofi', reception: 0.3, note: 'A volunteer overnight show from a town down the valley. Somebody’s carefully sequenced two hours of quiet records, on a signal that keeps almost going away.' },
       { id: 'marine_wx_cedar', dial: 162.55, band: 'fm', name: 'Coastal forecast', character: 'weather-service', reception: 0.4, note: 'Inland waters, small craft advisory, and a list of buoys reporting. Comes in only from the bridge, where the slot opens west.' },
       { id: 'cb_19', dial: 27185, band: 'shortwave', name: 'Channel 19', character: 'community', reception: 0.5, note: 'Trucks on the highway over the pass, in fragments, mid-conversation, gone.' },
-      { id: 'the_slot_signal', dial: 1710, band: 'am', name: 'Something in the slot', character: 'strange', reception: 0.2, note: 'Only receivable standing on the plank bridge. A slow repeated four-note figure on something like a music box, with the creek audible in the background of the transmission — which would mean it is being transmitted from here.' },
+      { id: 'the_slot_signal', dial: 1710, band: 'am', name: 'Something in the slot', character: 'strange', reception: 0.45, note: 'Only receivable standing on the plank bridge. A slow repeated four-note figure on something like a music box, with the creek audible in the background of the transmission — which would mean it is being transmitted from here.', plays: [{ sounds: 'four-notes', forS: [180, 320], said: 'four notes, over and over' }], comesIn: { near: { what: 'plank_bridge', overM: 6.7, m: [6, 1.5] } } },
     ],
     baseReception: 0.28,
     receptionNote: 'Six hundred metres of wet timber and rock in every direction. Reception is a place you walk to rather than a thing you tune for, which makes the radio a location activity here.',
@@ -320,6 +321,7 @@ export const CEDAR_SWITCHBACK: EnvironmentManifest = {
       telling:
         'A four-note music-box figure with this creek audible behind it. Walk twenty metres off the bridge and it is gone. Nobody ever finds a transmitter.',
       channels: ['radio', 'distant-sounds'],
+      onAir: { station: 'the_slot_signal' },
       oneTime: false,
       leavesEvidence: null,
       rarity: 0.2,

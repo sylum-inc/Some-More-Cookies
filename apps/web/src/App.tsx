@@ -84,6 +84,7 @@ import {
   blowOnGrass,
   callOut,
   canCallOut,
+  canWorkRadio,
   stopCalling,
   stopWhistling,
   pullTheBlade,
@@ -105,6 +106,10 @@ import {
   twistTorchHead,
   bite as takeBiteAction,
   nightEpoch,
+  placeForRadio,
+  putRadioDown,
+  takeRadio,
+  toggleOtherSet,
   toggleRadio,
   vec3,
   canPerform,
@@ -166,6 +171,7 @@ import type { Free } from './scene/finds.js';
 import { isWorthTurningFor, turnFor } from './scene/happenings.js';
 import { CARRIED_UP, LOWERED, atTheStump, onBench, setDown, stackTop, stepOnBench } from './scene/bench.js';
 import { LAYOUT, hashSeed } from './scene/layout.js';
+import { OTHER_SET, heardFrom } from './scene/radios.js';
 import { buildCampground } from './scene/campground.js';
 import { Tracks } from './scene/tracks.js';
 import { poolNamed, saidOfPool } from './scene/pools.js';
@@ -742,12 +748,27 @@ export function App({ store }: AppProps): React.ReactElement {
       audioRef.current?.placeEmitters({
         fire: [0, 0.2, 0],
         machine: LAYOUT.machine,
-        // Out of the speaker, and not out of its feet.
-        radio: [LAYOUT.radio[0], LAYOUT.radio[1] + 0.08, LAYOUT.radio[2]],
       });
       store.set({ audioReady: true });
     });
   }, [state.audioReady, store]);
+  /*
+   * A page may be heard once somebody has pressed something, and a browser is
+   * particular about which part of that it was: of a mouse it is the button
+   * going down, of a finger its being lifted, and of a keyboard any key but
+   * Escape. Asked at the wrong one it keeps quiet and says nothing about it. And
+   * it was only asked when something was pressed down: whoever had no more than
+   * the keys heard nothing all evening, and was shown none of the lines that go
+   * with what is heard, and on a phone the whole way in was silent.
+   */
+  useEffect(() => {
+    if (state.audioReady) return;
+    const asked = ['pointerdown', 'pointerup', 'click', 'keydown'] as const;
+    for (const type of asked) window.addEventListener(type, unlockAudio, true);
+    return () => {
+      for (const type of asked) window.removeEventListener(type, unlockAudio, true);
+    };
+  }, [state.audioReady, unlockAudio]);
 
   // --- Arrival walk ------------------------------------------------------
   /**
@@ -1392,6 +1413,11 @@ export function App({ store }: AppProps): React.ReactElement {
         store.setOverlay('radio');
         audioRef.current?.playFoley('stick');
         break;
+      case OTHER_SET:
+        // There is the one key on it that anybody would press.
+        audioRef.current?.page('press');
+        store.report(seen(toggleOtherSet(ritual) ? 'The other radio is on' : 'The other radio is off'));
+        break;
       default:
         break;
     }
@@ -1412,14 +1438,45 @@ export function App({ store }: AppProps): React.ReactElement {
 
   /** Acts on whatever is within reach: the reach button and the reach key. */
   const handleUse = useCallback(() => {
-    // With a hand on the radio, that is what the button and the key let go of.
+    // With a hand on the radio, that is what the button and the key let go of: where it is, or where they are, if they have it with them.
     if (store.state.overlay === 'radio') {
+      if (ritual.radio.stands === null) {
+        const at = placeForRadio(player, walkable, ritual.radio.home);
+        if (!at) {
+          store.setNotice('There is no room to put it down here.');
+          return;
+        }
+        // Somebody who was on their way somewhere stops to do that.
+        delete intentRef.current.target;
+        player.moveTarget = player.goingTo = null;
+        putRadioDown(ritual, at);
+        audioRef.current?.playFoley('stick');
+      }
       store.setOverlay('none');
       return;
     }
     const target = offered(ritual, player, walkable);
     if (target) useReach(target.id);
   }, [ritual, player, walkable, store, useReach]);
+
+  /** The radio's own small button, and its key. With a hand on it, it comes along with them. And once it has, this is what puts a hand on it. */
+  const handleRadio = useCallback(() => {
+    if (store.state.overlay === 'radio') {
+      if (ritual.radio.stands !== null) {
+        takeRadio(ritual);
+        audioRef.current?.playFoley('stick');
+      }
+      store.setOverlay('none');
+    } else if (ritual.radio.stands === null && canWorkRadio(ritual)) {
+      if (!ritual.radio.on) toggleRadio(ritual, true);
+      store.setOverlay('radio');
+    }
+  }, [ritual, store]);
+  // And nobody has a hand on it who has gone on to something that wants them both.
+  const letsGoOfIt = isAnchored(state.stage) || state.stage === 'arriving' || (ritual.radio.stands === null && !canWorkRadio(ritual));
+  useEffect(() => {
+    if (letsGoOfIt && store.state.overlay === 'radio') store.setOverlay('none');
+  }, [letsGoOfIt, store]);
 
   /*
    * The acts that had no way in except a key.
@@ -1553,7 +1610,6 @@ export function App({ store }: AppProps): React.ReactElement {
 
   const onPointerDown = useCallback(
     (event: React.PointerEvent) => {
-      unlockAudio();
       if (isAPage(state.overlay)) return;
       // By a press on the world, and not by one on a button: with the keys in
       // one hand nearly everybody has a mouse in the other for those. Two of
@@ -1667,7 +1723,7 @@ export function App({ store }: AppProps): React.ReactElement {
         (event.target as Element).setPointerCapture?.(event.pointerId);
       }
     },
-    [state.overlay, ritual, roastControl, blowDetector, beginArrival, unlockAudio, store, reach, bench, player, findOnStump, carryPiece, handleHands],
+    [state.overlay, ritual, roastControl, blowDetector, beginArrival, store, reach, bench, player, findOnStump, carryPiece, handleHands],
   );
 
   const onPointerMove = useCallback(
@@ -1904,12 +1960,19 @@ export function App({ store }: AppProps): React.ReactElement {
       // Escape is excluded on purpose: dismissing an overlay is not a
       // statement about how somebody intends to play.
       store.setControls('keyboard');
-      // With a hand on the radio, what turns it is the radio's. Anything else is somebody going on to something else.
+      // With a hand on the radio, what turns it is the radio's. Anything else is somebody going on to something else, but for walking about with it.
       if (state.overlay === 'radio') {
         if (isForTheSet(event.key) || event.ctrlKey || event.metaKey || event.altKey) return;
-        store.setOverlay('none');
-        if (event.key === 'e') return;
+        if (event.key === 'e') {
+          if (!event.repeat) handleUse();
+          return;
+        }
       }
+      if (event.key === 'n') {
+        if (!event.repeat) handleRadio();
+        return;
+      }
+      if (state.overlay === 'radio' && (ritual.radio.stands !== null || !WALKS.includes(event.key))) store.setOverlay('none');
       /*
        * One key does one thing.
        *
@@ -2243,6 +2306,7 @@ export function App({ store }: AppProps): React.ReactElement {
     keyboard,
     movement,
     handleUse,
+    handleRadio,
     handleCall,
     handleDip,
     handleHands,
@@ -2327,7 +2391,13 @@ export function App({ store }: AppProps): React.ReactElement {
         // radio on the log and an animal behind you both depend on it.
         const scratch = listenerScratch.current;
         bridge.listener(eyePosition(player, scratch.eye), lookDirection(player, scratch.look));
-        bridge.indoors(indoorsAt(walkable.indoors, player.position.x, player.position.z)?.of ?? null);
+        const inWhat = ({ x, z }: { readonly x: number; readonly z: number }) => indoorsAt(walkable.indoors, x, z)?.of ?? null;
+        bridge.indoors(inWhat(player.position));
+        // And the radios: theirs wherever that is, and one that somebody left on.
+        const own = heardFrom(r.radio, player);
+        bridge.placeRadio('own', own.x, own.y, own.z, inWhat(r.radio.stands ?? player.position));
+        const other = campground.otherSet?.at;
+        if (other) bridge.placeRadio('other', other.x, other.y, other.z, inWhat(other));
         cue = bridge.update(r);
       }
 
@@ -2675,7 +2745,7 @@ export function App({ store }: AppProps): React.ReactElement {
         store.touch();
       }
     },
-    [player, store, walkable, tips, handleStowRod, handleOver, handleWalkOn],
+    [player, store, walkable, campground, tips, handleStowRod, handleOver, handleWalkOn],
   );
 
   /**
@@ -2690,8 +2760,8 @@ export function App({ store }: AppProps): React.ReactElement {
     (screenX: number, screenY: number, onMachine: boolean) => {
       const renderer = rendererRef.current;
       if (!renderer) return;
-      // With a hand on the radio they can look about them. A tap is off to something else, and takes the hand off it.
-      if (store.state.overlay === 'radio') {
+      // With a hand on the radio they can look about them. A tap is off to something else, and takes the hand off it: unless it is coming with them.
+      if (store.state.overlay === 'radio' && ritual.radio.stands !== null) {
         store.setOverlay('none');
         leftTheRadio.current = true;
         setTimeout(() => (leftTheRadio.current = false), 0);
@@ -3101,6 +3171,7 @@ export function App({ store }: AppProps): React.ReactElement {
         onCall={handleCall}
         onWalkOn={handleWalkOn}
         onWalkBack={handleWalkBack}
+        onRadio={handleRadio}
         onDip={handleDip}
         onHands={handleHands}
         onOver={handleOver}
@@ -3427,6 +3498,8 @@ export function App({ store }: AppProps): React.ReactElement {
 
 /** Shared, never mutated: the simulation only ever reads a look rate. */
 const NO_LOOK = { yaw: 0, pitch: 0 } as const;
+/** The keys that are feet. */
+const WALKS: readonly string[] = ['w', 'a', 's', 'd'];
 
 /** Between one leaf and the next, for a key that is held. */
 const RIFFLES_MS = 210;

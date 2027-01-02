@@ -33,6 +33,7 @@ import {
 } from '@somemore/sim';
 import { campsiteRadiusM } from '../state/worldContent.js';
 import { furtherOn, isAstray, whatStrays, type Astray } from './astray.js';
+import { otherSetOn, otherToReach, toReach, type OtherSet } from './radios.js';
 import { layTrunks, trunksInTheWay, type Trunk } from './fallen.js';
 import { landmarksCover, landmarksInTheWay, landmarksIndoors, landmarksKeepClear, landmarksUnderfoot, standLandmarks, type StandingLandmark } from './landmarks.js';
 import { findsOn, type PlacedFind } from './finds.js';
@@ -70,6 +71,8 @@ export interface Campground {
   readonly keepOut: readonly { readonly x: number; readonly z: number; readonly radius: number }[];
   /** The one of them that is further on in a fog, where there is one. */
   readonly astray: Astray | null;
+  /** And the radio that somebody left on. */
+  readonly otherSet: OtherSet | null;
 }
 
 /**
@@ -101,7 +104,7 @@ function lookedAt({ id, label, at, eye, stand, rungs, reach = HAD_FROM_M }: Plac
 export function buildCampground(
   environmentId: string,
   campsiteSeed: string,
-  ritual: Pick<RitualState, 'gathering' | 'landmarks' | 'curios' | 'water' | 'tidepools' | 'soak' | 'mothSheet' | 'shadowPlay' | 'listening' | 'rail' | 'leftHere' | 'options' | 'discovery'>,
+  ritual: Pick<RitualState, 'gathering' | 'landmarks' | 'curios' | 'water' | 'tidepools' | 'soak' | 'mothSheet' | 'shadowPlay' | 'listening' | 'rail' | 'leftHere' | 'options' | 'discovery' | 'radio' | 'otherSet'>,
 ): Campground {
   const environment = getEnvironment(environmentId);
   const seed = hashSeed(campsiteSeed);
@@ -316,7 +319,10 @@ export function buildCampground(
     const curio = curioAt(ritual.curios, find.id);
     return curio ? [{ ...find, label: curio.label }] : [];
   });
-  const world = createWorld({ seed, radius, ...(basin ? { basin } : {}), obstacles, interactables: [...interactables, ...toGather(offTrees), ...onTrees.map(lookedAt)], decks: landmarksUnderfoot(standing), indoors: landmarksIndoors(standing), ...(ritual.rail ? { line: { ...WAY_OUT, topAt: (along: number, aside: number) => walkedAt(ground, along, aside) } } : {}) });
+  // The radio has had the log in the plan of all this, and is wherever they have put it.
+  const otherSet = otherSetOn(standing, ritual);
+  const inReach = [...interactables.map((thing) => (thing.id === 'radio' ? toReach(ritual.radio) : thing)), ...(otherSet ? [otherToReach(otherSet)] : []), ...toGather(offTrees), ...onTrees.map(lookedAt)];
+  const world = createWorld({ seed, radius, ...(basin ? { basin } : {}), obstacles, interactables: inReach, decks: landmarksUnderfoot(standing), indoors: landmarksIndoors(standing), ...(ritual.rail ? { line: { ...WAY_OUT, topAt: (along: number, aside: number) => walkedAt(ground, along, aside) } } : {}) });
 
 
   /*
@@ -331,7 +337,7 @@ export function buildCampground(
   const astray = then ? { secretId: strays!.secretId, own: standing.find(({ id }) => id === placed.id)!, then, placed } : null;
 
   return {
-    wood, stones, fallen, standing, fuel, finds: [...finds, ...onTrees], keepOut, astray,
+    wood, stones, fallen, standing, fuel, finds: [...finds, ...onTrees], keepOut, astray, otherSet,
     world: ritual.mothSheet ? withSheet(world, ritual.mothSheet, sheetId(ritual)!) : astray ? withAstray(world, astray, ritual.discovery) : world,
   };
 }

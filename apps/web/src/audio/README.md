@@ -7,7 +7,9 @@ convolution with impulse responses that are also generated in JS.
 
 Nothing is created at import time. Constructing an `AudioEngine` touches no
 browser API; an `AudioContext` is created only inside `resume()`, which browsers
-require to be called from a user gesture. That is also what makes the whole
+require to be called from a user gesture. Which part of one that is depends on what
+it is made with: a mouse button going down, a finger being *lifted*, any key but Escape.
+`App.tsx` asks at all of them until there is a sound. That is also what makes the whole
 module importable and testable in Node.
 
 ```ts
@@ -47,13 +49,14 @@ reaches the bundle.
 | `setMuted`, `toggleMute`, `muted` | Global mute. |
 | `setReducedAudioIntensity(bool)`, `reducedAudioIntensity` | Accessibility. |
 | `snapshot()` | Serialisable mixer state for settings persistence. |
-| `fire`, `ambience`, `water`, `insects`, `far`, `machine`, `foley`, `radio`, `wildlife`, `reverb`, and a getter for each of the kits further down | The layers (null before `resume()`). |
+| `fire`, `ambience`, `water`, `insects`, `far`, `machine`, `foley`, `radio`, `otherRadio`, `wildlife`, `reverb`, and a getter for each of the kits further down | The layers (null before `resume()`). `otherRadio` is the one that somebody left on, at the one campsite where there is such a thing. |
 | `setFireState`, `setFallingState`, `setSizzleState` | Hot-path passthroughs. |
 | `startBeds()`, `stopBeds()` | Start/stop the fire and the wind. The water and whatever sings are there once they have been given a place. |
 | `setAmbienceProfile(profile)`, `setSpace(space, wet?)` | Campsite change. |
 | `setIndoors('hut' \| 'tree' \| null)` | In under a roof, or out again. What is out there (`ambience`, `fire`, `machine`) goes through a high shelf on its way to the master and to the reverb, the space is `indoorSmall` however often the campsite's own is set meanwhile, and under an iron roof the rain is heard on that as well, by way of `foley`, which is in there with them. Inside a tree it is all but dead, and there is no roof to hear. |
 | `listenerUpdate(pos, forward, up)` | Listener transform. |
-| `setFirePosition`, `setMachinePosition`, `setRadioPosition` | Move the built-in emitters. |
+| `setFirePosition`, `setMachinePosition` | Move the built-in emitters. |
+| `placeRadio('own' \| 'other', x, y, z, under)` | Where a set is, and what it is under. Each has a high shelf of its own: a set in the hut is heard out here through the wall, and one that is in there with somebody is not, whatever the ambience bus is doing to the rest of the night. |
 | `createEmitter(bus, opts?)`, `releaseEmitter`, `emitterCount` | Ad-hoc positioned sources. |
 | `busInput(bus)` | The bus `GainNode`, for custom routing. |
 | `pump(now?)` | Drives stochastic scheduling. Automatic on a timer unless `pumpIntervalMs: 0`. |
@@ -147,14 +150,27 @@ Pure data and maths: `RadioBandKind`, `RadioSegmentKind`, `RadioAudioState` /
 `RADIO_HISS_PEAK`, `RADIO_PROGRAMME_PEAK`, `RADIO_WHISTLE_PEAK`.
 
 `RadioKit`: `setPower(on)`, `bandChange()`, `setReception(partial)`,
-`playSegment('primary' | 'bleed', programme | null)`, `segmentOf(slot)`, plus
-`pump`, `powered`, `state`, `params`, `programmeEvents`, `dispose`.
+`playSegment('primary' | 'bleed', programme | null)`, `segmentOf(slot)`,
+`intoIt(slot)` (seconds), `hearBehind(what | null)` (something in the room that
+the station is playing in), plus `pump`, `powered`, `state`, `params`,
+`programmeEvents`, `dispose`.
 
 Routed to the **`ambience`** bus, through its own `SpatialEmitter` — the radio
-is an object sitting on the log, so it is placed like one. It does not get a bus
+is an object that stands somewhere, so it is placed like one. It does not get a bus
 of its own: it already has a diegetic volume knob (`RadioState.volume`), and one
 more fader in the settings screen would be a knob to explain rather than a knob
 anyone wants.
+
+### `stations.ts`, `players.ts`, `bandstand.ts` and `saying.ts`
+What a station plays, where its campsite's file says what that is.
+`SCORES[sound](seed, seconds)` is a `Score`: who plays what, when, for how long and how loud, in
+order, and the same one from the same seed. `PLAYERS` is who there is: a note or two of each, made
+sample by sample (`noteOf(bank, by, which)`) and played at the speed that makes it the height it is
+wanted at. `Bandstand` plays a score from wherever it has got to (`play(score | null, into)`, `into`,
+`pump(now)`). It takes what is coming up half a second ahead and makes no more than one instrument in
+one go, because a picture is drawn meanwhile. `say(out, rate, rng, words)` is somebody saying
+`ITS_NAME` or `FOUR_WORDS`: the shapes a mouth makes one after another, how long it is in each, and
+how high the voice is there. It is meant to be heard through static.
 
 ### `creatures.ts` and `wildlife.ts`: `WildlifeKit`
 `CREATURES` is what each of the animals says, out of what its own campsite's file says it
@@ -379,6 +395,13 @@ RNG.
 | `code` | Slow seeded tones in groups. Atmosphere only: the pitches carry nothing and nothing anywhere requires having heard one (spec §8). |
 | `interference` | Band-passed noise with an LFO wandering the centre frequency, plus occasional bursts of something else beating against the carrier. |
 | `silence` / `carrier` | Dead air and an unmodulated carrier: both nearly silent, both quieter than programme, and *different from each other* — a transmitter that is on but saying nothing is not the same sound as one that is off. |
+| any of them that says what it `sounds` like | None of these. It is a score, out of `stations.ts`, and it is come in on where it is. |
+
+**It is as loud as a radio.** What comes out of `RadioKit` was set against itself and sounded
+well, and beside the fire it was twenty-four decibels under everything else. `SET_IS_LOUD` in
+`engine.ts` is what it goes up by on its way out, and the hiss and the whistle have come down by as
+much as keeps them under whoever is there (`RADIO_HISS_PEAK`, `RADIO_WHISTLE_PEAK`).
+`audio-stations.test.ts` asks it of the whole night from the seat.
 
 Power and band changes are ramps, never switches, and the receiver's graph stays
 alive across a power cycle (a stopped `OscillatorNode` can never be restarted,
@@ -474,8 +497,8 @@ silence is information too.
 
 | Input | Drives |
 | --- | --- |
-| `hiss` | Hiss gain `0.22 · bandLevel · hiss^1.15`, low-pass cutoff (28 %→100 % of the band's ceiling) and high-pass together — level *and* bandwidth. |
-| `detune` / `halfWidth` | `x = |detune| / halfWidth`. Whistle frequency `x · whistleSpan` (900 Hz per half-width on FM, 1250 on AM, 1500 on shortwave), capped at 4.6 kHz; whistle gain `0.085 · exp(−x²·0.3) · (1 − exp(−x²·14))`. |
+| `hiss` | Hiss gain `0.06 · bandLevel · hiss^1.15`, low-pass cutoff (28 %→100 % of the band's ceiling) and high-pass together — level *and* bandwidth. |
+| `detune` / `halfWidth` | `x = |detune| / halfWidth`. Whistle frequency `x · whistleSpan` (900 Hz per half-width on FM, 1250 on AM, 1500 on shortwave), capped at 4.6 kHz; whistle gain `0.05 · exp(−x²·0.3) · (1 − exp(−x²·14))`. |
 | `clarity` | Programme gain `0.34 · clarity^0.75`, and opens the receiver's audio stage from 42 % to 100 % of the band's cutoff. |
 | `bleed` | Bleed gain `0.34 · 0.42 · bleed^1.3 · (1 − 0.45·clarity)` and its cutoff, 700→1900 Hz. |
 | `hum` | `0.055 · bandHumLevel · hum^1.1`, applied after the volume control. |

@@ -10,7 +10,7 @@
 import * as THREE from 'three';
 import { clamp, clamp01, curioAt, lerp, smoothstep, vec3, type Curio, type PlayerState, type RitualState, type Vec3 } from '@somemore/sim';
 import type { Rungs } from '../render/landmarkMaker.js';
-import type { StandingLandmark } from './landmarks.js';
+import { frameOf, type StandingLandmark } from './landmarks.js';
 
 export interface PlacedFind {
   /** What its campsite's file calls it. */
@@ -34,8 +34,6 @@ export interface PlacedFind {
   /** It is on one of the trees, and those stand where they were planted, whatever the ground under them is drawn like. */
   readonly onATree?: true;
 }
-
-const frameOf = ({ x, y, z, rotation }: StandingLandmark): THREE.Matrix4 => new THREE.Matrix4().makeRotationY(Math.PI / 2 - rotation).setPosition(x, y, z);
 
 const through = (frame: THREE.Matrix4, [x, y, z]: readonly [number, number, number]): Vec3 => {
   const p = new THREE.Vector3(x, y, z).applyMatrix4(frame);

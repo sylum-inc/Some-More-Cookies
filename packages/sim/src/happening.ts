@@ -11,6 +11,7 @@
  * who is looking that way, is for whoever draws it to say.
  */
 
+import type { RadioSound } from './radio.js';
 import type { WeatherKind } from './weather.js';
 
 /** What comes of one of them further on: a storm goes by, and a gust out of it gets as far as here. */
@@ -58,10 +59,36 @@ export interface HappeningSpec {
   readonly shows?: string;
 }
 
+/** Where on the dial something is that is on the radio, and what there is to hear is all there is of it. */
+export interface OnAir {
+  readonly station: string;
+  /** It waits for the next of these on that station, and begins with it: somebody in the room gets up when the record is over. */
+  readonly during?: RadioSound;
+  /** And the other set here has to be on, and on this one. */
+  readonly besides?: string;
+}
+
+/** What somebody has on. Nothing, where theirs is off or too far away to hear. */
+export interface OnTheirRadio {
+  readonly stationId: string | null;
+  /** 0..1 */
+  readonly clarity: number;
+  /** What is on, and how long it has been, seconds. */
+  readonly sounds?: RadioSound | null;
+  readonly into?: number;
+}
+
+/** How clear it has to be for somebody to be able to say what it was, 0..1. */
+export const MADE_OUT = 0.4;
+
+const hears = ({ station }: OnAir, radio: OnTheirRadio | null): boolean => radio !== null && radio.stationId === station && radio.clarity >= MADE_OUT;
+
 /** One of them, as far as it has got. */
 export interface Happening {
   readonly secretId: string;
   readonly spec: HappeningSpec;
+  /** For one that is on the radio: to have it in sight is to hear it. */
+  readonly onAir?: OnAir;
   /** It is waiting for them to look that way, or away, and there is nothing of it yet. */
   waits: boolean;
   /** For how long it has waited, seconds. */
@@ -91,6 +118,7 @@ export interface Onlooker {
   /** What the weather is, and what it is on its way to, if it is on its way to anything. */
   readonly weatherKind: WeatherKind;
   readonly weatherNext: WeatherKind | null;
+  readonly radio: OnTheirRadio | null;
 }
 
 /** They have been looking that way, or not, for this long before it begins, seconds: it does not go out the moment they turn round to it. */
@@ -100,11 +128,15 @@ const PATIENCE_S = 60;
 /** Where there are several of them it cannot wait for one, so it stays this long instead, seconds, and somebody will have looked. */
 const STAYS_S = 240;
 
+/** Somebody who tunes in later than this into what it begins with has missed the beginning, and it waits for the next, seconds. */
+const IN_TIME_S = READY_S + 1;
+
 /** One of them, about to begin. */
-export const begin = (secretId: string, spec: HappeningSpec): Happening => ({
+export const begin = (secretId: string, spec: HappeningSpec, onAir?: OnAir): Happening => ({
   secretId,
   spec,
-  waits: spec.begins !== undefined,
+  ...(onAir ? { onAir } : {}),
+  waits: spec.begins !== undefined || onAir?.during !== undefined,
   waitedS: 0,
   seconds: 0,
   staysS: Infinity,
@@ -132,9 +164,9 @@ const isInItsWeather = ({ inWeather }: HappeningSpec, { weatherKind, weatherNext
 
 /** A step later. */
 export function stepHappening(one: Happening, onlooker: Onlooker, dt: number): void {
-  const { secretId, spec } = one;
-  const { inSight, watched, lit } = onlooker;
-  const sees = inSight === null || inSight.includes(secretId);
+  const { secretId, spec, onAir } = one;
+  const { inSight, watched, lit, radio } = onlooker;
+  const sees = onAir ? hears(onAir, radio) : inSight === null || inSight.includes(secretId);
   const wouldNotice = inSight !== null && (sees || watched.includes(secretId));
   if (spec.ends === 'unseen') {
     const goesOn = isInItsWeather(spec, onlooker);
@@ -143,11 +175,12 @@ export function stepHappening(one: Happening, onlooker: Onlooker, dt: number): v
     if (one.waits && !goesOn) return;
   }
   if (one.waits) {
-    const ready = inSight === null || (spec.begins === 'in-sight' ? sees : !wouldNotice);
+    const comesOn = radio !== null && radio.sounds === onAir?.during && (radio.into ?? 0) < IN_TIME_S;
+    const ready = onAir ? sees && comesOn : inSight === null || (spec.begins === 'in-sight' ? sees : !wouldNotice);
     one.seenS = ready ? one.seenS + dt : 0;
     one.waitedS += dt;
     const tired = spec.begins === 'out-of-sight' && one.waitedS >= PATIENCE_S;
-    if (one.seenS < READY_S && inSight !== null && !tired) return;
+    if (one.seenS < READY_S && (inSight !== null || onAir) && !tired) return;
     one.waits = false;
     one.seenS = 0;
     return;

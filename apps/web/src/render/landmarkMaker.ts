@@ -250,6 +250,8 @@ export class Made extends Solid {
   readonly steam: { at: Point; much: number; vent: boolean }[] = [];
   /** Where a lantern would go, if there was one. */
   hook: Point | null = null;
+  /** Where somebody has left a radio on: its feet, and its front to +Z. */
+  radioLies: THREE.Matrix4 | null = null;
   /** What you can stand on. */
   readonly treads: Tread[] = [];
   readonly rooms: Room[] = [];
@@ -507,6 +509,10 @@ export class Made extends Solid {
 
   hangsFrom(at: Point): void {
     this.hook = this.out(at);
+  }
+
+  leavesRadio(at: Point, lies: Lies): void {
+    this.radioLies = this.lies(at, lies);
   }
 
   /** A slack line between two places. */

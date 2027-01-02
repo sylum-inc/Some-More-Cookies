@@ -110,6 +110,11 @@ export class NoiseBank {
     return buffer;
   }
 
+  /** Whether that one has been made yet. */
+  isMade(name: string): boolean {
+    return this.own.has(name);
+  }
+
   /** The `loopEnd` seconds to pair with `loop(kind)` so the seam stays inaudible. */
   loopEnd(kind: NoiseKind): number {
     if (!this.loopEnds.has(kind)) this.loop(kind);

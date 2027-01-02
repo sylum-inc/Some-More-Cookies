@@ -515,6 +515,7 @@ one.
 | A6 | A settings-gated subtitle is the only channel for some failure messages | low | fixed |
 | A7 | A keyboard player could not turn their head at all, so every aimed activity in §5.2 was behind a pointer | **critical for §12** | fixed |
 | A8 | A pointer look delta was applied once per *simulation step* rather than once, so one drag turned the player as far as the renderer was slow | medium | fixed |
+| A9 | A player with only the keys had no sound at all, nor the captions of the animals and the radio | **critical for §12** | fixed (2 January 2027) |
 
 ### A1 — Two assists a player could not reach · fixed
 
@@ -647,6 +648,31 @@ rate moves:
 `packages/sim/test/locomotion.test.ts` asserts both, including that a rate
 produces the same turn over twice as many half-length steps — which is the
 property the delta did not have.
+
+### A9 — With only the keys there was no sound, and half the captions were missing · fixed
+
+**Verified, in a browser that was asked nothing before it was pressed.** A browser
+lets a page be heard once somebody has pressed something. The page asked for that in
+one place, `onPointerDown` on the canvas. So with nothing but the keys no
+`AudioContext` was ever made, and there was no sound from the title to the last bite.
+The captions of the animals and of the radio come out of the same place as their
+sounds (`AudioBridge.update`), so they were missing too, for exactly the people who
+may need them most.
+
+On a phone it was half of that. A finger counts as having pressed something when it is
+*lifted*. What was asked for as it went down stayed silent, and so the whole way in from
+the trail was without a sound, and it came with the second press.
+
+**Fix.** It is asked at `pointerdown`, `pointerup`, `click` and `keydown`, on the window,
+until there is a sound.
+
+Nothing had noticed, and nothing could have: looking into a page with Playwright counts
+as pressing it, so in every suite here there was always sound. `e2e/access.spec.ts` →
+*"is there from the first press of a key"*, *"of a mouse"* and *"of a finger"* ask
+nothing of the page until they have pressed: it says for itself when it can be heard. On
+the version before, the first and the last of them fail.
+
+A browser with no WebAudio in it at all still has neither of those two kinds of caption.
 
 ### A3 — The keys were nowhere written down · fixed
 

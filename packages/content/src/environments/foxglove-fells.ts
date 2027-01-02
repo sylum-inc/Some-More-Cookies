@@ -73,6 +73,9 @@ export const FOXGLOVE_FELLS: EnvironmentManifest = {
     },
     machine: 'The only thing here anybody has kept dry. The door wants a second push, because of the damp.',
     radio: 'Heavy static that lifts and drops as the cloud moves.',
+    tips: {
+      radio: 'One station is only ever there when the fog is.',
+    },
   },
   scene: {
     ground: 'peat-moss',
@@ -261,7 +264,7 @@ export const FOXGLOVE_FELLS: EnvironmentManifest = {
       { id: 'lw_198', dial: 198, band: 'am', name: 'Long wave, national', character: 'community', reception: 0.86, note: 'Shipping forecast at the top of the hour: sea areas, wind, sea state, visibility, read in a level voice. Nothing else on the dial comes close.' },
       { id: 'kfel_1027', dial: 102.7, band: 'fm', name: 'Dales FM overnight', character: 'lofi', reception: 0.44, note: 'Automated overnight from a transmitter on the next fell. Fades entirely when the cloud comes down, which it does.' },
       { id: 'moor_repeater', dial: 145.6, band: 'fm', name: 'Hill repeater', character: 'environmental', reception: 0.58, note: 'A courtesy beep and long silences. Two people who cannot see each other, checking they still can.' },
-      { id: 'fog_station', dial: 1278, band: 'am', name: 'Only there in fog', character: 'strange', reception: 0.3, note: 'A dance band recording with a lot of surface noise, and once, faintly, someone in the room where it is playing moving a chair. Gone the moment the fog lifts. This is a propagation effect. It is also not.' },
+      { id: 'fog_station', dial: 1278, band: 'am', name: 'Only there in fog', character: 'strange', reception: 0.3, note: 'A dance band recording with a lot of surface noise, and once, faintly, someone in the room where it is playing moving a chair. Gone the moment the fog lifts. This is a propagation effect. It is also not.', plays: [{ sounds: 'dance-band', forS: [160, 180], said: 'a dance band, on a worn record' }, { sounds: 'run-out', forS: [13, 16] }], comesIn: { fog: [0.5, 0.8] } },
     ],
     baseReception: 0.52,
     receptionNote: 'Terrain-shadowed on three sides and wide open to the north. Long wave is immune to all of it and is the reason the shipping forecast is the sound of this place.',
@@ -315,6 +318,8 @@ export const FOXGLOVE_FELLS: EnvironmentManifest = {
       telling:
         'Between two numbers, in the surface noise, someone in the room where the record is playing scrapes a chair back and says four words. They are not clear. They are unmistakably warm.',
       channels: ['radio'],
+      onAir: { station: 'fog_station', during: 'run-out' },
+      happens: { forS: 9, toldAtS: 7.5, seenS: 6.5, heard: 'A chair scrapes, and then four words' },
       oneTime: true,
       leavesEvidence: 'The station is afterwards listed in the Passport with the dial position written in by hand, and the entry has a small pressed sprig of heather in it.',
       rarity: 0.14,

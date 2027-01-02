@@ -19,7 +19,7 @@
  *    something is not expressible, and the validator rejects any attempt.
  */
 
-import type { ActivityWindow, GiftSpec, HappeningSpec, SkyEvent, SortsOfWood, WeatherKind, WeatherProfile, WildlifeHaunt } from '@somemore/sim';
+import type { ActivityWindow, ComesIn, GiftSpec, HappeningSpec, OnAir, RadioBlock, SkyEvent, SortsOfWood, WeatherKind, WeatherProfile, WildlifeHaunt } from '@somemore/sim';
 
 /* -------------------------------------------------------------------------- */
 /* Small shared shapes                                                        */
@@ -641,6 +641,10 @@ export interface RadioStation {
   /** 0..1 signal quality here. Low is atmosphere, not punishment. */
   readonly reception: number;
   readonly note: string;
+  /** What is on it, one thing after another and then round again, as the note has it. Left out, it is something like what its character would have. */
+  readonly plays?: readonly RadioBlock[];
+  /** Where and when it is there at all. Left out, it always is. */
+  readonly comesIn?: ComesIn;
 }
 
 export interface RadioProfile {
@@ -650,6 +654,8 @@ export interface RadioProfile {
   readonly receptionNote: string;
   /** What the empty dial sounds like between stations. */
   readonly betweenStations: string;
+  /** Another set here, that somebody left on: which of the stations it is on, and which landmark it is in, whose model has to have somewhere for it to stand. */
+  readonly leftOn?: { readonly station: string; readonly at: string };
 }
 
 /* -------------------------------------------------------------------------- */
@@ -696,6 +702,11 @@ export interface SecretEntry {
    * is whatever it has brought so far. Where it puts them has to have a way up for it in its landmark's model.
    */
   readonly brought?: GiftSpec;
+  /**
+   * It is on the radio: to have this station on, clearly enough to make it out, is what finds it, and nothing
+   * else does. Where it takes place as well, it is on that station that it does.
+   */
+  readonly onAir?: OnAir;
   /**
    * How it goes, for something that takes place while they are there: a light
    * that crosses, or goes out, or the vents all stopping at once. What it says

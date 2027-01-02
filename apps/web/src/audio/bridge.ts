@@ -21,6 +21,8 @@ import {
   isRising,
   leavesTurned,
   outOfFrame,
+  segmentAgo,
+  segmentProgress,
   SHEET,
   TUB,
   wildlifeSignals,
@@ -37,6 +39,7 @@ import {
   type MothSheetEvent,
   type MothSheetState,
   type RadioEvent,
+  type RadioState,
   type RailEvent,
   type RegisterEvent,
   type RitualState,
@@ -48,9 +51,11 @@ import {
 import { AudioEngine, type AudioEngineOptions, type Under } from './engine.js';
 import { ambienceFromCampsite, type CampsiteAmbienceSpec } from './ambience.js';
 import { hashSeed } from './rng.js';
-import type { RadioProgramme } from './radio.js';
+import { OUT_OF_STEP_S, type Behind, type RadioKit } from './radio.js';
+import { IN_THE_ROOM, SCORES, type Score } from './stations.js';
 import type { GoesOn, WildlifeAnimalAudio } from './wildlife.js';
 import { GANTRY } from '../scene/line.js';
+import { LEFT_ON } from '../scene/radios.js';
 import { perchesHere, waterHere, whence } from '../scene/whence.js';
 import type { AudioSettings } from '../state/store.js';
 
@@ -165,6 +170,20 @@ function inTheSheet(sheet: MothSheetState, x: number, up: number, out = 0): read
   return [at.x, up, at.z];
 }
 
+/** What a set has on: whose, and which of the things that they play one after another. */
+interface HasOn {
+  station: string | null;
+  index: number;
+}
+
+function forget(has: HasOn): void {
+  has.station = null;
+  has.index = -1;
+}
+
+/** "The carrier is carrying KCHL too, about four seconds late, from a room with someone in it." */
+const SECONDS_LATE = 4;
+
 export class AudioBridge {
   private engineValue: AudioEngine | null = null;
   private started = false;
@@ -182,10 +201,11 @@ export class AudioBridge {
   // --- radio ---------------------------------------------------------------
   private radioOn = false;
   private radioBand: string | null = null;
-  private radioStationId: string | null = null;
-  private radioSegmentIndex = -1;
-  private bleedStationId: string | null = null;
-  private bleedSegmentIndex = -1;
+  private readonly tuned: HasOn = { station: null, index: -1 };
+  private readonly bled: HasOn = { station: null, index: -1 };
+  private readonly onTheOther: HasOn = { station: null, index: -1 };
+  /** What the other set was playing a few seconds ago, written down once. */
+  private late: { readonly index: number; readonly score: Score } | null = null;
   private readonly radioEvents = new EventLogReader<RadioEvent>();
   private readonly radioScratch: RadioEvent[] = [];
 
@@ -250,17 +270,20 @@ export class AudioBridge {
     this.engine?.setIndoors(under);
   }
 
+  /** Where a set is, and what it is in under: theirs, which goes with whoever takes it along, or the one somebody left on. */
+  placeRadio(which: 'own' | 'other', x: number, y: number, z: number, under: Under | null): void {
+    this.engine?.placeRadio(which, x, y, z, under);
+  }
+
   /** Place the fixed emitters. The campsite layout lives in the scene, not here. */
   placeEmitters(positions: {
     fire?: readonly [number, number, number];
     machine?: readonly [number, number, number];
-    radio?: readonly [number, number, number];
   }): void {
     const engine = this.engine;
     if (!engine) return;
     if (positions.fire) engine.setFirePosition(...positions.fire);
     if (positions.machine) engine.setMachinePosition(...positions.machine);
-    if (positions.radio) engine.setRadioPosition(...positions.radio);
   }
 
   /**
@@ -751,25 +774,22 @@ export class AudioBridge {
     const kit = this.engine?.radio;
     if (!kit) return null;
     const radio = ritual.radio;
+    this.updateOtherSet(ritual);
 
     // Band first: changing band invalidates everything the receiver was hearing.
     if (radio.band !== this.radioBand) {
       if (this.radioBand !== null) kit.bandChange();
       this.radioBand = radio.band;
-      this.radioStationId = null;
-      this.radioSegmentIndex = -1;
-      this.bleedStationId = null;
-      this.bleedSegmentIndex = -1;
+      forget(this.tuned);
+      forget(this.bled);
     }
 
     if (radio.on !== this.radioOn) {
       kit.setPower(radio.on);
       this.radioOn = radio.on;
       if (!radio.on) {
-        this.radioStationId = null;
-        this.radioSegmentIndex = -1;
-        this.bleedStationId = null;
-        this.bleedSegmentIndex = -1;
+        forget(this.tuned);
+        forget(this.bled);
         this.radioEvents.reset();
       }
     }
@@ -793,16 +813,17 @@ export class AudioBridge {
     });
 
     if (radio.on) {
-      this.syncStation(ritual, 'primary', readout.stationId);
+      this.syncStation(kit, 'primary', this.tuned, radio, readout.stationId);
       // Only bother synthesising the neighbour when it is actually audible.
-      this.syncStation(ritual, 'bleed', readout.bleed > 0.08 ? readout.bleedFromId : null);
+      this.syncStation(kit, 'bleed', this.bled, radio, readout.bleed > 0.08 ? readout.bleedFromId : null);
+      kit.hearBehind(this.behind(ritual, readout.stationId));
     }
 
     let cue: AudioCue | null = null;
     for (const event of this.radioEvents.take(ritual.radioEvents, this.radioScratch)) {
       // `locked` and `segment` are the two moments where what you are hearing
-      // changes into something else describable.
-      if (event.kind === 'locked' || event.kind === 'segment') {
+      // changes into something else describable. A pause is not.
+      if (event.kind === 'locked' || (event.kind === 'segment' && radio.reception.segmentLabel)) {
         const line = describeReception(radio);
         if (line) cue = { kind: 'radio', text: line };
       }
@@ -810,32 +831,40 @@ export class AudioBridge {
     return cue;
   }
 
-  /** Push a station's current block into one of the receiver's two slots. */
-  private syncStation(ritual: RitualState, slot: 'primary' | 'bleed', stationId: string | null): void {
-    const kit = this.engine?.radio;
+  /** The one that somebody left on, which stands where it gets one station well and is never touched but to be switched off. */
+  private updateOtherSet({ otherSet, radio }: RitualState): void {
+    const kit = this.engine?.otherRadio;
     if (!kit) return;
-    const currentId = slot === 'primary' ? this.radioStationId : this.bleedStationId;
-    const currentIndex = slot === 'primary' ? this.radioSegmentIndex : this.bleedSegmentIndex;
+    // At another campsite there is none, and the one before had one.
+    const on = otherSet?.on ?? false;
+    if (kit.powered !== on) {
+      forget(this.onTheOther);
+      if (on) kit.setReception({ ...LEFT_ON, hiss: 1 - LEFT_ON.clarity, hum: 0.2, band: radio.stations.find(({ spec }) => spec.id === otherSet!.station)?.spec.band ?? 'fm' });
+      kit.setPower(on);
+    }
+    if (on) this.syncStation(kit, 'primary', this.onTheOther, radio, otherSet!.station);
+  }
 
+  /** Push a station's current block into one of a receiver's two slots, from where the station has got to. */
+  private syncStation(kit: RadioKit, slot: 'primary' | 'bleed', has: HasOn, radio: RadioState, stationId: string | null): void {
     if (!stationId) {
-      if (currentId !== null) {
+      if (has.station !== null) {
         kit.playSegment(slot, null);
-        if (slot === 'primary') {
-          this.radioStationId = null;
-          this.radioSegmentIndex = -1;
-        } else {
-          this.bleedStationId = null;
-          this.bleedSegmentIndex = -1;
-        }
+        forget(has);
       }
       return;
     }
 
-    const segment = currentSegment(ritual.radio, stationId);
+    const segment = currentSegment(radio, stationId);
     if (!segment) return;
-    if (stationId === currentId && segment.index === currentIndex) return;
+    const into = segmentProgress(radio, stationId);
+    if (stationId === has.station && segment.index === has.index) {
+      // A page that nobody was looking at stands still, and what is heard from it does not.
+      const heard = kit.intoIt(slot);
+      if (heard === null || Math.abs(heard - into) < OUT_OF_STEP_S) return;
+    }
 
-    const programme: RadioProgramme = {
+    kit.playSegment(slot, {
       kind: segment.kind,
       // Straight from the simulation: this is the whole reason it hands one over.
       seed: segment.seed >>> 0,
@@ -843,15 +872,27 @@ export class AudioBridge {
       stationSeed: hashSeed(`station:${stationId}`),
       intensity: segment.intensity,
       durationSeconds: segment.durationSeconds,
-    };
-    kit.playSegment(slot, programme);
-    if (slot === 'primary') {
-      this.radioStationId = stationId;
-      this.radioSegmentIndex = segment.index;
-    } else {
-      this.bleedStationId = stationId;
-      this.bleedSegmentIndex = segment.index;
+      sounds: segment.sounds,
+      into,
+    });
+    has.station = stationId;
+    has.index = segment.index;
+  }
+
+  /** What is taking place on the station that they have on, if anything is, and how far into it that is. */
+  private behind(ritual: RitualState, stationId: string | null): Behind | null {
+    for (const one of ritual.discovery.happenings) {
+      if (one.waits || !one.onAir || one.onAir.station !== stationId) continue;
+      if (one.onAir.during) return { score: IN_THE_ROOM, into: one.seconds, loud: 1, upToHz: 1300 };
+      if (!one.onAir.besides) continue;
+      // The other station is on over there too, and it takes that long to get here.
+      const then = segmentAgo(ritual.radio, one.onAir.besides, SECONDS_LATE);
+      if (!then?.segment.sounds) continue;
+      const { segment, into } = then;
+      if (this.late?.index !== segment.index) this.late = { index: segment.index, score: SCORES[segment.sounds!](segment.seed >>> 0, segment.durationSeconds) };
+      return { score: this.late.score, into, loud: 0.8, upToHz: 1900 };
     }
+    return null;
   }
 
   /* -------------------------------------------------------------- wildlife */
@@ -1084,10 +1125,10 @@ export class AudioBridge {
     this.started = false;
     this.radioOn = false;
     this.radioBand = null;
-    this.radioStationId = null;
-    this.radioSegmentIndex = -1;
-    this.bleedStationId = null;
-    this.bleedSegmentIndex = -1;
+    forget(this.tuned);
+    forget(this.bled);
+    forget(this.onTheOther);
+    this.late = null;
     this.watchedNow = false;
     this.finishedAt = null;
     this.radioEvents.reset();

@@ -19,12 +19,14 @@ import { hintAtWall, wallId } from '../scene/listening.js';
 import { hasBlade, hintAtWhistle } from '../scene/whistle.js';
 import { hintAtRail, isFarOut } from '../scene/rail.js';
 import { CHAIR } from '../scene/line.js';
+import { OTHER_SET } from '../scene/radios.js';
 import type { Free } from '../scene/finds.js';
 import { PixelNote } from './PixelPanel.js';
 import type { PanelBlock } from './pixel/index.js';
 import { HINT_MS, READ_MS, STUCK_MS, between, isByHand, onTheKey, signsOf, whoSpeaks, type Speaker } from './voice.js';
 import {
   canCallOut,
+  canWorkRadio,
   canDrawOn,
   canPerform,
   canWhistle,
@@ -147,9 +149,11 @@ export interface HudProps {
   /**
    * Something they have a hand on that is along the bottom of the picture: the
    * face of the radio. Everything else down there is above it, and all there is
-   * to press is what leaves it again.
+   * to press is what leaves it there, and what takes it along.
    */
   dock?: React.ReactNode;
+  /** The second of those. And once it is with them, a hand on it. */
+  onRadio?: () => void;
   /** At a fire that is not only theirs, how many there are at it, and what that opens: who they are, what to say to them, and how to leave. */
   company?: { readonly text: string; readonly onOpen: () => void } | null;
   onOpenPassport: () => void;
@@ -266,6 +270,7 @@ export function reachLabel(id: string, ritual?: RitualState, seated = false, ins
     if (id === 'fire' && ritual.gathering.armful.length > 0) return 'Lay it on';
     // And a pit under ash wants the ash off before it wants anything else.
     if (id === 'fire' && isBanked(ritual.fire)) return 'Rake the ash back';
+    if (id === OTHER_SET) return ritual.otherSet?.on ? 'Switch the other radio off' : 'Switch the other radio on';
     if (id === 'log-seat' || id === CHAIR.id) return seated ? 'Stand up' : 'Sit down';
     if (id === 'rail') return isUp(ritual.rail) ? 'Step off' : REACH_LABELS['rail']!;
     if (id === 'torch') return ritual.torch.held ? (ritual.torch.on ? 'Switch it off' : 'Switch it on') : 'Take the torch';
@@ -449,7 +454,12 @@ export function guidanceFor(
   atTheRadio = false,
 ): string {
   const keys = controls === 'keyboard';
-  if (atTheRadio) return keys ? '{left and right} turn the dial {E} leave it' : '{drag} turn the dial';
+  const isWithThem = ritual.radio.stands === null;
+  if (atTheRadio) {
+    const walks = isWithThem && ritual.stargazing.posture !== 'reclined';
+    if (keys) return `{left and right} turn the dial ${walks ? '{WASD} walk ' : ''}{E} ${isWithThem ? 'put it down' : 'leave it'}`;
+    return walks ? '{drag} turn the dial {tap} walk' : '{drag} turn the dial';
+  }
   switch (stage) {
     case 'arriving':
       // Not an instruction: the title card carries the one that can be
@@ -539,6 +549,7 @@ export function guidanceFor(
       if (shadows !== null) return shadows;
       // With a finger it follows them about, and there is a button for the rest.
       if (ritual.torch.held && keys) return '{G} twist the head {F} put it out';
+      if (isWithThem && keys) return '{N} a hand on the radio';
       if (stickHolder) return `${stickHolder} has the stick.`;
       return keys ? HOW_TO_WALK.keys : HOW_TO_WALK.hand;
     case 'roasting':
@@ -841,8 +852,11 @@ export function Hud(props: HudProps): React.ReactElement {
     held?: boolean;
     testId: string;
   }[] = [];
+  const isWithThem = ritual.radio.stands === null;
   if (atTheRadio) {
-    // Nothing else, until they have left it.
+    // Nothing else, until they have let go of it. What it shows is that it comes with them, and the big one that it stays here.
+    const [label, word] = isWithThem ? ['Walk on with the radio', 'walk on'] : ['Take the radio along', 'take it along'];
+    acts.push({ label, word, icon: 'verb-radio-along', onClick: props.onRadio, testId: 'act-radio' });
   } else if (props.exploring && isReading(ritual)) {
     // Both of them at either end of it as well: one that goes when it is pressed leaves something else under the finger.
     acts.push({ label: 'The page before', word: 'before', icon: 'verb-page-back', onClick: () => props.onTurn?.(-1), testId: 'act-page-back' });
@@ -903,6 +917,7 @@ export function Hud(props: HudProps): React.ReactElement {
     if (isUp(ritual.rail)) acts.push({ label: 'Walk on', icon: 'verb-rail-on', onHold: props.onWalkOn, held: ritual.rail!.wants.on > 0, testId: 'act-rail' });
     else if (isFarOut(ritual)) acts.push({ label: 'Walk back to the fire', word: 'back to the fire', icon: 'verb-walk-back', onClick: props.onWalkBack, testId: 'act-walk-back' });
   }
+  if (props.exploring && !atTheRadio && isWithThem && canWorkRadio(ritual)) acts.push({ label: 'The radio', icon: 'obj-radio', onClick: props.onRadio, testId: 'act-radio' });
   // And not while they have their nose to one of the things that are.
   if (props.exploring && (!closeUp || props.survey !== null) && !atTheRadio) {
     acts.push({
@@ -959,7 +974,7 @@ export function Hud(props: HudProps): React.ReactElement {
    */
   // The one button that is held: a fish is wound in, and not by tapping at it.
   const winds = reach?.id === 'rod' && ritual.fishing.phase === 'playing';
-  const reachWords = reach === null ? '' : atTheRadio ? 'Leave the radio' : reachLabel(reach.id, ritual, props.seated ?? false, props.inspecting ?? null, reach.climbs);
+  const reachWords = reach === null ? '' : atTheRadio ? (isWithThem ? 'Put the radio down' : 'Leave the radio') : reachLabel(reach.id, ritual, props.seated ?? false, props.inspecting ?? null, reach.climbs);
   const reachButton =
     props.exploring && reach !== null ? (
       <button

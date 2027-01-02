@@ -584,6 +584,22 @@ test.describe('the camp radio', () => {
     await page.keyboard.press('w');
     await expect(set).toHaveCount(0);
     expect((await hears()).on).toBe(true);
+
+    // Taken along it can be worked on the way, until somebody wants both their hands for something else.
+    const along = page.getByTestId('act-radio');
+    await standBeside(page, 'radio', 0.9);
+    await page.keyboard.press('e');
+    await expect(set).toBeVisible();
+    await page.keyboard.press('n');
+    await expect(set).toHaveCount(0);
+    await expect(along).toHaveAccessibleName('The radio');
+    await page.keyboard.press('n');
+    await expect(set).toBeVisible();
+    await expect(page.getByTestId('guidance')).toHaveText(/left and right turn the dial, WASD walk, E put it down$/);
+    await act(page, 'beginRoasting');
+    await expect(set).toHaveCount(0);
+    await expect(along).toHaveCount(0);
+    expect((await hears()).on).toBe(true);
     expect(errors).toEqual([]);
   });
 });

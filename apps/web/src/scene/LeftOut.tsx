@@ -26,7 +26,7 @@ export function LeftOut({ offering, height, heldAt, settings }: {
   settings: RenderSettings;
 }): React.ReactElement {
   const moving = useRef<THREE.Group>(null);
-  const [x, y, z] = [offering.x, height + 0.02, offering.z];
+  const [x, y, z] = [offering.x, height + 0.005, offering.z];
   const from = useRef(heldAt && !settings.reducedMotion ? heldAt.clone().sub(new THREE.Vector3(x, y, z)) : null);
   const since = useRef(0);
   useFrame((_, delta) => {

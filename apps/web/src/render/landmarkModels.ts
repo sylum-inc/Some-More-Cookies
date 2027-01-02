@@ -1971,6 +1971,9 @@ const platelayersHut: Build = (m) =>
     m.stop(0.5, -front - 0.46, 0.34);
     m.clear(0.5, -front - 1.6, 1.05, 'trodden');
 
+    // "The radio somebody left on is still going": over the fireplace, clear of the pipe, and turned a little to the door.
+    m.leavesRadio([hearth.at + 0.16, floor + hearth.high + 0.06, 0.07], { faces: [-1, 0, 0.45] });
+
     const { shelf } = HUT;
     const at: Point = [shelf.at, floor + shelf.high + shelf.over, shelf.deep - room[1]];
     m.find('ch_the_hut_shelf', at, { ...downAt(at, [0, 1], shelf.down, shelf.away), wide: 0.15, high: 0.18 });

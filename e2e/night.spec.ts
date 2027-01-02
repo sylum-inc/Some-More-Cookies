@@ -925,6 +925,86 @@ test.describe('what takes place', () => {
     expect(await ofIt(), 'dots of it where it always is').toBeGreaterThan(1000);
   });
 
+  /** With a hand on the radio, and it has been tuned to somebody. */
+  const tunedTo = async (page: import('@playwright/test').Page, station: string): Promise<void> => {
+    await standBeside(page, 'radio', 0.9);
+    await expect(page.getByTestId('reach')).toHaveAccessibleName('The radio');
+    await page.keyboard.press('e');
+    await expect(page.getByTestId('radio')).toBeVisible();
+    await page.evaluate((station) => {
+      const { radio } = window.__someMore!.store.state.ritual;
+      const { band, dial } = radio.profile.stations.find(({ id }) => id === station)!;
+      Object.assign(radio, { band, dial });
+    }, station);
+  };
+  const comesIn = (page: import('@playwright/test').Page): Promise<{ id: string | null; clarity: number }> =>
+    page.evaluate(() => {
+      const { stationId: id, clarity } = window.__someMore!.store.state.ritual.radio.reception;
+      return { id, clarity };
+    });
+
+  // "Broadcasts a dance band that has been dead for forty years. Gone the moment the fog lifts."
+  test('a station is there while the fog is, and between two songs there is somebody in the room', async ({ page }) => {
+    await byTheFire(page, 'foxglove_fells');
+    const [subtitle, notice] = [page.getByTestId('subtitle'), page.getByTestId('notice')];
+    await tunedTo(page, 'fog_station');
+    await page.waitForTimeout(2000);
+    expect((await comesIn(page)).clarity, 'how well it comes in on a clear evening').toBeLessThan(0.1);
+
+    await holdWeather(page, 'fog', { precipitation: 0.02, fog: 0.9, cloudCover: 0.7, windSpeed: 0.35 });
+    await expect(subtitle).toContainText('a dance band, on a worn record');
+    await expect.poll(() => comesIn(page), { message: 'in the fog' }).toMatchObject({ id: 'fog_station' });
+    expect((await comesIn(page)).clarity).toBeGreaterThan(0.4);
+
+    // It is somewhere in a record, and nothing takes place until that has run out.
+    await bringOn(page, 'ff_the_dance_band');
+    await waitForWorld(page, 'r.discovery.happenings.length > 0', 'it to be about to');
+    await page.waitForTimeout(2500);
+    expect(await page.evaluate(() => window.__someMore!.store.state.ritual.discovery.happenings[0]!.waits)).toBe(true);
+    await page.evaluate(() => {
+      const on = window.__someMore!.store.state.ritual.radio.stations.find(({ spec }) => spec.id === 'fog_station')!;
+      on.segmentElapsed = on.segment.durationSeconds - 3;
+    });
+    await expect(subtitle).toContainText('[a chair scrapes, and then four words]');
+    await expect(notice).toContainText('somebody in the room scrapes a chair back');
+    await capture(page, 'night-somebody-in-the-room');
+
+    await holdWeather(page, 'clear', CLEAR);
+    await expect.poll(async () => (await comesIn(page)).clarity, { message: 'and when it has lifted' }).toBeLessThan(0.1);
+  });
+
+  // "The carrier is carrying KCHL too, about four seconds late, from a room with someone in it. If you turn your radio off, the one in the carrier keeps playing."
+  test('the radio that somebody left on in the hut is in the hum on theirs, and that one goes on when it is switched off', async ({ page }) => {
+    await byTheFire(page, 'copperline_halt');
+    const [reach, set] = [page.getByTestId('reach'), page.getByTestId('radio')];
+    const otherOne = () => page.evaluate(() => window.__someMore!.store.state.ritual.otherSet!);
+    expect(await otherOne()).toMatchObject({ on: true, station: 'kchl_1073' });
+    await tunedTo(page, 'the_halt_carrier');
+    await bringOn(page, 'ch_the_carrier_delay');
+    await expect(page.getByTestId('subtitle')).toContainText('[a radio in the hum, four seconds late]');
+    await expect(page.getByTestId('notice')).toContainText('The hum is playing KCHL too, four seconds late.');
+
+    // Taken along, to see about that.
+    await page.keyboard.press('n');
+    await expect(set).toBeHidden();
+    expect(await page.evaluate(() => window.__someMore!.store.state.ritual.radio.stands)).toBeNull();
+    await standBeside(page, 'other-set', 0.7);
+    await expect(reach).toHaveAccessibleName('Switch the other radio off');
+    await page.waitForTimeout(800);
+    await capture(page, 'night-the-radio-in-the-hut');
+    // Its dial is a lamp, and the only thing in there that is as light as that.
+    const lit = (): Promise<number> => dotsOf(page, 'other-set', 110);
+    expect(await lit(), 'dots of its dial').toBeGreaterThan(100);
+    await page.keyboard.press('e');
+    await expect(reach).toHaveAccessibleName('Switch the other radio on');
+    expect(await otherOne()).toMatchObject({ on: false });
+    await expect.poll(lit, { message: 'and when it is off' }).toBeLessThan(5);
+    // Theirs is as it was.
+    expect(await comesIn(page)).toMatchObject({ id: 'the_halt_carrier' });
+    await page.keyboard.press('e');
+    expect(await otherOne()).toMatchObject({ on: true });
+  });
+
   test('the middle snowfield lets go, and is another shape on every evening after', async ({ page }) => {
     await byTheFire(page, 'meltwater_cirque');
     const { bearing, distanceM } = await page.evaluate(() => window.__someMore!.store.state.ritual.water!.shore!);

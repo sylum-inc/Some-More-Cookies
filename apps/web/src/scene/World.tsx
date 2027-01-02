@@ -94,6 +94,7 @@ import { getEnvironment, inTurns } from '@somemore/content';
 import {
   BENCH_STAND,
   LAYOUT,
+  LITTER_TO_M,
   benchToWorld,
   campFurniture,
   hashSeed,
@@ -136,12 +137,13 @@ import {
   type HeldSwing,
 } from './cameraMotion.js';
 import { ON_THE_TRAY } from '../render/chamber.js';
-import { drawnTerrainHeight, terrainGridFor } from '../render/geometry.js';
+import { drawnTerrainHeight, onTheLitter, terrainGridFor } from '../render/geometry.js';
 import { createHandGeometry, HELD_TURN, handTexture } from '../render/hand.js';
 import { atMouth, createArm, stepArm, wristDrift } from './arm.js';
 import { heldFrom, layStick, placeStick, roastEye, stickLie } from './roast.js';
 import { overWood } from '../render/firewood.js';
-import { Radio } from './Radio.js';
+import { OtherRadio, Radio } from './Radio.js';
+import { otherSetOn } from './radios.js';
 import { Moths } from './Moths.js';
 import { Wildlife } from './Wildlife.js';
 import { Shore } from './Shore.js';
@@ -615,6 +617,8 @@ export function World({
   /** Where it was in the hand, for as long as it has been in one. */
   const heldAt = useRef<THREE.Vector3 | null>(null);
   const glanced = useRef<{ x: number; z: number } | null>(null);
+  /** Where the radio was last frame: nowhere, while they had it with them. */
+  const lastStands = useRef(ritual.radio.stands);
   /** The bites that can be seen in it: a bite shows once it has reached the mouth. */
   const [bitesDrawn, setBitesDrawn] = useState(ritual.bite.bites);
   const showSandwichInHand = (ritual.stage === 'eating' || ritual.stage === 'after') && ritual.sandwich !== null;
@@ -828,7 +832,7 @@ export function World({
     return walkable.line ? dugOut(grid) : grid;
   }, [walkable, drawDistance]);
   /** What there is to find on the named things, standing on the ground as it is drawn; and what there is of what was found here before, for good. */
-  const [finds, left] = useMemo(() => {
+  const [finds, left, otherSet] = useMemo(() => {
     const standing = standLandmarks({
       environmentId: state.environmentId,
       seed: walkable.seed,
@@ -839,17 +843,24 @@ export function World({
       leftHere: ritual.leftHere,
       planOnly: true,
     });
-    return [[...findsOn(standing, ritual.curios), ...campground.finds.filter(({ onATree }) => onATree)], leftOn(standing, ritual)] as const;
+    return [[...findsOn(standing, ritual.curios), ...campground.finds.filter(({ onATree }) => onATree)], leftOn(standing, ritual), otherSetOn(standing, ritual)] as const;
   }, [state.environmentId, walkable, drawnGrid, ritual.landmarks, ritual.curios, ritual.leftHere, campground.finds]);
-  /** How high a thing lies here: on the ground as it is drawn, or on what is on it. */
+  /**
+   * How high a thing lies here: on the ground as it is drawn with the litter on
+   * it, or on what is on that. Under the litter there are a good many crumbs,
+   * which went out of sight as they came down.
+   */
   const liesAt = useCallback(
-    (x: number, z: number): number => {
+    (x: number, z: number, from = player.position.y): number => {
       const ground = terrainHeight(x, z, walkable.seed, walkable.amplitude, walkable.basin);
-      const top = footing(walkable, x, z, player.position.y);
-      return top !== ground ? top : drawnTerrainHeight(x, z, drawnGrid);
+      const top = footing(walkable, x, z, from);
+      return top !== ground ? top : onTheLitter((ax, az) => drawnTerrainHeight(ax, az, drawnGrid), LITTER_TO_M)(x, z);
     },
     [walkable, drawnGrid, player],
   );
+  /** And their radio: on the log, or wherever they have put it down. */
+  const { stands, home } = ritual.radio;
+  const radioAt = useMemo(() => stands && ([stands.x, stands === home ? stands.y : liesAt(stands.x, stands.z, stands.y), stands.z] as const), [stands, home, liesAt]);
   /*
    * How thick the low scatter is tonight, from the ritual's own roll.
    *
@@ -1569,6 +1580,13 @@ export function World({
       }
       lastDoing.current = doing;
     }
+    // And after the radio, when they have put that down: it is at their feet, and they were looking where they were going.
+    const stoodAt = ritual.radio.stands;
+    if (stoodAt !== lastStands.current) {
+      const { move } = intentRef.current;
+      if (lastStands.current === null && stoodAt && !player.seated && !move?.forward && !move?.strafe) lookGoal.current = [stoodAt.x, stoodAt.y + 0.06, stoodAt.z];
+      lastStands.current = stoodAt;
+    }
     if (!there) blinkIfSent(doing);
     lastStage.current = ritual.stage;
     // Every frame, because it is a comparison. It used to wait for a change of
@@ -1987,14 +2005,10 @@ export function World({
           : {})}
       />
 
-      <Radio
-        radio={ritual.radio}
-        settings={settings}
-        campsiteSeed={state.campsiteSeed}
-        position={LAYOUT.radio}
-        rotationY={LAYOUT.radioTurned}
-        onTouch={touchIfInReach}
-      />
+      <Radio radio={ritual.radio} settings={settings} campsiteSeed={state.campsiteSeed} position={radioAt} rotationY={Math.PI / 2 - (stands?.facing ?? 0)} onTouch={touchIfInReach} />
+      {otherSet && ritual.otherSet && (
+        <OtherRadio radio={ritual.radio} settings={settings} campsiteSeed={state.campsiteSeed} on={ritual.otherSet.on} station={ritual.otherSet.station} stands={otherSet} onTouch={touchIfInReach} />
+      )}
 
       {/* The water, where the manifest actually has any. Absent entirely at a
           salt flat, a mesa or a rail siding. */}

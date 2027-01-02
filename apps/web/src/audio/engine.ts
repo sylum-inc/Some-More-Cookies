@@ -97,8 +97,25 @@ const IN_A: Readonly<Record<Under, { readonly wet: number; readonly doorDb: numb
   tree: { wet: 0.2, doorDb: -10, roof: 0 },
 };
 const BY_THE_DOOR_HZ = 700;
+/** And by so much of that the other way, for something in there that has its face to the door. */
+const OUT_BY_THE_DOOR = 0.6;
+/**
+ * How many times as loud a set is as its own circuit, which is what somebody
+ * has put down beside them to listen to. Without it the one on the log was
+ * twenty-four decibels under the fire, turned right up, and nobody had heard it.
+ */
+const SET_IS_LOUD = 10;
 /** What is not in there with them. */
 const OUT_THERE: readonly BusName[] = ['ambience', 'fire', 'machine'];
+
+/** A set somewhere: what comes out of it, where that is, and what there is between it and whoever is listening. */
+interface ASet {
+  readonly kit: RadioKit;
+  readonly emitter: SpatialEmitter | null;
+  readonly wall: BiquadFilterNode;
+  readonly at: [x: number, y: number, z: number];
+  under: Under | null;
+}
 
 const LIMITER_NORMAL = { threshold: -6, knee: 6, ratio: 12, attack: 0.003, release: 0.25 };
 const LIMITER_REDUCED = { threshold: -16, knee: 12, ratio: 20, attack: 0.001, release: 0.4 };
@@ -126,7 +143,10 @@ export class AudioEngine {
   private farLayer: FarKit | null = null;
   private machineLayer: MachineKit | null = null;
   private foleyLayer: FoleyKit | null = null;
-  private radioLayer: RadioKit | null = null;
+  /** Theirs, and one that somebody else left on. */
+  private ownSet: ASet | null = null;
+  private otherSet: ASet | null = null;
+  private depsTo: ((destination: AudioNode) => LayerDeps) | null = null;
   private wildlifeLayer: WildlifeKit | null = null;
   private fallingLayer: FallingBed | null = null;
   private soakLayer: SoakKit | null = null;
@@ -141,7 +161,6 @@ export class AudioEngine {
   private pagesLayer: PagesKit | null = null;
   private fireEmitterValue: SpatialEmitter | null = null;
   private machineEmitterValue: SpatialEmitter | null = null;
-  private radioEmitterValue: SpatialEmitter | null = null;
   private readonly emitters = new Set<SpatialEmitter>();
   private readonly pumpables: PumpableLayer[] = [];
   private pumpTimer: ReturnType<typeof setInterval> | null = null;
@@ -216,7 +235,12 @@ export class AudioEngine {
    * be a knob to explain rather than a knob anyone wants.
    */
   get radio(): RadioKit | null {
-    return this.radioLayer;
+    return this.ownSet?.kit ?? null;
+  }
+
+  /** And the one that somebody left on, where there is one. */
+  get otherRadio(): RadioKit | null {
+    return this.otherSet?.kit ?? null;
   }
 
   /** Calls, movement and the watched presence. Also on the `ambience` bus. */
@@ -300,7 +324,7 @@ export class AudioEngine {
   }
 
   get radioEmitter(): SpatialEmitter | null {
-    return this.radioEmitterValue;
+    return this.ownSet?.emitter ?? null;
   }
 
   /* -------------------------------------------------------------- lifecycle */
@@ -360,7 +384,8 @@ export class AudioEngine {
     this.farLayer?.dispose();
     this.machineLayer?.dispose();
     this.foleyLayer?.dispose();
-    this.radioLayer?.dispose();
+    this.ownSet?.kit.dispose();
+    this.otherSet?.kit.dispose();
     this.wildlifeLayer?.dispose();
     this.fallingLayer?.dispose();
     this.soakLayer?.dispose();
@@ -390,7 +415,9 @@ export class AudioEngine {
     this.farLayer = null;
     this.machineLayer = null;
     this.foleyLayer = null;
-    this.radioLayer = null;
+    this.ownSet = null;
+    this.otherSet = null;
+    this.depsTo = null;
     this.wildlifeLayer = null;
     this.fallingLayer = null;
     this.soakLayer = null;
@@ -405,7 +432,6 @@ export class AudioEngine {
     this.pagesLayer = null;
     this.fireEmitterValue = null;
     this.machineEmitterValue = null;
-    this.radioEmitterValue = null;
     this.reverbBus = null;
     this.busGains = {};
     this.doors = {};
@@ -494,6 +520,7 @@ export class AudioEngine {
       mixer: this.mixer,
       ...(this.echoesValue ? { carries: this.echoesValue.input } : {}),
     });
+    this.depsTo = deps;
 
     if (fireDestination) {
       this.fireLayer = new FireBed(deps(fireDestination), this.options.fire);
@@ -522,20 +549,7 @@ export class AudioEngine {
     }
 
     if (ambienceBus) {
-      // The radio is an object in the world, so it is placed like one. A set
-      // this size does not carry far, hence the short maximum distance.
-      let radioDestination: AudioNode = ambienceBus;
-      if (spatialise) {
-        this.radioEmitterValue = new SpatialEmitter(ctx, ambienceBus, {
-          ...spatialOptions,
-          refDistance: 1.2,
-          maxDistance: 30,
-        });
-        this.emitters.add(this.radioEmitterValue);
-        radioDestination = this.radioEmitterValue.input;
-      }
-      this.radioLayer = new RadioKit(deps(radioDestination), this.options.radio);
-      this.pumpables.push(this.radioLayer);
+      this.ownSet = this.aSet(1.2);
 
       // Wildlife owns its own emitters — every animal is somewhere different —
       // so it is handed the bus directly.
@@ -563,6 +577,48 @@ export class AudioEngine {
     if (uiBus) this.pagesLayer = new PagesKit(deps(uiBus));
 
     this.unsubscribeMixer = this.mixer.subscribe((change) => this.onMixerChange(change));
+  }
+
+  /**
+   * The radio is an object in the world, so it is placed like one. `fillsM` is
+   * how far it is from it to where it begins to be less loud: a small room that
+   * it is in the corner of is full of it, and it comes out of the door as that.
+   */
+  private aSet(fillsM: number): ASet | null {
+    const { ctx, depsTo } = this;
+    const bus = this.busGains.ambience;
+    if (!ctx || !bus || !depsTo) return null;
+    const wall = ctx.createBiquadFilter();
+    wall.type = 'highshelf';
+    wall.frequency.value = BY_THE_DOOR_HZ;
+    wall.gain.value = 0;
+    let emitter: SpatialEmitter | null = null;
+    if (this.options.spatialiseLayers !== false) {
+      emitter = new SpatialEmitter(ctx, bus, { panningModel: this.options.spatialQuality ?? 'auto', refDistance: fillsM, maxDistance: 30 });
+      this.emitters.add(emitter);
+    }
+    const loud = ctx.createGain();
+    loud.gain.value = SET_IS_LOUD;
+    wall.connect(loud);
+    loud.connect(emitter?.input ?? bus);
+    const kit = new RadioKit(depsTo(wall), this.options.radio);
+    this.pumpables.push(kit);
+    return { kit, emitter, wall, at: [NaN, NaN, NaN], under: null };
+  }
+
+  /**
+   * All that is out there has the top taken off it as it comes in by the door.
+   * A set that is in here with them has not come in by any door, and one that is
+   * in there when they are not has had to come out by it.
+   */
+  private hearThroughWalls(): void {
+    const now = this.ctx?.currentTime ?? 0;
+    for (const set of [this.ownSet, this.otherSet]) {
+      if (!set) continue;
+      const { under } = set;
+      const db = under === this.under ? (under ? -IN_A[under].doorDb : 0) : under ? IN_A[under].doorDb * OUT_BY_THE_DOOR : 0;
+      set.wall.gain.setTargetAtTime(db, now, 0.1);
+    }
   }
 
   private onMixerChange(change: BusName | 'master' | 'mute' | 'reducedIntensity'): void {
@@ -664,6 +720,7 @@ export class AudioEngine {
     const now = this.ctx?.currentTime ?? 0;
     for (const bus of OUT_THERE) this.doors[bus]?.gain.setTargetAtTime(under ? IN_A[under].doorDb : 0, now, 0.1);
     this.fallingLayer?.setState({ roof: under ? IN_A[under].roof : 0 });
+    this.hearThroughWalls();
     this.rings();
   }
 
@@ -730,8 +787,19 @@ export class AudioEngine {
     this.machineEmitterValue?.setPosition(x, y, z);
   }
 
-  setRadioPosition(x: number, y: number, z: number): void {
-    this.radioEmitterValue?.setPosition(x, y, z);
+  /** Where a set is, and what it is in there under, if it is in anything. The other one is there from when it is first put somewhere. */
+  placeRadio(which: 'own' | 'other', x: number, y: number, z: number, under: Under | null): void {
+    if (which === 'other') this.otherSet ??= this.aSet(2.4);
+    const set = which === 'own' ? this.ownSet : this.otherSet;
+    if (!set) return;
+    // Asked at every step there is, and it stands still for nearly all of them.
+    if (set.at[0] !== x || set.at[1] !== y || set.at[2] !== z) {
+      set.at.splice(0, 3, x, y, z);
+      set.emitter?.setPosition(x, y, z);
+    }
+    if (set.under === under) return;
+    set.under = under;
+    this.hearThroughWalls();
   }
 
   /**

@@ -19,7 +19,9 @@ import {
   stepRadio,
   tuneTo,
   turnDial,
+  type RadioConditions,
   type RadioState,
+  type RadioStationSpec,
   type RadioWeather,
 } from '@somemore/sim';
 import { createWholeLogGeometry } from '../src/render/firewood.js';
@@ -58,13 +60,19 @@ const laidOut = (bands: readonly ('fm' | 'am' | 'shortwave')[]): { at: SetLayout
   );
 const CHOICES = [['fm'], ['fm', 'am'], ['fm', 'am', 'shortwave']] as const;
 
-const A_CLEAR_NIGHT: { weather: RadioWeather; machineNoise: number } = {
+const A_CLEAR_NIGHT: RadioConditions & { readonly weather: RadioWeather } = {
   weather: { kind: 'clear', fog: 0, precipitation: 0, windSpeed: 1, cloudCover: 0, storm: 0 } as unknown as RadioWeather,
   machineNoise: 0,
 };
-const wait = (radio: RadioState, seconds: number): void => {
-  for (let i = 0; i < seconds * 60; i++) stepRadio(radio, 1 / 60, A_CLEAR_NIGHT);
+const wait = (radio: RadioState, seconds: number, on: RadioConditions = A_CLEAR_NIGHT): void => {
+  for (let i = 0; i < seconds * 60; i++) stepRadio(radio, 1 / 60, on);
 };
+/** A night with a fog, for one that is only there in that, and the set where it has to be for another. */
+const goodFor = ({ comesIn }: RadioStationSpec): RadioConditions => ({
+  ...A_CLEAR_NIGHT,
+  weather: { ...A_CLEAR_NIGHT.weather, fog: comesIn?.fog?.[1] ?? 0 },
+  awayFrom: () => 0,
+});
 
 describe('what is printed on the glass', () => {
   it('is numbers, each in its own stretch of the scale and clear of the next', () => {
@@ -101,12 +109,15 @@ describe('what is printed on the glass', () => {
     }
   });
 
-  it('has a mark for whoever comes in well, and none for whoever does not', () => {
+  it('has a mark for whoever comes in well, and none for whoever does not, or only somewhere or sometimes', () => {
+    // It was printed where the set was made, and nobody there knew about this one.
+    const { the_slot_signal: onlyOnTheBridge } = Object.fromEntries(SITES.flatMap(([, radio]) => radio.stations).map((one) => [one.id, one]));
+    expect(onlyOnTheBridge).toMatchObject({ reception: IS_MARKED, comesIn: { near: { what: 'plank_bridge' } } });
     for (const [id, radio] of SITES) {
       const plans = planBands(radio);
       for (const band of availableBands(radio)) {
         const marked = marksOn(plans[band], 162, radio.stations).stations.length;
-        expect(marked, `${id} ${band}`).toBe(radio.stations.filter((one) => one.band === band && one.reception >= IS_MARKED).length);
+        expect(marked, `${id} ${band}`).toBe(radio.stations.filter((one) => one.band === band && one.reception >= IS_MARKED && !one.comesIn).length);
       }
     }
   });
@@ -224,7 +235,7 @@ describe('a hand on it', () => {
           const place = placeOnDial(plan, station.dial) + (aside * 0.95) / glass;
           if (place < 0 || place > 1) continue;
           tuneTo(radio, meantFor(radio, place, 2 / glass));
-          wait(radio, 3);
+          wait(radio, 3, goodFor(station));
           const others = profile.stations.filter((one) => one !== station && one.band === station.band && Math.abs(placeOnDial(plan, one.dial) - place) * glass < 2);
           expect([station, ...others].map((one) => one.id), `${id}: ${station.id} from ${aside}`).toContain(radio.reception.stationId);
         }

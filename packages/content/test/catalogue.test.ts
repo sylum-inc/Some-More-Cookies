@@ -15,6 +15,7 @@ import {
   tuneTo,
   tuneToStation,
   turnDial,
+  type RadioConditions,
   type RadioProfileSpec,
 } from '@somemore/sim';
 import {
@@ -633,6 +634,11 @@ describe('audio', () => {
 
 describe('the dial of each campsite', () => {
   const calm = { weather: { precipitation: 0, windSpeed: 0.8, fog: 0.04, cloudCover: 0.1 } };
+  /** And a night that has what that one wants, with the set where it has to be. */
+  const goodFor = ({ comesIn }: RadioProfileSpec['stations'][number]): RadioConditions => ({
+    weather: { ...calm.weather, ...(comesIn?.fog ? { fog: comesIn.fog[1] } : {}) },
+    awayFrom: (landmark) => (landmark === comesIn?.near?.what ? comesIn.near.m[1] : 99),
+  });
   const set = (radio: RadioProfileSpec, seed = 1) => {
     const state = createRadio(radio, { campsiteSeed: seed });
     setRadioPower(state, true);
@@ -656,7 +662,8 @@ describe('the dial of each campsite', () => {
         // The baseline is a third less on a bad night: `varyRadioProfile`.
         const state = set({ ...radio, baseReception: radio.baseReception * 0.68 });
         tuneToStation(state, station.id);
-        const got = receptionAt(state, calm);
+        for (let t = 0; t < 6; t += SIM_DT) stepRadio(state, SIM_DT, goodFor(station));
+        const got = receptionAt(state, goodFor(station));
         expect(got.stationId, `${station.id} at ${id}`).toBe(station.id);
         // What the three that have something to tell wait for.
         expect(got.clarity, `${station.id} at ${id}`).toBeGreaterThan(0.4);
@@ -676,7 +683,7 @@ describe('the dial of each campsite', () => {
         tuneTo(state, 0);
         // A press of an arrow key. All of a band is a hundred and something of them.
         const wait = (seconds: number): boolean => {
-          for (let t = 0; t < seconds && state.reception.stationId !== station.id; t += SIM_DT) stepRadio(state, SIM_DT, calm);
+          for (let t = 0; t < seconds && state.reception.stationId !== station.id; t += SIM_DT) stepRadio(state, SIM_DT, goodFor(station));
           return state.reception.stationId === station.id;
         };
         let presses = 0;
@@ -685,10 +692,60 @@ describe('the dial of each campsite', () => {
           presses++;
         }
         expect(presses, `${station.id} at ${id}`).toBeLessThan(160);
-        for (let t = 0; t < 3; t += SIM_DT) stepRadio(state, SIM_DT, calm);
+        for (let t = 0; t < 3; t += SIM_DT) stepRadio(state, SIM_DT, goodFor(station));
         expect(Math.abs(state.dial + state.drift - station.dial), `${station.id} at ${id}`).toBeLessThan(state.bands[station.band].halfWidth * 0.1);
       }
     }
+  });
+
+  it('has the ones that are only there somewhere, or sometimes, there and then and not otherwise', () => {
+    const some = ENVIRONMENTS.flatMap(({ id, radio }) => radio.stations.filter(({ comesIn }) => comesIn).map((station) => ({ id, radio, station })));
+    expect(some.map(({ station }) => station.id)).toEqual(expect.arrayContaining(['the_slot_signal', 'fog_station']));
+    for (const { id, radio, station } of some) {
+      const state = set(radio);
+      tuneToStation(state, station.id);
+      for (let t = 0; t < 6; t += SIM_DT) stepRadio(state, SIM_DT, calm);
+      expect(state.reception.clarity, `${station.id} at ${id}`).toBeLessThan(0.05);
+    }
+  });
+
+  it('only plays what there is a way of making the sound of, and is in the places there are', () => {
+    const cedar = requireEnvironment('cedar_switchback');
+    const wrong = (more: Record<string, unknown>): string[] =>
+      validateEnvironment({ ...cedar, radio: { ...cedar.radio, stations: [{ ...cedar.radio.stations[0]!, ...more }, ...cedar.radio.stations.slice(1)] } }).map(({ path }) => path.replace(/^.*stations\[0\]\./, ''));
+    const plays = [{ sounds: 'four-notes', forS: [180, 320], said: 'four notes' }];
+    const near = { what: 'plank_bridge', m: [8, 4] };
+    expect(wrong({ plays, comesIn: { near, fog: [0.2, 0.8] } })).toEqual([]);
+    expect(wrong({ comesIn: { fog: [0.8, 0.2] } })).toEqual([]);
+    expect(wrong({ plays: [] })).toEqual(['plays']);
+    expect(wrong({ plays: [{ ...plays[0], sounds: 'a kazoo' }] })).toEqual(['plays[0].sounds']);
+    expect(wrong({ plays: [{ ...plays[0], forS: [320, 180] }] })).toEqual(['plays[0].forS']);
+    expect(wrong({ plays: [{ ...plays[0], forS: [0, 180] }] })).toEqual(['plays[0].forS[0]']);
+    expect(wrong({ plays: [{ ...plays[0], said: 'four notes, again and again and again and again' }] })).toEqual(['plays[0].said']);
+    expect(wrong({ comesIn: {} })).toEqual(['comesIn']);
+    expect(wrong({ comesIn: { near: { ...near, what: 'the_ferry' } } })).toEqual(['comesIn.near.what']);
+    // Nearer by is where there is more of it.
+    expect(wrong({ comesIn: { near: { ...near, m: [4, 8] } } })).toEqual(['comesIn.near.m']);
+    expect(wrong({ comesIn: { near: { ...near, overM: 6 } } })).toEqual([]);
+    expect(wrong({ comesIn: { near: { ...near, overM: -1 } } })).toEqual(['comesIn.near.overM']);
+    expect(wrong({ comesIn: { fog: [0.5, 0.5] } })).toEqual(['comesIn.fog']);
+  });
+
+  it('has what is on the radio on one of the stations there, and the other set on one of them too', () => {
+    const halt = requireEnvironment('copperline_halt');
+    const paths = (changed: unknown): string[] => validateEnvironment(changed).map(({ path }) => path.replace(/^copperline_halt\./, '').replace(/^secrets\[\d\]\./, ''));
+    const onAir = (more: Record<string, unknown>): string[] =>
+      paths({ ...halt, secrets: halt.secrets.map((secret) => (secret.onAir ? { ...secret, onAir: { ...secret.onAir, ...more } } : secret)) });
+    expect(onAir({})).toEqual([]);
+    expect(onAir({ during: 'hum-in-a-room' })).toEqual([]);
+    expect(onAir({ station: 'khol_887', during: undefined })).toEqual(['onAir.station']);
+    // It would wait all night for something that station never plays.
+    expect(onAir({ during: 'run-out' })).toEqual(['onAir.during']);
+    expect(onAir({ besides: 'kgrs_945' })).toEqual(['onAir.besides']);
+    const leftOn = (more: Record<string, unknown>): string[] => paths({ ...halt, radio: { ...halt.radio, leftOn: { ...halt.radio.leftOn, ...more } } });
+    expect(leftOn({ at: 'lamp_post' })).toEqual([]);
+    expect(leftOn({ at: 'the_waiting_room' })).toEqual(['radio.leftOn.at']);
+    expect(leftOn({ station: 'khol_887' })).toEqual(['radio.leftOn.station', 'onAir.besides']);
   });
 });
 
@@ -1070,7 +1127,7 @@ describe('what a campsite says', () => {
     for (const [where, line] of everyLine) for (const turn of inTurns(line)) atOnce(where, turn);
     for (const { id, activities, ambience, radio, wildlife } of ENVIRONMENTS) {
       // What is on the radio is who it is and what they are playing. All of it that there is to be had in an hour or two.
-      for (const station of radio.stations) for (let i = 0; i < 60; i++) atOnce(id, `${station.name} — ${programmeSegment(station, 1, i).label}`);
+      for (const station of radio.stations) for (let i = 0; i < 60; i++) atOnce(id, [station.name, programmeSegment(station, 1, i).label].filter(Boolean).join(' — '));
       // Whoever does not hear a sound is told what it is, in brackets.
       for (const { label } of ambience.distantEvents) atOnce(id, `[${label}]`);
       for (const { voice, clap } of ambience.echoes ?? []) for (const back of [voice, clap]) if (back) atOnce(id, `[${back}]`);

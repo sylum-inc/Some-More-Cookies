@@ -7,7 +7,7 @@
 
 export const SPRITE_CELL = 32;
 export const SPRITE_SHEET = 'sprites/atlas.png';
-export const SPRITE_SHEET_SIZE = { width: 256, height: 480 } as const;
+export const SPRITE_SHEET_SIZE = { width: 256, height: 512 } as const;
 
 /** The same bezel again as a contiguous 3x3, for CSS `border-image`. */
 export const SPRITE_FRAME = 'sprites/frame.png';
@@ -118,6 +118,7 @@ export type SpriteName =
   | 'verb-plug'
   | 'verb-poke'
   | 'verb-put-away'
+  | 'verb-radio-along'
   | 'verb-radio-back'
   | 'verb-rail'
   | 'verb-rail-off'
@@ -240,20 +241,21 @@ export const SPRITES: Record<SpriteName, { readonly x: number; readonly y: numbe
   'verb-plug': { x: 160, y: 384 },
   'verb-poke': { x: 192, y: 384 },
   'verb-put-away': { x: 224, y: 384 },
-  'verb-radio-back': { x: 0, y: 416 },
-  'verb-rail': { x: 32, y: 416 },
-  'verb-rail-off': { x: 64, y: 416 },
-  'verb-rail-on': { x: 96, y: 416 },
-  'verb-rake': { x: 128, y: 416 },
-  'verb-rod-back': { x: 160, y: 416 },
-  'verb-shadow': { x: 192, y: 416 },
-  'verb-sign': { x: 224, y: 416 },
-  'verb-sit': { x: 0, y: 448 },
-  'verb-stand': { x: 32, y: 448 },
-  'verb-strike': { x: 64, y: 448 },
-  'verb-take': { x: 96, y: 448 },
-  'verb-touch': { x: 128, y: 448 },
-  'verb-unplug': { x: 160, y: 448 },
-  'verb-walk-back': { x: 192, y: 448 },
-  'verb-whistle': { x: 224, y: 448 },
+  'verb-radio-along': { x: 0, y: 416 },
+  'verb-radio-back': { x: 32, y: 416 },
+  'verb-rail': { x: 64, y: 416 },
+  'verb-rail-off': { x: 96, y: 416 },
+  'verb-rail-on': { x: 128, y: 416 },
+  'verb-rake': { x: 160, y: 416 },
+  'verb-rod-back': { x: 192, y: 416 },
+  'verb-shadow': { x: 224, y: 416 },
+  'verb-sign': { x: 0, y: 448 },
+  'verb-sit': { x: 32, y: 448 },
+  'verb-stand': { x: 64, y: 448 },
+  'verb-strike': { x: 96, y: 448 },
+  'verb-take': { x: 128, y: 448 },
+  'verb-touch': { x: 160, y: 448 },
+  'verb-unplug': { x: 192, y: 448 },
+  'verb-walk-back': { x: 224, y: 448 },
+  'verb-whistle': { x: 0, y: 480 },
 };

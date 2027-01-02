@@ -19,7 +19,7 @@
 
 import type { EnvironmentManifest } from '@somemore/content';
 import { WHISTLING, type RitualWorldContent } from '@somemore/sim';
-import { LAYOUT, campFurniture } from '../scene/layout.js';
+import { LAYOUT, ON_THE_LOG, campFurniture } from '../scene/layout.js';
 import { LINE } from '../scene/line.js';
 
 /**
@@ -125,6 +125,7 @@ export function worldContentFor(environment: EnvironmentManifest): RitualWorldCo
     // catalogue is handed to the world systems with no adapter in between.
     wildlife: environment.wildlife,
     radio: { ...environment.radio, betweenStations: says.radio },
+    radioStands: ON_THE_LOG,
     secrets: environment.secrets.map((secret) => ({ ...secret, telling: says.finds[secret.id] ?? '' })),
     // Several campsites have no water at all, and `scene.water` is omitted for
     // those — which every activity that needs water checks.

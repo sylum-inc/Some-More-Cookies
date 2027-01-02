@@ -47,12 +47,15 @@
  * rebuilding the whole chain — wasteful, and one more chance to click.
  */
 
+import type { RadioSound } from '@somemore/sim';
 import { clamp, clamp01, lerp, mapExp, midiToHz } from './math.js';
 import { safeFrequency } from './envelopes.js';
 import { safeDisconnect, safeStop } from './context.js';
 import type { LayerDeps, PumpableLayer } from './layer.js';
 import type { Rng } from './rng.js';
+import { Bandstand } from './bandstand.js';
 import { createRng } from './rng.js';
+import { SCORES, type Score } from './stations.js';
 import { Synth } from './synth.js';
 import { LookaheadWindow } from './voices.js';
 
@@ -125,6 +128,20 @@ export interface RadioProgramme {
   /** 0..1 how energetic this block is. */
   intensity: number;
   durationSeconds: number;
+  /** What exactly it is playing, for a station that says so (`stations.ts`). Left out, it is something of that kind. */
+  sounds?: RadioSound | null;
+  /** How far into it the station has got, seconds. */
+  into?: number;
+}
+
+/** Something else that gets into the microphone over there. */
+export interface Behind {
+  readonly score: Score;
+  /** How far into it it is, seconds. */
+  readonly into: number;
+  /** How much of it there is, and what does not get through to where the microphone is: everything over so many hertz. */
+  readonly loud: number;
+  readonly upToHz: number;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -204,10 +221,14 @@ export function createRadioVoiceParams(): RadioVoiceParams {
   };
 }
 
-/** Peak level any one part of the receiver is allowed to reach. */
-export const RADIO_HISS_PEAK = 0.22;
+/**
+ * Peak level any one part of the receiver is allowed to reach. Between two
+ * stations there is as much to hear as there is on one, and no more: hiss is
+ * all up where an ear is at its sharpest, so that is less of it.
+ */
+export const RADIO_HISS_PEAK = 0.06;
 export const RADIO_PROGRAMME_PEAK = 0.34;
-export const RADIO_WHISTLE_PEAK = 0.085;
+export const RADIO_WHISTLE_PEAK = 0.05;
 
 /**
  * Pure mapping from reception to synthesis parameters.
@@ -312,6 +333,9 @@ const FORMANT_GAIN: readonly [number, number, number] = [1, 0.5, 0.22];
 /* Programme voice                                                             */
 /* -------------------------------------------------------------------------- */
 
+/** What is to be heard may be so far ahead of what is going on, or behind it, before it is put right, seconds: a page that stood still for a moment. */
+export const OUT_OF_STEP_S = 1;
+
 interface ProgrammeVoiceOptions {
   /** Sustained pad voices. The bleeding station gets fewer; nobody can tell. */
   padVoices: number;
@@ -362,6 +386,13 @@ class ProgrammeVoice {
   private readonly sweepDepth: GainNode;
 
   private readonly roomBus: GainNode;
+
+  /** Whoever plays, on a station that says what it plays, and what else there is in the room with them. */
+  private readonly stand: Bandstand;
+  private readonly behind: Bandstand;
+  private readonly wall: BiquadFilterNode;
+  private readonly wallGain: GainNode;
+  private behindWhat: Score | null = null;
 
   private readonly synth: Synth;
   private readonly window: LookaheadWindow;
@@ -525,6 +556,18 @@ class ProgrammeVoice {
     room.connect(roomFilter);
     this.sources.push(room);
 
+    // --- what it says it plays ---------------------------------------------
+    this.stand = new Bandstand(deps, this.bass, this.options.lookaheadSeconds);
+    this.wall = ctx.createBiquadFilter();
+    this.wall.type = 'lowpass';
+    this.wall.frequency.value = 1200;
+    this.wall.Q.value = 0.5;
+    this.wallGain = ctx.createGain();
+    this.wallGain.gain.value = 1;
+    this.wall.connect(this.wallGain);
+    this.wallGain.connect(this.bass);
+    this.behind = new Bandstand(deps, this.wall, this.options.lookaheadSeconds);
+
     this.synth = new Synth(deps, this.leadBus);
     this.window = new LookaheadWindow(this.options.lookaheadSeconds);
   }
@@ -571,16 +614,18 @@ class ProgrammeVoice {
     if (this.disposed) return;
     this.segment = segment;
     const fade = 0.3;
-    const kind = segment?.kind ?? null;
+    const sounds = segment?.sounds ?? null;
+    const kind = sounds ? null : (segment?.kind ?? null);
+    this.stand.play(segment && sounds ? SCORES[sounds](segment.seed >>> 0, segment.durationSeconds) : null, segment?.into ?? 0);
 
     this.gate(this.padBus, kind === 'music-bed' ? this.padLevel(segment) : 0, fade);
     this.gate(this.leadBus, kind === 'music-bed' ? 0.6 : kind === 'ident' ? 0.9 : 0, fade);
     this.gate(this.toneBus, kind === 'code' || kind === 'ident' ? 0.9 : 0, fade);
     this.gate(this.speechBus, kind === 'spoken' ? 2.6 : 0, fade);
     this.gate(this.noiseBus, kind === 'interference' ? 0.5 : 0, fade);
-    this.gate(this.roomBus, kind === 'silence' ? 0.07 : kind === 'carrier' ? 0.13 : 0.02, fade);
+    this.gate(this.roomBus, kind === 'silence' ? 0.07 : kind === 'carrier' ? 0.13 : sounds ? 0 : 0.02, fade);
 
-    if (!segment) {
+    if (!segment || sounds) {
       this.nextEventAt = Number.POSITIVE_INFINITY;
       this.nextChordAt = Number.POSITIVE_INFINITY;
       return;
@@ -627,6 +672,23 @@ class ProgrammeVoice {
       this.nextChordAt = Number.POSITIVE_INFINITY;
       this.nextEventAt = Number.POSITIVE_INFINITY;
     }
+  }
+
+  /** How far into that it has got, by the sound of it, or nothing where there is no saying. */
+  get into(): number | null {
+    return this.stand.into;
+  }
+
+  /** What else there is to hear from there. The same as before goes on as it was. */
+  hearBehind(what: Behind | null): void {
+    if (what) {
+      const now = this.deps.ctx.currentTime;
+      this.wall.frequency.setTargetAtTime(what.upToHz, now, 0.05);
+      this.wallGain.gain.setTargetAtTime(what.loud, now, 0.05);
+      if (what.score === this.behindWhat && Math.abs((this.behind.into ?? -99) - what.into) < OUT_OF_STEP_S) return;
+    } else if (!this.behindWhat) return;
+    this.behindWhat = what?.score ?? null;
+    this.behind.play(this.behindWhat, what?.into ?? 0);
   }
 
   private padLevel(segment: RadioProgramme | null): number {
@@ -756,10 +818,12 @@ class ProgrammeVoice {
   /** Schedule whatever the current segment owes the next lookahead window. */
   pump(now: number): number {
     if (!this.started || this.disposed) return 0;
+    const played = this.stand.pump(now) + this.behind.pump(now);
+    this.eventsScheduled += played;
     const horizon = this.window.advance(now);
-    if (horizon === null) return 0;
+    if (horizon === null) return played;
     const segment = this.segment;
-    if (!segment) return 0;
+    if (!segment || segment.sounds) return played;
 
     let scheduled = 0;
     while (this.nextChordAt <= horizon) {
@@ -824,12 +888,16 @@ class ProgrammeVoice {
       scheduled += 1;
     }
     this.eventsScheduled += scheduled;
-    return scheduled;
+    return scheduled + played;
   }
 
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
+    this.stand.dispose();
+    this.behind.dispose();
+    safeDisconnect(this.wall);
+    safeDisconnect(this.wallGain);
     const end = this.deps.ctx.currentTime + 0.05;
     for (const voice of this.padVoices) {
       safeStop(voice.osc, end);
@@ -1158,6 +1226,16 @@ export class RadioKit implements PumpableLayer {
     const when = Math.max(this.deps.ctx.currentTime, 0);
     const voice = slot === 'primary' ? this.primary : this.bleed;
     voice.play(segment, when);
+  }
+
+  /** What else there is to hear where the station is that they are tuned to, or nothing. */
+  hearBehind(what: Behind | null): void {
+    if (!this.disposed) this.primary.hearBehind(what);
+  }
+
+  /** How far into its block that slot has got, by the sound of it, or nothing where there is no saying. */
+  intoIt(slot: 'primary' | 'bleed'): number | null {
+    return slot === 'primary' ? this.primary.into : this.bleed.into;
   }
 
   /** What each slot is currently playing. */

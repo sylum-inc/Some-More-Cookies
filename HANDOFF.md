@@ -21,7 +21,7 @@ to 26 are this stretch of work, and "Known shortfalls" is the list),
   itself once #4's branch is gone. The public site changes only when the Pages
   workflow is run by hand after that, and that is the owner's too.
 - Nothing is half done and nothing is uncommitted. On 2 January the types, the
-  6,815 unit tests and all twenty-one browser suites passed in the container this was
+  6,869 unit tests and all twenty-one browser suites passed in the container this was
   written in.
 - **GitHub has run none of it.** From 17:34 UTC on 30 December it has started no job
   for this repository, so every check since is red without having looked at anything.
@@ -86,18 +86,25 @@ These are the ideas that found nearly everything worth fixing.
 8. **One evening never shows that all of them are the same.** Look at the second and
    the third. Half the wood had moved by the next evening, and everything that came and
    went did it at the same second as the time before, and each picture was a good one.
+9. **A tool sees what the tool does.** Playwright presses a page by looking into it, so
+   in every test there was sound, and whoever had only the keys heard nothing. A radio
+   measured by itself was well, and beside the fire nobody could hear it. So ask once in
+   a while the way somebody who plays it would: with the keys alone, on a phone, from
+   the seat, with everything else going on.
 
 ## What to do next, worst first
 
 The S numbers are rows in "Known shortfalls".
 
-1. **What is told and does not happen (S38).** Twelve of the eighteen happen now, and three are there
-   to be looked at. The three that are only told are all on the radio (the list is in
-   `happenings.test.ts`). And two belong in the Passport. A campsite's file says how one goes, and the
-   rest is drawing it (ARCHITECTURE 4.1ap).
-2. **What each radio station plays (S41).** The dial is done and there are fifty-four stations on it, each
-   with a note of what it plays, and what comes out is one of six recipes. It goes together with the
-   three above, which are on four of them.
+1. **What each radio station plays (S41).** There are fifty-four, each with a note of what it plays. Four
+   of them play that. What comes out of the other fifty is one of six recipes. A station's file says what
+   comes after what (`plays`) and when it is there at all (`comesIn`), and `audio/stations.ts` has a
+   score for each thing that can be in that, played by whoever there is in `audio/players.ts`
+   (ARCHITECTURE 4.1aq).
+2. **Two pages of the Passport (S38).** What is told happens now, all eighteen of them. But two of those
+   that are had only once are said to leave something in the Passport, and there is nothing in it: a
+   permit "with sand still in the fold", and where the fog's station is on the dial, "written in by
+   hand".
 3. **What is left of the small things (S32).**
 4. **The frost on each campsite's own machine (S34)**, which twelve files describe and nothing
    draws.
@@ -132,7 +139,7 @@ Which branches you may push to is theirs to tell you.
 ```bash
 git checkout claude/landmarks-and-coals && npm install
 npm run typecheck && npx tsc -p e2e --noEmit     # a minute
-npx vitest run                                   # two minutes, 6,815 tests
+npx vitest run                                   # two minutes, 6,869 tests
 npm run look:build -- now                        # six seconds
 npm run look -- now sheet "pine_hollow;noon"     # any campsite, hour, weather and place
 npm run look:what -- now "pine_hollow;noon" 0.5,0.8   # what is drawn there
@@ -181,6 +188,11 @@ run the suites it touches, write a line in the plan, commit, push.
   the first. `keepHints` leaves them up.
 - **Whatever has a `filter` is what anything `position: absolute` inside it is placed against.**
   The box at the foot of the screen has one until a key is used.
+- **To look into a page with Playwright is to press it**, as far as sound goes: `evaluate`,
+  `waitForFunction` and every locator. A test of when a page can be heard asks nothing of it
+  before the press (`access`, "the sound").
+- **How loud something is has to be asked of the whole night.** `audio-stations.test.ts` shows how: the
+  same evening twice, the second time with that one thing unplugged.
 - **With reduced motion the picture is black for a moment** each time the game takes somebody
   somewhere. `waitForCameraStill` waits for their eyes to be open.
 - **After `act(page, 'arrive')`, wait** for the stage to be `at-fire` and for

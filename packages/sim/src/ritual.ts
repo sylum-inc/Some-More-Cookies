@@ -125,8 +125,10 @@ import {
 } from './wildlife.js';
 import {
   createRadio,
+  currentSegment,
   drainRadioEvents,
   receptionAt,
+  segmentProgress,
   setBand,
   setRadioPower,
   stepRadio,
@@ -135,6 +137,7 @@ import {
   type RadioBand,
   type RadioConditions,
   type RadioEvent,
+  type RadioPlace,
   type RadioReadout,
   type RadioProfileSpec,
   type RadioState,
@@ -451,6 +454,8 @@ export interface RitualOptions {
 export interface RitualWorldContent {
   readonly wildlife?: readonly WildlifeSpecies[];
   readonly radio?: RadioProfileSpec;
+  /** And where the set is when they come. */
+  readonly radioStands?: RadioPlace;
   readonly secrets?: readonly SecretDefinition[];
   /**
    * The water, from `EnvironmentManifest.scene.water`.
@@ -967,6 +972,8 @@ export interface RitualState {
   wildlife: WildlifeState;
   /** The camp radio. Off until someone switches it on. */
   radio: RadioState;
+  /** And another one, where somebody left one on: which station it is on, in which of the landmarks, and whether it still is. */
+  otherSet: { readonly station: string; readonly at: string; on: boolean } | null;
   /** What this campsite is quietly willing the player to notice. */
   discovery: DiscoveryState;
   /**
@@ -1385,7 +1392,9 @@ export function createRitual(options: RitualOptions): RitualState {
       campsiteSeed: seed,
       // The stations were on the air before anyone arrived.
       startOffsetSeconds: tonight.split('radio-clock').range(0, 3600),
+      ...(world.radioStands ? { stands: world.radioStands } : {}),
     }),
+    otherSet: world.radio?.leftOn ? { ...world.radio.leftOn, on: true } : null,
     discovery,
     // A dry campsite simply has no water. Every activity that needs it checks
     // first, and none of them treats its absence as a failure.
@@ -1668,10 +1677,7 @@ const placeScratch: PlaceConditions = {
 
 // Reused every step so the world systems allocate nothing per frame.
 const wildlifeScratch: WildlifeInput = createWildlifeInput();
-const radioScratch: { weather: RadioConditions['weather']; machineNoise: number } = {
-  weather: undefined,
-  machineNoise: 0,
-};
+const radioScratch: { -readonly [K in keyof RadioConditions]: RadioConditions[K] } = {};
 // Mutable so the fishing model allocates nothing per frame either.
 const fishingScratch: { -readonly [K in keyof FishingConditions]: FishingConditions[K] } = {
   window: 'early-night',
@@ -1972,6 +1978,7 @@ function stepWorld(ritual: RitualState, dt: number): void {
   // --- radio ---------------------------------------------------------------
   radioScratch.weather = ritual.weather;
   radioScratch.machineNoise = machineNoise(ritual.machine);
+  radioScratch.awayFrom = (landmarkId, overM) => toTheSet(ritual, ritual.landmarks.find(({ id }) => id === landmarkId), overM);
   stepRadio(ritual.radio, dt, radioScratch);
 
   // --- wildlife ------------------------------------------------------------
@@ -2066,14 +2073,8 @@ function stepWorld(ritual: RitualState, dt: number): void {
   observation.weatherKind = ritual.weather.kind;
   observation.weatherNext = ritual.weather.transition < 1 ? ritual.weather.nextKind : null;
   observation.skyEvent = skyEventSeen(ritual.weather);
-  observation.radio = ritual.radio.on
-    ? {
-        stationId: ritual.radio.reception.stationId,
-        dial: ritual.radio.dial,
-        band: ritual.radio.band,
-        clarity: ritual.radio.reception.clarity,
-      }
-    : null;
+  observation.radio = canHearTheSet(ritual) ? onTheSet(ritual.radio) : null;
+  observation.otherSet = ritual.otherSet?.on ? ritual.otherSet.station : null;
   observation.photographed = presence.photographed;
   observation.wildlife = [
     ...ritual.wildlife.animals.map((animal) => ({ speciesId: animal.species.id, persistent: animal.individual.persistent })),
@@ -2193,8 +2194,8 @@ const lightForShadows = ({ fire, stargazing }: RitualState, which: 0 | 1): { fla
   dark: 1 - stargazing.sky.sun.daylight >= TO_SEE_BY.dark[which],
 });
 
-/** Whether both of their hands are, and they are looking where they are going to be. */
-const areFree = ({ stage, looking, presence, skipping, fishing, gathering, calling, stargazing }: RitualState): boolean =>
+/** Whether there is nothing in either of their hands that wants them both. */
+const areEmpty = ({ stage, looking, presence, skipping, fishing, gathering, calling, stargazing }: RitualState): boolean =>
   (stage === 'at-fire' || stage === 'after') &&
   looking === null &&
   !presence.onLadder &&
@@ -2202,8 +2203,10 @@ const areFree = ({ stage, looking, presence, skipping, fishing, gathering, calli
   fishing.phase === 'stowed' &&
   gathering.armful.length === 0 &&
   calling.heldS === null &&
-  stargazing.posture !== 'reclined' &&
   !stargazing.binoculars;
+
+/** Whether both of their hands are, and they are looking where they are going to be. */
+const areFree = (ritual: RitualState): boolean => areEmpty(ritual) && ritual.stargazing.posture !== 'reclined';
 
 function stepTheShadows(ritual: RitualState, play: ShadowPlayState, dt: number): void {
   const { presence, torch, weather } = ritual;
@@ -3427,6 +3430,49 @@ export function lookAtSky(ritual: RitualState, azimuth: number, altitude: number
 /** Ripples the surface directly — a hand in the water, a dropped stick. */
 export function touchWater(ritual: RitualState, x: number, z: number, strength = 0.4): void {
   if (ritual.water) disturbWater(ritual.water, x, z, strength);
+}
+
+/** How far off somebody still hears what it is playing, metres, and how far up it has to be for that, 0..1. */
+const SET_CARRIES = { toM: 8, turnedUp: 0.1 } as const;
+
+/** How far it is to the set, which they may have with them, from the nearest there is of a landmark between its front and so far behind that, metres. */
+function toTheSet({ radio, presence }: RitualState, from: PlacedLandmark | undefined, overM: number): number {
+  if (!from) return Infinity;
+  const { x, z } = radio.stands ?? presence.position;
+  const [cos, sin] = [Math.cos(from.rotation), Math.sin(from.rotation)];
+  const back = clamp(-((x - from.x) * cos + (z - from.z) * sin), 0, overM);
+  return Math.hypot(x - from.x + cos * back, z - from.z + sin * back);
+}
+
+const canHearTheSet = ({ radio, presence: { position } }: RitualState): boolean =>
+  radio.on && radio.volume >= SET_CARRIES.turnedUp && (radio.stands === null || Math.hypot(radio.stands.x - position.x, radio.stands.z - position.z) < SET_CARRIES.toM);
+
+/** What is on it, and how long that has been. */
+function onTheSet(radio: RadioState): DiscoveryObservation['radio'] {
+  const { stationId, clarity } = radio.reception;
+  const { dial, band } = radio;
+  return { stationId, dial, band, clarity, sounds: stationId === null ? null : (currentSegment(radio, stationId)?.sounds ?? null), into: stationId === null ? 0 : segmentProgress(radio, stationId) };
+}
+
+/** They take it with them. It is on a strap, so both hands are free. */
+export function takeRadio(ritual: RitualState): void {
+  ritual.radio.stands = null;
+}
+
+/** Whether there is a hand to put to it, for somebody who has it with them: lying back there is, and with a blade of grass or a pencil there is not. */
+export const canWorkRadio = (ritual: RitualState): boolean =>
+  areEmpty(ritual) && !ritual.shadowPlay?.being && !isReading(ritual) && !isListening(ritual) && !ritual.whistle?.held && !isUp(ritual.rail);
+
+/** And put it down there. */
+export function putRadioDown(ritual: RitualState, at: RadioPlace): void {
+  ritual.radio.stands = at;
+}
+
+/** Switches the other one off, or on again. Whether it is on now. */
+export function toggleOtherSet({ otherSet }: RitualState): boolean {
+  if (!otherSet) return false;
+  otherSet.on = !otherSet.on;
+  return otherSet.on;
 }
 
 export function toggleRadio(ritual: RitualState, on?: boolean): boolean {

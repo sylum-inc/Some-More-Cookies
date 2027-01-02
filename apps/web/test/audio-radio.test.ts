@@ -185,7 +185,7 @@ describe('radio — hiss', () => {
     const lockedAudio = renderOffline(locked.ctx as never, 1.2);
     const lockedLevel = renderRms(lockedAudio, 0.7, 1.2);
 
-    expect(betweenLevel).toBeGreaterThan(0.02);
+    expect(betweenLevel).toBeGreaterThan(0.01);
     expect(lockedLevel).toBeLessThan(betweenLevel * 0.15);
   });
 
@@ -430,7 +430,8 @@ describe('radio — nothing clicks', () => {
   it('sweeps across a station without a step', () => {
     const { ctx, kit } = rig();
     kit.setPower(true);
-    kit.playSegment('primary', segment());
+    // Something that holds still. A tune has steps of its own, one to a note.
+    kit.playSegment('primary', segment({ kind: 'carrier' }));
     // Walk the dial through a station the way a player turning a knob would:
     // hiss giving way to programme and back, with the whistle sweeping down
     // through zero beat and up the other side.

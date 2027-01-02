@@ -22,6 +22,7 @@ import {
   type PlacedLandmark,
   type WaterBasin,
 } from '@somemore/sim';
+import * as THREE from 'three';
 import { drawnTerrainHeight, type TerrainGrid } from '../render/geometry.js';
 import { Made, type DriftOf, type Flat, type Round, type Spot } from '../render/landmarkMaker.js';
 import { makeLandmark } from '../render/landmarkModels.js';
@@ -77,6 +78,9 @@ export interface StandingLandmark extends Front {
 
 
 /** Out of a landmark's own frame, whose +Z is the way it faces. */
+/** From what was built at its own front to where that is at this campsite. */
+export const frameOf = ({ x, y, z, rotation }: StandingLandmark): THREE.Matrix4 => new THREE.Matrix4().makeRotationY(Math.PI / 2 - rotation).setPosition(x, y, z);
+
 export function outOf({ x, z, rotation }: Front, [lx, lz]: Flat): Flat {
   const [cos, sin] = [Math.cos(rotation), Math.sin(rotation)];
   return [x + lx * sin + lz * cos, z - lx * cos + lz * sin];

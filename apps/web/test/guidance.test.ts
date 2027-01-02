@@ -19,12 +19,14 @@ import {
   leanIn,
   listenAtWall,
   offLine,
+  putRadioDown,
   setPresence,
   stepRitual,
   standsAt,
   stepOffRail,
   stepUpOnRail,
   takeOutRegister,
+  takeRadio,
   turnPage,
   vec3,
   WALL,
@@ -69,6 +71,25 @@ describe('with a hand on the radio', () => {
     ritual.torch.held = true;
     expect(line(ritual, 'keyboard')).toBe('{left and right} turn the dial {E} leave it');
     expect(line(ritual, 'pointer')).toBe('{drag} turn the dial');
+  });
+
+  it('says that it can be walked about with, to somebody who has it with them, and how it is put down again', () => {
+    const ritual = at('cedar_switchback');
+    takeRadio(ritual);
+    expect(line(ritual, 'keyboard')).toBe('{left and right} turn the dial {WASD} walk {E} put it down');
+    expect(line(ritual, 'pointer')).toBe('{drag} turn the dial {tap} walk');
+    // And on their back they are not about to.
+    ritual.stargazing.posture = 'reclined';
+    expect(line(ritual, 'keyboard')).toBe('{left and right} turn the dial {E} put it down');
+    expect(line(ritual, 'pointer')).toBe('{drag} turn the dial');
+    ritual.stargazing.posture = 'standing';
+    // With its panel away it is still on its strap, and there is a button for a finger and a key for the rest.
+    const without = (controls: 'pointer' | 'keyboard'): string => guidanceFor(ritual, 'at-fire', controls, 0, null, ritual.soak, ritual.mothSheet);
+    expect(without('keyboard')).toBe('{N} a hand on the radio');
+    expect(without('pointer')).not.toMatch(/radio/);
+    putRadioDown(ritual, ritual.radio.home);
+    expect(without('keyboard')).not.toMatch(/radio/);
+    expect(line(ritual, 'keyboard')).toBe('{left and right} turn the dial {E} leave it');
   });
 });
 

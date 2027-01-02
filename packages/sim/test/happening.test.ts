@@ -7,8 +7,8 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { createDiscovery, createObservation, drainDiscoveryEvents, hasDiscovered, isTakingPlace, sinceBegan, stepDiscovery, type DiscoveryConfig, type DiscoveryEvent, type DiscoveryObservation, type DiscoveryState, type SecretDefinition } from '../src/discovery.js';
-import type { HappeningSpec } from '../src/happening.js';
+import { createDiscovery, createObservation, defaultConditions, drainDiscoveryEvents, hasDiscovered, isTakingPlace, sinceBegan, stepDiscovery, type DiscoveryConfig, type DiscoveryEvent, type DiscoveryObservation, type DiscoveryState, type SecretDefinition } from '../src/discovery.js';
+import { MADE_OUT, type HappeningSpec } from '../src/happening.js';
 import { createRitual, setPresence, stepRitual } from '../src/ritual.js';
 import { Rng } from '../src/rng.js';
 import { SIM_DT } from '../src/types.js';
@@ -324,5 +324,64 @@ describe('a night of it', () => {
     for (let i = 0; i < 61 / SIM_DT; i++) stepRitual(ritual, SIM_DT);
     expect(ritual.discoveryEvents.map(({ kind }) => kind)).toEqual(['noticing', 'began', 'discovered']);
     expect(ritual.traces.filter(({ id }) => id === `secret:${LANTERN}`)).toHaveLength(1);
+  });
+});
+
+describe('what takes place on the radio', () => {
+  const ON = { onAir: { station: 'fog_station', during: 'run-out' } } as const;
+  const WORDS: HappeningSpec = { forS: 9, toldAtS: 7, seenS: 6, heard: 'A chair, and four words' };
+  const on = (sounds: 'dance-band' | 'run-out', into: number, more: Partial<NonNullable<DiscoveryObservation['radio']>> = {}): DiscoveryObservation =>
+    createObservation({ inSight: [], radio: { stationId: 'fog_station', dial: 1278, band: 'am', clarity: 0.6, sounds, into, ...more } });
+  /** A record of half a minute, and fourteen seconds of its end going round, over and over. */
+  const evening = (state: DiscoveryState, seconds: number, more: (at: number) => Partial<NonNullable<DiscoveryObservation['radio']>> = () => ({})): Went => {
+    let at = 0;
+    return go(state, seconds, () => {
+      at += SIM_DT;
+      const round = at % 44;
+      return round < 30 ? on('dance-band', round, more(at)) : on('run-out', round - 30, more(at));
+    });
+  };
+
+  it('needs nothing but that station, and no quiet: there is none with a radio on', () => {
+    expect(defaultConditions(secret(WORDS, { ...ON, channels: ['radio', 'distant-sounds'] }))).toEqual([{ kind: 'tuned', stationId: 'fog_station', clarity: MADE_OUT }]);
+    const elsewhere = evening(made(WORDS, ON), 300, () => ({ stationId: 'another' }));
+    expect(kinds(elsewhere)).toEqual([]);
+    expect(kinds(evening(made(WORDS, ON), 300, () => ({ clarity: 0.3 })))).toEqual([]);
+  });
+
+  it('waits for the record to be over, and is told when they have heard it', () => {
+    const { events } = evening(made(WORDS, ON), 200);
+    const began = events.find(({ kind }) => kind === 'began')!;
+    expect(began.heard).toBe('A chair, and four words');
+    // A second and a half into the end of the record, whichever of them it was.
+    expect((began.at % 44) - 30).toBeCloseTo(1.5, 1);
+    const told = events.find(({ kind }) => kind === 'discovered')!;
+    expect(told.at - began.at).toBeCloseTo(7, 1);
+  });
+
+  it('does not begin for somebody who comes on it half way through, nor tell them about what they turned away from', () => {
+    // On to it four seconds into the end of each record, and off again at the end of that.
+    const late = made(WORDS, { ...ON, rarity: 1 });
+    expect(kinds(evening(late, 400, (at) => (at % 44 > 29 && at % 44 < 34 ? { stationId: null } : {})))).not.toContain('began');
+    // And off again two seconds after it began.
+    const went = evening(made(WORDS, ON), 400, (at) => (at % 44 > 33.5 && at % 44 < 43 ? { stationId: null } : {}));
+    expect(kinds(went)).toContain('began');
+    expect(kinds(went)).not.toContain('discovered');
+  });
+
+  it('does not wait where there is nobody to see it: it is only to be heard', () => {
+    let at = 0;
+    const went = go(made(WORDS, ON), 60, () => ({ ...on('dance-band', (at += SIM_DT)), inSight: null }));
+    expect(kinds(went)).toEqual(['noticing']);
+  });
+
+  it('can want another set to be on as well', () => {
+    const both = { onAir: { station: 'the_carrier', besides: 'the_long_night' } };
+    const state = (): DiscoveryState => made({ toldAtS: 14, seenS: 12 }, both);
+    const hum = (otherSet: string | null): DiscoveryObservation =>
+      createObservation({ inSight: [], otherSet, radio: { stationId: 'the_carrier', dial: 1440, band: 'am', clarity: 0.6, sounds: 'hum-in-a-room', into: 60 } });
+    expect(kinds(go(state(), 120, hum(null)))).toEqual([]);
+    expect(kinds(go(state(), 120, hum('another')))).toEqual([]);
+    expect(kinds(go(state(), 120, hum('the_long_night')))).toEqual(['noticing', 'began', 'discovered']);
   });
 });

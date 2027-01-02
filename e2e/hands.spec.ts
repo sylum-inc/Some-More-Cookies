@@ -14,11 +14,11 @@
  * the page, on something that is on the screen with nothing over it.
  */
 
-import { expect, test, type CDPSession, type Page } from '@playwright/test';
+import { expect, test, type CDPSession, type Locator, type Page } from '@playwright/test';
 import { CARRIED_UP, stackTop } from '../apps/web/src/scene/bench.js';
 import { LAYOUT, benchToWorld, machineToWorld } from '../apps/web/src/scene/layout.js';
 import { ROOM, SHEET, outOfFrame, placeOnDial } from '@somemore/sim';
-import { LONG_NIGHT, act, advanceSeconds, advanceUntil, capture, holdWeather, outOfReach, pinNight, runMachine, standBeside, waitForWorld } from './helpers.js';
+import { LONG_NIGHT, act, advanceSeconds, advanceUntil, bringOn, capture, holdWeather, outOfReach, pinNight, runMachine, standBeside, waitForWorld } from './helpers.js';
 import { openWorld, waitForCameraStill } from './stages.js';
 import { besideTheFold, onTheStones } from './fold.js';
 import { onTheLine, onTheRail, onTheTop, walkIt } from './line.js';
@@ -1244,6 +1244,107 @@ for (const person of PEOPLE) {
       await expect(set).toBeVisible();
       await page.getByTestId('reach').click();
       await expect(set).toBeHidden();
+      expect(errors).toEqual([]);
+    });
+
+    /*
+     * "Reception is a place you walk to rather than a thing you tune for." It
+     * could be walked to, and the radio stayed on the log.
+     */
+    test('the radio is taken along to where somebody comes in on it, and put down there', async ({ page }) => {
+      const errors: string[] = [];
+      page.on('pageerror', (error) => errors.push(error.message));
+      await openWorld(page, 'hands', 'cedar_switchback', 'low');
+      const hand = person.touch ? await finger(page) : mouse(page);
+      await act(page, 'arrive');
+      await waitForWorld(page, "r.stage === 'at-fire'", 'at the fire', 40_000);
+      await holdWeather(page, 'clear', { precipitation: 0, fog: 0.05, cloudCover: 0.05, windSpeed: 1 });
+      await standBeside(page, 'radio', 0.9);
+      await arrived(page);
+
+      const [set, along, reach] = ['radio', 'act-radio', 'reach'].map((id) => page.getByTestId(id)) as [Locator, Locator, Locator];
+      const press = async (what: Locator): Promise<void> => {
+        const box = (await what.boundingBox())!;
+        await tap(page, hand, { x: box.x + box.width / 2, y: box.y + box.height / 2 });
+      };
+      const hears = () =>
+        page.evaluate(() => {
+          const { store, player, three } = window.__someMore!;
+          const { on, dial, stands, reception } = store.state.ritual.radio;
+          const { x, y, z } = player!.position;
+          return { on, dial, stands, id: reception.stationId, clarity: reception.clarity, feet: { x, y, z }, drawn: Boolean(three!.scene.getObjectByName('radio')) };
+        });
+
+      // At the top of the scale, by the fire, there is nobody.
+      await tap(page, hand, await onPage(page, 'the radio', 'radio'));
+      await expect(set).toBeVisible();
+      await press(page.getByTestId('radio-am'));
+      const glass = (await page.getByTestId('radio-scale').boundingBox())!;
+      const at = (along: number): Spot => ({ x: glass.x + glass.width * along, y: glass.y + glass.height * 0.7 });
+      await drag(page, hand, at(0.6), at(0.999));
+      await hand.up();
+      await expect.poll(async () => (await hears()).dial, { message: 'the very top of it' }).toBeGreaterThan(1700);
+      await page.waitForTimeout(1200);
+      expect(await hears()).toMatchObject({ id: null, drawn: true });
+
+      // Up it comes, and there is none on the log any more.
+      await expect(along).toHaveAccessibleName('Take the radio along');
+      await press(along);
+      await expect(set).toBeHidden();
+      await expect.poll(async () => await hears()).toMatchObject({ on: true, stands: null, drawn: false });
+
+      // A few steps short of the bridge, and on over it with a hand on the dial.
+      const bridge = await page.evaluate(() => {
+        const { store, player } = window.__someMore!;
+        const { x, z, rotation } = store.state.ritual.landmarks.find(({ id }) => id === 'plank_bridge')!;
+        // It faces them, and goes on over the water behind its own front.
+        const out = (metres: number): { x: number; z: number } => ({ x: x - Math.cos(rotation) * metres, z: z - Math.sin(rotation) * metres });
+        Object.assign(player!.position, out(-1.6));
+        Object.assign(player!, { facing: rotation + Math.PI, pitch: -0.5, moveTarget: null });
+        return { near: out(0.4), middle: out(3.2) };
+      });
+      await arrived(page);
+      if (person.touch) await press(along);
+      else await page.keyboard.press('n');
+      await expect(set).toBeVisible();
+      await expect(reach).toHaveAccessibleName('Put the radio down');
+      const ground = await page.evaluate(({ x, z }) => {
+        return window.__someMore!.walkable!.decks!.find((one) => Math.hypot(one.x - x, one.z - z) < 4)!.y;
+      }, bridge.middle);
+      // Said as it comes in, and that is on the way there.
+      const said = expect(page.getByTestId('subtitle')).toContainText('four notes, over and over', { timeout: 60_000 });
+      await tap(page, hand, await onPage(page, 'the planks', [bridge.near.x, ground, bridge.near.z]));
+      await arrived(page);
+      await expect(set, 'walking is not letting go of what is in their hand').toBeVisible();
+      await tap(page, hand, await onPage(page, 'the middle of the bridge', [bridge.middle.x, ground, bridge.middle.z]));
+      await arrived(page);
+      const there = await hears();
+      expect(Math.hypot(there.feet.x - bridge.middle.x, there.feet.z - bridge.middle.z), 'how far they are from the middle of it').toBeLessThan(0.6);
+
+      // "A four-note music-box figure with this creek audible behind it."
+      await said;
+      await expect.poll(async () => (await hears()).clarity, { message: 'somebody comes in, as well as they ever do' }).toBeGreaterThan(0.5);
+      expect((await hears()).id).toBe('the_slot_signal');
+      await bringOn(page, 'cs_bridge_signal');
+      await expect(page.getByTestId('notice')).toContainText('Four notes of a music box, with this creek behind them.');
+      await capture(page, `hands-radio-${person.touch ? 'finger' : 'mouse'}-on-the-bridge`);
+
+      // Down on the planks with it, at their feet and the right way up.
+      await press(reach);
+      await expect(set).toBeHidden();
+      const put = await hears();
+      expect(put).toMatchObject({ on: true, drawn: true });
+      expect(Math.hypot(put.stands!.x - put.feet.x, put.stands!.z - put.feet.z), 'how far off it stands').toBeLessThan(0.9);
+      expect(put.stands!.y, 'on the planks').toBeCloseTo(put.feet.y, 1);
+      await arrived(page);
+      await capture(page, `hands-radio-${person.touch ? 'finger' : 'mouse'}-put-down`);
+
+      // And there it is the same radio that it was on the log.
+      await tap(page, hand, await onPage(page, 'the radio on the bridge', 'radio'));
+      await expect(set).toBeVisible();
+      await expect(reach).toHaveAccessibleName('Leave the radio');
+      await press(along);
+      await expect.poll(async () => (await hears()).stands).toBeNull();
       expect(errors).toEqual([]);
     });
 

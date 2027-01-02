@@ -12,6 +12,7 @@
  */
 
 import * as THREE from 'three';
+import { LITTER_BEARINGS, type LitterEdge } from './geometry.js';
 import type { Country } from './skyline.js';
 import { LAND, LAND_EXPOSURE } from './skyline.js';
 
@@ -65,18 +66,23 @@ export function paintOutskirts(
 /** What moves on the bed of a creek: seconds, and how much sun gets down to it. */
 export const BED: THREE.IUniform<THREE.Vector2> = { value: new THREE.Vector2() };
 
-/** Teaches a PS1 material to read what `paintOutskirts` wrote. */
-export function goOverToCountry(material: THREE.MeshStandardMaterial): void {
+/**
+ * Teaches a PS1 material to read what `paintOutskirts` wrote.
+ *
+ * `walked` is somewhere that people can go out on to it. Everywhere else it is
+ * only ever seen from the fence, and has no grain because none could be seen.
+ */
+export function goOverToCountry(material: THREE.MeshStandardMaterial, walked = false): void {
   const base = material.onBeforeCompile;
   const key = material.customProgramCacheKey();
   material.onBeforeCompile = (shader, renderer) => {
     base.call(material, shader, renderer);
-    Object.assign(shader.uniforms, { uLandSnow: LAND.uLandSnow, uLandShare: LAND.uLandShare, uBed: BED });
+    Object.assign(shader.uniforms, { uLandSnow: LAND.uLandSnow, uLandShare: LAND.uLandShare, uBed: BED, uWalked: { value: walked ? 1 : 0 } });
     shader.vertexShader = swap(shader.vertexShader, 'void main() {', 'attribute vec4 aCountry;\nvarying vec4 vCountry;\nvarying vec2 vGroundAt;\nvoid main() {\n\tvCountry = aCountry;\n\tvGroundAt = position.xz;');
     shader.fragmentShader = swap(
       shader.fragmentShader,
       'void main() {',
-      `uniform float uLandSnow;\nuniform vec3 uLandShare;\nuniform vec2 uBed;\nvarying vec4 vCountry;\nvarying vec2 vGroundAt;\n${COBBLES}\nvoid main() {`,
+      `uniform float uLandSnow;\nuniform vec3 uLandShare;\nuniform vec2 uBed;\nuniform float uWalked;\nvarying vec4 vCountry;\nvarying vec2 vGroundAt;\n${COBBLES}\nvoid main() {`,
     );
     shader.fragmentShader = swap(
       shader.fragmentShader,
@@ -86,7 +92,8 @@ export function goOverToCountry(material: THREE.MeshStandardMaterial): void {
         /* It keeps the tile's grain for as long as there is any to see, and loses the clearing's light as it goes. */
         float grain = clamp(dot(ps1Sampled.rgb, vec3(0.2126, 0.7152, 0.0722)) / ${TILE_MEAN.toFixed(3)}, 0.45, 1.9);
         float gone = min(vCountry.a, 1.0);
-        vec3 country = mix(vCountry.rgb, vec3(${LYING_SNOW}), uLandSnow) * mix(grain, 1.0, 0.4 + 0.6 * gone);
+        float plain = (0.4 + 0.6 * gone) * mix(1.0, smoothstep(5.0, 34.0, vViewDepth), gone * uWalked);
+        vec3 country = mix(vCountry.rgb, vec3(${LYING_SNOW}), uLandSnow) * mix(grain, 1.0, plain);
         /* Past one it is the bed of a creek. */
         if (vCountry.a > 1.0) {
           float under = min(1.0, (vCountry.a - 1.0) * 1.6);
@@ -98,6 +105,78 @@ export function goOverToCountry(material: THREE.MeshStandardMaterial): void {
   };
   material.customProgramCacheKey = () => `${key}-country`;
 }
+
+/**
+ * Litter that thins out, a scrap at a time, where it stops: over the trodden
+ * ground it was swept off, and over the bare ground beyond the clearing.
+ *
+ * Both pieces of `createGroundCoverGeometry` ask the same question of the same
+ * spot, so between them they draw it once. The smallest scrap is a texel of
+ * the ground's own tile.
+ */
+export function thinLitter(material: THREE.MeshStandardMaterial, piece: 'litter' | 'bare', edge: LitterEdge): void {
+  const base = material.onBeforeCompile;
+  const key = material.customProgramCacheKey();
+  const uniforms = {
+    uWornEdge: { value: edge.worn },
+    uLitterEnds: { value: new THREE.Vector3(edge.inM, edge.outer, edge.outM) },
+    // Told, and not written in, so that the two of them are one thing to wait for.
+    uIsLitter: { value: piece === 'litter' },
+  };
+  material.onBeforeCompile = (shader, renderer) => {
+    base.call(material, shader, renderer);
+    Object.assign(shader.uniforms, uniforms, { uLandSnow: LAND.uLandSnow });
+    shader.vertexShader = swap(shader.vertexShader, 'void main() {', 'varying vec2 vLitterAt;\nvoid main() {\n\tvLitterAt = position.xz;');
+    shader.fragmentShader = swap(
+      shader.fragmentShader,
+      'void main() {',
+      `varying vec2 vLitterAt;\nuniform bool uIsLitter;\nuniform float uLandSnow;\n${SCRAPS}\nvoid main() {\n\tif (litterLies(vLitterAt) != uIsLitter) discard;`,
+    );
+    // It fills the hollows and leaves the tops of things sticking out of it, and
+    // it does not last where people walk about.
+    shader.fragmentShader = swap(
+      shader.fragmentShader,
+      '#include <color_fragment>',
+      `#include <color_fragment>
+      if (uLandSnow > 0.0) {
+        float drifts = 0.6 * scrapDrift(vLitterAt * 0.9 + 7.0) + 0.25 * scrapDrift(vLitterAt * 3.1) + 0.15 * scrapLot(floor(vLitterAt * 32.0)).x;
+        float proud = min(1.0, dot(ps1Sampled.rgb, vec3(0.2126, 0.7152, 0.0722)) / ${(2 * TILE_MEAN).toFixed(3)});
+        float lies = smoothstep(0.0, 0.3, uLandSnow * (uIsLitter ? 1.25 : 0.85) - drifts - 0.3 * proud);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.3, 0.34, 0.4), lies);
+      }`,
+    );
+  };
+  material.customProgramCacheKey = () => `${key}-litter`;
+}
+
+const SCRAPS = /* glsl */ `
+uniform float uWornEdge[${LITTER_BEARINGS}];
+uniform vec3 uLitterEnds;
+
+vec2 scrapLot(vec2 at) {
+  return fract(sin(vec2(dot(at, vec2(127.1, 311.7)), dot(at, vec2(269.5, 183.3)))) * 43758.5453);
+}
+
+float scrapDrift(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = p - i;
+  f *= f * (3.0 - 2.0 * f);
+  return mix(mix(scrapLot(i).x, scrapLot(i + vec2(1.0, 0.0)).x, f.x), mix(scrapLot(i + vec2(0.0, 1.0)).x, scrapLot(i + 1.0).x, f.x), f.y);
+}
+
+/* Drifts of it a foot or two across, and the odd needle by itself. */
+bool litterLies(vec2 at) {
+  float r = length(at);
+  float turn = fract(atan(at.y, at.x) / 6.2831853 + 1.0) * ${LITTER_BEARINGS}.0;
+  int one = int(turn) % ${LITTER_BEARINGS};
+  float from = mix(uWornEdge[one], uWornEdge[(one + 1) % ${LITTER_BEARINGS}], fract(turn));
+  float thick = min((r - from) / uLitterEnds.x, (uLitterEnds.y - r) / uLitterEnds.z);
+  if (thick >= 1.0) return true;
+  if (thick <= 0.0) return false;
+  float drift = 0.62 * scrapDrift(at * 1.9) + 0.2 * scrapDrift(at * 6.0 + 31.0) + 0.18 * scrapLot(floor(at * 32.0)).y;
+  return drift < thick * 1.04 - 0.02;
+}
+`;
 
 /**
  * The bed of a creek, as a multiplier: round stones of every size, each its own

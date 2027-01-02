@@ -20,7 +20,7 @@ import { clamp, clamp01, lerp } from './math.js';
 import type { RadioProfileSpec } from './radio.js';
 import { NO_VARIATIONS, scale, type VariationSet } from './variation.js';
 import type { WaterFeatureSpec } from './water.js';
-import type { WeatherKind, WeatherProfile } from './weather.js';
+import { FOG_CLOSES_TO_M, type WeatherKind, type WeatherProfile } from './weather.js';
 import type { WildlifeSpecies } from './wildlife.js';
 
 /**
@@ -61,6 +61,8 @@ export function varyWeatherProfile(profile: WeatherProfile, set: VariationSet): 
   return {
     ...profile,
     weights,
+    // And a bad night of it is as bad as the file says. On any other it stands further off.
+    ...(haze === null || profile.fogClosesToM === undefined ? {} : { fogClosesToM: lerp(FOG_CLOSES_TO_M, profile.fogClosesToM, haze) }),
     ...(sky === null ? {} : { skyEventChance: clamp01(profile.skyEventChance * lerp(0.5, 1.9, sky)) }),
     ...(storm === null
       ? {}
@@ -98,8 +100,12 @@ export function varyRadioProfile(spec: RadioProfileSpec, set: VariationSet): Rad
 export function varyWater(spec: WaterFeatureSpec, set: VariationSet): WaterFeatureSpec {
   const level = set.role('water-level');
   if (level === null) return spec;
-  return { ...spec, widthM: Math.max(0.6, spec.widthM * lerp(0.72, 1.28, level)) };
+  const wide = (share: number): number => Math.max(0.6, spec.widthM * share);
+  return { ...spec, widthM: wide(lerp(0.72, IN_SPATE, level)), widestM: wide(IN_SPATE) };
 }
+
+/** How wide it is when there is most water in it, against how wide its file says that it is, which is how it mostly is. */
+export const IN_SPATE = 1.28;
 
 /**
  * How much else is out tonight.
@@ -126,11 +132,16 @@ export function varyRoster(
   const company = set.role('company');
   if (company === null || roster.length === 0) return roster;
   const shyer = lerp(0.125, -0.125, company);
-  return roster.map((species) => ({
-    ...species,
-    shyness: clamp01(species.shyness + shyer * headroom(species.shyness)),
-    curiosity: clamp01(species.curiosity - shyer * 0.6 * headroom(species.curiosity)),
-  }));
+  return roster.map((species) => {
+    // What there are hundreds of is counted, and not only shyer or bolder.
+    const count = set.at(`${species.id}_count`)?.value;
+    return {
+      ...species,
+      shyness: clamp01(species.shyness + shyer * headroom(species.shyness)),
+      curiosity: clamp01(species.curiosity - shyer * 0.6 * headroom(species.curiosity)),
+      ...(species.haunt && count !== undefined ? { haunt: { ...species.haunt, many: Math.round(count) } } : {}),
+    };
+  });
 }
 
 /** 1 in the middle of a 0..1 dial, 0 at either end, and smooth between. */

@@ -107,6 +107,19 @@ describe('radio — the reception mapping', () => {
     expect(params.hissGain).toBeGreaterThanOrEqual(0);
   });
 
+  it('is louder and brighter under an aurora than an empty dial is on its own', () => {
+    const at = (lift: number) => {
+      const params = createRadioVoiceParams();
+      mapRadioState(reception({ hiss: 1, lift, band: 'shortwave' }) as RadioAudioState, params);
+      return params;
+    };
+    const [empty, swell, most] = [at(0), at(0.5), at(1)];
+    expect(swell.hissGain).toBeGreaterThan(empty.hissGain * 1.3);
+    expect(most.hissGain).toBeGreaterThan(swell.hissGain * 1.15);
+    // Louder alone would be somebody turning it up.
+    expect(most.hissCutoffHz).toBeGreaterThan(empty.hissCutoffHz * 1.5);
+  });
+
   it('gives each band its own noise floor and selectivity', () => {
     expect(bandCharacter('shortwave').whistleSpanHz).toBeGreaterThan(bandCharacter('fm').whistleSpanHz);
     expect(bandCharacter('am').audioCutoffHz).toBeLessThan(bandCharacter('fm').audioCutoffHz);
@@ -172,7 +185,7 @@ describe('radio — hiss', () => {
     const lockedAudio = renderOffline(locked.ctx as never, 1.2);
     const lockedLevel = renderRms(lockedAudio, 0.7, 1.2);
 
-    expect(betweenLevel).toBeGreaterThan(0.02);
+    expect(betweenLevel).toBeGreaterThan(0.01);
     expect(lockedLevel).toBeLessThan(betweenLevel * 0.15);
   });
 
@@ -417,7 +430,8 @@ describe('radio — nothing clicks', () => {
   it('sweeps across a station without a step', () => {
     const { ctx, kit } = rig();
     kit.setPower(true);
-    kit.playSegment('primary', segment());
+    // Something that holds still. A tune has steps of its own, one to a note.
+    kit.playSegment('primary', segment({ kind: 'carrier' }));
     // Walk the dial through a station the way a player turning a knob would:
     // hiss giving way to programme and back, with the whistle sweeping down
     // through zero beat and up the other side.

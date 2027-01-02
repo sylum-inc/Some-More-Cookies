@@ -17,10 +17,11 @@
  * no styling in it at all.
  */
 
-import { provenanceLines } from '@somemore/sim';
-import type { PassportState } from '../state/store.js';
+import { ENVIRONMENTS, getEnvironment } from '@somemore/content';
+import type { PassportEntry, PassportState } from '../state/store.js';
 import { PixelPanel } from './PixelPanel.js';
-import type { PanelBlock, PhotoPixels } from './pixel/index.js';
+import { ANY_SMORE, type PanelBlock, type PhotoPixels, type PressedMark, type SmoreMark } from './pixel/index.js';
+import { LETTERS } from './radioFace.js';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
 export interface PassportProps {
@@ -129,12 +130,7 @@ export function passportPage(
   // Stamps — a row of inked marks, not achievement tiles.
   blocks.push({ kind: 'heading', id: 'stamps-label', level: 2, text: 'Stamps' });
   if (passport.stamps.length === 0) {
-    blocks.push({
-      kind: 'body',
-      id: 'stamps-empty',
-      tone: 'soft',
-      text: 'No stamps yet. The first one comes with the first sandwich.',
-    });
+    blocks.push({ kind: 'places', id: 'stamps-empty', of: 'stamp', said: 'No stamps yet.' });
   } else {
     blocks.push({
       kind: 'stamps',
@@ -146,7 +142,7 @@ export function passportPage(
   // Photographs.
   blocks.push({ kind: 'heading', id: 'photos-label', level: 2, text: 'Photographs' });
   if (passport.photos.length === 0) {
-    blocks.push({ kind: 'body', id: 'photos-empty', tone: 'soft', text: 'Nothing developed yet.' });
+    blocks.push({ kind: 'places', id: 'photos-empty', of: 'photo', said: 'Nothing developed yet.' });
   } else {
     blocks.push({
       kind: 'photos',
@@ -165,7 +161,7 @@ export function passportPage(
   blocks.push({ kind: 'heading', id: 'stubs-label', level: 2, text: 'Ticket stubs' });
   const stubs = passport.redeemedCodes ?? [];
   if (stubs.length === 0) {
-    blocks.push({ kind: 'body', id: 'stubs-empty', tone: 'soft', text: 'Nothing scanned yet.' });
+    blocks.push({ kind: 'places', id: 'stubs-empty', of: 'stub', said: 'No stubs yet.' });
   } else {
     for (const stub of stubs.slice(0, MAX_STUBS)) {
       const id = `stub-${stub.id}`;
@@ -182,24 +178,29 @@ export function passportPage(
     });
   }
 
-  // Sandwich records — receipts, not a leaderboard.
+  /*
+   * What they made: each of them drawn, with its name and its night.
+   *
+   * It was a receipt to each, eight lines of it, and three of them filled the
+   * page. The receipt is the machine's, and the terminal prints it. This is
+   * the book.
+   */
   blocks.push({ kind: 'heading', id: 'record-label', level: 2, text: 'Record of sandwiches' });
   if (passport.entries.length === 0) {
-    blocks.push({ kind: 'body', id: 'record-empty', tone: 'soft', text: 'None yet.' });
+    blocks.push({ kind: 'places', id: 'record-empty', of: 'record', said: 'None yet.' });
   } else {
-    for (const entry of passport.entries.slice(0, MAX_ENTRIES)) {
-      blocks.push({
-        kind: 'machine',
-        id: `entry-${entry.id}-head`,
-        text: `${entry.sandwich.class} · ${formatDateTime(entry.savedAt)}`,
-      });
-      blocks.push({ kind: 'body', id: `entry-${entry.id}-caption`, text: entry.sandwich.caption });
-      blocks.push({
-        kind: 'machine',
-        id: `entry-${entry.id}-provenance`,
-        text: provenanceLines(entry.sandwich).join('\n'),
-      });
-    }
+    blocks.push({ kind: 'smores', id: 'record', smores: passport.entries.slice(0, MAX_ENTRIES).map(smoreOf) });
+  }
+
+  /*
+   * What they came away with. There is no empty place for any of it: it would
+   * be a list of what there is to find.
+   */
+  const pressed = pressedIn(passport.campsites);
+  if (pressed.length > 0) {
+    blocks.push({ kind: 'heading', id: 'pressed-label', level: 2, text: 'Between the pages' });
+    testIds['pressed'] = 'passport-pressed';
+    blocks.push({ kind: 'pressed', id: 'pressed', things: pressed });
   }
 
   /*
@@ -220,16 +221,12 @@ export function passportPage(
         kind: 'body',
         id: 'site-sightings',
         tone: 'soft',
-        text: `Seen here: ${here.sightings.slice(0, MAX_SIGHTINGS).join(', ')}.`,
+        text: `Seen here: ${here.sightings.slice(0, MAX_SIGHTINGS).map((line) => line.replace(/\.$/, '')).join(' · ')}`,
       });
     }
-    for (const record of here.secrets.slice(0, MAX_SECRETS)) {
-      blocks.push({
-        kind: 'body',
-        id: `secret-${record.secretId}`,
-        text: record.evidence ?? record.secretId.replace(/-/g, ' '),
-      });
-    }
+    // What they came upon, by its name. What there was to be told about it they were told there.
+    const found = here.secrets.flatMap(({ secretId }) => titleOf(here.environmentId, secretId) ?? []).slice(0, MAX_SECRETS);
+    if (found.length > 0) blocks.push({ kind: 'body', id: 'site-finds', text: found.join('\n') });
     if (here.traces.filter((trace) => trace.disposition === 'landmark').length > 0) {
       blocks.push({ kind: 'body', id: 'site-traces', tone: 'soft', text: 'Some of it is still out there.' });
     }
@@ -243,8 +240,7 @@ export function passportPage(
       kind: 'body',
       id: 'keep-body',
       tone: 'soft',
-      text:
-        'This passport lives on this device. Linking an account keeps everything in it — nothing is lost, and nothing changes about how you play.',
+      text: 'It lives on this device. Link an account and it goes where you go.',
     });
     blocks.push({
       kind: 'controls',
@@ -265,6 +261,41 @@ export function passportPage(
   }
 
   return { blocks, testIds };
+}
+
+/** What of all that they came upon is in here, wherever that was. */
+export function pressedIn(campsites: PassportState['campsites']): PressedMark[] {
+  const found = new Set(Object.values(campsites).flatMap(({ secrets }) => secrets.map(({ secretId }) => secretId)));
+  return ENVIRONMENTS.flatMap(({ radio, secrets }) =>
+    secrets.flatMap(({ id, pressed, onAir }): PressedMark[] => {
+      if (pressed === undefined || !found.has(id)) return [];
+      const said = pressed.reads;
+      if (pressed.of === 'permit') {
+        const to = getEnvironment(pressed.to);
+        return to === undefined ? [] : [{ id, thing: { of: 'permit', to: to.name }, said }];
+      }
+      const station = radio.stations.find((one) => one.id === onAir?.station);
+      return station === undefined ? [] : [{ id, thing: { of: 'station', called: station.name, dial: `${LETTERS[station.band]} ${station.dial}` }, said }];
+    }),
+  );
+}
+
+/** One of theirs, as it is drawn, and as it is told to somebody who cannot see it. */
+export function smoreOf({ id, savedAt, sandwich }: PassportEntry): SmoreMark {
+  const [name, when] = [sandwich.class, formatDate(savedAt)];
+  return {
+    // The first of an evening is called the same as the first of any other.
+    id: `${id}-${savedAt}`,
+    look: { ...ANY_SMORE, ...sandwich.appearance, brown: sandwich.roast.brown, seed: sandwich.seed },
+    name,
+    when,
+    said: `${name}, ${when}. ${sandwich.caption} ${sandwich.roast.label}. ${sandwich.assembly.label}.`,
+  };
+}
+
+/** What a find is called in its campsite's own file. One that is not in there any more is not called anything. */
+function titleOf(environmentId: string, secretId: string): string | undefined {
+  return getEnvironment(environmentId)?.secrets.find(({ id }) => id === secretId)?.title;
 }
 
 /**
@@ -294,14 +325,9 @@ export function visitLine(visits: number): string {
  * the game is localised, the font grows the glyphs first.
  */
 const DATE = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
-const TIME = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false });
 
 function formatDate(at: number): string {
   return DATE.format(new Date(at));
-}
-
-function formatDateTime(at: number): string {
-  return `${DATE.format(new Date(at))} ${TIME.format(new Date(at))}`;
 }
 
 /* -------------------------------------------------------------------------- */

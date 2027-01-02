@@ -19,7 +19,7 @@
  *    something is not expressible, and the validator rejects any attempt.
  */
 
-import type { ActivityWindow, SkyEvent, WeatherKind, WeatherProfile } from '@somemore/sim';
+import type { ActivityWindow, ComesIn, FrostWays, GiftSpec, HappeningSpec, OnAir, RadioBlock, SkyEvent, SortsOfWood, WeatherKind, WeatherProfile, WildlifeHaunt } from '@somemore/sim';
 
 /* -------------------------------------------------------------------------- */
 /* Small shared shapes                                                        */
@@ -109,6 +109,63 @@ export interface ArrivalSequence {
 }
 
 /* -------------------------------------------------------------------------- */
+/* What is said here — every line of it that comes up on the screen           */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Everything a campsite says, word for word.
+ *
+ * The rest of the file is notes, for whoever draws the place and makes it
+ * sound. None of them is ever on the screen (`voice.ts` has how that went).
+ * These are, and they are held to being short: two rows of a plate at a time,
+ * and no more than two such times about any one thing. A line is worth having
+ * when it says what cannot be seen from where it comes up, and it is true
+ * whenever it does.
+ */
+export interface SaidHere {
+  /** On the walk in: one of them a visit, in this order. */
+  readonly way: {
+    readonly heard: string;
+    readonly seen: string;
+    readonly underfoot: string;
+    readonly there: string;
+    readonly trail: string;
+  };
+  /**
+   * About itself. The first three are for somebody who asks what is around
+   * them and has it read out. Each of the others comes up once, ever, on the
+   * first night that it is so: a wind, the cold, weather getting at the fire.
+   */
+  readonly place: {
+    readonly ground: string;
+    readonly lie: string;
+    readonly echo: string;
+    readonly wind: string;
+    readonly cold: string;
+    readonly exposure: string;
+    readonly insects: string;
+    /** Where there are rock pools: that the sea is off them. */
+    readonly tide?: string;
+  };
+  /** About each landmark, to whoever goes up to it. */
+  readonly things: Readonly<Record<string, string>>;
+  /** And about one of them while the tide is over it. */
+  readonly covered?: Readonly<Record<string, string>>;
+  /** And from the night on that one of the secrets has happened, where that is there to be seen on one of them: by the secret, and then by the landmark. */
+  readonly since?: Readonly<Record<string, Readonly<Record<string, string>>>>;
+  /** About each secret, as it is found. */
+  readonly finds: Readonly<Record<string, string>>;
+  /** About each wood, the first time somebody picks some of it up. */
+  readonly wood: Readonly<Record<string, string>>;
+  /** About its SM-01. */
+  readonly machine: string;
+  /** And what there is on its radio where there is no station. */
+  readonly radio: string;
+  /** Something to try that nobody would guess, to somebody who has just taken that up. */
+  readonly tips?: Readonly<Partial<Record<ActivityId, string>>>;
+}
+
+/* -------------------------------------------------------------------------- */
 /* Scene manifest — everything the renderer composes a place from             */
 /* -------------------------------------------------------------------------- */
 
@@ -146,12 +203,49 @@ export interface VegetationKit {
 
 export type LandmarkKind = 'natural' | 'built' | 'abandoned' | 'signage' | 'water' | 'sky' | 'camp';
 
+/** What a landmark's distances are measured from. */
+export type LandmarkFrom = 'trail' | 'shore' | 'machine' | 'beside' | 'across' | 'north' | 'west' | 'anywhere';
+
+/**
+ * Where a landmark stands, where that is part of what it is.
+ *
+ * Written against the things every campsite has, because which way the water
+ * is from the fire is decided by the campsite's own seed. `trail`: out from the
+ * fire along the way in, or behind the fire if less than nothing. `shore`: back
+ * from the edge of the water. `machine`: on past it, from the fire. `beside`:
+ * out in front of another landmark. The rest are a side of the fire, and the
+ * nearest place to it with room.
+ */
+export interface LandmarkPlace {
+  readonly from: LandmarkFrom;
+  /** Another landmark's id, for `beside`. */
+  readonly beside?: string;
+  readonly outM: number;
+  /** To the right of that, looking out; along the shore, away from the way in. */
+  readonly asideM?: number;
+  /** Along the shore, `asideM` is to the north instead, whichever way that is. */
+  readonly northward?: boolean;
+  /** How far it reaches from its middle, and how far behind its front its middle is. */
+  readonly roomM?: number;
+  readonly behindM?: number;
+  /** One of these to each side of it as well, as far out as that and as big, for a thing that is really two. */
+  readonly wings?: { readonly asideM: number; readonly roomM: number };
+  /** Nobody gets to it from here. This is where it is looked at from. */
+  readonly afar?: true;
+  /** It is to be seen from the fire in outline, so nothing with any height to it stands or grows in front of it, or right behind. */
+  readonly outlined?: true;
+  /** It goes on dead straight to either side of where it is, right across the campsite, so nothing else with a size to it stands on that line. */
+  readonly runs?: true;
+}
+
 export interface LandmarkProp {
   readonly id: string;
   readonly label: string;
   readonly kind: LandmarkKind;
   /** True for the one or two shapes that *are* this place and never vary. */
   readonly handcrafted: boolean;
+  /** Left out, the simulation finds it room by what kind of thing it is. */
+  readonly stands?: LandmarkPlace;
   readonly note: string;
 }
 
@@ -233,12 +327,18 @@ export interface WeatherCharacter {
 /** A wood found here. `woodId` must exist in `WOOD_TYPES` from `@somemore/sim`. */
 export interface FuelSource {
   readonly woodId: string;
+  /** What it is called here, where that is not the name of the wood it burns like: "split maple". */
+  readonly called?: string;
   /** Relative availability at this campsite. Positive. */
   readonly weight: number;
   /** How the player finds it — a stack, a drift line, a fallen limb. */
   readonly foundAs: string;
   /** Added to the wood's default moisture. Negative = drier than usual. */
   readonly moistureBias: number;
+  /** What it is kept by: one of the landmarks, or one of the kits that there are trees of, for what came down off those. Anything else lies where there is room. */
+  readonly by?: string;
+  /** Which sorts of it there are, and how many pieces of each where `foundAs` says so: "two heavy pieces". Otherwise that goes by its weight. */
+  readonly sorts?: SortsOfWood;
 }
 
 export interface FuelProfile {
@@ -314,6 +414,8 @@ export interface WildlifeEntry {
   /** Evidence left behind — tracks, scat, feathers, a moved cup. */
   readonly traces: readonly string[];
   readonly note: string;
+  /** Where the note says it is to be found and how it goes about, in numbers. */
+  readonly haunt: WildlifeHaunt;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -351,6 +453,11 @@ export interface WindAmbience {
   readonly material: string;
 }
 
+/** The ways that there are everywhere. `anywhere` is out there somewhere, and never the same way twice running. */
+export type SoundsFromAnywhere = 'anywhere' | 'overhead' | 'underfoot' | 'all-round' | 'the-water' | 'the-trail' | 'the-wind' | 'the-line' | 'the-grove';
+/** One of those, or one of this campsite's own landmarks. */
+export type SoundsFrom = SoundsFromAnywhere | (string & {});
+
 export interface DistantSound {
   readonly id: string;
   readonly label: string;
@@ -358,7 +465,37 @@ export interface DistantSound {
   readonly weight: number;
   /** Minimum seconds between two firings, so it stays rare. */
   readonly minGapSeconds: number;
+  /** Where it comes from. */
+  readonly from: SoundsFrom;
   readonly note: string;
+  /** Only while there is one of these in the sky. Thunder needs a storm. */
+  readonly during?: SkyEvent;
+  /** The wind does it, and no less wind than this, metres a second. */
+  readonly windMs?: number;
+  /** For what comes from `the-wind`: how long it takes to get here, seconds, and how much more of it there is then. */
+  readonly line?: { readonly inS: number; readonly strongMs: number };
+}
+
+/** One way a sound comes back here, after it has been somewhere. */
+export interface Echo {
+  /** Seconds after it went. */
+  readonly afterS: number;
+  /** 0..1 — how much of it is left. */
+  readonly level: number;
+  /** 0..1 — how much of its top it has lost. */
+  readonly darker: number;
+  /** 0..1 — how far it is from what went out. Left out where it is the same. */
+  readonly changed?: number;
+  /** The landmark it comes back off. */
+  readonly off?: string;
+  /**
+   * What somebody would say had come back, of a voice and of a pair of hands.
+   * Left out where it runs into the one after it and there is one thing to say,
+   * and where there is nowhere to call from: what comes back then is a stone, or
+   * the machine, and they can hear that.
+   */
+  readonly voice?: string;
+  readonly clap?: string;
 }
 
 export interface AmbienceProfile {
@@ -366,10 +503,14 @@ export interface AmbienceProfile {
   /** 0..1 — drives the insect layer's voice count. */
   readonly insectDensity: number;
   readonly insectNote: string;
+  /** What comes to a light left on, how many of it, and which light. Left out where nothing here would. */
+  readonly atALight?: { readonly of: 'moth' | 'cranefly' | 'fly'; readonly many: number; readonly by?: 'fire' };
   /** 0..1 — how much of the bed is moving water. */
   readonly waterPresence: number;
   readonly reverb: ReverbSpace;
   readonly reverbNote: string;
+  /** What comes back whole, soonest first. Left out where nothing does. */
+  readonly echoes?: readonly Echo[];
   readonly distantEvents: readonly DistantSound[];
   /** Approx dBFS of the quiet floor. Silence is used deliberately (§2.3). */
   readonly nightFloorDb: number;
@@ -418,11 +559,64 @@ export type ActivityId =
  */
 export type ActivityProminence = 'available' | 'notable' | 'signature';
 
+/** What somebody wrote in a book that is left out for people to write in. */
+export interface SignedPage {
+  /** The day, as they put it, or only the year. */
+  readonly when: string;
+  readonly says: string;
+  /** Left out for somebody who did not say. */
+  readonly by?: string;
+  /** Whose writing it is in. `yours` is the writing of whoever is playing. */
+  readonly hand: 'pencil' | 'pen' | 'ink' | 'capitals' | 'yours';
+  /** They drew what there is in front of them as well: 0..1 how well. */
+  readonly drew?: number;
+}
+
+export interface SignedBook {
+  /** The secret that this is, which is found by reading it and not by coming across it somewhere else. */
+  readonly tells: string;
+  /** Everybody who had been, the oldest first. */
+  readonly pages: readonly SignedPage[];
+  /** Whoever may have been between one visit and the next. When that was is not up to them. */
+  readonly since: readonly (Omit<SignedPage, 'when'> & { readonly id: string })[];
+  /** What is written there, once, for somebody who has drawn in it. */
+  readonly answer: Omit<SignedPage, 'when'>;
+}
+
+export interface LineEndEntry {
+  readonly found: string;
+  readonly kept: string;
+}
+
 export interface ActivityEntry {
   readonly id: ActivityId;
   readonly label: string;
   readonly prominence: ActivityProminence;
   readonly note: string;
+  /** Of a flashlight: it has an ultraviolet setting, past the narrow one. */
+  readonly ultraviolet?: true;
+  /** Where it is done, if not anywhere: a landmark here, or `water-edge`. Of shadow puppets, what the fire throws them towards. */
+  readonly at?: string;
+  /** Of tide pools: what somebody says afterwards about who lives in the third. */
+  readonly resident?: string;
+  /** Of a soak, a moth sheet, a shadow, a wall, a book, a blade of grass or a rail: what somebody says afterwards about having had one. */
+  readonly kept?: string;
+  /** Of a line of rails: what there is where it stops, out past the way in and back the other way. As they get to it, and afterwards. */
+  readonly ends?: { readonly out: LineEndEntry; readonly back: LineEndEntry };
+  /** Of a blade of grass: which of the species here comes to see what that was, and what somebody would say they had seen. */
+  readonly brings?: { readonly species: string; readonly seen: string };
+  /** A book there is to sign there, and everything that is in it. */
+  readonly book?: SignedBook;
+  /** Of calling out: what answers. */
+  readonly answered?: {
+    /** One of the species here. */
+    readonly by: string;
+    /** The distant sound that asks to be answered. */
+    readonly asks: string;
+    /** What somebody would say they had heard, from one out of sight and from one that is not. */
+    readonly far: string;
+    readonly near: string;
+  };
 }
 
 /* -------------------------------------------------------------------------- */
@@ -449,6 +643,10 @@ export interface RadioStation {
   /** 0..1 signal quality here. Low is atmosphere, not punishment. */
   readonly reception: number;
   readonly note: string;
+  /** What is on it, one thing after another and then round again, as the note has it. Left out, it is something like what its character would have. */
+  readonly plays?: readonly RadioBlock[];
+  /** Where and when it is there at all. Left out, it always is. */
+  readonly comesIn?: ComesIn;
 }
 
 export interface RadioProfile {
@@ -458,6 +656,14 @@ export interface RadioProfile {
   readonly receptionNote: string;
   /** What the empty dial sounds like between stations. */
   readonly betweenStations: string;
+  /** Another set here, that somebody left on: which of the stations it is on, and which landmark it is in, whose model has to have somewhere for it to stand. */
+  readonly leftOn?: { readonly station: string; readonly at: string };
+  /**
+   * Where here the set hears everything best: how near to which landmark, or to
+   * 'the-trail', which is where the way in comes to the edge of the campsite;
+   * and how much of it there is anywhere else, 0..1.
+   */
+  readonly bestAt?: { readonly what: string; readonly m: readonly [none: number, all: number]; readonly elsewhere: number };
 }
 
 /* -------------------------------------------------------------------------- */
@@ -483,18 +689,59 @@ export type MysteryChannel =
  * reward (§8). A one-time discovery must name the evidence it leaves behind,
  * so a player who was elsewhere still finds the story.
  */
+/**
+ * What of it is between two pages of their Passport from then on. A permit is
+ * for a night at another campsite, and has lain in the sand. A station is the
+ * one that `onAir` names, listed with where it is on the dial as they wrote that
+ * down, and a sprig of heather is laid in beside it. What `reads` says is for
+ * somebody who cannot see that.
+ */
+export type PressedEntry =
+  | { readonly of: 'permit'; readonly to: string; readonly reads: string }
+  | { readonly of: 'station'; readonly reads: string };
+
 export interface SecretEntry {
   readonly id: string;
   readonly title: string;
+  /** What there is to look at, when the title does not say: under the table is somewhere to look, and the underside of it is something. */
+  readonly called?: string;
   /** How a player stumbles into it. */
   readonly discovery: string;
   /** What it says, without saying it. */
   readonly telling: string;
   readonly channels: readonly MysteryChannel[];
+  /** An animal that has to be called to until it comes. Nothing else finds this. */
+  readonly calledIn?: string;
+  /** The landmark that has water in it with the sky in that, where the sky is what there is to look at. It is found by getting down to it, and is only there when there are stars in it: by night, with no cloud over it and no wind on it, and not on a visit when it is dry. */
+  readonly mirroredIn?: string;
+  /**
+   * What an animal here brings, one thing at a time, and where it puts that, where what it has put there is
+   * what there is to look at. It does so once in an evening at the most, when it has been here with them on an
+   * evening before this one and they are sitting still. So there is nothing there at first, and after that there
+   * is whatever it has brought so far. Where it puts them has to have a way up for it in its landmark's model.
+   */
+  readonly brought?: GiftSpec;
+  /**
+   * It is on the radio: to have this station on, clearly enough to make it out, is what finds it, and nothing
+   * else does. Where it takes place as well, it is on that station that it does.
+   */
+  readonly onAir?: OnAir;
+  /**
+   * How it goes, for something that takes place while they are there: a light
+   * that crosses, or goes out, or the vents all stopping at once. What it says
+   * is said when they have had that to see, and not before. One of these that
+   * is drawn by nobody is a sentence about something that did not happen, so
+   * there is a test that wants each of them drawn.
+   */
+  readonly happens?: HappeningSpec;
   /** Fires at most once per campsite per player. */
   readonly oneTime: boolean;
   /** Required when `oneTime`: what remains afterward for everyone else. */
   readonly leavesEvidence: string | null;
+  /** When that is something to get down to and read: what it is called, and what is on it, for somebody who cannot see that. */
+  readonly leaves?: { readonly called: string; readonly reads: string };
+  /** When that is in their Passport. */
+  readonly pressed?: PressedEntry;
   /** 0..1 how often it surfaces at all. */
   readonly rarity: number;
   readonly optional: true;
@@ -504,6 +751,18 @@ export interface SecretEntry {
 /* -------------------------------------------------------------------------- */
 /* SM-01 flavour (§3.3)                                                       */
 /* -------------------------------------------------------------------------- */
+
+/** What the machine at a campsite stands on, or what has gathered round the foot of it. Each campsite has its own. */
+export type MachineStand = 'pad' | 'slates' | 'bedrock' | 'deck' | 'gravel' | 'sleepers' | 'sand' | 'dust' | 'ice' | 'grass' | 'crust' | 'moss';
+/** What the weather of a place has done to the paint. */
+export interface Weathered {
+  /** How much of the side that faces the fire the sun has bleached, 0..1. Under trees, and on a north side, that is hardly any. */
+  readonly sun: number;
+  /** How far the rust has run, 0..2, where 1 is what it does in an ordinary wood. */
+  readonly rust: number;
+}
+/** What the place has done to its machine, and whoever comes there, that can be seen on it. */
+export type MachineMark = 'bleached' | 'dusty' | 'rusted' | 'tally' | 'fuse' | 'puddle';
 
 /**
  * The machine is not a mystery (§3.5) — this is *recognition* data. Quirk
@@ -517,8 +776,16 @@ export interface MachineFlavour {
   readonly flavourNote: string;
   /** The sticker or stamp the local unit tends to carry. */
   readonly stickerHint: string;
-  /** How frost reads against this environment's air. */
+  /** How frost comes and goes on it in this environment's air. Not said to anybody: `frost` is this, done. */
   readonly frostNote: string;
+  /** And the same as the machine does it: what it looks like, when it comes, when it goes and what to. */
+  readonly frost: FrostWays;
+  /** What it stands on, or what has gathered round the foot of it. Drawn by `render/settled.ts` in the web app. */
+  readonly stands: MachineStand;
+  /** What sun and damp have done to its paint. */
+  readonly weathered: Weathered;
+  /** And what else of `flavourNote` there is to see on it. */
+  readonly shows?: readonly MachineMark[];
 }
 
 /* -------------------------------------------------------------------------- */
@@ -629,6 +896,7 @@ export interface EnvironmentManifest {
   readonly biomeTags: readonly string[];
   readonly character: EnvironmentCharacter;
   readonly arrival: ArrivalSequence;
+  readonly says: SaidHere;
   readonly scene: SceneManifest;
   readonly weather: WeatherProfile;
   readonly weatherCharacter: WeatherCharacter;

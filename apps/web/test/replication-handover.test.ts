@@ -15,8 +15,13 @@
 
 import { describe, expect, it } from 'vitest';
 import {
+  arrive,
+  beginRoasting,
   createRitual,
+  finishRoasting,
+  holdComponent,
   operateMachine,
+  placeComponent,
   stepRitual,
   SIM_DT,
   type RitualState,
@@ -30,6 +35,14 @@ function ritualWithASandwichOnTheTray(): RitualState {
     for (let i = 0; i < Math.round(seconds / SIM_DT); i += 1) stepRitual(ritual, SIM_DT);
   };
 
+  arrive(ritual);
+  beginRoasting(ritual);
+  settle(1);
+  finishRoasting(ritual);
+  for (let i = 0; i < 4; i += 1) {
+    holdComponent(ritual);
+    placeComponent(ritual);
+  }
   settle(20);
   operateMachine(ritual, { type: 'load' });
   operateMachine(ritual, { type: 'close-door' });
@@ -48,11 +61,15 @@ function ritualWithASandwichOnTheTray(): RitualState {
 describe('replicating the moment the sandwich changes hands', () => {
   it('moves the receiving client to eating, not merely the machine', () => {
     const ritual = ritualWithASandwichOnTheTray();
-    expect(ritual.sandwich).not.toBeNull();
+    const waiting = ritual.onTray;
+    expect(waiting).not.toBeNull();
+    expect(ritual.sandwich).toBeNull();
     expect(ritual.stage).toBe('reveal');
 
     applyIntent(ritual, { kind: 'machine_control', objectId: 'sm01', control: 'take_sandwich' });
 
+    expect(ritual.sandwich).toBe(waiting);
+    expect(ritual.onTray).toBeNull();
     // The whole point: everyone watching sees the ritual move on, not just a
     // tray that quietly emptied.
     expect(ritual.stage).toBe('eating');

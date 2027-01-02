@@ -36,6 +36,48 @@ export const ASHFALL_BARRENS: EnvironmentManifest = {
       'The last stake is right at the edge of the site and the ground changes to gravel and there is the fire, a wooden tub steaming beside it, and a single bent pine standing over both.',
     walkSeconds: { min: 36, max: 55 },
   },
+  says: {
+    way: {
+      heard: 'A hiss, from the ground, and from nowhere in particular.',
+      seen: 'Three columns of steam, lit from below.',
+      underfoot: 'Black ash that squeaks. Every footprint stays perfect.',
+      there: 'A fire, a steaming tub, and one bent pine over both.',
+      trail: 'Yellow stakes across a black plain. You count them.',
+    },
+    place: {
+      ground: 'Black ash eats the firelight. The dark starts early.',
+      lie: 'So flat that one tree is a landmark.',
+      echo: 'Sound just stops, about ten metres out.',
+      wind: 'The steam bends before you feel the wind.',
+      cold: 'Cold from above, and warm from below.',
+      exposure: 'The fire is not the only warm thing here.',
+      insects: 'Midges dance over the vents. You see them, not hear them.',
+    },
+    things: {
+      the_tub: 'Somebody looks after it, and nobody is ever here.',
+      bent_pine: 'Bowed nearly flat, and still alive.',
+      stake_line: 'Thirty-one. It is always thirty-one.',
+      steam_vents: 'Warm enough to stand over, on a cold night.',
+      ash_dunes: 'They keep every footprint, until the wind redraws them.',
+    },
+    finds: {
+      ab_who_keeps_the_tub: 'A pencilled list: CLEAN, ALGAE, CLEAN, FROZEN, CLEAN. It goes back years, in one hand, with no name.',
+      ab_thirty_second_stake: 'There is one more, much older, in a different yellow. Past it there is nothing at all.',
+      ab_the_ground_breathes: 'The hiss stops, and you can hear the fire from here. Then all three come back at once.',
+      ab_ravens_shelf: 'Wire, foil, a bottle cap, a small brass screw. And one thing of yours, that was not missing.',
+    },
+    wood: {
+      pine: 'Dead limbs off the pines, silver and hard with resin.',
+      birch: 'From under the tarp by the tub. Somebody keeps it full.',
+      driftwood: 'Dried on the warm ground beside a vent.',
+    },
+    machine: 'The steam has etched it pale, like frost that never leaves.',
+    radio: 'A hiss that rises and falls as slowly as breathing.',
+    tips: {
+      stargazing: 'It is best from the tub.',
+      radio: 'When the aurora is up, so is the static.',
+    },
+  },
   scene: {
     ground: 'volcanic-ash',
     groundNote:
@@ -46,11 +88,11 @@ export const ASHFALL_BARRENS: EnvironmentManifest = {
       { kitId: 'kit_lupine', label: 'Ash lupine', density: 7, heightRange: { min: 0.2, max: 0.7 }, lowTierDrop: true, note: 'The first plant back after an eruption. Grey-green leaves that hold single drops of condensed steam.' },
     ],
     landmarks: [
-      { id: 'the_tub', label: 'The soaking box', kind: 'built', handcrafted: true, note: 'A cedar box fed by a pipe hammered into the seep, with a plug on a chain, a wooden bench, and a broom leaning against it. Someone maintains this. Nobody is ever here.' },
-      { id: 'bent_pine', label: 'The bent pine', kind: 'natural', handcrafted: true, note: 'Bowed almost to horizontal and still alive, with the site sheltered in its lee. It is the only thing here taller than a person.' },
-      { id: 'stake_line', label: 'The line of stakes', kind: 'signage', handcrafted: true, note: 'Thirty-one yellow-painted stakes going back the way you came. The count is always thirty-one.' },
-      { id: 'steam_vents', label: 'The three vents', kind: 'natural', handcrafted: true, note: 'Fumaroles in a rough triangle around the site, hissing continuously, warm enough to stand over on a cold night.' },
-      { id: 'ash_dunes', label: 'The ash dunes', kind: 'natural', handcrafted: false, note: 'Low wind-shaped ridges to the north, redrawn between visits, holding every footprint until they are.' },
+      { id: 'the_tub', label: 'The soaking box', kind: 'built', handcrafted: true, stands: { from: 'trail', outM: -2.5, asideM: -2.35, roomM: 1.35, behindM: 0.75 }, note: 'A cedar box fed by a pipe hammered into the seep, with a plug on a chain, a wooden bench, and a broom leaning against it. Someone maintains this. Nobody is ever here.' },
+      { id: 'bent_pine', label: 'The bent pine', kind: 'natural', handcrafted: true, stands: { from: 'beside', beside: 'the_tub', outM: -2.02, asideM: -4.93, roomM: 1.6 }, note: 'Bowed almost to horizontal and still alive, with the site sheltered in its lee. It is the only thing here taller than a person.' },
+      { id: 'stake_line', label: 'The line of stakes', kind: 'signage', handcrafted: true, stands: { from: 'trail', outM: 6.4, asideM: -1.3, roomM: 0.3 }, note: 'Thirty-one yellow-painted stakes going back the way you came. The count is always thirty-one.' },
+      { id: 'steam_vents', label: 'The three vents', kind: 'natural', handcrafted: true, stands: { from: 'anywhere', outM: 8.6, roomM: 1.4, behindM: 0.8 }, note: 'Fumaroles in a rough triangle around the site, hissing continuously, warm enough to stand over on a cold night.' },
+      { id: 'ash_dunes', label: 'The ash dunes', kind: 'natural', handcrafted: false, stands: { from: 'north', outM: 25, roomM: 4.5, behindM: 3.5 }, note: 'Low wind-shaped ridges to the north, redrawn between visits, holding every footprint until they are.' },
     ],
     elevation: 'gentle',
     elevationNote:
@@ -89,6 +131,7 @@ export const ASHFALL_BARRENS: EnvironmentManifest = {
     exposure: 0.7,
     skyEventChance: 0.26,
     skyEvents: ['aurora', 'meteor-shower'],
+    auroraHigh: 0.9,
     transitionSeconds: 150,
   },
   weatherCharacter: {
@@ -100,12 +143,12 @@ export const ASHFALL_BARRENS: EnvironmentManifest = {
   },
   fuel: {
     sources: [
-      { woodId: 'pine', weight: 5, foundAs: 'Dead limbs off the survivor pines, silvered and resin-hard.', moistureBias: -0.02 },
-      { woodId: 'birch', weight: 4, foundAs: 'A stack under a tarp by the tub, replenished by whoever looks after this place.', moistureBias: -0.06 },
-      { woodId: 'driftwood', weight: 2, foundAs: 'Pieces washed down the melt channel and dried on the warm ground beside a vent.', moistureBias: -0.12 },
+      { woodId: 'pine', weight: 5, foundAs: 'Dead limbs off the survivor pines, silvered and resin-hard.', moistureBias: -0.02, by: 'kit_survivor_pine' },
+      { woodId: 'birch', weight: 4, foundAs: 'A stack under a tarp by the tub, replenished by whoever looks after this place.', moistureBias: -0.06, by: 'the_tub' },
+      { woodId: 'driftwood', weight: 2, foundAs: 'Pieces washed down the melt channel and dried on the warm ground beside a vent.', moistureBias: -0.12, by: 'steam_vents' },
     ],
     note:
-      'Anything left on the warm ground by a vent for an hour comes out drier than it went in, which is a genuinely useful trick and one the environment never explains. Birch bark from the tarp stack lights in a breath, even in rain.',
+      'Anything left on the warm ground by a vent for an hour comes out drier than it went in, which is a genuinely useful trick and one nobody tells you. Birch bark from the tarp stack lights in a breath, even in rain.',
   },
   wildlife: [
     {
@@ -120,6 +163,7 @@ export const ASHFALL_BARRENS: EnvironmentManifest = {
       investigatesObjects: false,
       traces: ['three-toed prints in the ash, already softening'],
       note: 'Runs rather than flies, and is the colour of the ground it runs on. You find the prints first.',
+      haunt: { on: 'ground', darts: true, pace: 1.1, roamsM: 6 },
     },
     {
       id: 'arctic_hare',
@@ -133,6 +177,7 @@ export const ASHFALL_BARRENS: EnvironmentManifest = {
       investigatesObjects: false,
       traces: ['big splayed prints crossing the ash in a dead straight line', 'droppings on the warm ground by the second vent'],
       note: 'Sits on the warm ground near a vent for long periods, absolutely motionless, and is only visible because the steam moves around it.',
+      haunt: { on: 'ground', by: 'vent', pace: 1.8 },
     },
     {
       id: 'raven',
@@ -146,6 +191,7 @@ export const ASHFALL_BARRENS: EnvironmentManifest = {
       investigatesObjects: true,
       traces: ['a shiny object placed on the tub bench', 'the broom moved', 'a foil corner wedged in the bent pine'],
       note: 'One bird, the same bird, with a gap in its primaries. Watches every stage of the ritual from the top of the pine and makes a sound like a dripping tap when the machine finishes.',
+      haunt: { on: 'perch', by: 'bent_pine', flies: true, pace: 7 },
     },
     {
       id: 'ptarmigan',
@@ -159,6 +205,7 @@ export const ASHFALL_BARRENS: EnvironmentManifest = {
       investigatesObjects: false,
       traces: ['a roost hollow scraped in the ash'],
       note: 'Nearly invisible until it moves, and then it moves like a wind-up toy. Makes a sound like someone laughing quietly at the far end of a corridor.',
+      haunt: { on: 'ground', pace: 0.6, roamsM: 4 },
     },
     {
       id: 'thermal_midge',
@@ -172,27 +219,35 @@ export const ASHFALL_BARRENS: EnvironmentManifest = {
       investigatesObjects: false,
       traces: ['none'],
       note: 'A column of them dancing over each vent, all night, in the cold, because the ground is warm. Harmless, silent, and the only insects for kilometres.',
+      haunt: { on: 'air', by: 'vent', upM: 0.9, flies: true, pace: 0.2, many: 160, swarms: 'column' },
     },
   ],
   ambience: {
     wind: { character: 'buffeting', baseLevel: 0.44, gustiness: 0.7, material: 'ash grit against ash grit, and one bent pine' },
     insectDensity: 0.12,
-    insectNote: 'Only the midge columns over the vents, and they are visual rather than audible — the insect layer in the mix is almost nothing.',
+    insectNote: 'Only the midge columns over the vents, and you see them rather than hear them.',
     waterPresence: 0.35,
     reverb: 'snowfield',
     reverbNote:
       'Dead. Coarse ash absorbs like fresh snow and there is nothing to reflect off, so sound simply stops existing about ten metres out. The steam hiss fills the space that reverb would normally occupy.',
     distantEvents: [
-      { id: 'vent_surge', label: 'A vent changes note', weight: 6, minGapSeconds: 80, note: 'The hiss drops a fifth for thirty seconds and comes back. The ground does this on its own schedule.' },
-      { id: 'ground_thump', label: 'A single thump underground', weight: 3, minGapSeconds: 500, note: 'Felt through the boots more than heard. One, never two.' },
-      { id: 'raven_far', label: 'The raven, elsewhere', weight: 4, minGapSeconds: 200, note: 'Three knocks from somewhere across the flats, and then it is back on the pine and you did not see it move.' },
-      { id: 'wind_line', label: 'A wind line crosses the flats', weight: 5, minGapSeconds: 120, note: 'You watch the steam columns bend one after another as it comes, and then it hits.' },
+      { id: 'vent_surge', label: 'A vent changes note', weight: 6, minGapSeconds: 80, from: 'steam_vents', note: 'The hiss drops a fifth for thirty seconds and comes back. The ground does this on its own schedule.' },
+      { id: 'ground_thump', label: 'A single thump underground', weight: 3, minGapSeconds: 500, from: 'underfoot', note: 'Felt through the boots more than heard. One, never two.' },
+      { id: 'raven_far', label: 'The raven, elsewhere', weight: 4, minGapSeconds: 200, from: 'anywhere', note: 'Three knocks from somewhere across the flats, and then it is back on the pine and you did not see it move.' },
+      { id: 'wind_line', label: 'A wind line crosses the flats', weight: 5, minGapSeconds: 120, from: 'the-wind', line: { inS: 6, strongMs: 6 }, note: 'You watch the steam columns bend one after another as it comes, and then it hits.' },
     ],
     nightFloorDb: -56,
   },
   activities: [
     { id: 'fire-tending', label: 'Tend the fire', prominence: 'notable', note: 'Windy and open, but the vents let you pre-dry fuel — the one place where preparation beats technique.' },
-    { id: 'hot-spring-soak', label: 'Soak in the box', prominence: 'signature', note: 'Pull the plug, let it drain and refill, wait. Sit in it in the cold with steam coming off the water and the fire ten feet away. The single most relaxing thing in the product.' },
+    {
+      id: 'hot-spring-soak',
+      label: 'Soak in the box',
+      prominence: 'signature',
+      at: 'the_tub',
+      note: 'Pull the plug, let it drain and refill, wait. Sit in it in the cold with steam coming off the water and the fire ten feet away. The single most relaxing thing in the product.',
+      kept: 'You sat in the box at Ashfall until your fingers went soft, with your head in the cold and the rest of you not.',
+    },
     { id: 'stargazing', label: 'Stargaze', prominence: 'notable', note: 'From the tub, ideally. Aurora is genuinely likely here and it is the best place in the catalogue to see one.' },
     { id: 'photography', label: 'Photograph', prominence: 'notable', note: 'Steam backlit by firelight against black ground. The sandwich frosted, on black ash, with a vent hissing behind it.' },
     { id: 'radio', label: 'Radio', prominence: 'notable', note: 'Odd. Geomagnetic activity does audible things to the band here, and when the aurora is up, so is the static.' },
@@ -203,20 +258,53 @@ export const ASHFALL_BARRENS: EnvironmentManifest = {
   ],
   radio: {
     stations: [
-      { id: 'kfla_1029', dial: 102.9, band: 'fm', name: 'Coastal FM, relayed', character: 'ambient', reception: 0.5, note: 'A relay of a station on the coast, two hundred kilometres away, playing whatever a small station plays at two in the morning.' },
-      { id: 'geo_obs', dial: 4625, band: 'shortwave', name: 'Geophysical observatory', character: 'environmental', reception: 0.55, note: 'K-index, magnetometer readings, a station name, and a long pause. Read by someone who is also awake at this hour.' },
-      { id: 'aurora_static', dial: 27.185, band: 'shortwave', name: 'The band when the aurora is up', character: 'strange', reception: 0.25, note: 'Not a station. A whistling descending tone — a real atmospheric phenomenon — that arrives at random and cannot be tuned to, only caught.' },
-      { id: 'harbour_relay', dial: 1503, band: 'am', name: 'Harbour and road report', character: 'weather-service', reception: 0.62, note: 'The pass is closed. The pass has been closed for a while. Nobody sounds worried about it.' },
-      { id: 'kbex_913', dial: 91.3, band: 'fm', name: 'KBEX — Night Kitchen', character: 'lofi', reception: 0.38, note: 'A three-hour block of warm tape loops that fades out entirely when the wind rises and comes back when it drops.' },
+      {
+        id: 'kfla_1029', dial: 102.9, band: 'fm', name: 'Coastal FM, relayed', character: 'ambient', reception: 0.5, note: 'A relay of a station on the coast, two hundred kilometres away, playing whatever a small station plays at two in the morning.',
+        plays: [
+          { sounds: 'soft-band', forS: [150, 200], said: 'a slow one' },
+          { sounds: 'talk', forS: [8, 10], said: 'somebody, hardly awake', says: [['drowsy', 'This is Coastal FM. {It is two in the morning.|Nobody has called.|It is still raining on the coast.}']] },
+          { sounds: 'night-piano', forS: [140, 190], said: 'a piano' },
+          { sounds: 'between-records', forS: [5, 9] },
+          { sounds: 'quiet-guitar', forS: [130, 170], said: 'a guitar' },
+        ],
+      },
+      {
+        id: 'geo_obs', dial: 4625, band: 'shortwave', name: 'Geophysical observatory', character: 'environmental', reception: 0.55, note: 'K-index, magnetometer readings, a station name, and a long pause. Read by someone who is also awake at this hour.',
+        plays: [
+          { sounds: 'talk', forS: [16, 18], said: 'numbers', tonights: true, says: [['night', 'K index. {2..5}.', 1.4], ['night', 'Magnetometer. {1..9} {0..9}. {0..9} {0..9}. {0..9} {0..9}.', 1.5], ['night', 'Ashfall observatory.']] },
+          { sounds: 'between-records', forS: [24, 44], said: 'a long pause' },
+        ],
+      },
+      {
+        id: 'aurora_static', dial: 27185, band: 'shortwave', name: 'The band when the aurora is up', character: 'strange', reception: 0.25, note: 'Not a station. A whistling descending tone — a real atmospheric phenomenon — that arrives at random and cannot be tuned to, only caught.',
+        plays: [{ sounds: 'whistlers', forS: [240, 420], said: 'something, falling' }],
+        comesIn: { sky: 'aurora' },
+      },
+      {
+        id: 'harbour_relay', dial: 1503, band: 'am', name: 'Harbour and road report', character: 'weather-service', reception: 0.62, note: 'The pass is closed. The pass has been closed for a while. Nobody sounds worried about it.',
+        plays: [
+          { sounds: 'talk', forS: [21, 23], said: 'the pass is closed', tonights: true, says: [['old-hand', 'Harbour and road report.', 0.9], ['old-hand', 'The harbour is open. Wind {west|southwest}, {8..14} knots.', 0.9], ['old-hand', 'The coast road is open.', 0.9], ['old-hand', 'The pass is closed.', 2.4], ['old-hand', '{It has been closed for a while.|It will open when it opens.|We will let you know.}']] },
+          { sounds: 'between-records', forS: [18, 36], said: 'a pause' },
+        ],
+      },
+      {
+        id: 'kbex_913', dial: 91.3, band: 'fm', name: 'KBEX — Night Kitchen', character: 'lofi', reception: 0.38, note: 'A three-hour block of warm tape loops that fades out entirely when the wind rises and comes back when it drops.',
+        plays: [
+          { sounds: 'tape-loop', forS: [280, 400], said: 'a warm loop' },
+          { sounds: 'talk', forS: [4, 6], said: 'its name', says: [['low', '{This is the|} Night Kitchen.']] },
+        ],
+        comesIn: { wind: [5.6, 3.4] },
+      },
     ],
     baseReception: 0.48,
     receptionNote: 'Flat ground and no obstruction, but the geomagnetic latitude is high and the band goes strange without warning. When the aurora shows, the radio hears it first.',
-    betweenStations: 'Hissy, with slow rising and falling swells that track the aurora exactly, which players will notice and be delighted by.',
+    betweenStations: 'Hissy, with slow rising and falling swells that track the aurora exactly.',
   },
   secrets: [
     {
       id: 'ab_who_keeps_the_tub',
       title: 'Whoever keeps the tub',
+      called: 'The note under the bench',
       discovery: 'The broom is in a different position than you left it. So is the plug chain. The tarp stack has been restocked.',
       telling:
         'A pencilled note under the bench lists dates and one-word conditions — CLEAN, ALGAE, CLEAN, FROZEN, CLEAN — going back years, in one handwriting, with no name.',
@@ -245,10 +333,11 @@ export const ASHFALL_BARRENS: EnvironmentManifest = {
       title: 'The night the vents go quiet',
       discovery: 'All three fumaroles stop, together, for about ninety seconds.',
       telling:
-        'The steam columns collapse, the midges scatter, the reverb of the whole environment changes because the hiss that was masking everything is gone — and you discover you can hear the fire from thirty metres. Then it comes back on, all three at once.',
+        'The steam columns collapse, the midges scatter, the whole plain sounds different because the hiss that lay over everything is gone — and you discover you can hear the fire from thirty metres. Then it comes back on, all three at once.',
       channels: ['distant-sounds', 'campsite-changes'],
       oneTime: true,
       leavesEvidence: 'Afterwards a thin new vent opens beside the tub, hissing quietly, and it is there on every future visit.',
+      happens: { forS: 112, toldAtS: 92.5, heard: 'The hiss stops', shows: 'The steam has gone from over all three vents' },
       rarity: 0.1,
       optional: true,
       gatesNothing: true,
@@ -271,8 +360,11 @@ export const ASHFALL_BARRENS: EnvironmentManifest = {
     quirkWeights: { 'early-frost': 3, 'flicker-segment': 2.5, 'long-hold': 2.5, 'double-relay': 2 },
     flavourNote:
       'Minerals from the steam have etched a permanent pale bloom across the machine’s windward panel, in a pattern like frost that never leaves. The unit sits on a bed of gravel someone levelled by hand, and the completion tone carries an absurd distance across the flats.',
-    stickerHint: 'DEPT. OF PARKS · CLEARED, with a second stamp beneath it in a language nobody here reads. The game never translates it.',
+    stickerHint: 'DEPT. OF PARKS · CLEARED, with a second stamp beneath it in a language nobody here reads.',
     frostNote: 'Real frost lands on top of the mineral bloom and for about a minute you cannot tell which is which.',
+    frost: { spreads: 'ferns', ink: 'white', comes: [[0.03, 0], [0.15, 0.24], [0.4, 0.44], [0.8, 0.64], [1.45, 1]], stays: 'shut', goes: 60, to: 'air', panels: ['front', 'right'], on: 'bloom' },
+    stands: 'gravel',
+    weathered: { sun: 0.7, rust: 0.6 },
   },
   procedural: {
     seedStreams: ['scatter', 'weather', 'wildlife', 'radio', 'vents', 'ash', 'machine'],

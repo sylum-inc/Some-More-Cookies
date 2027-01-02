@@ -19,7 +19,7 @@
  */
 
 import { expect, test, type Page } from '@playwright/test';
-import { SHOTS, act, hudBoxes, hudCollisions } from './helpers.js';
+import { SHOTS, act, capture, hudBoxes, hudCollisions, inTheWay, outOfReach, speaking, standBeside } from './helpers.js';
 import { advanceUntil } from './helpers.js';
 import { waitForCameraStill } from './stages.js';
 
@@ -426,7 +426,7 @@ for (const device of DEVICES) {
       await page.setViewportSize({ width: device.width, height: device.height });
       await page.waitForTimeout(800);
 
-      // --- Eating: the bite ring is the lowest thing on the screen -------
+      // --- Eating: there are more things to press than at any other time ---
       await page.evaluate(() => {
         const actions = window.__someMore!.actions;
         actions['finishRoasting']!();
@@ -470,9 +470,10 @@ for (const device of DEVICES) {
       await page.waitForTimeout(900);
       await shoot(page, 'eating', device);
 
-      // Eating is the one stage with something anchored to the bottom edge and
-      // something else just above it, so it is where the inset arithmetic
-      // matters. Reconstruct the real layout and look for a pile-up.
+      // Eight of them hang from the top of what the corners leave, and nobody
+      // sees them who has not tabbed there. The rest are at the foot, and the
+      // insets push the two towards each other. Reconstruct the real layout
+      // and look for a pile-up.
       const eatingLayout = await layoutUnderRealInsets(page, device.insets);
       const piled = collisions(eatingLayout);
       expect(piled, `eating, with real insets applied:\n${piled.join('\n')}`).toEqual([]);
@@ -773,5 +774,154 @@ test.describe('and no pad where there is no thumb', () => {
     await page.waitForTimeout(600);
     expect(await page.evaluate(() => matchMedia('(pointer: coarse)').matches)).toBe(false);
     await expect(page.getByTestId('stick')).toHaveCount(0);
+  });
+});
+
+/*
+ * What is in their arms was a sentence, and then it was pictures of it. The
+ * first of those with three sticks in it pushed one of the two buttons down
+ * under the other, on the width of phone that most people have.
+ */
+test.describe('a line under the buttons', () => {
+  test.use({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, hasTouch: true, isMobile: true });
+
+  /*
+   * Held upright the words are below them. They went up to make room for a line
+   * and came down again some time after it, and whoever pressed one just then
+   * pressed the picture that was behind it, and walked off.
+   */
+  test('moves none of them, coming or going', async ({ page }) => {
+    await page.goto('/?camp=camp-arms&env=pine_hollow');
+    await page.waitForFunction(() => Boolean(window.__someMore?.three));
+    await act(page, 'arrive');
+    await waitForCameraStill(page);
+    const buttons = (): Promise<(number | string)[][]> =>
+      page.evaluate(() =>
+        [...document.querySelectorAll('.sm-hud-bottom button, [data-testid="stick"]')].map((button) => {
+          const { left, top, width, height } = button.getBoundingClientRect();
+          return [button.getAttribute('aria-label') ?? 'the pad', ...[left, top, width, height].map(Math.round)];
+        }),
+      );
+    // With nobody else saying anything first.
+    await expect.poll(() => speaking(page), { timeout: 40_000 }).toEqual([]);
+    for (const textScale of [1, 1.8]) {
+      await page.evaluate((textScale) => window.__someMore!.store.updateAccessibility({ textScale }), textScale);
+      await page.waitForTimeout(300);
+      const before = await buttons();
+      expect(before.length, 'nothing to be moved').toBeGreaterThanOrEqual(3);
+      // As long as any line there is, and one row of it.
+      for (const line of ['Under it is a permit for a campsite a long way from here.', null, 'The date is next year.', null]) {
+        await page.evaluate((line) => window.__someMore!.store.setNotice(line), line);
+        await expect(page.getByTestId('notice')).toHaveCount(line ? 1 : 0);
+        expect(await buttons(), `text at ${textScale}, and ${line ? `"${line}"` : 'that gone again'}`).toEqual(before);
+      }
+    }
+  });
+});
+
+/*
+ * The largest letters there are on the smallest telephone there is, with the
+ * names on the buttons and without. Whoever has it like this has it like this
+ * because they have to.
+ *
+ * Of what was being said there was a dark strip, or nothing at all. "Take the
+ * radio along" was cut in half, the list of what is around them was an empty
+ * sheet that lay over the button for putting it away, the buttons for the fire
+ * stood on the pad and the camera, and our name was under "Settings".
+ */
+for (const [width, height] of [[320, 568], [568, 320]] as const) {
+  test.describe(`the largest letters at ${width}x${height}`, () => {
+    test.use({ viewport: { width, height }, deviceScaleFactor: 2, hasTouch: true, isMobile: true });
+
+    test('can all be read, and every button pressed', async ({ page }) => {
+      const PRESSED = '.sm-hud-acts button';
+      const wrong: string[] = [];
+      /** Both ways round, and what is wrong with either. */
+      const look = async (where: string, what: () => Promise<readonly string[]>): Promise<void> => {
+        for (const highContrast of [false, true]) {
+          await page.evaluate((highContrast) => window.__someMore!.store.updateAccessibility({ textScale: 1.8, highContrast }), highContrast);
+          await page.waitForTimeout(250);
+          wrong.push(...(await what()).map((one) => `${where}${highContrast ? ', with names' : ''}: ${one}`));
+        }
+      };
+      const pressed = async (): Promise<readonly string[]> => (await outOfReach(page, PRESSED)).wrong;
+      const said = async (): Promise<readonly string[]> => {
+        await page.evaluate((line) => window.__someMore!.store.setNotice(line), 'Under it is a permit for a campsite a long way from here.');
+        await expect(page.getByTestId('notice')).toHaveCount(1);
+        return [...(await inTheWay(page, 'notice', `${PRESSED}, [data-testid="stick"]`)), ...(await pressed())];
+      };
+
+      await page.goto('/?camp=camp-hud&env=pine_hollow');
+      await page.waitForFunction(() => Boolean(window.__someMore?.three));
+      await look('the title', () => inTheWay(page, 'logotype', '[data-testid="corner-controls"] button'));
+
+      await page.evaluate(() => window.__someMore!.store.updateAccessibility({ simplifiedGestures: true }));
+      await act(page, 'arrive');
+      await waitForCameraStill(page);
+      await expect(page.getByTestId('stick')).toHaveCount(1);
+      await look('the fire', async () => {
+        const all = await page.locator(PRESSED).evaluateAll((buttons) => buttons.map((button) => button.getAttribute('aria-label')));
+        return [...(await said()), ...['Add wood', 'Rake the coals', 'Bank the coals'].filter((name) => !all.includes(name)).map((name) => `no "${name}" with the others`)];
+      });
+      await page.evaluate(() => window.__someMore!.store.updateAccessibility({ simplifiedGestures: false }));
+
+      await page.keyboard.press('q');
+      await expect(page.getByTestId('survey')).toHaveCount(1);
+      await look('what is around them', async () => [...(await inTheWay(page, 'survey', `${PRESSED}, [data-testid="stick"]`)), ...(await pressed())]);
+      await page.keyboard.press('q');
+
+      await standBeside(page, 'torch', 0.9);
+      await expect(page.getByTestId('reach')).toHaveCount(1, { timeout: 15_000 });
+      await look('something in reach', said);
+
+      await standBeside(page, 'radio', 0.9);
+      await expect(page.getByTestId('reach')).toHaveAttribute('aria-label', /radio/i, { timeout: 15_000 });
+      await page.getByTestId('reach').click();
+      await expect(page.getByTestId('act-radio')).toHaveCount(1);
+      await look('the radio', said);
+      await capture(page, `mobile-largest-${width}`);
+      await page.keyboard.press('Escape');
+      await expect(page.getByTestId('act-radio')).toHaveCount(0);
+
+      await act(page, 'lieBack');
+      await expect(page.getByTestId('act-binoculars')).toHaveCount(1);
+      await look('lying back', said);
+      expect(wrong).toEqual([]);
+    });
+  });
+}
+
+test.describe('an armful of wood', () => {
+  test.use({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, hasTouch: true, isMobile: true });
+
+  test('is a picture to a piece, and moves nobody’s buttons', async ({ page }) => {
+    await page.goto('/?camp=camp-arms&env=pine_hollow');
+    await page.waitForFunction(() => Boolean(window.__someMore?.three));
+    await act(page, 'arrive');
+    await waitForCameraStill(page);
+    const corners = (): Promise<number[][]> =>
+      page.evaluate(() =>
+        [...document.querySelectorAll('[data-testid="corner-controls"] button')].map((button) => {
+          const { left, top, width, height } = button.getBoundingClientRect();
+          return [left, top, width, height].map(Math.round);
+        }),
+      );
+    const before = await corners();
+    expect(before.length, 'nothing in the corner to be moved').toBeGreaterThanOrEqual(2);
+
+    for (let many = 1; many <= 5; many++) {
+      const carried = await page.evaluate(() => {
+        const { actions, store } = window.__someMore!;
+        const { patches, armful } = store.state.ritual.gathering;
+        for (const { id } of patches) if ((actions['gather']!(id) as { taken: unknown }).taken) break;
+        return armful.length;
+      });
+      expect(carried, 'something to pick up').toBe(many);
+      await expect(page.getByTestId('armful').locator('> *')).toHaveCount(many);
+      expect(await corners(), `with ${many} in their arms`).toEqual(before);
+    }
+    await capture(page, 'mobile-armful');
+    // Nobody has to count them. It is said to whoever cannot see them.
+    await expect(page.getByTestId('armful')).toHaveAttribute('aria-label', /\S/);
   });
 });

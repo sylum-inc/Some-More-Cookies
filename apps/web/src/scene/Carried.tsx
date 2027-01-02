@@ -30,7 +30,7 @@ export interface CarriedProps {
   player: PlayerState;
   /** How far behind the head the arm is, this frame. */
   swing: React.MutableRefObject<HeldSwing>;
-  /** Whose it is to carry. Somebody else's stays on the plate until it is in. */
+  /** Whether it is this player's to carry. Somebody else's stays on the plate until it is in. */
   ours: boolean;
   /** Whether they have had their look at it. */
   lookedAt: () => boolean;
@@ -57,7 +57,7 @@ export function Carried({
   useEffect(() => () => hand.dispose(), [hand]);
 
   useFrame((_, delta) => {
-    const where: Whereabouts = machine.stage !== 'idle' ? 'tray' : ours && lookedAt() ? 'hand' : 'plate';
+    const where: Whereabouts = machine.loaded ? 'tray' : ours && lookedAt() ? 'hand' : 'plate';
     // Round about the way the hand holding anything else goes: see `World.tsx`.
     const facing = player.facing + swing.current.yaw;
     const [x, y, z] = holdPointFor(player, swing.current, carriedAt(camera.fov, camera.aspect), armPitch(player.pitch));

@@ -30,8 +30,8 @@ function advance(machine: MachineState, seconds: number, collect?: MachineEvent[
 /**
  * Performs an action and drains the events it produced.
  *
- * `stepMachine` clears `events` at the start of every step, so action-emitted
- * events must be collected before the next step or they are lost.
+ * They are still there after the next step, for everything that listens then, so
+ * whoever collects them here takes them away or has them twice.
  */
 function act(machine: MachineState, action: Parameters<typeof performAction>[1], events: MachineEvent[]): boolean {
   const accepted = performAction(machine, action);

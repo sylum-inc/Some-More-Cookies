@@ -21,10 +21,13 @@
  *    handful of hertz. Extrapolating a walking figure means overshooting and
  *    snapping back every time somebody stops, which reads as teleporting. An
  *    exponential approach toward the last reported position is a person who is
- *    slightly behind rather than a person who is wrong.
+ *    slightly behind rather than a person who is wrong. And they come up to it
+ *    at a walk, round the fire: somebody whose walk in has ended has three
+ *    metres still to go to where they are, and used to do it in a third of a
+ *    second, through the flames.
  */
 
-import { REALTIME_TICK_MS, type ArrivalPath, type DeparturePath, type Participant, type Presence } from '@somemore/protocol';
+import { REALTIME_TICK_MS, type ArrivalPath, type DeparturePath, type Participant, type Posture, type Presence } from '@somemore/protocol';
 
 export type RemotePhase = 'approaching' | 'here' | 'leaving' | 'gone';
 
@@ -35,6 +38,8 @@ export interface RemotePlayer {
   phase: RemotePhase;
   role: Participant['role'];
   activity: Presence['activity'];
+  /** How they say they are holding themselves. Not everybody says. */
+  posture: Posture | null;
   micMuted: boolean;
   speaking: boolean;
   /** Where they are, smoothed. */
@@ -57,12 +62,55 @@ export interface RemotePlayer {
   legibility: number;
   /** Whether they are showing a light on the trail. */
   flashlight: boolean;
-  /** They are carrying the campsite's torch. Driven by `move_prop`. */
-  carryingTorch: boolean;
+  /** On the way out, and looking over their shoulder at the fire. */
+  looksBack: boolean;
+  /**
+   * The middle of their right fist, in the world, for as long as they are drawn
+   * holding something that somebody else draws. The stick over the fire is one.
+   */
+  hand: { x: number; y: number; z: number } | null;
+  /** They are getting up off something, and so are not going anywhere yet. Whoever draws them says so, for one step at a time. */
+  rooted: boolean;
   /** Blocked by us: present in the roster, absent from the world. */
   blocked: boolean;
   /** Per-listener voice volume, 0..1. */
   volume: number;
+}
+
+/** Where somebody is drawn, when that is not where they say they are: on the log, say, and not in the middle of it. */
+export interface Stand {
+  readonly x: number;
+  readonly z: number;
+}
+
+/** As fast as anybody goes round a fire, metres a second, and as fast as they go when they are leaving it. */
+const WALKS = 1.6;
+const LEAVES = 2.4;
+/** How near the middle of the fire anybody goes on their way past it. Somebody with a stick out stands a little further off than this. */
+const CLEAR_OF_IT_M = 0.92;
+
+/**
+ * Takes somebody towards a place, as far as they get in this many seconds: at a
+ * walk, slowing as they come up to it, and round the fire if it is in the way.
+ */
+export function walkTowards(from: { x: number; z: number }, x: number, z: number, dt: number, pace = WALKS): void {
+  let [dx, dz] = [x - from.x, z - from.z];
+  const far = Math.hypot(dx, dz);
+  if (far < 1e-5) return;
+  const out = Math.hypot(from.x, from.z);
+  const along = Math.max(0, Math.min(1, -(from.x * dx + from.z * dz) / (far * far)));
+  if (Math.hypot(from.x + dx * along, from.z + dz * along) < CLEAR_OF_IT_M && along > 0 && out > 0.05) {
+    // Whichever way round is the shorter, and out of it if they are in it.
+    const round = from.x * z - from.z * x < 0 ? -1 : 1;
+    const off = Math.max(-0.3, Math.min(1, (CLEAR_OF_IT_M + 0.08 - out) * 4));
+    dx = (-from.z / out) * round + (from.x / out) * off;
+    dz = (from.x / out) * round + (from.z / out) * off;
+  }
+  // Somebody a very long way from where they are is not to be watched walking all of it.
+  const step = Math.min(far * (1 - Math.exp(-9 * dt)), Math.max(pace, (far - 1) / 2.5) * dt);
+  const long = Math.hypot(dx, dz);
+  from.x += (dx / long) * step;
+  from.z += (dz / long) * step;
 }
 
 const CAMP_FIRST = [
@@ -166,6 +214,7 @@ function createPlayer(accountId: string, role: Participant['role']): RemotePlaye
     phase: 'approaching',
     role,
     activity: 'idle',
+    posture: null,
     micMuted: true,
     speaking: false,
     position: { x: 0, y: 0, z: 0 },
@@ -180,7 +229,9 @@ function createPlayer(accountId: string, role: Participant['role']): RemotePlaye
     walkProgress: 1,
     legibility: 1,
     flashlight: false,
-    carryingTorch: false,
+    looksBack: false,
+    hand: null,
+    rooted: false,
     blocked: false,
     volume: 1,
   };
@@ -233,14 +284,18 @@ export class Roster {
     this.players.clear();
   }
 
-  /** From a snapshot: everybody already here, mid-walk or settled. */
+  /** From a snapshot: everybody already here, mid-walk or settled. Anybody else has gone, while we were cut off from them. */
   seed(participants: readonly Participant[], tick: number): void {
     const self = this.selfAccountId();
+    for (const player of this.players.values()) {
+      if (!participants.some(({ accountId }) => accountId === player.accountId)) player.phase = 'gone';
+    }
     for (const participant of participants) {
       if (participant.accountId === self) continue;
       const player = this.ensure(participant.accountId, participant.role);
       player.role = participant.role;
       player.activity = participant.presence.activity;
+      player.posture = participant.presence.posture ?? null;
       player.micMuted = participant.presence.micMuted;
       player.arrival = participant.arrival;
       player.arrivalTick = participant.joinedAtTick;
@@ -320,6 +375,7 @@ export class Roster {
     const player = this.ensure(presence.accountId, presence.role);
     player.role = presence.role;
     player.activity = presence.activity;
+    player.posture = presence.posture ?? null;
     player.micMuted = presence.micMuted;
     if (presence.position !== null) {
       player.target.x = presence.position.x;
@@ -337,13 +393,11 @@ export class Roster {
     if (presence.connection === 'disconnected') player.phase = 'gone';
   }
 
-  /** Somebody is moving the campsite's torch about, so they are holding it. */
+  /** Somebody is moving the campsite's torch about, so they are where it is. Whether they still have it is `AuthorityTable`'s to say. */
   propMoved(accountId: string, objectId: string, position: { x: number; y: number; z: number }): void {
     const player = this.players.get(accountId);
     if (player === undefined) return;
     if (objectId.includes('torch')) {
-      player.carryingTorch = true;
-      // The torch is at their hand, so it is also a good position fix for them.
       player.target.x = position.x;
       player.target.z = position.z;
     }
@@ -369,10 +423,16 @@ export class Roster {
    *
    * `tick` is the shared session tick, so the walks are driven by the same
    * clock the arrival was stamped with rather than by local wall time.
+   *
+   * `groundAt` is how high their feet are there, if they say that they are that
+   * high, and `stands` is where somebody is drawn when it is not where they say
+   * they are.
    */
-  step(tick: number, dt: number, groundAt: (x: number, z: number) => number): void {
+  step(tick: number, dt: number, groundAt: (x: number, z: number, said: number) => number, stands: (player: RemotePlayer) => Stand | null = () => null): void {
     for (const player of this.players.values()) {
       const before = { x: player.position.x, z: player.position.z };
+      const { rooted } = player;
+      player.rooted = false;
 
       if (player.phase === 'approaching' && player.arrival !== null) {
         const path = player.arrival;
@@ -392,7 +452,7 @@ export class Roster {
           player.phase = 'here';
           player.legibility = 1;
           player.flashlight = false;
-          this.announcements.push(`[${player.name} sits down by the fire]`);
+          this.announcements.push(`[${player.name} is at the fire]`);
         }
       } else if (player.phase === 'leaving' && player.departure !== null) {
         const path = player.departure;
@@ -400,11 +460,12 @@ export class Roster {
         const t = Math.max(0, Math.min(1, (tick - player.departureTick) / ticks));
         player.walkProgress = t;
         walkAlong(path.waypoints, t, this.scratch);
-        player.position.x = this.scratch.x;
-        player.position.z = this.scratch.z;
-        // The glance back: they turn to the fire around two thirds of the way.
+        // From wherever they were, which is not where the path begins.
+        if (!rooted) walkTowards(player.position, this.scratch.x, this.scratch.z, dt, LEAVES);
+        // The glance back: over a shoulder, while there is still enough of the firelight on them to see it by.
+        player.looksBack = path.glanceBack && t > 0.3 && t < 0.48;
         player.targetFacingY =
-          path.glanceBack && t > 0.6 && t < 0.75
+          player.looksBack
             ? Math.atan2(-player.position.z, -player.position.x)
             : Math.atan2(player.position.z - before.z, player.position.x - before.x);
         player.legibility = 1 - Math.max(0, (t - 0.55) / 0.45);
@@ -414,13 +475,12 @@ export class Roster {
         }
       } else if (player.phase === 'here') {
         // Smoothed, never extrapolated. See the note at the top of the file.
-        const k = 1 - Math.exp(-9 * dt);
-        player.position.x += (player.target.x - player.position.x) * k;
-        player.position.z += (player.target.z - player.position.z) * k;
+        const { x, z } = stands(player) ?? player.target;
+        if (!rooted) walkTowards(player.position, x, z, dt);
         player.legibility = 1;
       }
 
-      player.position.y = groundAt(player.position.x, player.position.z);
+      player.position.y = groundAt(player.position.x, player.position.z, player.target.y);
 
       const moved = Math.hypot(player.position.x - before.x, player.position.z - before.z);
       player.speed = dt > 0 ? moved / dt : 0;

@@ -712,7 +712,9 @@ export class SessionRoom {
     await this.serialize(async () => {
       const tick = this.tick();
       try {
-        const presence = await this.options.sessions.heartbeat(peer.accountId, this.sessionId, update);
+        const kept = await this.options.sessions.heartbeat(peer.accountId, this.sessionId, update);
+        // How they are holding themselves goes straight through: it is not worth keeping, and what is kept has nowhere for it.
+        const presence = update.posture === undefined ? kept : { ...kept, posture: update.posture };
         peer.presence = presence;
         this.send(peer, { t: 'ack', seq, tick, serverSeq: this.serverSeq });
         this.broadcast({ t: 'presence', tick, presence }, { fromAccountId: peer.accountId, exceptConnectionId: peer.connectionId });

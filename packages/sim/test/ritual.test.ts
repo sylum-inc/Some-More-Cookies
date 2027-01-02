@@ -66,8 +66,8 @@ function operateFullMachine(ritual: RitualState): void {
 }
 
 /** The whole ritual, start to finish. */
-function completeRitual(seed: string | number = 'camp-1'): RitualState {
-  const ritual = createRitual({ campsiteSeed: seed, environmentId: 'pinewood', now: 1_700_000_000_000 });
+function completeRitual(seed: string | number = 'camp-1', visitIndex = 1): RitualState {
+  const ritual = createRitual({ campsiteSeed: seed, environmentId: 'pinewood', now: 1_700_000_000_000, visitIndex });
   arrive(ritual);
   tendFire(ritual, { type: 'rake' });
   // A player arrives at a lively fire and spends a little time at the
@@ -75,7 +75,8 @@ function completeRitual(seed: string | number = 'camp-1'): RitualState {
   // which is the natural arc the fire model produces.
   seconds(ritual, 100);
   beginRoasting(ritual);
-  roastFor(ritual, 75);
+  // Golden, and taken off. At seventy-five seconds it is on fire.
+  roastFor(ritual, 45);
   finishRoasting(ritual);
   assembleStack(ritual);
   operateFullMachine(ritual);
@@ -86,9 +87,9 @@ describe('the whole ritual', () => {
   it('runs end to end and produces a sandwich', () => {
     const ritual = completeRitual();
     expect(ritual.stage).toBe('reveal');
-    expect(ritual.sandwich).not.toBeNull();
-    expect(ritual.sandwich!.class.length).toBeGreaterThan(0);
-    expect(ritual.sandwich!.machine.serial).toMatch(/^SM01-/);
+    expect(ritual.onTray).not.toBeNull();
+    expect(ritual.onTray!.class.length).toBeGreaterThan(0);
+    expect(ritual.onTray!.machine.serial).toMatch(/^SM01-/);
   });
 
   it('passes through every stage in order', () => {
@@ -134,8 +135,8 @@ describe('the whole ritual', () => {
   });
 
   it('the sandwich carries the roast, the stack and the machine', () => {
-    const s = completeRitual().sandwich!;
-    expect(s.roast.seconds).toBeGreaterThan(60);
+    const s = completeRitual().onTray!;
+    expect(s.roast.seconds).toBeCloseTo(45);
     expect(s.roast.rotationTravel).toBeGreaterThan(10);
     expect(s.assembly.label.length).toBeGreaterThan(0);
     expect(s.machine.durationSeconds).toBeGreaterThan(40);
@@ -146,15 +147,22 @@ describe('determinism', () => {
   it('the same seed and inputs produce an identical sandwich', () => {
     // This is what makes multiplayer reconciliation and server-side reward
     // validation possible (ADR-0006). If this test fails, both break.
-    const a = completeRitual('camp-determinism').sandwich!;
-    const b = completeRitual('camp-determinism').sandwich!;
+    const a = completeRitual('camp-determinism').onTray;
+    const b = completeRitual('camp-determinism').onTray;
+    expect(a).not.toBeNull();
     expect(a).toEqual(b);
   });
 
   it('different campsites produce different objects', () => {
-    const a = completeRitual('camp-a').sandwich!;
-    const b = completeRitual('camp-b').sandwich!;
+    const a = completeRitual('camp-a').onTray!;
+    const b = completeRitual('camp-b').onTray!;
     expect(a.id).not.toBe(b.id);
+  });
+
+  it('so do different evenings at the same one', () => {
+    // The first of every evening used to have the number of the first one ever made there.
+    const ids = [1, 2, 3].map((visit) => completeRitual('camp-a', visit).onTray!.id);
+    expect(new Set(ids).size).toBe(3);
   });
 
   it('replays identically when stepped in different chunk sizes', () => {
@@ -203,17 +211,17 @@ describe('determinism', () => {
 describe('outcomes are a spectrum, not pass or fail', () => {
   it('a careful roast and a neglected one both produce a sandwich', () => {
     const careful = completeRitual();
-    expect(careful.sandwich).not.toBeNull();
+    expect(careful.onTray).not.toBeNull();
 
     const neglected = createRitual({ campsiteSeed: 'camp-x', environmentId: 'pinewood' });
     beginRoasting(neglected);
-    // Left in one place, never turned, far too long.
-    roastFor(neglected, 200, 0, 0.1);
-    finishRoasting(neglected);
+    // Left in one place, never turned, far too long: black all through, and about to fall off.
+    roastFor(neglected, 105, 0, 0.1);
+    expect(finishRoasting(neglected), 'it fell off, and this is a raw one').toBe(true);
     assembleStack(neglected, 0.04);
     operateFullMachine(neglected);
-    expect(neglected.sandwich).not.toBeNull();
-    expect(neglected.sandwich!.class).not.toBe(careful.sandwich!.class);
+    expect(neglected.onTray).not.toBeNull();
+    expect([careful.onTray!.class, neglected.onTray!.class]).toEqual(['Immaculate', 'Ember']);
   });
 
   it('different roasting produces genuinely different sandwiches', () => {
@@ -221,17 +229,17 @@ describe('outcomes are a spectrum, not pass or fail', () => {
     const configs: [number, number, number][] = [
       [30, 1.2, 0.25],
       [75, 1.1, 0.15],
-      [140, 0, 0.1],
-      [200, 0.4, 0.04],
+      [100, 0, 0.1],
+      [110, 0.4, 0.04],
     ];
     for (const [duration, spin, radius] of configs) {
       const ritual = createRitual({ campsiteSeed: 'spread', environmentId: 'pinewood' });
       beginRoasting(ritual);
       roastFor(ritual, duration, spin, radius);
-      finishRoasting(ritual);
+      expect(finishRoasting(ritual), `${duration} s: it fell off, and this is a raw one`).toBe(true);
       assembleStack(ritual);
       operateFullMachine(ritual);
-      classes.add(ritual.sandwich!.class);
+      classes.add(ritual.onTray!.class);
     }
     expect(classes.size).toBeGreaterThan(1);
   });
@@ -426,7 +434,7 @@ describe('signals and scripting', () => {
     expect(Number.isFinite(ritual.fire.flame)).toBe(true);
     expect(Number.isFinite(ritual.machine.frost)).toBe(true);
     for (const p of ritual.marshmallow.patches) expect(Number.isFinite(p.temperatureC)).toBe(true);
-    for (const v of Object.values(ritual.sandwich!.appearance)) {
+    for (const v of Object.values(ritual.onTray!.appearance)) {
       if (typeof v === 'number') expect(Number.isFinite(v)).toBe(true);
     }
   });
@@ -445,7 +453,7 @@ describe('a finished s\'more in the hand', () => {
   const built = (): RitualState => {
     const ritual = createRitual({ campsiteSeed: 'camp-offered', environmentId: 'pine_hollow' });
     arrive(ritual);
-    ritual.stage = 'machine';
+    ritual.stage = ritual.making = 'machine';
     return ritual;
   };
   /** Standing this far off the machine, on the side the camp is, looking this far off it. */

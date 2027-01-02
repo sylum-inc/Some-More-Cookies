@@ -22,8 +22,9 @@
  * one wood, and you will not have been anywhere.
  */
 
+import type { DryGround, PlacedLandmark } from './landmarks.js';
 import { clamp, clamp01, lerp } from './math.js';
-import { FUEL_GRADES, woodType, type FuelGrade } from './fire.js';
+import { woodType, type FuelGrade } from './fire.js';
 import type { Rng } from './rng.js';
 import { NO_VARIATIONS, nudge, scale, type VariationSet } from './variation.js';
 
@@ -39,15 +40,19 @@ export interface FuelPatch {
    * finger-thick sticks and a stack of split logs are different places.
    */
   readonly grade: FuelGrade;
-  /** Where it is, metres from the fire pit. */
+  /** Where it is, metres from the fire pit. If it is kept by something, this is that, and where by it is for whoever draws the two of them to say. */
   readonly x: number;
   readonly z: number;
+  /** What it is kept by, or lies under, of what there is here. What nobody has said that of lies where there is room. */
+  readonly by?: string;
   /** How wet a piece from here is when you pick it up, before weather. */
   readonly moisture: number;
   /** The catalogue's own sentence about this wood. Said once, on the first pick. */
   readonly foundAs: string;
-  /** Short label for the reach prompt. */
+  /** What to call it to somebody who asks what is around them: "birch tinder". */
   readonly label: string;
+  /** And what the wood is called here, where that is not what its kind is. */
+  readonly called?: string;
   /** Pieces here when you arrived, so the renderer can thin what it draws. */
   readonly stock: number;
   /** Pieces left here tonight. */
@@ -72,12 +77,20 @@ export interface GatheringState {
   gathered: number;
 }
 
+/** Which sorts of a wood there are at a campsite, and how many pieces of each, if that is known. */
+export type SortsOfWood = Partial<Readonly<Record<FuelGrade, number | true>>>;
+
 /** The catalogue's shape, restated so the simulation does not import content. */
 export interface FuelSourceSpec {
   readonly woodId: string;
+  /** What it is called here, where that is not the name of the wood that it burns like. */
+  readonly called?: string;
   readonly weight: number;
   readonly foundAs: string;
   readonly moistureBias: number;
+  /** What it is kept by: one of the named things, or a kind of tree. */
+  readonly by?: string;
+  readonly sorts?: SortsOfWood;
 }
 
 /**
@@ -97,9 +110,16 @@ function distanceFor(weight: number, radius: number): number {
  *
  * Every source yields split logs somewhere. The commoner ones also leave the
  * small stuff lying about — twigs and finger-thick sticks, which is what a
- * fire has to be started with and what the pile at camp does not have.
+ * fire has to be started with and what the pile at camp does not have. Unless
+ * the campsite says what there is, and two fence posts are two fence posts.
  */
 function gradesFor(source: FuelSourceSpec, index: number): FuelGrade[] {
+  const { sorts } = source;
+  if (sorts) return (['tinder', 'kindling', 'log'] as const).filter((grade) => sorts[grade] !== undefined);
+  return commonlyOf(source, index);
+}
+
+function commonlyOf(source: FuelSourceSpec, index: number): FuelGrade[] {
   if (source.weight >= 4) return ['tinder', 'kindling', 'log'];
   if (source.weight >= 2 || index === 0) return ['kindling', 'log'];
   return ['log'];
@@ -125,6 +145,10 @@ function stockFor(grade: FuelGrade, weight: number, plenty: number, size: number
 }
 
 export interface GatheringOptions {
+  /** Where there is no water. Absent where there is none to be in. */
+  readonly dry?: DryGround;
+  /** What there is here with a name, for what is kept by any of it. */
+  readonly landmarks?: readonly Pick<PlacedLandmark, 'id' | 'x' | 'z'>[];
   sources: readonly FuelSourceSpec[];
   /** Walkable radius of the campsite, metres. */
   radius: number;
@@ -169,18 +193,24 @@ export function createGathering(options: GatheringOptions): GatheringState {
     // per campsite stops every site in the catalogue having the same map.
     const bearing = index * 2.399963229728653 + rng.range(-0.3, 0.3);
     const distance = distanceFor(source.weight, radius);
+    const keeper = source.by === undefined ? undefined : options.landmarks?.find(({ id }) => id === source.by);
+    // Rolled for as many sorts as its weight makes, whatever there is of it: what
+    // one wood is made of moves none of the others.
+    const spreads = new Map(commonlyOf(source, index).map((grade) => [grade, rng.range(-0.5, 0.5)]));
     for (const grade of gradesFor(source, index)) {
       // Small stuff is scattered nearer than the fallen trunk it came off.
       const pull = grade === 'tinder' ? 0.78 : grade === 'kindling' ? 0.88 : 1;
-      const spread = rng.range(-0.5, 0.5);
       const angle = bearing + (grade === 'log' ? 0 : grade === 'kindling' ? 0.24 : -0.24);
-      const r = clamp(distance * pull + spread, 2.4, radius - 1.2);
+      const r = clamp(distance * pull + (spreads.get(grade) ?? 0), 2.4, radius - 1.2);
+      const { x, z } = keeper ?? onDryGround(angle, r, options.dry);
+      const many = source.sorts?.[grade];
+      const stock = typeof many === 'number' ? many : stockFor(grade, source.weight, plenty, size);
       patches.push({
         id: `fuel-${source.woodId}-${grade}`,
         woodId: wood.id,
         grade,
-        x: Math.cos(angle) * r,
-        z: Math.sin(angle) * r,
+        x,
+        z,
         // Thin fuel off the ground dries faster and wets faster than a log.
         moisture: clamp01(
           wood.defaultMoisture +
@@ -190,15 +220,33 @@ export function createGathering(options: GatheringOptions): GatheringState {
             (grade === 'tinder' ? 0.04 : 0),
         ),
         foundAs: source.foundAs,
-        label: FUEL_GRADES[grade].label,
-        stock: stockFor(grade, source.weight, plenty, size),
-        remaining: stockFor(grade, source.weight, plenty, size),
+        label: `${source.called ?? wood.label.toLowerCase()} ${grade === 'log' ? 'for the fire' : grade}`,
+        ...(source.called === undefined ? {} : { called: source.called }),
+        ...(source.by === undefined ? {} : { by: source.by }),
+        stock,
+        remaining: stock,
         introduced: false,
       });
     }
     index++;
   }
   return { patches, armful: [], gathered: 0 };
+}
+
+/**
+ * The nearest place round this circle that is not in the water.
+ *
+ * A fallen trunk was as likely to be lying on the bed of the lake as anywhere
+ * else, and "Gather driftwood" out past the shallows is a prompt for something
+ * under a metre of water.
+ */
+function onDryGround(angle: number, r: number, dry: DryGround | undefined): { readonly x: number; readonly z: number } {
+  for (let step = 0; step < 32; step++) {
+    const at = angle + Math.ceil(step / 2) * 0.2 * (step % 2 === 0 ? 1 : -1);
+    const spot = { x: Math.cos(at) * r, z: Math.sin(at) * r };
+    if (!dry || dry(spot.x, spot.z, 1.1)) return spot;
+  }
+  return { x: Math.cos(angle) * r, z: Math.sin(angle) * r };
 }
 
 export function patchAt(state: GatheringState, patchId: string): FuelPatch | null {

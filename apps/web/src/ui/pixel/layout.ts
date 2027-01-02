@@ -26,6 +26,10 @@
  * and a scroll offset snaps to an atom's top edge for the same reason at the
  * other end.
  *
+ * A heading is not an atom by itself. It is one with the first row of whatever
+ * it is the heading of, so it never stands at the foot of a page with nothing
+ * under it while its pictures begin the next one without a name.
+ *
  * The cost is a few unused pixels at the bottom of a scrolled panel. That is
  * the correct trade: a reader can see that a page continues, and cannot
  * un-see a letter cut in half.
@@ -40,6 +44,10 @@ import {
 } from '../../render/bitmapFont.js';
 import type { Rect } from './surface.js';
 import { bottom } from './surface.js';
+import { DIE } from './chrome.js';
+import { PLACE_ROWS, type PlaceFor } from './places.js';
+import { PRESSED, type PressedThing } from './pressed.js';
+import { SMORE, type SmoreLook } from './smore.js';
 import { edgeAt, fieldLines, lineAt, type FieldLine, type Typing } from './field.js';
 
 /* -------------------------------------------------------------------------- */
@@ -138,7 +146,7 @@ export function panelMetrics(scale = 1, extraLeading = 1): PanelMetrics {
     checkboxSize: CELL_HEIGHT * s,
     checkboxGap: 4 * s,
     sliderHeight: CELL_HEIGHT * s,
-    stampSize: 48 * s,
+    stampSize: DIE * s,
     stampGap: 6 * s,
     photoWidth: 80 * s,
     cutMark: 8,
@@ -298,6 +306,34 @@ export interface PhotosBlock {
   readonly photos: readonly PhotoMark[];
 }
 
+/** One they made: what it looks like, what is written under it, and what is said of it to somebody who cannot see that. */
+export interface SmoreMark {
+  readonly id: string;
+  readonly look: SmoreLook;
+  readonly name: string;
+  readonly when: string;
+  readonly said: string;
+}
+
+export interface SmoresBlock {
+  readonly kind: 'smores';
+  readonly id: string;
+  readonly smores: readonly SmoreMark[];
+}
+
+/** Something that is between the pages since they came upon it, and what is said of it to somebody who cannot see that. See `pressed.ts`. */
+export interface PressedMark {
+  readonly id: string;
+  readonly thing: PressedThing;
+  readonly said: string;
+}
+
+export interface PressedBlock {
+  readonly kind: 'pressed';
+  readonly id: string;
+  readonly things: readonly PressedMark[];
+}
+
 /**
  * A window in the page, for something the game did not draw.
  *
@@ -321,6 +357,31 @@ export interface ApertureBlock {
   readonly label: string;
   /** Width over height. 4:3 is a camera; 16:9 is this game's own frame. */
   readonly aspect?: number;
+}
+
+/**
+ * Room left for something that has not happened yet. It is drawn, and `said` is
+ * for somebody who cannot see that. See `places.ts`.
+ */
+export interface PlacesBlock {
+  readonly kind: 'places';
+  readonly id: string;
+  readonly of: PlaceFor;
+  readonly said: string;
+}
+
+/** What the keys do, with each of them drawn as one. */
+export interface KeysBlock {
+  readonly kind: 'keys';
+  readonly id: string;
+  readonly rows: readonly { readonly what: string; readonly keys: readonly string[] }[];
+}
+
+/** The way to each thing: an arrow, what it is, and how far, if that is worth saying. */
+export interface WaysBlock {
+  readonly kind: 'ways';
+  readonly id: string;
+  readonly rows: readonly { readonly arrow: string; readonly what: string; readonly far: string }[];
 }
 
 export interface ButtonControl {
@@ -411,7 +472,12 @@ export type PanelBlock =
   | SpacerBlock
   | StampsBlock
   | PhotosBlock
+  | SmoresBlock
+  | PressedBlock
   | ApertureBlock
+  | PlacesBlock
+  | KeysBlock
+  | WaysBlock
   | ControlsBlock;
 
 /* -------------------------------------------------------------------------- */
@@ -493,6 +559,12 @@ export interface LaidOutPhoto {
   readonly lines: readonly LaidOutLine[];
 }
 
+/** A key, and what is on it. */
+export interface LaidOutCap {
+  readonly rect: Rect;
+  readonly line: LaidOutLine;
+}
+
 export interface LaidOutBlock {
   readonly id: string;
   readonly kind: PanelBlock['kind'];
@@ -503,6 +575,7 @@ export interface LaidOutBlock {
   readonly controls: readonly LaidOutControl[];
   readonly marks: readonly LaidOutMark[];
   readonly photos: readonly LaidOutPhoto[];
+  readonly caps: readonly LaidOutCap[];
   /** Wholly above the cut and below the top of the viewport. */
   readonly visible: boolean;
 }
@@ -575,13 +648,20 @@ export function bodyStyle(metrics: PanelMetrics): TextStyle {
 }
 
 export function machineStyle(metrics: PanelMetrics): TextStyle {
-  return { scale: metrics.scale, tracking: 2 * metrics.scale };
+  return { scale: metrics.scale, tracking: APART };
 }
 
 export function headingStyle(metrics: PanelMetrics, level: 1 | 2): TextStyle {
   if (level === 1) return { scale: metrics.scale + 1, proportional: true };
-  return { scale: metrics.scale, tracking: 2 * metrics.scale };
+  return { scale: metrics.scale, tracking: APART };
 }
+
+/**
+ * How far apart capitals are set, in dots of the type itself, so it grows as the
+ * letters do. Made larger by hand as well, a heading in large type was a row of
+ * single letters, and broke off before its last one.
+ */
+const APART = 2;
 
 /**
  * One line to the next, for a style that may not be body size.
@@ -616,6 +696,7 @@ interface FlowBlock {
   readonly controls: Omit<LaidOutControl, 'visible'>[];
   readonly marks: LaidOutMark[];
   readonly photos: LaidOutPhoto[];
+  readonly caps: LaidOutCap[];
 }
 
 /** Text laid out in content-relative coordinates, one atom per line. */
@@ -978,10 +1059,15 @@ function flowControls(
  * in it. A photograph sliced in half by a scroll cut would be worse than a
  * line of type sliced in half, because a reader cannot tell a cropped print
  * from a badly taken one.
+ *
+ * `room` is how much of a page there is for a row of them. What is never cut
+ * and is higher than that is not there at all, and whoever held a phone
+ * sideways and had their type large turned over to an empty page.
  */
 function flowPhotos(
   block: PhotosBlock,
   width: number,
+  room: number,
   metrics: PanelMetrics,
   top: number,
   atoms: Atom[],
@@ -994,8 +1080,10 @@ function flowPhotos(
   const ink = inkHeightFor(style, metrics);
   const border = 2 * metrics.scale;
   // Never wider than the measure: a print that hangs through the border is the
-  // one thing every rectangle out of this module promises not to do.
-  const nominal = Math.max(1, Math.min(metrics.photoWidth, width - border * 2));
+  // one thing every rectangle out of this module promises not to do. Nor so wide
+  // that it is higher than the page, with the two lines there may be under it.
+  const widest = Math.min(width - border * 2, Math.max(metrics.photoWidth / 2, Math.floor(((room - border * 4 - lineHeight - ink) * 16) / 9)));
+  const nominal = Math.max(1, Math.min(metrics.photoWidth, widest));
   const perRow = Math.max(1, Math.floor((width + metrics.stampGap) / (nominal + border * 2 + metrics.stampGap)));
   /*
    * One print to a row takes the whole measure.
@@ -1004,12 +1092,14 @@ function flowPhotos(
    * and an eighty-pixel print half way across a hundred and sixty pixel page
    * reads as a layout that ran out of room rather than as an album. When
    * there is only one, it is the page's width, which is what a photograph in a
-   * pocket album is.
+   * pocket album is. On a page too low for that it is as wide as it can be, and
+   * in the middle.
    */
-  const pictureWidth = perRow === 1 ? Math.max(1, width - border * 2) : nominal;
+  const pictureWidth = perRow === 1 ? Math.max(1, widest) : nominal;
   const pictureHeight = Math.round((pictureWidth * 9) / 16);
   const printWidth = pictureWidth + border * 2;
   const step = printWidth + metrics.stampGap;
+  const aside = perRow === 1 ? Math.max(0, Math.floor((width - printWidth) / 2)) : 0;
 
   /*
    * Every card in the block is the same height, and it is decided before any
@@ -1036,7 +1126,7 @@ function flowPhotos(
       y += rowHeight + metrics.stampGap;
       rowHeight = 0;
     }
-    const x = column * step;
+    const x = aside + column * step;
     const image: Rect = { x: x + border, y: y + border, width: pictureWidth, height: pictureHeight };
     const lines: LaidOutLine[] = [];
     let textY = bottom(image) + border;
@@ -1086,6 +1176,7 @@ function captionFor(caption: string, width: number, style: TextStyle): string[] 
 function flowStamps(
   block: StampsBlock,
   width: number,
+  room: number,
   metrics: PanelMetrics,
   top: number,
   atoms: Atom[],
@@ -1093,8 +1184,9 @@ function flowStamps(
   const marks: LaidOutMark[] = [];
   // A die never wider than the measure. On a narrow panel a fixed 48 would
   // hang a stamp through the border, which is the one thing every rectangle
-  // out of this module promises not to do.
-  const size = Math.max(1, Math.min(metrics.stampSize, width));
+  // out of this module promises not to do. Nor so big, if that can be helped,
+  // that it does not go under its heading on a low one.
+  const size = Math.max(1, Math.min(metrics.stampSize, width, Math.max(metrics.stampSize / 2, room)));
   const step = size + metrics.stampGap;
   const perRow = Math.max(1, Math.floor((width + metrics.stampGap) / step));
   let y = top;
@@ -1112,6 +1204,181 @@ function flowStamps(
   }
   const height = block.marks.length === 0 ? 0 : y + size - top;
   return { marks, height };
+}
+
+/**
+ * A row of what they made, each on its own piece of the page with its name and
+ * its night under the middle of it. A row is one thing to the scroll: half a
+ * s'more at the foot of a page is one somebody has bitten.
+ */
+function flowSmores(
+  block: SmoresBlock,
+  width: number,
+  room: number,
+  metrics: PanelMetrics,
+  top: number,
+  atoms: Atom[],
+): { marks: LaidOutMark[]; lines: LaidOutLine[]; height: number } {
+  const marks: LaidOutMark[] = [];
+  const lines: LaidOutLine[] = [];
+  const style = bodyStyle(metrics);
+  const [lineHeight, ink] = [lineHeightFor(style, metrics), inkHeightFor(style, metrics)];
+  const scale = Math.max(1, Math.min(metrics.scale, Math.floor(width / SMORE.width), Math.floor((room - metrics.scale * 3 - lineHeight - ink) / SMORE.height)));
+  const [wide, tall] = [SMORE.width * scale, SMORE.height * scale];
+  const widest = Math.max(wide, ...block.smores.flatMap(({ name, when }) => [measureText(name, style).width, measureText(when, style).width]));
+  const card = Math.min(width, widest);
+  const across = Math.max(1, Math.floor((width + metrics.stampGap) / (card + metrics.stampGap)));
+  const under = tall + metrics.scale * 3;
+  const row = under + lineHeight + ink;
+  block.smores.forEach(({ id, name, when }, n) => {
+    const [x, y] = [(n % across) * (card + metrics.stampGap), top + Math.floor(n / across) * (row + metrics.stampGap)];
+    if (n % across === 0) atoms.push({ top: y, bottom: y + row });
+    marks.push({ id, label: name, rect: { x: x + Math.max(0, Math.floor((card - wide) / 2)), y, width: Math.min(card, wide), height: tall } });
+    [name, when].forEach((text, line) => {
+      const [fits = ''] = wrapText(text, card, style);
+      const size = measureText(fits, style).width;
+      lines.push({
+        text: fits,
+        rect: { x: x + Math.max(0, Math.floor((card - size) / 2)), y: y + under + line * lineHeight, width: size, height: ink },
+        tone: line === 0 ? 'ink' : 'soft',
+        style,
+      });
+    });
+  });
+  const rows = Math.ceil(block.smores.length / across);
+  return { marks, lines, height: rows === 0 ? 0 : rows * row + (rows - 1) * metrics.stampGap };
+}
+
+/** As many of them beside one another as there is room for, each on the middle of the row it is in. */
+function flowPressed(block: PressedBlock, width: number, room: number, metrics: PanelMetrics, top: number, atoms: Atom[]): { marks: LaidOutMark[]; height: number } {
+  const marks: LaidOutMark[] = [];
+  const sizes = block.things.map(({ thing }) => PRESSED[thing.of]);
+  const scale = Math.max(1, Math.min(metrics.scale, ...sizes.map((size) => Math.min(Math.floor(width / size.width), Math.floor(room / size.height)))));
+  const gap = metrics.stampGap * 2;
+  let y = top;
+  for (let first = 0; first < block.things.length; ) {
+    const row: LaidOutMark[] = [];
+    let x = 0;
+    for (const { id, thing, said } of block.things.slice(first)) {
+      const [wide, tall] = [PRESSED[thing.of].width * scale, PRESSED[thing.of].height * scale];
+      if (row.length > 0 && x + wide > width) break;
+      row.push({ id, label: said, rect: { x, y, width: Math.min(wide, width - x), height: tall } });
+      x += wide + gap;
+    }
+    const tall = Math.max(...row.map(({ rect }) => rect.height));
+    marks.push(...row.map((mark) => ({ ...mark, rect: { ...mark.rect, y: y + Math.floor((tall - mark.rect.height) / 2) } })));
+    atoms.push({ top: y, bottom: y + tall });
+    first += row.length;
+    y += tall + (first < block.things.length ? metrics.stampGap : 0);
+  }
+  return { marks, height: y - top };
+}
+
+/**
+ * A row to each thing, the keys for it at the right-hand end.
+ *
+ * On a page too narrow for both, the keys go under the words. A row is one atom
+ * either way: a key cut through the middle is not a key.
+ */
+function flowKeys(
+  block: KeysBlock,
+  width: number,
+  metrics: PanelMetrics,
+  top: number,
+  atoms: Atom[],
+): { lines: LaidOutLine[]; caps: LaidOutCap[]; height: number } {
+  const [lines, caps]: [LaidOutLine[], LaidOutCap[]] = [[], []];
+  const style = bodyStyle(metrics);
+  const ink = inkHeightFor(style, metrics);
+  const [pad, gap] = [3 * metrics.scale, 2 * metrics.scale];
+  const tall = ink + 4;
+  let y = top;
+  for (const row of block.rows) {
+    const faces = row.keys.map((key) => {
+      const wide = measureText(key, style).width;
+      return { key, wide, cap: Math.max(tall, wide + pad * 2) };
+    });
+    const across = faces.reduce((sum, face) => sum + face.cap + gap, -gap);
+    const beside = measureText(row.what, style).width + metrics.controlGap * 2 + across <= width;
+    const words = beside ? [row.what] : wrapText(row.what, width, style);
+    const first = y;
+    let wordY = y + (beside ? Math.round((tall - ink) / 2) : 0);
+    for (const text of words) {
+      lines.push({ text, rect: { x: 0, y: wordY, width: measureText(text, style).width, height: ink }, tone: 'ink', style });
+      wordY += lineHeightFor(style, metrics);
+    }
+    const capY = beside ? y : wordY;
+    let x = Math.max(0, width - across);
+    for (const { key, wide, cap } of faces) {
+      const rect: Rect = { x, y: capY, width: cap, height: tall };
+      caps.push({
+        rect,
+        line: { text: key, rect: { x: x + Math.floor((cap - wide) / 2), y: capY + 2, width: wide, height: ink }, tone: 'chrome', style },
+      });
+      x += cap + gap;
+    }
+    y = capY + tall;
+    atoms.push({ top: first, bottom: y });
+    y += gap;
+  }
+  return { lines, caps, height: Math.max(0, y - gap - top) };
+}
+
+/**
+ * A row to each way: the arrow, the name, and how far, one under another.
+ *
+ * As narrow as the longest of them, so that the number is never at the far side of a
+ * wide page from what it is about. A name that is too long for the page goes on to a
+ * second row, with its number at the end of the last of them.
+ *
+ * Each leaves room for its own number and no other. They all left it for the longest,
+ * and that is the one that says what it is the number of: in large letters on a small
+ * telephone "The fire" had one letter to a row, down the side of "3 paces", and as
+ * that was higher than the page is there was nothing on it at all. Where there is no
+ * room for one it is on a row of its own, and has the last word of the name with it:
+ * an 8 with nothing beside it is not a number of anything.
+ */
+function flowWays(block: WaysBlock, width: number, metrics: PanelMetrics, top: number, atoms: Atom[], high: number): { lines: LaidOutLine[]; height: number } {
+  const lines: LaidOutLine[] = [];
+  const style = bodyStyle(metrics);
+  const [ink, step] = [inkHeightFor(style, metrics), lineHeightFor(style, metrics)];
+  const across = (text: string): number => measureText(text, style).width;
+  const widest = (texts: readonly string[]): number => Math.max(0, ...texts.map(across));
+  const gap = metrics.controlGap * 2;
+  const from = widest(block.rows.map(({ arrow }) => arrow)) + gap;
+  const room = Math.max(1, width - from);
+  const ways = block.rows.map(({ arrow, what, far: number }) => {
+    // None at all on a page that it does not go on to.
+    const far = across(number) <= room ? number : '';
+    const own = far === '' ? 0 : gap + across(far);
+    const names = [...wrapText(what, room, style)];
+    let at = names.length - 1;
+    if (across(names[at]!) + own > room) {
+      at += 1;
+      // But "3 paces" says what it is, and "The fire" is better in one piece.
+      const words = names[at - 1]!.split(' ');
+      if (!far.includes(' ') && words.length > 1 && across(words.at(-1)!) + own <= room) names.splice(at - 1, 1, words.slice(0, -1).join(' '), words.at(-1)!);
+    }
+    const last = names[at];
+    return { arrow, names, far, at, reach: Math.max(widest(names), last === undefined ? across(far) : across(last) + own) };
+  });
+  /** Where every number ends. */
+  const edge = from + Math.max(0, ...ways.map(({ reach }) => reach));
+  const put = (text: string, x: number, y: number, tone: PanelTone = 'ink'): void => {
+    if (text !== '') lines.push({ text, rect: { x, y, width: across(text), height: ink }, tone, style });
+  };
+  let y = top;
+  for (const { arrow, names, far, at } of ways) {
+    const rows = Math.max(names.length, at + 1);
+    put(arrow, 0, y);
+    for (const [n, words] of names.entries()) put(words, from, y + n * step);
+    put(far, edge - across(far), y + at * step, 'soft');
+    // In one piece, but for one that is higher than a page is.
+    if ((rows - 1) * step + ink <= high) atoms.push({ top: y, bottom: y + (rows - 1) * step + ink });
+    else for (let n = 0; n < rows; n += 1) atoms.push({ top: y + n * step, bottom: y + n * step + ink });
+    y += rows * step;
+  }
+  return { lines, height: Math.max(0, y - step + ink - top) };
 }
 
 /**
@@ -1135,6 +1402,8 @@ export function layoutPanel(spec: PanelSpec): PanelLayout {
   const flow: FlowBlock[] = [];
   let y = 0;
   let previous: PanelBlock['kind'] | null = null;
+  /** Which atom the heading just above begins with. */
+  let headed: number | null = null;
 
   for (const block of spec.blocks) {
     // The gap above a block depends on what it follows, which is why it is
@@ -1149,10 +1418,14 @@ export function layoutPanel(spec: PanelSpec): PanelLayout {
     }
 
     const top = y;
+    const first = atoms.length;
+    /** How high the first row of it may be, to be on one page with its heading. What is drawn is drawn to fit that. */
+    const room = content.height - metrics.cutMark - (headed === null ? 0 : top - atoms[headed]!.top);
     let lines: LaidOutLine[] = [];
     let controls: Omit<LaidOutControl, 'visible'>[] = [];
     let marks: LaidOutMark[] = [];
     let photos: LaidOutPhoto[] = [];
+    let caps: LaidOutCap[] = [];
     let height = 0;
     // An aperture is narrower than the measure and centred in it; everything
     // else takes the whole column.
@@ -1207,15 +1480,39 @@ export function layoutPanel(spec: PanelSpec): PanelLayout {
         break;
       }
       case 'stamps': {
-        const laid = flowStamps(block, content.width, metrics, top, atoms);
+        const laid = flowStamps(block, content.width, room, metrics, top, atoms);
         marks = laid.marks;
         height = laid.height;
         break;
       }
       case 'photos': {
-        const laid = flowPhotos(block, content.width, metrics, top, atoms);
+        const laid = flowPhotos(block, content.width, room, metrics, top, atoms);
         photos = laid.photos;
         height = laid.height;
+        break;
+      }
+      case 'smores': {
+        ({ marks, lines, height } = flowSmores(block, content.width, room, metrics, top, atoms));
+        break;
+      }
+      case 'pressed': {
+        ({ marks, height } = flowPressed(block, content.width, room, metrics, top, atoms));
+        break;
+      }
+      case 'places': {
+        height = PLACE_ROWS[block.of] * Math.max(1, Math.min(metrics.scale, Math.floor(room / PLACE_ROWS[block.of])));
+        atoms.push({ top, bottom: top + height });
+        break;
+      }
+      case 'keys': {
+        const laid = flowKeys(block, content.width, metrics, top, atoms);
+        lines = laid.lines;
+        caps = laid.caps;
+        height = laid.height;
+        break;
+      }
+      case 'ways': {
+        ({ lines, height } = flowWays(block, content.width, metrics, top, atoms, content.height - metrics.cutMark));
         break;
       }
       case 'aperture': {
@@ -1250,6 +1547,16 @@ export function layoutPanel(spec: PanelSpec): PanelLayout {
       }
     }
 
+    // On one page with what it is the heading of, wherever a page has room for the two of them.
+    const row = atoms[first];
+    if (headed !== null && row !== undefined) {
+      const from = atoms[headed]!.top;
+      if (row.bottom - from <= content.height - metrics.cutMark) atoms.splice(headed, first + 1 - headed, { top: from, bottom: row.bottom });
+      else headed = null;
+    }
+    if (block.kind === 'heading') headed ??= first;
+    else if (row !== undefined) headed = null;
+
     flow.push({
       id: block.id,
       kind: block.kind,
@@ -1262,6 +1569,7 @@ export function layoutPanel(spec: PanelSpec): PanelLayout {
       controls,
       marks,
       photos,
+      caps,
     });
     y = top + height;
     previous = block.kind;
@@ -1373,6 +1681,10 @@ export function layoutPanel(spec: PanelSpec): PanelLayout {
         rect: offset(photo.rect, content.x),
         image: offset(photo.image, content.x),
         lines: photo.lines.map((line) => ({ ...line, rect: offset(line.rect, content.x) })),
+      })),
+      caps: item.caps.map((cap) => ({
+        rect: offset(cap.rect, content.x),
+        line: { ...cap.line, rect: offset(cap.line.rect, content.x) },
       })),
       visible,
     };
@@ -1499,6 +1811,13 @@ export function keepPlace(before: PanelLayout, after: PanelLayout, inUse: string
 export function intrinsicHeight(spec: PanelSpec): number {
   const probe = layoutPanel({ ...spec, rect: { ...spec.rect, height: 1_000_000 }, scrollTop: 0 });
   return probe.contentHeight + contentInset(probe.metrics) * 2;
+}
+
+/** And how wide it has to be for that, going by its lines: for a page with little on it, which would only be in the way. */
+export function intrinsicWidth(spec: PanelSpec): number {
+  const { blocks, content, metrics } = layoutPanel(spec);
+  const reach = blocks.flatMap(({ lines }) => lines.map(({ rect }) => rect.x + rect.width - content.x));
+  return Math.max(0, ...reach) + contentInset(metrics) * 2;
 }
 
 /* -------------------------------------------------------------------------- */

@@ -63,15 +63,30 @@ const SWEEP_WINDOW_STEPS = Math.round(SWEEP_WINDOW_SECONDS / SIM_DT);
 /** Seconds of a held beam before it reads as *held* rather than passing over. */
 const STEADY_FULL_SECONDS = 2.4;
 
+/** Somewhere it has been stood, by somebody who wanted their hands: how high off the ground there, and which way it points. */
+export interface StoodTorch {
+  readonly x: number;
+  readonly z: number;
+  readonly up: number;
+  readonly yaw: number;
+  readonly pitch: number;
+}
+
 export interface TorchState {
   /** Whether it has been picked up at all. Nothing works until it has. */
   held: boolean;
   on: boolean;
+  /** Where it is standing, lit, if it is neither in a hand nor on the log. */
+  stood: StoodTorch | null;
   /** Where the beam points, radians. Yaw 0 looks along +X, as elsewhere. */
   yaw: number;
   pitch: number;
   /** 0 = flooded, 1 = focused. */
   focus: number;
+  /** Whether there is one more setting past narrow, which is not something it says on it. */
+  readonly hasUltraviolet: boolean;
+  /** Whether it is on that one. */
+  ultraviolet: boolean;
   /** Cone half-angle, radians. Derived from focus. */
   beamAngle: number;
   /** Useful reach, metres. Derived from focus. */
@@ -93,13 +108,16 @@ export interface TorchState {
   elapsed: number;
 }
 
-export function createTorch(): TorchState {
+export function createTorch(hasUltraviolet = false): TorchState {
   return {
     held: false,
     on: false,
+    stood: null,
     yaw: 0,
     pitch: -0.1,
     focus: 0.35,
+    hasUltraviolet,
+    ultraviolet: false,
     beamAngle: lerp(TORCH_BEAM.floodAngle, TORCH_BEAM.spotAngle, 0.35),
     rangeM: lerp(TORCH_BEAM.floodRangeM, TORCH_BEAM.spotRangeM, 0.35),
     sweep: 0,
@@ -116,10 +134,21 @@ export function createTorch(): TorchState {
 /* Intents                                                                    */
 /* -------------------------------------------------------------------------- */
 
-/** Picks it up off the log. It comes on, because nobody picks up a dead torch. */
+/** Picks it up, from the log or wherever it was stood. It comes on, because nobody picks up a dead torch. */
 export function takeTorch(torch: TorchState): void {
   torch.held = true;
   torch.on = true;
+  torch.stood = null;
+}
+
+/** Stands it somewhere, wide and lit. It lights what it is pointed at, and nobody is waving it about. */
+export function standTorch(torch: TorchState, place: StoodTorch): boolean {
+  if (!torch.held) return false;
+  stowTorch(torch);
+  focusTorch(torch, 0);
+  torch.on = true;
+  torch.stood = place;
+  return true;
 }
 
 /** Puts it back down. */
@@ -144,8 +173,23 @@ export function switchTorch(torch: TorchState, on?: boolean): boolean {
 /** Twists the head. 0 floods, 1 focuses to a spot that reaches the treeline. */
 export function focusTorch(torch: TorchState, focus: number): void {
   torch.focus = clamp01(focus);
+  torch.ultraviolet = false;
   torch.beamAngle = lerp(TORCH_BEAM.floodAngle, TORCH_BEAM.spotAngle, torch.focus);
   torch.rangeM = lerp(TORCH_BEAM.floodRangeM, TORCH_BEAM.spotRangeM, torch.focus);
+}
+
+/** What the head goes round to next: wide, narrow, and on some of them one more. */
+export function nextTwist(torch: TorchState): 'wide' | 'narrow' | 'ultraviolet' {
+  if (torch.ultraviolet) return 'wide';
+  if (torch.focus <= 0.5) return 'narrow';
+  return torch.hasUltraviolet ? 'ultraviolet' : 'wide';
+}
+
+/** Twists it round to that. */
+export function twistTorch(torch: TorchState): void {
+  const to = nextTwist(torch);
+  focusTorch(torch, { wide: 0.15, narrow: 0.9, ultraviolet: 0.4 }[to]);
+  torch.ultraviolet = to === 'ultraviolet';
 }
 
 /**
@@ -252,7 +296,8 @@ export function illumination(torch: TorchState, from: Vec3, target: Vec3): numbe
  */
 export function torchCue(torch: TorchState): number {
   if (!torch.held || !torch.on) return 0;
-  return clamp01(0.26 + torch.sweep * 0.74);
+  // Next to nothing of it is light, as far as they are concerned.
+  return clamp01(0.26 + torch.sweep * 0.74) * (torch.ultraviolet ? 0.3 : 1);
 }
 
 /**
@@ -271,5 +316,6 @@ export function torchSteadiness(torch: TorchState): number {
 export function describeTorch(torch: TorchState): string {
   if (!torch.held) return '';
   if (!torch.on) return '[the torch is off]';
-  return torch.focus > 0.6 ? '[a narrow beam, out to the trees]' : '[a wide beam, close in]';
+  if (torch.ultraviolet) return '[the light goes purple, and nearly out]';
+  return torch.focus > 0.6 ? '[a narrow beam, a long way out]' : '[a wide beam, close in]';
 }

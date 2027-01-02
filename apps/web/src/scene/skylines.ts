@@ -11,11 +11,12 @@
  * landmark for the whole site has to be more than nine pixels wide.
  */
 
-import type { PlacedLandmark, WaterBasin } from '@somemore/sim';
-import { EYE, NO_LAND, lumps, speck, type Country, type Standing, type StandingShape } from '../render/skyline.js';
-import { TRACK } from './undergrowth.js';
-
-type Rgb = [number, number, number];
+import { terrainHeight, type PlacedLandmark, type WaterBasin } from '@somemore/sim';
+import { EYE, NO_LAND, betweenColumns, lumps, speck, type Change, type Country, type Rgb, type Standing, type StandingShape } from '../render/skyline.js';
+import { GLASSES, onTheBracket } from './line.js';
+import { IS_SNOW, fanAt, goingOn, leftOn, snowOn } from './thaw.js';
+import { PLANE, ROUND_FROM_THE_WATER, TRUCK, planeAt, truckBearing } from './whence.js';
+import { TRAIL_BEARING } from './wood.js';
 
 /** Something out there that gives its own light. */
 export interface FarLight {
@@ -29,6 +30,45 @@ export interface FarLight {
   readonly spread: number;
   /** A lighthouse goes round once in this many seconds. */
   readonly turnsEvery?: number;
+  /** Somebody can walk to it, so it is where it is, and not only over that way. */
+  readonly near?: true;
+  /** Ours: as bright as the fire is, and only from further off than this, metres, which is where the fire itself is no longer drawn. */
+  readonly fireFromM?: number;
+  /** It is not there until it is heard of, and then it goes by: where it has got to so many seconds later, and nothing when it has gone. */
+  readonly passes?: { readonly heard: string; readonly at: (seconds: number, bearing: number) => Passing | null };
+  /** It goes on and off, this often, seconds. */
+  readonly blinksEvery?: number;
+  /** It is higher than the clouds are, if there are any. */
+  readonly overCloud?: true;
+  /** It is another light, in water that is flat enough to have it. */
+  readonly inTheWater?: true;
+  /** There is open water between here and there, which has it as well, and this much of it, 0..1. There is one of these at a campsite, or none. */
+  readonly overWater?: number;
+  /** What is painted nearer than it is stands in front of it: trees. */
+  readonly amongTrees?: true;
+  /** 0..1: how much it goes up and down, as a flame does. */
+  readonly flickers?: number;
+  /** It is as bright as the fire here is, or was a moment ago. */
+  readonly asOurs?: true;
+  /** It is too faint for anybody to notice who is not looking straight at it, or as far to one side of it as this, radians. Through the binoculars they do. */
+  readonly noticedWithin?: number;
+  /** It is not there until that happens, and then: where it has got to, so many seconds into it. Nothing when it has gone. */
+  readonly happens?: { readonly secret: string; readonly at: (seconds: number, top: TopOfLand) => Passing | null };
+  /** It is there all night but for when that happens: 0..1, how much there is of it so many seconds into that. */
+  readonly outFor?: { readonly secret: string; readonly left: (seconds: number) => number };
+}
+
+/** How high the land comes up in that direction, as it is painted, radians over the level. */
+type TopOfLand = (bearing: number) => number;
+
+/** Something going by, now. */
+export interface Passing {
+  readonly x: number;
+  readonly z: number;
+  readonly up: number;
+  /** 0..1: how much of it there is to see. */
+  readonly much: number;
+  readonly colour?: number;
 }
 
 export interface Skyline {
@@ -43,14 +83,18 @@ export interface Skyline {
   /** How deep the ground mist lies, metres, and how far you see into it. */
   readonly mistTop: number;
   readonly mistM: number;
-  /** A windmill's wheel, which turns, so it is not in the painting. */
-  readonly wheel?: { readonly x: number; readonly z: number; readonly up: number; readonly radius: number; readonly facing: number };
+  /** What will change it, and when: when that happens, if it has not already. */
+  readonly changes?: Change & { readonly secret: string };
 }
 
 export interface SkylineOptions {
   readonly basin?: WaterBasin | undefined;
   readonly landmarks?: readonly PlacedLandmark[] | undefined;
   readonly seed: number;
+  /** How high the ground is round the fire, as it is drawn, for a light that somebody can stand under. */
+  readonly ground?: (x: number, z: number) => number;
+  /** What has happened here on other nights, for what it has left. */
+  readonly leftHere?: readonly { readonly secretId: string }[] | undefined;
 }
 
 /* --- Making hills --------------------------------------------------------- */
@@ -75,11 +119,10 @@ const roundFrom = (x: number, z: number, bearing: number): number => {
   const off = Math.abs(Math.atan2(z, x) - bearing) % (2 * Math.PI);
   return off > Math.PI ? 2 * Math.PI - off : off;
 };
+/** Which side of one way another is, and how far round. They may be a whole turn apart. */
+const turnBetween = (from: number, to: number): number => Math.atan2(Math.sin(to - from), Math.cos(to - from));
 /** Which side of it, too. */
-const turnFrom = (x: number, z: number, bearing: number): number => {
-  const off = Math.atan2(z, x) - bearing;
-  return Math.atan2(Math.sin(off), Math.cos(off));
-};
+const turnFrom = (x: number, z: number, bearing: number): number => turnBetween(bearing, Math.atan2(z, x));
 
 /** Rolling ground, 0..1, in lumps this many metres across. */
 function swell(x: number, z: number, across: number, seed: number, octaves = 3): number {
@@ -191,9 +234,162 @@ const at = (bearing: number, distance: number): { x: number; z: number } => ({
   z: Math.sin(bearing) * distance,
 });
 
+/* --- What goes by --------------------------------------------------------- */
+
+/** There and gone: it comes on over this much of the way at the one end, and goes off over as much at the other. */
+const comesAndGoes = (through: number, over: number): number => ease(0, over, through) * (1 - ease(1 - over, 1, through));
+
+/** "A tiny moving light and a sound that arrives long after it has passed." */
+const PLANE_UP_M = 9500;
+const plane: FarLight = {
+  ...at(0, 1),
+  id: 'plane',
+  up: PLANE_UP_M,
+  colour: 0xfff2dc,
+  spread: 0.009,
+  blinksEvery: 1.2,
+  overCloud: true,
+  passes: {
+    heard: 'plane_high',
+    at: (seconds, bearing) => {
+      const through = seconds / PLANE.overS;
+      if (through > 1) return null;
+      const [x, up, z] = planeAt(bearing, through);
+      return { x: x * PLANE_UP_M, up: up * PLANE_UP_M, z: z * PLANE_UP_M, much: comesAndGoes(through, 0.03) };
+    },
+  },
+};
+
+/** How far over the edge of everything it is, metres: a road across a lake bed is on a bank, and the air over one lifts it. */
+const TRUCK_UP_M = 80;
+/** The front of it, the side of it with its row of little lamps, and the back. */
+const TRUCK_SHOWS = [
+  { until: 0.44, colour: 0xffe6b8, much: 1.3 },
+  { until: 0.56, colour: 0xffa850, much: 0.75 },
+  { until: 1, colour: 0xff4a26, much: 1 },
+] as const;
+
+/** "Ten kilometres off, audible for four minutes, gone. You can see its lights the whole time." And in the mirror, as far under the edge of it. */
+const truck = (water: number, inTheWater = false): FarLight => ({
+  ...at(water + TRUCK.aside, TRUCK.awayM),
+  id: inTheWater ? 'truck-in-the-water' : 'truck',
+  up: EYE,
+  colour: TRUCK_SHOWS[0].colour,
+  spread: 0.018,
+  ...(inTheWater ? { inTheWater: true } : {}),
+  passes: {
+    heard: 'distant_truck',
+    at: (seconds, bearing) => {
+      const through = seconds / TRUCK.forS;
+      if (through > 1) return null;
+      const { colour, much } = TRUCK_SHOWS.find(({ until }) => through <= until) ?? TRUCK_SHOWS[2];
+      return { ...at(truckBearing(water, bearing, through), TRUCK.awayM), up: EYE + (inTheWater ? -TRUCK_UP_M : TRUCK_UP_M), much: much * comesAndGoes(through, 0.05), colour };
+    },
+  },
+});
+
+/* --- What happens once in a while ------------------------------------------ */
+
+const between = (a: number, b: number, t: number): number => a + (b - a) * t;
+
+/**
+ * "A single warm light moves slowly along the loop road above the site and does
+ * not stop." So far round from the way in at the one end and at the other.
+ *
+ * From behind whoever is on the log, and it goes out of sight in front of them:
+ * the crickets have stopped for the best part of a minute by the time that
+ * there is anything to see. It is as quick as somebody running, and it does not
+ * go up and down.
+ */
+const LANTERN = { overS: 100, from: 1.2, to: -1.75, awayM: 107, upM: 1.1 } as const;
+const lantern = (height: Country['height']): FarLight => {
+  const along = (through: number): { x: number; z: number; up: number } => {
+    const { x, z } = at(TRAIL_BEARING + between(LANTERN.from, LANTERN.to, through), LANTERN.awayM + 11 * Math.sin(through * 7));
+    return { x, z, up: height(x, z) + LANTERN.upM };
+  };
+  return {
+    ...along(0),
+    id: 'the-lantern',
+    colour: 0xffb057,
+    // It lights up what it goes by: without that it was one more spark off the fire.
+    spread: 0.05,
+    flickers: 0.12,
+    amongTrees: true,
+    happens: {
+      secret: 'ph_lantern_on_the_road',
+      at: (seconds) => {
+        const through = seconds / LANTERN.overS;
+        return through > 1 ? null : { ...along(through), much: comesAndGoes(through, 0.05) };
+      },
+    },
+  };
+};
+
+/** "A small white light works its way along the ridgeline, stops for a while, and goes on." So far round from the tarn. */
+const HEADLAMP = { from: -0.44, to: 0.36, walksS: 95, standsS: 25, awayM: 800 } as const;
+const headlamp = (tarn: number): FarLight => ({
+  ...at(tarn, HEADLAMP.awayM),
+  id: 'the-headlamp',
+  up: EYE,
+  colour: 0xe8f0ff,
+  spread: 0.0085,
+  happens: {
+    secret: 'mc_the_light_on_the_ridge',
+    at: (seconds, top) => {
+      const { from: one, to: other, walksS, standsS, awayM } = HEADLAMP;
+      const walked = seconds - Math.min(standsS, Math.max(0, seconds - walksS));
+      const through = walked / (2 * walksS);
+      if (through > 1) return null;
+      const bearing = tarn + between(one, other, through);
+      // On somebody's head, and they are on the top of it.
+      return { ...at(bearing, awayM), up: EYE + awayM * Math.tan(top(bearing) + 0.0022), much: comesAndGoes(through, 0.02) };
+    },
+  },
+});
+
+/**
+ * "It behaves exactly like a campfire, including going out." Somebody puts a
+ * match to it and it comes up, and after that it burns down: lower, and redder.
+ */
+const islandFire = (spot: { readonly x: number; readonly z: number; readonly up: number }): FarLight => ({
+  ...spot,
+  id: 'the-island-fire',
+  colour: 0xff8f3e,
+  // On the undersides of three spruce.
+  spread: 0.027,
+  flickers: 0.4,
+  overWater: 0.6,
+  happens: {
+    secret: 'ln_the_island_light',
+    at: (seconds) => {
+      if (seconds > 124) return null;
+      const down = ease(58, 118, seconds);
+      const colour = [0xff8f3e, 0xff7a30, 0xf05a22, 0xc8401a][Math.min(3, Math.floor(down * 4))]!;
+      return { ...spot, much: ease(0, 12, seconds) * (1 - 0.86 * down) * (1 - ease(119, 124, seconds)), colour };
+    },
+  },
+});
+
 /* --- The twelve ----------------------------------------------------------- */
 
 type Site = (options: SkylineOptions) => Skyline;
+
+/** What colour the ground is at each of them in the middle of the day: what the floor is given, and what splashes up whatever stands on it. */
+export const FLOOR_BY_DAY = {
+  pine_hollow: 0x5b4837,
+  cedar_switchback: 0x4b4731,
+  cicada_bottoms: 0x58523f,
+  copperline_halt: 0x857a66,
+  foxglove_fells: 0x4d4b38,
+  lantern_mesa: 0x9c6245,
+  longlight_shore: 0x8b8169,
+  loonwater_narrows: 0x85776d,
+  meltwater_cirque: 0x7d7e80,
+  mirror_flats: 0xb3aeb5,
+  sweetgrass_coulee: 0x97845a,
+  ashfall_barrens: 0x403e3b,
+} as const;
+export const floorByDay = (environmentId: string | undefined): number | undefined => (FLOOR_BY_DAY as Readonly<Record<string, number>>)[environmentId ?? ''];
 
 /** "The ground rises gently on three sides", and the creek goes out by the fourth. */
 const pineHollow: Site = ({ basin, seed }) => {
@@ -229,9 +425,9 @@ const pineHollow: Site = ({ basin, seed }) => {
         grows: (x, z) => 0.55 + 0.5 * swell(x, z, 60, seed + 3),
       }),
     },
-    floor: 0x5b4837,
+    floor: FLOOR_BY_DAY.pine_hollow,
     bed: 0x7a7060,
-    lights: [],
+    lights: [lantern(height)],
     clearM: 4200,
     mistTop: 9,
     mistM: 240,
@@ -272,7 +468,7 @@ const cedarSwitchback: Site = ({ basin, seed }) => {
         grows: () => 0.85,
       }),
     },
-    floor: 0x4b4731,
+    floor: FLOOR_BY_DAY.cedar_switchback,
     bed: 0x5d6253,
     lights: [],
     clearM: 1500,
@@ -288,7 +484,7 @@ const cicadaBottoms: Site = ({ basin, seed }) => {
   const wet = (x: number, z: number): boolean =>
     water !== null && pastShore(water, x, z) > 0 && pastShore(water, x, z) < bank + 30 * (swell(x, z, 90, seed) - 0.5);
   // "A small yellow light, a long way off through the trunks. It has to be a porch."
-  const porch = at((water?.bearing ?? 0.4) - 0.16, 190);
+  const porch = at((water?.bearing ?? 0.4) + ROUND_FROM_THE_WATER.porch, 190);
   return {
     country: {
       height: (x, z) => (wet(x, z) ? NO_LAND : 0.2 + 1.4 * swell(x, z, 60, seed)),
@@ -306,8 +502,14 @@ const cicadaBottoms: Site = ({ basin, seed }) => {
         grows: (x, z) => (wet(x, z) ? 0.05 : 0.9) * ease(0.008, 0.03, roundFrom(x, z, Math.atan2(porch.z, porch.x))),
       }),
     },
-    floor: 0x58523f,
-    lights: [{ id: 'the_far_light', ...porch, up: 3.4, colour: 0xffc766, spread: 0.012 }],
+    floor: FLOOR_BY_DAY.cicada_bottoms,
+    lights: [
+      {
+        id: 'the_far_light', ...porch, up: 3.4, colour: 0xffc766, spread: 0.012, overWater: 1,
+        // "It comes back on about twenty minutes later." By the sky's clock, which is what minutes are here.
+        outFor: { secret: 'cb_the_far_light_goes_out', left: (seconds) => (seconds < 116 ? 0 : 1) },
+      },
+    ],
     clearM: 1100,
     mistTop: 26,
     mistM: 170,
@@ -315,7 +517,8 @@ const cicadaBottoms: Site = ({ basin, seed }) => {
 };
 
 /** "That metre is the only topography for kilometres." */
-const copperlineHalt: Site = ({ seed }) => {
+const copperlineHalt: Site = ({ seed, landmarks, ground = (x, z) => terrainHeight(x, z, seed, 0.7) }) => {
+  const post = landmarks?.find(({ id }) => id === 'lamp_post');
   const height = (x: number, z: number): number => {
     const d = span(x, z);
     return (
@@ -326,12 +529,6 @@ const copperlineHalt: Site = ({ seed }) => {
   const scrub = rgb(0x8c7b52);
   const dust = rgb(0xa08560);
   const hills = rgb(0x86705c);
-  const down = TRACK.bearing;
-  // Beside the line, which runs seven metres from the fire.
-  const gantry = {
-    x: Math.cos(down) * 330 - Math.sin(down) * TRACK.offsetM,
-    z: Math.sin(down) * 330 + Math.cos(down) * TRACK.offsetM,
-  };
   return {
     country: {
       height,
@@ -358,19 +555,26 @@ const copperlineHalt: Site = ({ seed }) => {
           kinds: [{ shape: 'broadleaf', colour: 0x7f8f4e, tall: [6, 11] }],
           grows: (x, z) => 0.8 * ease(0.62, 0.8, swell(x, z, 260, seed + 6)),
         }),
-        { ...gantry, tall: 19, shape: 'gantry', colour: rgb(0x34363a), seed },
       ],
     },
-    floor: 0x857a66,
+    floor: FLOOR_BY_DAY.copperline_halt,
     lights: [
-      { id: 'signal-red', x: gantry.x - Math.sin(down) * 3.7, z: gantry.z + Math.cos(down) * 3.7, up: 17.2, colour: 0xff3b2a, spread: 0.0055 },
-      { id: 'signal-green', x: gantry.x + Math.sin(down) * 3.7, z: gantry.z - Math.cos(down) * 3.7, up: 17.2, colour: 0x3dff9a, spread: 0.0055 },
+      // The gantry is not in the painting: somebody can walk to it. See `render/line.ts`.
+      ...GLASSES.map(({ id, x, z, up }) => ({ id, x, z, up, colour: id === 'signal-red' ? 0xff3b2a : 0x3dff9a, spread: 0.0055, near: true as const })),
+      // And look back from there.
+      { id: 'our-fire', x: 0, z: 0, up: 0.5, colour: 0xff8a3a, spread: 0.009, near: true, fireFromM: 150 },
+      // "You come up the line and there is a light on the lamp post, which has had no lamp for decades."
+      ...(post ? [onThePost(onTheBracket(post, ground))] : []),
     ],
     clearM: 24000,
     mistTop: 5,
     mistM: 1900,
   };
 };
+
+const onThePost = (flame: { readonly x: number; readonly up: number; readonly z: number }): FarLight => ({
+  id: 'the-lamp', ...flame, colour: 0xffb45a, spread: 0.085, near: true, happens: { secret: 'ch_the_lamp_lights', at: () => ({ ...flame, much: 0.9 }) },
+});
 
 /** "Long slow swells with peat hags cut into them." Down to the beck, up to the cairn. */
 const foxgloveFells: Site = (options) => {
@@ -407,7 +611,7 @@ const foxgloveFells: Site = (options) => {
       to: 9000,
       standing: [{ ...cairnAt, tall: 6, shape: 'cairn', colour: rgb(0x4c4d50), seed }],
     },
-    floor: 0x4d4b38,
+    floor: FLOOR_BY_DAY.foxglove_fells,
     bed: 0x6a5338,
     lights: [],
     clearM: 5200,
@@ -449,6 +653,16 @@ const lanternMesa: Site = (options) => {
     for (const [i, o] of others.entries()) h = Math.max(h, butte(x, z, o.x, o.z, o.radius, o.tall, seed + i) - 20);
     return Math.max(h, from(12000, 21000, d, () => 520 * swell(x, z, 9000, seed + 8) ** 1.6));
   };
+  // "A single warm light near the top of the far butte", on the side of it that is towards you.
+  const window = { ...at(toward + 0.045, 1000), up: 143 };
+  const litWindow: FarLight = {
+    ...window,
+    id: 'lit-window',
+    colour: 0xffbf73,
+    spread: 0.006,
+    noticedWithin: 0.24,
+    happens: { secret: 'lm_lit_window', at: (seconds) => (seconds < 30 ? { ...window, much: 0.6 } : null) },
+  };
   const sand = rgb(0xa86a48);
   const slick = rgb(0xb5714d);
   const wall = rgb(0xa24d33);
@@ -483,40 +697,60 @@ const lanternMesa: Site = (options) => {
         grows: (x, z) => 0.8 * ease(0.42, 0.7, swell(x, z, 170, seed + 9)),
       }),
     },
-    floor: 0x9c6245,
-    lights: [],
+    floor: FLOOR_BY_DAY.lantern_mesa,
+    lights: [plane, litWindow],
     clearM: 34000,
     mistTop: 6,
     mistM: 6000,
   };
 };
 
+/** How high it is, metres, and how high up in the glass at the top of it the lamp is. */
+const LIGHTHOUSE = { tall: 25, lampAt: 22 } as const;
+
+/** Where the land is highest against the sky, about that way: whatever stands there is seen down to its foot. */
+function onTheSkyline(height: Country['height'], about: number, nearest: number, furthest: number): { x: number; z: number } {
+  const bearing = betweenColumns(about);
+  const climb = (d: number): number => (height(Math.cos(bearing) * d, Math.sin(bearing) * d) - EYE) / d;
+  let best = nearest;
+  for (let d = nearest; d <= furthest; d += 2) if (climb(d) > climb(best)) best = d;
+  return at(bearing, best);
+}
+
 /** "A cold-water Pacific beach below a headland", and the light on the point. */
 const longlightShore: Site = ({ basin, seed }) => {
   const sea = basin ?? { bearing: 0, distanceM: 9.5, depthM: 1.6 };
   /** How far out the land comes at this distance along the beach. */
   const cape = (along: number): number => 480 * ease(330, 760, along) * (1 - ease(900, 1050, along)) - 26 * ease(60, 300, Math.abs(along));
-  const land = (x: number, z: number): number => cape(alongShore(sea, x, z)) + 14 * (swell(x, z, 60, seed) - 0.5) - pastShore(sea, x, z);
+  /** How much of it is headland, and not the back of a beach. */
+  const headland = (along: number): number => ease(300, 620, along);
+  const land = (x: number, z: number): number => {
+    const along = alongShore(sea, x, z);
+    // The sea has been at the head of it longest: it has bays in it, and buttresses between them.
+    return cape(along) + (14 + 74 * headland(along)) * (swell(x, z, 60 + 90 * headland(along), seed) - 0.5) - pastShore(sea, x, z);
+  };
   const height = (x: number, z: number): number => {
     const inland = land(x, z);
     if (inland < 0) return NO_LAND;
-    const along = alongShore(sea, x, z);
-    const head = ease(300, 620, along);
+    const head = headland(alongShore(sea, x, z));
+    // It comes down to the end in two steps.
+    const past = pastShore(sea, x, z);
+    const down = 1 - 0.3 * ease(330, 372, past) - 0.34 * ease(414, 440, past);
     return (
       ease(0, 26, inland) * 1.4 +
-      // Gullies down the face of it, and slumps at the foot of each.
-      from(20, 60, inland, () => 7 * (crags(x, z, 34, seed + 5, 3) - 0.45) * (1 - ease(120, 220, inland))) +
-      from(24, 90 - 60 * head, inland, () => (15 + 22 * head) * (0.75 + 0.5 * swell(x, z, 120, seed + 1))) +
+      // Gullies down the back of the beach, and slumps at the foot of each.
+      from(20, 60, inland, () => 7 * (1 - head) * (crags(x, z, 34, seed + 5, 3) - 0.45) * (1 - ease(120, 220, inland))) +
+      from(24, 90 - 60 * head, inland, () => (15 + 22 * head) * down * (0.75 + 0.5 * swell(x, z, 120, seed + 1))) +
       from(200, 1500, inland, () => 130 * swell(x, z, 700, seed + 2)) +
       from(2500, 9000, span(x, z), () => 720 * swell(x, z, 3600, seed + 3) ** 1.4 * ease(0, 2500, inland))
     );
   };
-  const point = {
-    x: Math.cos(sea.bearing) * (sea.distanceM + 452) - Math.sin(sea.bearing) * 832,
-    z: Math.sin(sea.bearing) * (sea.distanceM + 452) + Math.cos(sea.bearing) * 832,
-  };
+  // Out at the end of it, and on the edge, where it stands against the sky. It was behind that edge, with its foot in the sea and its lamp shining through forty metres of rock.
+  const point = onTheSkyline(height, sea.bearing + ROUND_FROM_THE_WATER.point, 500, 950);
   const sand = rgb(0x8f8668);
-  const cliff = rgb(0x6c6455);
+  const cliff = rgb(0x857a66);
+  const slate = rgb(0x4d4941);
+  const rock: Rgb = [0, 0, 0];
   const grass = rgb(0x5d6642);
   const salal = rgb(0x34472f);
   const wood = rgb(0x2b3d30);
@@ -527,8 +761,12 @@ const longlightShore: Site = ({ basin, seed }) => {
         mixInto(o, sand, grass, ease(2.5, 6, h + 5 * (swell(x, z, 16, seed + 14) - 0.5)));
         mixInto(o, o, salal, ease(0.46, 0.6, swell(x, z, 21, seed + 15)) * ease(3, 7, h) * 0.9);
         mixInto(o, o, wood, ease(20, 60, h));
-        mixInto(o, o, cliff, ease(0.24, 0.5, steep + 0.2 * (swell(x, z, 9, seed + 16) - 0.5)));
-        paint(o, o, grain(x, z, seed, 5));
+        // Laid down flat, and tipped up a little since. Up a cliff it is only how high it is that changes.
+        const along = alongShore(sea, x, z);
+        const layer = speck(Math.floor((h + 0.035 * along + 5 * swell(x, z, 70, seed + 18)) / 4.2), 3, 77);
+        mixInto(rock, slate, cliff, layer);
+        mixInto(o, o, rock, ease(0.24, 0.5, steep + 0.2 * (swell(x, z, 9, seed + 16) - 0.5)));
+        paint(o, o, steep > 0.4 ? grain(along, h * 1.5, seed, 9) : grain(x, z, seed, 5));
       },
       from: 44,
       to: 16000,
@@ -556,11 +794,17 @@ const longlightShore: Site = ({ basin, seed }) => {
             return h === NO_LAND ? 0 : ease(2, 5, h) * ease(0.36, 0.6, swell(x, z, 26, seed + 17));
           },
         }),
-        { ...point, tall: 25, shape: 'lighthouse', colour: rgb(0xd9d6cb), seed },
+        { ...point, tall: LIGHTHOUSE.tall, shape: 'lighthouse', colour: rgb(0xd9d6cb), seed },
       ],
     },
-    floor: 0x8b8169,
-    lights: [{ id: 'point_light', ...point, up: Math.max(0, height(point.x, point.z)) + 22, colour: 0xfff0c8, spread: 0.05, turnsEvery: 9 }],
+    floor: FLOOR_BY_DAY.longlight_shore,
+    lights: [
+      {
+        id: 'point_light', ...point, up: height(point.x, point.z) + LIGHTHOUSE.lampAt, colour: 0xfff0c8, spread: 0.05, turnsEvery: 9, overWater: 1,
+        // It goes on turning in the dark. So when it is there again it is on the beat.
+        outFor: { secret: 'ls_light_stutters', left: (seconds) => 1 - ease(0, 0.3, seconds) + ease(40, 40.3, seconds) },
+      },
+    ],
     clearM: 9000,
     mistTop: 14,
     mistM: 900,
@@ -570,7 +814,7 @@ const longlightShore: Site = ({ basin, seed }) => {
 /** Shield country: water both sides, a low dark shore, and the island everybody looks at. */
 const loonwaterNarrows: Site = ({ basin, seed }) => {
   const lake = basin ?? { bearing: 0, distanceM: 9.5, depthM: 1.6 };
-  const facing = lake.bearing + 0.2;
+  const facing = lake.bearing + ROUND_FROM_THE_WATER.island;
   const island = at(facing, 330);
   const height = (x: number, z: number): number => {
     const past = pastShore(lake, x, z);
@@ -587,6 +831,8 @@ const loonwaterNarrows: Site = ({ basin, seed }) => {
       from(200, 2600, inland, () => 92 * swell(x, z, 1300, seed + 3))
     );
   };
+  // "At the base of the three spruce", on the side that is towards the camp.
+  const hearth = { x: island.x - Math.sin(facing) * 10 - Math.cos(facing) * 9, z: island.z + Math.cos(facing) * 10 - Math.sin(facing) * 9 };
   const granite = rgb(0x9c8378);
   const floor = rgb(0x3f4a33);
   const wood = rgb(0x2b3c2e);
@@ -633,8 +879,8 @@ const loonwaterNarrows: Site = ({ basin, seed }) => {
         })),
       ],
     },
-    floor: 0x85776d,
-    lights: [],
+    floor: FLOOR_BY_DAY.loonwater_narrows,
+    lights: [islandFire({ ...hearth, up: height(hearth.x, hearth.z) + 0.7 })],
     clearM: 9000,
     mistTop: 5,
     mistM: 1500,
@@ -648,8 +894,11 @@ const RANGES = [
   { offM: 11000, deepM: 2600, tall: 1750 },
 ] as const;
 
+/** The night that the middle snowfield does. */
+const LETS_GO = 'mc_the_thaw';
+
 /** "Four hundred metres of grey rock closing the bowl", and a lip on the other side. */
-const meltwaterCirque: Site = ({ basin, seed }) => {
+const meltwaterCirque: Site = ({ basin, seed, leftHere = [] }) => {
   const tarn = basin?.bearing ?? 0;
   const height = (x: number, z: number): number => {
     const d = span(x, z);
@@ -687,51 +936,61 @@ const meltwaterCirque: Site = ({ basin, seed }) => {
   const scree = rgb(0x8e8a84);
   const snow = rgb(0xe6edf4);
   const larch = rgb(0x33463a);
-  // "Three snowfields, high on the headwall."
-  const fields = [
-    { turn: -0.52, up: 262, wide: 0.15, deep: 42 },
-    { turn: 0.07, up: 306, wide: 0.11, deep: 38 },
-    { turn: 0.61, up: 232, wide: 0.18, deep: 36 },
-  ];
-  return {
-    country: {
-      height,
-      surface: (x, z, h, steep, o) => {
-        const d = span(x, z);
-        const turn = turnFrom(x, z, tarn);
-        mixInto(o, scree, granite, ease(30, 90, h));
-        // Cracks and ribs run down it, and the wet ones are black.
-        const crack = crags(turn * 260, h * 0.16, 17, seed + 11, 3);
-        mixInto(o, o, dark, ease(0.42, 0.8, crack) * ease(0.1, 0.3, steep) * 0.8);
-        paint(o, o, grain(turn * 300, h * 0.7, seed, 5));
-        let white = 0;
-        for (const field of fields) {
-          const across = (turn - field.turn) / field.wide;
-          const down = (h - field.up - 26 * across) / field.deep;
-          white = Math.max(white, 1 - (across * across + down * down) - 0.55 * (lumps(turn * 60, h * 0.09, seed + 15) - 0.3));
-        }
-        // And whatever has caught on the ledges, and lies on the peaks beyond.
-        if (h > 150 && steep < 0.2 && lumps(turn * 90, h * 0.12, seed + 16) > 0.66) white = Math.max(white, 0.3);
-        if (d > 1700) {
-          mixInto(o, larch, granite, ease(170, 300, h + 120 * (swell(x, z, 420, seed + 21, 2) - 0.5)));
-          mixInto(o, o, dark, 0.5 * ease(0.4, 0.7, crags(x, z, 380, seed + 22, 2)));
-          white = ease(330, 560, h + 260 * (swell(x, z, 700, seed + 20, 2) - 0.5)) * (0.25 + 0.75 * ease(0.42, 0.2, steep));
-        }
-        if (white > 0.12) paint(o, snow, 0.92 + 0.1 * lumps(turn * 200, h, seed + 18));
-      },
-      from: 84,
-      to: 16000,
-      standing: plant({
-        from: 90, to: 420, crowd: 0.08, seed: seed + 81,
-        kinds: [{ shape: 'bush', colour: 0x4a573a, tall: [1.2, 3] }],
-        grows: (x, z) => {
-          const h = height(x, z);
-          return h === NO_LAND || h > 60 ? 0 : 0.8 * ease(0.45, 0.7, swell(x, z, 40, seed + 19));
-        },
-      }),
+  const bushes = plant({
+    from: 90, to: 420, crowd: 0.08, seed: seed + 81,
+    kinds: [{ shape: 'bush', colour: 0x4a573a, tall: [1.2, 3] }],
+    grows: (x, z) => {
+      const h = height(x, z);
+      return h === NO_LAND || h > 60 ? 0 : 0.8 * ease(0.45, 0.7, swell(x, z, 40, seed + 19));
     },
-    floor: 0x7d7e80,
-    lights: [],
+  });
+  /** Before the night that the middle snowfield lets go, and after it. */
+  const bowl = (after: boolean): Country => ({
+    height,
+    surface: (x, z, h, steep, o) => {
+      const d = span(x, z);
+      const turn = turnFrom(x, z, tarn);
+      mixInto(o, scree, granite, ease(30, 90, h));
+      // Cracks and ribs run down it, and the wet ones are black.
+      const crack = crags(turn * 260, h * 0.16, 17, seed + 11, 3);
+      mixInto(o, o, dark, ease(0.42, 0.8, crack) * ease(0.1, 0.3, steep) * 0.8);
+      paint(o, o, grain(turn * 300, h * 0.7, seed, 5));
+      // "Three snowfields, high on the headwall."
+      let white = d > 1700 ? 0 : snowOn(turn, h, seed, after);
+      if (after && d <= 1700 && white <= IS_SNOW) leftOn(turn, h, seed, o);
+      // And whatever has caught on the ledges, and lies on the peaks beyond.
+      if (h > 150 && steep < 0.2 && lumps(turn * 90, h * 0.12, seed + 16) > 0.66) white = Math.max(white, 0.3);
+      if (d > 1700) {
+        mixInto(o, larch, granite, ease(170, 300, h + 120 * (swell(x, z, 420, seed + 21, 2) - 0.5)));
+        mixInto(o, o, dark, 0.5 * ease(0.4, 0.7, crags(x, z, 380, seed + 22, 2)));
+        white = ease(330, 560, h + 260 * (swell(x, z, 700, seed + 20, 2) - 0.5)) * (0.25 + 0.75 * ease(0.42, 0.2, steep));
+      }
+      if (white > IS_SNOW) paint(o, snow, 0.92 + 0.1 * lumps(turn * 200, h, seed + 18));
+    },
+    from: 84,
+    to: 16000,
+    // What was in the way of it is under it.
+    standing: after ? bushes.filter(({ x, z }) => fanAt(turnFrom(x, z, tarn), height(x, z), seed) <= 0.2) : bushes,
+  });
+  const isOver = leftHere.some(({ secretId }) => secretId === LETS_GO);
+  return {
+    country: bowl(isOver),
+    ...(isOver
+      ? {}
+      : {
+          changes: {
+            secret: LETS_GO,
+            leaves: bowl(true),
+            from: tarn + ROUND_FROM_THE_WATER.middleSnow - 0.23,
+            to: tarn + ROUND_FROM_THE_WATER.middleSnow + 0.24,
+            goes: (seconds, still) => {
+              const at = goingOn(seconds, seed, still);
+              return (bearing, high, up, out) => at(turnBetween(tarn, bearing), high, up, out);
+            },
+          },
+        }),
+    floor: FLOOR_BY_DAY.meltwater_cirque,
+    lights: [headlamp(tarn)],
     clearM: 21000,
     mistTop: 10,
     mistM: 5200,
@@ -750,6 +1009,18 @@ const mirrorFlats: Site = ({ basin, seed }) => {
     const up = ease(30000, 41000, d) * (460 + 1500 * line * (0.35 + 0.85 * crags(x, z, 9000, seed)));
     return up * (0.62 + 0.38 * ease(0.16, 0.5, swell(x, z, 30000, seed + 2, 2)));
   };
+  // "Far out on the flats, in the direction of nothing." It is the right colour and the right size, and when you put a log on yours it is brighter.
+  const nothing = { ...at(toward - 0.75, 2600), up: 1.1 };
+  const otherFire: FarLight = {
+    ...nothing,
+    id: 'the-other-fire',
+    colour: 0xff8a3a,
+    spread: 0.0085,
+    flickers: 0.25,
+    asOurs: true,
+    overWater: 0.6,
+    happens: { secret: 'mf_your_own_light', at: (seconds) => ({ ...nothing, much: ease(0, 5, seconds) }) },
+  };
   const salt = rgb(0xb7b2ba);
   const dry = rgb(0xd0ccd0);
   const range = rgb(0x6b6a78);
@@ -767,8 +1038,8 @@ const mirrorFlats: Site = ({ basin, seed }) => {
       to: 60000,
       standing: [],
     },
-    floor: 0xb3aeb5,
-    lights: [],
+    floor: FLOOR_BY_DAY.mirror_flats,
+    lights: [truck(toward), truck(toward, true), otherFire],
     clearM: 30000,
     mistTop: 60,
     mistM: 90000,
@@ -797,20 +1068,13 @@ const sweetgrassCoulee: Site = (options) => {
       from(9000, 24000, d, () => 260 * swell(x, z, 8000, seed + 3) ** 2.2)
     );
   };
-  const toMill = bearingOf(options, 'windmill', 3.7);
-  const mill = at(toMill, 176);
+  const toMill = bearingOf(options, 'windmill', Math.PI);
   const grass = rgb(0xb09a5c);
   const green = rgb(0x8c8a4c);
   const clay = rgb(0xa98a64);
-  const ground = height(mill.x, mill.z);
-  const footing = ground === NO_LAND ? 0 : ground;
   return {
     country: {
-      height: (x, z) => {
-        const h = height(x, z);
-        // It stands on something, wherever along the river that puts it.
-        return h === NO_LAND && span(x - mill.x, z - mill.z) < 6 ? 0 : h;
-      },
+      height,
       surface: (x, z, _h, steep, o) => {
         mixInto(o, grass, green, ease(0.42, 0.68, swell(x, z, 75, seed + 5)));
         mixInto(o, o, clay, ease(0.12, 0.24, steep));
@@ -830,17 +1094,15 @@ const sweetgrassCoulee: Site = (options) => {
           grows: (x, z) => {
             const past = pastShore(river, x, z);
             const near = past > 0 ? past - 66 : -past - 60;
-            // And none in front of the mill, which is to be seen against the sky.
+            // And none behind the mill, which is to be seen against the sky.
             const clear = ease(0.18, 0.3, roundFrom(x, z, toMill));
             return near < 0 ? 0 : clear * 0.8 * (1 - ease(20, 90, near)) * ease(0.4, 0.62, swell(x, z, 110, seed + 6));
           },
         }),
-        { ...mill, tall: 14, shape: 'windmill', colour: rgb(0x4a4f56), seed },
       ],
     },
-    floor: 0x97845a,
+    floor: FLOOR_BY_DAY.sweetgrass_coulee,
     lights: [],
-    wheel: { ...mill, up: footing + 14.2, radius: 2.7, facing: Math.atan2(mill.z, mill.x) + 0.5 },
     clearM: 30000,
     mistTop: 5,
     mistM: 2400,
@@ -905,7 +1167,7 @@ const ashfallBarrens: Site = ({ seed }) => {
       to: 20000,
       standing: [],
     },
-    floor: 0x403e3b,
+    floor: FLOOR_BY_DAY.ashfall_barrens,
     bed: 0x9a7a4e,
     lights: [],
     clearM: 24000,

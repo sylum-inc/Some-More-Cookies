@@ -9,12 +9,14 @@
 import { describe, expect, it } from 'vitest';
 import {
   createPlace,
+  sinceHeard,
   stepPlace,
   surveyPlace,
   nightColdness,
   type PlaceConditions,
   type PlaceNotes,
 } from '../src/place.js';
+import { angleDelta } from '../src/math.js';
 import { Rng } from '../src/rng.js';
 import { arrive, createRitual, setPresence, stepRitual } from '../src/ritual.js';
 import { SIM_DT } from '../src/types.js';
@@ -29,8 +31,8 @@ const NOTES: PlaceNotes = {
   reverb: 'Short, dry, absorbed.',
   nightRangeC: { min: 2, max: 11 },
   distant: [
-    { id: 'far_car', label: 'A car on the loop road', weight: 3, minGapSeconds: 240, note: 'Tyres on gravel, then nothing.' },
-    { id: 'snag_creak', label: 'The snag creaks', weight: 5, minGapSeconds: 90, note: 'A long wooden complaint overhead.' },
+    { id: 'far_car', label: 'A car on the loop road', weight: 3, minGapSeconds: 240 },
+    { id: 'snag_creak', label: 'The snag creaks', weight: 5, minGapSeconds: 90 },
   ],
 };
 
@@ -41,7 +43,6 @@ function conditions(overrides: Partial<PlaceConditions> = {}): PlaceConditions {
     temperatureC: 9,
     windSpeed: 0.6,
     precipitation: 0,
-    distanceFromFire: 1.2,
     fireHarried: false,
     ...overrides,
   };
@@ -72,9 +73,13 @@ function listen(
 }
 
 describe('a place saying what it is like', () => {
-  it('says the ground under your feet, once, shortly after you arrive', () => {
-    const { remarks } = listen(NOTES, 60, conditions({ elapsed: 0 }));
-    expect(remarks.filter((id) => id === 'ground')).toHaveLength(1);
+  it('leaves the ground and the shape of the land to somebody who asks', () => {
+    // Both are in front of whoever is standing there, at every moment, and
+    // neither is news. On the wildest night there is it still says neither.
+    const wild = conditions({ windSpeed: 5, temperatureC: 1, deepNight: true, fireHarried: true });
+    const { remarks } = listen(NOTES, 600, wild);
+    expect(remarks).toEqual(['wind', 'exposure', 'temperature']);
+    expect(surveyPlace(NOTES, wild)).toEqual(expect.arrayContaining([NOTES.ground, NOTES.elevation]));
   });
 
   it('says nothing at all about wind until the wind does something', () => {
@@ -105,12 +110,21 @@ describe('a place saying what it is like', () => {
     expect(warm.remarks).toContain('insects');
   });
 
+  it('says what the tide has left on a night when it has, after a look at the rest of it', () => {
+    const shore: PlaceNotes = { ...NOTES, tide: 'The tide is a long way out.' };
+    const told = (lowWater: boolean, elapsed: number): string[] => listen(shore, 5, conditions({ lowWater, elapsed })).remarks;
+    expect(told(false, 400)).toEqual([]);
+    expect(told(true, 20)).toEqual([]);
+    expect(told(true, 60)).toEqual(['tide']);
+    expect(listen(NOTES, 5, conditions({ lowWater: true, elapsed: 60 })).remarks, 'and nowhere else').toEqual([]);
+  });
+
   it('never says the same thing twice, and never two things at once', () => {
     const place = createPlace();
     const rng = new Rng(11);
     const said: string[] = [];
     for (let i = 0; i < 60 * 900; i++) {
-      stepPlace(place, NOTES, conditions({ elapsed: i * SIM_DT, windSpeed: 4, temperatureC: 2, deepNight: true, distanceFromFire: 8, fireHarried: true }), SIM_DT, rng);
+      stepPlace(place, NOTES, conditions({ elapsed: i * SIM_DT, windSpeed: 4, temperatureC: 2, deepNight: true, fireHarried: true }), SIM_DT, rng);
       if (place.remark) said.push(place.remark.id);
       // A remark and a distant sound in the same breath is a paragraph.
       if (place.remark) expect(place.heard).toBeNull();
@@ -145,6 +159,34 @@ describe('hearing something a long way off', () => {
         expect(times[i]! - times[i - 1]!, `${id} came round too soon`).toBeGreaterThanOrEqual(spec.minGapSeconds);
       }
     }
+  });
+
+  it('is from another way every time, and can be asked about afterwards', () => {
+    const notes: PlaceNotes = { distant: NOTES.distant!.map((sound) => ({ ...sound, minGapSeconds: 1 })) };
+    const place = createPlace();
+    const rng = new Rng(11);
+    const ways: number[] = [];
+    for (let t = 0; t < 8 * 3600; t++) {
+      stepPlace(place, notes, conditions(), 1, rng);
+      if (!place.heard) continue;
+      ways.push(place.bearing);
+      expect(sinceHeard(place, place.heard.id)).toEqual({ seconds: 0, bearing: place.bearing });
+    }
+    expect(ways.length).toBeGreaterThan(60);
+    // Never by only a little, or it would be the same thing over again.
+    const round = ways.slice(1).map((way, i) => Math.abs(angleDelta(ways[i]!, way)));
+    expect(Math.min(...round)).toBeGreaterThan(1.09);
+    // And a truck is still where it was when something else has been heard since.
+    const [first, second] = [...place.lastHeard.entries()].sort(([, a], [, b]) => a.at - b.at);
+    expect(sinceHeard(place, first![0])).toEqual({ seconds: place.elapsed - first![1].at, bearing: first![1].bearing });
+    expect(first![1].bearing).not.toBe(second![1].bearing);
+    expect(sinceHeard(place, 'nothing of the kind')).toBeNull();
+  });
+
+  it('is nothing the wind would have to do, on a night with too little of it', () => {
+    const notes: PlaceNotes = { distant: NOTES.distant!.map((sound) => (sound.id === 'snag_creak' ? { ...sound, windMs: 1.2 } : sound)) };
+    expect(new Set(listen(notes, 3 * 3600, conditions({ windSpeed: 0.6 })).heard)).toEqual(new Set(['far_car']));
+    expect(new Set(listen(notes, 3 * 3600, conditions({ windSpeed: 1.6 })).heard)).toEqual(new Set(['far_car', 'snag_creak']));
   });
 
   it('is the same night at the same campsite twice over', () => {
@@ -250,8 +292,8 @@ describe('eeriness', () => {
       ...NOTES,
       eeriness,
       distant: [
-        { id: 'far_car', label: 'A car', weight: 3, minGapSeconds: 30, note: '' },
-        { id: 'snag_creak', label: 'The snag', weight: 5, minGapSeconds: 30, note: '' },
+        { id: 'far_car', label: 'A car', weight: 3, minGapSeconds: 30 },
+        { id: 'snag_creak', label: 'The snag', weight: 5, minGapSeconds: 30 },
       ],
     });
     const share = (notes: PlaceNotes): number => {
@@ -299,12 +341,12 @@ describe('eeriness', () => {
 /**
  * A campsite does not introduce itself over its own title card.
  *
- * The elevation remark's condition is "more than five and a half metres from
- * the fire", which is true of every frame of the walk in — so the campsite's
- * own description arrived during `arriving`, in a box, underneath the arrival
- * beat and on top of the title. Two pieces of prose about the same place at
- * once, before the player had done anything, which is the "loading screen with
- * trees" this module's own docstring exists to rule out.
+ * A remark can be true from the first frame — a cold night is cold all the way
+ * down the trail — so one used to arrive during `arriving`, in a box,
+ * underneath the arrival beat and on top of the title. Two pieces of prose
+ * about the same place at once, before the player had done anything, which is
+ * the "loading screen with trees" this module's own docstring exists to rule
+ * out.
  *
  * Found by opening the screenshot. Every assertion in the suite passed: they
  * knew the remark had been made and not where on the screen it was.
@@ -312,13 +354,15 @@ describe('eeriness', () => {
 describe('arriving', () => {
   const worldOf = () => ({
     place: {
-      ground: NOTES.ground,
-      elevation: NOTES.elevation,
+      temperature: NOTES.temperature,
+      // Cold by this place's own account whatever the weather rolls, so that
+      // there is always something it would like to say.
+      nightRangeC: { min: 40, max: 50 },
       distant: NOTES.distant,
     } as PlaceNotes,
   });
 
-  /** Walks in from out on the trail, which is where the elevation note fires. */
+  /** Stands out on the trail, and then at the fire. */
   function walkIn(seconds: number, stage: 'arriving' | 'settled'): string[] {
     const ritual = createRitual({ campsiteSeed: 'arrival', environmentId: 'pine_hollow', world: worldOf() });
     if (stage !== 'arriving') arrive(ritual);
@@ -338,16 +382,14 @@ describe('arriving', () => {
 
   it('and says it the moment they are actually here', () => {
     const said = walkIn(240, 'settled');
-    expect(said).toContain('ground');
-    expect(said).toContain('elevation');
+    expect(said).toContain('temperature');
   });
 
   /*
    * The same mistake at the other end of the night.
    *
-   * Walking to the SM-01 is walking away from the fire, so the elevation
-   * remark comes due — and lands while the player is looking into the open
-   * chamber at the thing the whole hour has been building to.
+   * A remark that comes due just then lands while the player is looking into
+   * the open chamber at the thing the whole hour has been building to.
    */
   it('says nothing over the reveal either', () => {
     const ritual = createRitual({ campsiteSeed: 'reveal', environmentId: 'pine_hollow', world: worldOf() });
@@ -355,7 +397,7 @@ describe('arriving', () => {
     // Set directly rather than driven through the machine: this is a test of
     // the gate, and the whole SM-01 sequence in between would be testing the
     // machine instead.
-    ritual.stage = 'reveal';
+    ritual.stage = ritual.making = 'reveal';
     const said: string[] = [];
     for (let i = 0; i < Math.round(240 / SIM_DT); i++) {
       setPresence(ritual, { position: { x: 9, y: 0, z: 6 }, speed: 0 });
@@ -369,7 +411,7 @@ describe('arriving', () => {
   it('but goes on talking while you are tending the fire', () => {
     const ritual = createRitual({ campsiteSeed: 'tending', environmentId: 'pine_hollow', world: worldOf() });
     arrive(ritual);
-    ritual.stage = 'roasting';
+    ritual.stage = ritual.making = 'roasting';
     const said: string[] = [];
     for (let i = 0; i < Math.round(240 / SIM_DT); i++) {
       setPresence(ritual, { position: { x: 9, y: 0, z: 6 }, speed: 0 });

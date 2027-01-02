@@ -9,9 +9,10 @@
 
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
-import { clamp01 } from '@somemore/sim';
+import { clamp01, type WindLine } from '@somemore/sim';
 import { createSpeciesGeometries } from '../render/flora.js';
-import { createFloraMaterial, createFloraUniforms, getFloraTile, type FloraUniforms } from '../render/floraMaterial.js';
+import { FULL_WIND_MS, createFloraMaterial, createFloraUniforms, getFloraTile, type FloraUniforms } from '../render/floraMaterial.js';
+import { setGust } from '../render/gust.js';
 import { SPECIES, SPECIES_SPEC, type SpeciesId } from '../render/floraSpecies.js';
 import { buildField, type InView } from '../render/inView.js';
 import { releasePs1Material, setSheen, type RenderSettings } from '../render/ps1.js';
@@ -28,9 +29,10 @@ export interface WoodWeather {
   chill: number;
   /** Snow settled so far, 0..1. */
   snow: number;
-  /** Metres a second, and the bearing it blows toward. */
+  /** Metres a second, and the bearing it blows toward. The same everywhere: what there is of a line of it on its way over is not in that. */
   windSpeed: number;
   windBearing: number;
+  line: WindLine | null;
   /** Seconds since the last frame, or zero to hold the trees still. */
   delta: number;
   /** The air above the treeline, as a packed sRGB colour. */
@@ -54,8 +56,6 @@ interface WoodLayer {
  */
 const FOLIAGE_NIGHT = 0.062;
 const FOLIAGE_DAY = 0.072;
-/** How hard a wind has to blow before a tree is bent as far as it goes, m/s. */
-const FULL_WIND_MS = 9;
 
 const CHILL = new THREE.Color(0x6a7686);
 
@@ -180,6 +180,7 @@ export function useWood(
       }
       const strength = clamp01(weather.windSpeed / FULL_WIND_MS);
       uniforms.uWind.value.set(Math.cos(weather.windBearing), Math.sin(weather.windBearing), strength);
+      setGust(weather.line);
       uniforms.uFloraTime.value += weather.delta;
       uniforms.uFloraSnow.value = weather.snow;
       // Already in the space the fog is mixed in, which is after the output

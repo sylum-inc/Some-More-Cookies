@@ -33,7 +33,9 @@
  */
 
 import * as THREE from 'three';
-import type { RitualState } from '@somemore/sim';
+import { nowAt, showing, skyEventSeen, type RitualState, type WalkableWorld } from '@somemore/sim';
+import { seenThroughIt } from '../render/mist.js';
+import { whereItIs } from '../scene/skyShow.js';
 
 /* Reused across calls — the shutter can be pressed often, and allocating a
  * frustum per press is the kind of garbage a 60 Hz product does not need. */
@@ -50,10 +52,12 @@ const forward = new THREE.Vector3();
  * practical legibility rather than the draw distance, which is longer.
  */
 const SUBJECT_RANGE_M = 26;
+/** And when there is one, a real fog has taken all of it but this much. */
+const A_TRACE = 0.05;
 
-/** Roughly an animal's body, sat on its ground position. */
+/** Roughly an animal, wherever it is standing, or sitting, or flying past. */
 const ANIMAL_RADIUS_M = 0.8;
-const ANIMAL_CENTRE_Y = 0.5;
+const ANIMAL_CENTRE_M = 0.35;
 
 /** Roughly a snag, a post or a boulder. Landmarks are large and few. */
 const LANDMARK_RADIUS_M = 1.6;
@@ -73,11 +77,14 @@ const SKYWARD_PITCH = 0.35;
  *
  * Returns simulation ids: species ids for animals, landmark ids for
  * landmarks, `'water'` for the water's edge, and the sky event's own name
- * when the camera is aimed up during one. Order is stable and duplicates are
+ * when the camera is aimed at it during one. Order is stable and duplicates are
  * removed, because `presence.photographed` is a latched list and a second fox
  * of the same species is not a second subject.
+ *
+ * `world` is the campsite as it is walked about in, which knows where the
+ * cairn is tonight.
  */
-export function subjectsInFrame(camera: THREE.Camera, ritual: RitualState): string[] {
+export function subjectsInFrame(camera: THREE.Camera, ritual: RitualState, world: Pick<WalkableWorld, 'interactables'> = { interactables: [] }): string[] {
   viewProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
   frustum.setFromProjectionMatrix(viewProjection);
 
@@ -88,7 +95,8 @@ export function subjectsInFrame(camera: THREE.Camera, ritual: RitualState): stri
   const inFrame = (x: number, y: number, z: number, radius: number): boolean => {
     sphere.center.set(x, y, z);
     sphere.radius = radius;
-    if (sphere.center.distanceTo(camera.position) > SUBJECT_RANGE_M + radius) return false;
+    const away = sphere.center.distanceTo(camera.position);
+    if (away > SUBJECT_RANGE_M + radius || seenThroughIt(away - radius) < A_TRACE) return false;
     return frustum.intersectsSphere(sphere);
   };
 
@@ -100,14 +108,20 @@ export function subjectsInFrame(camera: THREE.Camera, ritual: RitualState): stri
    * skipped even though its position lingers for a frame.
    */
   for (const animal of ritual.wildlife.animals) {
-    if (animal.phase === 'gone') continue;
-    if (inFrame(animal.position.x, ANIMAL_CENTRE_Y, animal.position.z, ANIMAL_RADIUS_M)) {
+    if (animal.phase === 'gone' || animal.species.haunt?.on === 'unseen') continue;
+    if (inFrame(animal.position.x, animal.position.y + ANIMAL_CENTRE_M, animal.position.z, ANIMAL_RADIUS_M)) {
       add(animal.species.id);
     }
   }
 
+  // One lot of them will do. Nobody photographs a firefly.
+  for (const swarm of ritual.wildlife.swarms) {
+    if (showing(swarm) > 0.15 && swarm.about.some(({ x, y, z }) => inFrame(x, y, z, ANIMAL_RADIUS_M))) add(swarm.speciesId);
+  }
+
   for (const landmark of ritual.landmarks) {
-    if (inFrame(landmark.x, LANDMARK_CENTRE_Y, landmark.z, LANDMARK_RADIUS_M)) add(landmark.id);
+    const { x, z } = nowAt(world, landmark);
+    if (inFrame(x, LANDMARK_CENTRE_Y, z, LANDMARK_RADIUS_M)) add(landmark.id);
   }
 
   // The water, at the point the shore model already agrees on with the renderer.
@@ -124,10 +138,19 @@ export function subjectsInFrame(camera: THREE.Camera, ritual: RitualState): stri
    * the ground. Read off the camera's own forward vector rather than the
    * player's pitch, because photo mode is the one place the two can differ.
    */
-  const skyEvent = ritual.weather.skyEvent;
-  if (skyEvent !== 'none') {
-    camera.getWorldDirection(forward);
+  const skyEvent = skyEventSeen(ritual.weather);
+  camera.getWorldDirection(forward);
+  if (skyEvent === 'meteor-shower') {
+    // Anywhere up there will do.
     if (forward.y > SKYWARD_PITCH) add(skyEvent);
+  } else if (skyEvent !== 'none') {
+    // The rest are somewhere, and it has to have been pointed at them.
+    const got = whereItIs(ritual).some(([x, y, z]) => {
+      if (forward.x * x + forward.y * y + forward.z * z <= 0) return false;
+      const seen = sphere.center.set(x, y, z).multiplyScalar(100).add(camera.position).applyMatrix4(viewProjection);
+      return Math.abs(seen.x) < 1 && Math.abs(seen.y) < 1;
+    });
+    if (got) add(skyEvent);
   }
 
   return subjects;

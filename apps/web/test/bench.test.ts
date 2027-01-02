@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import {
   LOCOMOTION, Rng, STACK_ORDER, createAssembly, createPlayer, moveHeld, pickUp, place, stepAssembly, stepPlayer, vec3,
-  wayRound, type AssemblyState,
+  type AssemblyState,
 } from '@somemore/sim';
 import { BenchController, type FindOnStump } from '../src/interaction/benchControl.js';
 import {
@@ -624,7 +624,6 @@ describe('getting to where each thing is done', () => {
             person.moveTarget = vec3(goal.x, 0, goal.z);
             let steps = 0;
             while (person.moveTarget && steps < 900) {
-              wayRound(person.position, goal, world.obstacles, person.moveTarget);
               stepPlayer(person, world, {}, 1 / 60);
               steps++;
             }
@@ -672,7 +671,7 @@ describe('the shot it all builds to', () => {
     // used to look straight at it, which is a thing the game never did.
     for (const side of [-1, 0, 1]) {
       const eyes = camera.clone();
-      eyes.rotateOnWorldAxis(new THREE.Vector3(0, 1, 0), side * nearEnough('reveal', aspect));
+      eyes.rotateOnWorldAxis(new THREE.Vector3(0, 1, 0), side * nearEnough(lensFor('reveal', aspect, false), aspect));
       const { what } = look(eyes, across, down, [smore]);
       let [left, right, top, bottom] = [across, -1, down, -1];
       what.forEach((w, i) => {
@@ -691,7 +690,7 @@ describe('the shot it all builds to', () => {
     const aspect = across / down;
     for (const stage of ['at-fire', 'roasting', 'assembling', 'machine', 'reveal', 'eating'] as const) {
       const tall = Math.tan((lensFor(stage, aspect, false) * Math.PI) / 360);
-      const off = Math.tan(nearEnough(stage, aspect));
+      const off = Math.tan(nearEnough(lensFor(stage, aspect, false), aspect));
       expect(off / (tall * aspect), `${stage}, across`).toBeLessThan(0.067);
       expect(off / tall, `${stage}, up and down`).toBeLessThan(0.067);
     }

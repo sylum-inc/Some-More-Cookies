@@ -1,13 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import {
+  RADIO_BANDS,
   availableBands,
   createRadio,
   currentSegment,
   describeReception,
+  dialAt,
   drainRadioEvents,
+  drawnByLot,
+  isAlwaysThere,
+  placeOnDial,
   planBands,
   programmeSegment,
   receptionAt,
+  segmentAgo,
   segmentProgress,
   selectivity,
   setBand,
@@ -18,12 +24,15 @@ import {
   tuneToStation,
   turnDial,
   upcomingSegments,
+  type RadioBlock,
   type RadioCode,
   type RadioConditions,
   type RadioProfileSpec,
   type RadioState,
+  type RadioStationSpec,
   type RadioWeather,
 } from '../src/radio.js';
+import { Rng } from '../src/rng.js';
 import { SIM_DT } from '../src/types.js';
 
 /**
@@ -86,6 +95,133 @@ describe('band plans', () => {
     const before = state.dial;
     turnDial(state, -1);
     expect(state.dial).toBeLessThan(before);
+  });
+});
+
+describe('the dial', () => {
+  const plans = planBands(PROFILE);
+
+  it('has a scale for what there is, and none for what lies between', () => {
+    // The one at home, and a stretch of it round the forecast at 162 megahertz. Not the fifty between them.
+    expect(plans.fm.parts.map(({ from, to }) => [from, to])).toEqual([[87.5, 108], [expect.closeTo(161.515, 3), expect.closeTo(163.435, 3)]]);
+    expect(plans.am.parts.map(({ from, to }) => [from, to])).toEqual([[274, 346], [520, 1710]]);
+    // And shortwave is not from one end of the world to the other.
+    expect(plans.shortwave.max - plans.shortwave.min).toBeLessThan(500);
+    for (const band of RADIO_BANDS) {
+      const { parts, min, max } = plans[band];
+      expect([parts[0]!.left, parts[parts.length - 1]!.right, parts[0]!.from, parts[parts.length - 1]!.to]).toEqual([0, 1, min, max]);
+      // Side by side, and each of them wide enough to have a number on it.
+      parts.forEach(({ left, right }, i) => {
+        expect(right - left).toBeGreaterThan(0.1);
+        if (i > 0) expect(left).toBe(parts[i - 1]!.right);
+      });
+    }
+  });
+
+  it('is one stretch where two of them are close together', () => {
+    const near = { ...PROFILE, stations: [...PROFILE.stations, { ...PROFILE.stations[4]!, id: 'next_door', dial: 162.55 }] };
+    expect(planBands(near).fm.parts).toHaveLength(2);
+  });
+
+  it('knows where on the glass everything is, and what is at each place on it', () => {
+    for (const band of RADIO_BANDS) {
+      for (const { from, to } of plans[band].parts) {
+        for (const dial of [from + 0.001, (from + to) / 2, to]) expect(dialAt(plans[band], placeOnDial(plans[band], dial))).toBeCloseTo(dial, 6);
+      }
+      for (let place = 0; place < 1; place += 0.07) expect(placeOnDial(plans[band], dialAt(plans[band], place))).toBeCloseTo(place, 6);
+    }
+  });
+
+  it('turns as far on one band as on another: by the width of a station', () => {
+    for (const band of RADIO_BANDS) {
+      const state = radio();
+      setBand(state, band);
+      const { halfWidth } = state.bands[band];
+      const before = state.dial;
+      turnDial(state, 1);
+      expect(state.dial - before, band).toBeCloseTo(halfWidth, 6);
+      turnDial(state, -2.5);
+      expect(state.dial - before, band).toBeCloseTo(halfWidth * -1.5, 6);
+    }
+  });
+
+  it('goes from the end of one scale to the beginning of the next, and back', () => {
+    const state = radio();
+    const [home, forecast] = plans.fm.parts;
+    tuneTo(state, 107.9);
+    turnDial(state, 2);
+    expect(state.dial).toBeCloseTo(forecast!.from + 2 * 0.16 - 0.1, 6);
+    turnDial(state, -2);
+    expect(state.dial).toBeCloseTo(107.9, 6);
+    turnDial(state, 1e6);
+    expect(state.dial).toBe(forecast!.to);
+    turnDial(state, -1e6);
+    expect(state.dial).toBe(home!.from);
+    // And nobody can be where there is no scale.
+    tuneTo(state, 130);
+    expect(state.dial).toBe(108);
+    tuneTo(state, 150);
+    expect(state.dial).toBe(forecast!.from);
+  });
+
+  it('leaves the needle where it is when another band is pressed', () => {
+    const state = radio();
+    for (const place of [0.1, 0.5, 0.93]) {
+      tuneTo(state, dialAt(plans.fm, place));
+      for (const band of ['am', 'shortwave', 'fm'] as const) {
+        setBand(state, band);
+        expect(placeOnDial(state.bands[band], state.dial), `${band} at ${place}`).toBeCloseTo(place, 6);
+      }
+    }
+  });
+});
+
+describe('a set that is on to something', () => {
+  const offBy = (state: RadioState, dial: number): number => Math.abs(state.dial + state.drift - dial) / state.bands[state.band].halfWidth;
+
+  it('eases itself the rest of the way, once nobody is turning it', () => {
+    const state = radio();
+    tuneTo(state, 88.7 + 0.18);
+    advance(state, 0.2);
+    expect(offBy(state, 88.7)).toBeGreaterThan(1);
+    advance(state, 2);
+    expect(offBy(state, 88.7)).toBeLessThan(0.02);
+    // And stays with them, though the set wanders.
+    for (let minute = 0; minute < 20; minute++) {
+      advance(state, 60);
+      expect(offBy(state, 88.7)).toBeLessThan(0.05);
+    }
+    expect(state.reception.stationId).toBe('khol_887');
+  });
+
+  it('does not go looking', () => {
+    const state = radio();
+    for (const off of [-2, 2]) {
+      tuneTo(state, 88.7 + off * 0.16);
+      const before = state.dial;
+      advance(state, 10);
+      expect(state.dial).toBe(before);
+    }
+  });
+
+  it('is not in anybody\u2019s way while they are turning it', () => {
+    const state = radio();
+    tuneTo(state, 88.3);
+    for (let i = 0; i < 40; i++) {
+      const before = state.dial;
+      turnDial(state, 0.1);
+      advance(state, 0.1);
+      expect(state.dial - before).toBeCloseTo(0.016, 6);
+    }
+  });
+
+  it('has nobody to hold on to when it is off', () => {
+    const state = radio();
+    tuneTo(state, 88.8);
+    advance(state, 0.1);
+    setRadioPower(state, false);
+    advance(state, 5);
+    expect(state.dial).toBe(88.8);
   });
 });
 
@@ -366,5 +502,228 @@ describe('codes and clues', () => {
       codes += drainRadioEvents(state).filter((event) => event.kind === 'code').length;
     }
     expect(codes).toBe(0);
+  });
+});
+
+describe('a station that says what it plays', () => {
+  const night = {
+    id: 'the_long_night', dial: 107.3, band: 'fm', name: 'The Long Night', character: 'lofi', reception: 0.9, note: '',
+    plays: [
+      { sounds: 'slow-trio', forS: [150, 220], said: 'a slow trio' },
+      { sounds: 'between-records', forS: [4, 7], said: 'the next record being put on' },
+      { sounds: 'talk', forS: [5, 7], said: 'its name, once', says: [['pleased', 'The Long Night.']] },
+    ],
+  } as const;
+  const profile: RadioProfileSpec = { ...PROFILE, stations: [...PROFILE.stations, night] };
+
+  it('plays those one after the other, and then begins again, each time with another record', () => {
+    const programme = [...Array(9).keys()].map((index) => programmeSegment(night, 5, index));
+    expect(programme.map(({ sounds }) => sounds)).toEqual(Array(3).fill(['slow-trio', 'between-records', 'talk']).flat());
+    expect(programme.map(({ label }) => label).slice(0, 3)).toEqual(night.plays.map(({ said }) => said));
+    programme.forEach(({ durationSeconds }, i) => {
+      const [least, most] = night.plays[i % 3]!.forS;
+      expect(durationSeconds).toBeGreaterThanOrEqual(least);
+      expect(durationSeconds).toBeLessThanOrEqual(most);
+    });
+    expect(new Set(programme.map(({ seed }) => seed)).size).toBe(9);
+    // And one that does not say goes by what it is like, as it always has.
+    expect(programmeSegment(PROFILE.stations[0]!, 5, 1).sounds).toBeNull();
+  });
+
+  it('can be asked what it was playing a while ago, and how far into that it was', () => {
+    const state = createRadio(profile, { campsiteSeed: 3, startOffsetSeconds: 900 });
+    const then = { index: currentSegment(state, night.id)!.index, into: segmentProgress(state, night.id) };
+    for (const seconds of [4, 200]) {
+      advance(state, seconds === 4 ? 4 : 196);
+      const was = segmentAgo(state, night.id, seconds)!;
+      expect(was.segment.index).toBe(then.index);
+      expect(was.into).toBeCloseTo(then.into, 3);
+    }
+    // And no further back than the beginning.
+    expect(segmentAgo(state, night.id, 1e6)).toMatchObject({ segment: { index: 0 }, into: 0 });
+    expect(segmentAgo(state, 'nobody', 4)).toBeNull();
+  });
+});
+
+describe('what somebody says on the radio', () => {
+  const talks = (more: Partial<RadioBlock> = {}): RadioStationSpec => ({
+    id: 'gauges', dial: 162.5, band: 'fm', name: 'River stage', character: 'weather-service', reception: 0.6, note: '',
+    plays: [
+      { sounds: 'talk', forS: [5, 7], said: 'how high it is', says: [['machine', 'Landing {2..14} feet, {falling|steady|rising {slowly|fast}}.', 0.5], ['clerk', 'Fine.']], ...more },
+      { sounds: 'between-records', forS: [4, 4] },
+    ],
+  });
+  /** What is said the first so many times it comes round. */
+  const said = (station: RadioStationSpec, many = 40, seed = 5, night = seed): string[] =>
+    Array.from({ length: many }, (_, n) => programmeSegment(station, seed, n * 2, [], night).says!.map(([, words]) => words).join(' '));
+
+  it('is drawn by lot where it says so, the one inside the other, and there is nothing left of how that is written', () => {
+    const all = said(talks(), 400);
+    for (const one of all) expect(one).toMatch(/^Landing ([2-9]|1[0-4]) feet, (falling|steady|rising slowly|rising fast)\. Fine\.$/);
+    expect(new Set(all.map((one) => /\d+/.exec(one)![0])).size).toBe(13);
+    expect(new Set(all.map((one) => /feet, (.*?)\./.exec(one)![1])).size).toBe(4);
+    // And whoever says it, and for how long there is nothing after that, is as it was written.
+    expect(programmeSegment(talks(), 5, 0).says!.map(([who, , restS]) => [who, restS])).toEqual([['machine', 0.5], ['clerk', undefined]]);
+    // It is for everybody the same: two people at two sets are told the same thing.
+    expect(said(talks())).toEqual(said(talks()));
+    expect(drawnByLot('None of it is.', new Rng(1))).toBe('None of it is.');
+  });
+
+  it('is the same each time it comes round where it is about tonight, and another evening it is not', () => {
+    const report = talks({ tonights: true });
+    const evenings = Array.from({ length: 12 }, (_, n) => said(report, 9, 5, 100 + n));
+    for (const evening of evenings) expect(new Set(evening).size).toBe(1);
+    expect(new Set(evenings.map(([first]) => first)).size).toBeGreaterThan(6);
+    // Two such reports of one station are not the same two lots.
+    const both: RadioStationSpec = { ...report, plays: [report.plays![0]!, report.plays![0]!] };
+    const pairs = Array.from({ length: 12 }, (_, n) => [0, 1].map((turn) => programmeSegment(both, 5, turn, [], n).says![0]![1]));
+    expect(pairs.some(([one, other]) => one !== other)).toBe(true);
+  });
+
+  it('goes by the evening in the game: what is said is what the night has drawn', () => {
+    const of = (night: number): string => {
+      const state = createRadio({ ...PROFILE, stations: [talks({ tonights: true })] }, { campsiteSeed: 3, night });
+      return currentSegment(state, 'gauges')!.says![0]![1];
+    };
+    expect(of(8)).toBe(of(8));
+    expect(new Set(Array.from({ length: 12 }, (_, n) => of(n))).size).toBeGreaterThan(5);
+  });
+
+  it('can be the one that was on so many blocks ago, and then it is that one and not another like it', () => {
+    const station: RadioStationSpec = {
+      ...talks(),
+      plays: [{ sounds: 'quiet-guitar', forS: [120, 170], said: 'a guitar' }, { sounds: 'talk', forS: [4, 6], says: [['host', 'That was {one|two|three|four|five}.']] }, { sounds: 'quiet-guitar', forS: [120, 170], again: 2, said: 'the same again' }],
+    };
+    for (const turn of [0, 3, 30]) {
+      const [first, , once] = [0, 1, 2].map((n) => programmeSegment(station, 9, turn + n));
+      expect(once).toMatchObject({ seed: first!.seed, durationSeconds: first!.durationSeconds, index: turn + 2 });
+      expect(programmeSegment(station, 9, turn + 3).seed).not.toBe(first!.seed);
+    }
+  });
+});
+
+describe('a station that is not everywhere', () => {
+  const only = (comesIn: RadioStationSpec['comesIn']): RadioState => {
+    const spec: RadioStationSpec = { id: 'there', dial: 1710, band: 'am', name: 'Only there', character: 'strange', reception: 0.3, note: '', ...(comesIn ? { comesIn } : {}) };
+    const state = createRadio({ ...PROFILE, stations: [...PROFILE.stations, spec] }, { campsiteSeed: 3 });
+    setRadioPower(state, true);
+    tuneToStation(state, 'there');
+    return state;
+  };
+  const clarityAfter = (state: RadioState, conditions: RadioConditions, seconds = 6): number => {
+    advance(state, seconds, conditions);
+    return state.reception.clarity;
+  };
+
+  it('comes up as the set is carried over to where it is, and goes again', () => {
+    const state = only({ near: { what: 'plank_bridge', overM: 6.7, m: [8, 4] } });
+    const from = (metres: number): RadioConditions => ({ awayFrom: (id, overM) => (id === 'plank_bridge' && overM === 6.7 ? metres : Infinity) });
+    expect(clarityAfter(state, from(9))).toBeLessThan(0.05);
+    expect(state.reception.stationId).toBeNull();
+    const half = clarityAfter(state, from(6));
+    const all = clarityAfter(state, from(1));
+    expect(all).toBeGreaterThan(0.4);
+    expect(half).toBeGreaterThan(0.1);
+    expect(half).toBeLessThan(all - 0.1);
+    expect(state.reception.stationId).toBe('there');
+    // Not all at once: they hear it come, and they hear it go.
+    expect(clarityAfter(state, from(20), 0.3)).toBeGreaterThan(0.2);
+    expect(clarityAfter(state, from(20))).toBeLessThan(0.05);
+    // And where nobody says how far it is, it is not there.
+    expect(clarityAfter(state, {})).toBeLessThan(0.05);
+  });
+
+  it('is there for as long as the fog is', () => {
+    const state = only({ fog: [0.4, 0.8] });
+    expect(clarityAfter(state, { weather: CLEAR })).toBeLessThan(0.05);
+    expect(clarityAfter(state, { weather: { ...CLEAR, fog: 0.9 } })).toBeGreaterThan(0.4);
+    expect(clarityAfter(state, { weather: CLEAR })).toBeLessThan(0.05);
+  });
+
+  it('goes when the wind gets up, and is back when it drops', () => {
+    const state = only({ wind: [5.6, 3.4] });
+    const blows = (windSpeed: number): RadioConditions => ({ weather: { ...CLEAR, windSpeed } });
+    expect(clarityAfter(state, blows(2))).toBeGreaterThan(0.4);
+    expect(clarityAfter(state, blows(9))).toBeLessThan(0.05);
+    expect(clarityAfter(state, blows(4.5))).toBeGreaterThan(0.1);
+    expect(clarityAfter(state, blows(3))).toBeGreaterThan(0.4);
+  });
+
+  it('is clearer when the fire is high, and there is some of it without one', () => {
+    const state = only({ fire: [-0.9, 0.75] });
+    const without = clarityAfter(state, { fire: 0 });
+    const high = clarityAfter(state, { fire: 0.9 });
+    expect(without).toBeGreaterThan(0.25);
+    expect(high).toBeGreaterThan(without + 0.05);
+    expect(state.reception.hiss).toBeLessThan(0.75);
+  });
+
+  it('comes in after midnight', () => {
+    const state = only({ pastMidnight: [-1.5, 0.5] });
+    expect(clarityAfter(state, { pastMidnight: -3.6 })).toBeLessThan(0.05);
+    const coming = clarityAfter(state, { pastMidnight: -0.5 });
+    expect(coming).toBeGreaterThan(0.1);
+    expect(clarityAfter(state, { pastMidnight: 1 })).toBeGreaterThan(coming);
+    // And where nobody says what time it is, it is not.
+    expect(clarityAfter(state, {})).toBeLessThan(0.05);
+  });
+
+  it('is there for as long as that is in the sky, which takes nothing from it', () => {
+    const shines: RadioConditions = { weather: { ...CLEAR, skyEvent: 'aurora', skyNoise: 0.8 } };
+    const state = only({ sky: 'aurora' });
+    expect(clarityAfter(state, { weather: CLEAR })).toBeLessThan(0.05);
+    expect(clarityAfter(state, { weather: { ...CLEAR, skyEvent: 'meteor-shower', skyNoise: 0.8 } })).toBeLessThan(0.05);
+    const caught = clarityAfter(state, shines);
+    expect(caught).toBeGreaterThan(0.4);
+    // Anybody else who is as far off has the whole sky between them.
+    expect(clarityAfter(only(undefined), shines)).toBeLessThan(caught - 0.02);
+  });
+
+  it('swells and sinks where it comes a long way, and never goes altogether', () => {
+    const state = only({ fades: [0.4, 40] });
+    const all = clarityAfter(only(undefined), {});
+    const over: number[] = [];
+    for (let s = 0; s < 400; s += 1) over.push(clarityAfter(state, {}, 1));
+    expect(Math.max(...over)).toBeGreaterThan(all - 0.02);
+    expect(Math.min(...over)).toBeLessThan(all - 0.1);
+    expect(Math.min(...over)).toBeGreaterThan(0.2);
+    // Slowly: a second of it is next to nothing.
+    for (let s = 1; s < over.length; s += 1) expect(Math.abs(over[s]! - over[s - 1]!)).toBeLessThan(0.06);
+    // And up and down more than once in that time.
+    const middle = (Math.max(...over) + Math.min(...over)) / 2;
+    expect(over.filter((much, s) => s > 0 && much > middle !== over[s - 1]! > middle).length).toBeGreaterThan(3);
+  });
+
+  it('comes in like any other where nothing is said about that', () => {
+    expect(clarityAfter(only(undefined), {}, 0.1)).toBeGreaterThan(0.3);
+  });
+
+  it('is always there if all that is said about it is that it fades', () => {
+    const one = (comesIn?: RadioStationSpec['comesIn']): RadioStationSpec => ({ id: 'there', dial: 1710, band: 'am', name: '', character: 'strange', reception: 0.3, note: '', ...(comesIn ? { comesIn } : {}) });
+    expect([one(), one({ fades: [0.4, 40] }), one({ fades: [0.4, 40], fog: [0.2, 0.8] }), one({ pastMidnight: [0, 1] })].map(isAlwaysThere)).toEqual([true, true, false, false]);
+  });
+});
+
+describe('a campsite where the radio is best in one place', () => {
+  const best: RadioProfileSpec = { ...PROFILE, bestAt: { what: 'the_point', m: [12, 3], elsewhere: 0.5 } };
+  const at = (profile: RadioProfileSpec, metres: number, id = 'khol_887'): RadioState => {
+    const state = createRadio(profile, { campsiteSeed: 3 });
+    setRadioPower(state, true);
+    tuneToStation(state, id);
+    advance(state, 6, { awayFrom: (what) => (what === 'the_point' ? metres : Infinity) });
+    return state;
+  };
+
+  it('has half of everything anywhere else, and more and more of it on the way there', () => {
+    for (const { id } of PROFILE.stations) {
+      const [there, halfway, off] = [1, 7.5, 30].map((metres) => at(best, metres, id).reception);
+      expect(there!.strength, id).toBeCloseTo(at(PROFILE, 30, id).reception.strength, 2);
+      expect(off!.strength / there!.strength, id).toBeCloseTo(0.5, 1);
+      expect(halfway!.strength, id).toBeGreaterThan(off!.strength);
+      expect(halfway!.strength, id).toBeLessThan(there!.strength);
+      // There is somebody to be heard all the same.
+      expect(off!.stationId, id).toBe(id);
+      expect(off!.hiss, id).toBeGreaterThan(there!.hiss);
+    }
   });
 });

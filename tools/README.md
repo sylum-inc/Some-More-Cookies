@@ -29,8 +29,21 @@ tools/
 │   ├── analyse.mjs        One sound at a time: build → browser → render → measure
 │   ├── scenes.ts          Whole scenes, driven through the real bridge and simulation
 │   ├── plot.mjs           Spectrograms, envelope plots and WAVs
-│   └── soundscape.mjs     Scene → render → WAV + spectrogram + envelope + JSON
-└── ci/local.mjs           The local equivalent of .github/workflows/ci.yml
+│   ├── soundscape.mjs     Scene → render → WAV + spectrogram + envelope + JSON
+│   └── record.mjs         The game itself in a browser, taken down on its way to the speakers
+├── look/
+│   ├── build.mjs          Keeps the game as it is now under a name
+│   ├── models.ts          The animals on one sheet, without starting the game
+│   ├── people.ts          The other people at a fire on one sheet, the same way
+│   ├── plate.ts           The camera and the paper that both of those use
+│   ├── company.mjs        Any campsite with up to three other people at the fire
+│   ├── friends.mjs        Those other people, for anything else
+│   ├── stand.mjs          Any campsite, hour, weather and place to stand, on one sheet
+│   ├── whatis.mjs         What is drawn at a place in the picture
+│   └── world.mjs          One browser held to an hour and a sky, for anything else
+└── ci/
+    ├── local.mjs          The local equivalent of .github/workflows/ci.yml
+    └── beside.mjs         Browser suites side by side, against one finished build
 ```
 
 Two Playwright suites live in `e2e/` because they need the running product:
@@ -61,11 +74,10 @@ Two separate investigations in this repository lost real time to the same
 cause, and it is worth stating as a rule rather than rediscovering a third
 time.
 
-**Playwright runs share a single `vite preview` on port 4173.** The config says
-`reuseExistingServer: true`, which is right for a developer iterating and
-wrong the moment two suites overlap. Running `npm run build` while a suite is
-up rewrites `apps/web/dist` — new content hashes, new filenames — underneath
-that server, so a page mid-test asks for an asset that no longer exists.
+**Playwright builds into `apps/web/dist` and serves it from there.** Two suites
+overlapping, or `npm run build` while one is up, rewrites that directory — new
+content hashes, new filenames — underneath the server, so a page mid-test asks
+for an asset that no longer exists.
 Playwright also wipes `test-results/` when it starts, so the diff images from
 the *other* run vanish while somebody is reading them.
 
@@ -77,9 +89,18 @@ projects and every one of them was an artefact.
 
 So:
 
-- **Run one Playwright suite at a time.** In CI this is free — the workflow
-  runs each project as its own job on its own machine. Locally it is a
-  discipline.
+- **Run one Playwright suite at a time, or run them with `npm run e2e:beside`.**
+  In CI this is free — the workflow runs each project as its own job on its own
+  machine. Locally that script gives each suite a port and a results directory,
+  and serves all of them one build that nothing writes to:
+
+  ```bash
+  npm run look:build -- now
+  npm run e2e:beside -- now 2 hands place fire
+  ```
+
+  Two at once on four cores. `perf` and `visual` want the machine to themselves.
+  It tests that build and not the source, so build again after a change.
 - **Never run `npm run build` while a suite is up.** Build first, then test.
 - **A suite that fails in a scatter across unrelated projects is contaminated
   until proven otherwise.** Re-run the failing project alone before believing
@@ -213,8 +234,14 @@ report says so in the same breath as every number.
 
 ### `npm run visual` — visual regression
 
-`e2e/visual.spec.ts` + `tools/visual/rules.mjs`. Two independent checks at each
-of sixteen ritual stages, because they fail on different things.
+`e2e/visual.spec.ts` + `tools/visual/rules.mjs`. Twenty-eight pictures: sixteen
+stages of the ritual, on one evening at Pine Hollow with everything round them on
+the screen, and every campsite at noon with nothing but the world in it. The
+sixteen are where most of the game happens, and it is dark in all of them. At
+noon a floor, a wood and a landmark can be seen all at once.
+
+Two independent checks at each of the sixteen, because they fail on different
+things, and the first of them at the twelve.
 
 **1. Pixel comparison against a committed baseline.** Playwright's built-in
 snapshot comparison; baselines are in `e2e/__screenshots__/` (set by
@@ -242,35 +269,49 @@ the relationship rather than either number.
 
 ```bash
 npm run visual:update        # rewrite every baseline from the current build
-npm run visual:measure       # re-measure the run-to-run noise floor
+npm run visual:measure       # how far each is from its baseline, without failing
 ```
 
 `visual:update` is the deliberate path, and the diff it produces is meant to be
-looked at. Updating baselines to make a red build green without opening the
+looked at. It has to say `--update-snapshots=all`: without the `=all` Playwright
+rewrites only the pictures that fail, and one that is out of date and still
+passes is the one that needs it. Updating baselines to make a red build green without opening the
 diff is the one way this suite becomes worthless.
 
-#### How the tolerances were chosen
+#### The clock is held, so the same game is the same picture
 
-Not guessed. `npm run visual:measure` re-runs the whole suite against the
-committed baselines with **zero** tolerance and prints the resulting difference
-ratio per stage — the run-to-run noise floor. Measured here: 0–3 % of pixels,
-worst at `eating` (3 %), then `roasting`, `assembling` and `bitten` (2 %),
-everything else at or below 1 %, and `machine-armed` matching pixel-for-pixel.
+The game goes by the clock on the wall, so no two runs of an evening were ever the
+same evening. The flame had got to somewhere else, a cloud had come over, a moth
+was on the other side of the lantern. What the comparison forgave had to be wide
+enough for all of that, which was 6 to 12 % of the dots by as much as a quarter of
+the way from black to white. A new floor at every campsite went through it.
 
-That noise has three sources, and it bounds how tight the tolerances can ever
-be: the ordered 4×4 Bayer dither and 5:5:5 quantisation make flat areas differ
-by a quantisation step; the vertex jitter snaps positions to a virtual raster;
-and — the big one — the render loop advances the simulation by *wall-clock*
-delta, so the flame's flicker phase at the instant of a screenshot is not
-reproducible between runs. Stage *state* is reproducible. The exact pixels of
-the fire are not.
+`e2e/heldClock.ts` stops the page's clock and lets it go a picture at a time. The
+weather is held as well, nobody comes to visit, and nothing happens a long way off.
+What the page asks chance for is the same every time (what the simulation asks it
+for always was). Two runs are the same to the dot, all twenty-eight of them, and
+however busy the machine is with something else.
 
-The configured tolerances sit 4–12× above the measured noise, per stage, with
-the reasoning written next to each in `tools/visual/rules.mjs`.
+So the limits are one step of colour in one dot of a hundred, for every picture, and
+all that is forgiven is another machine. Measured, in dots that count:
 
-**Proves:** every stage renders a lit, structured, coloured picture that matches
-a reviewed baseline, and the machine's amber→blue narrative is really in the
-pixels.
+| | |
+| --- | --- |
+| the same game twice | none |
+| the same game in the browser GitHub uses, eight versions older than the one here | 0.02 to 0.20 % |
+| another sentence in the box at the bottom | 0.2 % |
+| trodden ground 6 % darker, which nobody would see without the two side by side | 4 to 8 % of an evening, 20 to 27 % of a noon |
+| the bear box moved by 30 cm | 1.2 to 3 % of whatever it is in |
+| a light 2 % brighter | 7 to 27 % |
+
+`npm run visual:measure` prints how far each picture is from its baseline and fails
+nothing. On the machine they were taken on it says 0.000 % twenty-eight times; what
+it is for is any other. Which words are on the screen is a check of its own, because
+of the third line.
+
+**Proves:** every stage and every campsite renders the picture that somebody
+reviewed, near enough to the dot; every stage is lit, structured and coloured; and
+the machine's amber→blue narrative is really in the pixels.
 
 **Cannot prove:** that the picture is good-looking, appetising, or well framed.
 Those are human judgements, and a baseline is only ever as good as the person
@@ -384,9 +425,21 @@ the one nothing had ever asked — does each sound reach the output bus at all.
 
 So this renders **scenes**, not sounds. Each one drives a real `AudioBridge`
 over a real `AudioEngine` with a real `RitualState` that `stepRitual` advanced,
-with `bridge.update` doing the mapping exactly as `App.tsx` does it. What comes
-out is what a player would hear, which is why `footsteps-walking` is a scene:
-it renders a player walking, and the foley bus renders digital silence.
+with `bridge.update` doing the mapping exactly as `App.tsx` does it, at one of the
+twelve campsites and with whatever that campsite's file says there is to hear. What
+comes out is what a player would hear, which is why `footsteps-walking` is a scene:
+it renders a player walking, and for a long time the foley bus rendered digital
+silence.
+
+```bash
+npm run audio:soundscape                                          # all of them, a few minutes
+npm run audio:soundscape -- --only night-cicada_bottoms           # half a minute of one night
+npm run audio:soundscape -- --only far-foghorn,far-gate_swing     # and what can be heard a long way off
+```
+
+There is a night for each campsite, by a low fire, with the first of its far-off
+sounds in it. Each of the fifty-four of those is a scene as well, and they are only
+made when they are asked for by name.
 
 For each scene, into `artifacts/audio/`:
 
@@ -419,10 +472,67 @@ dependency here for the same reason `tools/sprites/canvas.mjs` has none.
   floor every claim about structure has to clear.
 
 **Cannot answer.** The same list as `audio:analyse`, minus the mix caveat, which
-this closes, and plus one it adds: `ConvolverNode` renders silence in the
-simulator, so the reverb return is switched off and every level here is the
-**dry** mix. HRTF is equal-power panning, so direction survives and a real
+this closes. HRTF is equal-power panning, so direction survives and a real
 HRTF's colouring does not. And it still cannot listen.
+
+### `npm run audio:record` — the same, from the game itself
+
+```bash
+npm run look:build -- now
+npm run audio:record -- now cicada_bottoms                       # half a minute of a night there
+npm run audio:record -- now longlight_shore foghorn boat_engine  # and those two, in turn
+npm run audio:record -- now longlight_shore all --no-fire        # all it has, with the fire turned down
+```
+
+The game in a browser, by a fire at half past ten, with something listening between
+it and the speakers. So it has the way a browser puts a thing behind you in it, and
+whatever else the simulator leaves out; and if a browser will not
+have something that the simulator let by, this is where it says so. It takes as long
+as it lasts, so it is for making sure, and `audio:soundscape` is for finding out.
+Each goes to `artifacts/audio/real-<name>.wav`.
+
+### `npm run look` — go and see
+
+```bash
+npm run look:build -- before            # keep the game as it is now
+npm run look:build -- after             # ...and again, after a change
+npm run look -- before,after floors "pine_hollow;noon" "ashfall_barrens;night;4,-2,0.6,-0.2;rain;0.6"
+npm run look -- after loon "loonwater_narrows;noon;;;;loon@6" "loonwater_narrows;noon;3.2,3.2,0.78,-0.5;;;loon"
+npm run look:what -- after "loonwater_narrows;noon;4,-2,0.6,-0.3" 0.8,0.7
+npm run look:models -- loonwater_narrows shore_fox --brief
+npm run look:people -- sit eat wave
+npm run look:company -- after friends "pine_hollow;night;2.4,1,3.5,-0.2;-1.5,0.9,-0.5,seated;0.4,-1.6,1.8,roasting"
+```
+
+A place is `campsite;hour;x,z,facing,pitch;weather;rain;animal`, and only the
+first has to be there. The fire is at 0,0, x is east and z is south, and facing 0
+looks east. Hours are `noon`, `dusk`, `night` and `late`, or a date. In place of a
+weather, `aurora`, `heat-lightning`, `moonbow` or `meteor-shower` is a clear night
+with that in the sky, and a moonbow wants a date with a full moon that is low. The
+sheet lands in `artifacts/look/<name>.png`, with one picture for each place beside it.
+
+`loon@6` has the loon go to where it lives and stands you six metres from it, or as
+near that as there is a clear view from. `loon` on its own has it two metres in
+front of you wherever you are, which is for its shape and not for its manners.
+`look:models` draws the shapes alone, settled and in a hurry, in the time it takes
+to ask: kinds, campsites or `all`.
+
+`look:people` does the same for the other people at a fire: what they do by name, `--who`
+for who they are from every side, `--close` for hands and faces, and `--moving` for one
+thing from beginning to end. `look:company` is the game itself with up to three of them at
+the fire. It starts no service. Each is given to the page as the service would have given
+them, by where they stand, which way they look and what they say they are doing.
+
+`look:what` hides each thing in the scene in turn and draws the picture again.
+Whatever that changes at that place was drawn there. It settles in fifteen
+seconds what an afternoon of reading the renderer does not.
+
+None of these is a test and none of them passes. They are for the question no test here can
+answer, which is what it looks like, and most of what was ever found wrong with
+the picture was found by looking at it. Anything they cannot do is a dozen lines
+on top of `world.mjs`.
+
+---
 
 ### `npm run test:tools`
 
@@ -445,7 +555,9 @@ the product's suite and should stay that.
 | `artifacts/audio/report.json` · `report.md` | `npm run audio:analyse` |
 | `artifacts/audio/soundscape.json` · `soundscape.md` | `npm run audio:soundscape` |
 | `artifacts/audio/*.wav` · `*.png` · `<scene>.json` | `npm run audio:soundscape` — renders and plots, gitignored |
+| `artifacts/audio/real-*.wav` | `npm run audio:record`, gitignored |
 | `artifacts/ci/local-run.json` | `npm run ci:local` |
+| `artifacts/look/` | `npm run look` and `npm run e2e:beside`: builds, pictures and logs, gitignored |
 | `e2e/__screenshots__/*.png` | `npm run visual:update` — **committed**, they are the baselines |
 | `artifacts/screenshots/*.png` | the acceptance suite (already gitignored) |
 

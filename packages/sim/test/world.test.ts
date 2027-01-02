@@ -134,6 +134,8 @@ describe('weather', () => {
       const weather = runWeather(DEFAULT_WEATHER_PROFILE, 60);
       expect(describeWeather(weather).length).toBeGreaterThan(0);
       weather.skyEvent = 'meteor-shower';
+      expect(describeWeather(weather), 'before anybody could have seen one').not.toContain('meteors');
+      weather.skyShow = 0.8;
       expect(describeWeather(weather)).toContain('meteors');
     });
   });

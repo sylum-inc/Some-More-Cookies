@@ -10,8 +10,9 @@
  */
 
 import * as THREE from 'three';
-import { Rng, hashString, mixSeeds } from '@somemore/sim';
+import { Rng, hashString, mixSeeds, type Obstacle } from '@somemore/sim';
 import { LAND_EXPOSURE } from '../render/skyline.js';
+import { A_STEP_M } from './fallen.js';
 
 export interface Rock {
   /** By daylight. */
@@ -115,6 +116,14 @@ export function layStones({ seed, rock, ground, free }: StonesOptions): Stone[] 
     }
   }
   return out;
+}
+
+/** The ones too big to step over, which are the ones you walk into. */
+export function stonesInTheWay(stones: readonly Stone[], ground: (x: number, z: number) => number): Obstacle[] {
+  return stones.flatMap(({ x, y, z, scale }, i) => {
+    const top = y + STONE_RADIUS_M * 0.7 * scale - ground(x, z);
+    return top < A_STEP_M ? [] : [{ id: `stone-${i}`, x, z, radius: STONE_RADIUS_M * scale * 0.9 }];
+  });
 }
 
 /**

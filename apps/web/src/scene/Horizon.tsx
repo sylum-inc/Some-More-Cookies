@@ -7,39 +7,84 @@
  */
 
 import { useEffect, useMemo, useRef } from 'react';
-import { useFrame } from '@react-three/fiber';
+import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
-import { clamp01, type SkyState, type WeatherState } from '@somemore/sim';
-import { AIR, AIR_GLSL, releasePs1Material, type RenderSettings } from '../render/ps1.js';
+import { hasDiscovered, sinceBegan, sinceHeard, smoothstep, type DiscoveryState, type PlaceState, type SkyState, type WeatherState } from '@somemore/sim';
+import { inTheMist } from '../render/mist.js';
+import { AIR, QUANTISE_GLSL, followDither, releasePs1Material, type RenderSettings } from '../render/ps1.js';
 import { aroundTheEye } from '../render/sky.js';
 import {
   EYE,
   LAND,
+  LAND_THERE_GLSL,
   SKYLINE_DISTANCE,
+  Changing,
+  awayAt,
   createSkylineGeometry,
   createSkylineMaterial,
   paintStrip,
   stripTextures,
+  topOfLand,
+  type PaintedStrip,
 } from '../render/skyline.js';
+import { WATER } from '../render/water.js';
+import { EXPLORE_FOV } from './framing.js';
+import { isNowhere, isOverThere } from './happenings.js';
 import type { FarLight, Skyline } from './skylines.js';
+import { BEAM_PARTS, IN_THE_FOG, SWEPT, beamIn, brightAt, comesThrough, glowsTo, halfAt, inTheFog, onYou, partAt, pointing } from './sweep.js';
 
 export interface HorizonProps {
   skyline: Skyline;
   settings: RenderSettings;
   sky: SkyState;
   weather: WeatherState;
+  /** 0..1: how bright the fire is, for wherever it is a light a long way off. */
+  fire?: () => { readonly bright: number };
+  /** What has been heard from out there, for whatever there is to see of it. */
+  place?: PlaceState;
+  /** And what is taking place. */
+  discovery?: DiscoveryState;
 }
 
 /** In front of the painting, and only just. */
 const IN_FRONT = SKYLINE_DISTANCE - 2;
-/** How much of the air a lighthouse's beam can be seen crossing, metres. */
-const BEAM_LENGTH = 560;
 /** As big as a lamp's own flame looks from here: a pixel or two, however far off it is. */
 const LAMP = 0.0052;
 
 const EYE_AT = new THREE.Vector3(0, EYE, 0);
 
-export function Horizon({ skyline, settings, sky, weather }: HorizonProps): React.ReactElement {
+/** Nothing as far off as that is seen to move more often than this, seconds. */
+const AGAIN_S = 0.1;
+
+/**
+ * The one piece of the painting that is painted again, for as long as it is on its
+ * way from what it was to what it will be. Only its own columns are sent to the card.
+ */
+function useChanges({ changes }: Skyline, land: PaintedStrip, strip: ReturnType<typeof stripTextures>, discovery: DiscoveryState | undefined, still: boolean): void {
+  const changing = useMemo(() => changes && new Changing(land, changes), [changes, land]);
+  const shown = useRef<{ of?: Changing | undefined; at: number }>({ at: -1 });
+  /** Those that have been sent whole. Until then a piece of one is not enough. */
+  const there = useMemo(() => {
+    const sent = new Set<THREE.Texture>();
+    for (const texture of [strip.what, strip.where]) texture.onUpdate = () => sent.add(texture);
+    return sent;
+  }, [strip]);
+  useFrame(() => {
+    if (!changing || !changes || !discovery) return;
+    const since = sinceBegan(discovery, changes.secret) ?? (hasDiscovered(discovery, changes.secret) ? Infinity : null);
+    if (since === null) return;
+    const now = Math.floor(since / AGAIN_S);
+    if (shown.current.of === changing && shown.current.at === now) return;
+    shown.current = { of: changing, at: now };
+    changing.show(now * AGAIN_S, still);
+    for (const texture of [strip.what, strip.where]) {
+      if (there.has(texture)) for (const { start, count } of changing.spans()) texture.addUpdateRange(start, count);
+      texture.needsUpdate = true;
+    }
+  });
+}
+
+export function Horizon({ skyline, settings, sky, weather, fire, place, discovery }: HorizonProps): React.ReactElement {
   const geometry = useMemo(() => createSkylineGeometry(), []);
   const material = useMemo(() => createSkylineMaterial(settings), [settings]);
   useEffect(
@@ -55,7 +100,8 @@ export function Horizon({ skyline, settings, sky, weather }: HorizonProps): Reac
    * Painted while the campsite is being built, with everything else that is.
    * The textures go into the shared uniforms because the water reads them too.
    */
-  const strip = useMemo(() => stripTextures(paintStrip(skyline.country)), [skyline]);
+  const land = useMemo(() => paintStrip(skyline.country), [skyline]);
+  const strip = useMemo(() => stripTextures(land), [land]);
   LAND.uLand.value = strip.what;
   LAND.uLandWhere.value = strip.where;
   useEffect(
@@ -65,6 +111,7 @@ export function Horizon({ skyline, settings, sky, weather }: HorizonProps): Reac
     },
     [strip],
   );
+  useChanges(skyline, land, strip, discovery, settings.reducedMotion);
 
   return (
     <>
@@ -78,9 +125,17 @@ export function Horizon({ skyline, settings, sky, weather }: HorizonProps): Reac
         onBeforeRender={aroundTheEye}
       />
       {skyline.lights.length > 0 && (
-        <FarLights lights={skyline.lights} sky={sky} weather={weather} still={settings.reducedMotion} />
+        <FarLights
+          lights={skyline.lights}
+          land={land}
+          sky={sky}
+          weather={weather}
+          settings={settings}
+          {...(fire ? { fire } : {})}
+          {...(place ? { place } : {})}
+          {...(discovery ? { discovery } : {})}
+        />
       )}
-      {skyline.wheel && <Wheel wheel={skyline.wheel} weather={weather} still={settings.reducedMotion} />}
     </>
   );
 }
@@ -91,236 +146,282 @@ export function Horizon({ skyline, settings, sky, weather }: HorizonProps): Reac
 const towards = (x: number, up: number, z: number, out: THREE.Vector3): THREE.Vector3 =>
   out.set(x, up, z).sub(EYE_AT).normalize();
 
+/** And kept, while that is somewhere else. */
+const WAY_TO_IT = new THREE.Vector3();
 const HERE = new THREE.Vector3();
 const ALONG = new THREE.Vector3();
+const ACROSS = new THREE.Vector3();
+const POINTS = new THREE.Vector2();
 const RIGHT = new THREE.Vector3();
 const UP = new THREE.Vector3();
 const POINT = new THREE.Vector3();
 const TINT = new THREE.Color();
 
+/** How much of the air there is in the way of something that high, for as far off as it is: most of it is under it, and all of the mist. */
+const UP_THERE = 0.3;
+/** How long one that goes on and off is on, seconds. */
+const BLINK_S = 0.16;
+/** One that goes by how our own fire is doing is this far behind it, seconds. */
+const LATE_S = 1.4;
+/** As little of one as this and there is nothing there, to somebody looking. */
+const NOTHING_THERE = 0.06;
+/** What is painted this much nearer than one is in front of it. Nearer to it than that is the ground it is on. */
+const IN_FRONT_OF_IT = 0.8;
+const WIDE = Math.tan((EXPLORE_FOV * Math.PI) / 360);
+
+/** 0..1: how high a flame that far off is, now. It is never the same twice, and nobody can see why. */
+const flame = (seconds: number): number => 0.5 + 0.22 * Math.sin(seconds * 5.3) + 0.17 * Math.sin(seconds * 8.9 + 1.3) + 0.11 * Math.sin(seconds * 17.1 + 4);
+
 /**
  * A lamp is a pixel that is on, a glow round it, and, if it is a lighthouse,
- * the beam going round in whatever is in the air.
+ * the beam going round in whatever is in the air. One that goes by is that as
+ * well, where it has got to.
  */
 function FarLights({
   lights,
+  land,
   sky,
   weather,
-  still,
+  settings,
+  fire,
+  place,
+  discovery,
 }: {
   lights: readonly FarLight[];
+  land: PaintedStrip;
   sky: SkyState;
   weather: WeatherState;
-  still: boolean;
+  settings: RenderSettings;
+  fire?: () => { readonly bright: number };
+  place?: PlaceState;
+  discovery?: DiscoveryState;
 }): React.ReactElement {
   const ref = useRef<THREE.Mesh>(null);
+  const still = settings.reducedMotion;
+  /** The one that goes round, if there is one. */
+  const turning = lights.find(({ turnsEvery }) => turnsEvery !== undefined);
+  /** And the one that whatever water there is has in it. */
+  const standing = lights.find(({ overWater }) => overWater !== undefined);
+  /** How bright our fire was, for one that goes by that. */
+  const ours = useRef(0);
+  const goesRound = turning !== undefined && !still;
   const geometry = useMemo(() => {
     const out = new THREE.BufferGeometry();
-    // Two quads each: the lamp with its glow, and the beam.
-    const corners = lights.length * 8;
-    for (const [name, size] of [['position', 3], ['aAt', 3], ['aColour', 3]] as const) {
+    // One square each, which is the lamp with its glow. For the one that goes round, one more, which is what the fog has of it, and the beam: a strip, with two corners at each of the places along it.
+    const squares = (lights.length + (goesRound ? 1 : 0)) * 4;
+    const corners = squares + (goesRound ? (BEAM_PARTS + 1) * 2 : 0);
+    for (const [name, size] of [['position', 3], ['aAt', 4], ['aColour', 3]] as const) {
       out.setAttribute(name, new THREE.BufferAttribute(new Float32Array(corners * size), size).setUsage(THREE.DynamicDrawUsage));
     }
     const index: number[] = [];
-    for (let i = 0; i < corners; i += 4) index.push(i, i + 1, i + 2, i, i + 2, i + 3);
+    for (let i = 0; i < squares; i += 4) index.push(i, i + 1, i + 2, i, i + 2, i + 3);
+    for (let i = squares; i + 3 < corners; i += 2) index.push(i, i + 1, i + 3, i, i + 3, i + 2);
     out.setIndex(index);
     return out;
-  }, [lights]);
-  const material = useMemo(
-    () =>
-      new THREE.ShaderMaterial({
-        vertexShader: /* glsl */ `
-          attribute vec3 aAt;
-          attribute vec3 aColour;
-          varying vec3 vAt;
-          varying vec3 vColour;
-          void main() {
-            vAt = aAt;
-            vColour = aColour;
-            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  }, [lights, goesRound]);
+  const material = useMemo(() => {
+    const made = new THREE.ShaderMaterial({
+      uniforms: { uLand: LAND.uLand, uLandWhere: LAND.uLandWhere },
+      vertexShader: /* glsl */ `
+        attribute vec4 aAt;
+        attribute vec3 aColour;
+        varying vec3 vWay;
+        varying vec4 vAt;
+        varying vec3 vColour;
+        void main() {
+          vWay = position;
+          vAt = aAt;
+          vColour = aColour;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: /* glsl */ `
+        ${QUANTISE_GLSL}
+        ${LAND_THERE_GLSL}
+        varying vec3 vWay;
+        varying vec4 vAt;
+        varying vec3 vColour;
+        void main() {
+          float light;
+          /* A tree that is nearer than it is. */
+          if (vAt.w > 0.5 && landAway(normalize(vWay)) < vAt.w) discard;
+          if (vAt.z < -0.5) {
+            /* A beam: how far off it is, and how far across it this is. Over a hill and going away, it goes behind the hill. */
+            if (landAway(normalize(vWay)) < vAt.x) discard;
+            float across = 1.0 - abs(vAt.y);
+            light = across * sqrt(across);
+          } else {
+            /* A glow: where in it, and how big it is, if there is a lamp in the middle of it. If there is not, then as a share of that. */
+            float off = length(vAt.xy);
+            light = vAt.z > 0.0
+              ? step(off, ${LAMP.toFixed(5)}) + 0.42 * pow(max(0.0, 1.0 - off / vAt.z), 2.4)
+              : 0.42 * pow(max(0.0, 1.0 - off), 2.4);
           }
-        `,
-        fragmentShader: /* glsl */ `
-          varying vec3 vAt;
-          varying vec3 vColour;
-          void main() {
-            /* aAt.z is the glow's radius, or less than nothing for a beam. */
-            float light;
-            if (vAt.z < 0.0) {
-              float across = 1.0 - abs(vAt.y);
-              light = across * across * (1.0 - vAt.x) * (1.0 - vAt.x);
-            } else {
-              float off = length(vAt.xy);
-              light = step(off, ${LAMP.toFixed(5)}) + 0.42 * pow(max(0.0, 1.0 - off / vAt.z), 2.4);
-            }
-            gl_FragColor = vec4(vColour * light, 1.0);
-          }
-        `,
-        transparent: true,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-        side: THREE.DoubleSide,
-        forceSinglePass: true,
-        fog: false,
-        toneMapped: false,
-      }),
-    [],
-  );
+          /* In dots, like everything it is laid over. */
+          gl_FragColor = vec4(ps1Quantise(vColour * light, gl_FragCoord.xy), 1.0);
+        }
+      `,
+      transparent: true,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      forceSinglePass: true,
+      fog: false,
+      toneMapped: false,
+    });
+    followDither(made, settings);
+    return made;
+  }, [settings]);
   useEffect(() => () => geometry.dispose(), [geometry]);
-  useEffect(() => () => material.dispose(), [material]);
+  useEffect(
+    () => () => {
+      releasePs1Material(material);
+      material.dispose();
+    },
+    [material],
+  );
+  // Nothing is lit by any of them once there is nobody here.
+  useEffect(
+    () => () => {
+      SWEPT.level = 0;
+      WATER.uLamp.value.w = 0;
+      for (const { happens, outFor } of lights) for (const one of [happens, outFor]) if (one) isNowhere(one.secret);
+    },
+    [lights],
+  );
 
-  useFrame(({ clock }) => {
+  const always = lights.some(({ passes, happens }) => !passes && !happens);
+  const { gl, scene, camera: eye } = useThree();
+  useEffect(() => {
+    if (always) return undefined;
+    // There may never be one all evening, so it is not in the first picture to be waited for, and it is ready long before there is.
+    const later = window.setTimeout(() => void (ref.current && gl.compileAsync(ref.current, eye, scene).catch(() => undefined)), 3000);
+    return () => window.clearTimeout(later);
+  }, [always, gl, eye, scene]);
+
+  const top = (bearing: number): number => topOfLand(land, bearing);
+  useFrame(({ clock, camera }, delta) => {
+    SWEPT.level = 0;
+    WATER.uLamp.value.w = 0;
     if (!ref.current) return;
+    const bright = fire?.().bright ?? 0;
+    ours.current += (bright - ours.current) * (1 - Math.exp(-delta / LATE_S));
+    /** How far into it what each of them has to do with is, seconds. */
+    const into = lights.map(({ happens, outFor }) => {
+      const secret = (happens ?? outFor)?.secret;
+      return secret && discovery ? sinceBegan(discovery, secret) : null;
+    });
+    const passing = lights.map(({ passes, happens }, i) => {
+      // Where it will be when it begins, which is where nobody has to be looking, or somebody does.
+      if (happens) return happens.at(into[i] ?? 0, top);
+      const since = passes && place && sinceHeard(place, passes.heard);
+      return since ? passes.at(since.seconds, since.bearing) : null;
+    });
+    const isOn = lights.map(({ passes, happens }, i) => (happens ? into[i] !== null && passing[i] !== null : passes ? passing[i] !== null : true));
     // Nobody notices a porch light at noon.
     const dark = 1 - THREE.MathUtils.smoothstep(sky.sun.altitude, -0.12, 0.05);
-    ref.current.visible = dark > 0.01;
-    if (!ref.current.visible) return;
+    ref.current.visible = dark > 0.01 && isOn.some(Boolean);
+    // Through a pair of binoculars a lamp is bigger than it was, and not by as much as everything round it is.
+    const small = Math.sqrt(Math.min(1, Math.tan(((camera as THREE.PerspectiveCamera).fov * Math.PI) / 360) / WIDE));
     const position = geometry.getAttribute('position') as THREE.BufferAttribute;
     const at = geometry.getAttribute('aAt') as THREE.BufferAttribute;
     const colour = geometry.getAttribute('aColour') as THREE.BufferAttribute;
     const haze = AIR.uAirHaze.value;
+    const inIt = inTheMist(weather.fog);
+
+    /** One that faces the eye, that way off and that far: a glow, and the lamp itself in the middle of it or not. */
+    const square = (first: number, size: number, far: number, bright: number, lamp: boolean, behindM = 0): void => {
+      const wide = size / small;
+      for (const [n, u, v] of [[0, -1, -1], [1, 1, -1], [2, 1, 1], [3, -1, 1]] as const) {
+        POINT.copy(HERE).addScaledVector(RIGHT, u * size).addScaledVector(UP, v * size).multiplyScalar(far);
+        position.setXYZ(first + n, POINT.x, POINT.y, POINT.z);
+        if (lamp) at.setXYZW(first + n, u * wide, v * wide, wide, behindM);
+        else at.setXYZW(first + n, u, v, 0, 0);
+        colour.setXYZ(first + n, TINT.r * bright, TINT.g * bright, TINT.b * bright);
+      }
+    };
 
     lights.forEach((light, i) => {
-      const first = i * 8;
-      const away = Math.hypot(light.x, light.z);
-      towards(light.x, light.up, light.z, HERE);
+      const now = passing[i];
+      const there = now ?? light;
+      // Where it is from the eye, for what is only so far off, and which way it is, for what is further than anybody can go.
+      const [x, up, z] = light.near ? [light.x - camera.position.x, light.up - camera.position.y + EYE, light.z - camera.position.z] : [there.x, there.up, there.z];
+      const away = Math.hypot(x, z);
+      const out = light.near ? Math.min(IN_FRONT, Math.max(0.5, Math.hypot(away, up - EYE) - 0.4)) : IN_FRONT;
+      towards(x, up, z, HERE);
       RIGHT.set(-HERE.z, 0, HERE.x).normalize();
       UP.crossVectors(RIGHT, HERE).normalize().negate();
       // Most of what the air takes from a lamp it gives back as a glow round it.
-      const comes = Math.exp(-away * (haze.x + haze.y * 0.35));
-      let level = dark * Math.sqrt(comes);
-      let beam = 0;
+      const perMetre = light.overCloud ? haze.x * UP_THERE : haze.x + haze.y * 0.35;
+      const air = away * perMetre;
+      let level = dark * (light === turning ? comesThrough(air) : Math.exp(-air / 2));
+      let glow = Math.max(LAMP * 1.5, light === turning ? light.spread : light.spread * (1 + weather.fog)) * small;
+      if (light.fireFromM !== undefined) level *= bright * THREE.MathUtils.smoothstep(away, light.fireFromM, light.fireFromM + 25);
+      if (light.asOurs) level *= ours.current;
+      const secret = (light.happens ?? light.outFor)?.secret;
+      if (secret !== undefined) {
+        // Somebody can be looking at where it is going to be, or at where it was.
+        const much = light.outFor || into[i] === null ? 1 : (now?.much ?? 0);
+        const behind = light.amongTrees === true && awayAt(land, Math.atan2(z, x), Math.asin(HERE.y)) < away * IN_FRONT_OF_IT;
+        isOverThere(secret, HERE, behind || (light.happens !== undefined && !now) || level * much < NOTHING_THERE, light.noticedWithin);
+      }
+      if (light.passes || light.happens) level *= isOn[i] ? (now?.much ?? 0) : 0;
+      if (light.outFor && into[i] !== null) level *= light.outFor.left(into[i]!);
+      if (light.flickers !== undefined && !still) level *= 1 - light.flickers * settings.flicker * flame(clock.elapsedTime);
+      if (light.blinksEvery !== undefined) level *= still ? 0.6 : clock.elapsedTime % light.blinksEvery < BLINK_S ? 1.5 : 0.42;
+      if (light.overCloud) level *= 1 - smoothstep(0.35, 0.8, weather.cloudCover);
+      if (light.inTheWater) level *= 0.6 * (1 - smoothstep(0.012, 0.045, WATER.uRipple.value.x));
+      TINT.setHex(now?.colour ?? light.colour);
 
-      if (light.turnsEvery !== undefined && !still) {
-        const heading = (clock.elapsedTime / light.turnsEvery) * Math.PI * 2;
-        const dx = Math.cos(heading);
-        const dz = Math.sin(heading);
-        // How nearly it is pointing at you: once round, for about a third of a second.
-        const facing = -(dx * light.x + dz * light.z) / away;
-        const flash = clamp01((facing - 0.965) / 0.035) ** 2;
-        level *= 0.16 + 1.5 * flash;
-        // Fine clean air shows no beam. It takes something in it to light up.
-        beam = dark * comes * (0.1 + 0.3 * clamp01(weather.fog + weather.humidity * 0.5)) * (0.45 + 0.9 * clamp01(facing) ** 4);
-        for (const [n, reach, side] of [[0, 0, -1], [1, 0, 1], [2, 1, 1], [3, 1, -1]] as const) {
-          towards(
-            light.x + dx * BEAM_LENGTH * reach,
-            light.up + side * (0.9 + 13 * reach),
-            light.z + dz * BEAM_LENGTH * reach,
-            ALONG,
-          ).multiplyScalar(IN_FRONT);
-          position.setXYZ(first + 4 + n, ALONG.x, ALONG.y, ALONG.z);
-          at.setXYZ(first + 4 + n, reach, side, -1);
+      if (light === turning && light.turnsEvery !== undefined && !still) {
+        const { x: dx, y: dz } = pointing(clock.elapsedTime, light.turnsEvery, POINTS);
+        const on = onYou(-(dx * light.x + dz * light.z) / away);
+        SWEPT.way.copy(HERE);
+        SWEPT.level = level * on;
+        const beam = beamIn(perMetre, weather.fog + weather.humidity * 0.5);
+        const seen = level;
+        glow = glowsTo(light.spread, on) * small;
+        level *= 0.16 + 1.5 * on;
+        /*
+         * In the thickest of it there is no lamp to see and no edge to the beam,
+         * but a great soft piece of the fog that is brighter than the rest and
+         * goes round with it. And it is all on this side of what has gone in it.
+         */
+        level *= 1 - inIt;
+        WAY_TO_IT.copy(HERE);
+        ALONG.set(light.x + dx * IN_THE_FOG.swingsM, light.up - EYE, light.z + dz * IN_THE_FOG.swingsM).normalize();
+        HERE.lerp(ALONG, inIt).normalize();
+        square(lights.length * 4, IN_THE_FOG.spread * (1 + 0.8 * inIt), THREE.MathUtils.lerp(IN_THE_FOG.hungM, IN_THE_FOG.nearM, inIt), seen * inTheFog(air, on) * (1 + 0.7 * inIt), false);
+        HERE.copy(WAY_TO_IT);
+        for (let part = 0; part <= BEAM_PARTS; part++) {
+          const along = partAt(beam, part);
+          // That far along it, from the eye; and across it, for somebody looking from here, so that it is never seen on its edge.
+          ALONG.set(light.x + dx * along, light.up - EYE, light.z + dz * along);
+          const off = ALONG.length();
+          const bright = seen * brightAt(beam, along, -(ALONG.x * dx + ALONG.z * dz) / off) * (1 - inIt);
+          ACROSS.set(dx, 0, dz).cross(ALONG).normalize().multiplyScalar(halfAt(beam, along));
+          for (const side of [-1, 1] as const) {
+            const corner = (lights.length + 1) * 4 + part * 2 + (side + 1) / 2;
+            POINT.copy(ALONG).addScaledVector(ACROSS, side).normalize().multiplyScalar(IN_FRONT);
+            position.setXYZ(corner, POINT.x, POINT.y, POINT.z);
+            at.setXYZW(corner, off, side, -1, 0);
+            colour.setXYZ(corner, TINT.r * bright, TINT.g * bright, TINT.b * bright);
+          }
         }
       }
 
-      TINT.setHex(light.colour);
-      const glow = Math.max(LAMP * 1.5, light.spread * (1 + weather.fog));
-      for (const [n, u, v] of [[0, -1, -1], [1, 1, -1], [2, 1, 1], [3, -1, 1]] as const) {
-        POINT.copy(HERE).addScaledVector(RIGHT, u * glow).addScaledVector(UP, v * glow).multiplyScalar(IN_FRONT);
-        position.setXYZ(first + n, POINT.x, POINT.y, POINT.z);
-        at.setXYZ(first + n, u * glow, v * glow, glow);
-        colour.setXYZ(first + n, TINT.r * level, TINT.g * level, TINT.b * level);
-        colour.setXYZ(first + 4 + n, TINT.r * beam, TINT.g * beam, TINT.b * beam);
+      // The one that is always out there is in the water as well, if there is any.
+      if (light === standing) {
+        WATER.uLamp.value.set(HERE.x, HERE.y, HERE.z, level * (light.overWater ?? 1));
+        WATER.uLampColour.value.copy(TINT);
       }
+      square(i * 4, glow, out, level, true, light.amongTrees ? away * IN_FRONT_OF_IT : 0);
     });
     position.needsUpdate = true;
     at.needsUpdate = true;
     colour.needsUpdate = true;
   });
 
-  return <mesh ref={ref} name="far-lights" geometry={geometry} material={material} frustumCulled={false} onBeforeRender={aroundTheEye} />;
-}
-
-/* --- The windmill --------------------------------------------------------- */
-
-/** "Blades bent, still turning." */
-function Wheel({
-  wheel,
-  weather,
-  still,
-}: {
-  wheel: NonNullable<Skyline['wheel']>;
-  weather: WeatherState;
-  still: boolean;
-}): React.ReactElement {
-  const geometry = useMemo(() => {
-    const away = Math.hypot(wheel.x, wheel.z);
-    towards(wheel.x, wheel.up, wheel.z, HERE);
-    // Turned to the wind, so it is seen a little from the side.
-    const seen = Math.max(0.35, Math.abs(Math.cos(wheel.facing - Math.atan2(wheel.z, wheel.x))));
-    const size = wheel.radius / away;
-    RIGHT.set(-HERE.z, 0, HERE.x).normalize();
-    const out = new THREE.BufferGeometry();
-    const position: number[] = [];
-    for (const [u, v] of [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const) {
-      POINT.copy(HERE).addScaledVector(RIGHT, u * size * seen);
-      POINT.y += v * size;
-      POINT.multiplyScalar(IN_FRONT);
-      position.push(POINT.x, POINT.y, POINT.z);
-    }
-    out.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
-    out.setAttribute('uv', new THREE.Float32BufferAttribute([-1, -1, 1, -1, 1, 1, -1, 1], 2));
-    out.setIndex([0, 1, 2, 0, 2, 3]);
-    return out;
-  }, [wheel]);
-  const material = useMemo(
-    () =>
-      new THREE.ShaderMaterial({
-        uniforms: {
-          ...AIR,
-          uLandSun: LAND.uLandSun,
-          uLandFill: LAND.uLandFill,
-          uLandAbove: LAND.uLandAbove,
-          uTurned: { value: 0 },
-          uAway: { value: Math.hypot(wheel.x, wheel.z) },
-        },
-        vertexShader: /* glsl */ `
-          varying vec2 vAt;
-          varying vec3 vDirection;
-          void main() {
-            vAt = uv;
-            vDirection = position;
-            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-          }
-        `,
-        fragmentShader: /* glsl */ `
-          ${AIR_GLSL}
-          uniform vec3 uLandSun;
-          uniform vec3 uLandFill;
-          uniform vec3 uLandAbove;
-          uniform float uTurned;
-          uniform float uAway;
-          varying vec2 vAt;
-          varying vec3 vDirection;
-          void main() {
-            float hubM = length(vAt);
-            float turn = atan(vAt.y, vAt.x) / 6.283185 + uTurned;
-            float blade = fract(turn * 11.0);
-            /* One of them is missing, and that is how you can see it turn. */
-            bool gone = floor(fract(turn) * 11.0) < 1.0;
-            bool hub = hubM < 0.16;
-            bool vane = hubM > 0.3 && hubM < 1.0 && blade < 0.62 && !gone;
-            if (!hub && !vane) discard;
-            vec3 lit = vec3(0.16, 0.18, 0.20) * 0.318310 * (uLandSun * 0.45 + uLandFill + uLandAbove * 0.7) * (0.8 + 0.4 * blade);
-            #ifdef TONE_MAPPING
-              lit = toneMapping(lit);
-            #endif
-            vec3 seen = linearToOutputTexel(vec4(lit, 1.0)).rgb;
-            gl_FragColor = vec4(mix(seen, airToward(vDirection), max(uAirHaze.w, airBetween(uAway, 0.4))), 1.0);
-          }
-        `,
-        side: THREE.DoubleSide,
-        fog: false,
-      }),
-    [wheel],
-  );
-  useEffect(() => () => geometry.dispose(), [geometry]);
-  useEffect(() => () => material.dispose(), [material]);
-
-  useFrame((_state, delta) => {
-    if (still) return;
-    material.uniforms['uTurned']!.value += Math.min(delta, 0.1) * (0.05 + clamp01(weather.windSpeed / 9) * 0.5);
-  });
-
-  return <mesh name="windmill-wheel" geometry={geometry} material={material} renderOrder={1} frustumCulled={false} onBeforeRender={aroundTheEye} />;
+  // After the water, because some of it is in the air over that.
+  return <mesh ref={ref} name="far-lights" geometry={geometry} material={material} renderOrder={3} frustumCulled={false} onBeforeRender={aroundTheEye} />;
 }

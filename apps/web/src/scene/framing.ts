@@ -49,12 +49,23 @@ const STAGE_FOV: Readonly<Partial<Record<RitualStage, readonly [wide: number, up
   // Chosen by looking, not by arithmetic.
   reveal: [17, 26],
 };
+/**
+ * Over a rock pool, the whole of one across a wide picture, and as much as there
+ * is room for on an upright one. And up at a sheet with moths on it, some of
+ * which are an inch across: four or five of them.
+ */
+export const POOL_FOV = [42, 66] as const;
+export const SHEET_FOV = [38, 58] as const;
+/** Along the ground that a shadow is on, from the fire end of it: all of it, from the wrist to the ears. */
+export const SHADOW_FOV = [50, 60] as const;
+/** With an ear to a wall: the stone in front of their nose, and all the way along the rest of them to the fire. */
+export const LISTENING_FOV = [54, 66] as const;
 /** Roughly 7x glasses. Eyes only: the camera does not move. */
 const BINOCULAR_FOV = 22;
 
 /** How wide a lens this is seen through. */
-export function lensFor(stage: RitualStage, aspect: number, binoculars: boolean): number {
-  const work = STAGE_FOV[stage];
+export function lensFor(stage: RitualStage, aspect: number, binoculars: boolean, closeTo?: readonly [wide: number, upright: number]): number {
+  const work = STAGE_FOV[stage] ?? closeTo;
   if (work) return work[aspect < 1 ? 1 : 0];
   return binoculars ? BINOCULAR_FOV : EXPLORE_FOV;
 }
@@ -65,10 +76,11 @@ export function lensFor(stage: RitualStage, aspect: number, binoculars: boolean)
  * It was one angle for everything, a little over a degree: nothing through the
  * lens they walk about with, and a fifth of the way across a phone through the
  * one for the reveal. The head stopped short every time, and always on the same
- * side, so the s'more was never in the middle of its own picture.
+ * side, so the s'more was never in the middle of its own picture. So it goes by
+ * how wide a view they have, in degrees.
  */
-export function nearEnough(stage: RitualStage, aspect: number): number {
-  const half = Math.tan((lensFor(stage, aspect, false) * Math.PI) / 360) * Math.min(1, aspect);
+export function nearEnough(lens: number, aspect: number): number {
+  const half = Math.tan((lens * Math.PI) / 360) * Math.min(1, aspect);
   return Math.min(0.02, half * 0.03);
 }
 

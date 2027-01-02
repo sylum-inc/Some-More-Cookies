@@ -15,12 +15,21 @@ import { act, advanceUntil } from './helpers.js';
  * stubbed; `advanceSeconds` runs the real `stepRitual` at the real fixed
  * timestep (see `main.tsx`), it does not skip simulation.
  *
- * Determinism caveat, stated here because the visual baselines depend on it:
- * the render loop advances the simulation by *wall-clock* delta, so the fire's
- * flicker phase at the instant of a screenshot is not reproducible. Stage
- * *state* is reproducible; the exact pixels of the flames are not. The visual
- * suite's tolerances are set from measured run-to-run noise for that reason.
+ * The render loop advances the simulation by however long each picture took, so
+ * where the flames have got to at the instant of a screenshot is different every
+ * time. The suites that only want to be somewhere do not mind. The one that
+ * compares pictures does, and has a clock of its own (`heldClock.ts`), which is
+ * what `Time` is for.
  */
+
+/** How time goes by for whoever is driving. By the clock on the wall, unless it is held. */
+export interface Time {
+  /** Lets that many milliseconds go by, and draws whatever there is to draw in them. */
+  readonly pass: (ms: number) => Promise<void>;
+  /** And as many as it takes for the camera to have stopped. */
+  readonly untilStill: () => Promise<unknown>;
+}
+const onTheWall = (page: Page): Time => ({ pass: (ms) => page.waitForTimeout(ms), untilStill: () => waitForCameraStill(page) });
 
 export const STAGE_IDS = [
   'arrival',
@@ -197,6 +206,8 @@ export async function waitForCameraStill(page: Page, timeoutMs = 12_000): Promis
         let run = 0;
         const walking = (): boolean =>
           Boolean((handle?.player as { moveTarget?: unknown } | undefined)?.moveTarget);
+        // Behind eyes that are closing nothing moves either, and then it is all somewhere else.
+        const blinking = (): boolean => Number(document.documentElement.style.getPropertyValue('--motion-blink')) > 0;
         const sample = (): void => {
           frames++;
           const next = snapshot();
@@ -214,7 +225,7 @@ export async function waitForCameraStill(page: Page, timeoutMs = 12_000): Promis
           last.fov = Math.abs(next[7]! - previous[7]!);
           previous = next;
           const stillFrame =
-            last.position < 0.0005 && last.look < 0.0005 && last.fov < 0.01 && !walking();
+            last.position < 0.0005 && last.look < 0.0005 && last.fov < 0.01 && !walking() && !blinking();
           run = stillFrame ? run + 1 : 0;
           const elapsedMs = performance.now() - started;
           if (run >= stillFrames) {
@@ -252,10 +263,11 @@ export async function driveRitual(
   visit: StageVisitor,
   settleMs = 900,
   onRoast?: (outcome: RoastOutcome, turns: number) => void,
+  time = onTheWall(page),
 ): Promise<void> {
   const at = async (stage: StageId): Promise<void> => {
-    await page.waitForTimeout(settleMs);
-    await waitForCameraStill(page);
+    await time.pass(settleMs);
+    await time.untilStill();
     await visit(stage, page);
   };
 

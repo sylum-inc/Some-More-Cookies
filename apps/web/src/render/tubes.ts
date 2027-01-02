@@ -17,6 +17,8 @@ export interface Ring {
   /** Half its size across, and half its size from the underside to the back. */
   readonly wide: number;
   readonly deep: number;
+  /** Which part of something that bends it goes with. */
+  readonly joint?: number;
 }
 
 /** A rectangle of a sheet, in texels, from its top left. */
@@ -58,6 +60,8 @@ export interface Tube {
   /** Whether each end is shut. */
   readonly closed?: boolean;
   readonly closedAtStart?: boolean;
+  /** How far down the cell each ring comes, 0 to 1. By how far along it is, if this does not say. */
+  readonly down?: readonly number[] | undefined;
 }
 
 /** A box, by its middle and its size. Turned, then tipped away, then leaned. */
@@ -71,6 +75,10 @@ export interface Slab {
   readonly top: Cell;
   readonly side?: Cell;
   readonly end?: Cell;
+  /** Its back, if that is not its front again. Reads the right way round from behind. */
+  readonly back?: Cell;
+  /** It lies on something, and so there is nothing to be seen of its underside. */
+  readonly lies?: boolean;
 }
 
 /** Something made on a lathe, standing up. */
@@ -92,10 +100,15 @@ export interface Turned {
 export class Solid {
   private readonly positions: number[] = [];
   private readonly normals: number[] = [];
-  private readonly corners: Point[] = [];
+  protected readonly corners: Point[] = [];
   private readonly uvs: number[] = [];
   /** Everything that can stand between a surface and the light: middle, radius. */
   private readonly blockers: { at: Point; radius: number }[] = [];
+  private readonly tints: Point[] = [];
+  /** What the sheet is multiplied by on whatever is added from here on. */
+  tint: Point = [1, 1, 1];
+  /** And how much of that there is at each of the next three corners. */
+  protected light: Point = [1, 1, 1];
 
   /**
    * @param sheet The size of the square sheet its cells are on, in texels.
@@ -108,6 +121,11 @@ export class Solid {
     private readonly mirrored = false,
   ) {}
 
+  /** Whether nothing has been made of it. */
+  get empty(): boolean {
+    return this.corners.length === 0;
+  }
+
   /** `from` is any point on the inside, so nobody has to count corners. */
   triangle(a: Point, b: Point, c: Point, ua: Point, ub: Point, uc: Point, from: Point): void {
     let normal = cross(sub(b, a), sub(c, a));
@@ -117,22 +135,27 @@ export class Solid {
     const flip = dot(normal, sub(middle, from)) < 0;
     if (flip) normal = [-normal[0], -normal[1], -normal[2]];
     const swap = flip !== this.mirrored;
-    const order: [Point, Point][] = swap ? [[a, ua], [c, uc], [b, ub]] : [[a, ua], [b, ub], [c, uc]];
+    const [la, lb, lc] = this.light;
+    const order: [Point, Point, number][] = swap ? [[a, ua, la], [c, uc, lc], [b, ub, lb]] : [[a, ua, la], [b, ub, lb], [c, uc, lc]];
     const x = this.mirrored ? -1 : 1;
-    for (const [point, uv] of order) {
+    for (const [point, uv, light] of order) {
       this.positions.push(point[0] * x, point[1], point[2]);
       this.normals.push(normal[0] * x, normal[1], normal[2]);
       this.uvs.push(uv[0], uv[1]);
       this.corners.push(point);
+      this.tints.push(light === 1 ? this.tint : [this.tint[0] * light, this.tint[1] * light, this.tint[2] * light]);
     }
   }
+
+  /** Told of every corner a ring of a tube has, for whoever minds which ring it was. */
+  protected placed(_corner: Point, _ring: Ring): void {}
 
   /** Where a texel is on the sheet. */
   uv(x: number, y: number): Point {
     return [x / this.sheet, 1 - y / this.sheet, 0];
   }
 
-  tube({ rings, back, sides, cell, closed = false, closedAtStart = false }: Tube): void {
+  tube({ rings, back, sides, cell, closed = false, closedAtStart = false, down }: Tube): void {
     const facet = (Math.PI * 2) / sides;
     // Facets are laid out from just past the underside on one side round to it
     // on the other, which puts the back in the middle of the cell.
@@ -142,16 +165,19 @@ export class Solid {
       const facing = typeof back === 'function' ? back(ring.at) : back;
       const out = unit(add(facing, along, -dot(facing, along)));
       const across = unit(cross(along, out));
+      this.placed(ring.at, ring);
       return Array.from({ length: sides + 1 }, (_, k) => {
         const angle = first + k * facet;
-        return add(add(ring.at, out, Math.cos(angle) * ring.deep), across, Math.sin(angle) * ring.wide);
+        const corner = add(add(ring.at, out, Math.cos(angle) * ring.deep), across, Math.sin(angle) * ring.wide);
+        this.placed(corner, ring);
+        return corner;
       });
     });
     const lengths = [0];
     for (let i = 1; i < rings.length; i++) lengths.push(lengths[i - 1]! + length(sub(rings[i]!.at, rings[i - 1]!.at)));
     const total = lengths[lengths.length - 1]! || 1;
     const uv = (k: number, i: number): Point =>
-      this.uv(cell.x + (k / sides) * cell.w, cell.y + (lengths[i]! / total) * cell.h);
+      this.uv(cell.x + (k / sides) * cell.w, cell.y + (down?.[i] ?? lengths[i]! / total) * cell.h);
     for (let i = 0; i + 1 < rings.length; i++) {
       const from = between(rings[i]!.at, rings[i + 1]!.at, 0.5);
       for (let k = 0; k < sides; k++) {
@@ -176,7 +202,7 @@ export class Solid {
     if (closedAtStart) shut(0, Math.min(1, rings.length - 1));
   }
 
-  slab({ at, size: [w, h, d], yaw = 0, pitch = 0, roll = 0, top, side = top, end = side }: Slab): void {
+  slab({ at, size: [w, h, d], yaw = 0, pitch = 0, roll = 0, top, side = top, end = side, back, lies = false }: Slab): void {
     const [cy, sy] = [Math.cos(yaw), Math.sin(yaw)];
     const [cx, sx] = [Math.cos(pitch), Math.sin(pitch)];
     const [cz, sz] = [Math.cos(roll), Math.sin(roll)];
@@ -199,8 +225,10 @@ export class Solid {
       this.triangle(a, b, c, this.uv(l, t), this.uv(r, t), this.uv(r, u), at);
       this.triangle(a, c, e, this.uv(l, t), this.uv(r, u), this.uv(l, u), at);
     };
-    for (const j of [1, -1]) face(top, corner(-1, j, -1), corner(1, j, -1), corner(1, j, 1), corner(-1, j, 1));
-    for (const k of [1, -1]) face(side, corner(-1, 1, k), corner(1, 1, k), corner(1, -1, k), corner(-1, -1, k));
+    for (const j of lies ? [1] : [1, -1]) face(top, corner(-1, j, -1), corner(1, j, -1), corner(1, j, 1), corner(-1, j, 1));
+    face(side, corner(-1, 1, 1), corner(1, 1, 1), corner(1, -1, 1), corner(-1, -1, 1));
+    if (back) face(back, corner(1, 1, -1), corner(-1, 1, -1), corner(-1, -1, -1), corner(1, -1, -1));
+    else face(side, corner(-1, 1, -1), corner(1, 1, -1), corner(1, -1, -1), corner(-1, -1, -1));
     for (const i of [1, -1]) face(end, corner(i, 1, -1), corner(i, 1, 1), corner(i, -1, 1), corner(i, -1, -1));
   }
 
@@ -266,8 +294,9 @@ export class Solid {
   }
 
   /**
-   * The finished thing. `color` is light, not a colour: how much of it reaches
-   * each corner past everything marked as standing in the way.
+   * The finished thing. `color` is light, and a colour only where a tint was
+   * asked for: how much reaches each corner past everything marked as standing
+   * in the way.
    *
    * @param own How much bigger than itself a blocker's own surface counts as.
    *   A finger does not shade the finger it is part of.
@@ -275,19 +304,30 @@ export class Solid {
   finish(shade = 0.9, own = 1.35): THREE.BufferGeometry {
     const count = this.corners.length;
     const tones = new Float32Array(count * 3);
-    const x = this.mirrored ? -1 : 1;
+    const flip = this.mirrored ? -1 : 1;
+    // Every corner against everything in its light is a hundred thousand of
+    // these for one person, so there is nothing in here that makes anything.
+    const spheres = Float64Array.from(this.blockers.flatMap(({ at: [x, y, z], radius }) => [x, y, z, radius]));
     for (let i = 0; i < count; i++) {
-      const at = this.corners[i]!;
-      const normal: Point = [this.normals[i * 3]! * x, this.normals[i * 3 + 1]!, this.normals[i * 3 + 2]!];
+      const [x, y, z] = this.corners[i]!;
+      const nx = this.normals[i * 3]! * flip;
+      const ny = this.normals[i * 3 + 1]!;
+      const nz = this.normals[i * 3 + 2]!;
       let shut = 0;
-      for (const { at: middle, radius } of this.blockers) {
-        const to = sub(middle, at);
-        const distance = length(to);
+      for (let k = 0; k < spheres.length; k += 4) {
+        const dx = spheres[k]! - x;
+        const dy = spheres[k + 1]! - y;
+        const dz = spheres[k + 2]! - z;
+        const facing = nx * dx + ny * dy + nz * dz;
+        if (facing <= 0) continue;
+        const radius = spheres[k + 3]!;
+        const distance = Math.sqrt(dx * dx + dy * dy + dz * dz);
         if (distance < radius * own + 0.002) continue;
-        const facing = dot(normal, to) / distance;
-        if (facing > 0) shut += facing * (radius / distance) ** 2;
+        shut += (facing * radius * radius) / (distance * distance * distance);
       }
-      tones.fill(1 / (1 + shut * shade), i * 3, i * 3 + 3);
+      const light = 1 / (1 + shut * shade);
+      const tint = this.tints[i]!;
+      for (let c = 0; c < 3; c++) tones[i * 3 + c] = tint[c]! * light;
     }
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position', new THREE.Float32BufferAttribute(this.positions, 3));

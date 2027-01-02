@@ -74,6 +74,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
+  bottom,
   canvasSurface,
   controlById,
   drawBevelBox,
@@ -82,6 +83,7 @@ import {
   indexAt,
   insetRect,
   intrinsicHeight,
+  intrinsicWidth,
   keepPlace,
   layoutPanel,
   panelTextMetrics,
@@ -214,12 +216,13 @@ export function pageRect(
   blocks: readonly PanelBlock[],
   scale: number,
   metrics: Partial<PanelMetrics>,
-  maxFraction = 1,
+  snug = false,
 ): Rect {
   const inset = 1 + 2 + (metrics.padding ?? 4 * scale);
-  const width = Math.min(area.width, MEASURE_CHARACTERS * 6 * scale + inset * 2);
+  const widest = Math.min(area.width, MEASURE_CHARACTERS * 6 * scale + inset * 2);
+  const width = snug ? Math.min(widest, intrinsicWidth({ rect: { ...area, width: widest }, blocks, scale, metrics })) : widest;
   const wanted = intrinsicHeight({ rect: { ...area, width }, blocks, scale, metrics });
-  const height = Math.min(Math.round(area.height * maxFraction), wanted);
+  const height = Math.min(area.height, wanted);
   return {
     x: area.x + Math.floor((area.width - width) / 2),
     y: area.y + Math.floor((area.height - height) / 2),
@@ -243,62 +246,87 @@ export function overlayPage(
   frameInset: number,
   blocks: readonly PanelBlock[],
   textScale: number,
-  options: { readonly anchor?: 'centre' | 'corner'; readonly maxFraction?: number } = {},
 ): { view: OverlayView; spec: PanelSpec } {
   const view = overlayView(viewportWidth, viewportHeight, frameInset);
-  // `base` rises when a buffer pixel is only one screen pixel across, which
-  // happens in a small window: at 1x a five-pixel letter is five screen pixels,
-  // and that is not type, it is a texture.
-  const type = panelTextMetrics(textScale, view.scale <= 1 ? 2 : 1);
-  /*
-   * Room for the close mark, reserved in the flow rather than hoped for.
-   *
-   * The mark sits three pixels inside the page's top-right corner, which is
-   * three glyph-scales *below* where the content starts — so the first line of
-   * every dialog runs under it, and on a narrow page the first line is the one
-   * that wraps to the full measure. Nothing about the drawing would have said
-   * so: the type is drawn, then the mark on top of it, and the result is a
-   * kicker with a box through the end of it.
-   *
-   * A spacer rather than a shorter first line, because the layout's promise is
-   * that a block's rectangle is what was drawn in it, and a measure that
-   * changes for one line would be a second measure nothing else knows about.
-   * The cost is three pixels of paper at the top, which a booklet has anyway.
-   */
-  // The mark's bottom edge, less where the content already starts. Written as
-  // the arithmetic rather than as a constant, so moving the mark cannot leave
-  // a stale number behind.
-  const gap = 2 + 6 * type.scale - (1 + 2 + (type.metrics.padding ?? 4 * type.scale));
-  const clearance: PanelBlock[] =
-    options.anchor === 'corner' || gap <= 0
-      ? []
-      : [{ kind: 'spacer', id: 'close-clearance', height: gap }];
-  const page = [...clearance, ...blocks];
-  const area =
-    options.anchor === 'corner'
-      ? (() => {
-          // Under the corner affordances, which are 52 screen pixels tall.
-          const top = view.area.y + Math.ceil(52 / view.scale);
-          return {
-            x: view.area.x,
-            y: top,
-            width: view.area.width,
-            height: Math.max(1, view.area.y + view.area.height - top),
-          };
-        })()
-      : view.area;
-  const sized = pageRect(area, page, type.scale, type.metrics, options.maxFraction ?? 1);
-  return {
-    view,
-    spec: {
-      // A note sits in the corner of the frame; a dialog is a place you have
-      // been taken to and sits in the middle of it.
-      rect: options.anchor === 'corner' ? { ...sized, x: area.x, y: area.y } : sized,
-      blocks: page,
-      scale: type.scale,
-      metrics: type.metrics,
-    },
-  };
+  const type = typeOn(view, textScale);
+  // With room above it for the tab.
+  const area = { ...view.area, y: view.area.y + TAB_UP - 2, height: Math.max(1, view.area.height - TAB_UP + 2) };
+  return { view, spec: { rect: pageRect(area, blocks, type.scale, type.metrics), blocks, scale: type.scale, metrics: type.metrics } };
+}
+
+/**
+ * `base` rises when a buffer pixel is only one screen pixel across, which
+ * happens in a small window: at 1x a five-pixel letter is five screen pixels,
+ * and that is not type, it is a texture.
+ */
+const typeOn = (view: OverlayView, textScale: number): ReturnType<typeof panelTextMetrics> => panelTextMetrics(textScale, view.scale <= 1 ? 2 : 1);
+
+/** What else there is on the screen that a note is not to lie over, in CSS pixels: in the corners, and under their thumbs. */
+export interface KeepClear {
+  readonly corners: readonly Edges[];
+  readonly thumbs: readonly Edges[];
+}
+
+type Edges = { readonly left: number; readonly top: number; readonly right: number; readonly bottom: number };
+
+/**
+ * Where a note goes: in the corner of the frame, clear of whatever there is to
+ * press, where a dialog is a place you have been taken to and sits in the middle
+ * of it.
+ *
+ * What puts it away again is one of the buttons under their thumb, and the pad is
+ * what they walk with while it is up and its arrows turn, so it is never over
+ * those. Where there is no room in the corner for all of it, it is over what is in
+ * the corners, which nobody needs for as long as they are reading it; and where
+ * that is not enough either it is beside the pad. It took three fifths of the
+ * frame whatever was there, and on a small telephone the button for putting it
+ * away was under it.
+ */
+export function notePage(
+  viewportWidth: number,
+  viewportHeight: number,
+  frameInset: number,
+  blocks: readonly PanelBlock[],
+  textScale: number,
+  { corners, thumbs }: KeepClear,
+): { view: OverlayView; spec: PanelSpec } {
+  const view = overlayView(viewportWidth, viewportHeight, frameInset);
+  const { scale, metrics } = typeOn(view, textScale);
+  const [above, below] = [corners, thumbs].map((all) =>
+    all.map(({ left, top, right, bottom: foot }) => ({
+      left: Math.floor(left / view.scale) - GUTTER,
+      top: Math.floor(top / view.scale) - GUTTER,
+      right: Math.ceil(right / view.scale) + GUTTER,
+      bottom: Math.ceil(foot / view.scale) + GUTTER,
+    })),
+  ) as [Edges[], Edges[]];
+  let best: { spec: PanelSpec; shows: number } | null = null;
+  const beside = below.map(({ right }) => ({ ...view.area, x: right, width: view.area.x + view.area.width - right }));
+  const inAll = (areas: readonly Rect[]): Rect[][] => [[...above, ...below], below].map((taken) => areas.flatMap((area) => roomsIn(area, taken)));
+  for (const rooms of [...inAll([view.area]), ...inAll(beside)]) {
+    for (const room of rooms) {
+      const spec: PanelSpec = { rect: { ...pageRect(room, blocks, scale, metrics, true), x: room.x, y: room.y }, blocks, scale, metrics };
+      const { cut, content, contentHeight } = layoutPanel(spec);
+      const shows = cut === null ? 1 : (cut.y - content.y) / contentHeight;
+      // The most of it, and then in the fewest rows.
+      if (best === null || shows > best.shows || (shows === best.shows && spec.rect.height < best.spec.rect.height)) best = { spec, shows };
+    }
+    if (best?.shows === 1) break;
+  }
+  return { view, spec: best?.spec ?? { rect: view.area, blocks, scale, metrics } };
+}
+
+/** Every place at the left of it that has none of those in it, as large as it can be, from the top down. */
+function roomsIn(area: Rect, taken: readonly Edges[]): Rect[] {
+  const rooms: Rect[] = [];
+  const end = area.x + area.width;
+  for (const y of [area.y, ...taken.map((one) => one.bottom).sort((a, b) => a - b)]) {
+    for (const right of [end, ...taken.map(({ left }) => Math.min(end, left)).sort((a, b) => b - a)]) {
+      const foot = Math.min(bottom(area), ...taken.filter((one) => one.left < right && one.right > area.x && one.bottom > y).map(({ top }) => top));
+      if (y >= area.y && right > area.x && foot > y) rooms.push({ x: area.x, y, width: right - area.x, height: foot - y });
+    }
+  }
+  return rooms;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -322,44 +350,34 @@ function paint(canvas: HTMLCanvasElement | null, view: OverlayView): PanelSurfac
   return canvasSurface(ctx, view.width, view.height);
 }
 
+/** How far the way out stands up from the page, and how far out to the side. */
+const TAB_UP = 5;
+const TAB_OUT = 3;
+
 /**
- * Where the way out sits: the page's top-right corner, tight against the bevel.
+ * Where the way out sits: a tab on the page's top right-hand corner.
  *
- * Six pixels and two from the edge rather than seven and three, and the two
- * pixels are load-bearing. The mark hangs below the top of the content area,
- * so the flow has to be pushed down to clear it (`overlayPage`) — and at large
- * print that push is a whole *atom*: a slider row at 2x is a third of the
- * viewport, so three pixels of clearance can be the difference between a
- * control being on the first screen and being below the cut. Every pixel taken
- * off this mark is a pixel the page does not have to spend.
+ * On the corner and not in it. It used to be inside the page, which had to
+ * start lower to clear it; that worked for the first line of a page and for no
+ * other, so once a page was turned the ring round this took the end off
+ * whatever number was up there. It stops short of the first line by the width
+ * of that ring now, wherever the page has got to.
  */
 export function closeRect(panel: Rect, scale: number): Rect {
-  const size = 6 * scale;
-  return { x: panel.x + panel.width - size - 2, y: panel.y + 2, width: size, height: size };
+  const size = TAB_UP + 4 * scale;
+  return { x: panel.x + panel.width - size + TAB_OUT, y: panel.y - TAB_UP, width: size, height: size };
 }
 
-/** How far the flow has to start below the page's top to clear the mark. */
-export function closeClearance(panel: Rect, contentTop: number, scale: number): number {
-  return Math.max(0, closeRect(panel, scale).y + closeRect(panel, scale).height - contentTop);
-}
-
-/**
- * The X, drawn rather than set.
- *
- * `overlay-panels.test.ts` has insisted since this panel was CSS that the mark
- * is not a glyph, and it was right for a reason that survives the move: U+00D7
- * in the system sans at 22 points was the most obviously webby thing on the
- * page. It is two diagonals on a bevelled cap now, which is what the button on
- * a handheld's menu looked like — and the font has no multiplication sign to
- * set it in anyway.
- */
+/** The X, drawn rather than set, and big enough to be one. */
 export function drawCloseMark(surface: PanelSurface, area: Rect): void {
   drawBevelBox(surface, area, 'paper', 'out', 'ink');
   const inset = 2;
   const span = area.width - inset * 2;
+  const thick = Math.max(1, Math.round(span / 5));
   for (let i = 0; i < span; i++) {
-    surface.fill(area.x + inset + i, area.y + inset + i, 1, 1, 'ink');
-    surface.fill(area.x + inset + i, area.y + area.height - 1 - inset - i, 1, 1, 'ink');
+    const wide = Math.min(thick, span - i);
+    surface.fill(area.x + inset + i, area.y + inset + i, wide, 1, 'ink');
+    surface.fill(area.x + inset + i, area.y + area.height - 1 - inset - i, wide, 1, 'ink');
   }
 }
 
@@ -490,10 +508,46 @@ function semanticsFor(
           ))}
         </ul>
       );
+    case 'smores':
+      return (
+        <ul {...attrs}>
+          {source.smores.map((smore) => (
+            <li key={smore.id}>{smore.said}</li>
+          ))}
+        </ul>
+      );
+    case 'pressed':
+      return (
+        <ul {...attrs}>
+          {source.things.map(({ id, said }) => (
+            <li key={id}>{said}</li>
+          ))}
+        </ul>
+      );
+    case 'places':
+      return <p {...attrs}>{source.said}</p>;
+    case 'keys':
+      return (
+        <ul {...attrs}>
+          {source.rows.map((row) => (
+            <li key={row.what}>{`${row.what}: ${row.keys.map((key) => KEY_NAMES[key] ?? key).join(', ')}`}</li>
+          ))}
+        </ul>
+      );
     default:
       return null;
   }
 }
+
+/** What a key is called, where what is printed on it cannot be read out. */
+const KEY_NAMES: Readonly<Record<string, string>> = {
+  '←': 'left arrow',
+  '→': 'right arrow',
+  '↑': 'up arrow',
+  '↓': 'down arrow',
+  '[': 'left bracket',
+  ']': 'right bracket',
+};
 
 /** Rows of the drawn window that stay clear round what is put in it. */
 const RETICLE = 4;
@@ -947,15 +1001,19 @@ export function PixelPanel(props: PixelPanelProps): React.ReactElement {
           event.stopPropagation();
           props.onClose();
         }}
-        onFocus={focus('close')}
+        // Whoever is on a keyboard is shown where they are. Opening a page with
+        // a mouse puts them here too, and a ring they did not ask for is noise.
+        onFocus={(event) => {
+          if (event.currentTarget.matches(':focus-visible')) focus('close')();
+        }}
         onBlur={blur}
         style={{
           ...boxStyle(close, view.scale, MIRROR),
           /*
            * Grown to a thumb, concentrically.
            *
-           * The drawn mark is six buffer pixels, which at a 2x upscale is
-           * twelve screen pixels and not something anybody hits on a phone.
+           * The drawn mark is nine buffer pixels, which at a 2x upscale is
+           * eighteen screen pixels and not something anybody hits on a phone.
            * `panel.ts` forbids mirroring a control *somewhere else* — a target
            * that disagrees with the picture — and this does not: the picture
            * stays inside the target and centred in it, which is what every
@@ -1244,47 +1302,39 @@ export interface PixelNoteProps {
   /** The live region's accessible name, and the scroller's. */
   readonly label: string;
   readonly blocks: readonly PanelBlock[];
+  /** What is read out, for whoever is having it read to them. */
+  readonly said: string;
   readonly textScale: number;
   readonly highContrast?: boolean;
   readonly frameInset?: number;
   readonly testId?: string;
-  /** How much of the frame's height the note may take. */
-  readonly maxFraction?: number;
+  /** What it is not to lie over. */
+  readonly clearOf: KeepClear;
 }
 
 /**
  * A page the world hands you, with no scrim and no focus trap.
  *
- * The spoken survey is not a dialog: it is not modal, it does not take focus,
- * and it goes away with the same key that opened it. What it shares with the
- * four dialogs is everything else — the same paper, the same font, the same
- * buffer, the same cut mark — which is the whole point of there being one kit.
+ * The survey is not a dialog: it is not modal, it does not take focus, and it
+ * goes away with the same key that opened it. What it shares with the four
+ * dialogs is everything else — the same paper, the same font, the same buffer,
+ * the same cut mark — which is the whole point of there being one kit. It is
+ * no bigger than what is on it, since they are still standing in what it is about.
  *
  * It stays a live region. §12's rule is that nothing may be delivered through
- * one channel, and this is the one line in the product the player explicitly
+ * one channel, and this is the one thing in the product the player explicitly
  * asked for, so it is announced as well as drawn — `assertive`, because
  * interrupting whatever else was being read is correct for something somebody
- * just asked for.
+ * just asked for. What is announced is not what is drawn: an arrow and a number
+ * say it to somebody who can see where the arrow points, and to nobody else.
  */
 export function PixelNote(props: PixelNoteProps): React.ReactElement {
   const viewport = useViewportSize();
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const inset = props.frameInset ?? readFrameInset();
-  /*
-   * Under the corner affordances, up against the left rail.
-   *
-   * The same placement the CSS survey had and for the same reason: at the
-   * largest text scale on the narrowest phone, a panel wide enough to be worth
-   * reading and a pair of buttons wide enough to be worth pressing do not both
-   * fit across one row.
-   */
   const { view, spec } = useMemo(
-    () =>
-      overlayPage(viewport.width, viewport.height, inset, props.blocks, props.textScale, {
-        anchor: 'corner',
-        maxFraction: props.maxFraction ?? 0.62,
-      }),
-    [viewport.width, viewport.height, inset, props.blocks, props.textScale, props.maxFraction],
+    () => notePage(viewport.width, viewport.height, inset, props.blocks, props.textScale, props.clearOf),
+    [viewport.width, viewport.height, inset, props.blocks, props.textScale, props.clearOf],
   );
 
   const scroll = usePageScroll(spec, view.scale, null);
@@ -1299,18 +1349,6 @@ export function PixelNote(props: PixelNoteProps): React.ReactElement {
     // Same argument as the dialog's: this one sits over live gameplay, where
     // the HUD renders on every tick of the ritual.
   }, [view, layout, props.highContrast]);
-
-  /*
-   * The whole answer, in one live region, in reading order.
-   *
-   * Not one element per drawn line: the survey is prose that happens to have
-   * been wrapped, and a screen reader reading a wrapped page line by line
-   * reads it as a list. The block texts are what the world actually said.
-   */
-  const spoken = props.blocks
-    .map((block) => ('text' in block ? block.text : ''))
-    .filter((line) => line !== '')
-    .join('\n');
 
   return (
     <div style={{ position: 'fixed', inset: 0, zIndex: 21, pointerEvents: 'none' }}>
@@ -1337,7 +1375,7 @@ export function PixelNote(props: PixelNoteProps): React.ReactElement {
           outline: 'none',
         }}
       >
-        <div style={{ height: scrollExtent(layout) * view.scale, overflow: 'hidden' }}>{spoken}</div>
+        <div style={{ height: scrollExtent(layout) * view.scale, overflow: 'hidden' }}>{props.said}</div>
       </div>
     </div>
   );

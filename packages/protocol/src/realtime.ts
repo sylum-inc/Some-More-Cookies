@@ -10,11 +10,13 @@ import {
   Vec3Schema,
 } from './common.js';
 import {
+  ActivitySchema,
   AuthorityHandoffRequestSchema,
   ConnectionStateSchema,
   AuthorityRecordSchema,
   AuthorityDenialReasonSchema,
   JoinMethodSchema,
+  PostureSchema,
   PresenceSchema,
   SessionSchema,
   authorityHandoffDenial,
@@ -424,9 +426,14 @@ export function intentRequiresAuthority(intent: InputIntent): boolean {
  * through. These are legal — tending the fire together is the point — but they
  * are the actions worth rate-limiting when they are repeated at somebody
  * (spec §9: "a short cooldown on repeated interference").
+ *
+ * Not carrying something about. A prop goes nowhere unless you are holding it,
+ * and a lit torch says where it is ten times a second: counted here, somebody
+ * who stood by with one while a friend roasted was thrown out of the fire for
+ * it in three seconds.
  */
 export function isInterferenceProne(intent: InputIntent): boolean {
-  return intent.kind === 'tend_fire' || intent.kind === 'move_prop' || intent.kind === 'machine_control';
+  return intent.kind === 'tend_fire' || intent.kind === 'machine_control';
 }
 
 /* -------------------------------------------------------------------------- */
@@ -620,7 +627,8 @@ export const RealtimePresenceSchema = z.object({
   connection: ConnectionStateSchema.default('connected'),
   position: Vec3Schema.optional(),
   facingY: z.number().min(-Math.PI * 2).max(Math.PI * 2).optional(),
-  activity: PresenceSchema.shape.activity.optional(),
+  activity: ActivitySchema.optional(),
+  posture: PostureSchema.optional(),
   micMuted: z.boolean().optional(),
 });
 export type RealtimePresenceUpdate = z.infer<typeof RealtimePresenceSchema>;

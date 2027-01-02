@@ -187,6 +187,23 @@ export class PanelBuffer implements PanelSurface {
   }
 }
 
+/**
+ * Puts a picture down in the top left corner of `area`, so many pixels to each
+ * dot of its own, and nowhere outside of it. What is bare in it stays bare.
+ */
+export function putDown(surface: PanelSurface, area: Rect, picture: PanelBuffer, scale: number): void {
+  const within = clipSurface(surface, area);
+  for (let y = 0; y < picture.height; y += 1) {
+    for (let x = 0; x < picture.width; ) {
+      const ink = picture.get(x, y);
+      let run = 1;
+      while (x + run < picture.width && picture.get(x + run, y) === ink) run += 1;
+      if (ink !== null) within.fill(area.x + x * scale, area.y + y * scale, run * scale, scale, ink);
+      x += run;
+    }
+  }
+}
+
 /* -------------------------------------------------------------------------- */
 /* The browser adapter                                                        */
 /* -------------------------------------------------------------------------- */

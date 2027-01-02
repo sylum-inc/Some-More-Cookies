@@ -58,8 +58,12 @@ export interface DialogHandle {
  * Call it in a component that is only rendered while its overlay is open,
  * which is how every overlay here is mounted — so there is no `open` flag to
  * pass and no way for the two to disagree.
+ *
+ * `onlyInside` is for somebody who opened it with a mouse or a finger: they are
+ * taken into it, and not to the first thing in it, which would be ringed for
+ * them from then on as if they had got to it with a key.
  */
-export function useDialog(): DialogHandle {
+export function useDialog(onlyInside = false): DialogHandle {
   const ref = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -70,7 +74,7 @@ export function useDialog(): DialogHandle {
     const opener = document.activeElement as HTMLElement | null;
 
     if (!panel.contains(document.activeElement)) {
-      const first = focusableWithin(panel)[0];
+      const first = onlyInside ? undefined : focusableWithin(panel)[0];
       if (first !== undefined) first.focus();
       else {
         // A panel with nothing to operate is still a place the reader should
@@ -102,6 +106,8 @@ export function useDialog(): DialogHandle {
         active.isConnected;
       if (!elsewhere) opener.focus();
     };
+    // As it was opened, and not as things are by now.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   return {

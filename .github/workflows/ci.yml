@@ -271,12 +271,12 @@ jobs:
         if: steps.browser-cache.outputs.cache-hit == 'true'
         run: npx playwright install-deps chromium
 
-      - name: Compare every ritual stage against its baseline
+      - name: Compare every ritual stage, and every campsite at noon, against its baseline
         run: npm run visual
 
       - name: Upload the diff report
         # The whole point of this job on a failure. `test-results` holds the
-        # expected/actual/diff triptych for each mismatched stage.
+        # expected/actual/diff triptych for each mismatched picture.
         if: always()
         uses: actions/upload-artifact@v4
         with:

@@ -36,6 +36,53 @@ export const COPPERLINE_HALT: EnvironmentManifest = {
       'The platform is a metre high, forty metres long, and completely empty. The fire is in a ring of ballast stones at the far end, the SM-01 is standing under the lamp post as if it is waiting for a train, and the radio somebody left on is still going.',
     walkSeconds: { min: 28, max: 46 },
   },
+  says: {
+    way: {
+      heard: 'Wind through steel, and under it, very faint, a radio.',
+      seen: 'White letters, a long way off, that you cannot read yet.',
+      underfoot: 'Ballast, sleeper, ballast, and somebody else’s stride.',
+      there: 'A platform, forty metres long and completely empty.',
+      trail: 'You walk in on the sleepers. Everybody does.',
+    },
+    place: {
+      ground: 'Ballast and cinders, and one worn yellow line.',
+      lie: 'Dead level. The railway made it so.',
+      echo: 'One flat clap off the platform, and another room in the hut.',
+      wind: 'The gantry turns the wind into a note.',
+      cold: 'The concrete and the rails are still warm from the day.',
+      exposure: 'The hut is the only windbreak on the whole line.',
+      insects: 'One cricket under the platform is louder than the rest.',
+    },
+    things: {
+      name_board: 'Somebody repainted it, and got the spacing slightly wrong.',
+      the_platform: 'Bolt holes for three benches, and no benches.',
+      lamp_post: 'No lamp and no glass, but the bracket is still there.',
+      signal_gantry: 'Both arms down, and not a crack in the glass.',
+      stock_tank: 'There is one frog in it, and it is very determined.',
+      the_hut: 'The door does not lock.',
+    },
+    since: {
+      ch_the_lamp_lights: { lamp_post: 'A hurricane lantern. Somebody keeps the glass clean.' },
+    },
+    finds: {
+      ch_the_hut_shelf: 'A notebook of shifts that stops in the middle of a sentence. The pencil is still in the fold.',
+      ch_the_trade: 'A brass button, and it was not here before. A trade, for something you have not missed yet.',
+      ch_the_carrier_delay: 'The hum is playing KCHL too, four seconds late. Turn the set in the hut off, and that one keeps playing.',
+      ch_the_lamp_lights: 'A hurricane lantern, hung on the bracket, burning steadily. There is nobody there.',
+    },
+    wood: {
+      aspen: 'Aspen deadfall, light and dry. It snaps clean.',
+      oak: 'Sleeper offcuts, stacked square by somebody methodical.',
+      pine: 'Broken fence, with the staples still in it.',
+    },
+    machine: 'Somebody wired a spare fuse to the handle, just in case. It has never been needed.',
+    radio: 'Static full of half-signals, and a hum across all of them.',
+    tips: {
+      radio: 'The rails are four hundred metres of aerial.',
+      flashlight: 'Down the line, along the rails, until the beam gives up.',
+      'rail-walking': 'See how far you get along it. Nobody is counting but you. Either end of it is worth reaching.',
+    },
+  },
   scene: {
     ground: 'gravel-pad',
     groundNote:
@@ -46,12 +93,12 @@ export const COPPERLINE_HALT: EnvironmentManifest = {
       { kitId: 'kit_track_weed', label: 'Weeds in the ballast', density: 55, heightRange: { min: 0.1, max: 0.4 }, lowTierDrop: true, note: 'Growing through the sleeper gaps in a perfectly straight line for four hundred metres, which is the single most effective piece of storytelling in the environment.' },
     ],
     landmarks: [
-      { id: 'name_board', label: 'The name board', kind: 'signage', handcrafted: true, note: 'COPPERLINE HALT in white on dark green, on two posts, with one corner bent. Repainted at some point by somebody who matched the lettering carefully and got the spacing slightly wrong.' },
-      { id: 'the_platform', label: 'The platform', kind: 'built', handcrafted: true, note: 'Forty metres of concrete with a yellow edge line, three benches’ worth of bolt holes and no benches, and a drain that still drains.' },
-      { id: 'lamp_post', label: 'The lamp post', kind: 'built', handcrafted: true, note: 'Cast iron, fluted, with the lamp and the glass gone and the bracket still there. The SM-01 stands directly beneath it.' },
-      { id: 'signal_gantry', label: 'The signal gantry', kind: 'abandoned', handcrafted: true, note: 'A steel lattice over the track with both arms down and the spectacle glass intact — one red, one green, catching firelight from four hundred metres away.' },
-      { id: 'stock_tank', label: 'The stock tank', kind: 'built', handcrafted: false, note: 'A corrugated steel tank, half full of rainwater, with a float valve that has not worked in years and a skin of duckweed and one very determined frog.' },
-      { id: 'the_hut', label: 'The permanent way hut', kind: 'abandoned', handcrafted: true, note: 'A brick hut the size of a shed with a fireplace, a stove pipe, a bench, and a door that does not lock.' },
+      { id: 'name_board', label: 'The name board', kind: 'signage', handcrafted: true, stands: { from: 'trail', outM: -1.4, asideM: -4.4, roomM: 0.7 }, note: 'COPPERLINE HALT in white on dark green, on two posts, with one corner bent. Repainted at some point by somebody who matched the lettering carefully and got the spacing slightly wrong.' },
+      { id: 'the_platform', label: 'The platform', kind: 'built', handcrafted: true, stands: { from: 'trail', outM: 7, asideM: -4.2, roomM: 0.7 }, note: 'Forty metres of concrete with a yellow edge line, three benches’ worth of bolt holes and no benches, and a drain that still drains.' },
+      { id: 'lamp_post', label: 'The lamp post', kind: 'built', handcrafted: true, stands: { from: 'machine', outM: 0.5, asideM: 1.05, roomM: 0.3 }, note: 'Cast iron, fluted, with the lamp and the glass gone and the bracket still there. The SM-01 stands directly beneath it.' },
+      { id: 'signal_gantry', label: 'The signal gantry', kind: 'abandoned', handcrafted: true, stands: { from: 'trail', outM: 25.8, asideM: -4.9, roomM: 0.8, afar: true }, note: 'A steel lattice over the track with both arms down and the spectacle glass intact — one red, one green, catching firelight from four hundred metres away.' },
+      { id: 'stock_tank', label: 'The stock tank', kind: 'built', handcrafted: false, stands: { from: 'anywhere', outM: 8.6, roomM: 1.7, behindM: 1.2 }, note: 'A corrugated steel tank, half full of rainwater, with a float valve that has not worked in years and a skin of duckweed and one very determined frog.' },
+      { id: 'the_hut', label: 'The permanent way hut', kind: 'abandoned', handcrafted: true, stands: { from: 'anywhere', outM: 12.5, roomM: 2.6, behindM: 1.5 }, note: 'A brick hut the size of a shed with a fireplace, a stove pipe, a bench, and a door that does not lock.' },
     ],
     elevation: 'flat',
     elevationNote:
@@ -80,20 +127,22 @@ export const COPPERLINE_HALT: EnvironmentManifest = {
     exposure: 0.55,
     skyEventChance: 0.2,
     skyEvents: ['heat-lightning', 'meteor-shower', 'aurora'],
+    auroraHigh: 0.12,
+    lightningBehind: 'signal_gantry',
     transitionSeconds: 210,
   },
   weatherCharacter: {
     temperatureNote:
       'Mild and dry, with the concrete and the rails giving back the day’s heat for hours. Sitting on the platform edge is warm long after the air is not.',
     windNote: 'Steady across the scrub, and the gantry turns it into a note. The aspens move constantly whether there is wind or not.',
-    exposureNote: 'Open, but the hut is a real windbreak and there is a fire ring both inside and outside it — the player chooses which fire to have.',
+    exposureNote: 'Open, but the hut is a real windbreak and there is a fire ring both inside and outside it, so you choose which fire to have.',
     nightRangeC: { min: 6, max: 20 },
   },
   fuel: {
     sources: [
-      { woodId: 'aspen', weight: 6, foundAs: 'Deadfall from the clone, everywhere, light and dry and snapping cleanly.', moistureBias: -0.08 },
-      { woodId: 'oak', weight: 3, foundAs: 'A stack of condemned hardwood sleeper offcuts behind the hut, cut short and stacked square by somebody methodical.', moistureBias: -0.14 },
-      { woodId: 'pine', weight: 2, foundAs: 'Broken fencing from the stock pen, still with staples in it.', moistureBias: -0.05 },
+      { woodId: 'aspen', weight: 6, foundAs: 'Deadfall from the clone, everywhere, light and dry and snapping cleanly.', moistureBias: -0.08, by: 'kit_aspen_invasion' },
+      { woodId: 'oak', called: 'a sleeper offcut', weight: 3, foundAs: 'A stack of condemned hardwood sleeper offcuts behind the hut, cut short and stacked square by somebody methodical.', moistureBias: -0.14, by: 'the_hut', sorts: { log: true } },
+      { woodId: 'pine', called: 'broken fence', weight: 2, foundAs: 'Broken fencing from the stock pen, still with staples in it.', moistureBias: -0.05, by: 'stock_tank' },
     ],
     note:
       'The sleeper offcuts are the good stuff and they burn hot, slow and slightly strangely — old preservative in the wood puts a green fringe on the flame edges for the first few minutes and makes the coals sit an unusually deep orange. Aspen alone is a bright, fast, disposable fire; the offcuts are what make an ember bed here.',
@@ -111,6 +160,7 @@ export const COPPERLINE_HALT: EnvironmentManifest = {
       investigatesObjects: false,
       traces: ['a cup of dried mud under the platform canopy'],
       note: 'Nests in the station roof and hunts the rails all day, turning at the last possible moment.',
+      haunt: { on: 'air', by: 'the-line', upM: 2.2, flies: true, pace: 8, roamsM: 11, many: 2 },
     },
     {
       id: 'barn_owl',
@@ -124,6 +174,7 @@ export const COPPERLINE_HALT: EnvironmentManifest = {
       investigatesObjects: false,
       traces: ['pellets under the gantry', 'white streaking down one lattice leg', 'a heart-shaped face reflecting your light for half a second'],
       note: 'Roosts in the gantry. Goes out along the formation at head height, silent, white underneath, and comes back the same way an hour later. Screams exactly once a night, which is startling and then very quickly funny.',
+      haunt: { on: 'air', by: 'the-line', upM: 1.9, flies: true, passes: true, pace: 4.5 },
     },
     {
       id: 'pack_rat',
@@ -136,7 +187,8 @@ export const COPPERLINE_HALT: EnvironmentManifest = {
       canPersist: true,
       investigatesObjects: true,
       traces: ['a nest in the hut wall full of foil, wire, a spoon and a rail spike', 'a small bright object swapped for a different small bright object'],
-      note: 'Trades. It takes something shiny and leaves something else shiny in its place, every time, without fail. Players work this out on their own and then start bringing things deliberately.',
+      note: 'Trades. It takes something shiny and leaves something else shiny in its place, every time, without fail. Sooner or later you work this out, and start bringing things on purpose.',
+      haunt: { on: 'ground', from: 'the_hut', darts: true, pace: 1.2, roamsM: 2 },
     },
     {
       id: 'nighthawk_halt',
@@ -150,6 +202,7 @@ export const COPPERLINE_HALT: EnvironmentManifest = {
       investigatesObjects: false,
       traces: ['a bird sitting lengthways along the top of the name board, invisible until it moves'],
       note: 'Work the insects over the warm ballast. Sit lengthways on the rails, which is an unmistakable silhouette. One of the best small sights in the game.',
+      haunt: { on: 'perch', by: 'the-line', flies: true, pace: 7, roamsM: 14, many: 2 },
     },
     {
       id: 'stock_tank_frog',
@@ -163,6 +216,7 @@ export const COPPERLINE_HALT: EnvironmentManifest = {
       investigatesObjects: false,
       traces: ['a single ring in the duckweed'],
       note: 'One frog, in a steel tank, in the middle of dry scrub, kilometres from any other water. It has been there every visit for as long as anyone has been coming here and nobody knows how it got there.',
+      haunt: { on: 'water', by: 'stock_tank', always: true, hides: true, pace: 0.2 },
     },
     {
       id: 'pronghorn',
@@ -176,29 +230,47 @@ export const COPPERLINE_HALT: EnvironmentManifest = {
       investigatesObjects: false,
       traces: ['a line of prints crossing the ballast at ninety degrees and not deviating'],
       note: 'Four of them, a long way out, moving fast in the grey before dawn. They cross the line and do not look at it.',
+      haunt: { on: 'ground', offM: 30, passes: true, pace: 9, many: 4 },
     },
   ],
   ambience: {
     wind: { character: 'steady', baseLevel: 0.42, gustiness: 0.5, material: 'steel lattice, aspen leaves and a loose sheet of corrugated iron' },
     insectDensity: 0.5,
     insectNote: 'A dry, sparse, evenly spaced cricket field over the warm ballast, with one very loud individual under the platform edge that is closer than everything else.',
+    atALight: { of: 'moth', many: 2 },
     waterPresence: 0.04,
     reverb: 'clearing',
     reverbNote:
       'Mostly open, with one hard flat return off the platform face and a completely different, tight, brick-and-plaster room the moment you step inside the hut. Walking in and out of the hut is an audible event.',
     distantEvents: [
-      { id: 'rail_tick', label: 'The rails tick', weight: 6, minGapSeconds: 60, note: 'Steel contracting as it cools, arriving as single sharp taps from a long way up the line and travelling toward you.' },
-      { id: 'gantry_moan', label: 'The gantry finds a note', weight: 5, minGapSeconds: 100, note: 'The lattice whistles a clean pitch when the wind hits the right speed, and holds it, and stops.' },
-      { id: 'iron_sheet', label: 'The loose sheet lifts', weight: 4, minGapSeconds: 200, note: 'A bang and a rattle from the hut roof, twice, and then nothing.' },
-      { id: 'far_horn', label: 'A horn, far up the line', weight: 2, minGapSeconds: 600, note: 'Two long, one short, one long, from a very long way away, on a line that has not carried traffic in decades. The rails do not tick afterwards. Nothing comes.' },
-      { id: 'aspen_rush', label: 'The aspens all at once', weight: 5, minGapSeconds: 90, note: 'A sound exactly like heavy rain arriving, for four seconds, with no rain.' },
+      { id: 'rail_tick', label: 'The rails tick', weight: 6, minGapSeconds: 60, from: 'the-line', note: 'Steel contracting as it cools, arriving as single sharp taps from a long way up the line and travelling toward you.' },
+      { id: 'gantry_moan', label: 'The gantry finds a note', weight: 5, minGapSeconds: 100, from: 'signal_gantry', windMs: 1.4, note: 'The lattice whistles a clean pitch when the wind hits the right speed, and holds it, and stops.' },
+      { id: 'iron_sheet', label: 'The loose sheet lifts', weight: 4, minGapSeconds: 200, from: 'the_hut', windMs: 1.2, note: 'A bang and a rattle from the hut roof, twice, and then nothing.' },
+      { id: 'far_horn', label: 'A horn, far up the line', weight: 2, minGapSeconds: 600, from: 'the-line', note: 'Two long, one short, one long, from a very long way away, on a line that has not carried traffic in decades. The rails do not tick afterwards. Nothing comes.' },
+      { id: 'aspen_rush', label: 'The aspens all at once', weight: 5, minGapSeconds: 90, from: 'the-grove', note: 'A sound exactly like heavy rain arriving, for four seconds, with no rain.' },
     ],
     nightFloorDb: -50,
   },
   activities: [
     { id: 'radio', label: 'Radio', prominence: 'signature', note: 'The reference radio site. A long-wire aerial is already strung between the lamp post and the gantry, and the rails themselves are four hundred metres of ground plane. The dial is crowded and half of what is on it is unaccounted for.' },
     { id: 'fire-tending', label: 'Tend the fire', prominence: 'notable', note: 'Two fireplaces: a ballast ring on the platform, and a real brick fireplace in the hut with a stove pipe that draws beautifully. They behave completely differently.' },
-    { id: 'rail-walking', label: 'Walk the line', prominence: 'signature', note: 'Balance on a rail and see how far you get. The record is kept in your head and nowhere else. Four hundred metres of it in either direction, and the far end is out past the fog and worth reaching.' },
+    {
+      id: 'rail-walking',
+      label: 'Walk the line',
+      prominence: 'signature',
+      note: 'Balance on a rail and see how far you get. The record is kept in your head and nowhere else. Four hundred metres of it in either direction, and the far end is out past the fog and worth reaching.',
+      kept: 'You have walked a rail at Copperline Halt. How far is between you and it.',
+      ends: {
+        out: {
+          found: 'The gantry, from underneath. The wind finds the one note in it, and lets go.',
+          kept: 'You followed the line at Copperline Halt out through the dust to the signal gantry. Looking back there was one orange dot, and it was yours.',
+        },
+        back: {
+          found: 'The rails stop. No buffer, and no sign. There is a kitchen chair where the next sleeper would be.',
+          kept: 'Go the other way from Copperline Halt and the rails just stop. There is a chair there, for looking at the rest of it.',
+        },
+      },
+    },
     { id: 'stargazing', label: 'Stargaze', prominence: 'notable', note: 'Lie on the platform. The concrete is warm and the sky is wide and the rails converge to a point at both ends of your vision.' },
     { id: 'binoculars', label: 'Binoculars', prominence: 'available', note: 'For the gantry spectacle glass, the far end of the line, and the owl.' },
     { id: 'photography', label: 'Photograph', prominence: 'notable', note: 'Hard industrial geometry with one warm light source. The sandwich on the platform edge above the yellow line is the composition.' },
@@ -208,17 +280,52 @@ export const COPPERLINE_HALT: EnvironmentManifest = {
   ],
   radio: {
     stations: [
-      { id: 'kchl_1073', dial: 107.3, band: 'fm', name: 'KCHL — The Long Night', character: 'lofi', reception: 0.74, note: 'Six hours of slow instrumentals with no adverts and no idents except a single spoken station name at the top of each hour, by someone who sounds like they are enjoying themselves.' },
-      { id: 'dispatch_1608', dial: 1608, band: 'am', name: 'Rail dispatch, archived', character: 'environmental', reception: 0.66, note: 'Track warrants, mileposts, and crew names, in the clipped rhythm of the job — and every so often the milepost for this halt, read out for a train that is not coming.' },
-      { id: 'sw_9330', dial: 9330, band: 'shortwave', name: '9330 kHz', character: 'strange', reception: 0.46, note: 'A very loud station in an unidentifiable language, brass instruments, and a man who laughs once at something. Present every night at exactly the same time.' },
-      { id: 'kwea_1625', dial: 162.4, band: 'fm', name: 'Regional forecast', character: 'weather-service', reception: 0.7, note: 'Zone forecasts for counties in a line, in order, which happens to be the order the railway goes.' },
-      { id: 'the_halt_carrier', dial: 1440, band: 'am', name: 'The carrier that hums', character: 'strange', reception: 0.52, note: 'A carrier with a 50 Hz hum and, underneath, a room tone. Occasionally a chair. Occasionally, faintly, a radio playing KCHL — a few seconds behind yours.' },
-      { id: 'kgrs_945', dial: 94.5, band: 'fm', name: 'Automated country', character: 'community', reception: 0.6, note: 'From a town seventy kilometres up the line. Adverts for a feed store, a tyre place, and a fair that was three months ago.' },
+      { id: 'kchl_1073', dial: 107.3, band: 'fm', name: 'KCHL — The Long Night', character: 'lofi', reception: 0.74, note: 'Six hours of slow instrumentals with no adverts and no idents except a single spoken station name at the top of each hour, by someone who sounds like they are enjoying themselves.', plays: [{ sounds: 'slow-trio', forS: [142, 168], said: 'piano, bass and brushes' }, { sounds: 'between-records', forS: [4, 7] }, { sounds: 'slow-trio', forS: [142, 168], said: 'another slow one' }, { sounds: 'talk', forS: [6, 8], said: 'its own name, once', says: [['pleased', 'KCHL. The Long Night.']] }] },
+      {
+        id: 'dispatch_1608', dial: 1608, band: 'am', name: 'Rail dispatch, archived', character: 'environmental', reception: 0.66, note: 'Track warrants, mileposts, and crew names, in the clipped rhythm of the job — and every so often the milepost for this halt, read out for a train that is not coming.',
+        plays: [
+          { sounds: 'talk', forS: [17, 19], said: 'a track warrant', over: 'two-way', says: [['clipped', 'Track warrant {1..9} {0..9} {0..9}.', 0.9], ['clipped', 'Work between milepost {120..168} and milepost {231..290}.', 0.9], ['clipped', 'Crew. {Novak and Reed.|Moreno and Price.|Hall and Novak.}', 0.9], ['clipped', '{Okay|Copied} at {1..4}:{10..59}.']] },
+          { sounds: 'nobody-on', forS: [12, 30], said: 'nobody' },
+          { sounds: 'talk', forS: [17, 19], said: 'a track warrant', over: 'two-way', says: [['clipped', 'Track warrant {1..9} {0..9} {0..9}.', 0.9], ['clipped', 'Proceed from milepost {231..290} to milepost {120..168}.', 0.9], ['clipped', 'Crew. {Hall and Price.|Moreno and Reed.|Novak and Price.}', 0.9], ['clipped', '{Okay|Copied} at {1..4}:{10..59}.']] },
+          { sounds: 'nobody-on', forS: [12, 30], said: 'nobody' },
+          { sounds: 'talk', forS: [9, 11], said: 'the milepost for here', over: 'two-way', says: [['clipped', 'Copperline Halt. Milepost 214.', 1.5], ['clipped', '{On time.|Proceed.|Nobody to get on.}']] },
+          { sounds: 'nobody-on', forS: [14, 36], said: 'nobody' },
+        ],
+      },
+      {
+        id: 'sw_9330', dial: 9330, band: 'shortwave', name: '9330 kHz', character: 'strange', reception: 0.46, note: 'A very loud station in an unidentifiable language, brass instruments, and a man who laughs once at something. Present every night at exactly the same time.',
+        plays: [
+          { sounds: 'brass-march', forS: [90, 130], said: 'brass' },
+          { sounds: 'another-tongue', forS: [24, 40], said: 'a man, in no language you know', by: 'ballpark' },
+          { sounds: 'brass-march', forS: [90, 130], said: 'brass' },
+          { sounds: 'laughs-once', forS: [5, 7], said: 'a man who laughs, once' },
+        ],
+      },
+      {
+        id: 'kwea_1625', dial: 162.4, band: 'fm', name: 'Regional forecast', character: 'weather-service', reception: 0.7, note: 'Zone forecasts for counties in a line, in order, which happens to be the order the railway goes.',
+        plays: [
+          { sounds: 'talk', forS: [67, 69], said: 'county by county, up the line', tonights: true, says: [['announcer', 'Zone forecast, from west to east.', 1], ['announcer', 'Weller county. {Clear.|Fair.|Some cloud.} Low, {34..48}. Wind, {west|south|southwest}, {5|10|15}.', 0.9], ['announcer', 'Grant county. {Clear.|Fair.|Some cloud.} Low, {34..48}. Wind, {west|south|southwest}, {5|10|15}.', 0.9], ['announcer', 'Copper county. {Clear.|Fair.|Some cloud.} Low, {34..48}. Wind, {west|south|southwest}, {5|10|15}.', 0.9], ['announcer', 'Juniper county. {Clear.|Fair.|Some cloud.} Low, {34..48}. Wind, {west|south|southwest}, {5|10|15}.', 0.9], ['announcer', 'Lincoln county. {Clear.|Fair.|Some cloud.} Low, {34..48}. Wind, {west|south|southwest}, {5|10|15}.', 0.9], ['announcer', 'Harlan county. {Clear.|Fair.|Some cloud.} Low, {34..48}. Wind, {west|south|southwest}, {5|10|15}.', 0.9], ['announcer', 'Stone county. {Clear.|Fair.|Some cloud.} Low, {34..48}. Wind, {west|south|southwest}, {5|10|15}.', 0.9]] },
+          { sounds: 'between-records', forS: [6, 10] },
+        ],
+      },
+      { id: 'the_halt_carrier', dial: 1440, band: 'am', name: 'The carrier that hums', character: 'strange', reception: 0.52, note: 'A carrier with a 50 Hz hum and, underneath, a room tone. Occasionally a chair. Occasionally, faintly, a radio playing KCHL — a few seconds behind yours.', plays: [{ sounds: 'hum-in-a-room', forS: [150, 300], said: 'a hum, and a room behind it' }] },
+      {
+        id: 'kgrs_945', dial: 94.5, band: 'fm', name: 'Automated country', character: 'community', reception: 0.6, note: 'From a town seventy kilometres up the line. Adverts for a feed store, a tyre place, and a fair that was three months ago.',
+        plays: [
+          { sounds: 'two-step', forS: [120, 160], said: 'country' },
+          { sounds: 'talk', forS: [10, 12], said: 'an advert for a feed store', says: [['seller', 'Hanson Feed and Seed.', 0.5], ['seller', 'Hay. Oats. Salt. Boots.', 0.6], ['seller', 'Open at six. Ask for Dale.']] },
+          { sounds: 'steel-guitar', forS: [120, 160], said: 'country, and slow' },
+          { sounds: 'talk', forS: [7, 9], said: 'an advert for tyres', says: [['seller', 'Do you need a tire?', 0.6], ['seller', 'Big Bill has a tire.', 0.6], ['seller', 'Big Bill. On Main.']] },
+          { sounds: 'two-step', forS: [120, 160], said: 'country' },
+          { sounds: 'talk', forS: [10, 12], said: 'a fair, three months ago', says: [['seller', 'This weekend only. The county fair.', 0.5], ['seller', 'Pie, pigs, and a parade.', 0.5], ['seller', '{Do not miss it.|Bring the whole family.|If it rains, come anyway.}']] },
+        ],
+      },
     ],
     baseReception: 0.82,
     receptionNote:
-      'The best reception in the catalogue. A long-wire aerial already strung, kilometres of steel rail acting as a ground plane, no terrain, and no local noise floor whatsoever. Everything gets in.',
+      'The best reception anywhere. A long-wire aerial already strung, kilometres of steel rail acting as a ground plane, no terrain, and no local noise floor whatsoever. Everything gets in.',
     betweenStations: 'A busy, layered static full of half-signals, with the 50 Hz hum from the carrier bleeding faintly across two channels either side of it.',
+    leftOn: { station: 'kchl_1073', at: 'the_hut' },
   },
   secrets: [
     {
@@ -237,6 +344,7 @@ export const COPPERLINE_HALT: EnvironmentManifest = {
     {
       id: 'ch_the_trade',
       title: 'The trade',
+      called: 'What is on the platform edge',
       discovery: 'Leave something small and shiny on the platform edge and go and do something else for a while.',
       telling:
         'It is gone, and something else is there. A brass button. A ring pull. Once, a rail spike with a date stamped in the head that is older than the line.',
@@ -254,6 +362,8 @@ export const COPPERLINE_HALT: EnvironmentManifest = {
       telling:
         'The carrier is carrying KCHL too, about four seconds late, from a room with someone in it. If you turn your radio off, the one in the carrier keeps playing. That is the whole of it and it is never explained.',
       channels: ['radio'],
+      onAir: { station: 'the_halt_carrier', besides: 'kchl_1073' },
+      happens: { toldAtS: 16, seenS: 14, heard: 'A radio in the hum, four seconds late' },
       oneTime: false,
       leavesEvidence: null,
       rarity: 0.22,
@@ -265,10 +375,11 @@ export const COPPERLINE_HALT: EnvironmentManifest = {
       title: 'The night the lamp is lit',
       discovery: 'You come up the line and there is a light on the lamp post, which has had no lamp for decades.',
       telling:
-        'It is a hurricane lantern, hung on the bracket, burning steadily, with a fresh wick and a full reservoir. Nobody is there. It burns all night and it is genuinely the warmest the environment ever looks.',
+        'It is a hurricane lantern, hung on the bracket, burning steadily, with a fresh wick and a full reservoir. Nobody is there. It burns all night and it is genuinely the warmest the halt ever looks.',
       channels: ['campsite-changes', 'recurring-figures'],
       oneTime: true,
       leavesEvidence: 'The lantern stays on the bracket afterwards, unlit, and the glass is clean on every visit no matter how long you leave it.',
+      happens: { begins: 'unseen', seenS: 2.5, toldAtS: 3, shows: 'There is a light on the lamp post' },
       rarity: 0.1,
       optional: true,
       gatesNothing: true,
@@ -280,6 +391,10 @@ export const COPPERLINE_HALT: EnvironmentManifest = {
       'Standing under a lamp post on a station platform, this unit looks more like railway equipment than catering equipment, and it has been treated as such: there is a chalked mark on the side in the same hand as the sleeper stack, and somebody has wired a spare fuse to the handle with copper wire in case it is ever needed. It never has been.',
     stickerHint: 'LOT 14 and a rail-company property transfer label, both of them older than the unit.',
     frostNote: 'The frost picks out the chalk mark as a dark line and then erases it as it thaws, and the mark is always back next visit.',
+    frost: { spreads: 'ferns', ink: 'white', comes: [[0.03, 0], [0.7, 0.74], [1.4, 1]], stays: 3, goes: 70, to: 'drops', panels: ['right'], on: 'chalk' },
+    stands: 'sleepers',
+    weathered: { sun: 0.9, rust: 0.8 },
+    shows: ['fuse'],
   },
   procedural: {
     seedStreams: ['scatter', 'weather', 'wildlife', 'radio', 'objects', 'traces', 'machine'],

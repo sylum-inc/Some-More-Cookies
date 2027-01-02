@@ -21,7 +21,7 @@
  * dependency must not invert.
  */
 
-import { approach, clamp, clamp01, lerp, smoothstep } from './math.js';
+import { angleDelta, approach, clamp, clamp01, lerp, smoothstep } from './math.js';
 import { fbm1D, hashString, hashToUnit, mixSeeds, valueNoise1D } from './rng.js';
 import type { WaterBasin } from './locomotion.js';
 
@@ -57,6 +57,8 @@ export interface WaterFeatureSpec {
   readonly label: string;
   /** Approximate width/extent in metres. */
   readonly widthM: number;
+  /** And how wide it is when there is most in it. No file says so: it is worked out with how wide it is tonight (`varyWater`). */
+  readonly widestM?: number;
   readonly flow: WaterFlow;
   /** 0 = opaque, 1 = glass. */
   readonly clarity: number;
@@ -73,6 +75,12 @@ export interface WaterWeather {
   readonly precipitation: number;
   readonly windSpeed: number;
   readonly temperatureC: number;
+  /**
+   * How much of that is a line of wind going over. It is not over all of the water
+   * at once, so it does nothing to all of it: whoever draws the water breaks the
+   * part that it has got to.
+   */
+  readonly gustMs?: number;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -179,12 +187,33 @@ const RIPPLE_LIFE = 6;
  * visit and on every device — and far enough out that the fire, the machine
  * and the walk between them are unaffected by it.
  */
-export function shoreFor(campsiteSeed: number, walkableRadiusM: number): Shore {
+export function shoreFor(campsiteSeed: number, walkableRadiusM: number, trailBearing?: number): Shore {
   const seed = mixSeeds(campsiteSeed, hashString('water-shore'));
   const bearing = hashToUnit(seed, 1) * Math.PI * 2;
   // Out past the fireside furniture, inside the walkable bound.
   const distanceM = clamp(walkableRadiusM * 0.62, 3.4, 9.5);
-  return { bearing, distanceM, surfaceY: -0.16 };
+  return {
+    bearing: trailBearing === undefined ? bearing : clearOfTheTrail(bearing, trailBearing, distanceM, walkableRadiusM),
+    distanceM,
+    surfaceY: -0.16,
+  };
+}
+
+/** How far short of the water the way in passes, metres. */
+const TRAIL_DRY_M = 2.6;
+
+/**
+ * Turns the water off the way in.
+ *
+ * It could be anywhere, so at about four campsites in ten on open water the
+ * trail out was standing in the lake. Only those are moved, to whichever side
+ * was nearer, and not all to the one place.
+ */
+function clearOfTheTrail(bearing: number, trail: number, distanceM: number, radiusM: number): number {
+  const least = Math.acos(clamp((distanceM - TRAIL_DRY_M) / Math.max(radiusM, 1e-3), -1, 1));
+  const off = angleDelta(trail, bearing);
+  if (Math.abs(off) >= least) return bearing;
+  return trail + (off < 0 ? -1 : 1) * (least + (1 - Math.abs(off) / least) * 0.6);
 }
 
 /**
@@ -196,20 +225,28 @@ export function shoreFor(campsiteSeed: number, walkableRadiusM: number): Shore {
  * everything past the shore line.
  */
 export function basinFor(spec: WaterFeatureSpec, shore: Shore): WaterBasin {
-  const narrow = spec.widthM < 8;
-  return {
-    bearing: shore.bearing,
-    distanceM: shore.distanceM,
-    // Shallow on purpose: the campsite bound stops anyone well short of open
-    // water, so the only water a player can stand in is the margin.
-    depthM: narrow ? 0.42 : 0.62,
-    ...(narrow ? { halfWidthM: Math.max(0.8, spec.widthM / 2) } : {}),
-  };
+  const { bearing, distanceM } = shore;
+  const half = (widthM: number): number => Math.max(0.8, widthM / 2);
+  if (spec.widthM < 8) return { bearing, distanceM, depthM: 0.42, halfWidthM: half(spec.widthM), ...(spec.widestM === undefined ? {} : { fullHalfWidthM: half(spec.widestM) }) };
+  return { bearing, distanceM, ...(BEDS[spec.kind] ?? { depthM: KNEES_M }) };
 }
+
+/** Deep enough, a few metres out, for somebody to be up to their knees in it. */
+const KNEES_M = 0.62;
+
+/** And how open water goes on from there. What is not in here is as deep as that wherever you go: the bottoms at Cicada are, with trees standing in them. */
+const BEDS: Partial<Readonly<Record<WaterKind, Pick<WaterBasin, 'depthM' | 'shelfM' | 'deepensM'>>>> = {
+  lake: { depthM: KNEES_M, deepensM: 0.3 },
+  river: { depthM: KNEES_M, deepensM: 0.3 },
+  sea: { depthM: KNEES_M, deepensM: 0.3 },
+  tarn: { depthM: KNEES_M, deepensM: 0.22 },
+  // "Ankle-deep at most." The edge of it is where the edge of the rest of them is.
+  'ephemeral-sheet': { depthM: 0.26, shelfM: 3 },
+};
 
 export function createWater(
   spec: WaterFeatureSpec,
-  options: { campsiteSeed: number | string; walkableRadiusM?: number; stillness?: number },
+  options: { campsiteSeed: number | string; walkableRadiusM?: number; stillness?: number; trailBearing?: number },
 ): WaterState {
   const seed =
     typeof options.campsiteSeed === 'string'
@@ -218,7 +255,7 @@ export function createWater(
   const character = FLOW[spec.flow];
   return {
     spec,
-    shore: shoreFor(seed, options.walkableRadiusM ?? 13),
+    shore: shoreFor(seed, options.walkableRadiusM ?? 13, options.trailBearing),
     seed: mixSeeds(seed, hashString('water-surface')),
     chop: character.baseChop,
     glass: 1 - character.baseChop,
@@ -246,7 +283,7 @@ export function stepWater(state: WaterState, dt: number, weather?: WaterWeather)
 
   const character = FLOW[state.spec.flow];
   const fetch = fetchFactor(state.spec.widthM);
-  const wind = weather ? weather.windSpeed : 0;
+  const wind = weather ? weather.windSpeed - (weather.gustMs ?? 0) : 0;
   const rain = weather ? clamp01(weather.precipitation) : 0;
 
   // Wind builds chop over fetch; rain stipples the surface without really
@@ -273,6 +310,13 @@ export function stepWater(state: WaterState, dt: number, weather?: WaterWeather)
 
 /** Records something touching the surface: a stone, a float, a fish. */
 export function disturbWater(state: WaterState, x: number, z: number, strength: number): void {
+  // Something splashing about makes one ring at a time, and not one a step: a
+  // fish on the line had a dozen inside each other, and they made a wall.
+  const last = state.ripples.at(-1);
+  if (last && last.age < 0.4 && Math.hypot(last.x - x, last.z - z) < 0.8) {
+    last.strength = Math.max(last.strength, clamp01(strength));
+    return;
+  }
   state.ripples.push({ x, z, age: 0, strength: clamp01(strength) });
   if (state.ripples.length > MAX_RIPPLES) state.ripples.shift();
 }

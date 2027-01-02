@@ -34,11 +34,35 @@ export const REACH_SPRITES: Record<string, SpriteName> = {
   plate: 'obj-plate',
   'log-seat': 'obj-seat',
   radio: 'obj-radio',
+  'other-set': 'obj-radio',
   torch: 'obj-torch',
   stones: 'obj-stone',
-  'water-edge': 'obj-rod',
+  'water-edge': 'obj-stone',
   rod: 'obj-rod',
+  shadows: 'verb-stand',
+  register: 'verb-put-away',
+  listening: 'verb-stand',
+  rail: 'verb-rail',
+  'the-chair': 'obj-chair',
 };
+
+/**
+ * And for the ones the campsite names, which nothing can list in advance.
+ *
+ * What is on offer there is a look, or getting down to one or up again, and a
+ * hand closing on something was the wrong picture of all of it.
+ */
+export function reachSprite(
+  id: string,
+  { looksAt = false, down = false, soaks = false, next }: { looksAt?: boolean; down?: boolean; soaks?: boolean; next?: SpriteName } = {},
+): SpriteName {
+  if (next) return next;
+  if (down) return 'verb-stand';
+  if (soaks) return 'obj-tub';
+  if (id.startsWith('pool:')) return 'obj-pool';
+  if (looksAt || id.startsWith('look:')) return 'verb-look';
+  return REACH_SPRITES[id] ?? 'verb-take';
+}
 
 /**
  * How the fire is doing, as one of four pictures.
@@ -71,8 +95,9 @@ export function timeSprite(window: string): SpriteName {
   }
 }
 
-/** What the sky is doing. */
-export function weatherSprite(kind: string): SpriteName {
+/** What the sky is doing. The two you can see through show what is up there at that hour. */
+export function weatherSprite(kind: string, window = 'midday'): SpriteName {
+  const sunIsUp = window === 'dawn' || timeSprite(window) === 'state-time-day';
   switch (kind) {
     case 'light-rain':
     case 'rain':
@@ -85,14 +110,14 @@ export function weatherSprite(kind: string): SpriteName {
     case 'fog':
       return 'state-weather-fog';
     case 'high-cloud':
-      return 'state-weather-cloud';
+      return sunIsUp ? 'state-weather-cloud' : 'state-weather-cloud-night';
     case 'overcast':
       return 'state-weather-overcast';
     case 'wind':
       return 'state-weather-wind';
     case 'clear':
     default:
-      return 'state-weather-clear';
+      return sunIsUp ? 'state-weather-clear' : 'state-weather-clear-night';
   }
 }
 

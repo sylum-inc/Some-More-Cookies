@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { STICK_RADIUS_PX, readStick } from '../interaction/thumbStick.js';
-import { TOKENS } from './styles.js';
+import { TOKENS, roomFor } from './styles.js';
 
 /**
  * The pad you walk with, drawn in the corner where a left thumb already is.
@@ -36,9 +36,9 @@ export function ThumbStick({
   /** The thumb that has it. The other one is looking round, and is not ours. */
   const thumb = useRef<number | null>(null);
 
-  // The pad grows with the text scale like everything else: a player who has
-  // asked for larger type is usually asking for larger targets too.
-  const radius = STICK_RADIUS_PX * Math.min(1.35, textScale);
+  // The pad grows with the text scale, where there is page for it: a player who
+  // has asked for larger type is usually asking for larger targets too.
+  const radius = STICK_RADIUS_PX * Math.max(Math.min(1, textScale), Math.min(1.35, roomFor(textScale)));
   const size = radius * 2;
 
   const down = useCallback((event: React.PointerEvent<HTMLDivElement>) => {

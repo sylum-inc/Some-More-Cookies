@@ -41,9 +41,14 @@
  * payload stays on the device that made it. A trace that arrives from the
  * service therefore has an empty payload, which nothing reads — everything a
  * returning player actually notices is carried by `secrets` and `residents`.
+ *
+ * Nor does anything that is a thing and not a record of one: the coals in the
+ * pit, and how well the animals there know whoever holds this device. The
+ * service is not told, so it cannot say, and what comes back from it leaves them
+ * as they were.
  */
 
-import type { Trace, TraceDisposition, TraceKind } from '@somemore/sim';
+import { eachOnce, type Trace, type TraceDisposition, type TraceKind } from '@somemore/sim';
 import {
   CampsiteMemorySnapshotSchema,
   TRACE_LIFETIME_SECONDS,
@@ -200,18 +205,15 @@ export function applyRemoteMemory(input: {
     residents[individualId] = Math.max(residents[individualId] ?? 0, seen);
   }
 
-  const sightings: string[] = [];
-  for (const line of [...input.remote.sightings, ...input.local.sightings]) {
-    if (!sightings.includes(line)) sightings.push(line);
-  }
+  const sightings = eachOnce([...input.remote.sightings, ...input.local.sightings]);
   const constellations = [...input.remote.constellations];
   for (const id of input.local.constellations) {
     if (!constellations.includes(id)) constellations.push(id);
   }
 
   return {
-    campsiteSeed: input.local.campsiteSeed,
-    environmentId: input.local.environmentId,
+    // The fire they left, and whatever else was never sent. Nothing that came back speaks for it.
+    ...input.local,
     // Never downward: the total the service knows may lag a night this device
     // has had and not yet pushed.
     visits: Math.max(input.local.visits, input.remote.visits),

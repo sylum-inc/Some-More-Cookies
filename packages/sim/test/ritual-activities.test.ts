@@ -11,6 +11,7 @@
 
 import { describe, expect, it } from 'vitest';
 import {
+  CAST_SECONDS,
   castLine,
   createRitual,
   lieBack,
@@ -164,6 +165,21 @@ describe('a stone, thrown through the ritual', () => {
     seconds(ritual, 1.5);
     expect(worldCues(ritual).splashing).toBeGreaterThan(0);
     expect(worldCues(ritual)['water-edge']).toBe(1);
+  });
+
+  it('is left at the water when they leave there, and is not in the way of anything for the rest of the night', () => {
+    const ritual = makeRitual({ water: NARROWS });
+    const at = (places: string[]) => () => setPresence(ritual, { places });
+    at(['water-edge'])();
+    takeStone(ritual);
+    seconds(ritual, 5, at(['water-edge']));
+    expect(ritual.skipping.held, 'they are still standing there').not.toBeNull();
+    skipStone(ritual, createThrow({ power: 0.9, elevation: 0.08, tilt: 0.32, spin: 0.85 }), vec3(0, 1.2, 0));
+    // Nobody waits for it to have sunk.
+    seconds(ritual, 10, at([]));
+    expect(ritual.skipping.held).toBeNull();
+    expect(['sunk', 'shore'], 'and how it went is how it went').toContain(ritual.skipping.phase);
+    expect(ritual.skipping.skips).toBeGreaterThan(0);
   });
 
   it('leaves a trace the significance model decided on, and never a score', () => {
@@ -350,6 +366,8 @@ describe('fishing, through the ritual', () => {
     seconds(ritual, 5);
     const before = ritual.water!.ripples.length;
     castLine(ritual, 0.6, 0);
+    expect(ritual.water!.ripples.length, 'before the float is down').toBe(before);
+    seconds(ritual, CAST_SECONDS + 0.1);
     expect(ritual.water!.ripples.length).toBeGreaterThan(before);
   });
 

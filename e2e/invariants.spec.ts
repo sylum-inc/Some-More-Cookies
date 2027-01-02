@@ -34,8 +34,11 @@ import { driveRitual, openWorld } from './stages.js';
  *   - The cold air pouring out of the machine at the reveal, announced in the
  *     captions and in no picture: whether to draw it was decided by where every
  *     point of it had been before it moved.
+ *   - The soft shade under every rock, multiplied into the ground and tone
+ *     mapped first, which takes white down to three quarters: a dark square
+ *     with a hard edge.
  *
- * They are not ten unrelated mistakes. They are one mistake — a declaration
+ * They are not a dozen unrelated mistakes. They are one mistake — a declaration
  * whose precondition is not met, in a renderer that fails silently rather than
  * loudly — and the place to catch it is the live scene graph, because that is
  * the only place where the declaration and its precondition are both present.
@@ -62,12 +65,9 @@ import { driveRitual, openWorld } from './stages.js';
  * appearing must be deleted from this list — which is asserted below, so the
  * baseline cannot rot into a list of things that were fixed years ago.
  *
- * It began with ten in it, and there is one left.
+ * It began with ten in it. There are none left, and it stays for the next one.
  */
-const KNOWN: readonly string[] = [
-  // The torch in somebody's hand is a plain grey can.
-  'untextured::(unnamed mesh under torch) MeshStandardMaterial#9aa5ae',
-];
+const KNOWN: readonly string[] = [];
 
 interface Finding {
   readonly rule: string;
@@ -175,6 +175,24 @@ async function audit(page: import('@playwright/test').Page): Promise<Finding[]> 
             rule: 'fog',
             object: `${name(o)} ${fingerprint(material)}`,
             detail: `${additive ? 'additive' : o['isPoints'] === true ? 'points' : 'line'} material leaves fog on; fog_fragment replaces rather than tints`,
+          });
+        }
+
+        /*
+         * Rule 7 — what is multiplied into the picture is a factor and not a
+         * light, so nothing may be done to it on the way to the screen.
+         *
+         * White is what changes nothing. Whatever brings a shader of its own
+         * says in there what happens to it.
+         */
+        const multiplied =
+          material['blending'] === 4 || // THREE.MultiplyBlending
+          (material['blending'] === 5 && material['blendSrc'] === 200 && material['blendDst'] === 202); // ZeroFactor, SrcColorFactor
+        if (multiplied && material['isShaderMaterial'] !== true && material['toneMapped'] !== false) {
+          findings.push({
+            rule: 'a-factor-and-not-a-light',
+            object: `${name(o)} ${fingerprint(material)}`,
+            detail: 'it is multiplied into what is behind it and tone mapped first, so the white of it is not white',
           });
         }
 
@@ -556,15 +574,11 @@ test.describe('what the renderer is actually being told', () => {
         let visible = false;
         let topY = 0;
         window.__someMore!.three!.scene.traverse((object) => {
-          if (object.name !== 'precipitation-rain') return;
+          if (object.name !== 'blown-leaves') return;
           visible = object.visible;
           if (!object.visible) return;
-          const position = (
-            object as unknown as {
-              geometry: { attributes: { position: { count: number; getY(i: number): number } } };
-            }
-          ).geometry.attributes.position;
-          for (let i = 0; i < position.count; i++) topY = Math.max(topY, position.getY(i));
+          const { array, count } = (object as unknown as { instanceMatrix: { array: Float32Array; count: number } }).instanceMatrix;
+          for (let i = 0; i < count; i++) topY = Math.max(topY, array[i * 16 + 13]!);
         });
         return { visible, topY };
       });
@@ -590,9 +604,9 @@ test.describe('what the renderer is actually being told', () => {
       .toBe(true);
 
     /*
-     * And it blows through the clearing rather than across the sky. The
-     * emitter's column is twelve metres because rain falls from above the
-     * treeline; litter borrowing it put warm diagonals over the stars.
+     * And it blows through the clearing rather than across the sky. It used to
+     * be the rain's own streaks, in the rain's twelve metre column, and put
+     * warm diagonals over the stars.
      */
     expect((await emitter()).topY, 'blowing litter is above the clearing').toBeLessThan(3);
 

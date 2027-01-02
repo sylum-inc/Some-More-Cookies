@@ -126,7 +126,7 @@ export function createBenchGeometry(): THREE.BufferGeometry {
     solid.blocker([Math.sin(angle) * 0.09, 0.004, Math.cos(angle) * 0.09], 0.02);
   }
 
-  lantern(solid);
+  lantern(solid, LANTERN_AT, PAINT);
 
   // Crackers out of the packet, squared up by somebody in a hurry.
   const pile: Point = [-0.178, 0, 0.058];
@@ -171,15 +171,14 @@ export function createBenchGeometry(): THREE.BufferGeometry {
   return solid.finish(1.15, 1.02);
 }
 
-/** Tin, painted green a long time ago: a tank, a cap, and two pipes between. */
-function lantern(solid: Solid): void {
-  const [x, , z] = LANTERN_AT;
+/** Tin, painted green a long time ago or never: a tank, a cap, and two pipes between. It is stood on something, or it is hung up by its bail. */
+function lantern(solid: Solid, [x, , z]: Point, tin: Cell, hung = false): void {
   solid.turned({
-    at: [x, 0, z], sides: 9, cell: PAINT,
+    at: [x, 0, z], sides: 9, cell: tin,
     profile: [[0, 0], [0.041, 0], [0.0445, 0.005], [0.0445, 0.02], [0.035, 0.028], [0.021, 0.032], [0.021, 0.038], [0.03, 0.04], [0.03, 0.0435], [0, 0.0435]],
   });
   solid.turned({
-    at: [x, 0, z], sides: 9, cell: PAINT,
+    at: [x, 0, z], sides: 9, cell: tin,
     profile: [[0, 0.1], [0.031, 0.1], [0.0365, 0.106], [0.026, 0.119], [0.0205, 0.121], [0.0205, 0.134], [0.0245, 0.137], [0.013, 0.147], [0, 0.147]],
   });
   const turn = 0.5;
@@ -192,12 +191,12 @@ function lantern(solid: Solid): void {
     const pipe = [[0.034, 0.024], [0.05, 0.038], [0.051, 0.098], [0.034, 0.113]].map(([out, up]): Ring => ({
       at: side(k * out!, up!), wide: 0.0036, deep: 0.0036,
     }));
-    solid.tube({ rings: pipe, back: side(0, 0, 1).map((v, i) => v - side(0, 0)[i]!) as unknown as Point, sides: 4, cell: PAINT, closed: true, closedAtStart: true });
+    solid.tube({ rings: pipe, back: side(0, 0, 1).map((v, i) => v - side(0, 0)[i]!) as unknown as Point, sides: 4, cell: tin, closed: true, closedAtStart: true });
   }
-  // The bail, fallen a little to one side.
+  // The bail, fallen a little to one side, or with all of it hanging from that.
   const bail = Array.from({ length: 7 }, (_, i): Ring => {
     const t = (i / 6) * Math.PI;
-    return { at: side(Math.cos(t) * 0.047, 0.108 + Math.sin(t) * 0.072, Math.sin(t) * -0.03), wide: 0.0017, deep: 0.0017 };
+    return { at: side(Math.cos(t) * 0.047, 0.108 + Math.sin(t) * (hung ? BAIL_UP - 0.108 : 0.072), hung ? 0 : Math.sin(t) * -0.03), wide: 0.0017, deep: 0.0017 };
   });
   solid.tube({ rings: bail, back: [0, 0, 1], sides: 3, cell: STEEL, closed: true, closedAtStart: true });
   solid.blocker([x, 0.014, z], 0.045);
@@ -213,6 +212,21 @@ export function createGlobeGeometry(): THREE.BufferGeometry {
     profile: [[0.0225, 0.042], [0.0305, 0.055], [0.0325, 0.07], [0.0285, 0.088], [0.021, 0.102]],
   });
   return solid.finish(0);
+}
+
+/** How high the top of the bail is, when that is what it hangs by. */
+const BAIL_UP = 0.192;
+/** And how much bigger than the one on the stump a hurricane lantern is. */
+const HURRICANE = 2.1;
+/** How far under what it hangs from the flame of it is, metres. */
+export const FLAME_UNDER_THE_HOOK = (BAIL_UP - FLAME_UP) * HURRICANE;
+
+/** A hurricane lantern, in bare tin, hanging from nothing at all: the tin of it, and the glass. */
+export function createHungLanternGeometry(): { readonly tin: THREE.BufferGeometry; readonly glass: THREE.BufferGeometry } {
+  const solid = new Solid(BENCH_SHEET);
+  lantern(solid, [0, 0, 0], STEEL, true);
+  const hang = (geometry: THREE.BufferGeometry): THREE.BufferGeometry => geometry.translate(0, -BAIL_UP, 0).scale(HURRICANE, HURRICANE, HURRICANE);
+  return { tin: hang(solid.finish(1.15, 1.02)), glass: hang(createGlobeGeometry()) };
 }
 
 /** One cracker, or a square off the bar, about its own middle. */
@@ -314,15 +328,17 @@ const SPLIT: Ink = [48, 36, 27];
 const RIND: Ink = [66, 50, 38];
 const BAKED: Ink = [200, 140, 74];
 const BAKED_DARK: Ink = [152, 96, 46];
-const COCOA: Ink = [74, 42, 25];
+export const COCOA: Ink = [74, 42, 25];
 const TIN_WHITE: Ink = [222, 220, 208];
 const COBALT: Ink = [36, 54, 98];
 const GREEN: Ink = [52, 84, 68];
 const METAL: Ink = [148, 150, 148];
-const CREAM: Ink = [226, 208, 172];
-const OXBLOOD: Ink = [98, 40, 32];
+export const CREAM: Ink = [226, 208, 172];
+export const OXBLOOD: Ink = [98, 40, 32];
+/** What the marshmallows come in has a band of this round it. */
+export const BAG_BLUE: Ink = [54, 98, 152];
 /** Lettering nobody was meant to be able to read said something worse. */
-const COCOA_LABEL = [
+export const COCOA_LABEL = [
   '### ### ### ### ###',
   '#   # # #   # # # #',
   '#   # # #   # # ###',
@@ -434,7 +450,6 @@ export function paintBag(): Uint8Array {
   return paintSheet(BAG_SHEET, (put) => {
     const rng = new Rng('bag sheet');
     const mottle = (by: number) => (): number => 1 - by / 2 + rng.next() * by;
-    const SKY: Ink = [54, 98, 152];
     // Marshmallows through clear film: pale rounds with the gaps in shadow.
     const lumps = Array.from({ length: 40 }, (_, i) => [
       (i % 10) * 6.4 + 3 + rng.range(-1.2, 1.2) + (Math.floor(i / 10) % 2) * 3.2,
@@ -454,7 +469,7 @@ export function paintBag(): Uint8Array {
         const round = Math.abs(y - 24) <= 4 && half <= 5 && !(Math.abs(y - 24) === 4 && half === 5);
         const shade = round && (y > 26 || x % 64 === 37 || x % 64 === 5);
         const letters = !round && half > 7 && half < 14 && y > 20 && y < 28 && (half * 3 + y) % 4 < 2;
-        put(FILM.x + x, FILM.y + y, edge || letters ? CREAM : round ? (shade ? [206, 196, 190] : SWEET) : SKY, 0.95 + rng.next() * 0.1);
+        put(FILM.x + x, FILM.y + y, edge || letters ? CREAM : round ? (shade ? [206, 196, 190] : SWEET) : BAG_BLUE, 0.95 + rng.next() * 0.1);
       }
     }
     fillCell(put, NECK, (x, y) => {
@@ -466,13 +481,15 @@ export function paintBag(): Uint8Array {
 
 const GLOBE_SHEET = 32;
 
-/** The globe with nothing burning in it: smoked at the top, a window down one side. */
-export function paintGlobe(): Uint8Array {
+/** The globe with nothing burning in it: smoked at the top, a window down one side. Or with somebody keeping it clean. */
+export function paintGlobe(clean = false): Uint8Array {
   return paintSheet(GLOBE_SHEET, (put) => {
     const rng = new Rng('globe');
     fillCell(put, { x: 0, y: 0, w: GLOBE_SHEET, h: GLOBE_SHEET }, (x, y) => {
-      const soot = Math.max(0, 1 - y / 9);
-      const pane: Ink = x % 16 === 3 || x % 16 === 4 ? [170, 180, 176] : [92, 100, 96];
+      const soot = clean ? 0 : Math.max(0, 1 - y / 9);
+      const pane: Ink = clean
+        ? x % 11 === 3 || x % 11 === 4 ? [226, 236, 234] : [132, 146, 146]
+        : x % 16 === 3 || x % 16 === 4 ? [170, 180, 176] : [92, 100, 96];
       return mix(pane, [38, 32, 28], soot * 0.8);
     }, () => 0.94 + rng.next() * 0.12);
   });
@@ -492,8 +509,10 @@ export function paintGlow(): Uint8Array {
 let bench: THREE.DataTexture | null = null;
 let bag: THREE.DataTexture | null = null;
 let globe: THREE.DataTexture | null = null;
+let clean: THREE.DataTexture | null = null;
 let glow: THREE.DataTexture | null = null;
 export const benchTexture = (): THREE.DataTexture => (bench ??= sheetTexture(paintBench(), BENCH_SHEET));
 export const bagTexture = (): THREE.DataTexture => (bag ??= sheetTexture(paintBag(), BAG_SHEET));
 export const globeTexture = (): THREE.DataTexture => (globe ??= sheetTexture(paintGlobe(), GLOBE_SHEET));
+export const cleanGlobeTexture = (): THREE.DataTexture => (clean ??= sheetTexture(paintGlobe(true), GLOBE_SHEET));
 export const glowTexture = (): THREE.DataTexture => (glow ??= sheetTexture(paintGlow(), GLOBE_SHEET));

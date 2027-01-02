@@ -44,7 +44,7 @@
  * Passport's own rule is that a fact about a night is a sentence and a number
  * in a box is a statistic.
  *
- * Thirteen of the sixty carry no role, because the thing they describe does
+ * Eleven of the sixty carry no role, because the thing they describe does
  * not exist to be varied — the shape of a restacked cairn, what the pack rat
  * left, the candle stubs on the shelf. They are rolled anyway and reported by
  * {@link readout}, so a variation that later acquires a dial is one line of
@@ -87,12 +87,18 @@ export type VariationRole =
   | 'water-level'
   /** How close the surface is to a mirror. */
   | 'water-stillness'
+  /** How hot what there is to sit in has got to. Read as the degrees it says, and not as a share. */
+  | 'water-heat'
   /** Band conditions: ionospheric skip, an inversion, a quiet magnetometer. */
   | 'reception'
   /** Aurora and the rest of the rare sky. */
   | 'sky-activity'
   /** How much else turns up tonight — animals, and the next site over. */
   | 'company'
+  /** How many people have been here since they were last here themselves. Read as the number it says, and not as a share. */
+  | 'visitors'
+  /** How well the ground takes a foot, where that is not the same every night. */
+  | 'footprints'
   /** How far off tonight's weather is. */
   | 'storm-distance';
 
@@ -133,7 +139,7 @@ export const VARIATION_ROLES: Readonly<Record<string, RoleMapping | null>> = {
 
   /* lantern_mesa */
   pothole_level: { role: 'water-level', because: 'dry, dish, or full mirror' },
-  dust_drift: null, // Footprints in the hollows. Nothing records footprints.
+  dust_drift: { role: 'footprints', because: 'how visibly your footprints record the night' },
   mesquite_stack: { role: 'fuel-stock', because: 'pieces left on the stack' },
   cairn_state: null, // Which way the cairn was restacked, by nobody.
   inversion_strength: { role: 'reception', because: 'drives FM reception' },
@@ -143,7 +149,7 @@ export const VARIATION_ROLES: Readonly<Record<string, RoleMapping | null>> = {
   tarn_stillness: { role: 'water-stillness', because: 'governs the reflection' },
   cloud_in_the_bowl: { role: 'air-haze', because: 'draw distance collapses and the site becomes a room' },
   krummholz_fuel: { role: 'fuel-stock', because: 'available deadwood' },
-  register_entries: null, // Who signed the register since. There is no register text.
+  register_entries: { role: 'visitors', because: 'who has signed the register since' },
 
   /* sweetgrass_coulee */
   river_level: { role: 'water-level', because: 'how much river there is' },
@@ -162,7 +168,7 @@ export const VARIATION_ROLES: Readonly<Record<string, RoleMapping | null>> = {
   /* ashfall_barrens */
   vent_intensity: { role: 'air-haze', because: 'the beam is a solid bar in the steam, or it is not' },
   ash_dune_shape: null, // Which profile the dunes took.
-  tub_temperature: null, // The soak is an authored activity, not yet a system with a dial.
+  tub_temperature: { role: 'water-heat', because: 'some nights it is perfect, and some nights you wait for it to cool' },
   geomagnetic: { role: 'sky-activity', because: 'geomagnetic activity is what makes the rare sky' },
   moss_ring_extent: { role: 'undergrowth', because: 'thermal moss rings are the low scatter' },
 

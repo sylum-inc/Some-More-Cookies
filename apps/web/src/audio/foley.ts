@@ -8,6 +8,7 @@
  * `Synth` primitives.
  */
 
+import { say, TIMBER, type Said } from './calls.js';
 import { clamp, clamp01, lerp, mapExp, mapRange } from './math.js';
 import { safeFrequency } from './envelopes.js';
 import { safeDisconnect, safeStop } from './context.js';
@@ -99,7 +100,7 @@ export function sizzleParams(state: SizzleState, out: SizzleParams): SizzleParam
 /* Footsteps                                                                   */
 /* -------------------------------------------------------------------------- */
 
-export type FootstepMaterial = 'pineNeedles' | 'gravel' | 'wetGrass' | 'snow' | 'woodDeck';
+export type FootstepMaterial = 'pineNeedles' | 'gravel' | 'wetGrass' | 'snow' | 'woodDeck' | 'moss' | 'peat' | 'dryGrass' | 'dust' | 'ash' | 'sand' | 'rock' | 'salt' | 'water' | 'iron';
 
 export const FOOTSTEP_MATERIALS: readonly FootstepMaterial[] = [
   'pineNeedles',
@@ -107,7 +108,49 @@ export const FOOTSTEP_MATERIALS: readonly FootstepMaterial[] = [
   'wetGrass',
   'snow',
   'woodDeck',
+  'moss',
+  'peat',
+  'dryGrass',
+  'dust',
+  'ash',
+  'sand',
+  'rock',
+  'salt',
+  'water',
+  'iron',
 ];
+
+/** So many times a second that it lets go of the nail: faster as more of them is on it, and slower again by itself. */
+const LOOSE_BOARD: Said = [
+  [0.02, [[0, 31, 0], [0.04, 44, 0.6], [0.13, 71, 1], [0.21, 62, 0.5], [0.26, 57, 0]]],
+  [0.5, [[0, 49, 0], [0.04, 41, 0.5], [0.13, 24, 0.3], [0.18, 19, 0]]],
+];
+
+/** What each kind of ground that a campsite can have is to walk on. */
+export const FLOORS: Readonly<Record<string, FootstepMaterial>> = {
+  'pine-duff': 'pineNeedles',
+  'moss-duff': 'moss',
+  'peat-moss': 'peat',
+  'grass-thatch': 'dryGrass',
+  'red-dust': 'dust',
+  'volcanic-ash': 'ash',
+  'fine-sand': 'sand',
+  'granite-slab': 'rock',
+  'shield-rock': 'rock',
+  'salt-crust': 'salt',
+  'gravel-pad': 'gravel',
+  'boardwalk-plank': 'woodDeck',
+};
+export const floorOf = (ground: string | undefined): FootstepMaterial => FLOORS[ground ?? ''] ?? 'pineNeedles';
+
+/** What goes soft and quiet when it rains. Stone, sand, boards and gravel go on being those, and moss and peat were wet to begin with. */
+const SOAKS_IT_UP: ReadonlySet<FootstepMaterial> = new Set<FootstepMaterial>(['pineNeedles', 'dryGrass', 'dust', 'ash']);
+
+/** And what that is in this weather. */
+export function inWeather(floor: FootstepMaterial, { kind, precipitation }: { readonly kind: string; readonly precipitation: number }): FootstepMaterial {
+  if (kind === 'snow' || kind === 'snow-squall') return 'snow';
+  return precipitation > 0.2 && SOAKS_IT_UP.has(floor) ? 'wetGrass' : floor;
+}
 
 export interface FootstepSpec {
   /** Low body of the step. */
@@ -125,38 +168,110 @@ export interface FootstepSpec {
   brightness: number;
   /** Resonant partials of the surface itself; empty for soft ground. */
   partials: readonly number[];
+  /** How those go on, if it is longer and louder than a board does: how narrow each is, how long it lasts, seconds, how loud, and how bright whatever set it going is. */
+  ring?: { readonly q: number; readonly decay: number; readonly peak: number; readonly struck: number };
 }
 
+/** A board: a knock, and no more than that. */
+const KNOCK = { q: 9, decay: 0.07, peak: 0.55, struck: 0.75 } as const;
+
+/*
+ * What tells one floor from another is what is broken, bent or pushed aside on
+ * it, and there has to be enough of that to hear. With a heel's worth of
+ * thud and a tenth as much of anything else, a beach and a boardwalk were the
+ * same soft knock, twenty decibels under the wind.
+ */
 export const FOOTSTEP_SPECS: Readonly<Record<FootstepMaterial, FootstepSpec>> = Object.freeze({
   // Dry duff: soft body, lots of fine high rustle.
   pineNeedles: {
-    bodyHz: 78, bodyPeak: 0.16, bodyDecay: 0.045,
+    bodyHz: 78, bodyPeak: 0.09, bodyDecay: 0.045,
     grains: 14, spreadSeconds: 0.085, grainCenterHz: 4200, grainQ: 1.6, grainDecay: 0.012,
-    grainPeak: 0.09, brightness: 0.75, partials: [],
+    grainPeak: 0.36, brightness: 0.75, partials: [],
   },
   // Hard, loud, wide-band: individual stones you can almost count.
   gravel: {
-    bodyHz: 62, bodyPeak: 0.26, bodyDecay: 0.05,
+    bodyHz: 62, bodyPeak: 0.14, bodyDecay: 0.05,
     grains: 11, spreadSeconds: 0.075, grainCenterHz: 2600, grainQ: 1.1, grainDecay: 0.02,
-    grainPeak: 0.2, brightness: 0.55, partials: [],
+    grainPeak: 0.6, brightness: 0.55, partials: [],
   },
   // Damp and muted, with a hint of squelch in the body.
   wetGrass: {
-    bodyHz: 88, bodyPeak: 0.2, bodyDecay: 0.07,
+    bodyHz: 88, bodyPeak: 0.12, bodyDecay: 0.07,
     grains: 8, spreadSeconds: 0.1, grainCenterHz: 1500, grainQ: 0.9, grainDecay: 0.03,
-    grainPeak: 0.08, brightness: 0.3, partials: [],
+    grainPeak: 0.3, brightness: 0.3, partials: [],
   },
   // The famous squeak: a narrow, high, compressed crunch with almost no tail.
   snow: {
-    bodyHz: 70, bodyPeak: 0.18, bodyDecay: 0.035,
+    bodyHz: 70, bodyPeak: 0.1, bodyDecay: 0.035,
     grains: 18, spreadSeconds: 0.06, grainCenterHz: 5600, grainQ: 5, grainDecay: 0.006,
-    grainPeak: 0.11, brightness: 0.9, partials: [],
+    grainPeak: 0.62, brightness: 0.9, partials: [],
   },
   // A hollow plank rings: near-harmonic partials and a long-ish body.
   woodDeck: {
-    bodyHz: 96, bodyPeak: 0.3, bodyDecay: 0.09,
+    bodyHz: 96, bodyPeak: 0.16, bodyDecay: 0.09,
     grains: 4, spreadSeconds: 0.03, grainCenterHz: 1900, grainQ: 2, grainDecay: 0.015,
-    grainPeak: 0.09, brightness: 0.5, partials: [186, 402, 741],
+    grainPeak: 0.5, brightness: 0.5, partials: [186, 402, 741],
+  },
+  // Next to nothing. It gives, and comes back up.
+  moss: {
+    bodyHz: 64, bodyPeak: 0.09, bodyDecay: 0.075,
+    grains: 5, spreadSeconds: 0.1, grainCenterHz: 1250, grainQ: 0.8, grainDecay: 0.03,
+    grainPeak: 0.15, brightness: 0.2, partials: [],
+  },
+  // The same with water in it, which is let out slowly.
+  peat: {
+    bodyHz: 58, bodyPeak: 0.12, bodyDecay: 0.085,
+    grains: 8, spreadSeconds: 0.15, grainCenterHz: 880, grainQ: 1.7, grainDecay: 0.042,
+    grainPeak: 0.28, brightness: 0.25, partials: [],
+  },
+  // Every stalk of it separately.
+  dryGrass: {
+    bodyHz: 80, bodyPeak: 0.07, bodyDecay: 0.04,
+    grains: 19, spreadSeconds: 0.14, grainCenterHz: 5100, grainQ: 1.1, grainDecay: 0.018,
+    grainPeak: 0.26, brightness: 0.85, partials: [],
+  },
+  // Hard underneath, with a scuff on top of it.
+  dust: {
+    bodyHz: 76, bodyPeak: 0.11, bodyDecay: 0.034,
+    grains: 9, spreadSeconds: 0.07, grainCenterHz: 2300, grainQ: 0.9, grainDecay: 0.015,
+    grainPeak: 0.28, brightness: 0.4, partials: [],
+  },
+  // It goes in, and what is in it that is not ash turns over.
+  ash: {
+    bodyHz: 57, bodyPeak: 0.12, bodyDecay: 0.06,
+    grains: 10, spreadSeconds: 0.12, grainCenterHz: 1650, grainQ: 0.8, grainDecay: 0.022,
+    grainPeak: 0.28, brightness: 0.35, partials: [],
+  },
+  // One long breath, and no edge to it anywhere.
+  sand: {
+    bodyHz: 64, bodyPeak: 0.09, bodyDecay: 0.06,
+    grains: 17, spreadSeconds: 0.15, grainCenterHz: 2500, grainQ: 0.7, grainDecay: 0.026,
+    grainPeak: 0.17, brightness: 0.4, partials: [],
+  },
+  // A heel on stone, and whatever grit there was under it.
+  rock: {
+    bodyHz: 132, bodyPeak: 0.14, bodyDecay: 0.018,
+    grains: 7, spreadSeconds: 0.05, grainCenterHz: 2900, grainQ: 1.1, grainDecay: 0.012,
+    grainPeak: 0.75, brightness: 0.65, partials: [],
+  },
+  // Thin, and it breaks.
+  salt: {
+    bodyHz: 88, bodyPeak: 0.09, bodyDecay: 0.03,
+    grains: 15, spreadSeconds: 0.075, grainCenterHz: 4500, grainQ: 2.6, grainDecay: 0.01,
+    grainPeak: 0.5, brightness: 0.8, partials: [],
+  },
+  // Up to the shins in it.
+  water: {
+    bodyHz: 120, bodyPeak: 0.09, bodyDecay: 0.09,
+    grains: 13, spreadSeconds: 0.26, grainCenterHz: 820, grainQ: 2.1, grainDecay: 0.055,
+    grainPeak: 0.4, brightness: 0.35, partials: [],
+  },
+  // A rung, and the whole tower with it: a boot is soft and what it is on is not, so it is mostly the ring of it.
+  iron: {
+    bodyHz: 104, bodyPeak: 0.055, bodyDecay: 0.035,
+    grains: 4, spreadSeconds: 0.03, grainCenterHz: 2900, grainQ: 1.6, grainDecay: 0.01,
+    grainPeak: 0.3, brightness: 0.7, partials: [284, 783, 1535],
+    ring: { q: 28, decay: 0.22, peak: 1.3, struck: 0.4 },
   },
 });
 
@@ -190,6 +305,8 @@ export class FoleyKit implements PumpableLayer {
   private readonly options: FoleyOptions;
   private readonly output: GainNode;
   private readonly synth: Synth;
+  /** For what is loud enough, out over the water, to come back. */
+  private readonly carried: Synth;
 
   private readonly sizzleStateValue: SizzleState = { ...DEFAULT_SIZZLE_STATE };
   private readonly sizzleParamsValue = createSizzleParams();
@@ -215,6 +332,10 @@ export class FoleyKit implements PumpableLayer {
     this.output.gain.value = 1;
     this.output.connect(deps.destination);
     this.synth = new Synth(deps, this.output);
+    const both = ctx.createGain();
+    both.connect(this.output);
+    if (deps.carries) both.connect(deps.carries);
+    this.carried = new Synth(deps, both);
 
     this.sizzleFilter = ctx.createBiquadFilter();
     this.sizzleFilter.type = 'bandpass';
@@ -377,6 +498,76 @@ export class FoleyKit implements PumpableLayer {
   }
 
   /**
+   * Something going into water. `size` 0..1, from the touch of a skipped stone
+   * to a fish turning over, and `loud` for how far off it was.
+   *
+   * What is heard is the bubble closing behind it, which is a note that goes
+   * *up*, and lower the bigger the hole; then what was thrown up coming down.
+   */
+  plop(size = 0.4, loud = 1, when?: number): number {
+    const synth = this.carried;
+    const t = synth.at(when);
+    const rng = this.deps.rng;
+    const s = clamp01(size);
+    const note = (760 - 560 * s) * rng.range(0.9, 1.12);
+    synth.noiseBurst(t, 3400 - 2300 * s, 0.8, 0.002, 0.03 + 0.12 * s, (0.04 + 0.15 * s) * loud, 'bandpass', 2000 - 1400 * s);
+    let end = synth.thump(t + 0.01, note, note * 1.9, 0.03 + 0.05 * s, 0.05 + 0.09 * s, (0.09 + 0.13 * s) * loud);
+    for (let i = 0; i < Math.round(1 + 5 * s); i += 1) {
+      const drop = rng.range(900, 1900);
+      end = synth.thump(t + 0.09 + rng.range(0, 0.1 + 0.25 * s), drop, drop * 1.7, 0.02, 0.03, rng.range(0.01, 0.045) * loud);
+    }
+    return end;
+  }
+
+  /**
+   * A stone coming down flat on the water and going on, `fast` 0..1: a slap, and the
+   * note of it. The faster the higher, so a throw goes down a step at a time, and is
+   * over in the one thing that goes in. "Each skip returning as a separate note."
+   * On water that is `ruffled` it is more of a slap.
+   */
+  skip(fast = 0.6, loud = 1, ruffled = 0, when?: number): number {
+    const synth = this.carried;
+    const t = synth.at(when);
+    const f = clamp01(fast);
+    const note = (620 + 980 * f) * this.deps.rng.range(0.985, 1.015);
+    synth.noiseBurst(t, 2400 + 2600 * f, 0.7, 0.0008, 0.01 + 0.012 * f, (0.11 + 0.24 * f) * lerp(1, 1.6, ruffled) * loud, 'bandpass', 1500);
+    return synth.thump(t + 0.002, note, note * 1.16, 0.016, 0.05, (0.34 + 0.16 * f) * lerp(1, 0.4, ruffled) * loud);
+  }
+
+  /** What runs off the end of a finger that has just come out of the water: quickly, and then not. */
+  drips(when?: number): number {
+    const synth = this.carried;
+    const rng = this.deps.rng;
+    let t = synth.at(when) + 0.12;
+    let end = t;
+    for (let i = 0; i < 6; i += 1) {
+      const note = rng.range(1150, 2300);
+      synth.noiseBurst(t, note * 1.6, 1.2, 0.0008, 0.012, 0.018, 'bandpass', note);
+      end = synth.thump(t + 0.004, note, note * 1.75, 0.018, 0.034, rng.range(0.026, 0.05) / (1 + i * 0.22));
+      t += 0.07 * 1.62 ** i * rng.range(0.8, 1.25);
+    }
+    return end;
+  }
+
+  /** Something small going from one side of a pool to the other, all at once. */
+  flick(when?: number): number {
+    const synth = this.carried;
+    const t = synth.at(when);
+    synth.noiseBurst(t, 900, 1.1, 0.012, 0.07, 0.07, 'bandpass', 2600);
+    return synth.thump(t + 0.05, 420, 700, 0.03, 0.05, 0.05);
+  }
+
+  /** A bottle cap being pulled down onto rock, from under it: a scrape, and the edge of it meeting the stone. */
+  bottleCap(when?: number): number {
+    const t = this.synth.at(when);
+    const rng = this.deps.rng;
+    for (let i = 0; i < 4; i += 1) this.synth.grain(t + i * 0.018, 0.3, rng.range(3200, 5200), 3, 0.0006, 0.009, 0.03, 1.4, 0);
+    const down = t + 0.085;
+    this.synth.noiseBurst(down, 2600, 1.4, 0.0005, 0.008, 0.07, 'bandpass', 1700);
+    return this.synth.modalRing(down, [2150, 3870, 6240], 16, 0.026, 0.1, this.output, 0.6);
+  }
+
+  /**
    * Graham cracker. Brittle laminated biscuit: one decisive snap along the
    * score line, then crumbs. The snap is a hard modal tick; the crumble is a
    * scatter of small grains over the next ~180 ms.
@@ -477,6 +668,13 @@ export class FoleyKit implements PumpableLayer {
     }
   }
 
+  /** A board that has worked loose: it goes down under them, and comes back up when they are off it. */
+  creak(intensity = 1, when?: number): number {
+    return say(this.deps, this.synth, LOOSE_BOARD, this.synth.at(when), {
+      peak: 0.4 * clamp(intensity, 0.4, 1.2), pitch: this.deps.rng.range(0.94, 1.07), wave: 'sawtooth', mouth: TIMBER,
+    });
+  }
+
   /**
    * One footstep. `intensity` scales weight (a walk vs a stomp) and the grain
    * layer is scattered stochastically so no two steps are identical.
@@ -493,7 +691,10 @@ export class FoleyKit implements PumpableLayer {
     );
 
     if (spec.partials.length > 0) {
-      end = Math.max(end, this.synth.modalRing(t, spec.partials, 12, 0.06, 0.12 * weight, this.output, 0.45));
+      const { q, decay, peak, struck } = spec.ring ?? KNOCK;
+      // No two rungs are quite the same length.
+      const tune = spec.ring ? rng.range(0.95, 1.06) : 1;
+      end = Math.max(end, this.synth.modalRing(t, spec.partials.map((hz) => hz * tune), q, decay, peak * weight, this.output, struck));
     }
 
     const grains = Math.max(1, Math.round(spec.grains * clamp(weight, 0.4, 1.4)));

@@ -13,6 +13,7 @@ import {
   createRitual,
   nightEpoch,
   describeSighting,
+  eachOnce,
   discoveredSecrets,
   residents,
   type DiscoveryRecord,
@@ -21,12 +22,17 @@ import {
   type RitualWorldContent,
   type SandwichRecord,
   type Trace,
+  type WayTo,
   type WeatherProfile,
   bankHearth,
+  bankRegister,
   mergeFamiliarity,
+  WHISTLING,
   type Hearth,
+  type RegisterMemory,
 } from '@somemore/sim';
 import { DEFAULT_RENDER_SETTINGS, type QualityTier, type RenderSettings } from '../render/ps1.js';
+import type { Said } from '../scene/said.js';
 
 export interface AccessibilitySettings {
   /** Automatic marshmallow rotation, rad/s. 0 = manual. */
@@ -49,6 +55,8 @@ export interface AccessibilitySettings {
   virtualJoystick: boolean;
   /** High-contrast UI. */
   highContrast: boolean;
+  /** Leave the hints up, for somebody who would sooner not have to remember. */
+  keepHints: boolean;
 }
 
 export const DEFAULT_ACCESSIBILITY: AccessibilitySettings = {
@@ -60,6 +68,7 @@ export const DEFAULT_ACCESSIBILITY: AccessibilitySettings = {
   simplifiedGestures: false,
   virtualJoystick: false,
   highContrast: false,
+  keepHints: false,
 };
 
 export interface AudioSettings {
@@ -116,6 +125,9 @@ export interface PassportEntry {
   savedAt: number;
 }
 
+/** How many of them came out of this one machine. Each has the number on it of the one that made it. */
+export const madeBy = (serial: string, entries: readonly PassportEntry[]): number => entries.filter(({ sandwich }) => sandwich.machine.serial === serial).length;
+
 /**
  * What a campsite remembers about a player, and a player about a campsite.
  *
@@ -142,6 +154,18 @@ export interface CampsiteMemory {
    * rather than backfilled with a guess.
    */
   hearth?: Hearth;
+  /**
+   * What has been put in the book in the tin, by them and by whoever has been
+   * since. Only where there is one, and only on this device: it is a drawing.
+   */
+  register?: RegisterMemory;
+  /**
+   * Where their own feet went, where the ground keeps that from one visit to the
+   * next: see `Tracks.kept`. Only on this device, and only where it shows.
+   */
+  trodden?: readonly number[];
+  /** How many things an animal has brought here and left: see `Gift`. Only on this device. */
+  brought?: number;
   /**
    * How well the animals that live here know this player.
    *
@@ -202,6 +226,21 @@ export interface PassportState {
    * and that is true at a fire you have never sat at.
    */
   species?: Readonly<Record<string, number>>;
+  /**
+   * What they have the knack of: the ids of the activities it was learned at.
+   *
+   * There is one so far. "Once you can, you can do it every time, forever", so
+   * it goes wherever they do and nothing ever takes it away.
+   */
+  knacks?: readonly string[];
+  /**
+   * What they have been told: every hint that has had its time on the screen,
+   * and whatever a campsite has said for itself.
+   *
+   * Nobody is told twice. It was all of it said again every evening, to
+   * somebody who has been putting marshmallows in that machine for a month.
+   */
+  told?: readonly string[];
   /** Total sandwiches made, all time. */
   sandwichCount: number;
   linkedProvider: 'none' | 'apple' | 'google' | 'email';
@@ -245,6 +284,13 @@ export interface ActiveContentEvent {
   effect: string;
 }
 
+/**
+ * Whether what is open is a page over the whole of it. The face of the radio is
+ * not one: it is along the bottom, and the campsite goes on above it, to be
+ * looked at, listened to and walked off into.
+ */
+export const isAPage = (overlay: AppState['overlay']): boolean => overlay !== 'none' && overlay !== 'radio';
+
 export interface AppState {
   ritual: RitualState;
   stage: RitualStage;
@@ -255,8 +301,10 @@ export interface AppState {
   passport: PassportState;
   /** Which overlay is open, if any. */
   overlay: 'none' | 'passport' | 'settings' | 'photo' | 'hero' | 'terminal' | 'service' | 'radio' | 'scan' | 'campfire';
-  /** Transient subtitle line. */
+  /** What there was to hear, for a moment. */
   subtitle: string | null;
+  /** And what there was to see. In the page, for anybody it is read to, and not in the picture. */
+  seen: string | null;
   /**
    * A report the player must not miss, whether or not subtitles are on.
    *
@@ -267,6 +315,8 @@ export interface AppState {
    * switched them off. This channel is never optional.
    */
   notice: string | null;
+  /** Whether asking again would be told more than `notice` says. */
+  noticeMore: boolean;
   /** Whether audio has been unlocked by a user gesture. */
   audioReady: boolean;
   environmentId: string;
@@ -299,6 +349,8 @@ export interface AppState {
    * and audit A5.
    */
   survey: readonly string[] | null;
+  /** And the way to each thing, for as long as that is up. It goes with them as they turn and walk. */
+  ways: readonly WayTo[];
 }
 
 type Listener = () => void;
@@ -335,6 +387,12 @@ function loadPassport(): PassportState {
     return createPassport();
   }
 }
+
+const strings = (all: unknown): readonly string[] => (Array.isArray(all) ? all.filter((one): one is string => typeof one === 'string') : []);
+/** What they have the knack of, out of whatever is written there. */
+const knacksOf = ({ knacks }: PassportState): readonly string[] => strings(knacks);
+/** And what they have been told. */
+export const toldOf = ({ told }: PassportState): readonly string[] => strings(told);
 
 /**
  * Settings arrive from `localStorage`, which is to say from a *file* — an old
@@ -402,6 +460,7 @@ export function sanitizeSettings(raw: unknown): {
       simplifiedGestures: bool(accessibility['simplifiedGestures'], a.simplifiedGestures),
       virtualJoystick: bool(accessibility['virtualJoystick'], a.virtualJoystick),
       highContrast: bool(accessibility['highContrast'], a.highContrast),
+      keepHints: bool(accessibility['keepHints'], a.keepHints),
     },
     audio: {
       master: num(audio['master'], s.master, 0, 1),
@@ -452,6 +511,12 @@ export class Store {
    */
   campfire: import('../net/campfire.js').Campfire | null = null;
 
+  /** Where their feet have been tonight that will show next time. The page knows, and says so here. */
+  trodden: (() => readonly number[]) | null = null;
+  /** The campsite they walked in to, as they had left it. */
+  private readonly asItWas: CampsiteMemory;
+  private readonly walkedInAt: number;
+
   constructor(options: {
     environmentId: string;
     campsiteSeed: string;
@@ -478,6 +543,8 @@ export class Store {
     const remembered =
       passport.campsites[options.campsiteSeed] ??
       createCampsiteMemory(options.campsiteSeed, options.environmentId);
+    this.asItWas = remembered;
+    this.walkedInAt = now;
     const memory: CampsiteMemory = {
       ...createCampsiteMemory(options.campsiteSeed, options.environmentId),
       ...remembered,
@@ -502,15 +569,16 @@ export class Store {
         /*
          * The fire you left, and how long ago you left it.
          *
-         * `hoursAway` is the one wall-clock reading the fire model gets, and it
-         * is taken here rather than inside the simulation for ADR-0001: the sim
-         * is handed a number. `remembered.lastVisitAt` is 0 on a first night,
-         * which would be fifty-odd years of absence, so a hearth without one
-         * is treated as no hearth at all.
+         * `hoursAway` is the one wall-clock reading the simulation gets, and it
+         * is taken here rather than inside it for ADR-0001: it is handed a
+         * number. `remembered.lastVisitAt` is 0 on a first night, which would
+         * be fifty-odd years of absence, so a hearth without one is treated as
+         * no hearth at all. The book in the tin goes by the same number.
          */
-        ...(remembered.hearth && remembered.lastVisitAt > 0
+        ...(remembered.lastVisitAt > 0
           ? {
-              hearth: remembered.hearth,
+              ...(remembered.hearth ? { hearth: remembered.hearth } : {}),
+              ...(Array.isArray(remembered.register) ? { register: remembered.register } : {}),
               hoursAway: Math.max(0, (now - remembered.lastVisitAt) / 3_600_000),
             }
           : {}),
@@ -524,6 +592,8 @@ export class Store {
           individuals: remembered.bonds ?? {},
         },
         knownSecrets: memory.secrets,
+        ...(remembered.brought ? { brought: remembered.brought } : {}),
+        knacks: knacksOf(passport),
         knownConstellations: memory.constellations,
         // Tonight's real date at the campsite's own small hours. The date is
         // real — the moon phase and any shower on are genuinely tonight's —
@@ -540,7 +610,9 @@ export class Store {
       passport,
       overlay: 'none',
       subtitle: null,
+      seen: null,
       notice: null,
+      noticeMore: false,
       audioReady: false,
       environmentId: options.environmentId,
       campsiteSeed: options.campsiteSeed,
@@ -548,6 +620,7 @@ export class Store {
       overlaySource: options.overlaySource ?? 'none',
       controls: 'pointer',
       survey: null,
+      ways: [],
     };
 
     // Written immediately, not at the end of the session: the visit happened
@@ -602,6 +675,8 @@ export class Store {
    * at a differently shaped campsite while agreeing perfectly about the fire.
    */
   adoptRitual(ritual: RitualState, seed: number, environmentId: string): void {
+    // It is somebody else's fire. What they can do with their own two thumbs they have brought with them.
+    if (ritual.whistle && knacksOf(this.state.passport).includes(WHISTLING)) ritual.whistle.can = true;
     this.set({
       ritual,
       stage: ritual.stage,
@@ -631,17 +706,49 @@ export class Store {
     this.persistSettings();
   }
 
+  /** What there was to hear, or to feel, for somebody who did not. See `setSeen` for what there was to see. */
   setSubtitle(line: string | null): void {
     if (this.state.subtitle === line) return;
     this.set({ subtitle: line });
   }
 
   /**
-   * Records how the player just did something.
+   * What there was to see. Read out, and never drawn.
    *
-   * Guarded, because this is called from a key and pointer handler: without
-   * the early return every keystroke would notify every subscriber.
+   * "[you pick up the rod]" was written across the bottom of the picture, over
+   * the rod. It is only news to somebody who has the picture read to them.
    */
+  setSeen(line: string | null): void {
+    if (this.state.seen === line) return;
+    this.set({ seen: line });
+  }
+
+  /** What has just happened, wherever it belongs: on the screen, or only read out. */
+  report(said: Said | null): void {
+    if (said === null) return;
+    if (typeof said === 'string') this.setSubtitle(`[${said}]`);
+    else this.setSeen(said.seen);
+  }
+
+  /** What came of something they did, the first time it does. After that they know, and it is only read out. */
+  explain(what: string, words: string): void {
+    if (this.hasTold(what)) return this.setSeen(words);
+    this.setNotice(words);
+    this.tellOnce(what);
+  }
+
+  /** Whether they have been told that already, on this evening or another. */
+  hasTold(what: string): boolean {
+    return toldOf(this.state.passport).includes(what);
+  }
+
+  /** They have been told, and are not told again. */
+  tellOnce(what: string): void {
+    if (this.hasTold(what)) return;
+    this.set({ passport: { ...this.state.passport, told: [...toldOf(this.state.passport), what] } });
+    this.persistPassport();
+  }
+
   /**
    * A report that is not a transcript. See `AppState.notice`.
    *
@@ -662,30 +769,76 @@ export class Store {
    * describing its own topography, and a fixed timer is either too short for
    * the long ones or too long for the short ones.
    */
-  setNotice(line: string | null): void {
+  setNotice(line: string | null, more = false, then: readonly string[] = []): void {
     if (this.noticeTimer !== null) {
       clearTimeout(this.noticeTimer);
       this.noticeTimer = null;
     }
-    if (this.state.notice !== line) this.set({ notice: line });
+    if (this.state.notice !== line || this.state.noticeMore !== more) this.set({ notice: line, noticeMore: more });
     if (line === null) return;
     // Roughly 12 characters a second with a floor of four seconds, capped so
     // the longest note in the catalogue cannot camp on the screen either.
     const dwell = Math.min(11_000, Math.max(4_000, line.length * 85));
     this.noticeTimer = setTimeout(() => {
       this.noticeTimer = null;
-      if (this.state.notice === line) this.set({ notice: null });
+      if (this.state.notice !== line) return;
+      if (then.length > 0) this.recount(then);
+      else this.set({ notice: null, noticeMore: false });
     }, dwell);
   }
+
+  /**
+   * Something there is no asking for the rest of, a line at a time.
+   *
+   * What a place has kept is told once, when it is found, and some of it is
+   * four sentences: a third of a phone, over the thing it is about. Each comes
+   * by itself after the one before has been read. Whatever else is said while
+   * they are coming is said instead of what is left.
+   */
+  recount([line, ...then]: readonly string[]): void {
+    if (line !== undefined) this.setNotice(line, false, then);
+  }
+
+  /**
+   * The next thing there is to say about something, for somebody who has gone
+   * up to it and asked. False once it has all been said.
+   *
+   * The SM-01's own note is up to sixty-five words and it used to arrive in one
+   * piece. It is told the way a handheld tells it: a line, a mark that there is
+   * another, and the same press again.
+   */
+  tell(about: string, turns: readonly string[]): boolean {
+    const [line, ...rest] = this.untold.get(about) ?? turns;
+    this.untold.set(about, rest);
+    if (line === undefined) return false;
+    this.setNotice(line, rest.length > 0);
+    return true;
+  }
+
+  /** What is left to say, by what it is about. For this visit only. */
+  private readonly untold = new Map<string, readonly string[]>();
 
   /** Cleared when the notice's dwell expires, so a report does not camp. */
   private noticeTimer: ReturnType<typeof setTimeout> | null = null;
 
   /** What is around you, on request. Null puts it away. */
-  setSurvey(survey: readonly string[] | null): void {
-    this.set({ survey });
+  setSurvey(survey: readonly string[] | null, ways: readonly WayTo[] = []): void {
+    this.set({ survey, ways });
   }
 
+  /** The same ways from where they have got to. */
+  setWays(ways: readonly WayTo[]): void {
+    const { ways: was } = this.state;
+    const same = was.length === ways.length && ways.every(({ id, eighth, paces }, i) => was[i]!.id === id && was[i]!.eighth === eighth && was[i]!.paces === paces);
+    if (!same) this.set({ ways });
+  }
+
+  /**
+   * Records how the player just did something.
+   *
+   * Guarded, because this is called from a key and pointer handler: without
+   * the early return every keystroke would notify every subscriber.
+   */
   setControls(controls: AppState['controls']): void {
     if (this.state.controls === controls) return;
     this.set({ controls });
@@ -771,19 +924,17 @@ export class Store {
       traces.push(trace);
     }
 
-    const sightings = [...previous.sightings];
-    for (const event of ritual.wildlifeEvents) {
-      if (event.kind !== 'appeared') continue;
-      const line = describeSighting(event);
-      if (sightings[0] === line) continue;
-      sightings.unshift(line);
-    }
+    // Whoever came last is the first of them. All of tonight's are gone through each time, so all but the new ones are in there already.
+    const came = ritual.wildlifeEvents.filter(({ kind }) => kind === 'appeared').map(describeSighting).reverse();
+    const sightings = eachOnce([...came, ...previous.sightings]);
 
     // Anything picked out of the sky tonight, folded in without duplicates.
     const constellations = [...(previous.constellations ?? [])];
     for (const id of ritual.stargazing.recognised) {
       if (!constellations.includes(id)) constellations.push(id);
     }
+
+    const trodden = this.trodden?.() ?? previous.trodden ?? [];
 
     const memory: CampsiteMemory = {
       campsiteSeed: seed,
@@ -801,6 +952,9 @@ export class Store {
        * flame is too.
        */
       hearth: bankHearth(ritual.fire, ritual.hearth),
+      ...(ritual.register ? { register: bankRegister(ritual.register) } : {}),
+      ...(trodden.length > 0 ? { trodden } : {}),
+      ...(ritual.gift?.there ? { brought: ritual.gift.there } : {}),
       /*
        * And what the animals here learned tonight, merged rather than
        * replaced — this runs on a timer, so an evening must not be worth more
@@ -826,10 +980,18 @@ export class Store {
         { species: this.state.passport.species ?? {}, individuals: {} },
         ritual.wildlife.familiarity,
       ).species,
+      ...(ritual.whistle?.can ? { knacks: [...new Set([...knacksOf(this.state.passport), WHISTLING])] } : {}),
     };
     this.set({ passport });
     this.persistPassport();
     return memory;
+  }
+
+  /** Where their feet had been when they were last here, and how long ago that is. Nothing at somebody else's fire. */
+  lastTime(): { readonly trodden: readonly number[]; readonly hoursAway: number } | null {
+    const { campsiteSeed, lastVisitAt, trodden } = this.asItWas;
+    if (lastVisitAt <= 0 || campsiteSeed !== this.state.campsiteSeed) return null;
+    return { trodden: Array.isArray(trodden) ? trodden : [], hoursAway: Math.max(0, (this.walkedInAt - lastVisitAt) / 3_600_000) };
   }
 
   /** This campsite's memory, for the Passport's campsite page. */
@@ -840,8 +1002,16 @@ export class Store {
     );
   }
 
-  /** Saves a sandwich to the Passport, with its stamp. */
+  /**
+   * Saves a sandwich to the Passport, with its stamp.
+   *
+   * Once for each of them, however often it is asked. When it was made is part
+   * of which one it is: there are Passports in which the first of one evening
+   * and the first of another at the same fire go by the same name.
+   */
   saveSandwich(sandwich: SandwichRecord, note?: string, photoId?: string): PassportEntry {
+    const had = this.state.passport.entries.find(({ id, sandwich: other }) => id === sandwich.id && other.createdAt === sandwich.createdAt);
+    if (had) return had;
     const entry: PassportEntry = {
       id: sandwich.id,
       sandwich,

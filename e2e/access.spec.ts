@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
-import { act, advanceUntil, capture, hudBoxes, hudCollisions, readWorld, waitForWorld } from './helpers.js';
-import { waitForCameraStill } from './stages.js';
+import { act, advanceUntil, capture, hudBoxes, hudCollisions, outOfReach, readWorld, runMachine, standBeside, waitForWorld } from './helpers.js';
+import { openWorld, waitForCameraStill } from './stages.js';
 
 /**
  * §12, driven rather than read.
@@ -40,6 +40,7 @@ function readAssembly(page: import('@playwright/test').Page) {
         components: { kind: string; offset: { x: number; z: number }; rotation: number; placed: boolean }[];
       };
       machine: { stage: string; door: number; latch: number; program: string; frost: number };
+      onTray: { class: string } | null;
       sandwich: { class: string } | null;
     };
     return {
@@ -54,7 +55,7 @@ function readAssembly(page: import('@playwright/test').Page) {
       machineStage: r.machine.stage,
       machineDoor: Number(r.machine.door.toFixed(3)),
       program: r.machine.program,
-      sandwichClass: r.sandwich?.class ?? null,
+      sandwichClass: (r.onTray ?? r.sandwich)?.class ?? null,
     };
   });
 }
@@ -259,6 +260,151 @@ test.describe('turning your head without a pointer', () => {
   });
 });
 
+/**
+ * Somebody who has asked for less to move (§12).
+ *
+ * The bob of the walk went long ago, and the sway and the shake. What was left
+ * was most of it: they were run in along the trail at twice everybody else's
+ * pace, and then picked up, turned and set down in front of each thing after
+ * the last. They blink now. So every picture is looked at here, and wherever
+ * the camera has gone from one to the next by itself, both of them are black.
+ */
+test.describe('with less to move', () => {
+  type Page = import('@playwright/test').Page;
+  /** From now on: where the camera is in every picture, and how far shut their eyes are. */
+  async function film(page: Page): Promise<void> {
+    await page.evaluate(() => {
+      const kept: number[][] = [];
+      Object.assign(window, { __film: kept });
+      const { camera } = window.__someMore!.three as unknown as {
+        camera: { position: { x: number; y: number; z: number }; quaternion: { x: number; y: number; z: number; w: number }; fov: number };
+      };
+      const look = (): void => {
+        const { position: p, quaternion: q, fov } = camera;
+        const shut = Number(document.documentElement.style.getPropertyValue('--motion-blink')) || 0;
+        kept.push([p.x, p.y, p.z, q.x, q.y, q.z, q.w, fov, shut]);
+        requestAnimationFrame(look);
+      };
+      requestAnimationFrame(look);
+    });
+  }
+  /** How far it has gone since last asked: in metres and degrees while they could see it, in the dark, and how often they blinked. */
+  async function went(page: Page): Promise<{ metres: number; degrees: number; dark: number; blinks: number }> {
+    const kept = await page.evaluate(() => {
+      const { __film } = window as unknown as { __film: number[][] };
+      return [...__film.splice(0, __film.length - 1), ...__film];
+    });
+    const gone = { metres: 0, degrees: 0, dark: 0, blinks: 0 };
+    kept.slice(1).forEach((now, i) => {
+      const was = kept[i]!;
+      const metres = Math.hypot(now[0]! - was[0]!, now[1]! - was[1]!, now[2]! - was[2]!);
+      const same = Math.abs(now[3]! * was[3]! + now[4]! * was[4]! + now[5]! * was[5]! + now[6]! * was[6]!);
+      const degrees = (Math.acos(Math.min(1, same)) * 360) / Math.PI;
+      if (now[8] === 1 && was[8] !== 1) gone.blinks += 1;
+      if (now[8] === 1 && was[8] === 1) gone.dark += metres;
+      else {
+        gone.metres += metres;
+        gone.degrees += degrees + Math.abs(now[7]! - was[7]!);
+      }
+    });
+    return gone;
+  }
+  /** Once they have blinked, and can see again. */
+  async function blinked(page: Page): Promise<Awaited<ReturnType<typeof went>>> {
+    await page.waitForFunction(() => (window as unknown as { __film: number[][] }).__film.some((one) => one[8] === 1), undefined, { timeout: 20_000 });
+    await waitForCameraStill(page);
+    return went(page);
+  }
+
+  test('nobody is carried or turned while they can see it, from the trail to the last bite', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await boot(page);
+    await film(page);
+    const steps: Record<string, Awaited<ReturnType<typeof went>>> = {};
+
+    // In along the trail, which everybody else walks: three places to stand and look, one after another.
+    await page.locator('canvas').click({ position: { x: 512, y: 380 } });
+    await waitForWorld(page, "r.stage === 'at-fire'", 'by the fire', 30_000);
+    steps['in along the trail'] = await blinked(page);
+    expect(steps['in along the trail'].blinks).toBe(3);
+    expect(steps['in along the trail'].dark, 'and that is the whole length of it').toBeGreaterThan(6);
+
+    await act(page, 'rake');
+    await advanceUntil(page, 'r.fire.flame < 0.2 && r.fire.emberMass > 0.45 && r.fire.emberTemp > 540', 'a bed', 900);
+    await went(page);
+    await act(page, 'beginRoasting');
+    steps['down to the coals'] = await blinked(page);
+    await act(page, 'finishRoasting');
+    steps['over to the stump'] = await blinked(page);
+    for (let i = 0; i < 4; i += 1) {
+      await act(page, 'holdComponent');
+      await act(page, 'placeComponent');
+      await page.waitForTimeout(150);
+    }
+    steps['over to the machine'] = await blinked(page);
+
+    await runMachine(page);
+    steps['up to what is in it'] = await blinked(page);
+    await act(page, 'advanceSeconds', 2);
+    await act(page, 'takeSandwich');
+    steps['and round with it'] = await blinked(page);
+
+    // eslint-disable-next-line no-console
+    for (const [step, { metres, degrees, dark, blinks }] of Object.entries(steps)) console.log(`  ${step}: ${metres.toFixed(3)} m and ${degrees.toFixed(1)} degrees seen, ${dark.toFixed(2)} m not, ${blinks} blinks`);
+    for (const [step, { metres, degrees, dark, blinks }] of Object.entries(steps)) {
+      expect(metres, `${step}, they were carried`).toBeLessThan(0.05);
+      expect(degrees, `${step}, they were turned`).toBeLessThan(2);
+      expect(dark, `${step}, they went nowhere`).toBeGreaterThan(0.3);
+      if (step !== 'in along the trail') expect(blinks, `${step}, they blinked once`).toBe(1);
+    }
+
+    // What they do themselves they see all of.
+    await went(page);
+    await page.keyboard.down('s');
+    await page.waitForTimeout(900);
+    await page.keyboard.up('s');
+    await page.keyboard.down('ArrowRight');
+    await page.waitForTimeout(600);
+    await page.keyboard.up('ArrowRight');
+    await waitForCameraStill(page);
+    const own = await went(page);
+    expect(own.blinks).toBe(0);
+    expect(own.metres).toBeGreaterThan(0.3);
+    expect(own.degrees).toBeGreaterThan(15);
+  });
+
+  test('getting into the soaking box and lying back in it are a blink each, and so is getting out', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await openWorld(page, 'camp-night', 'ashfall_barrens');
+    await act(page, 'arrive');
+    await waitForWorld(page, "r.stage === 'at-fire'", 'by the fire', 40_000);
+    await waitForCameraStill(page);
+    await page.evaluate(() => {
+      const { player, store } = window.__someMore!;
+      const { x, z, rotation } = store.state.ritual.soak!;
+      // In front of the water, and looking across it at the box.
+      Object.assign(player!.position, { x: x + Math.cos(rotation) * 0.7, z: z + Math.sin(rotation) * 0.7 });
+      Object.assign(player!, { facing: rotation + Math.PI, pitch: -0.4, moveTarget: null });
+    });
+    await expect(page.getByTestId('reach')).toHaveAttribute('aria-label', 'Look at the soaking box', { timeout: 15_000 });
+    await page.keyboard.press('e');
+    await expect(page.getByTestId('reach')).toHaveAttribute('aria-label', 'Get in', { timeout: 15_000 });
+    await waitForCameraStill(page);
+    await film(page);
+    await page.waitForTimeout(300);
+
+    for (const [key, does] of [['e', 'getting in'], ['c', 'lying back'], ['c', 'sitting up'], ['e', 'getting out']] as const) {
+      await page.keyboard.press(key);
+      const { metres, degrees, blinks } = await blinked(page);
+      expect(metres, `${does}, they were carried`).toBeLessThan(0.05);
+      expect(degrees, `${does}, they were turned`).toBeLessThan(2);
+      expect(blinks, does).toBe(1);
+      if (does === 'getting in') expect(await page.evaluate(() => window.__someMore!.player!.seated)).toBe(true);
+    }
+    await expect.poll(() => page.evaluate(() => window.__someMore!.player!.climb)).toBeNull();
+  });
+});
+
 test.describe('one key does one thing', () => {
   const at = (page: import('@playwright/test').Page) =>
     page.evaluate(() => {
@@ -344,17 +490,82 @@ test.describe('one key does one thing', () => {
     await boot(page);
     await act(page, 'arrive');
     await waitForCameraStill(page);
+    // By the water: the rod is put back for anybody who wanders off with it.
+    await page.evaluate(() => {
+      const { store, player } = window.__someMore!;
+      const { bearing, distanceM } = store.state.ritual.water!.shore;
+      player!.position.x = Math.cos(bearing) * (distanceM - 1);
+      player!.position.z = Math.sin(bearing) * (distanceM - 1);
+      player!.moveTarget = null;
+    });
     const phase = (to: 'soaking' | 'nibble') =>
       page.evaluate((next) => {
         const { fishing } = window.__someMore!.store.state.ritual;
         fishing.phase = next;
         fishing.nibbleSeconds = 60;
       }, to);
+    // Up where it can be read, and not only in the page for whoever has it read to them.
+    const onScreen = async (words: RegExp): Promise<boolean> => {
+      const line = page.getByTestId('guidance').filter({ hasText: words });
+      return (await line.count()) > 0 && ((await line.boundingBox())?.width ?? 0) > 40;
+    };
     await phase('soaking');
-    await expect(page.getByText('The line is out.')).toBeVisible({ timeout: 2_000 });
+    await expect.poll(() => onScreen(/watch the float/i), { timeout: 2_000 }).toBe(true);
     await phase('nibble');
-    await expect(page.getByText('The float goes under.')).toBeVisible({ timeout: 2_000 });
+    await expect.poll(() => onScreen(/strike/i), { timeout: 2_000 }).toBe(true);
   });
+});
+
+/**
+ * A page may be heard once somebody has pressed something. Playwright looks into
+ * one in a way that counts as that, so in every other suite it could be from the
+ * start, and nobody noticed who it was that could not hear it: whoever had only
+ * the keys, all evening, and on a phone everybody until they pressed a second
+ * time, which is after the way in. So here not a thing is asked of the page
+ * before it is pressed: it says for itself when it can be, and when it is heard.
+ */
+test.describe('the sound', () => {
+  for (const how of ['a key', 'a mouse', 'a finger'] as const) {
+    test(`is there from the first press of ${how}`, async ({ browser }) => {
+      const context = await browser.newContext(how === 'a finger' ? { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true } : {});
+      const page = await context.newPage();
+      await page.addInitScript(() => {
+        const Real = window.AudioContext;
+        const made: AudioContext[] = [];
+        window.AudioContext = class extends Real {
+          constructor(...options: ConstructorParameters<typeof AudioContext>) {
+            super(...options);
+            made.push(this);
+          }
+        };
+        const says = (what: string, until: () => boolean): void => {
+          const timer = setInterval(() => {
+            if (!until()) return;
+            clearInterval(timer);
+            // eslint-disable-next-line no-console
+            console.log(what);
+          }, 100);
+        };
+        says('there is a campsite', () => Boolean(window.__someMore?.three));
+        says('and it can be heard', () => made.some(({ state, currentTime }) => state === 'running' && currentTime > 0.2));
+      });
+      const said = (what: string, timeout: number) => page.waitForEvent('console', { predicate: (line) => line.text() === what, timeout });
+      const isThere = said('there is a campsite', 60_000);
+      await page.goto(CAMP);
+      await isThere;
+      await page.waitForTimeout(1500);
+
+      const isHeard = said('and it can be heard', 20_000);
+      if (how === 'a key') await page.keyboard.press('Enter');
+      else if (how === 'a mouse') await page.mouse.click(500, 300);
+      else await page.touchscreen.tap(195, 420);
+      await isHeard;
+      // And that was on the way in.
+      const { stage, audioReady } = await page.evaluate(() => window.__someMore!.store.state);
+      expect({ stage, audioReady }).toEqual({ stage: 'arriving', audioReady: true });
+      await context.close();
+    });
+  }
 });
 
 test.describe('what a screen reader is given', () => {
@@ -452,8 +663,17 @@ test.describe('the assists a player can actually reach', () => {
     await boot(page);
     await page.getByRole('button', { name: 'Settings' }).click();
     const dialog = page.getByRole('dialog', { name: 'Settings' });
-    await expect(dialog).toContainText('SM-01: load, door, latch');
-    await expect(dialog).toContainText('Assemble: pick up, set down');
+    // The keys are pictures of keys. What a reader is given is each one's name.
+    for (const [what, keys] of [
+      ['SM-01: load, door, latch', ['L', 'D', 'X']],
+      ['Build: take it, set it down', ['Enter', 'Space']],
+      ['Walk', ['W', 'A', 'S', 'D']],
+      ['Look', ['left arrow', 'right arrow', 'up arrow', 'down arrow']],
+    ] as const) {
+      const row = dialog.getByRole('listitem').filter({ hasText: what });
+      await expect(row, `${what} is not written down`).toHaveCount(1);
+      for (const key of keys) await expect(row, `${what} does not say which key`).toContainText(key);
+    }
   });
 });
 
@@ -504,6 +724,42 @@ test.describe('asking what is around you', () => {
     await expect(survey).toHaveCount(1);
     const there = (await survey.textContent()) ?? '';
     expect(there, 'the survey is the same wherever you stand').not.toBe(here);
+  });
+
+  /*
+   * It was a page of prose, two hundred words of it and longer than the window.
+   * To somebody who can see, it is a short list now: an arrow, a name and how
+   * many paces. An arrow that points where a thing was before they turned their
+   * head points at nothing.
+   */
+  test('is a short list to whoever can see it, and its arrows turn with them', async ({ page }) => {
+    await boot(page);
+    await act(page, 'arrive');
+    await waitForWorld(page, "r.stage === 'at-fire'", 'arrival', 40_000);
+    await waitForCameraStill(page);
+    await page.keyboard.press('q');
+    await expect(page.getByTestId('survey')).toHaveCount(1);
+    const ways = () => page.evaluate(() => window.__someMore!.store.state.ways.map(({ id, name, eighth, paces }) => ({ id, name, eighth, paces })));
+    const all = await ways();
+    expect(all.length, 'more than anybody reads').toBeLessThanOrEqual(8);
+    for (const { name } of all) expect(name.length, name).toBeLessThanOrEqual(34);
+    // What has feet of its own goes by itself, and has no number of paces to it.
+    const before = all.filter(({ paces }) => paces !== null);
+    expect(before.length, 'and there is something here').toBeGreaterThanOrEqual(3);
+
+    // A quarter of the way round, near enough. What was ahead is off to the left of them.
+    await page.evaluate(() => {
+      const player = window.__someMore!.player!;
+      player.facing += Math.PI / 2;
+    });
+    await expect
+      .poll(async () => {
+        const now = new Map((await ways()).map(({ id, eighth }) => [id, eighth]));
+        return before.filter(({ id, eighth }) => now.get(id) === (eighth + 6) % 8).length;
+      }, { message: 'arrows that have gone a quarter of the way round', timeout: 10_000 })
+      .toBe(before.length);
+    // And nobody has it all read out to them again for having looked over their shoulder.
+    await expect(page.getByTestId('survey')).toHaveAttribute('aria-live', 'assertive');
   });
 });
 
@@ -640,6 +896,11 @@ test.describe('the machine says what it is doing', () => {
       { timeout: 30_000 },
     );
     await expect(said).toHaveText(/blue/i);
+
+    // And what there is to watch for the rest of a minute, which whoever can see it is not told.
+    const seen = page.getByTestId('seen');
+    await expect(seen).toContainText('frost grows over the window in ferns, grey-blue');
+    expect((await seen.boundingBox())!.width, 'it is written over the picture').toBeLessThan(4);
   });
 
   test('the canvas is not an anonymous rectangle', async ({ page }) => {
@@ -688,16 +949,8 @@ test.describe('the heads-up display does not cover itself', () => {
      * the walk in happened to be up still. The walk in has to be let go of as
      * well, or it carries them back to the fire.
      */
-    const there = await page.evaluate(() => {
-      const patch = window.__someMore!.store.state.ritual.gathering.patches[0];
-      if (!patch) return false;
-      const player = window.__someMore!.player!;
-      player.moveTarget = null;
-      player.position.x = patch.x;
-      player.position.z = patch.z;
-      return true;
-    });
-    expect(there, 'this campsite has no firewood to walk to').toBe(true);
+    const patch = await page.evaluate(() => window.__someMore!.store.state.ritual.gathering.patches[0]?.id ?? '');
+    expect(await standBeside(page, patch), 'this campsite has no firewood to walk to').toBe(true);
     const prompt = page.getByTestId('reach');
     await expect(prompt).toHaveAttribute('aria-label', /^Gather/, { timeout: 20_000 });
     await prompt.click();
@@ -711,6 +964,43 @@ test.describe('the heads-up display does not cover itself', () => {
     console.log(`  on screen: ${onScreen.map((c) => `${c.id}@${Math.round(c.box.y)}`).join(', ')}`);
     expect(hudCollisions(onScreen)).toEqual([]);
   });
+
+  /*
+   * On a small phone, with the text up. "Settings" was most of the way off the
+   * edge of it for whoever had the names on the buttons, and whatever was in
+   * reach went up under the corners for as long as anything was being said.
+   */
+  for (const [highContrast, how] of [
+    [false, 'larger text'],
+    [true, 'larger text and high contrast'],
+  ] as const) {
+    test(`every button can be pressed on a small phone with ${how}, whatever is being said`, async ({ page }) => {
+      await page.setViewportSize({ width: 360, height: 640 });
+      await page.goto('/?camp=camp-hud&env=pine_hollow');
+      await page.waitForFunction(() => Boolean(window.__someMore?.three));
+      await act(page, 'arrive');
+      await waitForWorld(page, "r.stage === 'at-fire'", 'at the fire', 40_000);
+      await page.evaluate((highContrast) => {
+        const { store, player } = window.__someMore!;
+        store.updateAccessibility({ textScale: 1.6, highContrast });
+        Object.assign(player!.position, { x: -1.9, z: 1.7 });
+        Object.assign(player!, { facing: Math.atan2(-1.7, 1.9), moveTarget: null });
+      }, highContrast);
+      await expect(page.getByTestId('reach')).toHaveCount(1, { timeout: 15_000 });
+      await page.evaluate(() => {
+        const { store } = window.__someMore!;
+        store.setNotice('A shallow bowl. The ground rises gently on three sides, which is why the smoke pools and why it is so quiet.');
+        store.setSubtitle('[an owl, a long way off]');
+      });
+      await expect(page.getByTestId('notice')).toHaveCount(1);
+      await expect(page.getByTestId('subtitle')).toHaveCount(1);
+
+      const found = await outOfReach(page, '[data-testid="corner-controls"] button, .sm-hud-acts button');
+      expect(found.wrong).toEqual([]);
+      expect(found.many, 'the corners, the camera, and what is in reach').toBeGreaterThanOrEqual(4);
+      expect(hudCollisions(await hudBoxes(page))).toEqual([]);
+    });
+  }
 });
 
 /*

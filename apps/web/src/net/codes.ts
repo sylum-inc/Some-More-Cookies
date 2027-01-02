@@ -285,11 +285,11 @@ function initialScanState(): ScanState {
  * running the same check themselves, because they can: the key is public.
  */
 const LOCAL_MESSAGES: Readonly<Record<Exclude<LocalVerdict, { ok: true }>['reason'], string>> = {
-  malformed: "That does not look like a Some More code. Check it against the wrapper — it starts with SM1.",
-  bad_signature: 'That code did not check out. If you typed it, a character is probably off.',
-  unknown_key: 'That code was signed with a key this app does not know yet. Try again with a connection.',
-  expired: 'That code has expired. The date on it has passed.',
-  unverifiable: 'This app cannot check that code by itself — asking the depot.',
+  malformed: 'That does not look like a Some More code. They start with SM1.',
+  bad_signature: 'That code did not check out. There may be a typo in it.',
+  unknown_key: 'That code is newer than this app. Try again with a signal.',
+  expired: 'That code has expired.',
+  unverifiable: 'Asking the depot.',
 };
 
 export interface ScanFlowOptions {

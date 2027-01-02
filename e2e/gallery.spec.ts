@@ -389,7 +389,7 @@ const SET_APART: Readonly<Record<string, number>> = {
    * five weather states at one hour, further still.
    */
   hour: 4,
-  weather: 1.5,
+  weather: 1.8,
 };
 
 test.describe('gallery', () => {
@@ -589,7 +589,13 @@ test.describe('gallery', () => {
 
     // --- the sky doing something ------------------------------------------
     // And then the weather, at one fixed hour, so a grade can tell a change of
-    // sky from a change of time.
+    // sky from a change of time. With the eyes up, because that is where weather
+    // is. Looking down at the fire, clear and high cloud were the same picture,
+    // and for a long time all that told them apart was a plate of words.
+    await page.evaluate(() => {
+      window.__someMore!.player!.pitch = 0.2;
+    });
+    await page.waitForTimeout(600);
     for (const kind of ['clear', 'high-cloud', 'overcast', 'light-rain', 'rain', 'fog', 'storm', 'snow', 'wind'] as const) {
       await set('dusk', kind);
       await shot(`weather-${kind}`, {

@@ -81,7 +81,7 @@ export const PALETTE = {
   // Sky: night blues, water, cold.
   sky1: '#131a2c',
   sky2: '#26365a',
-  sky3: '#456architecture',
+  sky3: '#456a9e',
   sky4: '#8aa6d8',
 
   // Chocolate.
@@ -95,7 +95,7 @@ export const PALETTE = {
 };
 
 // One typo above would be a silent wrong colour; catch it at load.
-PALETTE.sky3 = '#456a9e';
+for (const [name, hex] of Object.entries(PALETTE)) if (hex !== null && !/^#[0-9a-f]{6}$/.test(hex)) throw new Error(`palette: ${name} is ${hex}`);
 
 /** Every palette key, so a sprite module can be checked against the set. */
 export const PALETTE_KEYS = Object.keys(PALETTE);

@@ -379,7 +379,7 @@ describe('the walk in and the walk out', () => {
     expect(person?.phase).toBe('here');
     expect(person?.legibility).toBe(1);
     expect(person?.flashlight).toBe(false);
-    expect(roster.drainAnnouncements().join(' ')).toContain('sits down by the fire');
+    expect(roster.drainAnnouncements().join(' ')).toContain('is at the fire');
   });
 
   it('walks a departure back up the trail, with a glance back', () => {
@@ -396,11 +396,17 @@ describe('the walk in and the walk out', () => {
     if (person === null) throw new Error('nobody there');
     expect(person.phase).toBe('leaving');
 
-    // Two thirds out is the glance: they are facing the fire, not the trees.
-    roster.step(600 + Math.round(4.8 * 60 * 0.66), 1 / 60, () => 0);
+    // Four tenths of the way is the glance, while there is firelight on them to
+    // see it by: they are looking at the fire, not the trees.
+    for (let tick = 600; tick <= 600 + Math.round(4.8 * 60 * 0.4); tick++) roster.step(tick, 1 / 60, () => 0);
     const toFire = Math.atan2(-person.position.z, -person.position.x);
+    expect(person.looksBack).toBe(true);
     expect(Math.abs(person.targetFacingY - toFire)).toBeLessThan(0.01);
-    expect(person.position.x).toBeGreaterThan(2);
+    expect(person.position.x).toBeGreaterThan(3);
+
+    // And it is a glance, and then the way they are going again.
+    for (let tick = 600 + Math.round(4.8 * 60 * 0.4); tick <= 600 + Math.round(4.8 * 60 * 0.6); tick++) roster.step(tick, 1 / 60, () => 0);
+    expect(person.looksBack).toBe(false);
 
     // And gone at the end, rather than vanishing at the start.
     roster.step(600 + 5 * 60, 1 / 60, () => 0);

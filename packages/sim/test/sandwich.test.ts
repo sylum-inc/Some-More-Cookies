@@ -359,6 +359,14 @@ describe('provenance readout', () => {
     expect(lines.join('\n')).not.toMatch(/score|rating|stars|\d+\/\d+|%/i);
   });
 
+  it('says how it was turned in words, and leaves the stopwatch out of it', () => {
+    for (const rotationTravel of [0, 5, 14, 40, 300]) {
+      const sandwich = deriveSandwich(input());
+      const lines = provenanceLines({ ...sandwich, roast: { ...sandwich.roast, rotationTravel } });
+      expect(lines.filter((line) => !line.startsWith('UNIT')).join('\n')).not.toMatch(/\d/);
+    }
+  });
+
   it('notes heavy frost', () => {
     const lines = provenanceLines(deriveSandwich(input({ machine: machine({ peakFrost: 1 }) })));
     expect(lines.some((l) => l.includes('Heavy frost'))).toBe(true);

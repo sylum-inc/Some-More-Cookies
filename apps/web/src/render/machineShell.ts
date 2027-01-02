@@ -293,6 +293,9 @@ export const LEVER_AT = { x: 0.462, y: 0.72, z: 0.29 } as const;
 /** From there to the ball on the end of it, before it is pulled. */
 export const LEVER_BALL = { y: 0.19, z: 0.062 } as const;
 
+/** Where the door's handle is, in the door's own frame. */
+export const HANDLE_AT = [0.53, 0, 0.062] as const;
+
 /** The door's handle, in the door's frame: a bar, and what holds it off the door. */
 export function buildDoorHandle(): THREE.BufferGeometry {
   const parts: PlacedPart[] = [{ geometry: box(0.026, 0.21, 0.022), position: [0, 0, 0.008] }];

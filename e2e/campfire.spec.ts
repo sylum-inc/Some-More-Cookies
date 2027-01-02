@@ -4,7 +4,7 @@ import type { AddressInfo } from 'node:net';
 import { resolve } from 'node:path';
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
 import { sampleRenderer } from './instrument.js';
-import { SHOTS } from './helpers.js';
+import { SHOTS, hudBoxes, hudCollisions, outOfReach } from './helpers.js';
 import { STATIC_BUDGETS } from '../tools/budgets.mjs';
 
 /**
@@ -85,7 +85,11 @@ const pageFailures = new WeakMap<Page, string[]>();
  */
 type PageRitual = {
   seed: number;
+  /** What whoever is at this page is in the middle of. */
   stage: string;
+  /** How far along the one being made is, whoever is making it, and whose that is. */
+  making: string | null;
+  whose: string;
   tick: number;
   fire: { flame: number; logs: unknown[] };
 };
@@ -161,6 +165,9 @@ test.beforeAll(async () => {
     String(WEB_PORT),
     '--host',
     '127.0.0.1',
+    // Whichever build the rest of the run is on. `beside.mjs` puts its own elsewhere.
+    '--outDir',
+    resolve(process.cwd(), process.env['SOMEMORE_BUILT_SITE'] ?? 'apps/web/dist'),
   ], {
     cwd: resolve(process.cwd(), 'apps/web'),
     env: { ...process.env },
@@ -252,8 +259,8 @@ async function openACampfire(): Promise<{
   };
 }
 
-/** Walk a browser down the link and wait until it is at the fire. */
-async function walkIn(browser: Browser, player: Player, sessionId: string): Promise<Page> {
+/** Walk a browser down the link and wait until it is at the fire. `from` is the campsite of their own that they were at, if it matters which. */
+async function walkIn(browser: Browser, player: Player, sessionId: string, from?: string): Promise<Page> {
   const context = await browser.newContext();
   contexts.push(context);
   const page = await context.newPage();
@@ -270,7 +277,7 @@ async function walkIn(browser: Browser, player: Player, sessionId: string): Prom
   pageFailures.set(page, failures);
   page.on('pageerror', (error) => failures.push(error.message));
   // On `mid`, because the budget this file checks is a mid-tier budget.
-  const url = `${WEB_ORIGIN}/?fire=${encodeURIComponent(sessionId)}&token=${encodeURIComponent(player.token)}&ws=${encodeURIComponent(WS_URL)}&quality=mid`;
+  const url = `${WEB_ORIGIN}/?fire=${encodeURIComponent(sessionId)}&token=${encodeURIComponent(player.token)}&ws=${encodeURIComponent(WS_URL)}&quality=mid${from ? `&env=${from}&camp=camp-night` : ''}`;
   await page.goto(url);
   /*
    * In front *before* it is asked to reach the fire, not after.
@@ -732,6 +739,16 @@ test.describe('two at the same fire', () => {
     await two.evaluate(() => window.__someMore!.campfire!.tendFire({ type: 'rake' }));
     await one.waitForTimeout(600);
 
+    /** What they are in the middle of, whether their view has closed in on it, and where their feet are. */
+    const isAt = (page: Page) =>
+      page.evaluate(() => {
+        const { stage, making, whose } = (window.__someMore!.store.state as { ritual: PageRitual }).ritual;
+        const { camera } = window.__someMore!.three as unknown as { camera: { fov: number } };
+        const { x, z } = window.__someMore!.player!.position;
+        return { doing: `${stage}, ${making} ${whose}`, close: camera.fov < 60, stands: [x.toFixed(2), z.toFixed(2)] };
+      });
+    const { stands } = await isAt(two);
+
     /*
      * The marshmallow. The host picks it up; the guest cannot take it out of
      * their hands, because the protocol has no verb for that and the shared
@@ -753,6 +770,17 @@ test.describe('two at the same fire', () => {
       }),
     );
     expect(refusal).toBe('not_holder');
+
+    /*
+     * And it is the host who is down over the coals with it. The guest is where
+     * they were, looking about, and is told who has the stick. They used to be
+     * walked up to it and put on their knees as well, with nothing they pressed
+     * doing anything until it was over.
+     */
+    await expect.poll(() => isAt(two)).toEqual({ doing: 'at-fire, roasting theirs', close: false, stands });
+    await expect(two.getByTestId('guidance')).toHaveText(`${namesTwo[0]!.name} has the stick.`);
+    await one.bringToFront();
+    await expect.poll(() => isAt(one)).toMatchObject({ doing: 'roasting, roasting ours', close: true });
 
     // Held out, taken, and carried across rather than teleported: for the
     // length of the mutual hold both of them have a hand on it.
@@ -791,7 +819,10 @@ test.describe('two at the same fire', () => {
     expect(hold!.span).toBeGreaterThan(0);
     expect(hold!.driversDuring).toContain(guest.accountId);
 
+    // One of them gets up from it, and the other goes down to it.
+    await expect.poll(() => isAt(two)).toMatchObject({ doing: 'roasting, roasting ours', close: true });
     await one.bringToFront();
+    await expect.poll(() => isAt(one)).toMatchObject({ doing: 'at-fire, roasting theirs', close: false });
     await one.screenshot({ path: `${SHOTS}/campfire-handoff.png` });
 
     /*
@@ -833,6 +864,28 @@ test.describe('two at the same fire', () => {
     await one.keyboard.press('Escape');
 
     /*
+     * And with a finger, on a phone, whatever size the letters are: how many
+     * are here is what you press. It was a plate at a place that somebody had
+     * worked out, and with the text up that place was on top of "Settings".
+     */
+    const was = one.viewportSize()!;
+    for (const [textScale, highContrast] of [[1, false], [1.6, true]] as const) {
+      await one.setViewportSize({ width: 390, height: 844 });
+      await one.evaluate((how) => window.__someMore!.store.updateAccessibility(how), { textScale, highContrast });
+      await expect(one.getByTestId('company')).toHaveText('Two at the fire');
+      await expect
+        .poll(() => outOfReach(one, '[data-testid="corner-controls"] button, [data-testid="company"], .sm-hud-acts button'), { timeout: 15_000 })
+        .toMatchObject({ wrong: [] });
+      expect(hudCollisions(await hudBoxes(one))).toEqual([]);
+      await one.screenshot({ path: `${SHOTS}/campfire-phone-${highContrast ? 'large' : 'plain'}.png` });
+    }
+    await one.getByTestId('company').click();
+    await expect(one.getByRole('dialog', { name: 'At the fire' })).toBeVisible();
+    await one.keyboard.press('Escape');
+    await one.evaluate(() => window.__someMore!.store.updateAccessibility({ textScale: 1, highContrast: false }));
+    await one.setViewportSize(was);
+
+    /*
      * Leaving is walking off, not vanishing. The guest departs; the host sees
      * them on the trail for a few seconds before the trees take them.
      */
@@ -862,6 +915,22 @@ test.describe('two at the same fire', () => {
     expect(after.flame).toBeGreaterThan(0);
     expect(after.joined).toBe(true);
 
+  });
+
+  /*
+   * Whoever opens a link is at a campsite of their own until the other one comes.
+   *
+   * At Longlight there is wood in any of a dozen places along a log, and by the
+   * bear box at this one it is only ever in one. For one drawing in between, the
+   * new campsite had the old one's places: there is no tenth place to put it in,
+   * so the page threw, and all of it was gone. Somebody who has not been anywhere
+   * yet begins at any of the twelve, so the others here only found that by chance.
+   */
+  test('takes the place of whatever campsite somebody was at', async ({ browser }) => {
+    const { host, sessionId } = await openACampfire();
+    const one = await walkIn(browser, host, sessionId, 'longlight_shore');
+    expect(pageFailures.get(one)).toEqual([]);
+    expect(await one.evaluate(() => window.__someMore!.store.state.environmentId)).toBe('pine_hollow');
   });
 
   test('stays inside the render budget with somebody else at the fire', async ({ browser }) => {
@@ -901,10 +970,10 @@ test.describe('two at the same fire', () => {
     expect(worst.triangles).toBeLessThanOrEqual(STATIC_BUDGETS.triangles);
     /*
      * The one that matters. ARCHITECTURE §10 allows six dynamic lights in the
-     * explorable world and the empty campsite already spends four. A remote
-     * player is drawn with emissive geometry and an additive glow rather than
-     * a light of their own, so four people at a fire cost the budget nothing —
-     * see the note at the top of `scene/Campfire.tsx`.
+     * explorable world and the empty campsite already spends four. What
+     * somebody else's flashlight or the camp's torch lights up is painted on
+     * the ground in front of them, all of them in one draw, so four people at
+     * a fire cost this budget nothing (`scene/lampLights.ts`).
      */
     expect(worst.dynamicLights).toBeLessThanOrEqual(STATIC_BUDGETS.dynamicLights);
 
@@ -921,19 +990,24 @@ test.describe('two at the same fire', () => {
       { timeout: 30_000 },
     );
 
-    await one.evaluate(() => window.__someMore!.campfire!.beginRoast());
-    // The guest's world reaches the roast because the intent travelled, not
-    // because the guest did anything.
     await awaitFrames(two);
-    await two.bringToFront();
+    await two.evaluate(() => window.__someMore!.campfire!.beginRoast());
     await two.waitForFunction(
       () => (window.__someMore!.store.state as { ritual: PageRitual }).ritual.stage === 'roasting',
       undefined,
       { timeout: 20_000 },
     );
+    // The host's world reaches the roast because the intent travelled, not
+    // because the host did anything.
+    await awaitFrames(one);
+    await one.waitForFunction(
+      () => (window.__someMore!.store.state as { ritual: PageRitual }).ritual.making === 'roasting',
+      undefined,
+      { timeout: 20_000 },
+    );
 
     /*
-     * The guest's browser loses the socket mid-roast.
+     * And the guest's browser loses the socket, with the stick in their hand.
      *
      * ARCHITECTURE §1.5: the fire does not stop burning because a network did.
      * The page does not reload, the marshmallow is still on the stick, and the
@@ -983,7 +1057,7 @@ test.describe('two at the same fire', () => {
       notes: window.__someMore!.campfire!.notes,
     }));
     expect(after.joined).toBe(false);
-    expect(after.stage).toBe(before.stage);
+    expect([before.stage, after.stage]).toEqual(['roasting', 'roasting']);
     expect(after.flame).toBeGreaterThan(0);
     // Still burning, not frozen — this is the whole of §1.5 in one assertion.
     expect(after.tick).toBeGreaterThan(before.tick);

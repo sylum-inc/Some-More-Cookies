@@ -24,6 +24,8 @@
 // `React.CSSProperties` the style helpers below are typed as.
 import type React from 'react';
 
+import { FACE_EM, PIXEL_FAMILY } from '../render/pixelFace.js';
+
 export const TOKENS = {
   paper: '#e8e0cd',
   paperEdge: '#d6cbb1',
@@ -36,12 +38,36 @@ export const TOKENS = {
   ember: '#ff6a1f',
 } as const;
 
-export const FONT_STACK = {
-  hand: '"Bradley Hand", "Segoe Print", "Comic Sans MS", cursive',
-  serif: 'Georgia, "Times New Roman", serif',
-  mono: '"Courier New", ui-monospace, monospace',
-  sans: '"Helvetica Neue", Arial, sans-serif',
-} as const;
+/**
+ * The game's own type, and only behind it whatever the machine has.
+ *
+ * There were four stacks here, a hand, a serif, a typewriter and a sans, and
+ * between them everything the interface said was in somebody else's letters.
+ */
+export const TYPEFACE = `"${PIXEL_FAMILY}", "Courier New", ui-monospace, monospace`;
+
+/**
+ * How many CSS pixels across one pixel of the type is.
+ *
+ * Always a whole number of the screen's own, or every stem is smeared over two
+ * of them. One and three fifths is what the player's setting multiplies: that
+ * comes to two on a desk and one and a half on most telephones.
+ */
+export function typePixel(textScale = 1): number {
+  const dense = (typeof devicePixelRatio === 'number' && devicePixelRatio) || 1;
+  return Math.max(1, Math.round(1.6 * textScale * dense)) / dense;
+}
+
+/** Type at the player's size, with three rows between one line and the next. */
+export function type(textScale = 1): React.CSSProperties {
+  return {
+    fontFamily: TYPEFACE,
+    fontSize: `${FACE_EM * typePixel(textScale)}px`,
+    fontWeight: 400,
+    lineHeight: 1.2,
+    letterSpacing: 0,
+  };
+}
 
 /**
  * Whole pixels, everywhere, always.
@@ -62,17 +88,28 @@ export function px(n: number, scale = 1): string {
   return `${Math.round(n * scale)}px`;
 }
 
+/** The smaller side of a page on which the room round a thing is what it was drawn with. */
+const A_PAGE_PX = 400;
+
 /**
- * The same, for type, with a floor.
- *
- * Eight pixels is where a monospaced capital stops being a letter and becomes
- * a smudge; the smallest thing on these panels is a 10px label, so at the
- * bottom of the text-scale range (0.85) it lands on 9 and the floor never
- * fires. It is here so that a future 7px caption cannot quietly ship.
+ * How much of that room there is: as much more as the letters are larger, where
+ * there is page for it. On a telephone it is the letters that grow and nothing
+ * else, or there is no room left for the words they are in.
  */
-export function typePx(n: number, scale = 1): string {
-  return `${Math.max(8, Math.round(n * scale))}px`;
+export function roomFor(textScale = 1): number {
+  const side = typeof innerWidth === 'number' && typeof innerHeight === 'number' ? Math.min(innerWidth, innerHeight) : Infinity;
+  return Math.min(textScale, Math.max(0.75, side / A_PAGE_PX));
 }
+
+/** Whether a page is so low that what is over the radio, or has its name on it, has to do with one row. */
+export const isLow = (): boolean => typeof innerHeight === 'number' && innerHeight < 600;
+
+/**
+ * Whether a page is so small for letters of that size that what is said goes
+ * across the top of it, and everything else there is of it is left to what there
+ * is to press. That is more with the names on. See `.sm-hud-cramped`.
+ */
+export const isCramped = (textScale = 1, hasNames = false): boolean => typeof innerHeight === 'number' && innerHeight < (innerHeight <= innerWidth ? 210 : hasNames ? 480 : 420) * textScale;
 
 /**
  * What the heads-up display is made of.
@@ -140,12 +177,8 @@ export function plate(textScale: number, high = false): React.CSSProperties {
     borderLeft: high ? SURFACE.rule : SURFACE.ruleQuiet,
     borderRadius: 0,
     boxShadow: SURFACE.bevelIn,
-    padding: `${px(7, textScale)} ${px(12, textScale)}`,
-    fontFamily: FONT_STACK.mono,
-    // 12, not 12.5: see `px` above. Half a pixel of body type is the single
-    // largest source of antialiasing in the whole interface.
-    fontSize: typePx(12, textScale),
-    lineHeight: 1.42,
+    padding: `${px(7, roomFor(textScale))} ${px(12, roomFor(textScale))}`,
+    ...type(textScale),
     textAlign: 'left',
   };
 }
@@ -183,12 +216,11 @@ export const SR_ONLY: React.CSSProperties = {
   border: 0,
 };
 
-/** Small monospaced capitals, for what a machine or the sky is reporting. */
+/** Spaced capitals, for what a machine or the sky is reporting. */
 export function machineText(textScale: number): React.CSSProperties {
   return {
-    fontFamily: FONT_STACK.mono,
-    fontSize: typePx(10, textScale),
-    letterSpacing: '0.18em',
+    ...type(textScale),
+    letterSpacing: '0.1em',
     textTransform: 'uppercase',
     color: SURFACE.inkSoft,
   };
@@ -210,7 +242,7 @@ export function machineText(textScale: number): React.CSSProperties {
 export const GLOBAL_CSS = `
   * { box-sizing: border-box; }
   html, body, #root { height: 100%; margin: 0; padding: 0; background: ${TOKENS.night}; overflow: hidden; }
-  body { font-family: ${FONT_STACK.sans}; color: ${TOKENS.paper}; -webkit-font-smoothing: antialiased; overscroll-behavior: none; }
+  body { font: 20px/1.2 ${TYPEFACE}; font-synthesis: none; color: ${TOKENS.paper}; -webkit-font-smoothing: antialiased; overscroll-behavior: none; }
   /* The low internal resolution is upscaled with nearest, which is the whole
      point of ADR-0003 — never let the browser smooth it. */
   canvas { image-rendering: pixelated; image-rendering: crisp-edges; touch-action: none; display: block; }
@@ -269,39 +301,133 @@ export const GLOBAL_CSS = `
     there is more room across or down:
 
       TALL   the words dock to the bottom edge, in one full-width band, and
-             everything you can press stacks above them. This is the shape a
-             dialogue box has had since 1989 and it is the shape that leaves
-             the middle of the picture alone.
+             everything you can press is over them: the pad under one thumb
+             and the acts under the other, or over it where they are too wide
+             to be beside it. This is the shape a dialogue box has had since
+             1989 and it is the shape that leaves the middle of the picture
+             alone.
       WIDE   the words and the acts share one row, so the bottom of the screen
              is as tall as the taller of them rather than as tall as both, and
              the pad sits under the words on the left where a thumb is.
 
-    The whole grid is then capped short of the top so the corner the status
-    chips live in is reserved rather than merely usually free.
+    The whole grid is then capped short of what is in the top corners, by being
+    in what they leave, so theirs is reserved rather than merely usually free.
   */
+  .sm-hud-rest {
+    position: relative;
+    flex: 1 1 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    pointer-events: none;
+  }
   .sm-hud-bottom {
     display: grid;
     align-content: end;
     grid-template-columns: 1fr;
-    grid-template-areas: "acts" "stick" "bite" "words";
-    /* 64px: the chips are a 12px pad and a row of 16px sprites, and the art
-       direction asks for the top-left 150x50 to be theirs. Overflow is hidden
-       rather than allowed to ride up, so in the pathological case — every
-       channel talking at once at 1.8x text — the oldest line goes off the top
-       instead of landing on the corner. Every one of those channels is a live
-       region as well, so nothing said is lost, only unshown. */
-    max-height: calc(100% - 64px);
+    grid-template-rows: auto minmax(0, 1fr);
+    grid-template-areas: "thumbs" "words";
+    /* No further up than the corners come down. */
+    max-height: 100%;
     overflow: hidden;
   }
-  .sm-hud-words { grid-area: words; }
+  /*
+    What is said is there to the last letter. Where there is no room left for it
+    it lies over the pad for as long as it is up, which is next to it in either
+    shape and works just as well from under there. It was cut off at the top
+    instead, and whoever needed the largest letters on a small telephone had a
+    dark strip to read.
+  */
+  .sm-hud-words { grid-area: words; align-self: end; z-index: 1; }
+  /* Upright the buttons are over it, and this is the room that is kept for the longest line of it. */
+  .sm-hud-longest { visibility: hidden; }
+  /* Upwards, so that it is the pad that stays at the bottom if they are one over the other. */
+  .sm-hud-thumbs { grid-area: thumbs; display: flex; flex-wrap: wrap-reverse; align-items: flex-start; }
   .sm-hud-stick { grid-area: stick; }
-  .sm-hud-bite { grid-area: bite; }
-  .sm-hud-acts { grid-area: acts; }
+  /* Over the picture and out of everybody's way: there is no telling that it
+     is there until somebody has tabbed to it, and it used to take the room for
+     itself, and every press on the s'more as well. */
+  .sm-hud-bite { position: absolute; top: 0; left: 50%; transform: translateX(-50%); pointer-events: none; }
+  .sm-hud-bite:focus-within { z-index: 1; }
+  @media (max-width: 500px) { .sm-hud-bite { left: 12px; transform: none; } }
+  .sm-hud-acts { grid-area: acts; margin-left: auto; display: flex; flex-direction: column; align-items: flex-end; justify-content: flex-end; }
+  .sm-hud-small { display: contents; }
+  .sm-hud-row { display: flex; flex-wrap: wrap; justify-content: flex-end; }
+  /* Two to a row on a telephone held upright, and the camera is one of them. A
+     third in a row was in the middle of the picture, which is where whatever
+     they have just bent down to is: the moth that said it could be touched was
+     under the button for touching it. */
+  @media (max-aspect-ratio: 1/1) {
+    .sm-hud-pairs { display: flex; flex-wrap: wrap; justify-content: flex-end; max-width: max(36vw, calc(2 * var(--sm-button) + 16px)); }
+    .sm-hud-pairs > .sm-hud-row:not([data-testid]) { display: contents; }
+  }
+  /* And one, with their names on. Two of those leave no room for the pad beside them, and went up over it, to where the s'more is. */
+  @media (max-aspect-ratio: 1/1) and (max-width: 500px) { .sm-hud-named .sm-hud-row { flex-direction: column; align-items: flex-end; } }
+  /* The two that there are with a hand on the radio, where there is not much left over that. */
+  @media (min-aspect-ratio: 1/1), (max-height: 599px) { .sm-hud-docked .sm-hud-acts { flex-flow: row wrap; } }
   @media (min-aspect-ratio: 1/1) {
+    /* What the acts are taller by is over the words, and not shared out with a pad that may not be there. */
     .sm-hud-bottom {
       grid-template-columns: minmax(0, 1fr) auto;
-      grid-template-areas: "bite bite" "words acts" "stick acts";
+      grid-template-rows: minmax(0, 1fr) auto;
+      grid-template-areas: "words acts" "stick acts";
     }
+    .sm-hud-thumbs { display: contents; }
+    /* From the top down where it is too long, and not up over the corners. */
+    .sm-hud-words { align-self: safe end; }
+    /* With their names on they are one over another, and leave half of it to what is said. */
+    .sm-hud-named .sm-hud-acts { max-width: 50vw; }
+    /* No further in from the side than a book that is open in front of them,
+       and no more buttons than there is to the other side of it. */
+    .sm-reading { --sm-words: max(24vw, var(--sm-clear, 0px)); }
+    .sm-named .sm-hud-acts { max-width: calc(120px + 11ch); }
+  }
+  /* And upright that is at the foot of the picture, so what is said goes up into the sky, and what a thumb can do to the bottom.
+     So it does for whatever else they have their nose to: between the two there is most of the picture left for it. */
+  @media (max-aspect-ratio: 1/1) {
+    .sm-nose {
+      height: 100%;
+      grid-template-rows: minmax(0, 1fr) auto;
+      grid-template-areas: "words" "thumbs";
+    }
+    .sm-nose .sm-hud-words { align-self: start; }
+    /* Or at the top of it, where there is no room for it any lower: then beside what a thumb can do, as it is in a wide one. */
+    .sm-nose.sm-overhead {
+      height: auto;
+      grid-template-columns: minmax(0, 1fr) auto;
+      grid-template-areas: "words acts" "stick acts";
+    }
+    .sm-overhead .sm-hud-thumbs { display: contents; }
+    .sm-nose.sm-overhead .sm-hud-words { align-self: end; }
+  }
+  /*
+    And across the top of it, whatever they are doing, where the page is small
+    for the letters. At the foot of an upright one the words had all there is,
+    and the buttons stood in the middle of the picture, over the s'more; and next
+    to the buttons of a wide one there was room for eight letters to a row. Under
+    the corners for as long as there is room for it, and up over them where there
+    is none: what is in there is pressed once in an evening, and a line is gone
+    again in seconds. All the rest of the page is for what there is to press.
+  */
+  .sm-hud-bottom.sm-hud-cramped {
+    --sm-words: 100%;
+    height: 100%;
+    overflow: visible;
+    grid-template-rows: minmax(0, 1fr) auto;
+  }
+  /* What is under it takes up whatever is left, and where nothing is left it goes up and not down. */
+  .sm-hud-bottom.sm-hud-cramped .sm-hud-words { align-self: stretch; min-height: 0; }
+  .sm-hud-cramped .sm-hud-words::after { content: ''; flex: 1 1 0; }
+  .sm-hud-cramped .sm-hud-small { display: flex; flex-wrap: wrap; justify-content: flex-end; }
+  .sm-hud-cramped .sm-hud-small > .sm-hud-row:not([data-testid]) { display: contents; }
+  @media (max-aspect-ratio: 1/1) {
+    .sm-hud-bottom.sm-hud-cramped { grid-template-columns: minmax(0, 1fr); grid-template-areas: "words" "thumbs"; }
+    .sm-hud-cramped .sm-hud-thumbs { display: flex; }
+  }
+  @media (min-aspect-ratio: 1/1) {
+    .sm-hud-bottom.sm-hud-cramped { grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "words words" "stick acts"; }
+    .sm-hud-cramped.sm-hud-named .sm-hud-acts { max-width: none; }
   }
   /*
     The HUD sits under the picture's light. See \`ui/hudKey.ts\`.
@@ -322,5 +448,40 @@ export const GLOBAL_CSS = `
   .sm-hud-chrome { filter: brightness(var(--hud-key, 1)); }
   .sm-hud-chrome:has(:focus-visible), .sm-hud-chrome:has(:active) { filter: none; }
   .sm-focus:focus-visible { outline: 3px solid ${TOKENS.amber}; outline-offset: 2px; }
+  /*
+    A key as a key, and what a finger does as that. What each of them is for is
+    a word or two behind it, and the pairs break between and not inside.
+  */
+  .sm-sign { display: inline-block; margin-right: 1em; }
+  .sm-sign:last-child { margin-right: 0; }
+  .sm-key, .sm-hand { font: inherit; display: inline-block; margin-right: 0.15em; color: ${TOKENS.paper}; }
+  .sm-key { padding: 0 0.3em; background: rgba(214,203,177,0.2); box-shadow: inset 1px 1px 0 rgba(232,224,205,0.4), inset -1px -2px 0 rgba(0,0,0,0.6); }
+  .sm-hand { color: #dcae6c; }
+  /*
+    There is another line, and the same press will say it. Three rows of square
+    pixels, nodding a pixel at a time, which is how a handheld's text box has
+    always said so.
+  */
+  .sm-more {
+    display: inline-block; width: 0.5em; height: 0.3em; margin-left: 0.4em; vertical-align: 0.1em;
+    background:
+      linear-gradient(${TOKENS.amber}, ${TOKENS.amber}) 0 0 / 0.5em 0.1em no-repeat,
+      linear-gradient(${TOKENS.amber}, ${TOKENS.amber}) 0.1em 0.1em / 0.3em 0.1em no-repeat,
+      linear-gradient(${TOKENS.amber}, ${TOKENS.amber}) 0.2em 0.2em / 0.1em 0.1em no-repeat;
+    animation: sm-more 1s steps(1) infinite;
+  }
+  @keyframes sm-more { 50% { transform: translateY(0.1em); } }
+  /* The one slider that is not drawn on a page. Square, like everything it is screwed to. */
+  .sm-range { -webkit-appearance: none; appearance: none; width: 6em; height: 1.2em; background: transparent; }
+  .sm-range::-webkit-slider-runnable-track { height: 6px; background: #0b0c10; box-shadow: 0 2px 0 rgba(214,203,177,0.22); }
+  .sm-range::-moz-range-track { height: 6px; background: #0b0c10; box-shadow: 0 2px 0 rgba(214,203,177,0.22); }
+  .sm-range::-webkit-slider-thumb { -webkit-appearance: none; width: 10px; height: 18px; margin-top: -6px; background: ${TOKENS.paperEdge}; box-shadow: inset -2px -2px 0 rgba(0,0,0,0.4); }
+  .sm-range::-moz-range-thumb { width: 10px; height: 18px; border: 0; border-radius: 0; background: ${TOKENS.paperEdge}; box-shadow: inset -2px -2px 0 rgba(0,0,0,0.4); }
+  /* The name, a flicker at a time down a strip of them. See ui/Title.tsx. */
+  .sm-logotype { image-rendering: pixelated; background-repeat: no-repeat; }
+  @keyframes sm-logotype { to { background-position-y: 100%; } }
+  /* What to press, on the title: down a shade and up again, never gone. */
+  .sm-breath { animation: sm-breath 1.8s steps(1) infinite; }
+  @keyframes sm-breath { 0%, 50% { opacity: 1; } 25%, 75% { opacity: 0.8; } 62% { opacity: 0.6; } }
   @media (prefers-reduced-motion: reduce) { * { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; } }
 `;

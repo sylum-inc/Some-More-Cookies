@@ -287,3 +287,81 @@ export function normalizeInPlace(out: Float32Array, target = 1): Float32Array {
   }
   return out;
 }
+
+/** How finely one turn of anything is worked out. */
+const TURN = 1024;
+
+/**
+ * One turn of something that goes round and round, worked out once.
+ *
+ * A stretch of a creek is five million sines, and they are all the same sine. It
+ * is made on the thread that draws, the first time anybody hears it, so what it
+ * costs is a picture that stands still.
+ */
+export function turnOf(shape: (radians: number) => number): Float32Array {
+  return Float32Array.from({ length: TURN + 1 }, (_, i) => shape((2 * Math.PI * i) / TURN));
+}
+
+/** What it is after so many turns. */
+export function after(turns: number, turn: Float32Array): number {
+  const at = (turns - Math.floor(turns)) * TURN;
+  const i = at | 0;
+  return turn[i]! + (turn[i + 1]! - turn[i]!) * (at - i);
+}
+
+const SINE = turnOf(Math.sin);
+
+/** What a stretch of moving water is made of. */
+export interface Bubbles {
+  /** So many of them a second, and from how big to how small: a big one is low. */
+  readonly aSecond: number;
+  readonly lowHz: number;
+  readonly highHz: number;
+  /** Only between these, seconds, for one that is over. Everywhere, for one that goes round. */
+  readonly within?: readonly [from: number, to: number];
+}
+
+/** How big a bubble is that rings at one hertz, metres: a millimetre and a half is two thousand. */
+const RINGS_AT = 3;
+/** As loud as all of it comes out, whatever it is made of. */
+const BUBBLING_RMS = 0.12;
+
+/**
+ * Running water, which is air.
+ *
+ * Water by itself makes hardly any noise. What is heard is what it shuts in: each
+ * bubble rings at a note that is how big it is, for no time at all, and goes up a
+ * little if it is on its way to the top. A creek is a few hundred of those a
+ * second. Whatever runs off the end of this comes in at the beginning, so it goes
+ * round without a join.
+ */
+export function fillBubbles(out: Float32Array, rng: Rng, sampleRate: number, { aSecond, lowHz, highHz, within }: Bubbles): Float32Array {
+  out.fill(0);
+  const seconds = out.length / sampleRate;
+  const [from, to] = within ?? [0, seconds];
+  const many = Math.max(1, Math.round((to - from) * aSecond));
+  for (let i = 0; i < many; i += 1) {
+    const hz = lowHz * (highHz / lowHz) ** rng.next();
+    const across = RINGS_AT / hz;
+    const dies = 0.13 / across + 0.0072 * across ** -1.5;
+    const rises = rng.bool(0.45) ? dies * rng.range(0.02, 0.1) : 0;
+    // A few loud ones, and all the rest of them.
+    const loud = rng.next() ** 2.6 * (lowHz / hz) ** 0.55 * (rng.bool(0.5) ? 1 : -1);
+    const first = Math.floor((from + rng.next() * (to - from)) * sampleRate);
+    const lasts = Math.min(out.length, Math.floor((5.5 / dies) * sampleRate));
+    const fade = Math.exp(-dies / sampleRate);
+    const [step, climbs] = [hz / sampleRate, (hz * rises) / sampleRate ** 2];
+    let [turns, level, at] = [0, loud, first % out.length];
+    for (let j = 0; j < lasts; j += 1) {
+      turns += step + climbs * j;
+      out[at] = out[at]! + after(turns, SINE) * level;
+      level *= fade;
+      at = at + 1 === out.length ? 0 : at + 1;
+    }
+  }
+  let sum = 0;
+  for (let i = 0; i < out.length; i += 1) sum += out[i]! * out[i]!;
+  const by = BUBBLING_RMS / Math.max(1e-6, Math.sqrt(sum / out.length));
+  for (let i = 0; i < out.length; i += 1) out[i] = out[i]! * by;
+  return out;
+}

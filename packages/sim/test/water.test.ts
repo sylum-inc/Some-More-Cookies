@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { WADES_M, WATER_Y, bankDistance, createPlayer, createWorld, stepPlayer, terrainHeight } from '../src/locomotion.js';
 import {
+  basinFor,
   canFish,
   canSkipStones,
   createWater,
@@ -13,7 +15,7 @@ import {
   waveSlope,
   type WaterFeatureSpec,
 } from '../src/water.js';
-import { SIM_DT } from '../src/types.js';
+import { SIM_DT, vec3 } from '../src/types.js';
 
 /**
  * These specs are the shape `EnvironmentManifest.scene.water` already has, and
@@ -176,6 +178,73 @@ describe('the shore', () => {
       const shore = shoreFor(4242, radius);
       expect(shore.distanceM).toBeLessThan(radius);
       expect(shore.distanceM).toBeGreaterThan(3);
+    }
+  });
+
+  /*
+   * Out on the trail is out past the shore line, so at four campsites in ten
+   * on open water the way in was along the bed of the lake.
+   */
+  it('leaves the way in dry, and only moves for that', () => {
+    const trail = 0.69;
+    let moved = 0;
+    for (let seed = 0; seed < 400; seed++) {
+      const [before, after] = [shoreFor(seed, 34), shoreFor(seed, 34, trail)];
+      const basin = basinFor(NARROWS, after);
+      for (let out = 1; out <= 33; out += 2) {
+        expect(bankDistance(basin, Math.cos(trail) * out, Math.sin(trail) * out), `seed ${seed}, ${out} m out`).toBeGreaterThan(1.5);
+      }
+      if (after.bearing === before.bearing) continue;
+      moved++;
+      expect(bankDistance(basinFor(NARROWS, before), Math.cos(trail) * 34, Math.sin(trail) * 34)).toBeLessThan(2.7);
+    }
+    expect(moved).toBeGreaterThan(100);
+    expect(moved).toBeLessThan(220);
+  });
+});
+
+describe('how deep it is', () => {
+  const shore = { bearing: 0.4, distanceM: 9, surfaceY: WATER_Y } as ReturnType<typeof shoreFor>;
+  const of = (kind: WaterFeatureSpec['kind'], widthM: number) => basinFor({ ...NARROWS, kind, widthM }, shore);
+  /** How much water there is so far out from where the ground starts going down to it. */
+  const deep = (basin: ReturnType<typeof of>, out: number): number => WATER_Y - terrainHeight(Math.cos(0.4) * (9 + out), Math.sin(0.4) * (9 + out), 77, 0.7, basin);
+
+  it('goes on getting deeper, in a lake, a river, a tarn and the sea', () => {
+    for (const kind of ['lake', 'river', 'tarn', 'sea'] as const) {
+      const basin = of(kind, 90);
+      for (let out = 2; out < 20; out += 0.5) expect(deep(basin, out + 0.5), `${kind}, ${out} m out`).toBeGreaterThan(deep(basin, out));
+      expect(deep(basin, 2.5), `${kind}, at the edge`).toBeLessThan(0.4);
+      expect(deep(basin, 16), kind).toBeGreaterThan(2);
+    }
+  });
+
+  it('is up to your knees and no more all over the bottoms, and up to your ankles on the salt', () => {
+    for (let out = -2; out < 40; out += 0.5) {
+      expect(deep(of('blackwater', 120), out)).toBeLessThan(0.47);
+      expect(deep(of('ephemeral-sheet', 2000), out)).toBeLessThan(0.11);
+    }
+    // And there is some, as near in as there is anywhere.
+    const edge = (basin: ReturnType<typeof of>): number => [...Array(80).keys()].map((i) => i * 0.05).find((out) => deep(basin, out) > 0)!;
+    expect(edge(of('ephemeral-sheet', 2000))).toBeCloseTo(edge(of('lake', 700)), 0);
+  });
+
+  it('is gone into as far as the top of your legs, and then along', () => {
+    for (const kind of ['lake', 'sea', 'tarn'] as const) {
+      const basin = of(kind, 400);
+      const world = createWorld({ seed: 77, radius: 34, basin });
+      for (const heading of [0.4, 0.9, -0.3]) {
+        const player = createPlayer(vec3(Math.cos(0.4) * 8, 0, Math.sin(0.4) * 8), heading);
+        const ahead = { x: Math.cos(heading), z: Math.sin(heading) };
+        for (let i = 0; i < 14 / SIM_DT; i++) stepPlayer(player, world, { move: { forward: 1, strafe: 0 } }, SIM_DT);
+        const { x, y, z } = player.position;
+        expect(WATER_Y - y, `${kind}, going ${heading}`).toBeLessThan(WADES_M + 0.05);
+        expect(WATER_Y - y, `${kind}, going ${heading}`).toBeGreaterThan(WADES_M - 0.12);
+        // Straight at it they stop there. Across it they go on along it.
+        const along = Math.abs((x - Math.cos(0.4) * 8) * -Math.sin(0.4) + (z - Math.sin(0.4) * 8) * Math.cos(0.4));
+        if (heading === 0.4) expect(along).toBeLessThan(0.01);
+        else expect(along).toBeGreaterThan(5);
+        expect(ahead.x * (x - Math.cos(0.4) * 8) + ahead.z * (z - Math.sin(0.4) * 8)).toBeGreaterThan(2);
+      }
     }
   });
 });

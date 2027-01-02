@@ -230,6 +230,20 @@ export class SpatialEmitter {
     }
   }
 
+  /** There at the first of those times, and on its way in a straight line until the second, if it is going anywhere. */
+  travel(from: readonly [x: number, y: number, z: number], to: readonly [x: number, y: number, z: number] | null, at: number, until: number): void {
+    const { positionX, positionY, positionZ } = this.panner;
+    if (!positionX || typeof positionX.linearRampToValueAtTime !== 'function') {
+      this.setPosition(...(to ?? from));
+      return;
+    }
+    [positionX, positionY, positionZ].forEach((param, i) => {
+      param.cancelScheduledValues(at);
+      param.setValueAtTime(from[i]!, at);
+      if (to && until > at) param.linearRampToValueAtTime(to[i]!, until);
+    });
+  }
+
   setOrientation(x: number, y: number, z: number): void {
     const panner = this.panner as PannerNode & {
       setOrientation?: (x: number, y: number, z: number) => void;

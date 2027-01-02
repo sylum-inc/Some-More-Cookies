@@ -7,36 +7,62 @@
  * budget on reconciliation.
  */
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { addAfterEffect, addEffect, useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import {
   advance,
   animalsPresent,
   bearingFromFire,
+  clamp,
   clamp01,
   createClock,
   createPlayer,
   createWorld,
+  angleDelta,
   describeArmful,
   describeTooEarly,
   distanceFromFire,
   eyePosition,
+  footing,
   gatherFuel,
+  LOCOMOTION,
+  lookInto,
+  nowAt,
   offered,
-  patchAt,
+  overTo,
+  pointedAt,
+  reachesMachine,
   visitLandmark,
   sandwichHeight,
   terrainHeight,
-  isEmberBed,
   lookDirection,
   lookAtSky,
   pointTorch,
+  putHandsDown,
+  putBackRegister,
+  isReading,
+  isListening,
+  leaveTheWall,
+  standsAt,
   setPresence,
+  SHEET,
+  SHELF,
+  TUB,
+  fromTheTub,
+  inTheTub,
   standFromSeat,
+  lieBack,
+  climbOut,
+  isClimbing,
+  stanceTarget,
+  stopLooking,
+  leanIn,
+  SIM_DT,
+  seatOf,
+  type Climb,
   stepPlayer,
   vec3,
-  wayRound,
   WOOD_TYPES,
   type Interactable,
   type MoveIntent,
@@ -44,8 +70,15 @@ import {
   type PresenceInput,
   type RitualStage,
   type RitualState,
+  type MothSheetState,
+  type ShadowPlayState,
+  type RockPool,
   type WalkableWorld,
   tonightsUndergrowth,
+  isUp,
+  stepOffRail,
+  walkTheRail,
+  type RailEvent,
 } from '@somemore/sim';
 /*
  * The step, and the actions the world itself offers.
@@ -57,10 +90,11 @@ import {
  * direct mutations (ADR-0006). See `net/shared.ts`.
  */
 import { beginRoasting, layFuel, operateMachine, stepRitual, tendFire } from '../net/shared.js';
-import { getEnvironment } from '@somemore/content';
+import { getEnvironment, inTurns } from '@somemore/content';
 import {
   BENCH_STAND,
   LAYOUT,
+  LITTER_TO_M,
   benchToWorld,
   campFurniture,
   hashSeed,
@@ -68,7 +102,8 @@ import {
   machineToWorld,
 } from './layout.js';
 import type { Campground } from './campground.js';
-import { isPlantedAsWood, type Wood } from './wood.js';
+import type { Planting } from './undergrowth.js';
+import { isPlantedAsWood } from './wood.js';
 // Re-exported because half the app imports them from here and the split is a
 // tidying, not a change of address.
 export { LAYOUT, machineToWorld, hashSeed, campFurniture };
@@ -76,10 +111,19 @@ import { Campsite } from './Campsite.js';
 import { Fire } from './Fire.js';
 import { Machine } from './Machine.js';
 import { Bench } from './Bench.js';
+import { LooksForIt } from './astray.js';
 import { benchEyeInWorld, overBench } from './bench.js';
 import { Carried } from './Carried.js';
 import { LAST_LOOK_S } from './carry.js';
-import { STAGE_STANCE, approachFor, focusFor, isAnchored, isAtTheJob, lensFor, nearEnough } from './framing.js';
+import { Crumbs } from './Crumbs.js';
+import { LeftOut } from './LeftOut.js';
+import { createCrumbs, shed } from './crumbs.js';
+import { Finds } from './Finds.js';
+import { Seen, aimAt, awayFrom, downTo, facesIt, findsOn, footOf, hasLeftFind, isBelow, leftOn, lensOn, stanceFor, takes, upIt, type Free, type PlacedFind } from './finds.js';
+import { feetOn, footOn, stepLadder, type OnLadder } from './ladder.js';
+import { LISTENING_FOV, POOL_FOV, SHADOW_FOV, SHEET_FOV, STAGE_STANCE, approachFor, focusFor, isAnchored, isAtTheJob, lensFor, nearEnough } from './framing.js';
+import { isBehindATrunk, litBy, seenBy } from './happenings.js';
+import { closeEyes, createBlink, holdsStill, standsOnTheWay, stepBlink } from './blink.js';
 import { HELD_OUT, HELD_TO_EAT, asideFor, holdPointFor } from './hold.js';
 import { HandLights, HandLitContext, type HandLit } from './HandLights.js';
 import { RoastingStick, Sandwich } from './RitualObjects.js';
@@ -93,22 +137,52 @@ import {
   type HeldSwing,
 } from './cameraMotion.js';
 import { ON_THE_TRAY } from '../render/chamber.js';
+import { drawnTerrainHeight, onTheLitter, terrainGridFor } from '../render/geometry.js';
 import { createHandGeometry, HELD_TURN, handTexture } from '../render/hand.js';
 import { atMouth, createArm, stepArm, wristDrift } from './arm.js';
-import { heldFrom, placeStick, roastEye, stickLie } from './roast.js';
+import { heldFrom, layStick, placeStick, roastEye, stickLie } from './roast.js';
 import { overWood } from '../render/firewood.js';
-import { Radio } from './Radio.js';
+import { OtherRadio, Radio } from './Radio.js';
+import { otherSetOn } from './radios.js';
+import { Moths } from './Moths.js';
 import { Wildlife } from './Wildlife.js';
 import { Shore } from './Shore.js';
+import { RodInTheHand, useKitMaterial } from './Rod.js';
 import { Torch } from './Torch.js';
+import { CallingHands } from './Calling.js';
+import { WhistlingHands } from './Whistle.js';
+import { OnTheRungs } from './Ladder.js';
+import { ArmsOut } from './Rail.js';
+import { ShadowPlay } from './ShadowPlay.js';
+import { hasLeftShadows, headBefore, lookBefore, seatFor, settledAt } from './shadowplay.js';
+import { Listening } from './Listening.js';
+import { facingAlong, foldAt, headAtWall, HEAD_TILT, lookAlong, upToWall, wallId } from './listening.js';
+import { CHAIR, dugOut } from './line.js';
+import { downTheLine, feetUp, headInChair, headUp, onTheChair, theRestOfIt } from './rail.js';
+import { since } from '../state/log.js';
+import { Register } from './Register.js';
+import { hasLeftSeat, headAtSeat, overTheBook, registerId, satDown, seatToRead, type ReadingSeat } from './register.js';
+import { PoolHand } from './PoolHand.js';
+import { Soak } from './Soak.js';
+import { besideTub, canReachTub, headOverTub, sitsIn, tubId, upToTub } from './soak.js';
+import { TidePools } from './TidePools.js';
+import { ME, type Tracks } from './tracks.js';
+import { asDrawn, standLandmarks } from './landmarks.js';
+import { LEFT_IT_M, besidePool, downAt, headOver, poolNamed } from './pools.js';
+import { seen } from './said.js';
+import { MothSheet } from './MothSheet.js';
+import { backFromSheet, canReachSheet, hasLeftSheet, headAtSheet, isAtSheet, onSheet, upAtSheet, upToSheet, worthSeeing } from './mothsheet.js';
 import { NightSky } from './NightSky.js';
 import { reclineLift, skyAzimuth } from './skyAim.js';
+import { floorByDay } from './skylines.js';
 import type { Vec3 } from '@somemore/sim';
 import { arrangementNote, describeArrangement } from '@somemore/sim';
 import { MARSHMALLOW_OBJECT_ID } from '../net/authority.js';
-import { QUALITY, type QualityTier, type RenderSettings } from '../render/ps1.js';
+import { weatherLook } from '../render/daylight.js';
+import { QUALITY, type QualityTier } from '../render/ps1.js';
 import { createPs1Material } from '../render/ps1.js';
-import type { Store } from '../state/store.js';
+import { sideAt } from '../render/smore.js';
+import { isAPage, madeBy, type AppState, type Store } from '../state/store.js';
 import { applyRoastPose, type RoastController } from '../interaction/roastControl.js';
 
 /**
@@ -152,22 +226,9 @@ function atThePit(player: PlayerState): boolean {
   return Math.hypot(player.position.x, player.position.z) < CROUCH_AT_THE_FIRE;
 }
 
-/**
- * How near you have to be for the body to notice something at your feet.
- *
- * Matches the reach that offers the prompt, so the stoop and the button arrive
- * together — the thing you are being told about comes up into frame at the
- * same moment you are told about it.
- */
-const CURIO_STOOP_M = 1.35;
+/** As a cosine: this near to straight in front of them, nobody turns their head to see a thing. */
+const LOOKING_AT_IT = 0.8;
 
-/** True when there is something small enough to miss right beside you. */
-function atACurio(player: PlayerState, ritual: RitualState): boolean {
-  for (const curio of ritual.curios) {
-    if (Math.hypot(curio.x - player.position.x, curio.z - player.position.z) < CURIO_STOOP_M) return true;
-  }
-  return false;
-}
 
 /**
  * Whether the player's hands are free to be put in the fire.
@@ -248,6 +309,18 @@ const LEAN_RATE = 3.2;
  */
 const restingIntent: MoveIntent = {};
 
+/** Whether they are turning their head themselves: a drag, or a key that is down. */
+const isLooking = ({ look, lookRate }: MoveIntent): boolean =>
+  Boolean(look && (look.yaw !== 0 || look.pitch !== 0)) || Boolean(lookRate && (lookRate.yaw !== 0 || lookRate.pitch !== 0));
+
+/**
+ * Less than this and it is a glance or half a step, which goes by itself
+ * whoever it is. More, and somebody who is not to be swung about blinks.
+ */
+const A_GLANCE = { radians: 0.2, metres: 0.35, upM: 0.25, degrees: 8 } as const;
+/** No walk the game sends anybody on takes them longer than this. */
+const LONGEST_WALK = 15 / SIM_DT;
+
 /**
  * Reused presence and places buffers.
  *
@@ -256,6 +329,10 @@ const restingIntent: MoveIntent = {};
  */
 const presenceScratch: Partial<PresenceInput> = {};
 const placesScratch: string[] = [];
+const inSightScratch: string[] = [];
+const watchedScratch: string[] = [];
+const litScratch: string[] = [];
+const NOTHING: readonly string[] = [];
 
 /** How close to the water counts as being at the water's edge. */
 const SHORE_REACH_M = 2.2;
@@ -310,6 +387,13 @@ function arrivalPose(t: number): CameraPose {
 
 export interface WorldProps {
   store: Store;
+  /**
+   * How things were when whoever asks for this was drawn, and so the state that
+   * `campground` is of. The canvas draws this again by itself when it changes
+   * size, and before it has been given anything new: what it reads in the store
+   * then is the next campsite, on the ground of the last one.
+   */
+  state: AppState;
   roastControl: RoastController;
   quality: QualityTier;
   /**
@@ -336,12 +420,18 @@ export interface WorldProps {
    * honest way to stop a look that has been abandoned.
    */
   inspectingRef?: React.MutableRefObject<string | null>;
-  /** Walkable world, derived from the environment manifest. */
-  walkable: WalkableWorld;
-  /** The trees standing in it. The walkable world already has their trunks. */
-  wood?: Wood;
-  /** What stands at the campsite already, for the undergrowth to keep off. */
-  keepOut: Campground['keepOut'];
+  /** Where on the page there is nothing over that. */
+  freeRef?: React.RefObject<Free | null>;
+  /** What is holding a finger in a rock pool, or a hand in the box, that is not a finger: a key, or a button. */
+  dippingRef?: React.RefObject<number | 'key' | null>;
+  /** The plug of a box of water, by its chain. */
+  onPlug?: () => void;
+  /** Something they have just put down. Taken, and looked at once. */
+  glanceRef?: React.MutableRefObject<{ x: number; z: number } | null>;
+  /** What is standing at the campsite, and the walkable world derived from it. */
+  campground: Campground;
+  /** Where everybody's feet have been. */
+  tracks: Tracks;
   /** Reports what the player can act on, so the interface can offer it. */
   onReachChange?: (interactable: Interactable | null) => void;
   /**
@@ -354,7 +444,6 @@ export interface WorldProps {
    * the middle of the payoff shot. The handler existed and the wire did not,
    * which is this codebase's favourite shape of bug.
    */
-  onBite?: (position: number) => void;
   /**
    * The frame a stride bottoms out, so a footstep can be put exactly there.
    *
@@ -365,7 +454,9 @@ export interface WorldProps {
    * standing still — the footstep synthesiser exists, with five materials, and
    * had never once been called.
    */
-  onFootfall?: (weight: number) => void;
+  onFootfall?: (weight: number, on?: 'iron') => void;
+  /** Lightning, and how near. */
+  onStrike?: (near: number) => void;
   /** Acting on a thing by touching it, when it is within reach. Same path as the reach button. */
   onUse?: (id: string) => void;
   /**
@@ -393,10 +484,13 @@ export interface WorldProps {
    * and read when it turns out to have been a tap.
    */
   onTheMachineRef?: React.MutableRefObject<boolean>;
+  /** And on the s'more in their hand: which side of it, and whose press. */
+  onTheSmoreRef?: React.MutableRefObject<{ side: number; pointerId: number } | null>;
 }
 
 export function World({
   store,
+  state,
   roastControl,
   onLiftSandwich,
   quality,
@@ -406,22 +500,27 @@ export function World({
   player,
   intentRef,
   inspectingRef,
-  walkable,
-  wood,
-  keepOut,
+  freeRef,
+  dippingRef,
+  onPlug,
+  glanceRef,
+  campground,
+  tracks,
   onReachChange,
-  onBite,
   onFootfall,
+  onStrike,
   onUse,
   grabbedFuelRef,
   onTheMachineRef,
+  onTheSmoreRef,
 }: WorldProps): React.ReactElement {
   const { camera, gl, size } = useThree();
   const clock = useMemo(() => createClock(), []);
-  const state = store.state;
   const ritual = state.ritual;
   const settings = state.render;
   const qualitySettings = QUALITY[quality];
+  const { world: walkable, wood, keepOut, stones, fallen, astray } = campground;
+  const [plantings, setPlantings] = useState<readonly Planting[]>([]);
 
   const targetRef = useRef(new THREE.Vector3(0, 0.32, 0));
   const eyeScratch = useMemo(() => vec3(), []);
@@ -445,33 +544,22 @@ export function World({
   const cameraRight = useMemo(() => new THREE.Vector3(), []);
   const cameraForward = useMemo(() => new THREE.Vector3(), []);
   /*
-   * The composed close-ups are framings of *your* hands.
+   * Whose the one being made is.
    *
-   * The ritual's stage is shared — it is part of the world — but the camera is
-   * not, and without the second half of this condition one person starting a
-   * roast dragged every other client into an arm's-length shot of somebody
-   * else's marshmallow: no fire, no machine, no person, just a stranger's
-   * stick. Alone at a campsite there is no campfire session and this is exactly
-   * `isAnchored(stage)`, as it always was.
+   * `ritual.stage` is what this player is in the middle of, and all of what
+   * their body does goes by it: kneeling, walking up to a task, turning to look
+   * at it, narrowing the lens. There is only one s'more in the making, though,
+   * and everybody at a shared fire can see it. `ritual.making` is how far along
+   * that is, and it is drawn by that, in the hands of whoever is making it.
    */
-  const spectating = store.campfire?.spectating ?? false;
-  // The shared stick is in one pair of hands at a time.
-  const stickHolder = store.campfire?.authority.holderOf(MARSHMALLOW_OBJECT_ID) ?? null;
-  const stickIsOurs = !spectating && (stickHolder === null || stickHolder === store.campfire?.accountId);
-  /*
-   * What this player's own hands are doing, which is what their body follows.
-   *
-   * Kneeling, walking up to a task, turning to look at it and narrowing the
-   * lens all used to go by the shared stage: so when somebody else picked up a
-   * stick you were put on your knees, walked to the fire and had your view
-   * closed in on it. You are at the fire, watching, until it is handed to you.
-   */
-  /** Seconds since the s'more was finished, or for ever if it was not here. */
+  const maker = store.campfire?.maker ?? null;
+  const ours = ritual.whose === 'ours';
   /** Whether there has been a picture yet. */
   const opened = useRef(false);
+  /** Seconds since the s'more was finished, or for ever if it was not here. */
   const sinceBuilt = useRef(Infinity);
+  /** What they are in the middle of, as far as where their head goes is concerned. */
   const handsOn = (): RitualStage => {
-    if (store.campfire?.spectating ?? false) return 'at-fire';
     // The top cracker has just gone on. Nobody looks away from that.
     if (ritual.stage === 'machine' && ritual.machine.stage === 'idle' && sinceBuilt.current < LAST_LOOK_S) {
       return 'assembling';
@@ -479,7 +567,7 @@ export function World({
     return ritual.stage;
   };
   /** Hands busy: the pointer drives the task, so movement intent is ignored. */
-  const anchored = isAnchored(ritual.stage) && !spectating;
+  const anchored = isAnchored(ritual.stage);
   /** Camera taken off the player entirely. Kneeling stages are deliberately not. */
   const lastReach = useRef<string | null>(null);
   /** Where a hand closed on the sandwich, while it is being lifted out. */
@@ -489,23 +577,55 @@ export function World({
   /** The hand and the s'more in it, moved every frame as the one thing they are. */
   const heldRef = useRef<THREE.Group>(null);
   const stickRef = useRef<THREE.Group>(null);
+  /** How far it is from the marshmallow to the hand it is in, when that is somebody else's. */
+  const theirReach = useRef(0);
   /** How far the head has gone down over the coals, 0 to 1, and over the stump. */
   const lean = useRef(0);
   const bend = useRef(0);
-  /** Where a job has them walking to, round whatever is in between. */
-  const bound = useRef<{ x: number; z: number } | null>(null);
+  /** And over a rock pool, or the side of a box of water, and where that puts the head. */
+  const down = useRef(0);
+  const lastOver = useRef<(() => Vec3) | null>(null);
+  /** How far over their head is, with an ear to something. */
+  const tilt = useRef(0);
+  /** What they were last getting into or out of. */
+  const lastClimb = useRef<Climb | null>(null);
+  /** How far that has taken the head, for whatever is held beside it: metres, and `w` how much of the way. */
+  const leaningOut = useRef(new THREE.Vector4());
+  /** Where the game is taking them just now, which is not a walk of their own. */
+  const sentTo = useRef<Vec3 | null>(null);
+  /** Off to where a job is done from, if there is such a place. */
   const setOff = (place: { x: number; z: number } | null): boolean => {
-    bound.current = place;
-    if (place) wayRound(player.position, place, walkable.obstacles, (player.moveTarget ??= vec3()));
+    if (place) player.moveTarget = sentTo.current = vec3(place.x, 0, place.z);
     return place !== null;
   };
+  /** For somebody who has asked not to be swung about. See `blink.ts`. */
+  const blink = useRef(createBlink());
+  const lastBlink = useRef(-1);
+  /** Everything the game was last asking of their head and their feet. */
+  const lastAsked = useRef<readonly unknown[]>([]);
+  /** Where along the trail they are standing, if they are not to be moved along it. */
+  const onTheWay = useRef(0);
+  /** How far back their head is, lying down: radians. */
+  const tipped = useRef(0);
   const handRef = useRef<THREE.Mesh>(null);
   /** The s'more, which can be turned round in the fingers. */
   const inFingersRef = useRef<THREE.Group>(null);
   const arm = useRef(createArm());
+  /** What has come off it, and as of which bite. */
+  const crumbs = useMemo(createCrumbs, []);
+  const lastShed = useRef(0);
+  const crumbFrom = useMemo(() => new THREE.Vector3(), []);
+  /** Where it was in the hand, for as long as it has been in one. */
+  const heldAt = useRef<THREE.Vector3 | null>(null);
+  const glanced = useRef<{ x: number; z: number } | null>(null);
+  /** Where the radio was last frame: nowhere, while they had it with them. */
+  const lastStands = useRef(ritual.radio.stands);
   /** The bites that can be seen in it: a bite shows once it has reached the mouth. */
   const [bitesDrawn, setBitesDrawn] = useState(ritual.bite.bites);
-  const heldHeight = ritual.sandwich ? sandwichHeight(ritual.sandwich) : null;
+  const showSandwichInHand = (ritual.stage === 'eating' || ritual.stage === 'after') && ritual.sandwich !== null;
+  // The one that they have, or are about to: the hand is made to fit while it is still on the tray.
+  const toHold = showSandwichInHand ? ritual.sandwich : ritual.onTray;
+  const heldHeight = toHold ? sandwichHeight(toHold) : null;
   const handGeometry = useMemo(
     () => (heldHeight === null ? null : createHandGeometry(heldHeight)),
     [heldHeight],
@@ -537,9 +657,80 @@ export function World({
   useEffect(() => () => handGeometry?.dispose(), [handGeometry]);
   /** What the player is turning to look at, or null once they have arrived. */
   const lookGoal = useRef<[number, number, number] | null>(null);
+  /** The rock pool they are down beside, if they are. */
+  const poolBeside = (): RockPool | null => {
+    const pool = poolNamed(ritual, inspectingRef?.current ?? null);
+    return pool === null ? null : ritual.tidepools!.pools[pool]!;
+  };
+  /** The sheet, if it is that they have their nose to. */
+  const sheetBefore = (): MothSheetState | null => (isAtSheet(ritual, inspectingRef?.current ?? null) ? ritual.mothSheet : null);
+  /** Their hands, if they are holding them up to the fire. */
+  const handsUp = (): ShadowPlayState | null => (ritual.shadowPlay?.being ? ritual.shadowPlay : null);
+  /** Where they sit with the book out of the tin, at the one campsite that has one, and whether they have it out. */
+  const readingSeat = useMemo(() => (ritual.register && walkable.basin ? seatToRead(ritual, walkable.basin.bearing) : null), [ritual, walkable]);
+  const reading = (): ReadingSeat | null => (isReading(ritual) ? readingSeat : null);
+  /** The fold that has a wall to listen to, at the one campsite that has one. */
+  const fold = useMemo(() => foldAt(ritual), [ritual]);
+  /** How much has been seen of each of the small things there are to find. */
+  const seenOf = useRef(new Seen());
+  /** And what they have seen of the one that is further on than it is. */
+  const looksForIt = useRef(new LooksForIt());
+  /** Which of them they are down at. */
+  const findBefore = (): PlacedFind | null => finds.find(({ id }) => id === (inspectingRef?.current ?? null)) ?? null;
+  /** The ladder they are on, if what they are on is a ladder. */
+  const ladder = useRef<OnLadder | null>(null);
+  const footWasOn = useRef(0);
+  /** Whether there is any of one still to go, up it or down it. */
+  const hasRungsToGo = (): boolean => {
+    const [find, on] = [findBefore(), ladder.current];
+    return find?.rungs ? on?.id !== find.id || on.up < find.rungs.many : on !== null;
+  };
+  /** Which of them is before their eyes. What is up a ladder is not that until they are, and not while they look at the view. */
+  const findAtHand = (): PlacedFind | null => {
+    const find = findBefore();
+    return find && (!find.rungs || (downTo(find, player) > 0 && facesIt(find, player))) ? find : null;
+  };
+  /** Up from it. */
+  const leaveFind = (): void => {
+    if (inspectingRef) inspectingRef.current = null;
+    stopLooking(ritual);
+  };
+  /** Back to where the whole of it can be seen from, and looking at it. */
+  const standBackFrom = (sheet: MothSheetState): void => {
+    const [to, look] = [backFromSheet(sheet, player), onSheet(sheet, SHEET.middle, groundAt(sheet.x, sheet.z))];
+    if (setOff(to)) {
+      player.goingTo = vec3(...look);
+      delete intentRef.current.target;
+    } else lookGoal.current = look;
+  };
+  /** What there is to bend down over, or up close to, and how far they are to be: 0 to 1. */
+  const bentOver = (doing: RitualStage): { readonly head: () => Vec3; readonly much: number } | null => {
+    if (doing === 'roasting' || doing === 'assembling') return null;
+    const pool = poolBeside();
+    if (pool) return { head: () => headOver(player, pool), much: downAt(player, pool) };
+    const sheet = sheetBefore();
+    if (sheet) return { head: () => headAtSheet(sheet, player, groundAt(sheet.x, sheet.z)), much: upAtSheet(sheet, player) };
+    const find = findBefore();
+    if (find) return { head: () => find.eye, much: downTo(find, player) };
+    const hands = handsUp();
+    if (hands) return { head: () => headBefore(hands, player.position.y), much: settledAt(hands, player) };
+    const seat = reading();
+    if (seat) return { head: () => headAtSeat(seat, groundAt(seat.head.x, seat.head.z)), much: satDown(seat, player) };
+    if (fold && isListening(ritual)) {
+      const listening = ritual.listening!;
+      return { head: () => (listening.ear ? headAtWall(listening, fold, groundAt, size.width / size.height, wallEye.current) : wallEye.current), much: upToWall(listening, fold, player) };
+    }
+    if (ritual.rail && onTheChair(player)) return { head: () => headInChair(groundAt), much: 1 };
+    const { soak } = ritual;
+    // A hand in it from beside it, and not from in it.
+    return soak?.hand && !player.climb ? { head: () => headOverTub(player, soak), much: 1 } : null;
+  };
   /** Where the head is going to be for this, not where the neck is. */
   const eyeAt = (doing: RitualStage): Vec3 => {
     if (doing === 'roasting') return roastEye(bearingFromFire(player));
+    const over = bentOver(doing);
+    // On the way up a ladder they look up at what is at the top of it, from where they have got to.
+    if (over && (over.much > 0 || !findBefore()?.rungs)) return over.head();
     if (doing !== 'assembling') return eyePosition(player, eyeScratch);
     const [x, y, z] = benchEyeInWorld(size.width / size.height);
     eyeScratch.x = x;
@@ -547,10 +738,73 @@ export function World({
     eyeScratch.z = z;
     return eyeScratch;
   };
+  /** How wide a view they have of whatever they are doing. */
+  const lensNow = (doing: RitualStage): number => {
+    const find = bentOver(doing) && findAtHand();
+    if (find) return lensOn(find, size, freeRef?.current ?? null, seenOf.current.of(find.id), settings.reducedMotion);
+    const closeTo = poolBeside() ? POOL_FOV : ritual.mothSheet?.close ? SHEET_FOV : handsUp() ? SHADOW_FOV : isListening(ritual) ? LISTENING_FOV : undefined;
+    return lensFor(doing, size.width / size.height, ritual.stargazing.binoculars, closeTo);
+  };
+  const isSent = (): boolean => player.moveTarget !== null && player.moveTarget === sentTo.current;
+  /** Whether all of what is being asked of them comes to more than a glance. */
+  const isFar = (doing: RitualStage): boolean => {
+    // Off it or not, it is back down a ladder first.
+    if (hasRungsToGo()) return true;
+    // Off somewhere of their own accord, they are not being sent anywhere.
+    const { move } = intentRef.current;
+    if (!anchored && (move?.forward || move?.strafe || (player.moveTarget && !isSent()))) return false;
+    if (isClimbing(player)) return true;
+    if (Math.abs(lensNow(doing) - (camera as THREE.PerspectiveCamera).fov) > A_GLANCE.degrees) return true;
+    if (Math.abs(reclineLift(ritual) - tipped.current) > A_GLANCE.radians) return true;
+    if (Math.abs(stanceTarget(player) - player.stance) * LOCOMOTION.eyeHeight > A_GLANCE.upM) return true;
+    if (Math.abs((bentOver(doing)?.much ?? 0) - down.current) > 0.5) return true;
+    if (isSent() && Math.hypot(sentTo.current!.x - player.position.x, sentTo.current!.z - player.position.z) > A_GLANCE.metres) return true;
+    const goal = lookGoal.current;
+    if (!goal) return false;
+    const eye = eyeAt(doing);
+    const [dx, dy, dz] = [goal[0] - eye.x, goal[1] - eye.y, goal[2] - eye.z];
+    return Math.hypot(angleDelta(player.facing, Math.atan2(dz, dx)), Math.atan2(dy, Math.hypot(dx, dz)) - player.pitch) > A_GLANCE.radians;
+  };
+  /** Somebody who is not to be swung about blinks, if they have just been asked to do anything new. */
+  const blinkIfSent = (doing: RitualStage): void => {
+    if (!settings.reducedMotion) return;
+    const asked = [doing, lensNow(doing), lookGoal.current, sentTo.current, player.climb, player.seated, ritual.stargazing.posture, bentOver(doing) !== null];
+    const before = lastAsked.current;
+    lastAsked.current = asked;
+    if (asked.some((one, i) => one !== before[i]) && isFar(doing)) closeEyes(blink.current);
+  };
+  /**
+   * And their eyes are shut, so they are where they were being sent.
+   *
+   * By going there, only all at once: it is the place the walk would have ended
+   * in. Whatever their hands are asking for meanwhile waits until they can see.
+   */
+  const putThere = (moveBody: (dt: number) => void): void => {
+    const { move, lookRate } = intentRef.current;
+    Object.assign(intentRef.current, { move: undefined, look: undefined, lookRate: undefined });
+    for (let i = 0; i < LONGEST_WALK; i += 1) {
+      moveBody(SIM_DT);
+      if (!lookGoal.current && !player.goingTo && !isSent() && !isClimbing(player) && !hasRungsToGo() && Math.abs(stanceTarget(player) - player.stance) < 0.002) break;
+    }
+    Object.assign(intentRef.current, { move, lookRate });
+  };
   /** Eye height last step, so a look goal is not abandoned while the stance is still moving. */
   const lastEyeY = useRef(0);
+  /** How the box was last frame, for the same. */
+  const lastAtTub = useRef<{ readonly hand: boolean; readonly plugged: boolean } | null>(null);
+  const lastAtSheet = useRef<{ readonly up: boolean; readonly stood: boolean } | null>(null);
+  const lastHandsUp = useRef(false);
+  const lastOnRail = useRef(false);
+  const lastOnChair = useRef(false);
+  const lastRailEvent = useRef<RailEvent | null>(null);
+  const lastReading = useRef(false);
+  /** Which way along the wall was last frame, with an ear to it, and where that had their head. */
+  const lastAlong = useRef<number | null>(null);
+  const wallEye = useRef(vec3());
   /** The curio being looked at last frame, so the head is aimed once and not every frame. */
   const lastInspected = useRef<string | null>(null);
+  /** Which of the small things they were last turned to, what of the page was free for it, and how far up it; and whether they have looked somewhere of their own since. */
+  const aimed = useRef<{ at: PlacedFind | null; free: Free | null; up: number; away: boolean }>({ at: null, free: null, up: 1, away: false });
   /*
    * Last frame's held-object swing, kept in a ref because of frame ordering.
    *
@@ -565,6 +819,51 @@ export function World({
   const heldSwing = useRef<HeldSwing>(NO_SWING);
   const seedNumber = useMemo(() => hashSeed(state.campsiteSeed), [state.campsiteSeed]);
   const environment = useMemo(() => getEnvironment(state.environmentId), [state.environmentId]);
+  // Asked once, as they arrive: whoever keeps the tally does that when there is nobody about.
+  const marked = useMemo(() => madeBy(ritual.machine.identity.serial, state.passport.entries), [ritual]);
+  // The environment's own draw distance, capped by the quality tier so a
+  // generous site cannot blow the budget on a weak device.
+  const drawDistance = Math.min(qualitySettings.drawDistance, environment?.scene.drawDistanceM ?? 30);
+  /** The ground as it is worked out, which is what everything that was built here stands on. */
+  const groundAt = useCallback(
+    (x: number, z: number): number => terrainHeight(x, z, walkable.seed, walkable.amplitude, walkable.basin),
+    [walkable],
+  );
+  /** And as it is drawn, which is flat between one corner of it and the next. */
+  const drawnGrid = useMemo(() => {
+    const grid = terrainGridFor(walkable.seed, Math.max(drawDistance, walkable.radius), walkable.basin);
+    return walkable.line ? dugOut(grid) : grid;
+  }, [walkable, drawDistance]);
+  /** What there is to find on the named things, standing on the ground as it is drawn; and what there is of what was found here before, for good. */
+  const [finds, left, otherSet] = useMemo(() => {
+    const standing = standLandmarks({
+      environmentId: state.environmentId,
+      seed: walkable.seed,
+      radius: walkable.radius,
+      basin: walkable.basin,
+      ...asDrawn(drawnGrid),
+      landmarks: ritual.landmarks,
+      leftHere: ritual.leftHere,
+      planOnly: true,
+    });
+    return [[...findsOn(standing, ritual.curios), ...campground.finds.filter(({ onATree }) => onATree)], leftOn(standing, ritual), otherSetOn(standing, ritual)] as const;
+  }, [state.environmentId, walkable, drawnGrid, ritual.landmarks, ritual.curios, ritual.leftHere, campground.finds]);
+  /**
+   * How high a thing lies here: on the ground as it is drawn with the litter on
+   * it, or on what is on that. Under the litter there are a good many crumbs,
+   * which went out of sight as they came down.
+   */
+  const liesAt = useCallback(
+    (x: number, z: number, from = player.position.y): number => {
+      const ground = terrainHeight(x, z, walkable.seed, walkable.amplitude, walkable.basin);
+      const top = footing(walkable, x, z, from);
+      return top !== ground ? top : onTheLitter((ax, az) => drawnTerrainHeight(ax, az, drawnGrid), LITTER_TO_M)(x, z);
+    },
+    [walkable, drawnGrid, player],
+  );
+  /** And their radio: on the log, or wherever they have put it down. */
+  const { stands, home } = ritual.radio;
+  const radioAt = useMemo(() => stands && ([stands.x, stands === home ? stands.y : liesAt(stands.x, stands.z, stands.y), stands.z] as const), [stands, home, liesAt]);
   /*
    * How thick the low scatter is tonight, from the ritual's own roll.
    *
@@ -608,6 +907,8 @@ export function World({
         })),
     [environment, undergrowth, quality],
   );
+  /** Which woods there are here, in the order the pile shows them. The same list each time, or it is another pile each time. */
+  const fuelIds = useMemo(() => environment?.fuel.sources.map(({ woodId }) => woodId), [environment]);
 
   /**
    * Arriving puts the player at the fireside wherever they were before, so
@@ -631,7 +932,48 @@ export function World({
    * so a tap from across the clearing is not a teleport.
    */
   const touchIfInReach = (id: string): void => {
-    if (lastReach.current === id) onUse?.(id);
+    const inReach = lastReach.current === id;
+    footwork(id, inReach);
+    if (inReach) onUse?.(id);
+  };
+
+  /** The torch, wherever it is. Stood behind the sheet, it is taken back from beside that. */
+  const touchTorch = (id: string): void => {
+    const { torch, mothSheet } = ritual;
+    if (!torch.stood || !mothSheet) touchIfInReach(id);
+    else if (canReachSheet(mothSheet, player)) {
+      footwork(id, true);
+      onUse?.(id);
+    } else footwork(ritual.options.world.mothSheet!.at, false);
+  };
+
+  /**
+   * What their feet do about a thing they pressed.
+   *
+   * The finger lifts before it is a click, and by then the ground behind the
+   * thing has been taken for where they want to go: picking the torch up off
+   * the log walked them a metre and a half past it, and pressing the bear box
+   * from over by the fire had them walking at the back of it from the front.
+   * Within reach it is a hand, and nobody goes anywhere. From further off it is
+   * the way over to it, and to it is as far as they go.
+   */
+  const footwork = (id: string, inReach: boolean): void => {
+    // The whole of the glass is their hands then, or the stones, and whatever is behind the shadow is not what was pressed.
+    if (handsUp() || reading() || isListening(ritual)) return;
+    const intent = intentRef.current;
+    const thing = walkable.interactables.find((it) => it.id === id);
+    if (inReach) {
+      intent.target = null;
+      intent.sit = player.seated;
+    } else if (id === tubId(ritual)) {
+      // Whichever side of it they are on, round to the front, and up to it rather than within reach of it.
+      const soak = ritual.soak!;
+      const [to, water] = [besideTub(soak, player), inTheTub(soak, 0, 0)];
+      const top = terrainHeight(soak.x, soak.z, walkable.seed, walkable.amplitude, walkable.basin) + TUB.fullM;
+      intent.target = { ...vec3(to.x, 0, to.z), at: vec3(water.x, top, water.z) };
+    } else if (thing) {
+      intent.target = overTo(thing, player, walkable);
+    }
   };
 
   /*
@@ -648,11 +990,11 @@ export function World({
   const heldOutTo = useRef<string | null>(null);
   const holdOut = (dt: number): void => {
     const fire = store.campfire;
-    if (fire === null || !fire.joined || fire.authority.holderOf(MARSHMALLOW_OBJECT_ID) !== fire.accountId) return;
+    if (fire === null || !fire.joined) return;
     const mm = ritual.marshmallow.position;
     let near: { accountId: string; name: string } | null = null;
     for (const person of fire.roster.everyone) {
-      if (person.phase !== 'here') continue;
+      if (!fire.canHandTo(person.accountId)) continue;
       if (Math.hypot(mm.x - person.position.x, mm.z - person.position.z) < HOLD_OUT_M) {
         near = person;
         break;
@@ -668,7 +1010,7 @@ export function World({
     if (heldOutSeconds.current < HOLD_OUT_SECONDS) return;
     heldOutTo.current = near.accountId;
     if (fire.offer(MARSHMALLOW_OBJECT_ID, 'marshmallow', near.accountId)) {
-      store.setSubtitle(`[you hold it out to ${near.name}]`);
+      store.report(seen(`you hold it out to ${near.name}`));
     }
   };
 
@@ -693,6 +1035,7 @@ export function World({
     player.velocity.x = 0;
     player.velocity.z = 0;
     player.moveTarget = null;
+    player.climb = null;
   };
 
   /*
@@ -728,18 +1071,35 @@ export function World({
 
   useFrame((_, delta) => {
     const aspect = size.width / size.height;
+    tracks.follow(camera.position, Math.min(delta, 0.25));
     const opening = !opened.current;
     opened.current = true;
     if (ritual.stage === 'machine' && lastStage.current === 'assembling') sinceBuilt.current = 0;
     else sinceBuilt.current += delta;
 
-    // --- Simulation ------------------------------------------------------
-    advance(clock, delta, (dt) => {
-      if (ritual.stage === 'arriving') landed.current = false;
-      else if (!landed.current) {
+    // --- A blink ---------------------------------------------------------
+    /** Their eyes are shut, and this is the picture to put them there in. */
+    const there = stepBlink(blink.current, delta);
+    /** How much of the way something goes in this picture that gets there by itself. None, while they could see it. */
+    const eased = (rate: number): number => (there ? 1 : holdsStill(blink.current) ? 0 : 1 - Math.exp(-rate * delta));
+    publish('--motion-blink', lastBlink, blink.current.shut);
+
+    if (ritual.stage === 'arriving') landed.current = false;
+    else if (!landed.current) {
+      // The last of the way in, and it is a blink like the rest of it.
+      if (settings.reducedMotion && !opening && !there) closeEyes(blink.current);
+      else {
         landed.current = true;
         landAtTheFire();
+        // They came down the trail, and it shows.
+        tracks.arrives(ME, player.position);
       }
+    }
+
+    // --- Simulation ------------------------------------------------------
+    let jolt = 0;
+    /** Their body, and which way it is turned. */
+    const moveBody = (dt: number): void => {
       // The player moves in every stage; the anchored stages simply stop
       // taking movement input, so the world keeps simulating around them.
       /*
@@ -765,28 +1125,26 @@ export function World({
        */
       const atTheFire = (ritual.stage === 'at-fire' || ritual.stage === 'after') && atThePit(player);
       /*
-       * And crouching over a curio, which is the fire's problem again and
-       * worse.
+       * And getting down to whatever they are looking at, which is the fire's
+       * problem again and worse.
        *
-       * The eye is at one metre and a half; a tin on its side is sixteen
-       * centimetres tall. From standing, at the range that offers the prompt,
-       * it is not a smudge at the bottom of the frame — it is twenty degrees
-       * *below* the bottom of the frame, off screen entirely. The first build
-       * of this put a button reading "Look closely at the tin in the creek"
-       * over an empty patch of ground, which is the same failure the curios
-       * were written to fix, moved one step later: a thing authored, placed,
-       * and impossible to see.
-       *
-       * So the body goes down to it. Coming within reach is a stoop, the way
-       * the pit is; actually looking is a kneel, and the head is aimed at the
-       * thing by the goal below.
+       * The eye is at a metre and a half, and a tin on its side is sixteen
+       * centimetres tall. From standing it is off the bottom of the picture
+       * altogether, and a button that reads "Look closely at the tackle cans"
+       * over an empty patch of ground is offering something nobody can see.
+       * So the body goes down to it, as far as it is low, and the head is
+       * aimed at it by the goal below.
        */
       const inspecting = inspectingRef?.current ?? null;
-      const overACurio = inspecting !== null || atACurio(player, ritual);
-      intentRef.current.kneel = stance === 'kneel' || inspecting !== null;
-      intentRef.current.crouch = stance === 'crouch' || atTheFire || overACurio;
-      restingIntent.kneel = stance === 'kneel' || inspecting !== null;
-      restingIntent.crouch = stance === 'crouch' || atTheFire || overACurio;
+      const find = findBefore();
+      const how = find && stanceFor(find, footing(walkable, find.stand.x, find.stand.z));
+      // A sheet on a line is where a head is already.
+      const kneels = find ? how === 'kneel' : inspecting !== null && sheetBefore() === null;
+      const getsDown = find ? how !== 'stand' : kneels;
+      const onRail = ritual.rail !== null && ritual.rail.on !== null;
+      const crouches = !onRail && (stance === 'crouch' || atTheFire || getsDown || handsUp() !== null);
+      intentRef.current.kneel = restingIntent.kneel = stance === 'kneel' || kneels;
+      intentRef.current.crouch = restingIntent.crouch = crouches;
       // Stepping up to the open door is done looking in through it. Turning to
       // face the step put what was in there at the edge of the picture.
       intentRef.current.watching = restingIntent.watching = doing === 'reveal';
@@ -800,31 +1158,173 @@ export function World({
        * once and never holds you there.
        */
       if (inspecting !== lastInspected.current) {
+        const from = ritual.mothSheet;
+        if (from && isAtSheet(ritual, lastInspected.current) && player.moveTarget === null && upAtSheet(from, player) > 0.5) {
+          standBackFrom(from);
+        }
         lastInspected.current = inspecting;
-        const curio = inspecting === null ? undefined : ritual.curios.find((c) => c.secretId === inspecting);
-        if (curio) {
-          lookGoal.current = [
-            curio.x,
-            // The thing itself, a hand's breadth up: a tin on its side is
-            // sixteen centimetres tall and a stake's tag is at thirty-six.
-            terrainHeight(curio.x, curio.z, walkable.seed, walkable.amplitude, walkable.basin) + 0.18,
-            curio.z,
-          ];
+        const pool = poolBeside();
+        if (pool) {
+          // Down at the edge of it, on whichever side of it they came to.
+          setOff(besidePool(player, pool));
+          delete intentRef.current.target;
+          lookGoal.current = [pool.x, SHELF.waterM - 0.04, pool.z];
+        }
+        const sheet = sheetBefore();
+        if (sheet) {
+          const at = worthSeeing(sheet, player);
+          setOff(upToSheet(sheet, at.x));
+          delete intentRef.current.target;
+          lookGoal.current = onSheet(sheet, at, groundAt(sheet.x, sheet.z));
+        }
+        if (find) {
+          if (ladder.current?.id !== find.id) setOff(find.stand);
+          delete intentRef.current.target;
+        }
+      } else if (find) {
+        // Anywhere they go now is up and away from there.
+        const { move, target } = intentRef.current;
+        if (target || move?.forward || move?.strafe) leaveFind();
+      }
+      // It goes where nothing lies over it. That is somewhere else if the phone is turned round, or there is one more button.
+      const free = freeRef?.current ?? null;
+      const up = find ? upIt(find, seenOf.current.of(find.id), settings.reducedMotion) : 1;
+      if (find !== aimed.current.at) aimed.current.away = false;
+      // And if it is a tall one they go up it, for as long as that is where they are looking.
+      if (find && (aimed.current.at !== find || aimed.current.free !== free || (aimed.current.up !== up && !aimed.current.away))) lookGoal.current = aimAt(find, size, free, up);
+      Object.assign(aimed.current, { at: find, free, up });
+      if (player.climb !== lastClimb.current) {
+        lastClimb.current = player.climb;
+        // They sit down in it facing the fire, whichever side they came in over, and with the water in front of them.
+        if (player.climb && !player.climb.out) lookGoal.current = [player.climb.to.x / 2, 0.1, player.climb.to.z / 2];
+      }
+      if (ritual.mothSheet) {
+        const { mothSheet: sheet, torch } = ritual;
+        const before = lastAtSheet.current ?? { up: sheet.up, stood: torch.stood !== null };
+        lastAtSheet.current = { up: sheet.up, stood: torch.stood !== null };
+        // What they have just hung, or put a light behind: and it is something to stand back from.
+        if ((sheet.up && !before.up) || (torch.stood && !before.stood)) standBackFrom(sheet);
+      }
+      if (ritual.soak) {
+        // A key does it whichever way they are facing, and then they look round at what it did.
+        const { soak } = ritual;
+        const before = lastAtTub.current ?? { hand: false, plugged: soak.plugged };
+        const [handIn, chain] = [soak.hand !== null && !before.hand, soak.plugged !== before.plugged];
+        lastAtTub.current = { hand: soak.hand !== null, plugged: soak.plugged };
+        if ((handIn || chain) && !player.climb && canReachTub(soak, player)) {
+          // A step nearer, for somebody who was only just near enough.
+          if (fromTheTub(soak, player.position) > 0.62 && player.moveTarget === null) setOff(upToTub(soak, player));
+          const { x, z } = handIn ? inTheTub(soak, soak.hand!.x, soak.hand!.z) : inTheTub(soak, TUB.drain.x, TUB.drain.z);
+          const turn = Math.atan2(z - player.position.z, x - player.position.x) - player.facing;
+          if (Math.cos(turn) < LOOKING_AT_IT) lookGoal.current = [x, terrainHeight(soak.x, soak.z, walkable.seed, walkable.amplitude, walkable.basin) + TUB.fullM, z];
         }
       }
-      const tapped = anchored ? undefined : intentRef.current.target;
+      const hands = handsUp();
+      if (hands && !lastHandsUp.current) {
+        // Round to the side of the fire that it is all thrown from, and down, with their back to it.
+        setOff(seatFor(hands));
+        delete intentRef.current.target;
+        if (player.seated) {
+          intentRef.current.sit = player.seated = false;
+          standFromSeat(ritual);
+        }
+        lookGoal.current = lookBefore(hands, LOCOMOTION.eyeHeight * 0.55 + player.position.y, aspect);
+      } else if (hands) {
+        // Anywhere they go now is up and away from there.
+        const { move, target } = intentRef.current;
+        if (target || move?.forward || move?.strafe || hasLeftShadows(hands, player)) putHandsDown(ritual);
+      }
+      if (!hands && lastHandsUp.current && lookGoal.current && player.moveTarget) {
+        // Down before they had got there.
+        player.moveTarget = lookGoal.current = null;
+      }
+      lastHandsUp.current = hands !== null;
+      const seat = reading();
+      if (seat && !lastReading.current) {
+        // Round to the seat, and on to it, with what everybody who signed it was looking at over the top of the book.
+        setOff(seat);
+        delete intentRef.current.target;
+        lookGoal.current = overTheBook(seat, groundAt(seat.head.x, seat.head.z), aspect);
+      } else if (seat) {
+        const { move, target } = intentRef.current;
+        if (target || move?.forward || move?.strafe || hasLeftSeat(seat, player)) putBackRegister(ritual);
+      }
+      if (!seat && lastReading.current && lookGoal.current && player.moveTarget) player.moveTarget = lookGoal.current = null;
+      lastReading.current = seat !== null;
+      if (fold && ritual.listening) {
+        const { listening } = ritual;
+        if (listening.ear && lastAlong.current === null) {
+          // Round to the side of it, and down to the stones, with the rest of the wall in front of them.
+          setOff(standsAt(fold, listening.ear.along));
+          delete intentRef.current.target;
+          lookGoal.current = lookAlong(listening, fold, groundAt, aspect);
+        } else if (listening.ear) {
+          const { move, target } = intentRef.current;
+          if (target || move?.forward || move?.strafe) leaveTheWall(ritual);
+        } else if (lastAlong.current !== null && lookGoal.current && player.moveTarget) player.moveTarget = lookGoal.current = null;
+        const facing = listening.ear ? facingAlong(listening, fold, aspect) : null;
+        if (listening.ear && facing !== null && lastAlong.current !== null && player.moveTarget === null) {
+          // It goes round as they go along it, and so do they.
+          player.facing += angleDelta(lastAlong.current, facing);
+          Object.assign(player.position, standsAt(fold, listening.ear.along));
+        }
+        lastAlong.current = facing;
+      }
+      const { rail } = ritual;
+      if (rail) {
+        const up = isUp(rail);
+        const { move, target } = intentRef.current;
+        if (up && !lastOnRail.current) {
+          // Along it, and at where it goes.
+          player.moveTarget = player.goingTo = null;
+          delete intentRef.current.target;
+          if (inspectingRef) inspectingRef.current = null;
+          lookGoal.current = downTheLine(rail, player.facing, groundAt);
+        } else if (up && target) stepOffRail(ritual);
+        else if (up) walkTheRail(ritual, move?.forward ?? 0, move?.strafe ?? 0);
+        lastOnRail.current = isUp(rail);
+        if (rail.on !== null) intentRef.current.carried = feetUp(rail, walkable, groundAt);
+        // Sat down out at the end of it, they are looking at what the chair is.
+        const sat = onTheChair(player);
+        if (sat && !lastOnChair.current) lookGoal.current = theRestOfIt(groundAt);
+        lastOnChair.current = sat;
+      }
+      // What is up a ladder is climbed to, and climbed down from before they are anywhere else.
+      if (find?.rungs && !ladder.current && !player.moveTarget && isBelow(find, player)) ladder.current = { id: find.id, rungs: find.rungs, from: { ...player.position }, up: 0 };
+      if (ladder.current) {
+        delete intentRef.current.sit;
+        stepLadder(ladder.current, ladder.current.id === find?.id, dt);
+        if (ladder.current.up > 0) intentRef.current.carried = feetOn(ladder.current);
+        else ladder.current = null;
+      }
+      // Nobody walks off with a stick in the fire, then or when it is done.
+      if (anchored) delete intentRef.current.target;
+      else if (!player.climb && (player.seated || ritual.stargazing.posture === 'reclined')) {
+        // Nor sitting down, or on their back. However they set off, that gets them up.
+        const { move, target } = intentRef.current;
+        if (target || move?.forward || move?.strafe) {
+          lieBack(ritual, false);
+          intentRef.current.sit = player.seated = false;
+          standFromSeat(ritual);
+        }
+      }
+      const tapped = intentRef.current.target;
       if (tapped && isAtTheJob(doing, tapped)) {
         // Going back to it is going back to where it is done from.
         setOff(approachFor(doing, bearingFromFire(player), aspect));
         delete intentRef.current.target;
-      } else if (tapped || player.moveTarget === null) {
-        // Tapping somewhere else is changing their mind, and so is a step of
-        // their own. Or somebody has put them down somewhere, which is final.
-        bound.current = null;
       }
-      if (bound.current && player.moveTarget) {
-        wayRound(player.position, bound.current, walkable.obstacles, player.moveTarget);
+      if (!there) {
+        blinkIfSent(doing);
+        if (holdsStill(blink.current)) return;
       }
+      // Looking anywhere of their own is where they look. Asked before the step, which uses it up.
+      if (!anchored && isLooking(intentRef.current)) {
+        lookGoal.current = null;
+        aimed.current.away = true;
+      }
+      // What there is to look at for a job is looked at before what was only walked over to.
+      if (lookGoal.current) player.goingTo = null;
       stepPlayer(player, walkable, anchored ? restingIntent : intentRef.current, dt);
 
       /*
@@ -832,8 +1332,9 @@ export function World({
        *
        * Eased rather than snapped: a head that jumps to a new heading is a cut
        * by another name, and cuts are what this whole pass exists to remove.
-       * Any look input at all abandons the goal, so this can steer you toward
-       * the machine and never away from wherever you decide to look instead.
+       * Any look input at all abandons the goal (above), so this can steer you
+       * toward the machine and never away from wherever you decide to look
+       * instead.
        */
       /*
        * While it is in your hands, the thing you are looking at is your hands.
@@ -842,43 +1343,53 @@ export function World({
        * and the sandwich comes out of it as you stand up, so a heading taken at
        * the moment the stage changed was aimed at where your hands were when
        * you were forty centimetres lower — and left you looking at the ground
-       * in front of the freezer. Any look input still abandons it below, so
-       * this steers your head onto the sandwich once and never holds it there.
+       * in front of the freezer. Any look input still abandons it, so this
+       * steers your head onto the sandwich once and never holds it there.
        */
-      if (doing === 'eating' && lookGoal.current !== null) {
+      if (doing === 'eating' && lookGoal.current !== null && poolBeside() === null) {
         lookGoal.current = biteFraming(player, biteScratch);
       }
       const goal = lookGoal.current;
       if (goal) {
-        const look = intentRef.current.look;
-        if (look && (look.yaw !== 0 || look.pitch !== 0)) {
+        const eye = eyeAt(doing);
+        const wantFacing = Math.atan2(goal[2] - eye.z, goal[0] - eye.x);
+        const flat = Math.hypot(goal[0] - eye.x, goal[2] - eye.z);
+        // No further down than a neck goes, nor up, or it is never got to.
+        const wantPitch = clamp(Math.atan2(goal[1] - eye.y, Math.max(0.05, flat)), LOCOMOTION.minPitch, LOCOMOTION.maxPitch);
+        const rate = 1 - Math.exp(-5 * dt);
+        const turn = angleDelta(player.facing, wantFacing);
+        player.facing += turn * rate;
+        player.pitch += (wantPitch - player.pitch) * rate;
+        /*
+         * Reached, and the body has stopped moving. The goal used to clear
+         * the moment the head was on it, while the stance was still
+         * settling — so the eye kept rising after the aim was fixed and the
+         * reveal opened on the chamber wall above the sandwich.
+         */
+        const eyeSettled = Math.abs(eye.y - lastEyeY.current) < 0.002;
+        lastEyeY.current = eye.y;
+        // And they are there: somebody walking is looking where they are going.
+        // A thing with words on it is as large as there is room for, so there is less to spare at the sides of it.
+        const near = nearEnough(lensNow(doing), aspect) * (findBefore() ? 0.4 : 1);
+        if (eyeSettled && !player.moveTarget && !isClimbing(player) && !hasRungsToGo() && Math.abs(turn) < near && Math.abs(wantPitch - player.pitch) < near) {
           lookGoal.current = null;
-        } else {
-          const eye = eyeAt(doing);
-          const wantFacing = Math.atan2(goal[2] - eye.z, goal[0] - eye.x);
-          const flat = Math.hypot(goal[0] - eye.x, goal[2] - eye.z);
-          const wantPitch = Math.atan2(goal[1] - eye.y, Math.max(0.05, flat));
-          const rate = 1 - Math.exp(-5 * dt);
-          let turn = wantFacing - player.facing;
-          while (turn > Math.PI) turn -= Math.PI * 2;
-          while (turn < -Math.PI) turn += Math.PI * 2;
-          player.facing += turn * rate;
-          player.pitch += (wantPitch - player.pitch) * rate;
-          /*
-           * Reached, and the body has stopped moving. The goal used to clear
-           * the moment the head was on it, while the stance was still
-           * settling — so the eye kept rising after the aim was fixed and the
-           * reveal opened on the chamber wall above the sandwich.
-           */
-          const eyeSettled = Math.abs(eye.y - lastEyeY.current) < 0.002;
-          lastEyeY.current = eye.y;
-          // And they are there: somebody walking is looking where they are going.
-          const near = nearEnough(doing, size.width / size.height);
-          if (eyeSettled && !player.moveTarget && Math.abs(turn) < near && Math.abs(wantPitch - player.pitch) < near) {
-            lookGoal.current = null;
-          }
         }
       }
+    };
+    if (there) putThere(moveBody);
+    // What of all that is going on they can see, in the picture that is in front of them. It is not told to somebody who has a page over it.
+    const isBehind = (way: THREE.Vector3): boolean => isBehindATrunk(wood?.obstacles ?? [], camera.position, way);
+    const aPageIsUp = isAPage(store.state.overlay);
+    seenBy(camera as THREE.PerspectiveCamera, isBehind, inSightScratch);
+    if (aPageIsUp) inSightScratch.length = 0;
+    watchedScratch.length = 0;
+    if (astray) looksForIt.current.ask(astray, ritual.discovery, player, camera, aPageIsUp, inSightScratch, watchedScratch);
+    presenceScratch.inSight = inSightScratch;
+    presenceScratch.watched = watchedScratch;
+    presenceScratch.lit = ritual.torch.held && ritual.torch.on && !ritual.torch.ultraviolet ? litBy(ritual.torch, litScratch) : NOTHING;
+
+    advance(clock, delta, (dt) => {
+      if (!holdsStill(blink.current)) moveBody(dt);
 
       if (ritual.stage === 'roasting') {
         // The marshmallow is held from wherever the player is standing, so
@@ -911,8 +1422,12 @@ export function World({
       // standing still matter, and what makes sitting down matter more.
       presenceScratch.speed = player.speed;
       presenceScratch.position = player.position;
+      presenceScratch.eye = camera.position;
+      presenceScratch.facing = player.facing;
+      presenceScratch.pitch = player.pitch;
       presenceScratch.seated = player.seated;
-      presenceScratch.seatId = player.seated ? 'log-seat' : null;
+      presenceScratch.seatId = ritual.rail && onTheChair(player) ? CHAIR.id : seatOf(player);
+      presenceScratch.onLadder = ladder.current !== null;
       presenceScratch.places = placesAt(player, walkable, placesScratch);
       /*
        * What is being crouched over, written every step.
@@ -925,18 +1440,35 @@ export function World({
        * while crouching does not cancel the look.
        */
       const looking = inspectingRef?.current ?? null;
-      if (looking !== null) {
-        const curio = ritual.curios.find((c) => c.secretId === looking);
-        const gone =
-          curio === undefined ||
-          player.seated ||
-          Math.hypot(curio.x - player.position.x, curio.z - player.position.z) > 1.9;
+      const upTo = sheetBefore();
+      const find = findBefore();
+      if (upTo) {
+        if (player.seated || hasLeftSheet(upTo, player)) inspectingRef!.current = null;
+      } else if (find) {
+        if (hasLeftFind(find, player) && !isSent()) leaveFind();
+      } else if (looking !== null) {
+        const pool = poolBeside();
+        const gone = pool === null || player.seated || Math.hypot(pool.x - player.position.x, pool.z - player.position.z) > pool.radiusM + LEFT_IT_M;
         if (gone && inspectingRef) inspectingRef.current = null;
       }
-      presenceScratch.inspecting = inspectingRef?.current ?? null;
+      const pool = poolNamed(ritual, inspectingRef?.current ?? null);
+      if (ritual.tidepools) lookInto(ritual.tidepools, pool);
+      const sheet = sheetBefore();
+      if (ritual.mothSheet) leanIn(ritual.mothSheet, sheet !== null && upAtSheet(sheet, player) > 0.5);
+      presenceScratch.inspecting = pool === null && sheet === null ? (inspectingRef?.current ?? null) : null;
+      // It is looked at from when their head is there, and not from when they set out for it.
+      const at = findBefore();
+      const isThere = at !== null && down.current > 0.9 && lastOver.current !== null;
+      if (at && !isThere) presenceScratch.inspecting = null;
+      seenOf.current.step(dt, at && isThere ? at.id : null, at ? takes(ritual, at.id) : 1);
+      if (ritual.looking !== null && ritual.looking !== (inspectingRef?.current ?? null)) stopLooking(ritual);
       setPresence(ritual, presenceScratch);
-      stepRitual(ritual, dt);
-      onSimStep?.(ritual);
+      // At a shared fire this can be two steps of the world, or none, and there
+      // are things that are only true for one.
+      stepRitual(ritual, dt, () => {
+        onSimStep?.(ritual);
+        jolt = Math.max(jolt, joltOf(ritual));
+      });
     });
 
     /*
@@ -952,6 +1484,8 @@ export function World({
       const swing = heldSwing.current;
       stepArm(arm.current, ritual.bite, settings.reducedMotion, delta);
       if (arm.current.drawn !== bitesDrawn) setBitesDrawn(arm.current.drawn);
+      const bitten = arm.current.drawn > lastShed.current;
+      lastShed.current = arm.current.drawn;
       const lens = camera as THREE.PerspectiveCamera;
       const near = atMouth(arm.current);
       const aside = asideFor(lens.fov, lens.aspect);
@@ -976,6 +1510,12 @@ export function World({
       if (inFingersRef.current) {
         inFingersRef.current.visible = !gone;
         inFingersRef.current.rotation.y = arm.current.turn - HELD_TURN;
+        inFingersRef.current.getWorldPosition((heldAt.current ??= new THREE.Vector3()));
+      }
+      if (bitten && inFingersRef.current) {
+        // From the side of it that is at the mouth.
+        inFingersRef.current.getWorldPosition(crumbFrom).lerp(camera.position, 0.2);
+        shed(crumbs, crumbFrom, { x: Math.cos(player.facing), z: Math.sin(player.facing) }, ritual.bite);
       }
     }
 
@@ -1017,7 +1557,8 @@ export function World({
         // The tap that started this was on the ground as well, and is not
         // somewhere to be sent back to once the job is done.
         delete intentRef.current.target;
-        if (player.seated) {
+        if (player.seated || player.climb) {
+          if (player.climb) climbOut(player);
           player.seated = false;
           standFromSeat(ritual);
         }
@@ -1035,8 +1576,21 @@ export function World({
        * your head up off the freezer, and after that you are looking at it.
        */
       if (doing === 'eating') lookGoal.current = biteFraming(player, biteScratch);
+      const put = glanceRef?.current;
+      if (put && put !== glanced.current) {
+        glanced.current = put;
+        lookGoal.current = [put.x, liesAt(put.x, put.z), put.z];
+      }
       lastDoing.current = doing;
     }
+    // And after the radio, when they have put that down: it is at their feet, and they were looking where they were going.
+    const stoodAt = ritual.radio.stands;
+    if (stoodAt !== lastStands.current) {
+      const { move } = intentRef.current;
+      if (lastStands.current === null && stoodAt && !player.seated && !move?.forward && !move?.strafe) lookGoal.current = [stoodAt.x, stoodAt.y + 0.06, stoodAt.z];
+      lastStands.current = stoodAt;
+    }
+    if (!there) blinkIfSent(doing);
     lastStage.current = ritual.stage;
     // Every frame, because it is a comparison. It used to wait for a change of
     // stage, and somebody who had arrived before there was a world to arrive in
@@ -1046,7 +1600,7 @@ export function World({
     // --- Camera ----------------------------------------------------------
     const perspective = camera as THREE.PerspectiveCamera;
 
-    if (ritual.stage !== 'arriving') {
+    if (landed.current) {
       // The camera is the player's own eyes. No easing — a first person view
       // that lags its own head is nauseating. This branch now also carries the
       // kneeling stages, where the hands are busy but the body is still the
@@ -1056,9 +1610,9 @@ export function World({
       lookDirection(player, lookScratch);
       // Lying back: the same head, tipped up. The pitch limits in locomotion
       // are a standing neck's, so the recline is added here rather than there.
-      const lift = reclineLift(ritual);
-      if (lift > 0) {
-        const pitch = Math.min(1.45, player.pitch + lift);
+      tipped.current += (reclineLift(ritual) - tipped.current) * eased(LEAN_RATE);
+      if (tipped.current > 1e-3) {
+        const pitch = Math.min(1.45, player.pitch + tipped.current);
         const cosPitch = Math.cos(pitch);
         lookScratch.x = Math.cos(player.facing) * cosPitch;
         lookScratch.y = Math.sin(pitch);
@@ -1114,21 +1668,24 @@ export function World({
        * moments a body would actually register, and nothing else — a shake for
        * every event is a shake for none of them.
        */
-      if (ritual.machine.events.includes('compressor-start')) shakeCamera(motion, 0.5);
-      if (ritual.machine.events.includes('latch-clunk')) shakeCamera(motion, 0.3);
-      if (ritual.machine.events.includes('pressure-equalise')) shakeCamera(motion, 0.24);
-      // A storm arriving, once, on the step the weather turns over.
-      if (ritual.weather.changedTo === 'storm') shakeCamera(motion, 0.45);
+      shakeCamera(motion, jolt);
+      // A joint going down under one foot, and both of them coming down in the ballast.
+      for (const event of since(ritual.railEvents, lastRailEvent)) {
+        if (event.kind === 'step' && event.joint) shakeCamera(motion, 0.2);
+        if (event.kind === 'off' && event.fell) shakeCamera(motion, 0.42);
+      }
+      const upOnRail = ritual.rail !== null && ritual.rail.on !== null;
 
       const sway = stepCameraMotion(
         motion,
         {
-          speed: player.speed,
+          // Up on a rail it is one foot in front of the other, and those are counted there; and up a ladder it is one above the other.
+          speed: upOnRail || ladder.current ? 0 : player.speed,
           turnRate: delta > 0 ? turnRate / delta : 0,
           pitchRate,
           strafe,
           settled: player.seated || ritual.stargazing.posture === 'reclined',
-          braced: doing === 'reveal' ? 1 : bend.current,
+          braced: doing === 'reveal' ? 1 : Math.max(bend.current, down.current),
           scale: settings.reducedMotion ? 0 : 1,
         },
         delta,
@@ -1165,7 +1722,7 @@ export function World({
        */
       const near = Math.min(1, Math.max(0, (1.9 - distanceFromFire(player)) / 0.6));
       const leaning = doing === 'roasting' ? near : 0;
-      lean.current += (leaning - lean.current) * (1 - Math.exp(-LEAN_RATE * delta));
+      lean.current += (leaning - lean.current) * eased(LEAN_RATE);
       if (lean.current > 1e-3) {
         const over = roastEye(bearingFromFire(player));
         eyeScratch.x += (over.x - eyeScratch.x) * lean.current;
@@ -1176,12 +1733,32 @@ export function World({
       // And over the stump, the same way. Two of them, so that going from one
       // to the other is standing up out of the first and not a jump between.
       const bending = doing === 'assembling' ? overBench(player.position.x, player.position.z) : 0;
-      bend.current += (bending - bend.current) * (1 - Math.exp(-LEAN_RATE * delta));
+      bend.current += (bending - bend.current) * eased(LEAN_RATE);
       if (bend.current > 1e-3) {
         const [x, y, z] = benchEyeInWorld(aspect);
         eyeScratch.x += (x - eyeScratch.x) * bend.current;
         eyeScratch.y += (y - eyeScratch.y) * bend.current;
         eyeScratch.z += (z - eyeScratch.z) * bend.current;
+      }
+
+      // And out over the edge of a rock pool, or a box.
+      const bent = bentOver(doing);
+      if (bent) lastOver.current = bent.head;
+      down.current += ((bent?.much ?? 0) - down.current) * eased(LEAN_RATE);
+      const out4 = leaningOut.current.set(0, 0, 0, 0);
+      if (down.current > 1e-3 && lastOver.current) {
+        const over = lastOver.current();
+        out4.set(over.x - eyeScratch.x, over.y - eyeScratch.y, over.z - eyeScratch.z, 1).multiplyScalar(down.current);
+        eyeScratch.x += out4.x;
+        eyeScratch.y += out4.y;
+        eyeScratch.z += out4.z;
+      }
+
+      // And over to one side, with nothing under that foot.
+      const over = ritual.rail && !settings.reducedMotion ? headUp(ritual.rail, player.facing) : null;
+      if (over) {
+        eyeScratch.x += over.x;
+        eyeScratch.z += over.z;
       }
 
       camera.position.set(
@@ -1192,17 +1769,21 @@ export function World({
       if (stickRef.current) {
         const { marshmallow } = ritual;
         // The stick goes on being held when there is nothing left on it.
-        const at = marshmallow.fallen && stickIsOurs ? ritual.roastInput.position : marshmallow.position;
+        const at = marshmallow.fallen && ours ? ritual.roastInput.position : marshmallow.position;
         const from = heldFrom(at);
         // Carried in with the player and put out over the coals as they get
         // down to it. The model has it there from the start, two metres ahead
         // of whoever is supposed to be holding it.
-        const carried = stickIsOurs ? 1 - lean.current : 0;
+        const carried = ours ? 1 - lean.current : 0;
         stickAt.x = at.x + (camera.position.x + cameraForward.x * 0.56 + cameraRight.x * 0.1 - at.x) * carried;
         stickAt.y = at.y + (camera.position.y - 0.36 - at.y) * carried;
         stickAt.z = at.z + (camera.position.z + cameraForward.z * 0.56 + cameraRight.z * 0.1 - at.z) * carried;
         stickAt.y = Math.max(stickAt.y, overWood(ritual.fire.logs, stickAt.x, stickAt.z, marshmallow.radius));
-        placeStick(stickRef.current, stickAt, from, stickLie(aspect));
+        // Theirs is in their hand, and there is none of it to see until they are down by the fire with it.
+        const theirs = ours ? null : (store.campfire?.roster.get(maker ?? '')?.hand ?? null);
+        stickRef.current.visible = ours || theirs !== null;
+        if (theirs) theirReach.current = layStick(stickRef.current, stickAt, theirs);
+        else placeStick(stickRef.current, stickAt, from, stickLie(aspect));
       }
       targetRef.current.set(
         camera.position.x + lookScratch.x,
@@ -1217,22 +1798,29 @@ export function World({
        * camera stays where it belongs — on the player's eyes — so what is left
        * of that composed shot is the part that never needed to cost agency.
        */
-      const fovTarget = lensFor(doing, size.width / size.height, ritual.stargazing.binoculars);
+      const fovTarget = lensNow(doing);
       camera.lookAt(targetRef.current);
       // Roll last, because `lookAt` rebuilds the whole orientation from world
       // up and would throw away anything applied before it.
-      if (sway.roll !== 0) camera.rotateZ(sway.roll);
+      tilt.current += ((bent && isListening(ritual) && !settings.reducedMotion ? HEAD_TILT * bent.much : 0) - tilt.current) * eased(LEAN_RATE);
+      if (sway.roll !== 0 || Math.abs(tilt.current) > 1e-3 || over) camera.rotateZ(sway.roll - tilt.current - (over?.roll ?? 0));
+      if (over) camera.rotateX(over.nod);
       if (Math.abs(perspective.fov - (fovTarget + sway.fov)) > 0.01) {
         // On what came out of the machine it closes slowly, along with the step
         // up to it. Everywhere else it is only the eyes settling on the work.
-        const closing = doing === 'reveal' && !settings.reducedMotion ? 1.8 : 9;
-        perspective.fov += (fovTarget + sway.fov - perspective.fov) * (1 - Math.exp(-closing * delta));
+        perspective.fov += (fovTarget + sway.fov - perspective.fov) * eased(doing === 'reveal' && !settings.reducedMotion ? 1.8 : 9);
         perspective.updateProjectionMatrix();
       }
-      publishVignette(lastVignette, sway.vignette);
+      publish('--motion-vignette', lastVignette, sway.vignette);
       // Weight, not just timing: creeping up on something should not thud, and
       // `moving` is already the term the dip is scaled by.
-      if (sway.footfall) onFootfall?.(Math.min(1, player.speed / 1.4));
+      if (sway.footfall) {
+        tracks.step(ME, player.position, player.facing);
+        onFootfall?.(Math.min(1, player.speed / 1.4));
+      }
+      const rung = footOn(ladder.current);
+      if (rung !== footWasOn.current) onFootfall?.(0.75, rung > 0 ? 'iron' : undefined);
+      footWasOn.current = rung;
       // Handed to next frame's hand placement. See `heldSwing`'s comment for
       // why this is a ref and not a local.
       heldSwing.current = heldSwingOf(sway);
@@ -1241,20 +1829,22 @@ export function World({
 
     // Composed stages have no body under them, so nothing is squeezing the
     // frame. Released rather than left where the last playable frame put it.
-    publishVignette(lastVignette, 0);
+    publish('--motion-vignette', lastVignette, 0);
     // And the arm stops trailing, for the same reason: a composed shot is not
     // being held by anybody. Zeroed outright rather than eased, because the
     // stage change is already a cut in framing and easing one term across it
     // would be the only thing still moving.
     if (heldSwing.current.yaw !== 0) heldSwing.current = NO_SWING;
 
-    const pose = arrivalPose(arrivalRef.current);
-    // Reduced motion damps the ease rather than removing it — an instant cut
-    // between stages is more disorienting, not less.
-    const ease = settings.reducedMotion ? 6 : 2.6;
+    // Walked in, or stood in one place after another along the way, for
+    // somebody who has asked not to be moved: see `blink.ts`.
+    const along = settings.reducedMotion ? standsOnTheWay(arrivalRef.current) : arrivalRef.current;
+    if (settings.reducedMotion && along !== onTheWay.current && !there && !opening) closeEyes(blink.current);
+    else onTheWay.current = along;
+    const pose = arrivalPose(onTheWay.current);
     // Before the first picture there is nowhere to ease from: the canvas starts
     // its camera on the ground, and the game opened with a head coming up off it.
-    const factor = opening ? 1 : 1 - Math.exp(-ease * delta);
+    const factor = opening || settings.reducedMotion ? 1 : 1 - Math.exp(-2.6 * delta);
 
     camera.position.x += (pose.position[0] - camera.position.x) * factor;
     camera.position.y += (pose.position[1] - camera.position.y) * factor;
@@ -1272,11 +1862,34 @@ export function World({
     camera.lookAt(targetRef.current);
   });
 
-  const inHand = useRef(null) as HandLit;
-  const showStick = ritual.stage === 'roasting';
-  const showSandwichOnTray = ritual.stage === 'reveal' && ritual.sandwich !== null;
-  const showSandwichInHand = (ritual.stage === 'eating' || ritual.stage === 'after') && ritual.sandwich !== null;
-  const embers = isEmberBed(ritual.fire);
+  /** What year it is, which is written on some of what there is to find, and how long the rest has been there. */
+  const whenItIs = useCallback(
+    (id: string) => ({ year: new Date(ritual.stargazing.epochMs).getUTCFullYear(), ago: ritual.leftHere.find(({ secretId }) => secretId === id)?.ago ?? 0, visit: ritual.options.visitIndex ?? 1 }),
+    [ritual],
+  );
+  const inHand = useRef([]) as HandLit;
+  /** Both hands are on something, or in front of the eyes, and what else they had is put by. */
+  const callingRef = useRef(false);
+  const whistlingRef = useRef(false);
+  const shadowRef = useRef(false);
+  const bookRef = useRef(false);
+  /** 0..1 how far their eyes are used to having their back to the fire. */
+  const outwardRef = useRef(0);
+  const fingerRef = useRef(false);
+  const armsOutRef = useRef(false);
+  const handsBusy = (): boolean => anchored || ritual.stage === 'arriving' || ritual.stargazing.binoculars || callingRef.current || whistlingRef.current || shadowRef.current || bookRef.current || isListening(ritual);
+  /** The s'more is held in the right one, and so is the rod. */
+  const rightHandBusy = (): boolean =>
+    handsBusy() ||
+    fingerRef.current ||
+    armsOutRef.current ||
+    ladder.current !== null ||
+    ritual.stage === 'machine' ||
+    ritual.stage === 'reveal' ||
+    (showSandwichInHand && arm.current.lowered < 1);
+  const kitMaterial = useKitMaterial(settings);
+  // One that nobody has is not hanging in the air over the coals.
+  const showStick = ritual.making === 'roasting' && ritual.whose !== 'nobodys';
 
   return (
     <HandLitContext.Provider value={inHand}>
@@ -1284,32 +1897,55 @@ export function World({
 
       <Campsite
         seed={seedNumber}
+        {...(onStrike ? { onStrike } : {})}
         weather={ritual.weather}
+        place={ritual.place}
+        discovery={ritual.discovery}
+        flames={() => ({ bright: Math.min(1, ritual.fire.flame) * settings.fireBrightness, highM: ritual.fire.flameHeight })}
+        torch={ritual.torch}
+        lending={() => (isReading(ritual) ? registerId(ritual) : null)}
         // The hour the simulation is actually at. Six hours of real sky run
         // across a session and, until this line, none of it reached the screen.
         sky={ritual.stargazing.sky}
         settings={settings}
-        // The environment's own draw distance, capped by the quality tier so
-        // a generous site cannot blow the budget on a weak device.
-        drawDistance={Math.min(qualitySettings.drawDistance, environment?.scene.drawDistanceM ?? 30)}
-        {...(environment ? { environmentId: environment.id, clearDistance: environment.scene.drawDistanceM } : {})}
+        drawDistance={drawDistance}
+        {...(environment ? { environmentId: environment.id, clearDistance: environment.scene.drawDistanceM, machineStands: environment.machine.stands } : {})}
         // The world is drawn at least as far as it can be walked.
         walkableRadius={walkable.radius}
         fuelPatches={ritual.gathering.patches}
+        fuelPlaces={campground.fuel}
         landmarks={ritual.landmarks}
-        curios={ritual.curios}
-        onLookCloser={(secretId) => touchIfInReach(`look:${secretId}`)}
+        leftHere={ritual.leftHere}
+        astray={astray}
+        onGrown={setPlantings}
         onVisitLandmark={(id) => {
           // Reachable only from where you are standing, for the same reason
           // the firewood is: a tap on something across the clearing is a walk.
           const landmark = ritual.landmarks.find((l) => l.id === id);
           if (!landmark) return;
+          // What can be got into is that as well as something to be told about.
+          if (id === tubId(ritual)) {
+            if (!sitsIn(ritual, player)) touchIfInReach(id);
+            return;
+          }
+          // And so is what there is something in, or something to hear.
+          if (id === registerId(ritual) || id === wallId(ritual)) {
+            touchIfInReach(id);
+            return;
+          }
           const reach = landmark.kind === 'natural' ? 2 : 1.5;
-          if (Math.hypot(player.position.x - landmark.x, player.position.z - landmark.z) > reach) return;
+          const now = nowAt(walkable, landmark);
+          const inReach = Math.hypot(player.position.x - now.x, player.position.z - now.z) <= reach;
+          footwork(id, inReach);
+          if (!inReach) return;
           const met = visitLandmark(ritual, id);
           if (!met) return;
-          if (met.telling) store.setNotice(met.telling);
+          store.tell(id, met.telling ? inTurns(met.telling) : []);
           store.touch();
+        }}
+        onGoIn={(at) => {
+          // The ground behind it, which is what a tap is taken for, is round the back of the wall.
+          if (!handsUp() && !reading() && !isListening(ritual)) Object.assign(intentRef.current, { target: pointedAt(at, player, walkable), sit: false });
         }}
         onGather={(patchId) => {
           /*
@@ -1321,16 +1957,20 @@ export function World({
            * the armful filled itself on the way over and the walk that was
            * meant to be the cost of the wood cost nothing at all.
            */
-          const patch = patchAt(ritual.gathering, patchId);
-          if (!patch) return;
-          if (Math.hypot(player.position.x - patch.x, player.position.z - patch.z) > GATHER_REACH) return;
+          const there = campground.fuel.find(({ id }) => id === patchId);
+          if (!there) return;
+          const inReach = Math.hypot(player.position.x - there.x, player.position.z - there.z) <= GATHER_REACH;
+          footwork(patchId, inReach);
+          if (!inReach) return;
           const result = gatherFuel(ritual, patchId);
           if (result.full) store.setNotice('Your arms are full. Take it back to the fire first.');
           else if (result.empty) store.setNotice('Nothing left here worth carrying.');
-          else if (result.taken) store.setNotice(result.introduction ?? describeArmful(ritual.gathering));
+          else if (result.introduction) store.setNotice(result.introduction);
+          else if (result.taken) store.report(seen(describeArmful(ritual.gathering)));
           store.touch();
         }}
         onTakeWood={(woodId) => {
+          footwork('woodpile', lastReach.current === 'woodpile');
           tendFire(ritual, { type: 'add-log', woodId });
           /*
            * The wood introduces itself, once, as you put it on.
@@ -1345,11 +1985,13 @@ export function World({
            * rate off a panel.
            */
           const wood = WOOD_TYPES[woodId];
-          if (wood) store.setNotice(`${wood.label}. ${wood.note}`);
+          if (wood) store.tell(`wood:${woodId}`, inTurns(`${wood.label}. ${wood.note}`));
           store.touch();
         }}
         {...(walkable.basin ? { basin: walkable.basin } : {})}
         {...(wood ? { wood } : {})}
+        stones={stones}
+        fallen={fallen}
         {...(environment
           ? {
               palette: {
@@ -1357,23 +1999,19 @@ export function World({
                 foliage: environment.scene.nightPalette.foliage,
                 fog: environment.scene.fog.colour,
                 sky: environment.scene.nightPalette.zenith,
+                ...(environment.scene.nightPalette.water ? { water: environment.scene.nightPalette.water } : {}),
               },
-              // Which wood this campsite offers, in the order the pile shows it.
-              fuelIds: environment.fuel.sources.map((source) => source.woodId),
+              ...(fuelIds ? { fuelIds } : {}),
               understorey: undergrowthKits,
               keepOut,
             }
           : {})}
       />
 
-      <Radio
-        radio={ritual.radio}
-        settings={settings}
-        campsiteSeed={state.campsiteSeed}
-        position={LAYOUT.radio}
-        rotationY={-0.7}
-        onTouch={touchIfInReach}
-      />
+      <Radio radio={ritual.radio} settings={settings} campsiteSeed={state.campsiteSeed} position={radioAt} rotationY={Math.PI / 2 - (stands?.facing ?? 0)} onTouch={touchIfInReach} />
+      {otherSet && ritual.otherSet && (
+        <OtherRadio radio={ritual.radio} settings={settings} campsiteSeed={state.campsiteSeed} on={ritual.otherSet.on} station={ritual.otherSet.station} stands={otherSet} onTouch={touchIfInReach} />
+      )}
 
       {/* The water, where the manifest actually has any. Absent entirely at a
           salt flat, a mesa or a rail siding. */}
@@ -1387,23 +2025,160 @@ export function World({
         onTouch={touchIfInReach}
       />
 
+      {ritual.tidepools && (
+        <TidePools
+          ritual={ritual}
+          settings={settings}
+          water={environment?.scene.nightPalette.water ?? '#16242c'}
+          seed={seedNumber}
+          onTouch={touchIfInReach}
+          // Nobody puts the hand with the s'more in it into the sea.
+          canTouch={() => !anchored && !(showSandwichInHand && arm.current.lowered < 1)}
+          {...(dippingRef ? { dippingRef } : {})}
+          {...(grabbedFuelRef ? { grabbedRef: grabbedFuelRef } : {})}
+        />
+      )}
+
+      {ritual.soak && (
+        <Soak
+          ritual={ritual}
+          player={player}
+          settings={settings}
+          water={environment?.scene.nightPalette.water ?? '#16242c'}
+          groundY={terrainHeight(ritual.soak.x, ritual.soak.z, walkable.seed, walkable.amplitude, walkable.basin)}
+          handMaterial={handMaterial}
+          onTouch={touchIfInReach}
+          onPlug={onPlug}
+          canTouch={() => !anchored && !(showSandwichInHand && arm.current.lowered < 1)}
+          {...(dippingRef ? { dippingRef } : {})}
+          {...(grabbedFuelRef ? { grabbedRef: grabbedFuelRef } : {})}
+          upRef={fingerRef}
+        />
+      )}
+
+      <Finds
+        finds={finds}
+        left={left}
+        settings={settings}
+        when={whenItIs}
+        many={(id) => (ritual.gift?.secretId === id ? ritual.gift.there : Infinity)}
+        seen={seenOf.current}
+        looking={() => findAtHand()?.id ?? null}
+        torchOn={() => ritual.torch.held && ritual.torch.on}
+        daylight={() => ritual.stargazing.sky.sun.daylight}
+        damp={() => weatherLook(ritual.weather).wet}
+        // Pressed while they are looking at it, it is only their finger on it.
+        onTouch={(id) => (findBefore() && id === `look:${findBefore()!.id}` ? footwork(id, true) : touchIfInReach(id))}
+      />
+
+      {ritual.mothSheet && (
+        <MothSheet
+          ritual={ritual}
+          player={player}
+          settings={settings}
+          ground={groundAt}
+          handMaterial={handMaterial}
+          onTouch={touchIfInReach}
+          canTouch={() => !anchored && !(showSandwichInHand && arm.current.lowered < 1)}
+          {...(dippingRef ? { dippingRef } : {})}
+          {...(grabbedFuelRef ? { grabbedRef: grabbedFuelRef } : {})}
+          upRef={fingerRef}
+        />
+      )}
+
       {/* The named constellations, at the real altitude and azimuth for the
           session's date, and whatever is streaking across them. */}
-      <NightSky ritual={ritual} still={settings.reducedMotion} />
+      <NightSky ritual={ritual} still={settings.reducedMotion} flicker={settings.flicker} />
 
-      {/* The torch. One spot light, and only while it is lit. */}
+      {/* What is in their hands besides the s'more: the torch in the left, the rod in the right. */}
       <Torch
         torch={ritual.torch}
         player={player}
         settings={settings}
         restPosition={LAYOUT.torch}
-        onTouch={touchIfInReach}
+        ground={groundAt}
+        swing={heldSwing}
+        leanRef={leaningOut}
+        closeTo={() => {
+          const find = findAtHand();
+          return find && { away: awayFrom(find), across: Math.max(find.wide, find.high) * 0.62, foot: footOf(find, size, freeRef?.current ?? null) };
+        }}
+        handMaterial={handMaterial}
+        busy={handsBusy}
+        onTouch={touchTorch}
       />
+      {ritual.calling.place && (
+        <CallingHands ritual={ritual} player={player} settings={settings} swing={heldSwing} handMaterial={handMaterial} upRef={callingRef} />
+      )}
+      {ritual.whistle && (
+        <WhistlingHands ritual={ritual} player={player} settings={settings} swing={heldSwing} handMaterial={handMaterial} upRef={whistlingRef} />
+      )}
+      {ritual.rail && <ArmsOut ritual={ritual} player={player} settings={settings} handMaterial={handMaterial} upRef={armsOutRef} />}
+      {finds.some(({ rungs }) => rungs) && (
+        <OnTheRungs ladderRef={ladder} settings={settings} handMaterial={handMaterial} oneHanded={() => ritual.torch.held} isThere={() => findAtHand() !== null} />
+      )}
+      {ritual.shadowPlay && (
+        <ShadowPlay
+          play={ritual.shadowPlay}
+          player={player}
+          settings={settings}
+          swing={heldSwing}
+          leanRef={leaningOut}
+          grid={drawnGrid}
+          outwardRef={outwardRef}
+          upRef={shadowRef}
+        />
+      )}
+      {ritual.register && readingSeat && walkable.basin && (
+        <Register
+          ritual={ritual}
+          register={ritual.register}
+          player={player}
+          settings={settings}
+          seat={readingSeat}
+          towards={walkable.basin.bearing}
+          textScale={state.accessibility.textScale}
+          named={state.accessibility.highContrast}
+          handMaterial={handMaterial}
+          {...(dippingRef ? { dippingRef } : {})}
+          {...(grabbedFuelRef ? { grabbedRef: grabbedFuelRef } : {})}
+          upRef={bookRef}
+        />
+      )}
+      {ritual.listening && fold && (
+        <Listening
+          ritual={ritual}
+          fold={fold}
+          player={player}
+          settings={settings}
+          ground={groundAt}
+          handMaterial={handMaterial}
+          upRef={fingerRef}
+          outwardRef={outwardRef}
+        />
+      )}
+      {ritual.tidepools?.low && <PoolHand ritual={ritual} player={player} settings={settings} handMaterial={handMaterial} upRef={fingerRef} />}
+      {ritual.fishing.phase !== 'stowed' && (
+        <RodInTheHand
+          ritual={ritual}
+          player={player}
+          settings={settings}
+          swing={heldSwing}
+          material={kitMaterial}
+          handMaterial={handMaterial}
+          busy={rightHandBusy}
+        />
+      )}
 
-      <Wildlife ritual={ritual} settings={settings} walkable={walkable} />
+      <Wildlife ritual={ritual} settings={settings} campground={campground} plantings={plantings} tracks={tracks} most={quality === 'low' ? 90 : 600} />
 
+      <group position={[0, 0.45, 0]}>
+        <Moths environmentId={environment?.id} by="fire" lit={() => ritual.fire.flame * (1 - ritual.stargazing.sky.sun.daylight)} weather={ritual.weather} settings={settings} />
+      </group>
       <Fire
         fire={ritual.fire}
+        wind={ritual.weather}
+        daylight={() => ritual.stargazing.sky.sun.daylight}
         settings={settings}
         maxParticles={qualitySettings.maxParticles}
         /*
@@ -1437,6 +2212,7 @@ export function World({
          * which is one pass rather than a cube's six.
          */
         shadows={quality === 'high'}
+        outwardRef={outwardRef}
         onWorkBed={({ x, z, inward }) => {
           if (!atThePit(player)) return;
           /*
@@ -1451,12 +2227,13 @@ export function World({
            */
           if (inward > BANK_SWEEP) {
             tendFire(ritual, { type: 'bank' });
-            store.setNotice('Ash over the coals. They will keep.');
+            store.explain('ash over the coals', 'Ash over the coals. They will keep.');
           } else if (ritual.gathering.armful.length > 0) {
             const before = describeArrangement(ritual.fire);
             if (layFuel(ritual, { spot: { x, z } })) {
               const after = describeArrangement(ritual.fire);
-              store.setNotice(after !== before ? arrangementNote(after) : describeArmful(ritual.gathering));
+              if (after !== before) store.explain(`wood laid ${after}`, arrangementNote(after));
+              else store.report(seen(describeArmful(ritual.gathering)));
             }
           } else {
             tendFire(ritual, { type: 'rake' });
@@ -1474,7 +2251,7 @@ export function World({
           const before = describeArrangement(ritual.fire);
           tendFire(ritual, { type: 'move-log', logId, spot: { x, z } });
           const after = describeArrangement(ritual.fire);
-          if (after !== before) store.setNotice(arrangementNote(after));
+          if (after !== before) store.explain(`wood laid ${after}`, arrangementNote(after));
           store.touch();
         }}
         canTouch={() => atThePit(player) && handsFreeForTheFire(ritual.stage)}
@@ -1493,6 +2270,10 @@ export function World({
           machine={ritual.machine}
           settings={settings}
           onAction={(action) => {
+            // From further off than that it is the way over to it, and not a
+            // hand on it: see `handleTap`. It was both, and its door came open
+            // for somebody on the other side of the fire.
+            if (!reachesMachine(ritual, player, walkable)) return;
             // Synchronous: a control the player physically operates must
             // respond within the same frame (ARCHITECTURE §10).
             operateMachine(ritual, action);
@@ -1500,13 +2281,19 @@ export function World({
           }}
           hintEnabled={ritual.stage === 'machine' || ritual.stage === 'reveal'}
           darkness={() => 1 - ritual.stargazing.sky.sun.daylight}
+          stands={environment?.machine.stands}
+          shows={environment?.machine.shows}
+          weathered={environment?.machine.weathered}
+          mine={marked}
+          mud={floorByDay(environment?.id)}
+          water={environment?.scene.nightPalette.water ?? undefined}
+          wet={() => weatherLook(ritual.weather).wet}
         />
       </group>
 
       <Bench
         ritual={ritual}
         settings={settings}
-        ours={!spectating}
         onBag={() => {
           if (ritual.nightOver) store.setNotice(describeTooEarly());
           else if (ritual.stage === 'at-fire' || ritual.stage === 'after') {
@@ -1522,26 +2309,29 @@ export function World({
           settings={settings}
           stickRef={stickRef}
           logs={ritual.fire.logs}
-          ours={stickIsOurs}
+          ours={ours}
+          reachRef={theirReach}
         />
       )}
 
       {/* The s'more they have just built: in their hand on the way over, and on
           the tray from the moment it is put in until the door opens on what it
-          became. Visible through the smoked window while the machine works. */}
-      {ritual.stage === 'machine' && (
+          became. Visible through the smoked window while the machine works.
+          Somebody else's is on the stump until then, and one that whoever built
+          it has walked off with is not here. */}
+      {ritual.making === 'machine' && (ritual.machine.loaded || ritual.whose !== 'nobodys') && (
         <Carried
           ritual={ritual}
           settings={settings}
           player={player}
           swing={heldSwing}
-          ours={!spectating}
-          lookedAt={() => sinceBuilt.current >= LAST_LOOK_S}
+          ours={ours}
+          lookedAt={() => sinceBuilt.current >= LAST_LOOK_S && !holdsStill(blink.current)}
           handMaterial={handMaterial}
         />
       )}
 
-      {showSandwichOnTray && ritual.sandwich && (
+      {ritual.onTray && (
         <group
           position={machineToWorld([...ON_THE_TRAY])}
           /*
@@ -1588,7 +2378,7 @@ export function World({
             }
           }}
         >
-          <Sandwich sandwich={ritual.sandwich} bite={null} settings={settings} />
+          <Sandwich sandwich={ritual.onTray} bite={null} settings={settings} />
         </group>
       )}
 
@@ -1607,7 +2397,17 @@ export function World({
         on the lens and on nothing a player would want to see.
       */}
       {showSandwichInHand && ritual.sandwich && handGeometry && (
-        <group ref={heldRef} name="held">
+        <group
+          ref={heldRef}
+          name="held"
+          onPointerDown={(event) => {
+            event.stopPropagation();
+            if (!onTheSmoreRef || !inFingersRef.current) return;
+            // Which side was pressed becomes which side is bitten.
+            const { x, z } = inFingersRef.current.worldToLocal(event.point.clone());
+            onTheSmoreRef.current = { side: sideAt(x, z), pointerId: event.pointerId };
+          }}
+        >
           <mesh ref={handRef} name="hand" geometry={handGeometry} material={handMaterial} castShadow={false} />
           {/* A quarter turn, so side 0 is the near one and its key light is on
               the side the player is looking at. And stood up straight: a stack
@@ -1619,39 +2419,43 @@ export function World({
               bites={bitesDrawn}
               settings={settings}
               turnedRef={inFingersRef}
-              {...(onBite === undefined ? {} : { onBite })}
             />
           </group>
         </group>
       )}
 
-      {/*
-        And on the ground, where you left it.
+      <Crumbs crumbs={crumbs} settings={settings} floor={liesAt} />
 
-        Drawn from the record the offering carries rather than from a generic
-        prop, because it is the s'more you made: the same browning, the same
-        crooked stack, the same chocolate. A placeholder here would quietly
-        undo the whole reason the ritual bothers to derive an appearance.
-
-        Set down flat and not spinning — it is sitting in the duff, not being
-        presented — and it disappears the moment something takes it.
-      */}
       {ritual.offering && (
-        <group name="offering" position={[ritual.offering.x, 0.02, ritual.offering.z]}>
-          <Sandwich sandwich={ritual.offering.sandwich} bite={null} settings={settings} lit={false} />
-        </group>
+        <LeftOut
+          offering={ritual.offering}
+          height={liesAt(ritual.offering.x, ritual.offering.z)}
+          heldAt={isNear(glanceRef?.current, ritual.offering) ? heldAt.current : null}
+          settings={settings}
+        />
       )}
 
-      {/* Ember glow reflected on the ground: a quiet cue that the coals are
-          ready, which is the roasting discovery the spec wants unlabelled. */}
-      {embers && (
-        <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.008, 0]}>
-          <circleGeometry args={[0.9, 16]} />
-          <meshBasicMaterial color={0xff5f18} transparent opacity={0.06} depthWrite={false} toneMapped={false} />
-        </mesh>
-      )}
     </HandLitContext.Provider>
   );
+}
+
+/**
+ * How hard this step jolts whoever is standing there: the compressor pulling in,
+ * the latch, the machine letting its breath go, a storm arriving.
+ *
+ * Asked every step, because every one of them is there for one step and a
+ * picture can be several. Asked once a picture, it was whichever came last.
+ */
+function joltOf({ machine: { events }, weather }: RitualState): number {
+  if (events.includes('compressor-start')) return 0.5;
+  if (weather.changedTo === 'storm') return 0.45;
+  if (events.includes('latch-clunk')) return 0.3;
+  return events.includes('pressure-equalise') ? 0.24 : 0;
+}
+
+/** The same place, give or take the edge of the pit it was moved out of. */
+function isNear(a: { x: number; z: number } | null | undefined, b: { x: number; z: number }): boolean {
+  return a != null && Math.hypot(a.x - b.x, a.z - b.z) < 0.6;
 }
 
 /** A neck's limit, and far enough from the pole that the horizon cannot spin. */
@@ -1668,10 +2472,10 @@ function clampPitch(pitch: number): number {
  * as testable — so the write is gated on a visible change and otherwise the
  * DOM is not touched at all.
  */
-function publishVignette(last: { current: number }, value: number): void {
+function publish(property: '--motion-vignette' | '--motion-blink', last: { current: number }, value: number): void {
   if (typeof document === 'undefined') return;
   const next = Math.round(value * 100) / 100;
   if (next === last.current) return;
   last.current = next;
-  document.documentElement.style.setProperty('--motion-vignette', String(next));
+  document.documentElement.style.setProperty(property, String(next));
 }

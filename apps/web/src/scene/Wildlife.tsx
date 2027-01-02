@@ -2,273 +2,286 @@
  * The animals.
  *
  * They are not pets, not collectibles and not a compendium (spec §7): there is
- * no name plate, no capture, no counter and nothing to feed. What the renderer
- * does is make them *legible* — you can tell something is out there, roughly
- * how big, roughly how close, and whether it is watching you or leaving.
+ * no name plate, no capture, no counter and nothing to feed. What each of them
+ * looks like is `render/animal*.ts`, made from the note its campsite has about
+ * it. Where it is and what it is doing is the simulation's, which has to be
+ * told what there is here to sit on first.
  *
- * Everything about an animal's appearance is derived deterministically from
- * its species id, so the fox at Pine Hollow is the same fox on every visit and
- * on every device, without a single byte of art. Individuals get a small
- * stable offset from their own id, which is the "recognisable detail" the
- * significance model talks about.
+ * All the kinds at a campsite are painted on one sheet, so they are one
+ * material, and however many of a kind have come they are one thing to draw.
  *
- * The strongest cue at night is eyeshine: two points of reflected firelight
- * that appear before the body resolves out of the dark. That is how you
- * actually notice an animal at a campsite, so it is how you notice one here.
+ * The strongest cue at night is eyeshine: two points of light that are there
+ * before there is any animal round them. That is how you actually notice one
+ * at a campsite, so it is how you notice one here.
  */
 
 import { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
-import {
-  Rng,
-  animalsPresent,
-  hashString,
-  hashToUnit,
-  terrainHeight,
-  type RitualState,
-  type WalkableWorld,
-  type WildlifeAnimal,
-} from '@somemore/sim';
-import { createPs1Material, type RenderSettings } from '../render/ps1.js';
-import { getTexture } from '../render/textures.js';
+import { clamp01, hashString, illumination, type PlacedLandmark, type RitualState, type WildlifeCountry } from '@somemore/sim';
+import { ANIMALS } from '../render/animalModels.js';
+import { AnimalSheet } from '../render/animalSheet.js';
+import { seenThroughIt } from '../render/mist.js';
+import { createPs1Material, pointSize, releasePs1Material, type RenderSettings } from '../render/ps1.js';
+import type { Campground } from './campground.js';
+import { countryOf } from './country.js';
+import { WATER, waterMirror } from '../render/water.js';
+import { AFLOAT, Party, type Hides } from './party.js';
+import { Swarms } from './Swarms.js';
+import { treadOf, type Tracks } from './tracks.js';
+import type { Planting } from './undergrowth.js';
 
-/** As many as the simulation will ever have present at once, plus headroom. */
-const POOL_SIZE = 4;
-
-/** A species' silhouette, derived from its id and nothing else. */
-export interface AnimalBuild {
-  /** Shoulder height, metres. */
-  height: number;
-  /** Nose to rump, metres. */
-  length: number;
-  width: number;
-  /** Fur colour. */
-  color: THREE.Color;
-  /** Eyeshine colour — most mammals green, some amber. */
-  eyeColor: THREE.Color;
-  earHeight: number;
-  tailLength: number;
-  /** Radians per second of the idle head movement. */
-  fidget: number;
-}
+/** How many eyes there can be to see at once. */
+const EYES = 64;
+/** An eye that has caught the light, metres across: the glare of it, and not the eye. */
+const GLARE_M = 0.03;
+/** Nearer together than this and two eyes are one, texels. */
+const TWO_EYES_PX = 2.2;
+/** How far off a pair of them is as bright as it ever is, and that of one that has come to be looked at. */
+const AS_BRIGHT_AT_M = 26;
+const COME_TO_LOOK_M = 60;
 
 /**
- * Builds a silhouette from a species id.
+ * Whether these are shut, which is every few seconds and not for long.
  *
- * The catalogue describes behaviour, not anatomy, so the shape is inferred:
- * shy animals skew smaller and darker, curious ones squatter and lighter. It
- * is a guess, but a *stable* guess, and being wrong about the exact size of a
- * fictional campsite animal costs nothing while being inconsistent about it
- * would cost the illusion.
+ * It is the whole of what tells two eyes from two of anything else, as far off
+ * as that. `of` is whose they are, 0..1: no two of them do it together.
  */
-export function buildFor(speciesId: string, shyness: number, curiosity: number): AnimalBuild {
-  const rng = new Rng(hashString(`animal:${speciesId}`));
-  const bulk = hashToUnit(hashString(`bulk:${speciesId}`), 0x9e37);
-  const height = 0.14 + bulk * 0.46 - shyness * 0.05;
-  const length = height * (1.5 + curiosity * 0.5 + rng.next() * 0.4);
-  const hue = 0.02 + rng.next() * 0.1;
-  const saturation = 0.18 + rng.next() * 0.34;
-  const lightness = 0.14 + (1 - shyness) * 0.16 + rng.next() * 0.08;
-  return {
-    height,
-    length,
-    width: height * (0.5 + rng.next() * 0.24),
-    color: new THREE.Color().setHSL(hue, saturation, lightness),
-    eyeColor: new THREE.Color().setHSL(rng.chance(0.7) ? 0.26 : 0.11, 0.75, 0.62),
-    earHeight: height * (0.12 + rng.next() * 0.3),
-    tailLength: length * (0.15 + rng.next() * 0.6),
-    fidget: 0.6 + rng.next() * 1.6,
-  };
-}
-
-interface AnimalSlot {
-  group: THREE.Group;
-  head: THREE.Group;
-  eyes: THREE.Mesh;
-  body: THREE.Mesh;
-  ears: THREE.Mesh;
-  tail: THREE.Mesh;
-  material: THREE.MeshStandardMaterial;
-  eyeMaterial: THREE.MeshBasicMaterial;
-  speciesId: string | null;
-}
+export const blinks = (seconds: number, of: number): boolean => (seconds + of * 41) % (2.9 + of * 2.6) < 0.14;
 
 export interface WildlifeProps {
   ritual: RitualState;
   settings: RenderSettings;
-  walkable: WalkableWorld;
+  campground: Campground;
+  /** What is growing there, which small ones have to be seen over. */
+  plantings: readonly Planting[];
+  /** Where what they leave behind them on the ground goes. */
+  tracks: Tracks;
+  /** The most there may be of anything that comes in its hundreds. */
+  most: number;
 }
 
-export function Wildlife({ ritual, settings, walkable }: WildlifeProps): React.ReactElement {
+/** The campsite as the animals know it. Worked out once, out of what is already standing. */
+function useCountry(campground: Campground, landmarks: readonly PlacedLandmark[], plantings: readonly Planting[]): WildlifeCountry {
+  return useMemo(() => countryOf(campground, landmarks, plantings), [campground, landmarks, plantings]);
+}
+
+/** One kind of animal in the scene, and the same upside down if there is water by it. */
+interface Shown {
+  readonly party: Party;
+  readonly mesh: THREE.Mesh;
+  inWater: THREE.Mesh | null;
+  /** Whose it is, 0..1, for whatever each of them does in its own time. */
+  readonly of: number;
+}
+
+function takeDown({ party, mesh, inWater }: Shown): void {
+  mesh.removeFromParent();
+  party.dispose();
+  if (!inWater) return;
+  inWater.removeFromParent();
+  const material = inWater.material as THREE.MeshStandardMaterial;
+  releasePs1Material(material);
+  material.dispose();
+}
+
+export function Wildlife({ ritual, settings, campground, plantings, tracks, most }: WildlifeProps): React.ReactElement {
   const rootRef = useRef<THREE.Group>(null);
-
-  const furMaterial = useMemo(
-    () =>
-      createPs1Material({
-        settings,
-        map: getTexture('noise', { size: 32 }),
-        roughness: 0.95,
-        flatShading: true,
-      }),
-    [settings],
-  );
-
-  const slots = useMemo<AnimalSlot[]>(() => {
-    const made: AnimalSlot[] = [];
-    for (let i = 0; i < POOL_SIZE; i++) {
-      const group = new THREE.Group();
-      group.visible = false;
-
-      const material = furMaterial.clone();
-      const body = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), material);
-      const ears = new THREE.Mesh(new THREE.ConeGeometry(1, 1, 4), material);
-      const tail = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), material);
-
-      const head = new THREE.Group();
-      const skull = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), material);
-      skull.name = 'skull';
-      head.add(skull);
-      head.add(ears);
-
-      // Eyeshine: unlit, additive, and always facing the camera. It is a
-      // reflection, so it must not be shaded by the scene's own lights.
-      const eyeMaterial = new THREE.MeshBasicMaterial({
-        transparent: true,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-        toneMapped: false,
-        // They are seen at the treeline, where three's fog would add its own
-        // colour to the dark in the shape of a square instead of an eye.
-        fog: false,
-      });
-      const eyes = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), eyeMaterial);
-      head.add(eyes);
-
-      group.add(body, head, tail);
-      made.push({ group, head, eyes, body, ears, tail, material, eyeMaterial, speciesId: null });
-    }
-    return made;
-  }, [furMaterial]);
-
-  useEffect(
-    () => () => {
-      for (const slot of slots) {
-        slot.body.geometry.dispose();
-        slot.ears.geometry.dispose();
-        slot.tail.geometry.dispose();
-        slot.eyes.geometry.dispose();
-        slot.material.dispose();
-        slot.eyeMaterial.dispose();
-      }
-    },
-    [slots],
-  );
+  const country = useCountry(campground, ritual.landmarks, plantings);
 
   useEffect(() => {
+    ritual.wildlife.country = country;
+    // Some of them have been already.
+    tracks.before(plantings);
+    return () => {
+      ritual.wildlife.country = null;
+    };
+  }, [ritual, country, plantings, tracks]);
+
+  const { sheet, material, glowing } = useMemo(() => {
+    const models = ritual.wildlife.roster.flatMap(({ id }) => ANIMALS[id] ?? []);
+    const sheet = new AnimalSheet(models.length);
+    const surface = { settings, map: sheet.texture, roughness: 1, vertexColors: true };
+    const glow = models.find(({ fluoresces }) => fluoresces)?.fluoresces;
+    return {
+      sheet,
+      material: createPs1Material(surface),
+      // The same again, giving off a light of its own.
+      glowing: glow ? createPs1Material({ ...surface, color: 0x101418, emissive: new THREE.Color(`rgb(${glow.join()})`), emissiveIntensity: 1.7, emissiveMap: sheet.texture }) : null,
+    };
+  }, [ritual, settings]);
+  useEffect(
+    () => () => {
+      for (const each of [material, glowing]) {
+        if (!each) continue;
+        releasePs1Material(each);
+        each.dispose();
+      }
+      sheet.texture.dispose();
+    },
+    [sheet, material, glowing],
+  );
+
+  const eyes = useMemo(() => {
+    const geometry = new THREE.BufferGeometry();
+    for (const [name, size] of [['position', 3], ['color', 4]] as const) geometry.setAttribute(name, new THREE.BufferAttribute(new Float32Array(EYES * size), size).setUsage(THREE.DynamicDrawUsage));
+    return new THREE.Points(
+      geometry,
+      new THREE.PointsMaterial({
+        size: GLARE_M,
+        vertexColors: true,
+        // How bright one is is how much of it there is. Added to what is behind
+        // it, a green eye on a red fox was yellow.
+        transparent: true,
+        depthWrite: false,
+        toneMapped: false,
+        // Seen at the treeline, where fog would make a square of the air's own
+        // colour of it.
+        fog: false,
+      }),
+    );
+  }, []);
+  useEffect(
+    () => () => {
+      eyes.geometry.dispose();
+      eyes.material.dispose();
+    },
+    [eyes],
+  );
+
+  const parties = useMemo(() => new Map<string, Shown>(), []);
+  const hides = useMemo<Hides>(() => new Map(), [sheet]);
+  useEffect(
+    () => () => {
+      for (const shown of parties.values()) takeDown(shown);
+      parties.clear();
+      AFLOAT.length = 0;
+    },
+    [parties, sheet, material, country],
+  );
+
+  const scratch = useMemo(() => ({ right: new THREE.Vector3(), aim: new THREE.Vector3() }), []);
+
+  useFrame(({ camera, gl }, delta) => {
     const root = rootRef.current;
     if (!root) return;
-    for (const slot of slots) root.add(slot.group);
-    return () => {
-      for (const slot of slots) root.remove(slot.group);
-    };
-  }, [slots]);
+    const dt = Math.min(delta, 0.1);
+    const { animals } = ritual.wildlife;
 
-  useFrame((frameState) => {
-    const animals = animalsPresent(ritual);
-    const time = ritual.elapsed;
-    const camera = frameState.camera;
-
-    for (let i = 0; i < slots.length; i++) {
-      const slot = slots[i];
-      if (!slot) continue;
-      const animal = animals[i];
-      if (!animal || animal.phase === 'gone') {
-        slot.group.visible = false;
-        continue;
-      }
-      slot.group.visible = true;
-      applyAnimal(slot, animal, time, walkable, camera);
+    for (const [id, shown] of parties) {
+      if (animals.includes(shown.party.animal) && shown.party.animal.phase !== 'gone') continue;
+      takeDown(shown);
+      parties.delete(id);
     }
+    for (const animal of animals) {
+      const { id } = animal.species;
+      const model = ANIMALS[id];
+      if (!model || animal.phase === 'gone' || parties.has(animal.individual.id)) continue;
+      const party = new Party(animal, id, model, sheet, hides, country);
+      const mesh = new THREE.Mesh(party.geometry, material);
+      mesh.name = id;
+      // What is up a tree throws its shadow on the tree.
+      mesh.castShadow = party.haunt.on === 'ground' || party.haunt.on === 'shallows' || (party.haunt.on === 'perch' && party.haunt.by !== 'tree');
+      mesh.receiveShadow = true;
+      root.add(mesh);
+      parties.set(animal.individual.id, { party, mesh, inWater: null, of: (hashString(animal.individual.id) % 997) / 997 });
+    }
+    AFLOAT.length = 0;
+
+    const dark = 1 - ritual.stargazing.sky.sun.daylight;
+    const lens = camera as THREE.PerspectiveCamera;
+    const pxAtAMetre = gl.domElement.height / (2 * Math.tan(THREE.MathUtils.degToRad(lens.fov ?? 60) / 2));
+    const { right, aim } = scratch;
+    right.setFromMatrixColumn(camera.matrixWorld, 0);
+    camera.getWorldDirection(aim);
+    const position = eyes.geometry.getAttribute('position') as THREE.BufferAttribute;
+    const color = eyes.geometry.getAttribute('color') as THREE.BufferAttribute;
+    let count = 0;
+    const glare = (gx: number, gy: number, gz: number, ink: readonly number[], bright: number): void => {
+      if (count >= EYES) return;
+      position.setXYZ(count, gx, gy, gz);
+      const through = seenThroughIt(Math.hypot(gx - camera.position.x, gy - camera.position.y, gz - camera.position.z));
+      color.setXYZW(count, ...(ink.map((v) => (v / 255) ** 2.2) as [number, number, number]), bright * through);
+      count++;
+    };
+
+    for (const shown of parties.values()) {
+      const { party, mesh } = shown;
+      party.follow(dt, camera.position);
+      mesh.visible = party.shows;
+      if (mesh.visible) party.stir(AFLOAT);
+      const tread = treadOf(party.animal.species.id);
+      if (tread) {
+        party.members.forEach(({ at, facing, aloft }, n) => {
+          const who = `${party.animal.individual.id}/${n}`;
+          if (aloft > 0.3) tracks.lifts(who);
+          else tracks.goes(who, at, facing, tread);
+        });
+      }
+      const { x, y, z } = party.animal.position;
+      const inFront = (x - camera.position.x) * aim.x + (y - camera.position.y) * aim.y + (z - camera.position.z) * aim.z > -party.model.longM;
+      const { x: steep, z: seconds } = WATER.uRipple.value;
+      const upsideDown = mesh.visible && inFront ? party.mirror(camera.position, seconds, steep * 2.4) : null;
+      if (upsideDown && !shown.inWater) {
+        // Half see-through, which is all the see-through there was.
+        const inWater = createPs1Material({ settings, map: sheet.texture, roughness: 1, vertexColors: true, transparent: true });
+        shown.inWater = new THREE.Mesh(upsideDown, inWater);
+        // After the water it is in, and wherever the first of them is not the middle of it.
+        Object.assign(shown.inWater, { name: `${mesh.name}-in-the-water`, renderOrder: 2, frustumCulled: false });
+        root.add(shown.inWater);
+      }
+      if (shown.inWater) {
+        shown.inWater.visible = upsideDown !== null;
+        const straight = Math.max(0, camera.position.y - WATER.uSurface.value) / Math.max(0.1, Math.hypot(x - camera.position.x, camera.position.y, z - camera.position.z));
+        (shown.inWater.material as THREE.Material).opacity = waterMirror(Math.max(straight, steep * 0.3)) * (1 - Math.min(0.6, steep * 2));
+      }
+      const { shine, fluoresces } = party.model;
+      if (fluoresces && glowing) {
+        const { torch } = ritual;
+        // One at a time, as the light comes to each of them.
+        const lit = torch.ultraviolet ? party.lightUp((at) => illumination(torch, camera.position, at) > 0.12) : [];
+        mesh.material = lit.length > 0 ? [material, glowing] : material;
+        for (const at of lit) glare(at.x, at.y + 0.03, at.z, fluoresces, 0.5);
+      }
+      if (!shine || !mesh.visible || dark < 0.05) continue;
+      const { animal } = party;
+      const called = animal.way?.called === true;
+      const asBright = called ? COME_TO_LOOK_M : AS_BRIGHT_AT_M;
+      const ink = called ? shine.map((v) => v + (255 - v) * 0.4) : shine;
+      const minds = (animal.phase === 'watching' || animal.phase === 'investigating' ? 1 : 0.45) * (0.35 + animal.interest * 0.65) * (1 - animal.alarm * 0.5);
+      // Both eyes of a pair, once it is known where they have got to.
+      const pair: { x: number; y: number; z: number; bright: number }[] = [];
+      party.eachEye((at, out, index, member) => {
+        if (!settings.reducedMotion && blinks(ritual.elapsed, (shown.of + member * 0.37) % 1)) return;
+        const [dx, dy, dz] = [camera.position.x - at[0], camera.position.y - at[1], camera.position.z - at[2]];
+        const far = Math.hypot(dx, dy, dz) || 1;
+        const towards = (dx * out[0] + dy * out[1] + dz * out[2]) / far;
+        // Straight back the way it came, or not at all.
+        const bright = clamp01((towards - 0.1) / 0.5) * clamp01(minds) * dark * dark * Math.min(1, asBright / far);
+        if (index === 0) pair.length = 0;
+        pair.push({ x: at[0], y: at[1], z: at[2], bright });
+        if (index === 0) return;
+        const [a, b] = pair as [(typeof pair)[0], (typeof pair)[0]];
+        // Two eyes are two eyes from as far off as they can be seen at all.
+        const between = (b.x - a.x) * right.x + (b.y - a.y) * right.y + (b.z - a.z) * right.z;
+        const least = (TWO_EYES_PX * far) / pxAtAMetre;
+        const part = a.bright > 0.02 && b.bright > 0.02 && Math.abs(between) < least ? ((least - Math.abs(between)) / 2) * (between < 0 ? -1 : 1) : 0;
+        for (const [eye, side] of [[a, -1], [b, 1]] as const) {
+          if (eye.bright >= 0.02) glare(eye.x + right.x * part * side, eye.y + right.y * part * side, eye.z + right.z * part * side, ink, eye.bright);
+        }
+      });
+    }
+    eyes.visible = count > 0;
+    eyes.geometry.setDrawRange(0, count);
+    position.needsUpdate = true;
+    color.needsUpdate = true;
+    (eyes.material as THREE.PointsMaterial).size = pointSize(GLARE_M, camera);
   });
 
-  return <group ref={rootRef} name="wildlife" />;
-}
-
-/** Places and poses one animal. Pure geometry — no allocation per frame. */
-function applyAnimal(
-  slot: AnimalSlot,
-  animal: WildlifeAnimal,
-  time: number,
-  walkable: WalkableWorld,
-  camera: THREE.Camera,
-): void {
-  const species = animal.species;
-  const build = buildFor(species.id, species.shyness, species.curiosity);
-
-  // Rebuilding the boxes only when the slot changes species keeps this at a
-  // handful of matrix writes per frame.
-  if (slot.speciesId !== species.id) {
-    slot.speciesId = species.id;
-    slot.body.geometry.dispose();
-    slot.body.geometry = new THREE.BoxGeometry(build.length, build.height * 0.72, build.width);
-    slot.ears.geometry.dispose();
-    slot.ears.geometry = new THREE.ConeGeometry(build.width * 0.3, build.earHeight, 4);
-    slot.tail.geometry.dispose();
-    slot.tail.geometry = new THREE.BoxGeometry(build.tailLength, build.width * 0.35, build.width * 0.35);
-    slot.eyes.geometry.dispose();
-    slot.eyes.geometry = new THREE.PlaneGeometry(build.width * 0.62, build.width * 0.2);
-    slot.material.color.copy(build.color);
-    slot.eyeMaterial.color.copy(build.eyeColor);
-
-    const skull = slot.head.getObjectByName('skull');
-    if (skull instanceof THREE.Mesh) {
-      skull.geometry.dispose();
-      skull.geometry = new THREE.BoxGeometry(build.height * 0.4, build.height * 0.36, build.width * 0.8);
-    }
-  }
-
-  const ground = terrainHeight(animal.position.x, animal.position.z, walkable.seed, walkable.amplitude);
-
-  // A frightened animal crouches; a settled one stands. This is the read the
-  // player actually has to make, so it is the strongest pose signal.
-  const crouch = 1 - animal.alarm * 0.35 - (animal.phase === 'watching' ? 0.12 : 0);
-  const legs = build.height * 0.28 * crouch;
-  slot.group.position.set(animal.position.x, ground + legs + build.height * 0.36, animal.position.z);
-
-  // Facing: toward the fire when interested, away from it when leaving.
-  const toFire = Math.atan2(-animal.position.z, -animal.position.x);
-  const facing = animal.drive >= 0 ? toFire : toFire + Math.PI;
-  slot.group.rotation.y = -facing + Math.PI / 2;
-
-  // Breathing, and a faster flank when alarmed.
-  const breathRate = 1.1 + animal.alarm * 2.6;
-  const breath = Math.sin(time * breathRate + build.fidget) * 0.012;
-  slot.body.scale.set(1, 1 + breath, 1 + breath * 0.6);
-  slot.body.position.set(0, 0, 0);
-
-  slot.head.position.set(build.length * 0.5, build.height * 0.24, 0);
-  // Head movement: quick flicks when alert, slow sweeps when at ease.
-  const alertness = Math.max(animal.alarm, animal.interest);
-  slot.head.rotation.y = Math.sin(time * build.fidget * (1 + alertness * 2.2)) * (0.12 + alertness * 0.3);
-
-  slot.ears.position.set(0, build.height * 0.24, 0);
-  // Ears go flat with alarm — the clearest "it knows you are there" tell.
-  slot.ears.rotation.z = animal.alarm * 1.1;
-
-  slot.tail.position.set(-build.length * 0.5 - build.tailLength * 0.4, build.height * 0.1, 0);
-  slot.tail.rotation.z = Math.sin(time * 2.4 + build.fidget) * 0.16 * (1 - animal.alarm);
-
-  // Eyeshine is a reflection: it only exists when the animal is facing you,
-  // and it dies away as it turns to leave.
-  slot.eyes.position.set(build.height * 0.22, build.height * 0.1, 0);
-  slot.eyes.lookAt(camera.position);
-  const facingBonus = animal.phase === 'watching' || animal.phase === 'investigating' ? 1 : 0.45;
-  const shine = clampUnit(facingBonus * (0.35 + animal.interest * 0.65) * (1 - animal.alarm * 0.5));
-  slot.eyeMaterial.opacity = shine;
-  slot.eyes.visible = shine > 0.02;
-}
-
-function clampUnit(value: number): number {
-  return value < 0 ? 0 : value > 1 ? 1 : value;
+  return (
+    <group ref={rootRef} name="wildlife">
+      <primitive object={eyes} frustumCulled={false} renderOrder={4} />
+      <Swarms ritual={ritual} settings={settings} country={country} most={most} />
+    </group>
+  );
 }

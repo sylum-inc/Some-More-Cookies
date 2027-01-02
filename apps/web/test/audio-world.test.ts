@@ -9,6 +9,7 @@
 
 import { describe, expect, it } from 'vitest';
 
+import { getEnvironment } from '@somemore/content';
 import {
   SIM_DT,
   createRitual,
@@ -24,7 +25,8 @@ import {
 
 import { AudioBridge } from '../src/audio/bridge.js';
 import { AudioEngine } from '../src/audio/engine.js';
-import { renderOffline, renderPeak, renderRms } from '../src/audio/offline.js';
+import { ambienceFromCampsite } from '../src/audio/ambience.js';
+import { bandFraction, renderOffline, renderPeak, renderRms } from '../src/audio/offline.js';
 import { createFakeAudioContext, type FakeAudioContext } from '../src/audio/testing.js';
 
 const RATE = 24000;
@@ -219,6 +221,76 @@ describe('bridge — wildlife', () => {
   });
 });
 
+describe('going in under a roof', () => {
+  const quiet = (): { ctx: FakeAudioContext; engine: AudioEngine } => {
+    const ctx = createFakeAudioContext({ sampleRate: RATE, state: 'running' });
+    return { ctx, engine: new AudioEngine({ contextFactory: () => ctx as unknown as AudioContext, pumpIntervalMs: 0, spatialQuality: 'equalpower', reverb: { wet: 0 } }) };
+  };
+
+  it('leaves the fire outside, and the top of it with it', { timeout: 30_000 }, async () => {
+    const hear = async (under: 'hut' | 'tree' | null): Promise<{ low: number; high: number }> => {
+      const { ctx, engine } = quiet();
+      await engine.resume();
+      engine.fire?.start();
+      engine.setFireState({ intensity: 1, emberHeat: 1, fuelLoad: 1, crackleRate: 1 });
+      engine.setIndoors(under);
+      for (let step = 0; step < 60 * 3; step += 1) {
+        engine.pump(ctx.currentTime);
+        ctx.advance(SIM_DT);
+      }
+      const audio = renderOffline(ctx as never, 3);
+      const loud = renderRms(audio, 1, 3);
+      await engine.close();
+      return { low: loud * Math.sqrt(bandFraction(audio, 1, 3, 40, 350)), high: loud * Math.sqrt(bandFraction(audio, 1, 3, 2500, 9000)) };
+    };
+    const [out, within, hollow] = [await hear(null), await hear('hut'), await hear('tree')];
+    expect(within.high).toBeLessThan(out.high * 0.3);
+    expect(within.low).toBeGreaterThan(out.low * 0.75);
+    // A hole as tall as they are is more of a way in than a door is.
+    expect(hollow.high).toBeLessThan(out.high * 0.5);
+    expect(hollow.high).toBeGreaterThan(within.high * 1.3);
+  });
+
+  it('has walls round whatever is done in there, and a whole wood again when they come out', async () => {
+    const { ctx, engine } = quiet();
+    await engine.resume();
+    const profile = ambienceFromCampsite('copperline_halt', getEnvironment('copperline_halt')!.ambience);
+    engine.setAmbienceProfile(profile);
+    const outside = { space: engine.reverb!.space, wet: engine.reverb!.wet };
+    expect(outside).toEqual({ space: profile.reverb.space, wet: profile.reverb.wet });
+
+    const rings = (): number => ctx.nodes.filter((node) => node.kind === 'convolver' && node.reaches('destination')).length;
+    ctx.advance(12);
+    engine.pump();
+    const before = rings();
+    for (let times = 0; times < 4; times += 1) {
+      engine.setIndoors('hut');
+      expect(engine.reverb!.space).toBe('indoorSmall');
+      expect(engine.reverb!.wet).toBeGreaterThan(outside.wet);
+      // Whatever they did on the doorstep is still dying away out there.
+      expect(rings()).toBeGreaterThan(before);
+      ctx.advance(0.5);
+      engine.setIndoors(null);
+      expect({ space: engine.reverb!.space, wet: engine.reverb!.wet }).toEqual(outside);
+      ctx.advance(0.5);
+      engine.pump();
+    }
+    // And when it has, it is not kept.
+    ctx.advance(12);
+    engine.pump();
+    expect(rings()).toBe(before);
+    await engine.close();
+  });
+
+  it('is in there from the start for whoever is, when the sound comes on', async () => {
+    const { engine } = quiet();
+    engine.setIndoors('hut');
+    await engine.resume();
+    expect(engine.reverb!.space).toBe('indoorSmall');
+    await engine.close();
+  });
+});
+
 describe('the whole mix', () => {
   it('keeps every layer inside the engine headroom at once', { timeout: 30_000 }, async () => {
     const ctx = createFakeAudioContext({ sampleRate: RATE, state: 'running' });
@@ -233,9 +305,17 @@ describe('the whole mix', () => {
 
     // Everything, at once, at its worst: a roaring fire in a gale, the SM-01
     // compressor and fan at full tilt with frost forming, the radio wide open
-    // between two stations, and a campsite full of animals.
+    // between two stations, a campsite full of animals, and the loudest wind,
+    // creek and chorus that there are, which are at three different campsites,
+    // with a limb coming down behind all of them.
     engine.setFireState({ intensity: 1, emberHeat: 1, fuelLoad: 1, windSpeed: 1, crackleRate: 1 });
-    engine.setAmbienceConditions({ windSpeed: 1, temperatureC: 22, timeOfDay: 0, wetness: 0 });
+    const { ambience: prairie, weather } = getEnvironment('sweetgrass_coulee')!;
+    engine.setAmbienceProfile(ambienceFromCampsite('sweetgrass_coulee', { ...prairie, wind: { ...prairie.wind, usualMs: weather.baseWind } }));
+    engine.ambience?.setWind(20, { from: 1, awayM: 0, x: 0, z: 0 });
+    engine.water?.place({ kind: 'creek', flow: 'rushing', bearing: 0.4, distanceM: 4, widthM: 4, presence: 1 });
+    engine.insects?.place('cicada_bottoms', { turned: 0, lamp: [0, 1, 0] });
+    engine.insects?.setState({ temperatureC: 26, windMs: 0, wetness: 0, dark: 1, sinceSunsetH: 3, x: 0, z: 0, speed: 0, loud: 0 });
+    expect(engine.far?.play('limb_fall', { at: [300, 2, 200] })).toBeGreaterThan(1);
     engine.setSizzleState({ heat: 1, moisture: 1, browning: 1, scorch: 1 });
     engine.machine?.compressorStart();
     engine.machine?.fanRamp(1, 0.2);
@@ -279,10 +359,12 @@ describe('the whole mix', () => {
         phase: 'fleeing',
         alarm: 1,
         interest: 1,
+        on: 'woodDeck',
+        moving: true,
       },
       {
         id: 'b',
-        speciesId: 'red-fox',
+        speciesId: 'barred_owl',
         shyness: 0.4,
         curiosity: 0.9,
         x: -3,
@@ -292,6 +374,8 @@ describe('the whole mix', () => {
         phase: 'investigating',
         alarm: 0.4,
         interest: 1,
+        on: 'bark',
+        moving: false,
       },
     ]);
     engine.wildlife?.setWatched(true, 0, 0, -6);

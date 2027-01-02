@@ -9,7 +9,9 @@
  */
 
 import { describe, expect, it } from 'vitest';
+import { WATER_Y, inSpate } from '../src/locomotion.js';
 import {
+  IN_SPATE,
   tonightsStillness,
   tonightsUndergrowth,
   varyRadioProfile,
@@ -18,9 +20,9 @@ import {
   varyWeatherProfile,
 } from '../src/tonight.js';
 import { NO_VARIATIONS, rollVariations, type SeededVariationSpec } from '../src/variation.js';
-import { DEFAULT_WEATHER_PROFILE, type WeatherProfile } from '../src/weather.js';
+import { DEFAULT_WEATHER_PROFILE, FOG_CLOSES_TO_M, type WeatherProfile } from '../src/weather.js';
 import type { RadioProfileSpec } from '../src/radio.js';
-import type { WaterFeatureSpec } from '../src/water.js';
+import { basinFor, type WaterFeatureSpec } from '../src/water.js';
 import type { WildlifeSpecies } from '../src/wildlife.js';
 
 const spec = (id: string, min: number, max: number): SeededVariationSpec => ({
@@ -69,6 +71,15 @@ describe('the weather a campsite gets tonight', () => {
     const bright = varyWeatherProfile(DEFAULT_WEATHER_PROFILE, low);
     expect(foggy.weights.fog!).toBeGreaterThan(bright.weights.fog!);
     expect(bright.weights.clear!).toBeGreaterThan(foggy.weights.clear!);
+  });
+
+  it('has the fog come as near as the file says on a bad night, and no nearer than anywhere else on a good one', () => {
+    const { low, high } = seedsFor(HAZE, 'air-haze');
+    const fells: WeatherProfile = { ...DEFAULT_WEATHER_PROFILE, fogClosesToM: 6 };
+    expect(varyWeatherProfile(fells, high).fogClosesToM!).toBeCloseTo(6, 0);
+    expect(varyWeatherProfile(fells, low).fogClosesToM!).toBeCloseTo(FOG_CLOSES_TO_M, 0);
+    // One that does not say is left not saying.
+    expect(varyWeatherProfile(DEFAULT_WEATHER_PROFILE, high).fogClosesToM).toBeUndefined();
   });
 
   /*
@@ -159,8 +170,21 @@ describe('the water tonight', () => {
   });
 
   it('keeps everything else about the feature exactly as authored', () => {
-    const varied = varyWater(creek, rollVariations(LEVEL, 17));
+    const { widestM, ...varied } = varyWater(creek, rollVariations(LEVEL, 17));
     expect({ ...varied, widthM: creek.widthM }).toEqual(creek);
+    expect(widestM).toBeGreaterThan(creek.widthM);
+  });
+
+  it('knows how wide it gets, which is the same on every evening', () => {
+    const shore = { bearing: 0.4, distanceM: 9.5, surfaceY: WATER_Y };
+    const evenings = Array.from({ length: 200 }, (_, seed) => varyWater(creek, rollVariations(LEVEL, seed + 1)));
+    const widest = Math.max(...evenings.map(({ widthM }) => widthM));
+    for (const evening of evenings) {
+      expect(evening.widestM).toBeCloseTo(creek.widthM * IN_SPATE, 9);
+      expect(evening.widestM).toBeGreaterThanOrEqual(widest);
+      // And so is what everything that stands beside it is put clear of.
+      expect(inSpate(basinFor(evening, shore)).halfWidthM).toBeCloseTo((creek.widthM * IN_SPATE) / 2, 9);
+    }
   });
 
   it('reads stillness as the middle where the campsite has no opinion', () => {

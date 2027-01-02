@@ -234,6 +234,22 @@ describe('taking the merge back', () => {
     expect(merged.residents['fox-1']).toBe(5);
     expect(merged.residents['owl-1']).toBe(3);
   });
+
+  /*
+   * What the service is never told about is still this device's to keep. It came
+   * back without the fire somebody had just banked, and the next time they were
+   * there it was a pit that nobody had ever used.
+   */
+  it('keeps what the service was never told', () => {
+    const local = memory({
+      hearth: { emberMass: 0.6, emberTemp: 540, ashCover: 0.8, unburnt: 0.3, soaked: 0.1, cold: 0 },
+      bonds: { 'fox-1': 0.4 },
+    });
+    const merged = applyRemoteMemory({ local, remote: state({ visits: 3 }), localNowMs: NOW });
+    expect(merged.hearth).toEqual(local.hearth);
+    expect(merged.bonds).toEqual(local.bonds);
+    expect(merged.visits).toBe(3);
+  });
 });
 
 describe('decoding a captured photo', () => {

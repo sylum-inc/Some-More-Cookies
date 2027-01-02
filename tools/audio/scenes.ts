@@ -14,19 +14,26 @@
  * below came to be a scene that renders silence.
  *
  * The renderer is `apps/web/src/audio/offline.ts`, in Node, with no browser.
- * Its two documented gaps matter to every number downstream and are repeated
- * on every artefact: `ConvolverNode` renders silence, so the reverb return is
- * switched off and these are honestly the *dry* mix; and HRTF is rendered as
- * equal-power panning, so direction survives and a real HRTF's spectral
- * colouring does not.
+ * What it leaves out matters to every number downstream and is repeated on every
+ * artefact: HRTF is rendered as equal-power panning, so direction survives and a
+ * real HRTF's spectral colouring does not. What a place hands back is in here. It
+ * was not for a long time, and this said so, and nobody asked how loud it was: in
+ * the canyons it was ten decibels louder than the fire it was the echo of.
  */
 
+import { ENVIRONMENTS, getEnvironment } from '@somemore/content';
 import {
   SIM_DT,
+  arrive,
+  beginRoasting,
   createEstablishedFire,
   createFire,
   createRitual,
+  finishRoasting,
+  holdComponent,
   operateMachine,
+  placeComponent,
+  setRadioDial,
   setRadioVolume,
   stepRitual,
   tendFire,
@@ -35,21 +42,22 @@ import {
   type RadioProfileSpec,
   type RitualState,
   type WeatherKind,
-  type WildlifeSpecies,
 } from '@somemore/sim';
 
-import { AMBIENCE_PRESETS } from '../../apps/web/src/audio/ambience.js';
 import { AudioBridge } from '../../apps/web/src/audio/bridge.js';
 import { NoiseBank } from '../../apps/web/src/audio/buffers.js';
-import { BUS_NAMES, type BusName } from '../../apps/web/src/audio/buses.js';
+import { BUS_NAMES, MixerState, type BusName } from '../../apps/web/src/audio/buses.js';
 import type { AudioEngine } from '../../apps/web/src/audio/engine.js';
+import { FAR, FarKit } from '../../apps/web/src/audio/far.js';
 import { renderOffline, renderRms, type RenderedAudio } from '../../apps/web/src/audio/offline.js';
+import { createRng } from '../../apps/web/src/audio/rng.js';
 import { createFakeAudioContext, type FakeAudioContext } from '../../apps/web/src/audio/testing.js';
 import {
   createCameraMotion,
   stepCameraMotion,
   type CameraMotion,
 } from '../../apps/web/src/scene/cameraMotion.js';
+import { campsiteRadiusM, soundOf, worldContentFor } from '../../apps/web/src/state/worldContent.js';
 
 /**
  * 24 kHz, not 48.
@@ -67,6 +75,10 @@ export interface Scene {
   readonly label: string;
   /** What this scene is supposed to answer. Carried through to the report. */
   readonly question: string;
+  /** Which campsite it is at. Pine Hollow, if it does not say. */
+  readonly campsite?: string;
+  /** Rendered when it is asked for by name and not otherwise, because there are fifty-four of them. */
+  readonly onRequest?: true;
   readonly seconds: number;
   /** Simulated seconds to run before the render starts, so beds have settled. */
   readonly warmupSeconds: number;
@@ -93,42 +105,30 @@ const DIAL: RadioProfileSpec = {
   betweenStations: 'static, and a long way off, a carrier',
 };
 
-const ROSTER: readonly WildlifeSpecies[] = [
-  {
-    id: 'red-fox',
-    label: 'a fox',
-    shyness: 0.45,
-    curiosity: 0.8,
-    window: ['dusk', 'early-night', 'deep-night', 'pre-dawn', 'dawn'],
-    attractedBy: ['stillness', 'food-smell', 'crumbs'],
-    repelledBy: ['sudden-movement'],
-    canPersist: true,
-    investigatesObjects: true,
-    traces: ['prints in the ash'],
-    note: 'comes back',
-  },
-  {
-    id: 'barred-owl',
-    label: 'an owl',
-    shyness: 0.6,
-    curiosity: 0.4,
-    window: ['early-night', 'deep-night', 'pre-dawn'],
-    attractedBy: ['stillness', 'quiet'],
-    repelledBy: ['footsteps'],
-    canPersist: true,
-    investigatesObjects: false,
-    traces: ['a pellet under the pine'],
-    note: 'the one you hear before you see',
-  },
-];
+/** The small hours of a summer night, when whatever sings anywhere is singing. */
+const SMALL_HOURS = Date.parse('2026-06-21T03:30:00Z');
 
-function world(seed = 'pine-hollow/soundscape'): RitualState {
-  return createRitual({
-    campsiteSeed: seed,
-    environmentId: 'pine-hollow',
-    now: 1_700_000_000_000,
-    world: { radio: DIAL, wildlife: ROSTER },
+/**
+ * A real campsite, with everything that is in its own file.
+ *
+ * What a night sounds like comes from there: what the wind is in, what water
+ * there is and how it runs, who sings, who comes by, and what is heard from a
+ * long way off. Only the radio's stations are made up, because two of these
+ * scenes are about the dial and want to know where on it everything is.
+ */
+function world(campsite: string): RitualState {
+  const environment = getEnvironment(campsite)!;
+  const ritual = createRitual({
+    campsiteSeed: 'soundscape',
+    environmentId: campsite,
+    startWindow: 'deep-night',
+    weatherProfile: environment.weather,
+    world: { ...worldContentFor(environment), radio: DIAL },
+    walkableRadiusM: campsiteRadiusM(environment),
   });
+  arrive(ritual);
+  Object.assign(ritual.stargazing, { epochMs: SMALL_HOURS, elapsed: 0, secondsUntilSkyRefresh: 0 });
+  return ritual;
 }
 
 /**
@@ -239,6 +239,59 @@ function prepareFire(rig: Rig, stage: FireStage): void {
 }
 
 /**
+ * One that is built and wants freezing, because it is not a machine that will
+ * run on nothing.
+ */
+function bringOneToTheMachine({ ritual }: Rig): void {
+  arrive(ritual);
+  beginRoasting(ritual);
+  finishRoasting(ritual);
+  while (ritual.stage === 'assembling') {
+    holdComponent(ritual);
+    placeComponent(ritual);
+  }
+}
+
+/**
+ * Everything that there is to press on it, each a second after it will have it.
+ *
+ * It was pressed by the clock. The door takes three seconds to come to and the
+ * clock gave it one and a half, so in the mix that is meant to have everything
+ * in it at once the machine said no and never ran; and in the one that is all
+ * about it the tray was asked for five seconds before it was done.
+ */
+function workTheMachine({ ritual }: Rig, elapsed: number): void {
+  const { machine } = ritual;
+  if (elapsed < 0.5 || machine.stageElapsed < 1) return;
+  switch (machine.stage) {
+    case 'idle':
+      operateMachine(ritual, { type: 'load' });
+      break;
+    case 'loaded':
+      operateMachine(ritual, { type: 'close-door' });
+      break;
+    case 'door-closed':
+      operateMachine(ritual, { type: 'engage-latch' });
+      break;
+    case 'latched':
+      if (machine.program !== 'soft-set') operateMachine(ritual, { type: 'set-program', program: 'soft-set' });
+      else if (machine.stageElapsed > 2) operateMachine(ritual, { type: 'confirm' });
+      break;
+    case 'armed':
+      operateMachine(ritual, { type: 'pull-lever' });
+      break;
+    case 'complete':
+      operateMachine(ritual, { type: 'release-latch' });
+      break;
+    case 'unlatched':
+      operateMachine(ritual, { type: 'open-door' });
+      break;
+    default:
+      break;
+  }
+}
+
+/**
  * Feed a burning fire so it stays burning for the length of the render.
  *
  * `createEstablishedFire` is deliberately sized to fall to coals in two or
@@ -251,7 +304,7 @@ function feed(rig: Rig, elapsed: number): void {
   tendFire(rig.ritual, { type: 'add-log', woodId: 'oak', moisture: 0.05 });
 }
 
-async function makeRig(options: { profile?: keyof typeof AMBIENCE_PRESETS } = {}): Promise<Rig> {
+async function makeRig(campsite: string): Promise<Rig> {
   const ctx = createFakeAudioContext({ sampleRate: RATE, state: 'running' });
   const bridge = new AudioBridge({
     contextFactory: () => ctx as unknown as AudioContext,
@@ -259,16 +312,13 @@ async function makeRig(options: { profile?: keyof typeof AMBIENCE_PRESETS } = {}
     // The offline renderer models HRTF as equal-power panning; asking for it
     // explicitly makes that a stated choice rather than a silent fallback.
     spatialQuality: 'equalpower',
-    // `ConvolverNode` renders silence offline, so the wet return would only
-    // remove level without adding a tail. Every measurement is the dry mix.
-    reverb: { wet: 0 },
-    ...(options.profile ? { ambienceProfile: AMBIENCE_PRESETS[options.profile] } : {}),
   });
+  bridge.setCampsite(campsite, soundOf(getEnvironment(campsite)!, 'soundscape'));
   const ok = await bridge.unlock();
   if (!ok) throw new Error('the engine did not start');
   const engine = bridge.engine;
   if (!engine) throw new Error('the engine did not build a graph');
-  return { ctx, bridge, engine, ritual: world() };
+  return { ctx, bridge, engine, ritual: world(campsite) };
 }
 
 export interface RenderedScene {
@@ -320,13 +370,13 @@ function busBreakdown(rig: Rig, startTime: number, seconds: number): Record<BusN
  * nothing had ever checked it.
  */
 export async function renderScene(scene: Scene): Promise<RenderedScene> {
-  const rig = await makeRig();
+  const rig = await makeRig(scene.campsite ?? 'pine_hollow');
   scene.build(rig);
 
   const warmupFrames = Math.round(scene.warmupSeconds / SIM_DT);
   for (let i = 0; i < warmupFrames; i += 1) {
-    stepRitual(rig.ritual, SIM_DT);
     scene.drive?.(rig, -scene.warmupSeconds + i * SIM_DT);
+    stepRitual(rig.ritual, SIM_DT);
     rig.bridge.update(rig.ritual);
     rig.engine.pump(rig.ctx.currentTime);
     rig.ctx.advance(SIM_DT);
@@ -339,8 +389,10 @@ export async function renderScene(scene: Scene): Promise<RenderedScene> {
   let schedulingMs = 0;
   let eventsScheduled = 0;
   for (let i = 0; i < frames; i += 1) {
-    stepRitual(rig.ritual, SIM_DT);
+    // Before the step, as a hand on the page is. It came after it here, and so every
+    // sound of the machine being touched was in this and not one was in the game.
     scene.drive?.(rig, i * SIM_DT);
+    stepRitual(rig.ritual, SIM_DT);
     const before = performance.now();
     rig.bridge.update(rig.ritual);
     eventsScheduled += rig.engine.pump(rig.ctx.currentTime);
@@ -426,7 +478,82 @@ function weatherScene(kind: keyof typeof WEATHER_HOLDS): Scene {
   };
 }
 
+/* --- The nights --- */
+
+/** How far into a night whatever is heard from a long way off is heard, seconds. */
+const HEARD_AT = 8;
+
+/**
+ * A campsite by itself, by a fire that has burned down, with nobody moving.
+ *
+ * On a clear night there, in what wind it usually has. Far-off sounds come when
+ * they come, which could be minutes, so in here one is asked for.
+ */
+function night(campsite: string, heard: string): Pick<Scene, 'campsite' | 'warmupSeconds' | 'build' | 'drive'> {
+  const environment = getEnvironment(campsite)!;
+  const hold: WeatherHold = {
+    ...WEATHER_HOLDS['clear']!,
+    // A clear night has rather less wind than there usually is.
+    windSpeed: environment.weather.baseWind * 0.6,
+    temperatureC: environment.weather.baseTempC,
+  };
+  const still = (rig: Rig): void => {
+    holdWeather(rig.ritual, hold);
+    rig.ritual.presence.speed = 0;
+    rig.ritual.presence.seated = true;
+    // Nothing from far off but what was asked for.
+    rig.ritual.place.untilDistant = 1e6;
+  };
+  return {
+    campsite,
+    warmupSeconds: 220,
+    build: (rig) => {
+      prepareFire(rig, 'emberBed');
+      still(rig);
+    },
+    drive: (rig, elapsed) => {
+      still(rig);
+      const now = elapsed >= HEARD_AT && elapsed < HEARD_AT + SIM_DT;
+      if (now) rig.ritual.place.heard = rig.ritual.options.world.place!.distant!.find(({ id }) => id === heard)!;
+    },
+  };
+}
+
+/** How long that goes on for, seconds, from whoever plays it. */
+function goesOnFor(heard: string): number {
+  if (!(heard in FAR)) return 14; // A loon, a curlew, coyotes, a cow or thunder, which are somebody else's.
+  const ctx = createFakeAudioContext({ sampleRate: RATE, state: 'running' });
+  const deps = { ctx, destination: ctx.destination, bank: new NoiseBank(ctx as unknown as BaseAudioContext, { loopSeconds: 1 }), rng: createRng(1), mixer: new MixerState() };
+  return new FarKit(deps as never, 'equalpower').play(heard, { at: [0, 0, -40] }) ?? 0;
+}
+
+const NIGHTS: readonly Scene[] = ENVIRONMENTS.map(({ id, name, arrival, ambience }) => ({
+  ...night(id, ambience.distantEvents[0]!.id),
+  id: `night-${id}`,
+  label: `A night at ${name}`,
+  question: `Its own file says what is heard there first: "${arrival.firstHeard}" Is it? And would you know it from the other eleven?`,
+  seconds: 30,
+}));
+
+const FAR_OFF: readonly Scene[] = ENVIRONMENTS.flatMap(({ id, name, ambience }) =>
+  ambience.distantEvents.map(
+    (heard): Scene => ({
+      ...night(id, heard.id),
+      id: `far-${heard.id}`,
+      label: `${heard.label}, at ${name}`,
+      question: `"${heard.note}" Can it be heard over the night there, and is it that?`,
+      onRequest: true,
+      get seconds() {
+        return HEARD_AT + goesOnFor(heard.id) + 4;
+      },
+    }),
+  ),
+);
+
 export const SCENES: readonly Scene[] = [
+  ...NIGHTS,
+  ...FAR_OFF,
+
   fireScene(
     'fire-catching',
     'Fire: catching',
@@ -476,25 +603,18 @@ export const SCENES: readonly Scene[] = [
     id: 'sm01-cycle',
     label: 'SM-01: a full cycle',
     question: 'Does the machine read as a sequence of distinct mechanical events, or as one continuous drone?',
-    seconds: 45,
+    seconds: 58,
     warmupSeconds: 220,
     build: (rig) => {
       prepareFire(rig, 'emberBed');
       holdWeather(rig.ritual, WEATHER_HOLDS['clear']!);
+      bringOneToTheMachine(rig);
     },
     // The cycle is driven through `operateMachine`, the same entry point the
     // UI uses, so every event is one the simulation genuinely emitted.
     drive: (rig, elapsed) => {
       holdWeather(rig.ritual, WEATHER_HOLDS['clear']!);
-      const at = (t: number): boolean => elapsed >= t && elapsed < t + SIM_DT;
-      if (at(0.5)) operateMachine(rig.ritual, { type: 'load' });
-      if (at(1.5)) operateMachine(rig.ritual, { type: 'close-door' });
-      if (at(6)) operateMachine(rig.ritual, { type: 'engage-latch' });
-      if (at(7)) operateMachine(rig.ritual, { type: 'set-program', program: 'soft-set' });
-      if (at(8)) operateMachine(rig.ritual, { type: 'confirm' });
-      if (at(9)) operateMachine(rig.ritual, { type: 'pull-lever' });
-      if (at(40)) operateMachine(rig.ritual, { type: 'release-latch' });
-      if (at(42)) operateMachine(rig.ritual, { type: 'open-door' });
+      workTheMachine(rig, elapsed);
     },
   },
 
@@ -530,13 +650,13 @@ export const SCENES: readonly Scene[] = [
       holdWeather(rig.ritual, WEATHER_HOLDS['clear']!);
       toggleRadio(rig.ritual, true);
       setRadioVolume(rig.ritual, 0.85);
-      rig.ritual.radio.dial = 90.6;
+      setRadioDial(rig.ritual, 90.6);
     },
     drive: (rig, elapsed) => {
       holdWeather(rig.ritual, WEATHER_HOLDS['clear']!);
       // A slow sweep from below KDEL up past WNUM, so both stations and the
       // gap between them are inside one render.
-      rig.ritual.radio.dial = 90.6 + Math.max(0, elapsed) * 0.06;
+      setRadioDial(rig.ritual, 90.6 + Math.max(0, elapsed) * 0.06);
     },
   },
 
@@ -615,17 +735,12 @@ export const SCENES: readonly Scene[] = [
       toggleRadio(rig.ritual, true);
       tuneToStation(rig.ritual.radio, 'kdel');
       setRadioVolume(rig.ritual, 0.9);
+      bringOneToTheMachine(rig);
     },
     drive: (rig, elapsed) => {
       holdWeather(rig.ritual, WEATHER_HOLDS['storm']!);
       feed(rig, elapsed);
-      const at = (t: number): boolean => elapsed >= t && elapsed < t + SIM_DT;
-      if (at(0.5)) operateMachine(rig.ritual, { type: 'load' });
-      if (at(1.5)) operateMachine(rig.ritual, { type: 'close-door' });
-      if (at(3)) operateMachine(rig.ritual, { type: 'engage-latch' });
-      if (at(4)) operateMachine(rig.ritual, { type: 'set-program', program: 'soft-set' });
-      if (at(5)) operateMachine(rig.ritual, { type: 'confirm' });
-      if (at(6)) operateMachine(rig.ritual, { type: 'pull-lever' });
+      workTheMachine(rig, elapsed);
     },
   },
 ];

@@ -54,6 +54,22 @@ async function grab(client: RealtimeClient, accountId: string, objectId: string,
 }
 
 describe('two at the same fire', () => {
+  it('says how somebody is holding themselves, if they say, and takes them as they come if they do not', async () => {
+    const { host, guest, session } = await fireside(rig.api);
+    const hostClient = await joinedClient(await rig.connect(host), session.id);
+    const guestClient = await joinedClient(await rig.connect(guest), session.id);
+
+    const says = async (presence: Record<string, unknown>) => {
+      const seq = guestClient.send({ t: 'presence', presence: { connection: 'connected', ...presence } });
+      await guestClient.waitFor('ack', (message) => message.seq === seq);
+      return (await hostClient.waitFor('presence', (message) => message.presence.accountId === guest.accountId && message.presence.position?.x === (presence['position'] as { x: number }).x)).presence;
+    };
+    // Every page there was before anybody was drawn sitting down.
+    expect((await says({ position: { x: 1, y: 0, z: 1 }, activity: 'idle' })).posture).toBeUndefined();
+    expect((await says({ position: { x: 2, y: 0, z: 1 }, posture: 'lying' })).posture).toBe('lying');
+    expect((await says({ position: { x: 3, y: 0, z: 1 }, posture: 'peering' })).posture).toBe('peering');
+  });
+
   it('relays one player’s inputs to the other, stamped into a shared timeline', async () => {
     const { host, guest, session } = await fireside(rig.api);
 
@@ -260,7 +276,7 @@ describe('a late joiner reconstructs the world exactly', () => {
 
     // ...and the roast is a real one, not an untouched marshmallow that would
     // match trivially.
-    expect(lateMirror.ritual.stage).toBe('roasting');
+    expect(lateMirror.ritual.making).toBe('roasting');
     const roast = (fromHost as { roast: { brown: number; peakTempC: number } }).roast;
     expect(roast.brown).toBeGreaterThan(0.02);
     expect(roast.peakTempC).toBeGreaterThan(100);

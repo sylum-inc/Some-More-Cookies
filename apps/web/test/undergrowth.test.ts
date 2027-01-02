@@ -15,9 +15,10 @@ import { bankDistance } from '@somemore/sim';
 import { BRUSH_SPEC, KIT_BRUSH } from '../src/render/brush.js';
 import type { BrushKind } from '../src/render/brushAtlas.js';
 import { isWater } from '../src/scene/layout.js';
+import { earthOver, into, type StandingLandmark } from '../src/scene/landmarks.js';
 import { MOSS_RINGS, TRACK, TRODDEN_M, ventsOf, type Plant } from '../src/scene/undergrowth.js';
 import { TRAIL_BEARING, isPlantedAsWood } from '../src/scene/wood.js';
-import { EVERY_CAMP, SEEDS, camp, growUndergrowth, groundOf, standing, undergrowth } from './camp.js';
+import { EVERY_CAMP, SEEDS, camp, growUndergrowth, groundOf, models, standing, undergrowth } from './camp.js';
 
 const plants = (id: string, seed: string, kind: BrushKind): readonly Plant[] =>
   undergrowth(id, seed).find((planting) => planting.kind === kind)?.plants ?? [];
@@ -76,6 +77,8 @@ function dispersion(id: string, seed: string, kind: BrushKind, reach = camp(id, 
   const items = plants(id, seed, kind).filter((p) => Math.hypot(p.x, p.z) < reach);
   const cell = Math.min(4.5, Math.sqrt((4 * Math.PI * reach * reach) / items.length));
   const ashore = bank(id, seed);
+  const { fuel, world } = camp(id, seed);
+  const stood = [...world.obstacles, ...fuel.map(({ x, z }) => ({ x, z, radius: 0.9 }))].filter(({ radius }) => radius > cell / 4);
   const counts = new Map<string, number>();
   for (const p of items) {
     const key = `${Math.floor(p.x / cell)},${Math.floor(p.z / cell)}`;
@@ -87,7 +90,8 @@ function dispersion(id: string, seed: string, kind: BrushKind, reach = camp(id, 
     for (let j = -half; j < half; j++) {
       const at = { x: (i + 0.5) * cell, z: (j + 0.5) * cell };
       const [along, aside] = path(at);
-      // Squares that are part clearing, part path or part river say nothing.
+      // Squares that are part clearing, part path or part river say nothing. Nor does one that is a good part cedar, or a heap of wood.
+      if (stood.some(({ x, z, radius }) => Math.hypot(x - at.x, z - at.z) < radius + cell / 2)) continue;
       if (Math.hypot(at.x, at.z) < 6.5 + cell || Math.hypot(at.x, at.z) > reach - cell || (along > 0 && aside < 2.5 + cell) || ashore(at) < 3 + cell) continue;
       cells.push(counts.get(`${i},${j}`) ?? 0);
     }
@@ -96,6 +100,18 @@ function dispersion(id: string, seed: string, kind: BrushKind, reach = camp(id, 
   const mean = cells.reduce((a, b) => a + b, 0) / cells.length;
   return cells.reduce((a, b) => a + (b - mean) ** 2, 0) / cells.length / mean;
 }
+
+/** Whether a point is over the boards or the concrete of a landmark: the flat of it, whichever way it runs. */
+const onBoards = (one: StandingLandmark, p: { x: number; z: number }): boolean => {
+  const [x, z] = into(one, p);
+  return one.made.treads.some(({ from, to, wide }) => {
+    const [dx, dz] = [to[0] - from[0], to[2] - from[2]];
+    const long = Math.hypot(dx, dz);
+    const along = ((x - from[0]) * dx + (z - from[2]) * dz) / long;
+    const aside = ((z - from[2]) * dx - (x - from[0]) * dz) / long;
+    return along > 0 && along < long && Math.abs(aside) < wide / 2;
+  });
+};
 
 describe('the undergrowth a campsite is described as having', () => {
   it('is the same on every visit', () => {
@@ -118,7 +134,8 @@ describe('the undergrowth a campsite is described as having', () => {
 
   it.each(EVERY_CAMP)('%s (%s) grows nothing in the clearing, on the path, or through anything', (id, seed) => {
     const { keepOut, world } = camp(id, seed);
-    const ground = groundOf(id, seed);
+    const built = models(id, seed);
+    const ground = earthOver(built, groundOf(id, seed));
     const trunks = standing(id, seed);
     // Gathered up and asserted on once: there are four thousand of them.
     const wrong = new Set<string>();
@@ -129,6 +146,7 @@ describe('the undergrowth a campsite is described as having', () => {
         if (along > 0 && aside < 0.95) wrong.add(`${kind} on the path`);
         if (keepOut.some((thing) => Math.hypot(thing.x - p.x, thing.z - p.z) < thing.radius)) wrong.add(`${kind} through something you can reach`);
         if (trunks.some((tree) => Math.hypot(tree.x - p.x, tree.z - p.z) < tree.trunk)) wrong.add(`${kind} inside a trunk`);
+        if (built.some((one) => onBoards(one, p))) wrong.add(`${kind} up through what you stand on`);
         const floor = ground(p.x, p.z);
         // What floats is on the water, and nothing else is under it.
         if (isWater(world.basin, p.x, p.z, floor)) {
@@ -139,6 +157,21 @@ describe('the undergrowth a campsite is described as having', () => {
       }
     }
     expect([...wrong]).toEqual([]);
+  });
+
+  it.each([['foxglove_fells', 'peat_cutting', 0.5, 75], ['ashfall_barrens', 'ash_dunes', 0.25, 6]] as const)('grows on the earth at %s that is in the %s, and not under it', (id, landmark, up, atLeast) => {
+    let grown = 0;
+    for (const seed of SEEDS) {
+      const heap = models(id, seed).filter((one) => one.id === landmark);
+      expect(heap).toHaveLength(1);
+      const bare = groundOf(id, seed);
+      const over = earthOver(heap, bare);
+      const on = undergrowth(id, seed).flatMap((planting) => planting.plants).filter((p) => over(p.x, p.z) - bare(p.x, p.z) > up);
+      for (const p of on) expect(Math.abs(p.y - over(p.x, p.z))).toBeLessThan(0.03);
+      grown += on.length;
+    }
+    // Hardly anything grows in ash, and on one night in ten none of that is on the dunes.
+    expect(grown).toBeGreaterThan(atLeast);
   });
 
   it('grows in a hollow that is lower than the lake and nowhere near it', () => {
@@ -175,7 +208,7 @@ describe('the undergrowth a campsite is described as having', () => {
 describe('each kind grows the way its own sentence says', () => {
   it.each(SEEDS)('moss "only in the warm ground around the vents, in rings" (%s)', (seed) => {
     const { landmarks, world } = camp('ashfall_barrens', seed);
-    const vents = ventsOf({ landmarks, seed: world.seed, radius: world.radius });
+    const vents = ventsOf({ landmarks, seed: world.seed });
     expect(vents).toHaveLength(3);
     const moss = plants('ashfall_barrens', seed, 'thermal_moss');
     const from = moss.map((p) => Math.min(...vents.map((v) => Math.hypot(v.x - p.x, v.z - p.z))));
@@ -224,8 +257,7 @@ describe('each kind grows the way its own sentence says', () => {
     for (const [id, kind] of [['foxglove_fells', 'heather'], ['sweetgrass_coulee', 'shortgrass'], ['cedar_switchback', 'swordfern']] as const) {
       for (const seed of SEEDS) {
         const spread = dispersion(id, seed, kind);
-        // Among the ferns a cedar three metres through takes up a square or two.
-        expect(spread, `${kind} (${seed}) ${spread.toFixed(2)}`).toBeLessThan(kind === 'swordfern' ? 1.4 : 1);
+        expect(spread, `${kind} (${seed}) ${spread.toFixed(2)}`).toBeLessThan(1);
       }
     }
   });

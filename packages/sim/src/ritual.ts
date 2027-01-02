@@ -71,6 +71,8 @@ import {
   type Interactable,
   type PlayerState,
   type WalkableWorld,
+  bankDistance,
+  inSpate,
 } from './locomotion.js';
 import {
   createPlace,
@@ -79,10 +81,14 @@ import {
   type PlaceState,
   type PlaceConditions,
 } from './place.js';
-import { placeCurios, curioAt, type PlacedCurio } from './curios.js';
+import { curiosAmong, curioAt, curiosLeft, isAway, type Curio } from './curios.js';
+import { createGift, isBrought, stepGift, type Gift } from './gift.js';
 import {
+  isChangedBy,
   placeLandmarks,
   landmarkAt,
+  standsInTheRock,
+  type DryGround,
   type LandmarkSpec,
   type PlacedLandmark,
   type Occupied,
@@ -95,8 +101,11 @@ import {
   type FuelSourceSpec,
   type GatherResult,
 } from './gathering.js';
-import { describeWeatherChange, type WeatherKind, createWeather, stepWeather, weatherFireEffect, type WeatherProfile, type WeatherState, DEFAULT_WEATHER_PROFILE } from './weather.js';
+import { bringTheWind, describeWeather, describeWeatherChange, type WeatherKind, createWeather, skyEventSeen, stepWeather, weatherFireEffect, type WeatherProfile, type WeatherState, DEFAULT_WEATHER_PROFILE } from './weather.js';
+import { farStorm, stormWay } from './storm.js';
 import {
+  callIn,
+  calledIn,
   createWildlife,
   createWildlifeInput,
   drainWildlifeEvents,
@@ -116,8 +125,10 @@ import {
 } from './wildlife.js';
 import {
   createRadio,
+  currentSegment,
   drainRadioEvents,
   receptionAt,
+  segmentProgress,
   setBand,
   setRadioPower,
   stepRadio,
@@ -126,16 +137,20 @@ import {
   type RadioBand,
   type RadioConditions,
   type RadioEvent,
+  type RadioPlace,
   type RadioReadout,
   type RadioProfileSpec,
   type RadioState,
 } from './radio.js';
 import {
   createDiscovery,
+  isTakingPlace,
   createObservation,
   discoveryEvidence,
   discoverySignals,
   drainDiscoveryEvents,
+  permanentEvidence,
+  secretStream,
   stepDiscovery,
   type DiscoveryEvent,
   type DiscoveryObservation,
@@ -145,6 +160,7 @@ import {
   type SecretDefinition,
 } from './discovery.js';
 import {
+  basinFor,
   canFish,
   canSkipStones,
   createWater,
@@ -157,6 +173,7 @@ import {
 import {
   createSkipping,
   drainSkipEvents,
+  dropStone,
   pickUpStone,
   skipEvidence,
   stepSkipping,
@@ -171,10 +188,13 @@ import {
   aimTorch as aimTorchAction,
   createTorch,
   focusTorch as focusTorchAction,
+  illumination,
+  standTorch,
   stepTorch,
   stowTorch,
   switchTorch,
   takeTorch,
+  twistTorch,
   torchCue,
   type TorchState,
 } from './torch.js';
@@ -191,8 +211,11 @@ import {
   aimSky as aimSkyAction,
   createStargazing,
   drainStargazingEvents,
+  hoursPastMidnight,
+  meteorAcross,
   setBinoculars as setBinocularsAction,
   setPosture,
+  starsShow,
   stargazingEvidence,
   stepStargazing,
   describeSkyMoment,
@@ -219,8 +242,94 @@ import {
   type FishingEvent,
   type FishingState,
 } from './fishing.js';
-import { sunState } from './astronomy.js';
+import {
+  askedFor,
+  beginCall,
+  bendCall,
+  createCalling,
+  drainCallingEvents,
+  endCall,
+  sounding,
+  stepCalling,
+  ASKED_S,
+  FAR_CALL_M,
+  type CallingConditions,
+  type CallingEvent,
+  type CallingPlace,
+  type CallingState,
+} from './calling.js';
+import { moonForABow, sunState } from './astronomy.js';
 import { createEvidence, createTrace, type Trace } from './significance.js';
+import { showing } from './swarm.js';
+import { createTidepools, drainTidepoolEvents, isLowWater, stepTidepools, type TidepoolEvent, type TidepoolState } from './tidepools.js';
+import { createSoak, drainSoakEvents, stepSoak, type SoakEvent, type SoakState } from './soak.js';
+import { createMothSheet, drainMothSheetEvents, stepMothSheet, type MothSheetEvent, type MothSheetState } from './mothsheet.js';
+import {
+  createShadowPlay,
+  drainShadowPlayEvents,
+  lowerHands,
+  raiseHands,
+  stepShadowPlay,
+  type ShadowPlayConditions,
+  type ShadowPlayEvent,
+  type ShadowPlayState,
+} from './shadowplay.js';
+import {
+  createRegister,
+  drainRegisterEvents,
+  holdPencil,
+  openRegister,
+  shutRegister,
+  stepRegister,
+  type RegisterBook,
+  type RegisterEvent,
+  type RegisterMemory,
+  type RegisterState,
+} from './register.js';
+import {
+  coverGap,
+  createListening,
+  drainListeningEvents,
+  layWall,
+  putEarTo,
+  standsAt,
+  stepListening,
+  takeEarFrom,
+  WALL,
+  type ListeningConditions,
+  type ListeningEvent,
+  type ListeningState,
+} from './listening.js';
+import {
+  blowOn,
+  createWhistle,
+  drainWhistleEvents,
+  hasDrawn,
+  pullBlade,
+  pushBlade,
+  stepWhistle,
+  stopBlowing,
+  type WhistleConditions,
+  type WhistleEvent,
+  type WhistleState,
+} from './whistle.js';
+import {
+  RAIL_M,
+  comeTo,
+  createRail,
+  drainRailEvents,
+  isUp,
+  offLine,
+  railBeside,
+  stepOff,
+  stepOnto,
+  stepRail,
+  wantOnRail,
+  type RailConditions,
+  type RailEvent,
+  type RailLine,
+  type RailState,
+} from './rail.js';
 import { rollVariations, type SeededVariationSpec, type VariationSet } from './variation.js';
 import {
   tonightsStillness,
@@ -230,7 +339,7 @@ import {
   varyWeatherProfile,
 } from './tonight.js';
 import { Rng, hashString, mixSeeds } from './rng.js';
-import { clamp, clamp01, smoothstep } from './math.js';
+import { clamp, clamp01, smoothstep, wrapAngle } from './math.js';
 import { vec3, type Vec3, SIM_DT } from './types.js';
 
 export type RitualStage =
@@ -242,6 +351,12 @@ export type RitualStage =
   | 'reveal'
   | 'eating'
   | 'after';
+
+/** How far along the one that is being made is: on the stick, on the stump, in the machine or on its tray. */
+export type Making = 'roasting' | 'assembling' | 'machine' | 'reveal';
+
+/** Whose it is, as this person would say it. */
+export type Whose = 'ours' | 'theirs' | 'nobodys';
 
 export interface RitualOptions {
   campsiteSeed: number | string;
@@ -269,8 +384,10 @@ export interface RitualOptions {
    * arriving somewhere nobody has camped.
    */
   hearth?: Hearth;
-  /** Hours since this player last left this campsite. */
+  /** Hours since this player last left this campsite. Left out if they never have. */
   hoursAway?: number;
+  /** What they have written in the book here, if there is one, and who else had been by then. */
+  register?: RegisterMemory;
   /** Visits already banked for known individuals, keyed by individual id. */
   priorVisits?: Readonly<Record<string, number>>;
   /**
@@ -280,8 +397,14 @@ export interface RitualOptions {
    * Passport, the individual bonds belong to this campsite's memory.
    */
   familiarity?: Familiarity;
+  /** How many things an animal had brought by the time they left, where there is one that does (see `gift.ts`). */
+  brought?: number;
   /** What this player already found here, restored from the Passport. */
   knownSecrets?: readonly DiscoveryRecord[];
+  /** Several people have a copy of this night each. */
+  together?: boolean;
+  /** Whatever they have the knack of, wherever they were when they got it: the ids of activities. */
+  knacks?: readonly string[];
 /**
    * Which part of the day the session opens in.
    *
@@ -332,6 +455,8 @@ export interface RitualOptions {
 export interface RitualWorldContent {
   readonly wildlife?: readonly WildlifeSpecies[];
   readonly radio?: RadioProfileSpec;
+  /** And where the set is when they come. */
+  readonly radioStands?: RadioPlace;
   readonly secrets?: readonly SecretDefinition[];
   /**
    * The water, from `EnvironmentManifest.scene.water`.
@@ -343,6 +468,8 @@ export interface RitualWorldContent {
   readonly water?: WaterFeatureSpec;
   /** `EnvironmentManifest.scene.skyOpenness` — how much sky this place has. */
   readonly skyOpenness?: number;
+  /** The torch on this campsite's log, where it is not like the others. */
+  readonly torch?: { readonly ultraviolet: boolean };
   /**
    * `EnvironmentManifest.fuel.sources` — where the wood at this campsite is.
    *
@@ -390,25 +517,48 @@ export interface RitualWorldContent {
    * `EnvironmentManifest.activities` — what there is to do here, and which of
    * it this campsite is *for*.
    *
-   * `prominence` is the field that matters: it marks the one activity a
-   * campsite exists to offer, and the survey is the only place a player who
-   * cannot see the screen could ever learn it. `note` must already have been
-   * put through the catalogue's own `inWorld` filter before it arrives here —
-   * this package cannot depend on `@somemore/content`, and the raw notes are
-   * half design commentary.
+   * `prominence` marks what a campsite exists to offer, and the survey is the
+   * only place a player who cannot see the screen could ever learn it. `at` is
+   * the landmark it is done at, so that somebody can be told the way there.
    */
   readonly activities?: readonly ActivityHint[];
   /** Where the client's own props already stand, so nothing is placed inside one. */
   readonly occupied?: readonly Occupied[];
+  /** Where you can call out from here, and what comes back. Most places, nowhere. */
+  readonly calling?: CallingPlace;
+  /** Which of the landmarks is a shelf with rock pools in it, and what lives in the third is called. */
+  readonly tidepools?: { readonly at: string; readonly resident: string };
+  /** Which of them is a box of hot water, and what is said afterwards of having sat in it. */
+  readonly soak?: { readonly at: string; readonly kept: string };
+  /** Which of them is a line to hang a sheet on, and what is said afterwards of what came to it. */
+  readonly mothSheet?: { readonly at: string; readonly kept: string };
+  /** Which of them the fire throws a shadow towards, over ground with nothing on it, and what is said afterwards of what answered. */
+  readonly shadowPlay?: { readonly at: string; readonly kept: string };
+  /** Which of them is a tin with a book in it, everybody who is in the book, which secret reading it is, and what is said afterwards of having written in it too. */
+  readonly register?: RegisterBook & { readonly at: string; readonly tells: string; readonly kept: string };
+  /** Which of them has a drystone wall round it to listen to, and what is said afterwards of the one gap in it that whistles. */
+  readonly listening?: { readonly at: string; readonly kept: string };
+  /** That there is grass here broad enough to blow on, which of the animals comes to see what that was, and what is said afterwards of having learned to. */
+  readonly whistle?: { readonly brings: string; readonly seen: string; readonly kept: string };
+  /** Where there is a line of rails to walk, what is said afterwards of having walked one, and what there is at the two ends of it. */
+  readonly rail?: { readonly line: RailLine; readonly kept: string; readonly ends: { readonly out: LineEnd; readonly back: LineEnd } };
 }
 
-/** One entry from a campsite's activity list, in the words a player may hear. */
+/** What there is where a line stops: as they get to it, and afterwards. */
+export interface LineEnd {
+  readonly found: string;
+  readonly kept: string;
+}
+
+/** One entry from a campsite's activity list. */
 export interface ActivityHint {
   readonly id: string;
   readonly label: string;
   readonly prominence: 'available' | 'notable' | 'signature';
-  /** Already filtered for author asides. Empty is a valid and common answer. */
-  readonly note: string;
+  /** Where it is done: one of the landmarks, or `water-edge`. Left out, anywhere. */
+  readonly at?: string;
+  /** What this campsite says about how, if it says anything. */
+  readonly tip?: string;
 }
 
 /** A campsite with nothing on the dial. Silence is a valid radio profile. */
@@ -433,6 +583,11 @@ export interface PresenceInput {
   speed: number;
   /** Where the player is, for flight bearings. */
   position: Vec3;
+  /** Where they are looking from, which is where a torch is held as well. */
+  eye: Vec3;
+  /** And the way they are facing, and how far up or down, radians. */
+  facing: number;
+  pitch: number;
   /** 0..1 light being swept about — a flashlight looking for something. */
   lightSweep: number;
   /** 0..1 impulse this step: a camera flash, standing up too fast, a shout. */
@@ -458,12 +613,23 @@ export interface PresenceInput {
   seated: boolean;
   /** Which seat, when seated. */
   seatId: string | null;
+  /** Whether they have hold of a ladder: on their way up it, at the top of it, or on their way down. */
+  onLadder: boolean;
+  /** Which of what is taking place they have in sight: the ids of secrets. Null where nobody is drawing any of it. */
+  inSight: readonly string[] | null;
+  /** Which of it would come or go in front of them, whether or not they know what they are looking at. */
+  watched: readonly string[];
+  /** And which of it their torch is on. */
+  lit: readonly string[];
 }
 
 function createPresence(): PresenceInput {
   return {
     speed: 0,
     position: vec3(0, 0, 0),
+    eye: vec3(0, 1.58, 0),
+    facing: 0,
+    pitch: 0,
     lightSweep: 0,
     startle: 0,
     voices: 0,
@@ -473,6 +639,10 @@ function createPresence(): PresenceInput {
     objects: [],
     seated: false,
     seatId: null,
+    onLadder: false,
+    inSight: null,
+    watched: [],
+    lit: [],
   };
 }
 
@@ -682,8 +852,8 @@ const DAY_WARMTH = 3;
  * follow them there a second time.
  */
 export function describeFailingFire(fire: { emberMass: number; ashCover: number }): string {
-  if (fire.ashCover > 0.6) return 'The fire has gone down to a grey lid with the heat still under it.';
-  if (fire.emberMass > 0.25) return 'The flames have dropped away. There is a good bed of coals under there and nothing on top of them.';
+  if (fire.ashCover > 0.6) return 'The fire is a grey lid now, with the heat still under it.';
+  if (fire.emberMass > 0.25) return 'The flames have gone down to a good bed of coals.';
   return 'The fire is down to a few coals.';
 }
 
@@ -694,14 +864,17 @@ export function describeFailingFire(fire: { emberMass: number; ashCover: number 
  * it is the same observation whether you made a sandwich or spent the whole
  * night at the water — because the world does not know which of those was the
  * point, and neither does this.
+ *
+ * One line for twelve campsites, so there are no trees in it: four of them have
+ * none. The same goes for everything said here and in `weather.ts`.
  */
 export function describeDaybreak(): string {
-  return 'The sky has gone grey behind the trees, and the cold has that early edge to it. That is the night gone.';
+  return 'It is getting light. That is the night gone.';
 }
 
 /** What reaching for the marshmallows by day gets you. Not a refusal: a time. */
 export function describeTooEarly(): string {
-  return 'Not in daylight. That is for after dark, with the fire down to coals.';
+  return 'Not in daylight. That is for after dark.';
 }
 
 /**
@@ -714,7 +887,7 @@ export function describeTooEarly(): string {
  * wildlife model into a transaction. §5.3: nothing here is a score.
  */
 export function describeOffering(taken: { readonly label: string }): string {
-  return `${capitalise(taken.label)} took it, and went with it into the dark.`;
+  return `${capitalise(taken.label)} took it off into the dark.`;
 }
 
 function capitalise(text: string): string {
@@ -727,9 +900,9 @@ export function describeWindow(window: ActivityWindow): string | null {
     case 'dawn':
       return 'There is grey in the east. That went quickly.';
     case 'morning':
-      return 'The sun is properly up, and the cold is coming out of everything.';
+      return 'The sun is properly up, and the cold is going.';
     case 'midday':
-      return 'The light is straight down and the wood has gone quiet. Not much moves at this hour.';
+      return 'The light is straight down and everything has gone quiet.';
     case 'afternoon':
       return 'The shadows have started to lean the other way.';
     case 'dusk':
@@ -746,7 +919,7 @@ export function describeWindow(window: ActivityWindow): string | null {
        * A session that *starts* at dusk still hears nothing, because
        * `windowChangedTo` only fires on a change.
        */
-      return 'The light is going out of the day. Whatever you meant to do before dark, it is now.';
+      return 'The light is going. It is evening again.';
     case 'early-night':
       return 'The last of the light has gone out of the sky.';
     case 'deep-night':
@@ -759,14 +932,36 @@ export function describeWindow(window: ActivityWindow): string | null {
 }
 
 export interface RitualState {
+  /**
+   * What *this* person is in the middle of.
+   *
+   * It used to stand for how far along the s'more is as well, and by yourself
+   * the two are the same thing. With somebody else at the fire they are not:
+   * whoever watched was put down over the coals for a roast that was not
+   * theirs, and once a friend had bitten into theirs nobody else could begin.
+   */
   stage: RitualStage;
+  /**
+   * How far along the one being made is, and null while none is.
+   *
+   * There is one stick, one stump and one machine, so there is one of these at
+   * a time, and it is the same for everybody at the fire.
+   */
+  making: Making | null;
+  /** Whose that one is. At a fire of your own it is always yours. */
+  whose: Whose;
   fire: FireState;
   /** Where the wood is, and what is in your arms. */
   gathering: GatheringState;
   /** The named things at this campsite, and where they turned out to be. */
   landmarks: PlacedLandmark[];
-  /** Things you find by crouching over them (see `curios.ts`). */
-  curios: PlacedCurio[];
+  /** Things you find by looking at them (see `curios.ts`), and which of them they are down at, or on their way down to. */
+  curios: Curio[];
+  /** What an animal here brings them, if there is one that does and this is somebody who can come back to it. */
+  readonly gift: Gift | null;
+  looking: string | null;
+  /** What only ever happens once and has: whatever that left here, and how many visits ago it was. It is not there to be found again. */
+  readonly leftHere: readonly { readonly secretId: string; readonly ago: number }[];
   /** The campsite's own voice: what it has said about itself, and when. */
   place: PlaceState;
   weather: WeatherState;
@@ -778,6 +973,8 @@ export interface RitualState {
   wildlife: WildlifeState;
   /** The camp radio. Off until someone switches it on. */
   radio: RadioState;
+  /** And another one, where somebody left one on: which station it is on, in which of the landmarks, and whether it still is. */
+  otherSet: { readonly station: string; readonly at: string; on: boolean } | null;
   /** What this campsite is quietly willing the player to notice. */
   discovery: DiscoveryState;
   /**
@@ -793,6 +990,24 @@ export interface RitualState {
   torch: TorchState;
   /** The rod, the float, and a great deal of nothing happening. */
   fishing: FishingState;
+  /** Your own voice, and whatever says something to it. */
+  calling: CallingState;
+  /** What is in the rock pools, at the one campsite that has any. */
+  tidepools: TidepoolState | null;
+  /** The box of hot water, at the one that has that. */
+  soak: SoakState | null;
+  /** The sheet on the clothesline, at the one that has that. */
+  mothSheet: MothSheetState | null;
+  /** A pair of hands in front of the fire, at the one with forty feet of bare rock behind it. */
+  shadowPlay: ShadowPlayState | null;
+  /** The book people sign, at the one that has that. */
+  register: RegisterState | null;
+  /** An ear to a drystone wall, at the one that has the wind and the wall. */
+  listening: ListeningState | null;
+  /** A blade of grass between two thumbs, at the one that has that much of it. */
+  whistle: WhistleState | null;
+  /** Somebody up on one of the rails, where there are any. */
+  rail: RailState | null;
   /** Lying back, binoculars, and the actual sky for the actual date. */
   stargazing: StargazingState;
   /** Sitting down, and settling. */
@@ -822,6 +1037,15 @@ export interface RitualState {
   radioEvents: RadioEvent[];
   skipEvents: SkipEvent[];
   fishingEvents: FishingEvent[];
+  callingEvents: CallingEvent[];
+  tidepoolEvents: TidepoolEvent[];
+  soakEvents: SoakEvent[];
+  mothSheetEvents: MothSheetEvent[];
+  shadowPlayEvents: ShadowPlayEvent[];
+  registerEvents: RegisterEvent[];
+  listeningEvents: ListeningEvent[];
+  whistleEvents: WhistleEvent[];
+  railEvents: RailEvent[];
   skyEvents: StargazingEvent[];
   /**
    * The weather saying what it is about to do, in words, bounded.
@@ -845,7 +1069,15 @@ export interface RitualState {
    * rewarded — the night simply moves, and you can feel it.
    */
   windowChangedTo: ActivityWindow | null;
+  /**
+   * The s'more in their hand, from the moment it is taken off the tray.
+   *
+   * Still that one once there is nothing left of it (`bite` says how much has
+   * been eaten), and until they take the next.
+   */
   sandwich: SandwichRecord | null;
+  /** The one that is on the tray with the door open, until somebody takes it. */
+  onTray: SandwichRecord | null;
   /** Where the player is holding the marshmallow. */
   roastInput: RoastInput;
   /** Sandwiches made this session — the index used for record ids. */
@@ -857,11 +1089,17 @@ export interface RitualState {
    * the simulation's identity and must be replicated, not recomputed.
    */
   tick: number;
-  /** Seconds the sandwich has been out of the machine, for melting cues. */
+  /** Seconds the sandwich has been in the hand, for melting cues. */
   sandwichAge: number;
   rng: Rng;
-  /** The campsite's numeric seed. `options.campsiteSeed` may be a string. */
+  /** The campsite's numeric seed. `options.campsiteSeed` may be a string. What belongs to the place goes by this. */
   readonly seed: number;
+  /**
+   * What tonight's chance is drawn from: who comes and when, what is heard from
+   * a long way off, how the weather turns. The campsite's own on a first visit,
+   * and another for each one after it.
+   */
+  readonly night: number;
   /** Per-subsystem random streams, reseeded each step rather than rebuilt. */
   readonly streams: Map<string, Rng>;
   /**
@@ -880,14 +1118,20 @@ export interface RitualState {
       | 'world'
       | 'priorVisits'
       | 'knownSecrets'
+      | 'knacks'
       | 'knownConstellations'
       // Inputs, not settings: what they produce is `hearth` below, and keeping
       // the raw pair here as well would be two answers to one question.
       | 'hearth'
       | 'hoursAway'
+      | 'register'
       // Restored input too: what it becomes lives on `wildlife.familiarity`,
       // which grows over the evening, and two copies would disagree by dawn.
       | 'familiarity'
+      // And that is `gift`, which there may be one more of by then.
+      | 'brought'
+      // What that changes is when each thing happens tonight. See `discovery`.
+      | 'together'
     >
   > & {
     weatherProfile: WeatherProfile;
@@ -963,8 +1207,6 @@ export interface RitualState {
   offeringsTaken: number;
   /** How many of those the campsite has already written down. */
   offeringsTraced: number;
-  /** Stage-change flag for one step, consumed by audio and UI. */
-  stageChangedTo: RitualStage | null;
 }
 
 export function createRitual(options: RitualOptions): RitualState {
@@ -991,13 +1233,26 @@ export function createRitual(options: RitualOptions): RitualState {
    * Each variation then draws from a stream named after itself, so a manifest
    * gaining a sixth cannot disturb the five it already had (ADR-0001).
    */
-  const variations = rollVariations(
-    world.variations ?? [],
-    mixSeeds(seed, options.visitIndex ?? 1),
-  );
+  const visit = options.visitIndex ?? 1;
+  const variations = rollVariations(world.variations ?? [], mixSeeds(seed, visit));
+  /*
+   * And what chance goes by for the rest of the evening.
+   *
+   * It went by the campsite's seed alone for as long as there was any, and
+   * every step draws from that and its own number. So the loon came at the
+   * same second after the page was opened on every visit, the fog came down at
+   * the same second, and it always blew from the same side as they walked in:
+   * the evening somebody came back to was the one they had had.
+   *
+   * What belongs to the place (where things stand, which fox it is, what is
+   * wrong with the machine) still goes by `seed`. The first evening goes by it
+   * too, and so does everybody's at a shared fire.
+   */
+  const night = visit > 1 ? mixSeeds(seed, visit) : seed;
+  const tonight = visit > 1 ? new Rng(night) : rng;
   const authoredWeather = options.weatherProfile ?? DEFAULT_WEATHER_PROFILE;
   const weatherProfile = varyWeatherProfile(authoredWeather, variations);
-  const weather = createWeather(weatherProfile, rng.split('weather'));
+  const weather = createWeather(weatherProfile, tonight.split('weather'));
   const walkableRadiusM = options.walkableRadiusM ?? 13;
   const fireConfig = { ambientC: weather.temperatureC, exposure: weatherProfile.exposure };
   /*
@@ -1029,10 +1284,10 @@ export function createRitual(options: RitualOptions): RitualState {
         hours: options.hoursAway ?? 0,
         ambientC: weather.temperatureC,
         wetness: wetnessOf(weatherProfile),
-        rng: rng.split('hearth'),
+        rng: tonight.split('hearth'),
       })
     : null;
-  const returning = (options.visitIndex ?? 1) > 1;
+  const returning = visit > 1;
   const fire = rested
     ? wakeFire(rested, fireConfig)
     : returning
@@ -1045,54 +1300,79 @@ export function createRitual(options: RitualOptions): RitualState {
         campsiteSeed: seed,
         walkableRadiusM,
         stillness: tonightsStillness(variations),
+        trailBearing: world.trailBearing ?? 0.69,
       })
     : null;
+  const basin = water && basinFor(water.spec, water.shore);
+  // Dry on every evening there is, or what has a name would be somewhere else on the next.
+  const spate = basin && inSpate(basin);
+  const dry: { dry?: DryGround } = spate ? { dry: (x, z, room) => bankDistance(spate, x, z) > room } : {};
 
+  const lowWater = isLowWater(variations.role('water-level'));
   const landmarks = placeLandmarks({
     landmarks: world.landmarks ?? [],
     radius: walkableRadiusM,
     trailBearing: world.trailBearing ?? 0.69,
     // Stepping stones go at the water, which means the water has to exist
     // before the things that stand beside it are placed.
-    ...(water ? { shore: { bearing: water.shore.bearing, distanceM: water.shore.distanceM } } : {}),
+    ...(basin ? { shore: basin } : {}),
     ...(world.occupied ? { occupied: world.occupied } : {}),
+    ...dry,
+    highWater: !lowWater,
+    waterLevel: variations.roleOr('water-level', 0.5),
     rng: rng.split('landmarks'),
   });
+  const shelf = landmarks.find(({ id }) => id === world.tidepools?.at);
+  const box = landmarks.find(({ id }) => id === world.soak?.at);
+  const line = landmarks.find(({ id }) => id === world.mothSheet?.at);
+  const beyond = landmarks.find(({ id }) => id === world.shadowPlay?.at);
+  const tin = landmarks.find(({ id }) => id === world.register?.at);
+  const fold = landmarks.find(({ id }) => id === world.listening?.at);
 
-  /*
-   * And the small things you only find by crouching over them.
-   *
-   * After the landmarks, and handed them, because most of these secrets
-   * describe something that sits on or under a thing the manifest already
-   * names — so a curio has to know where those ended up in order to stand
-   * beside one rather than inside it.
-   */
-  const curios = placeCurios({
+  /** Dry, and with nothing already standing there. */
+  const free: DryGround = (x, z, room) =>
+    dry.dry?.(x, z, room) !== false && landmarks.every((l) => [l.room, ...l.wings].every((ground) => Math.hypot(ground.x - x, ground.z - z) > ground.radius + room));
+
+  const discovery = createDiscovery({
+    // Which of its ways something takes tonight.
+    campsiteSeed: night,
     secrets: world.secrets ?? [],
-    radius: walkableRadiusM,
-    trailBearing: world.trailBearing ?? 0.69,
-    landmarks,
-    ...(world.occupied ? { occupied: world.occupied } : {}),
-    rng: rng.split('curios'),
+    visitIndex: visit,
+    known: options.knownSecrets,
+    ...(options.together ? { together: true } : {}),
   });
+  const leftHere = permanentEvidence(discovery).map(({ secretId, visitIndex }) => ({ secretId, ago: Math.max(1, discovery.visitIndex - visitIndex) }));
+  for (const { secretId } of leftHere) isChangedBy(landmarks, secretId);
 
   return {
     stage: 'arriving',
+    making: null,
+    whose: 'ours',
     fire,
     place: createPlace(),
     landmarks,
-    curios,
+    // But for a book there is to read, which is taken out and not looked at, and what there was to find only once.
+    curios: [
+      ...curiosAmong((world.secrets ?? []).filter(({ id }) => id !== world.register?.tells && !leftHere.some(({ secretId }) => secretId === id))),
+      ...curiosLeft(world.secrets ?? [], leftHere),
+    ],
+    looking: null,
+    gift: options.together ? null : createGift(world.secrets ?? [], options.brought ?? 0, options.familiarity),
+    leftHere,
     gathering: createGathering({
       sources: world.fuel ?? [],
       radius: walkableRadiusM,
       humidity: weather.humidity,
       variations,
+      dry: free,
+      landmarks,
       rng: rng.split('gathering'),
     }),
     weather,
     marshmallow: createMarshmallow(),
     assembly: createAssembly({ assist: options.assemblyAssist ?? 0.5 }),
-    machine: createMachine(seed, options.environmentId, world.machine ?? {}),
+    // Shut, until there is something for it.
+    machine: { ...createMachine(seed, options.environmentId, world.machine ?? {}), ajar: false },
     bite: createBiteState(),
     wildlife: createWildlife({
       campsiteSeed: seed,
@@ -1111,21 +1391,36 @@ export function createRitual(options: RitualOptions): RitualState {
     }),
     radio: createRadio(varyRadioProfile(world.radio ?? SILENT_DIAL, variations), {
       campsiteSeed: seed,
+      night,
       // The stations were on the air before anyone arrived.
-      startOffsetSeconds: rng.split('radio-clock').range(0, 3600),
+      startOffsetSeconds: tonight.split('radio-clock').range(0, 3600),
+      ...(world.radioStands ? { stands: world.radioStands } : {}),
     }),
-    discovery: createDiscovery({
-      campsiteSeed: seed,
-      secrets: world.secrets ?? [],
-      visitIndex: options.visitIndex ?? 1,
-      known: options.knownSecrets,
-    }),
+    otherSet: world.radio?.leftOn ? { ...world.radio.leftOn, on: true } : null,
+    discovery,
     // A dry campsite simply has no water. Every activity that needs it checks
     // first, and none of them treats its absence as a failure.
     water,
     skipping: createSkipping(seed),
-    torch: createTorch(),
+    torch: createTorch(world.torch?.ultraviolet),
     fishing: createFishing(),
+    calling: createCalling(world.calling ?? null),
+    tidepools: shelf ? createTidepools(shelf, lowWater, { place: new Rng(mixSeeds(seed, hashString('tidepools'))), night: tonight.split('tidepools') }) : null,
+    soak: box ? createSoak(box, variations.rolled.find(({ role }) => role === 'water-heat')?.value) : null,
+    mothSheet: line ? createMothSheet(line, tonight.split('moth-sheet')) : null,
+    shadowPlay: beyond ? createShadowPlay(Math.atan2(beyond.z, beyond.x)) : null,
+    register: tin
+      ? createRegister(
+          world.register!,
+          options.register ?? [],
+          { now: options.now ?? 0, hoursAway: options.hoursAway ?? null, many: variations.rolled.find(({ role }) => role === 'visitors')?.value ?? 0 },
+          tonight.split('register'),
+        )
+      : null,
+    // From the campsite's seed and not the night's: it is the same wall, and somebody comes back to it.
+    listening: fold ? createListening(layWall(new Rng(mixSeeds(seed, hashString('drystone'))))) : null,
+    whistle: world.whistle ? createWhistle(options.knacks?.includes(WHISTLING)) : null,
+    rail: world.rail ? createRail(world.rail.line) : null,
     stargazing: createStargazing({
       /*
        * Wound back to the start of the night, so the session's own arc runs
@@ -1163,12 +1458,22 @@ export function createRitual(options: RitualOptions): RitualState {
     radioEvents: [],
     skipEvents: [],
     fishingEvents: [],
+    callingEvents: [],
+    tidepoolEvents: [],
+    soakEvents: [],
+    mothSheetEvents: [],
+    shadowPlayEvents: [],
+    registerEvents: [],
+    listeningEvents: [],
+    whistleEvents: [],
+    railEvents: [],
     skyEvents: [],
     weatherEvents: [],
     observationScratch: createObservation(),
     window: options.startWindow ?? 'early-night',
     windowChangedTo: null,
     sandwich: null,
+    onTray: null,
     roastInput: { position: vec3(0, 0.45, 0.75), rotation: 0, blow: 0 },
     sandwichCount: 0,
     elapsed: 0,
@@ -1176,6 +1481,7 @@ export function createRitual(options: RitualOptions): RitualState {
     sandwichAge: 0,
     rng,
     seed,
+    night,
     streams: new Map(),
     variations,
     options: {
@@ -1184,7 +1490,7 @@ export function createRitual(options: RitualOptions): RitualState {
       assemblyAssist: options.assemblyAssist ?? 0.5,
       autoRotate: options.autoRotate ?? 0,
       now: options.now ?? 0,
-      visitIndex: options.visitIndex ?? 1,
+      visitIndex: visit,
       startWindow: options.startWindow ?? 'early-night',
       latitudeDeg: options.latitudeDeg ?? 44,
       longitudeDeg: options.longitudeDeg ?? -73,
@@ -1200,7 +1506,6 @@ export function createRitual(options: RitualOptions): RitualState {
     offeringTaken: null,
     offeringsTaken: 0,
     offeringsTraced: 0,
-    stageChangedTo: null,
   };
 }
 
@@ -1218,7 +1523,7 @@ export function createRitual(options: RitualOptions): RitualState {
  */
 function stream(ritual: RitualState, name: string): Rng {
   const cached = ritual.streams.get(name);
-  const seed = mixSeeds(mixSeeds(ritual.seed, hashString(name)), ritual.tick);
+  const seed = mixSeeds(mixSeeds(ritual.night, hashString(name)), ritual.tick);
   if (cached === undefined) {
     const created = new Rng(seed);
     ritual.streams.set(name, created);
@@ -1235,17 +1540,45 @@ function isTwoHanded(stage: RitualStage): boolean {
   return stage === 'roasting' || stage === 'assembling' || stage === 'machine' || stage === 'eating';
 }
 
-function setStage(ritual: RitualState, stage: RitualStage): void {
-  if (ritual.stage === stage) return;
-  ritual.stage = stage;
-  ritual.stageChangedTo = stage;
+/* Whose it is --------------------------------------------------------------- */
+
+const isMaking = (stage: RitualStage): stage is Making =>
+  stage === 'roasting' || stage === 'assembling' || stage === 'machine' || stage === 'reveal';
+
+/** What somebody who is not making one is doing: whatever they have in their hand says. */
+const besides = ({ sandwich, bite }: RitualState): RitualStage => (!sandwich ? 'at-fire' : bite.finished ? 'after' : 'eating');
+
+/** The one being made has got to here, and whoever is making it has come along with it. */
+function onTo(ritual: RitualState, to: Making): void {
+  ritual.making = to;
+  if (ritual.whose === 'ours') ritual.stage = to;
+}
+
+/** There is not one being made any more: it has been taken, or given up. */
+function doneWithIt(ritual: RitualState): void {
+  ritual.making = null;
+  if (isMaking(ritual.stage)) ritual.stage = besides(ritual);
+}
+
+/**
+ * Says whose the one being made is.
+ *
+ * Only ever needed at a shared fire, where a stick can be handed on and
+ * somebody can walk off and leave what they were making. Whoever it is now is
+ * in the middle of it, and whoever it is not any more goes back to what they
+ * would be doing without it.
+ */
+export function belongsTo(ritual: RitualState, whose: Whose): void {
+  ritual.whose = whose;
+  if (ritual.stage === 'arriving') return;
+  if (whose === 'ours' && ritual.making) ritual.stage = ritual.making;
+  else if (isMaking(ritual.stage)) ritual.stage = besides(ritual);
 }
 
 /** Advances every subsystem by one fixed timestep. */
 export function stepRitual(ritual: RitualState, dt: number = SIM_DT): void {
   ritual.tick++;
   ritual.elapsed += dt;
-  ritual.stageChangedTo = null;
 
   /*
    * The cold coming on.
@@ -1256,11 +1589,13 @@ export function stepRitual(ritual: RitualState, dt: number = SIM_DT): void {
    * four in the morning than it did at ten — the same fire, the same wood, a
    * night that has got about eight degrees harder to sit out in.
    */
-  const sun = ritual.stargazing.sky.sun;
+  const { sun, moon, dark } = ritual.stargazing.sky;
   ritual.weather.nightChill = airChill(
     sun.daylight,
     nightProgressFromSun(sun.altitude, sun.azimuth),
   );
+  ritual.weather.darkness = dark;
+  ritual.weather.bowMoon = moonForABow(moon);
 
   // Weather first: it feeds the fire.
   stepWeather(ritual.weather, dt, stream(ritual, 'weather-step'));
@@ -1289,7 +1624,7 @@ export function stepRitual(ritual: RitualState, dt: number = SIM_DT): void {
 
   stepFire(ritual.fire, dt, stream(ritual, 'fire'));
 
-  if (ritual.stage === 'roasting') {
+  if (ritual.making === 'roasting') {
     // Accessibility: automatic rotation removes the dexterity requirement
     // without changing what the player can achieve.
     if (ritual.options.autoRotate > 0) {
@@ -1298,18 +1633,27 @@ export function stepRitual(ritual: RitualState, dt: number = SIM_DT): void {
     stepRoast(ritual.marshmallow, ritual.fire, ritual.roastInput, dt, stream(ritual, 'roast'));
   }
 
-  if (ritual.stage === 'assembling') {
+  if (ritual.making === 'assembling') {
     stepAssembly(ritual.assembly, dt, stream(ritual, 'assembly'));
   }
 
-  if (ritual.stage === 'machine' || ritual.stage === 'reveal') {
-    stepMachine(ritual.machine, dt);
-    // The sandwich exists the moment the machine finishes, but the player
-    // does not see it until the door opens — the reveal happens in world.
-    if (ritual.machine.stage === 'revealed' && !ritual.sandwich) {
-      ritual.sandwich = buildSandwich(ritual);
-      setStage(ritual, 'reveal');
-    }
+  /*
+   * The machine, whatever anybody is doing.
+   *
+   * It used to stand still except while it was its turn, and it stood still
+   * the way it was: whoever took their s'more out left the cold pouring from it
+   * for the rest of the night, and a door that could not be shut.
+   */
+  const { machine } = ritual;
+  // Its door opens for what is on its way to it.
+  if (ritual.making === 'machine') machine.ajar = true;
+  stepMachine(machine, dt, ritual.weather.temperatureC);
+  // The sandwich exists the moment the machine finishes, but the player
+  // does not see it until the door opens — the reveal happens in world. And it
+  // is there because it was made, not because a door was opened.
+  if (machine.stage === 'revealed' && machine.hasSandwich && !ritual.onTray) {
+    ritual.onTray = buildSandwich(ritual);
+    onTo(ritual, 'reveal');
   }
 
   if (ritual.stage === 'eating' || ritual.stage === 'after') {
@@ -1330,22 +1674,34 @@ const placeScratch: PlaceConditions = {
   temperatureC: 12,
   windSpeed: 0,
   precipitation: 0,
-  distanceFromFire: 0,
   fireHarried: false,
 };
 
 // Reused every step so the world systems allocate nothing per frame.
 const wildlifeScratch: WildlifeInput = createWildlifeInput();
-const radioScratch: { weather: RadioConditions['weather']; machineNoise: number } = {
-  weather: undefined,
-  machineNoise: 0,
-};
+const radioScratch: { -readonly [K in keyof RadioConditions]: RadioConditions[K] } = {};
 // Mutable so the fishing model allocates nothing per frame either.
 const fishingScratch: { -readonly [K in keyof FishingConditions]: FishingConditions[K] } = {
   window: 'early-night',
   calm: 0,
   precipitation: 0,
   disturbance: 0,
+};
+const soakScratch = { airC: 0, within: false };
+const sheetScratch = { lit: false, dark: 0, still: true };
+const shadowScratch: ShadowPlayConditions = { lit: false, near: false, fair: true };
+const listeningScratch: ListeningConditions = { near: false, there: false, windMs: 0 };
+const whistleScratch: WhistleConditions = { free: false, speed: 0, mightCome: false, looking: null, noise: 0 };
+const railScratch: RailConditions = { free: false, round: 0, pitch: 0, across: 0 };
+const callingScratch: CallingConditions = {
+  awake: false,
+  near: null,
+  far: vec3(0, 0, 0),
+  windSpeed: 0,
+  precipitation: 0,
+  noise: 0,
+  flame: 0,
+  mightCome: false,
 };
 
 /** How loud the SM-01 is right now, 0..1. */
@@ -1372,8 +1728,8 @@ export function worldCues(ritual: RitualState, out: WildlifeCueField = {}): Wild
   out['ember-glow'] = clamp01((fire.emberTemp - 200) / 600) * clamp01(fire.emberMass * 2);
   out.smoke = clamp01(fire.smoke);
   out.warmth = clamp01(fire.flame * 0.6 + clamp01(fire.emberMass * 1.5) * 0.4);
-  // Sugar that is browning is sugar you can smell from thirty metres.
-  out['marshmallow-smell'] = ritual.stage === 'roasting' ? browningSmell(ritual.marshmallow) : 0;
+  // Sugar that is browning is sugar you can smell from thirty metres, whoever is holding the stick.
+  out['marshmallow-smell'] = ritual.making === 'roasting' && ritual.whose !== 'nobodys' ? browningSmell(ritual.marshmallow) : 0;
   /*
    * A whole s'more sitting on the ground outsmells everything else here, and
    * `food-smell` is what half this roster is `attractedBy`. This is the line
@@ -1383,7 +1739,7 @@ export function worldCues(ritual: RitualState, out: WildlifeCueField = {}): Wild
   out['food-smell'] = clamp01(
     Math.max(
       out['marshmallow-smell'] ?? 0,
-      ritual.stage === 'assembling' ? 0.45 : 0,
+      ritual.making === 'assembling' ? 0.45 : 0,
       ritual.offering ? 0.8 : 0,
     ),
   );
@@ -1400,6 +1756,7 @@ export function worldCues(ritual: RitualState, out: WildlifeCueField = {}): Wild
   out['machine-hum'] = clamp01(machine.fan * 0.8 + machine.compressor * 0.4);
   out['compressor-noise'] = clamp01(machine.compressor);
   out['vapour-plume'] = clamp01(machine.vapour);
+  out.singing = Math.max(ritual.calling.sang, ritual.whistle?.loud ?? 0);
   out.rain = clamp01(weather.precipitation);
   out.wind = clamp01(weather.windSpeed / 9);
   out['cold-air'] = clamp01((8 - weather.temperatureC) / 18);
@@ -1452,20 +1809,27 @@ function splashing(ritual: RitualState): number {
  */
 const SILENT_STAGES: ReadonlySet<RitualStage> = new Set<RitualStage>(['arriving', 'reveal']);
 
+/** How long it is after something has taken place before anything else is heard from a long way off, seconds. */
+const AFTER_THAT_S = 25;
+
 /** The campsite's own voice, conditioned on the night the player is in. */
 function stepThePlace(ritual: RitualState, dt: number): void {
-  const presence = ritual.presence;
+  // One thing at a time. A train is four minutes going by, and would go through the middle of "then it is quiet".
+  if (isTakingPlace(ritual.discovery)) ritual.place.untilDistant = Math.max(ritual.place.untilDistant, AFTER_THAT_S);
   placeScratch.elapsed = ritual.elapsed;
   placeScratch.deepNight = ritual.window === 'deep-night' || ritual.window === 'pre-dawn';
   placeScratch.temperatureC = ritual.weather.temperatureC;
   placeScratch.windSpeed = ritual.weather.windSpeed;
   placeScratch.precipitation = ritual.weather.precipitation;
-  placeScratch.distanceFromFire = Math.hypot(presence.position.x, presence.position.z);
+  placeScratch.skyEvent = skyEventSeen(ritual.weather);
   // "Harried" means the weather is actually taking the fire apart, which is
   // when a campsite's own line about how exposed it is means anything.
   placeScratch.fireHarried =
     ritual.fire.rain > 0.25 || (ritual.fire.windSpeed > 3.4 && ritual.fire.flame > 0.15);
+  placeScratch.lowWater = ritual.tidepools?.low ?? false;
   stepPlace(ritual.place, ritual.options.world.place ?? {}, placeScratch, dt, stream(ritual, 'place'));
+  const line = ritual.place.heard?.line;
+  if (line) bringTheWind(ritual.weather, line);
 }
 
 function stepWorld(ritual: RitualState, dt: number): void {
@@ -1559,14 +1923,21 @@ function stepWorld(ritual: RitualState, dt: number): void {
   // --- the water -----------------------------------------------------------
   if (ritual.water) stepWater(ritual.water, dt, ritual.weather);
 
-  // --- a stone in the air --------------------------------------------------
+  // --- a stone, in the air or in their hand --------------------------------
   if (ritual.water) stepSkipping(ritual.skipping, dt, ritual.water);
+  // It goes back where it came from as they leave there. There was always
+  // another after a throw and nothing put it down, so one stone was in the way
+  // of everything else that wants a hand, and of looking about, all night.
+  if (ritual.skipping.held && !presence.places.includes('water-edge')) dropStone(ritual.skipping);
 
   // --- the sky -------------------------------------------------------------
   stepStargazing(
     ritual.stargazing,
     dt,
-    { cloudCover: ritual.weather.cloudCover },
+    {
+      cloudCover: ritual.weather.cloudCover,
+      meteorShowerBoost: ritual.weather.skyEvent === 'meteor-shower' ? ritual.weather.skyShow : 0,
+    },
     stream(ritual, 'stargazing'),
   );
 
@@ -1579,9 +1950,39 @@ function stepWorld(ritual: RitualState, dt: number): void {
     stepFishing(ritual.fishing, dt, ritual.water, fishingScratch, stream(ritual, 'fishing'));
   }
 
+  // --- calling out ---------------------------------------------------------
+  stepTheCalling(ritual, dt);
+
+  // --- the rock pools ------------------------------------------------------
+  if (ritual.tidepools) stepThePools(ritual, ritual.tidepools, dt);
+
+  // --- the box of hot water ------------------------------------------------
+  if (ritual.soak) stepTheSoak(ritual, ritual.soak, dt);
+
+  // --- the sheet on the line -----------------------------------------------
+  if (ritual.mothSheet) stepTheSheet(ritual, ritual.mothSheet, dt);
+
+  // --- the hands in front of the fire --------------------------------------
+  if (ritual.shadowPlay) stepTheShadows(ritual, ritual.shadowPlay, dt);
+
+  // --- the book in the tin -------------------------------------------------
+  if (ritual.register) stepTheRegister(ritual, ritual.register, dt);
+
+  // --- the ear to the wall -------------------------------------------------
+  if (ritual.listening) stepTheListening(ritual, ritual.listening, dt);
+
+  // --- the blade of grass --------------------------------------------------
+  if (ritual.whistle) stepTheWhistle(ritual, ritual.whistle, dt);
+
+  // --- the rail ------------------------------------------------------------
+  if (ritual.rail) stepTheRail(ritual, ritual.rail, dt);
+
   // --- radio ---------------------------------------------------------------
   radioScratch.weather = ritual.weather;
   radioScratch.machineNoise = machineNoise(ritual.machine);
+  radioScratch.fire = clamp01(ritual.fire.flame);
+  radioScratch.pastMidnight = hoursPastMidnight(ritual.stargazing);
+  radioScratch.awayFrom = (what, overM) => toTheSet(ritual, what === 'the-trail' ? whereTheWayIsIn(ritual) : ritual.landmarks.find(({ id }) => id === what), overM);
   stepRadio(ritual.radio, dt, radioScratch);
 
   // --- wildlife ------------------------------------------------------------
@@ -1665,35 +2066,340 @@ function stepWorld(ritual: RitualState, dt: number): void {
     }
   }
 
+  if (ritual.gift) stepTheGift(ritual, ritual.gift, dt);
+  for (const curio of ritual.curios) if (curio.mirroredIn !== undefined) curio.there = holdsTheSky(ritual, curio.mirroredIn, curio.there);
+
   // --- discovery -----------------------------------------------------------
   const observation = ritual.observationScratch;
   observation.places = presence.places;
-  observation.stillnessSeconds = ritual.wildlife.stillnessSeconds;
+  // Nobody has been sitting still for longer than they have been here.
+  observation.stillnessSeconds = Math.min(ritual.wildlife.stillnessSeconds, ritual.discovery.elapsed);
   observation.weatherKind = ritual.weather.kind;
-  observation.skyEvent = ritual.weather.skyEvent;
-  observation.radio = ritual.radio.on
-    ? {
-        stationId: ritual.radio.reception.stationId,
-        dial: ritual.radio.dial,
-        band: ritual.radio.band,
-        clarity: ritual.radio.reception.clarity,
-      }
-    : null;
+  observation.weatherNext = ritual.weather.transition < 1 ? ritual.weather.nextKind : null;
+  observation.skyEvent = skyEventSeen(ritual.weather);
+  observation.radio = canHearTheSet(ritual) ? onTheSet(ritual.radio) : null;
+  observation.otherSet = ritual.otherSet?.on ? ritual.otherSet.station : null;
   observation.photographed = presence.photographed;
-  observation.wildlife = ritual.wildlife.animals.map((animal) => ({
-    speciesId: animal.species.id,
-    persistent: animal.individual.persistent,
-  }));
-  observation.inspecting = presence.inspecting;
+  observation.wildlife = [
+    ...ritual.wildlife.animals.map((animal) => ({ speciesId: animal.species.id, persistent: animal.individual.persistent })),
+    ...ritual.wildlife.swarms.flatMap((swarm) => (showing(swarm) > 0.1 ? [{ speciesId: swarm.speciesId, persistent: false }] : [])),
+  ];
+  // Somebody with their head over a hole in the rock that a cloud has just taken the stars out of is not looking at any.
+  observation.inspecting = isAway(ritual.curios, presence.inspecting) ? null : (presence.inspecting ?? recognised(ritual));
+  observation.calledIn = calledIn(ritual.wildlife)?.species.id ?? null;
   observation.window = ritual.window;
   observation.fireIntensity = clamp01(ritual.fire.flame);
-  stepDiscovery(ritual.discovery, observation, dt, stream(ritual, 'discovery'));
+  observation.inSight = presence.inSight;
+  observation.watched = presence.watched;
+  observation.lit = presence.lit;
+  observation.clock = ritual.elapsed;
+  // And nobody finds anything before they are: a page left open at its title is not somebody who sat and listened.
+  if (ritual.stage !== 'arriving') stepDiscovery(ritual.discovery, observation, dt, stream(ritual, 'discovery'));
 
   harvestWorldEvents(ritual);
 
   // One-step inputs are consumed, not latched: a camera flash startles once.
   presence.startle = 0;
   if (presence.photographed.length > 0) presence.photographed = [];
+}
+
+/** How much of a wind there may be for what lies in a hole in the rock to lie flat, metres a second, and how well the stars have to show for there to be any in it. A little more of the one and less of the other does not take them out of it again. */
+const FLAT = { windMs: [5.5, 6.5], stars: [0.2, 0.14] } as const;
+
+/** Whether the sky is in the water of that one: it is dark, and clear, and still, and there is water. */
+function holdsTheSky({ landmarks, weather, stargazing }: RitualState, id: string, already: boolean): boolean {
+  const level = landmarks.find((landmark) => landmark.id === id)?.waterLevel ?? 0;
+  const which = already ? 1 : 0;
+  return standsInTheRock(level) !== null && weather.precipitation < 0.02 && weather.windSpeed < FLAT.windMs[which] && starsShow(stargazing, weather.cloudCover) > FLAT.stars[which];
+}
+
+/** Somebody who is in the middle of something sees nothing of it, so then it does not go. */
+function stepTheGift(ritual: RitualState, gift: Gift, dt: number): void {
+  const { discovery, wildlife, presence, stage } = ritual;
+  const busy = isTakingPlace(discovery) || ritual.looking !== null || !(stage === 'at-fire' || stage === 'eating' || stage === 'after');
+  const rarity = discovery.secrets.find(({ secret }) => secret.id === gift.secretId)!.secret.rarity;
+  stepGift(gift, wildlife, { position: presence.position, stillS: Math.min(wildlife.stillnessSeconds, discovery.elapsed), busy }, rarity, dt, stream(ritual, 'gift'));
+  const curio = curioAt(ritual.curios, gift.secretId);
+  if (curio) curio.there = gift.there > 0;
+}
+
+/** By day a torch is not much to something that lives in the sun. */
+function stepThePools(ritual: RitualState, pools: TidepoolState, dt: number): void {
+  const { torch, presence, stargazing } = ritual;
+  const dark = 1 - stargazing.sky.sun.daylight;
+  stepTidepools(pools, (at) => illumination(torch, presence.eye, at) * dark, dt, stream(ritual, 'tidepools'));
+  for (const event of drainTidepoolEvents(pools)) {
+    ritual.tidepoolEvents.push(event);
+    if (event.kind !== 'crab' || event.did !== 'was met') continue;
+    const { resident } = ritual.options.world.tidepools!;
+    ritual.traces.push(
+      createTrace(
+        'met:hermit_crab',
+        createEvidence('wildlife-encounter', { rarity: 0.7, isFirst: true, dwellSeconds: ritual.wildlife.stillnessSeconds }),
+        ritual.options.now + ritual.elapsed * 1000,
+        { speciesId: 'hermit_crab', telling: resident },
+      ),
+    );
+  }
+}
+
+/** It is out in whatever the night is, and it is there to be sat in. */
+function stepTheSoak(ritual: RitualState, soak: SoakState, dt: number): void {
+  const { at, kept } = ritual.options.world.soak!;
+  soakScratch.airC = ritual.weather.temperatureC;
+  soakScratch.within = ritual.presence.seated && ritual.presence.seatId === at;
+  stepSoak(soak, soakScratch, dt);
+  for (const event of drainSoakEvents(soak)) {
+    ritual.soakEvents.push(event);
+    if (event.kind !== 'soaked') continue;
+    ritual.traces.push(
+      createTrace(
+        `soaked:${at}`,
+        createEvidence('environmental', { rarity: 0.6, isFirst: true, dwellSeconds: soak.soakedS }),
+        ritual.options.now + ritual.elapsed * 1000,
+        { telling: kept },
+      ),
+    );
+  }
+}
+
+/** Rain on anything heavier than this, or a wind, and nothing the weight of a moth is flying. */
+export const flyingWeather = ({ precipitation, windSpeed }: { readonly precipitation: number; readonly windSpeed: number }): boolean =>
+  precipitation <= 0.12 && windSpeed <= 5.5;
+
+function stepTheSheet(ritual: RitualState, sheet: MothSheetState, dt: number): void {
+  const { torch, weather, stargazing } = ritual;
+  sheetScratch.lit = torch.stood === sheet.stand && torch.on;
+  sheetScratch.dark = 1 - stargazing.sky.sun.daylight;
+  sheetScratch.still = flyingWeather(weather);
+  stepMothSheet(sheet, sheetScratch, dt, stream(ritual, 'moth-sheet'));
+  for (const event of drainMothSheetEvents(sheet)) {
+    ritual.mothSheetEvents.push(event);
+    if (event.kind !== 'landed' || event.who !== 'beetle' || !event.first) continue;
+    const { at, kept } = ritual.options.world.mothSheet!;
+    ritual.traces.push(
+      createTrace(
+        `came-to:${at}`,
+        createEvidence('wildlife-encounter', { rarity: 0.7, isFirst: true, dwellSeconds: sheet.litS }),
+        ritual.options.now + ritual.elapsed * 1000,
+        { telling: kept },
+      ),
+    );
+  }
+}
+
+/** Anything less than this much flame, or this much dark, and there is no shadow to be made. It takes more to begin than to go on. */
+const TO_SEE_BY = { flame: [0.14, 0.24], dark: [0.4, 0.55] } as const;
+/** And from this near the fire. */
+const FIRESIDE_M = 3.6;
+
+const lightForShadows = ({ fire, stargazing }: RitualState, which: 0 | 1): { flame: boolean; dark: boolean } => ({
+  flame: fire.flame >= TO_SEE_BY.flame[which],
+  dark: 1 - stargazing.sky.sun.daylight >= TO_SEE_BY.dark[which],
+});
+
+/** Whether there is nothing in either of their hands that wants them both. */
+const areEmpty = ({ stage, looking, presence, skipping, fishing, gathering, calling, stargazing }: RitualState): boolean =>
+  (stage === 'at-fire' || stage === 'after') &&
+  looking === null &&
+  !presence.onLadder &&
+  !skipping.held &&
+  fishing.phase === 'stowed' &&
+  gathering.armful.length === 0 &&
+  calling.heldS === null &&
+  !stargazing.binoculars;
+
+/** Whether both of their hands are, and they are looking where they are going to be. */
+const areFree = (ritual: RitualState): boolean => areEmpty(ritual) && ritual.stargazing.posture !== 'reclined';
+
+function stepTheShadows(ritual: RitualState, play: ShadowPlayState, dt: number): void {
+  const { presence, torch, weather } = ritual;
+  const { flame, dark } = lightForShadows(ritual, 0);
+  shadowScratch.lit = flame && dark;
+  // Whatever else they do with them, or with a light, is the end of it.
+  shadowScratch.near = areFree(ritual) && !torch.on && Math.hypot(presence.position.x, presence.position.z) < FIRESIDE_M + 0.6;
+  shadowScratch.fair = weather.precipitation < 0.3;
+  stepShadowPlay(play, shadowScratch, dt, stream(ritual, 'shadow-play'));
+  for (const event of drainShadowPlayEvents(play)) {
+    ritual.shadowPlayEvents.push(event);
+    if (event.kind !== 'answered' || !event.first) continue;
+    const { at, kept } = ritual.options.world.shadowPlay!;
+    ritual.traces.push(
+      createTrace(
+        `thrown-at:${at}`,
+        createEvidence('environmental', { rarity: 0.7, isFirst: true, dwellSeconds: 30 }),
+        ritual.options.now + ritual.elapsed * 1000,
+        { telling: kept },
+      ),
+    );
+  }
+}
+
+/** Further from the tin than this, and they have got up and gone. */
+const LEFT_THE_TIN_M = 2.2;
+/** So many drawings by the same hand, and it is plain that it is. */
+const SAME_HAND = 2;
+
+/** What goes at the top of a page by itself: when it is, and what it is doing. With something up there to see, nobody would think to put that it was cold as well, and there is not the room. */
+const heading = ({ options, elapsed, weather }: RitualState): { now: number; sky: string } => ({
+  now: options.now + elapsed * 1000,
+  sky: `${describeWeather(weather)}.${weather.temperatureC < 6 && skyEventSeen(weather) === 'none' ? ' Cold.' : ''}`,
+});
+
+const farFromTheTin = ({ options, landmarks, presence }: RitualState): number => {
+  const tin = landmarkAt(landmarks, options.world.register?.at ?? '');
+  return tin ? Math.hypot(tin.x - presence.position.x, tin.z - presence.position.z) : Infinity;
+};
+
+/** The book itself, once they have it open and have seen who it is that keeps coming back. */
+const recognised = ({ register, options }: RitualState): string | null =>
+  register && register.page !== null && register.drawings.size >= SAME_HAND ? options.world.register!.tells : null;
+
+function stepTheRegister(ritual: RitualState, register: RegisterState, dt: number): void {
+  if (register.page !== null && (!areFree(ritual) || farFromTheTin(ritual) > LEFT_THE_TIN_M)) shutRegister(register);
+  const tonight = heading(ritual);
+  stepRegister(register, dt, tonight);
+  for (const event of drainRegisterEvents(register)) {
+    ritual.registerEvents.push(event);
+    if (event.kind !== 'signed' || !event.ever) continue;
+    const { at, kept } = ritual.options.world.register!;
+    ritual.traces.push(
+      createTrace(`wrote-in:${at}`, createEvidence('note', { rarity: 0.7, isFirst: true, dwellSeconds: 30 }), tonight.now, { telling: kept }),
+    );
+  }
+}
+
+/** Further from the middle of that much of the wall than this, and they are not on their way to it. */
+const LEFT_THE_WALL_M = 6;
+/** And this near to where they stand to listen to one of them, they are at it. */
+const AT_THE_WALL_M = 0.45;
+
+const theFold = ({ options, landmarks }: RitualState): PlacedLandmark | null => landmarkAt(landmarks, options.world.listening?.at ?? '');
+const farFrom = ({ presence }: RitualState, { x, z }: { readonly x: number; readonly z: number }): number => Math.hypot(x - presence.position.x, z - presence.position.z);
+
+function stepTheListening(ritual: RitualState, listening: ListeningState, dt: number): void {
+  const fold = theFold(ritual)!;
+  const { ear } = listening;
+  listeningScratch.near = areFree(ritual) && farFrom(ritual, standsAt(fold, WALL.long / 2)) < LEFT_THE_WALL_M;
+  listeningScratch.there = ear !== null && farFrom(ritual, standsAt(fold, ear.along)) < AT_THE_WALL_M;
+  listeningScratch.windMs = ritual.weather.windSpeed;
+  stepListening(listening, listeningScratch, dt, stream(ritual, 'listening'));
+  for (const event of drainListeningEvents(listening)) {
+    ritual.listeningEvents.push(event);
+    if (event.kind !== 'found' || !event.first) continue;
+    const { at, kept } = ritual.options.world.listening!;
+    ritual.traces.push(
+      createTrace(
+        `whistles-at:${at}`,
+        createEvidence('environmental', { rarity: 0.7, isFirst: true, dwellSeconds: 30 }),
+        ritual.options.now + ritual.elapsed * 1000,
+        { telling: kept },
+      ),
+    );
+  }
+}
+
+/** What somebody has the knack of who can get a note out of a blade of grass. */
+export const WHISTLING = 'grass-whistle';
+/** More rain than this and nothing comes out to look at anything. */
+const STAYS_IN = 0.35;
+
+function stepTheWhistle(ritual: RitualState, whistle: WhistleState, dt: number): void {
+  const { presence, wildlife, weather } = ritual;
+  const { brings, seen, kept } = ritual.options.world.whistle!;
+  whistleScratch.free = areFree(ritual) && !ritual.shadowPlay?.being && !isReading(ritual) && !isListening(ritual);
+  whistleScratch.speed = presence.speed;
+  whistleScratch.noise = Math.max(machineNoise(ritual.machine), ritual.radio.on ? ritual.radio.volume * 0.7 : 0);
+  const come = calledIn(wildlife);
+  whistleScratch.looking = come?.species.id === brings ? Math.atan2(come.position.z - presence.position.z, come.position.x - presence.position.x) : null;
+  whistleScratch.mightCome =
+    weather.precipitation < STAYS_IN &&
+    wildlife.roster.some(({ id, window }) => id === brings && window.includes(ritual.window)) &&
+    !wildlife.animals.some(({ species }) => species.id === brings);
+  stepWhistle(whistle, whistleScratch, dt, stream(ritual, 'whistle'));
+  if (hasDrawn(whistle)) callIn(wildlife, brings, presence.position, stream(ritual, 'called-in'), presence.facing);
+  for (const event of drainWhistleEvents(whistle)) {
+    ritual.whistleEvents.push(event);
+    if (event.kind === 'spoke') presence.startle = Math.max(presence.startle, 0.25);
+    const telling = event.kind === 'learned' ? kept : event.kind === 'came' ? seen : null;
+    const id = `${event.kind === 'learned' ? 'learned' : 'came-to'}:${WHISTLING}`;
+    if (telling === null || ritual.traces.some((trace) => trace.id === id)) continue;
+    ritual.traces.push(
+      createTrace(
+        id,
+        createEvidence('environmental', { rarity: 0.7, isFirst: true, dwellSeconds: 30 }),
+        ritual.options.now + ritual.elapsed * 1000,
+        event.kind === 'came' ? { speciesId: brings, telling } : { telling },
+      ),
+    );
+  }
+}
+
+function stepTheRail(ritual: RitualState, rail: RailState, dt: number): void {
+  const { presence, weather } = ritual;
+  const { kept, ends } = ritual.options.world.rail!;
+  railScratch.free = areFree(ritual) && !presence.seated;
+  railScratch.round = presence.facing - rail.line.bearing;
+  railScratch.pitch = presence.pitch;
+  railScratch.across = weather.windSpeed * Math.sin(weather.windDirection - rail.line.bearing);
+  stepRail(rail, railScratch, dt, stream(ritual, 'rail'));
+  comeTo(rail, presence.position.x, presence.position.z);
+  for (const event of drainRailEvents(rail)) {
+    ritual.railEvents.push(event);
+    // That they have walked one is something to have done. How far is between them and it.
+    const walked = event.kind === 'off' && event.farM >= RAIL_M;
+    const [id, telling] = walked ? ['walked-a-rail', kept] : event.kind === 'reached' ? (event.end > 0 ? ['line:out', ends.out.kept] : ['line:back', ends.back.kept]) : [];
+    if (!id || !telling || ritual.traces.some((trace) => trace.id === id)) continue;
+    ritual.traces.push(
+      createTrace(id, createEvidence('environmental', { rarity: 0.7, isFirst: true, dwellSeconds: 30 }), ritual.options.now + ritual.elapsed * 1000, { telling }),
+    );
+  }
+}
+
+/** What is out there for a call to go out into, and what it does when it gets there. */
+function stepTheCalling(ritual: RitualState, dt: number): void {
+  const { calling, water, weather } = ritual;
+  const answered = calling.place?.answered;
+  if (answered) {
+    const species = ritual.options.world.wildlife?.find(({ id }) => id === answered.by);
+    const one = ritual.wildlife.animals.find((animal) => animal.species.id === answered.by && animal.phase !== 'fleeing' && animal.phase !== 'gone');
+    const down = (water?.shore.bearing ?? 0) + 0.5;
+    callingScratch.awake = species?.window.includes(ritual.window) === true;
+    callingScratch.near = one?.position ?? null;
+    callingScratch.far = vec3(Math.cos(down) * FAR_CALL_M, 0, Math.sin(down) * FAR_CALL_M);
+    callingScratch.windSpeed = weather.windSpeed;
+    callingScratch.precipitation = weather.precipitation;
+    callingScratch.noise = Math.max(machineNoise(ritual.machine), ritual.presence.voices, ritual.radio.on ? ritual.radio.volume : 0);
+    callingScratch.flame = ritual.fire.flame;
+    callingScratch.mightCome = ritual.discovery.secrets.some(({ secret, discovered }) => secret.calledIn === answered.by && !discovered);
+    if (ritual.place.heard?.id === answered.asks) askedFor(calling, callingScratch.far);
+  }
+  stepCalling(calling, callingScratch, dt, stream(ritual, 'calling'));
+  if (answered && calling.drawn >= 1) {
+    calling.drawn = 0;
+    callIn(ritual.wildlife, answered.by, ritual.presence.position, stream(ritual, 'called-in'));
+  }
+  for (const event of drainCallingEvents(calling)) {
+    ritual.callingEvents.push(event);
+    // Louder than a stone, and at nobody.
+    if (event.kind === 'clap') ritual.presence.startle = Math.max(ritual.presence.startle, 0.25);
+    // The first of a night is worth keeping. After that it is a conversation.
+    if (event.kind !== 'answered' || !answered || calling.answers > 1) continue;
+    const said = event.near ? answered.near : answered.far;
+    ritual.traces.push(
+      createTrace(
+        `answered:${answered.by}`,
+        createEvidence('wildlife-encounter', {
+          rarity: event.near ? 0.85 : 0.6,
+          isFirst: true,
+          duringWorldEvent: skyEventSeen(weather) !== 'none',
+          dwellSeconds: ritual.wildlife.stillnessSeconds,
+        }),
+        ritual.options.now + ritual.elapsed * 1000,
+        { speciesId: answered.by, telling: `${said[0]!.toUpperCase()}${said.slice(1)}.` },
+      ),
+    );
+  }
 }
 
 /**
@@ -1708,6 +2414,7 @@ function harvestWorldEvents(ritual: RitualState): void {
 
   for (const event of drainWildlifeEvents(ritual.wildlife)) {
     ritual.wildlifeEvents.push(event);
+    if (event.kind === 'brought-object' && ritual.gift) isBrought(ritual.gift);
     if (event.kind !== 'appeared' && event.kind !== 'left-trace') continue;
     ritual.traces.push(
       createTrace(
@@ -1761,6 +2468,15 @@ function harvestWorldEvents(ritual: RitualState): void {
 
   for (const event of drainDiscoveryEvents(ritual.discovery)) {
     ritual.discoveryEvents.push(event);
+    if (event.kind === 'began') isChangedBy(ritual.landmarks, event.secretId);
+    // What sends any is a storm, and it comes from wherever that has got to.
+    const { wind, atS = 0 } = event.later ?? {};
+    if (wind) bringTheWind(ritual.weather, wind, farStorm(stormWay(ritual), atS).way);
+    // "A meteor crossing while you are looking down into it goes by under your hands." Whoever has looked for long enough has one: where they are looking, and the other way up.
+    if (event.kind === 'noticing' && curioAt(ritual.curios, event.secretId)?.mirroredIn !== undefined) {
+      const { facing, pitch } = ritual.presence;
+      meteorAcross(ritual.stargazing, { azimuth: wrapAngle(facing - Math.PI / 2), altitude: -pitch }, secretStream(ritual.discovery, event.secretId));
+    }
     if (event.kind !== 'discovered') continue;
     ritual.traces.push(
       createTrace(`secret:${event.secretId}`, discoveryEvidence(event), now, {
@@ -1789,7 +2505,7 @@ function harvestWorldEvents(ritual: RitualState): void {
           // tally — the same question wildlife asks with `visits`.
           isFirst: summary.skips >= 3 && !ritual.skippedBefore,
           interactionCount: Math.max(1, ritual.skipping.throws),
-          duringWorldEvent: ritual.weather.skyEvent !== 'none',
+          duringWorldEvent: skyEventSeen(ritual.weather) !== 'none',
           photographed: ritual.presence.photographed.includes('water'),
           // Time spent at the water, not time the stone was airborne — the
           // evening is the thing, not the throw.
@@ -1814,7 +2530,8 @@ function harvestWorldEvents(ritual: RitualState): void {
     if (event.kind !== 'recognised' && event.kind !== 'meteor-seen') continue;
     ritual.traces.push(
       createTrace(
-        `sky:${event.kind}:${event.subjectId ?? Math.round(event.at * 60)}`,
+        // One memory of a whole shower, and one for each that came by itself.
+        `sky:${event.kind}:${event.subjectId ?? (ritual.weather.skyEvent === 'meteor-shower' ? 'shower' : Math.round(event.at * 60))}`,
         stargazingEvidence(event, { dwellSeconds: ritual.stargazing.lookingSeconds }),
         now,
         { subjectId: event.subjectId, label: event.label, telling: describeSkyMoment(event) },
@@ -1848,6 +2565,15 @@ function harvestWorldEvents(ritual: RitualState): void {
   trimTail(ritual.radioEvents, 64);
   trimTail(ritual.skipEvents, 64);
   trimTail(ritual.fishingEvents, 64);
+  trimTail(ritual.callingEvents, 64);
+  trimTail(ritual.tidepoolEvents, 64);
+  trimTail(ritual.soakEvents, 64);
+  trimTail(ritual.mothSheetEvents, 64);
+  trimTail(ritual.shadowPlayEvents, 64);
+  trimTail(ritual.registerEvents, 64);
+  trimTail(ritual.listeningEvents, 64);
+  trimTail(ritual.whistleEvents, 64);
+  trimTail(ritual.railEvents, 64);
   trimTail(ritual.skyEvents, 64);
 }
 
@@ -1872,7 +2598,8 @@ function buildSandwich(ritual: RitualState): SandwichRecord {
     assembly: summariseAssembly(ritual.assembly),
     machine: recordRun(ritual.machine),
     environmentId: ritual.options.environmentId,
-    campsiteSeed: ritual.options.campsiteSeed,
+    // Tonight's, or the first one of every evening here would be the same one.
+    campsiteSeed: ritual.night,
     createdAt: ritual.options.now + ritual.elapsed * 1000,
     index: ritual.sandwichCount,
   });
@@ -1885,12 +2612,13 @@ function buildSandwich(ritual: RitualState): SandwichRecord {
 /**
  * The walk in is over.
  *
- * Only ever out of `arriving`. The walk ends on the walker's own clock, and by
- * then a friend at the same fire may have a marshmallow over it: put back to
- * `at-fire`, this copy of the world would stop cooking it.
+ * Only ever out of `arriving`, and nearly always to the fire. Somebody who has
+ * been here already tonight, and whose page had to be put together again, goes
+ * back to what they had in their hands.
  */
 export function arrive(ritual: RitualState): void {
-  if (ritual.stage === 'arriving') setStage(ritual, 'at-fire');
+  if (ritual.stage !== 'arriving') return;
+  ritual.stage = ritual.making && ritual.whose === 'ours' ? ritual.making : besides(ritual);
 }
 
 /** Everything a player can do to a fire with their hands. */
@@ -1935,7 +2663,7 @@ export function tendFire(ritual: RitualState, action: FireAction): void {
   } else {
     fanFire(ritual.fire, action.strength ?? 1);
   }
-  if (ritual.stage === 'arriving') setStage(ritual, 'at-fire');
+  if (ritual.stage === 'arriving') ritual.stage = 'at-fire';
 }
 
 /**
@@ -1964,6 +2692,21 @@ export function offered(
   player: PlayerState,
   world: WalkableWorld,
 ): Interactable | null {
+  // With both hands up to the fire, there is getting up from there.
+  if (ritual.shadowPlay?.being) return GET_UP;
+  // With a book open in them, there is putting it back.
+  if (isReading(ritual)) return PUT_BACK;
+  // With an ear to a wall, there is standing up again.
+  if (ritual.listening?.ear) return STRAIGHTEN_UP;
+  // With both feet on a rail, there is stepping off it.
+  if (isUp(ritual.rail)) return STEP_OFF;
+  // And down at a thing there is to find, there is getting up from it.
+  if (ritual.looking !== null) {
+    const id = LOOK + ritual.looking;
+    return { ...(world.interactables.some((one) => one.id === id && one.climbs) ? CLIMB_DOWN : STRAIGHTEN_UP), id };
+  }
+  // In something with sides to it, there is getting out.
+  if (player.climb) return world.interactables.find(({ id }) => id === player.climb!.seat) ?? null;
   if (ritual.gathering.armful.length > 0) {
     for (const candidate of reachable(player, world)) {
       if (candidate.interactable.id === 'fire') return candidate.interactable;
@@ -1971,13 +2714,15 @@ export function offered(
   }
   /*
    * With the line out, the rod is what you are doing, wherever you are
-   * looking: eyes on the float, the prompt read "Pick up a stone", and the
-   * strike was only ever offered while facing the rod itself.
+   * looking and however far along the bank you have gone with it: eyes on the
+   * float, the prompt read "Pick up a stone", and the strike was only ever
+   * offered while standing where the rod is kept. In the hand with the line
+   * in, it gives way to anything that is not a stone.
    */
-  if (ritual.fishing.phase !== 'stowed' && ritual.fishing.phase !== 'ready') {
-    for (const candidate of reachable(player, world)) {
-      if (candidate.interactable.id === 'rod') return candidate.interactable;
-    }
+  if (ritual.fishing.phase !== 'stowed') {
+    const other = ritual.fishing.phase === 'ready' ? focused(player, world) : null;
+    const rod = world.interactables.find(({ id }) => id === 'rod');
+    if (rod && (other === null || other.id === 'stones' || other.id === 'water-edge')) return rod;
   }
   /*
    * And with a finished s'more in hand there is one place it goes. Offered
@@ -1993,11 +2738,70 @@ export function offered(
     const off = Math.cos(Math.atan2(dz, dx) - player.facing);
     return Math.hypot(dx, dz) < LOADS_FROM_M && off > 0.6 ? machine : null;
   }
-  return focused(player, world);
+  // A torch that is standing behind a sheet is not on the log, and nobody goes up a ladder with their arms full.
+  const isThere = ({ id, climbs }: Interactable): boolean =>
+    (id !== 'torch' || !ritual.torch.stood) && (!climbs || canClimb(ritual)) && !(id.startsWith(LOOK) && isAway(ritual.curios, id.slice(LOOK.length)));
+  const best = focused(player, world, isThere);
+  if (best?.id === 'stones' || best?.id === 'water-edge' || best?.id.startsWith(LOOK)) {
+    // There are always more stones. What this place has to say about its creek
+    // it says once, and the stones on the bank were in front of it every time.
+    // And what a thing is comes before what somebody has cut into the underside of it.
+    const told = reachable(player, world).find(
+      ({ interactable: { id }, facing }) =>
+        facing > 0.6 && ritual.landmarks.some((landmark) => landmark.id === id && !landmark.introduced),
+    );
+    if (told) return told.interactable;
+  }
+  // Once it has said what it is, and if that is all it is for, there is whatever there is to find on it.
+  const done = !best || (ritual.landmarks.some(({ id, introduced }) => id === best.id && introduced) && !isUsed(ritual, best.id));
+  const find = done ? focused(player, world, (one) => one.id.startsWith(LOOK) && isThere(one)) : null;
+  if (find && !ritual.curios.some(({ secretId, looked }) => looked && LOOK + secretId === find.id)) return find;
+  // A rail goes by a good many things, and is there to be stepped up on beside any of them that has nothing more to say.
+  const rail = railInReach(ritual);
+  if (rail && (!best || ritual.landmarks.some(({ id, introduced }) => id === best.id && introduced))) return rail;
+  // And so is any wood that is kept there.
+  const wood = done ? focused(player, world, ({ id }) => ritual.gathering.patches.some((patch) => patch.id === id && patch.remaining > 0)) : null;
+  return wood ?? find ?? best;
 }
+
+/** What comes before the name of a secret, to make it the name of something to walk up to. */
+const LOOK = 'look:';
+
+/** Whether one of the named things is for something: to be got into, or hung, or read, or listened to. */
+const isUsed = ({ options: { world } }: RitualState, id: string): boolean =>
+  [world.soak, world.mothSheet, world.register, world.listening].some((it) => it?.at === id);
+
+/** What there is to do about having sat down with their back to the fire. */
+export const GET_UP: Interactable = { id: 'shadows', x: 0, z: 0, reach: 0, arc: 0, label: 'Get up' };
+/** And about having the book out. */
+export const PUT_BACK: Interactable = { id: 'register', x: 0, z: 0, reach: 0, arc: 0, label: 'Put the book back' };
+/** And about having an ear to a wall. */
+export const STRAIGHTEN_UP: Interactable = { id: 'listening', x: 0, z: 0, reach: 0, arc: 0, label: 'Straighten up' };
+/** And from the top of a ladder, it is back down that. */
+const CLIMB_DOWN: Interactable = { ...STRAIGHTEN_UP, climbs: true, label: 'Climb down' };
+/** And about being up on a rail. */
+export const STEP_OFF: Interactable = { id: 'rail', x: 0, z: 0, reach: 0, arc: 0, label: 'Step off' };
 
 /** How far off somebody can be and still be about to put a s'more in it. */
 const LOADS_FROM_M = 2.9;
+
+/** Whether there is one in the machine that whoever made it has gone from. It is for whoever puts a hand to it. */
+export function isLeftInIt({ whose, machine, onTray }: RitualState): boolean {
+  return whose === 'nobodys' && (machine.loaded || onTray !== null);
+}
+
+/**
+ * Whether what they press on the machine is a hand on it, or the way over to it.
+ *
+ * With a s'more of theirs to see to it is worked from as far back as all of it
+ * can be seen from.
+ */
+export function reachesMachine(ritual: RitualState, player: PlayerState, world: WalkableWorld): boolean {
+  const machine = world.interactables.find(({ id }) => id === 'machine');
+  if (!machine) return false;
+  const within = ritual.stage === 'machine' || ritual.stage === 'reveal' ? LOADS_FROM_M : machine.reach;
+  return Math.hypot(machine.x - player.position.x, machine.z - player.position.z) <= within;
+}
 
 /**
  * Walking up to one of the named things at this campsite.
@@ -2012,13 +2816,13 @@ export function visitLandmark(ritual: RitualState, id: string): { label: string;
   if (!landmark) return null;
   const telling = landmark.introduced ? null : landmark.note;
   landmark.introduced = true;
-  if (ritual.stage === 'arriving') setStage(ritual, 'at-fire');
+  if (ritual.stage === 'arriving') ritual.stage = 'at-fire';
   return { label: landmark.label, telling };
 }
 
 export function gatherFuel(ritual: RitualState, patchId: string): GatherResult {
   const result = gatherFrom(ritual.gathering, patchId);
-  if (result.taken && ritual.stage === 'arriving') setStage(ritual, 'at-fire');
+  if (result.taken && ritual.stage === 'arriving') ritual.stage = 'at-fire';
   return result;
 }
 
@@ -2047,7 +2851,8 @@ export function layFuel(
   return logs[logs.length - 1] ?? null;
 }
 
-export function beginRoasting(ritual: RitualState): void {
+/** A marshmallow on the stick, and it belongs to whoever put it there. False when there is none to be had. */
+export function beginRoasting(ritual: RitualState, whose: Whose = 'ours'): boolean {
   /*
    * Not in the morning.
    *
@@ -2057,9 +2862,13 @@ export function beginRoasting(ritual: RitualState): void {
    * still yours to finish — because taking something out of somebody's hands
    * is a different thing from the night being over.
    */
-  if (ritual.nightOver) return;
+  if (ritual.nightOver) return false;
+  // And not while there is one in the machine, or on its tray. It holds one, and somebody made that.
+  if (ritual.machine.loaded || ritual.onTray) return false;
   ritual.marshmallow = createMarshmallow();
-  setStage(ritual, 'roasting');
+  ritual.whose = whose;
+  onTo(ritual, 'roasting');
+  return true;
 }
 
 /** Positions the marshmallow. This is the core tactile input. */
@@ -2080,8 +2889,10 @@ export function blowOutMarshmallow(ritual: RitualState): boolean {
  * taking another one — never a restart (spec §4.2).
  */
 export function finishRoasting(ritual: RitualState): boolean {
+  if (ritual.making !== 'roasting') return false;
   if (ritual.marshmallow.fallen) {
-    beginRoasting(ritual);
+    // With the night over there is not another to take, and they get up. They used to be left kneeling there with a bare stick.
+    if (!beginRoasting(ritual, ritual.whose)) doneWithIt(ritual);
     return false;
   }
   const summary = summariseRoast(ritual.marshmallow);
@@ -2090,7 +2901,7 @@ export function finishRoasting(ritual: RitualState): boolean {
     assist: ritual.options.assemblyAssist,
     marshmallowTempC: clamp(summary.peakTempC, 20, 260),
   });
-  setStage(ritual, 'assembling');
+  onTo(ritual, 'assembling');
   return true;
 }
 
@@ -2103,9 +2914,10 @@ export function moveComponent(ritual: RitualState, offset: Vec3, rotation: numbe
 }
 
 export function placeComponent(ritual: RitualState): boolean {
+  if (ritual.making !== 'assembling') return false;
   const placed = place(ritual.assembly, stream(ritual, 'place'));
   if (!placed) return false;
-  if (assemblyComplete(ritual.assembly)) setStage(ritual, 'machine');
+  if (assemblyComplete(ritual.assembly)) onTo(ritual, 'machine');
   return true;
 }
 
@@ -2113,21 +2925,50 @@ export function pendingComponent(ritual: RitualState): ComponentKind | null {
   return nextComponent(ritual.assembly);
 }
 
+/**
+ * A hand on one of the machine's controls.
+ *
+ * Its door can be opened at any time, to see what is in there, and shut again.
+ * Everything else about it wants a s'more: there has to be one to put in, and
+ * putting nothing in it is not one of the things it does.
+ *
+ * Touching it used to be enough to be getting on with it, whatever anybody was
+ * doing. Somebody who tapped it from the fire, to go over and look, opened its
+ * door, and three seconds later there was a finished s'more on the tray that
+ * nobody had made.
+ */
 export function operateMachine(ritual: RitualState, action: MachineAction): boolean {
-  if (ritual.stage !== 'machine' && ritual.stage !== 'reveal' && ritual.stage !== 'after') {
-    setStage(ritual, 'machine');
-  }
-  return performAction(ritual.machine, action);
+  if (action.type === 'load' && ritual.making !== 'machine') return false;
+  // And no switch on it does away with what is inside.
+  if (action.type === 'reset' && ritual.machine.loaded) return false;
+  const done = performAction(ritual.machine, action);
+  // Shut by hand it stays shut, unless there is one waiting to go in it.
+  if (done && action.type === 'close-door') ritual.machine.ajar = false;
+  return done;
 }
 
-/** Takes the sandwich off the tray and moves to eating. */
-export function takeSandwich(ritual: RitualState): SandwichRecord | null {
-  if (!ritual.sandwich) return null;
-  performAction(ritual.machine, { type: 'take-sandwich' });
-  ritual.bite = createBiteState();
-  ritual.sandwichAge = 0;
-  setStage(ritual, 'eating');
-  return ritual.sandwich;
+/**
+ * Takes the s'more off the tray, and whoever took it has it in their hand.
+ *
+ * `ours` is false for somebody else at the fire. What they have taken is theirs
+ * to eat, and what we have in our own hand is still there: it used to be ours
+ * that it came to, on every page there was.
+ */
+export function takeSandwich(ritual: RitualState, ours = true): SandwichRecord | null {
+  const { onTray } = ritual;
+  // Not through a shut door.
+  if (!onTray || !performAction(ritual.machine, { type: 'take-sandwich' })) return null;
+  // They have it now, and the door is as they left it: open, with both hands full.
+  ritual.machine.ajar = true;
+  ritual.onTray = null;
+  if (ours) {
+    ritual.sandwich = onTray;
+    ritual.bite = createBiteState();
+    ritual.sandwichAge = 0;
+  }
+  doneWithIt(ritual);
+  if (ours) ritual.stage = 'eating';
+  return onTray;
 }
 
 /** The id the offering carries into the wildlife model's object list. */
@@ -2153,10 +2994,14 @@ const PIT_CLEARANCE_M = 0.95;
  * litter rather than an offering. Not refused at daybreak, though: this is the
  * tail of a ritual already begun rather than a new one, and the last thing you
  * do before you go is exactly when a person would do it.
+ *
+ * `theirs` is the one somebody else at the fire has in their hand, when it is
+ * them putting it down. Whatever is in ours stays in it.
  */
-export function leaveSandwich(ritual: RitualState, x: number, z: number): boolean {
-  if (!ritual.sandwich || ritual.offering !== null) return false;
-  if (ritual.bite.bites > 0) return false;
+export function leaveSandwich(ritual: RitualState, x: number, z: number, theirs: SandwichRecord | null = null): boolean {
+  const sandwich = theirs ?? ritual.sandwich;
+  if (!sandwich || ritual.offering !== null) return false;
+  if (!theirs && ritual.bite.bites > 0) return false;
   /*
    * Not in the fire.
    *
@@ -2173,17 +3018,18 @@ export function leaveSandwich(ritual: RitualState, x: number, z: number): boolea
     id: OFFERING_ID,
     x: bearing.x * clear,
     z: bearing.z * clear,
-    sandwich: ritual.sandwich,
+    sandwich,
   };
+  if (theirs) return true;
   ritual.sandwich = null;
-  setStage(ritual, 'after');
+  ritual.stage = 'after';
   return true;
 }
 
 export function bite(ritual: RitualState, position: number): BiteState | null {
   if (!ritual.sandwich) return null;
   const state = takeBite(ritual.bite, ritual.sandwich, position, stream(ritual, 'bite'));
-  if (state.finished) setStage(ritual, 'after');
+  if (state.finished && ritual.stage === 'eating') ritual.stage = 'after';
   return state;
 }
 
@@ -2206,6 +3052,9 @@ export function setPresence(ritual: RitualState, update: Partial<PresenceInput>)
     presence.position.y = update.position.y;
     presence.position.z = update.position.z;
   }
+  if (update.eye) Object.assign(presence.eye, update.eye);
+  if (update.facing !== undefined) presence.facing = update.facing;
+  if (update.pitch !== undefined) presence.pitch = update.pitch;
   if (update.lightSweep !== undefined) presence.lightSweep = clamp01(update.lightSweep);
   if (update.voices !== undefined) presence.voices = clamp01(update.voices);
   if (update.startle !== undefined) presence.startle = Math.max(presence.startle, clamp01(update.startle));
@@ -2214,35 +3063,40 @@ export function setPresence(ritual: RitualState, update: Partial<PresenceInput>)
   if (update.objects) presence.objects = [...update.objects];
   if (update.seated !== undefined) presence.seated = update.seated;
   if (update.seatId !== undefined) presence.seatId = update.seatId;
+  if (update.onLadder !== undefined) presence.onLadder = update.onLadder;
+  if (update.inSight !== undefined) presence.inSight = update.inSight;
+  if (update.watched) presence.watched = update.watched;
+  if (update.lit) presence.lit = update.lit;
   if (update.photographed) presence.photographed = [...presence.photographed, ...update.photographed];
 }
 
 /**
- * Crouches over one of the campsite's small things, or straightens up again.
+ * Gets down to one of the campsite's small things, or straightens up again.
  *
- * The whole of the discovery model's `inspecting` condition, which nothing in
- * the product could satisfy before this existed. It is a *posture*, not a
- * press: `stepDiscovery` wants the condition held continuously for five to
- * twelve seconds depending on how rare the thing is, and lets it drain at one
- * and a half times that rate when it lapses. A verb that set `inspecting` for
- * one frame would discover nothing, ever, and would have shipped green.
- *
- * So the client latches it and keeps writing it through `setPresence` until
- * the player walks away, stands up, or looks at something else — and this
- * only says which thing is being looked at.
+ * It is a *posture*, not a press: `stepDiscovery` wants the `inspecting`
+ * condition held continuously for five to twelve seconds depending on how rare
+ * the thing is, and lets it drain at one and a half times that rate when it
+ * lapses. So the client keeps writing it through `setPresence`, from when their
+ * head is there until they walk away, stand up, or look at something else, and
+ * this only says which thing it is.
  *
  * Returns the curio, so the caller can say its name.
  */
-export function lookCloser(ritual: RitualState, secretId: string): PlacedCurio | null {
+export function lookCloser(ritual: RitualState, secretId: string): Curio | null {
   const curio = curioAt(ritual.curios, secretId);
-  if (!curio) return null;
+  if (!curio?.there) return null;
   curio.looked = true;
-  ritual.presence.inspecting = secretId;
+  ritual.looking = secretId;
   return curio;
 }
 
+/** Whether they have their hands for a ladder, if what they want to look at is up one: no armful of wood, no stone, no rod, and nothing to eat. */
+export const canClimb = ({ stage, skipping, fishing, gathering }: RitualState): boolean =>
+  stage !== 'eating' && !skipping.held && fishing.phase === 'stowed' && gathering.armful.length === 0;
+
 /** Straightens up. Anything held stops being held. */
 export function stopLooking(ritual: RitualState): void {
+  ritual.looking = null;
   ritual.presence.inspecting = null;
 }
 
@@ -2295,6 +3149,12 @@ export function takeTorchFromLog(ritual: RitualState): void {
   takeTorch(ritual.torch);
 }
 
+/** Stands it on the stump behind the sheet, if there is a sheet in front of that. */
+export function standTorchBehindSheet(ritual: RitualState): boolean {
+  const { mothSheet, torch } = ritual;
+  return mothSheet !== null && mothSheet.up && standTorch(torch, mothSheet.stand);
+}
+
 /** Puts it back. */
 export function putTorchDown(ritual: RitualState): void {
   stowTorch(ritual.torch);
@@ -2318,6 +3178,11 @@ export function pointTorch(ritual: RitualState, yaw: number, pitch: number): voi
 /** Twists the head from flood to spot. */
 export function setTorchFocus(ritual: RitualState, focus: number): void {
   focusTorchAction(ritual.torch, focus);
+}
+
+/** On to whatever the head of it does next. */
+export function twistTorchHead(ritual: RitualState): void {
+  twistTorch(ritual.torch);
 }
 
 // --- Stone skipping --------------------------------------------------------
@@ -2372,7 +3237,7 @@ export function stowFishingRod(ritual: RitualState): void {
 export function castLine(ritual: RitualState, power: number, bearing: number): boolean {
   const water = ritual.water;
   if (!water || !canFish(water.spec)) return false;
-  return castAction(ritual.fishing, water, power, bearing);
+  return castAction(ritual.fishing, water, power, bearing, ritual.presence.position);
 }
 
 /** Strikes. Missing costs nothing at all. */
@@ -2380,7 +3245,7 @@ export function strikeLine(ritual: RitualState): boolean {
   return strike(ritual.fishing);
 }
 
-/** Winds in, or gives line. `pull` 0..1. */
+/** Winds in, or gives line. `pull` 0..1. Every step there is something on. */
 export function playLine(ritual: RitualState, pull: number, dt: number = SIM_DT): void {
   playFish(ritual.fishing, pull, dt);
 }
@@ -2389,6 +3254,165 @@ export function playLine(ritual: RitualState, pull: number, dt: number = SIM_DT)
 export function releaseCatch(ritual: RitualState): void {
   releaseFish(ritual.fishing);
 }
+
+// --- The hands in front of the fire ----------------------------------------
+
+/** What it is short of here, for somebody who is by the fire with nothing in their hands. Null if that is nothing. */
+export function whyNoShadows(ritual: RitualState): 'nowhere' | 'busy' | 'daylight' | 'flame' | null {
+  const { shadowPlay, presence } = ritual;
+  if (!shadowPlay || Math.hypot(presence.position.x, presence.position.z) > FIRESIDE_M) return 'nowhere';
+  if (!areFree(ritual)) return 'busy';
+  const { flame, dark } = lightForShadows(ritual, 1);
+  return dark ? (flame ? null : 'flame') : 'daylight';
+}
+
+/** Sits down with the fire behind them and puts a hand up to it. A torch would be all there was to see. */
+export function putHandsUp(ritual: RitualState): boolean {
+  if (whyNoShadows(ritual) !== null || !raiseHands(ritual.shadowPlay!)) return false;
+  toggleTorch(ritual, false);
+  return true;
+}
+
+export function putHandsDown(ritual: RitualState): void {
+  if (ritual.shadowPlay) lowerHands(ritual.shadowPlay);
+}
+
+// --- The book in the tin ---------------------------------------------------
+
+/** Whether they have it open. */
+export const isReading = ({ register }: RitualState): boolean => typeof register?.page === 'number';
+
+/** Out of the tin with it, for somebody who is beside that and has both hands free. */
+export function takeOutRegister(ritual: RitualState): boolean {
+  const { register } = ritual;
+  return register !== null && areFree(ritual) && farFromTheTin(ritual) <= LEFT_THE_TIN_M && openRegister(register);
+}
+
+export function putBackRegister(ritual: RitualState): void {
+  if (ritual.register) shutRegister(ritual.register);
+}
+
+/** The pencil over that dot of the room there is on the page, or down on it. The first touch writes the day and the sky at the top. */
+export function writeInRegister(ritual: RitualState, x: number, y: number, down: boolean): boolean {
+  return ritual.register !== null && holdPencil(ritual.register, x, y, down, heading(ritual));
+}
+
+// --- The ear to the wall ---------------------------------------------------
+
+/** Whether they have one to it. */
+export const isListening = ({ listening }: RitualState): boolean => Boolean(listening?.ear);
+
+/** Round to the side of the fold with it, for somebody who is beside that with nothing else to do. */
+export function listenAtWall(ritual: RitualState): boolean {
+  const { listening } = ritual;
+  if (!listening || !areFree(ritual) || farFrom(ritual, standsAt(theFold(ritual)!, WALL.long / 2)) > LEFT_THE_WALL_M) return false;
+  return putEarTo(listening);
+}
+
+export function leaveTheWall(ritual: RitualState): void {
+  if (ritual.listening) takeEarFrom(ritual.listening);
+}
+
+/** A finger over the gap they are listening to, or off it. */
+export function fingerOverGap(ritual: RitualState, over: boolean): void {
+  if (ritual.listening) coverGap(ritual.listening, over);
+}
+
+// --- The blade of grass ----------------------------------------------------
+
+/** Nearer the fire than this it has all been trodden into the ground. */
+const GRASS_FROM_M = 3.4;
+
+/** Whether there is a blade of grass to be had from here, or there is one between their thumbs, and nothing else in their hands. */
+export function canWhistle(ritual: RitualState): boolean {
+  const { whistle, presence } = ritual;
+  if (!whistle || !areFree(ritual)) return false;
+  if (whistle.idleS !== null) return true;
+  // There is always some of it growing against a log.
+  return presence.seated || (Math.hypot(presence.position.x, presence.position.z) > GRASS_FROM_M && !presence.places.includes('water-edge'));
+}
+
+/** Picks one, and blows on it for as long as this is held. Whether it was a note is another matter. */
+export function blowOnGrass(ritual: RitualState): boolean {
+  return canWhistle(ritual) && blowOn(ritual.whistle!);
+}
+
+/** How much tighter they are pulling it than when they began to, -1..1. */
+export function pullTheBlade(ritual: RitualState, by: number): void {
+  if (ritual.whistle) pullBlade(ritual.whistle, by);
+}
+
+/** The same for a key: tighter, slacker, or as it is. */
+export function pushTheBlade(ritual: RitualState, push: number): void {
+  if (ritual.whistle) pushBlade(ritual.whistle, push);
+}
+
+export function stopWhistling(ritual: RitualState): void {
+  if (ritual.whistle) stopBlowing(ritual.whistle);
+}
+
+// --- The rail --------------------------------------------------------------
+
+/** The rail that there is to step up on from here, for somebody with nothing in their hands that wants both, and where on it that would be. */
+export function railInReach(ritual: RitualState): Interactable | null {
+  const { rail, presence } = ritual;
+  if (!rail || rail.on !== null || presence.seated || !areFree(ritual)) return null;
+  const beside = railBeside(rail.line, presence.position.x, presence.position.z);
+  if (!beside) return null;
+  return { id: 'rail', ...offLine(rail.line, beside.along, (beside.on * rail.line.gaugeM) / 2), reach: 1, up: 0.3, label: 'Step up on the rail' };
+}
+
+export function stepUpOnRail(ritual: RitualState): boolean {
+  const { rail, presence } = ritual;
+  const beside = railInReach(ritual) && railBeside(rail!.line, presence.position.x, presence.position.z);
+  return beside ? stepOnto(rail!, beside.on, beside.along, beside.asideM) : false;
+}
+
+export function stepOffRail(ritual: RitualState): void {
+  if (ritual.rail) stepOff(ritual.rail);
+}
+
+/** On along it, or back, and which way to lean, each -1..1 and as it is for them. */
+export function walkTheRail(ritual: RitualState, on: number, weight: number): void {
+  if (ritual.rail && isUp(ritual.rail)) wantOnRail(ritual.rail, on, weight);
+}
+
+// --- Calling out -----------------------------------------------------------
+
+/** How near is near enough to call into something. */
+const CALLS_FROM_M = 5.5;
+
+/** Whether there is anything to call out to from here, with both hands free to do it. */
+export function canCallOut(ritual: RitualState): boolean {
+  const { place, askedS } = ritual.calling;
+  if (!place || (ritual.stage !== 'at-fire' && ritual.stage !== 'after')) return false;
+  if (ritual.skipping.held || ritual.fishing.phase !== 'stowed' || ritual.gathering.armful.length > 0 || ritual.shadowPlay?.being || isReading(ritual) || isListening(ritual)) return false;
+  if (ritual.looking !== null || ritual.presence.onLadder) return false;
+  // Something has asked you, and you can say so from anywhere.
+  if (askedS < ASKED_S) return true;
+  if (ritual.presence.places.includes(place.at)) return true;
+  const landmark = landmarkAt(ritual.landmarks, place.at);
+  if (!landmark) return false;
+  const { x, z } = ritual.presence.position;
+  return Math.hypot(landmark.room.x - x, landmark.room.z - z) < landmark.room.radius + CALLS_FROM_M;
+}
+
+/** Hands up to the mouth. A short one of these is a clap, and a long one is a note. */
+export function callOut(ritual: RitualState): boolean {
+  return canCallOut(ritual) && beginCall(ritual.calling);
+}
+
+/** 0..1 how high the note is being pushed. */
+export function bendTheCall(ritual: RitualState, to: number): void {
+  bendCall(ritual.calling, to);
+}
+
+export function stopCalling(ritual: RitualState): void {
+  endCall(ritual.calling);
+}
+
+/** Whether there is a note coming out of them at this moment. */
+export const isCalling = (ritual: RitualState): boolean => sounding(ritual.calling);
 
 // --- Stargazing ------------------------------------------------------------
 
@@ -2412,18 +3436,67 @@ export function touchWater(ritual: RitualState, x: number, z: number, strength =
   if (ritual.water) disturbWater(ritual.water, x, z, strength);
 }
 
+/** How far off somebody still hears what it is playing, metres, and how far up it has to be for that, 0..1. */
+const SET_CARRIES = { toM: 8, turnedUp: 0.1 } as const;
+
+/** Where the way in comes to the edge of the campsite: `the trail out`, in the client's `campground.ts`. */
+function whereTheWayIsIn({ options: { walkableRadiusM, world } }: RitualState): Pick<PlacedLandmark, 'x' | 'z' | 'rotation'> {
+  const [bearing, outM] = [world.trailBearing ?? 0.69, walkableRadiusM - 1.4];
+  return { x: Math.cos(bearing) * outM, z: Math.sin(bearing) * outM, rotation: bearing };
+}
+
+/** How far it is to the set, which they may have with them, from the nearest there is of a landmark between its front and so far behind that, metres. */
+function toTheSet({ radio, presence }: RitualState, from: Pick<PlacedLandmark, 'x' | 'z' | 'rotation'> | undefined, overM: number): number {
+  if (!from) return Infinity;
+  const { x, z } = radio.stands ?? presence.position;
+  const [cos, sin] = [Math.cos(from.rotation), Math.sin(from.rotation)];
+  const back = clamp(-((x - from.x) * cos + (z - from.z) * sin), 0, overM);
+  return Math.hypot(x - from.x + cos * back, z - from.z + sin * back);
+}
+
+const canHearTheSet = ({ radio, presence: { position } }: RitualState): boolean =>
+  radio.on && radio.volume >= SET_CARRIES.turnedUp && (radio.stands === null || Math.hypot(radio.stands.x - position.x, radio.stands.z - position.z) < SET_CARRIES.toM);
+
+/** What is on it, and how long that has been. */
+function onTheSet(radio: RadioState): DiscoveryObservation['radio'] {
+  const { stationId, clarity } = radio.reception;
+  const { dial, band } = radio;
+  return { stationId, dial, band, clarity, sounds: stationId === null ? null : (currentSegment(radio, stationId)?.sounds ?? null), into: stationId === null ? 0 : segmentProgress(radio, stationId) };
+}
+
+/** They take it with them. It is on a strap, so both hands are free. */
+export function takeRadio(ritual: RitualState): void {
+  ritual.radio.stands = null;
+}
+
+/** Whether there is a hand to put to it, for somebody who has it with them: lying back there is, and with a blade of grass or a pencil there is not. */
+export const canWorkRadio = (ritual: RitualState): boolean =>
+  areEmpty(ritual) && !ritual.shadowPlay?.being && !isReading(ritual) && !isListening(ritual) && !ritual.whistle?.held && !isUp(ritual.rail);
+
+/** And put it down there. */
+export function putRadioDown(ritual: RitualState, at: RadioPlace): void {
+  ritual.radio.stands = at;
+}
+
+/** Switches the other one off, or on again. Whether it is on now. */
+export function toggleOtherSet({ otherSet }: RitualState): boolean {
+  if (!otherSet) return false;
+  otherSet.on = !otherSet.on;
+  return otherSet.on;
+}
+
 export function toggleRadio(ritual: RitualState, on?: boolean): boolean {
   const next = on ?? !ritual.radio.on;
   setRadioPower(ritual.radio, next);
   return ritual.radio.on;
 }
 
-/** Turns the dial by a delta in dial units — the tactile input. */
+/** Turns the dial by so many half-widths of a station, which is a knob being turned: the same on every band. */
 export function turnRadioDial(ritual: RitualState, amount: number): void {
   turnDial(ritual.radio, amount);
 }
 
-/** Sets the dial absolutely. Used by the keyboard path and by replay. */
+/** Puts the needle somewhere, in what the band is counted in: a finger on the scale. */
 export function setRadioDial(ritual: RitualState, dial: number): void {
   tuneTo(ritual.radio, dial);
 }
@@ -2511,8 +3584,8 @@ export function ritualSignals(ritual: RitualState): RitualSignals {
   return {
     fire: fireSignals(ritual.fire),
     stage: ritual.stage,
-    roast: ritual.stage === 'roasting' || ritual.stage === 'assembling' ? summariseRoast(ritual.marshmallow) : null,
-    assembly: ritual.stage === 'assembling' ? summariseAssembly(ritual.assembly) : null,
+    roast: ritual.making === 'roasting' || ritual.making === 'assembling' ? summariseRoast(ritual.marshmallow) : null,
+    assembly: ritual.making === 'assembling' ? summariseAssembly(ritual.assembly) : null,
     machineProgress: ritual.machine.progress,
     weatherLabel: ritual.weather.kind,
     wildlife: wildlifeSignals(ritual.wildlife),

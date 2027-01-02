@@ -109,7 +109,12 @@ Open it and do nothing for thirty seconds. Just look.
 
 Now walk in.
 
+- Could you hear the place on the way in, or did the sound only begin later?
 - Did the walk feel like arriving somewhere, or like a loading screen?
+- **Did you read what was on the screen, or look past it?** There is one line at
+  a time now, and each is told once. If there was ever a moment when you did not
+  know what to do and nothing said so, write down which. If anything told you
+  what you could already see, write that down too.
 
 ---
 
@@ -179,6 +184,9 @@ once.
 Operate the machine. Read its panel. Look at its wear, its stickers, its
 serial number. Try a different program on your second run.
 
+- Before you press anything, walk round it and look at what it stands on. What has
+  happened to this one since somebody put it here? Could you tell from the machine
+  alone which campsite you are at?
 - Did you always know what to press next, and could you hit it first time?
 - Does it read as a real appliance, or as a game object?
 - Late-90s industrial refrigeration meets early-Y2K plastic meets restrained
@@ -188,6 +196,8 @@ serial number. Try a different program on your second run.
   Amber for the hot phase, blue for the cold one. Did the transition land?
 - **Time it.** A standard run is about fifty seconds. Was that too long? Too
   short? At what second did your attention start to wander?
+- Watch the frost on the window from the first of it to the last. Then make one at
+  another campsite. Could you tell from the frost that you were somewhere else?
 - With headphones on: did the compressor, the relays, the latch and the frost
   crackle tell you what was happening without any text? **Nobody has heard
   this.** Anything that sounds wrong, thin, harsh, or like a video game rather
@@ -233,6 +243,8 @@ Open it.
 - Is there anything in it that looks like a score, a percentage, a completion
   meter, or an "X of Y"? **There must not be.** If you can find one, that is a
   defect regardless of how it got there.
+- There is a boot in the planks at `longlight_shore`. Once you have found it, is there
+  something in here that was not before, and can you tell what it is?
 
 ---
 
@@ -282,12 +294,51 @@ ever seen a real one.
 
 ## 10. The radio (optional, 5 minutes)
 
-Walk to the log by the fire and pick up the radio. Tune it by ear.
+Walk to the log by the fire and put a hand on the radio. Tune it by ear, on every
+band it has.
 
 - Could you find a station without looking at the numbers?
-- Was tuning satisfying or fiddly?
+- Was tuning satisfying or fiddly? Let go of it close to somebody and it goes the
+  rest of the way by itself. Is that a help, or does it take it out of your hand?
+- Is it as loud as a radio beside a fire is? It was made so by measuring.
 - Is the hiss between stations pleasant enough to leave on?
 - Would you leave it playing while you did something else? That is the bar.
+
+Nobody has heard any of the rest. Each is at its own campsite (`?env=` and its name,
+see "Useful URLs").
+
+- **Can you make out what they say?** Nothing was recorded. Every word is made by sums, and no
+  measurement can tell whether it is one. Write down what you hear, before you look at anything.
+  `pine_hollow`, AM 1490: what is for sale? `loonwater_narrows`, AM 990: what was his work?
+  `foxglove_fells`, AM 198: which parts of the sea? `sweetgrass_coulee`, AM 1120: what did the dog do?
+- **Is the music any good?** `pine_hollow`, FM 88.7, `sweetgrass_coulee`, FM 105.5,
+  `cicada_bottoms`, FM 105.3, `mirror_flats`, AM 1570. Each has a tune that nobody wrote. Did one
+  of them go wrong anywhere? Did you leave one on?
+- **`meltwater_cirque`, FM 112.2.** Three letters, for ever. If you read Morse, which are they?
+- **`mirror_flats`, FM 98.1.** There is nobody there, and it should be a different nothing from the
+  radio being off.
+
+- **`copperline_halt`, FM 107.3.** Is that a piano, a bass and brushes, and are they any
+  good? Somebody else has left a radio on, in the hut by the line. How near do you have to
+  come before you can tell? Then try AM 1440, with that one on and with it off.
+- **`foxglove_fells`, AM 1278, in a fog.** Is it an old record? Stay until it runs out.
+- **`cedar_switchback`, AM 1710.** There is nobody there by the fire. Take the radio along
+  (the small button beside it, or N), and walk over the plank bridge with it.
+
+---
+
+## 10b. What comes back (optional, 5 minutes)
+
+Nobody has heard any of this either. Use headphones if you have them, and turn it up.
+
+- **`cedar_switchback`.** Sit by the fire for a minute first. Is that a fire in a gorge, or is the gorge louder
+  than the fire? Then go down to the slot, press the hand (or H) and let go at once, and wait. It should be said back
+  twice, hard and then dull. Hold it, and it is a voice.
+- **`loonwater_narrows`.** The same from the water's edge. Two and a half seconds is a long time. Did you think that
+  nothing was coming?
+- **`meltwater_cirque`.** Pick up a flat stone by the water and throw it low and hard. Each time it touches is a
+  note, and then the wall says all of them. Would you do that for ten minutes? The campsite's file says that
+  people will.
 
 ---
 
@@ -300,17 +351,20 @@ walk in, tend the fire, roast, assemble, run the SM-01, take it out and eat it.
 down under "Keys", only when you get stuck — and when you do, tell us what you
 were stuck on. That is the measurement: the guidance line follows whatever you
 last used, so once you are playing on the keys it should be naming keys, and
-anything you still had to look up is somewhere it failed to.
+anything you still had to look up is somewhere it failed to. It names each of them
+once. "Keep the hints up", in Settings, is for anybody who would rather it did not
+go away.
 
-The short version, for when you have finished: `W`/`A`/`S`/`D` or the arrows
-walk, `E` reaches for what is in front of you, the arrows move and turn the
-marshmallow, `B` blows it out, `L`/`D`/`X` and `1`/`2`/`3`/`Enter`/`P` work the
-SM-01, and everything in the corners of the screen is a real button you can
-reach with Tab.
+The short version, for when you have finished: `W`/`A`/`S`/`D` walk and the
+arrows look about, `E` reaches for what is in front of you, the arrows move and
+turn the marshmallow, `B` blows it out, `L`/`D`/`X` and `1`/`2`/`3`/`Enter`/`P`
+work the SM-01, `Enter` takes out what it made and bites it, and everything in
+the corners of the screen is a real button you can reach with Tab.
 
 This is the alternate control scheme (spec §12) and it is a real path, not a
 fallback — so it should feel like a way of playing rather than a way of coping.
 
+- Was there sound from the first key you pressed?
 - Did you ever have to guess a key? The guidance line follows whatever you last
   used and should have named the keys for you. If it told you to drag something
   after you had been playing on the keys, that is a bug — say where.
@@ -318,6 +372,8 @@ fallback — so it should feel like a way of playing rather than a way of coping
   and did each press feel like it landed?
 - Was there anything you simply could not reach without a pointer? Anything at
   all counts, including a button you could not tab to.
+- On a phone, turn the text all the way up in Settings and make another one. Was
+  there anything you could not read, or not press?
 - If you use a screen reader, keyboard or switch access normally, please ignore
   the key list above and tell us what you actually reached for. Where we have
   guessed wrong is more useful to us than where we have guessed right.

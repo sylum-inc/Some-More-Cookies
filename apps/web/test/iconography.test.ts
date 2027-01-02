@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { REACH_SPRITES, fireSprite, lifeSprite, timeSprite, weatherSprite } from '../src/ui/iconography.js';
+import { REACH_SPRITES, fireSprite, lifeSprite, reachSprite, timeSprite, weatherSprite } from '../src/ui/iconography.js';
 import { SPRITES } from '../src/ui/sprites/atlas.js';
 import { ACTIVITY_WINDOWS, WEATHER_KINDS } from '@somemore/sim';
+import { EVERY_CAMP, camp } from './camp.js';
 
 /**
  * Holes in the vocabulary.
@@ -22,6 +23,30 @@ describe('every picture the HUD can ask for exists', () => {
     expect(missing.map(([id, sprite]) => `${id} -> ${sprite}`)).toEqual([]);
   });
 
+  it('has one for whatever a campsite puts there, and a hand only for what is picked up', () => {
+    /*
+     * A landmark, a rock pool and something left on the ground are named by the
+     * place and not by a list, and all of them were a hand closing on something.
+     */
+    for (const [id, seed] of EVERY_CAMP) {
+      const { world, landmarks } = camp(id, seed);
+      for (const { id: thing } of world.interactables) {
+        const looksAt = landmarks.some((landmark) => landmark.id === thing);
+        const sprite = reachSprite(thing, { looksAt });
+        expect(inAtlas(sprite), `${id}, ${thing}`).toBe(true);
+        if (looksAt) expect(sprite, `${id}, ${thing}`).toBe('verb-look');
+      }
+    }
+    expect(reachSprite('pool:1')).toBe('obj-pool');
+    expect(reachSprite('pool:1', { down: true })).toBe('verb-stand');
+    // Looked at like any other the first time, and a tub to get into after that.
+    expect(reachSprite('the_tub', { looksAt: true, soaks: true })).toBe('obj-tub');
+    expect(reachSprite('the_tub', { looksAt: true, soaks: true, down: true })).toBe('verb-stand');
+    expect(reachSprite('look:something_dropped')).toBe('verb-look');
+    expect(reachSprite('look:something_dropped', { down: true })).toBe('verb-stand');
+    expect(reachSprite('rod')).toBe(REACH_SPRITES['rod']);
+  });
+
   it('has a sprite for every part of the day', () => {
     // Driven off the simulation's own list, so a window added later fails here
     // rather than rendering a blank corner.
@@ -30,8 +55,16 @@ describe('every picture the HUD can ask for exists', () => {
   });
 
   it('has a sprite for every kind of weather', () => {
-    const missing = WEATHER_KINDS.filter((kind) => !inAtlas(weatherSprite(kind)));
+    const missing = WEATHER_KINDS.flatMap((kind) => ACTIVITY_WINDOWS.map((window) => weatherSprite(kind, window))).filter((name) => !inAtlas(name));
     expect(missing).toEqual([]);
+  });
+
+  it('has no sun in the sky at night', () => {
+    // A moon for the hour, and next to it a sun because the sky was clear.
+    for (const window of ACTIVITY_WINDOWS) {
+      const dark = timeSprite(window) === 'state-time-night' || window === 'dusk';
+      for (const kind of ['clear', 'high-cloud']) expect(weatherSprite(kind, window).endsWith('-night'), `${kind} at ${window}`).toBe(dark);
+    }
   });
 
   it('has a sprite for every state the fire can be in', () => {

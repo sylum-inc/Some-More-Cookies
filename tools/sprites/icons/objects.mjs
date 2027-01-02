@@ -15,7 +15,7 @@
  * end-on. Exactly one of them is still a clean slab, and that one is the
  * cracker, which really is a clean slab.
  *
- *   wood   logs, sticks, graham crackers, the roasting rod's handle
+ *   wood   logs, sticks, graham crackers, the fishing rod's cane
  *   steel  the SM-01, the radio, the camera, the torch, the binoculars
  *   cream  marshmallow, ice cream, the plate
  *   choc   exactly one thing
@@ -435,6 +435,65 @@ export const SPRITES = [
   },
 
   {
+    // A rock pool: a hole in a black rock with the sky in it, and two of the
+    // people who live there. Any more and it is a plate of something.
+    name: 'obj-pool',
+    draw(pix) {
+      pix.poly([[1, 19], [5, 10], [14, 6], [25, 8], [30, 16], [28, 25], [17, 28], [5, 26]], 'stone2');
+      pix.poly([[1, 19], [5, 10], [14, 6], [25, 8], [24, 10], [13, 9], [6, 13], [4, 19]], 'stone3');
+      pix.poly([[5, 26], [17, 28], [28, 25], [30, 16], [27, 20], [24, 24], [9, 25]], 'stone1');
+      pix.disc(15.5, 17, 11, 7, 'ink2');
+      pix.disc(15.5, 17.6, 10.4, 6.4, 'sky2');
+      pix.disc(15, 19, 8, 4, 'sky1');
+      pix.line(19, 12, 24, 14, 'sky4');
+      pix.line(21, 14, 24, 15, 'sky3');
+      // Green, with all of it out.
+      for (const [dx, dy] of [[-4, 0], [-3, -2], [0, -3], [3, -2], [4, 0], [3, 2], [0, 3], [-3, 2]]) {
+        pix.line(11, 17, 11 + dx, 17 + dy, 'green4');
+        pix.set(11 + dx, 17 + dy, 'cream3');
+      }
+      pix.disc(11, 17, 1.6, 1.3, 'green3');
+      pix.set(11, 17, 'ink');
+      // And a star.
+      for (const [dx, dy] of [[0, -3], [3, -1], [2, 3], [-2, 3], [-3, -1]]) pix.line(20, 19, 20 + dx, 19 + dy, 'ember3');
+      pix.disc(20, 19, 1, 1, 'ember4');
+      pix.outline();
+    },
+  },
+
+  {
+    // A box of hot water: boards, a pipe over the back of it, and what comes
+    // off the top, which is most of what anybody sees of it from the trail.
+    name: 'obj-tub',
+    draw(pix) {
+      // The water, and the two sides of the box that are behind it.
+      pix.poly([[3, 15], [11, 12], [29, 14], [21, 18]], 'wood1');
+      pix.poly([[5, 15], [11, 13], [27, 14], [21, 17]], 'sky2');
+      pix.line(8, 15, 14, 14, 'sky3');
+      pix.line(17, 16, 22, 15, 'sky4');
+      // The front of it and the end of it.
+      pix.poly([[3, 15], [21, 18], [21, 29], [3, 25]], 'wood3');
+      pix.poly([[21, 18], [29, 14], [29, 24], [21, 29]], 'wood2');
+      for (const x of [7, 12, 17]) pix.line(x, 16 + Math.round((x - 3) / 6), x, 25 + Math.round((x - 3) / 4.5), 'wood2');
+      pix.line(25, 16, 25, 27, 'wood1');
+      pix.line(3, 15, 21, 18, 'wood4');
+      pix.line(21, 18, 29, 14, 'wood3');
+      // The pipe.
+      pix.line(9, 13, 9, 9, 'steel2');
+      pix.line(10, 13, 10, 9, 'steel3');
+      pix.line(5, 8, 10, 8, 'steel3');
+      pix.line(5, 9, 9, 9, 'steel2');
+      // Three wisps, no two the same.
+      for (const wisp of [
+        [[15, 12], [14, 10], [15, 8], [17, 6], [16, 4]],
+        [[20, 13], [21, 11], [20, 8], [21, 5], [23, 3], [22, 1]],
+        [[25, 13], [26, 11], [25, 9], [26, 7]],
+      ]) for (let i = 0; i + 1 < wisp.length; i++) for (const w of [0, 1]) pix.line(wisp[i][0] + w, wisp[i][1], wisp[i + 1][0] + w, wisp[i + 1][1], w ? 'steel3' : 'steel4');
+      pix.outline();
+    },
+  },
+
+  {
     // Hand torch, stood up on its end with the head high and to the left.
     //
     // Lying on its side it was a grey box with three white hairs coming out of
@@ -482,74 +541,42 @@ export const SPRITES = [
   },
 
   {
-    // The roasting rod: wooden handle, steel shaft, two prongs.
+    // The fishing rod: cork, a reel, a cane that bends, and a float.
+    //
+    // It was a roasting fork, two prongs and all, on a button that said "Cast".
+    // The bend and what hangs off the end of it are the whole silhouette.
     name: 'obj-rod',
     draw(pix) {
-      // Handle: fat, and clearly wood.
-      pix.line(4, 24, 11, 17, 'wood4');
-      pix.line(4, 25, 11, 18, 'wood3');
-      pix.line(5, 27, 12, 20, 'wood2');
-      pix.line(5, 26, 12, 19, 'wood2');
-      pix.line(6, 27, 12, 21, 'wood1');
-      pix.set(4, 23, 'wood3');
-      pix.set(5, 23, 'wood3');
+      // Cork.
+      pix.line(5, 26, 9, 19, 'cream3');
+      pix.line(6, 26, 10, 19, 'cream2');
+      pix.line(7, 27, 11, 20, 'cream1');
+      // The cane: three straight runs are a curve at this size.
+      const cane = [[9, 19], [14, 10], [19, 6], [25, 6]];
+      for (let i = 1; i < cane.length; i++) {
+        const [[x0, y0], [x1, y1]] = [cane[i - 1], cane[i]];
+        pix.line(x0 + 1, y0 + 1, x1, y1 + 1, 'wood2');
+        pix.line(x0, y0, x1, y1, 'wood4');
+      }
+      pix.disc(13, 20, 2.6, 2.6, 'steel2');
+      pix.disc(12.6, 19.6, 1.5, 1.5, 'steel4');
 
-      // Ferrule.
-      pix.line(11, 17, 14, 20, 'steel4');
-      pix.line(12, 17, 14, 19, 'steel3');
-      pix.line(13, 17, 14, 18, 'steel2');
-
-      // Shaft: thin and bright against the handle, but two runs wide so the
-      // outline has something to wrap rather than something to swallow.
-      pix.line(12, 17, 20, 9, 'steel4');
-      pix.line(13, 17, 21, 9, 'steel3');
-      pix.line(14, 18, 22, 10, 'steel2');
-
-      // Two prongs off the tip.
-      pix.line(20, 10, 27, 8, 'steel3');
-      pix.line(20, 10, 27, 7, 'steel4');
-      pix.line(20, 10, 22, 4, 'steel4');
-      pix.line(21, 10, 23, 5, 'steel3');
-      pix.set(20, 10, 'steel4');
+      pix.line(25, 7, 25, 17, 'cream3');
+      pix.disc(25, 20, 2.4, 2.8, 'cream4');
+      pix.rect(23, 17, 5, 3, 'ember2');
+      pix.rect(24, 17, 2, 2, 'ember3');
+      pix.rect(20, 24, 8, 1, 'sky4');
+      pix.rect(17, 26, 7, 1, 'sky3');
 
       pix.outline();
     },
   },
 
   {
-    // Portable radio: speaker, dial, two knobs, whip aerial off the top right.
-    // The aerial is this object's whole silhouette claim, which is why the
-    // machine next door had to stop growing one.
+    // The radio as it stands on the log: slats, a lit scale with its needle, keys and a knob.
     name: 'obj-radio',
     draw(pix) {
-      // Aerial first, so the case covers its root.
-      pix.line(22, 14, 26, 6, 'steel3');
-      pix.line(22, 15, 26, 7, 'steel2');
-      pix.disc(26, 5, 1.4, 1.4, 'steel4');
-
-      block(pix, 6, 12, 20, 13, 'steel1', 'steel2', 'steel3');
-      pix.line(6, 12, 25, 12, 'steel4');
-      ditherIn(pix, 17, 20, 9, 5, 'steel1', 0, ['steel2']);
-
-      // Speaker grille.
-      pix.disc(13, 18, 5.4, 5.4, 'steel1');
-      pix.disc(13, 18, 4.4, 4.4, 'steel3');
-      for (let y = 13; y <= 23; y += 2) {
-        for (let x = 7; x <= 19; x++) if (pix.get(x, y) === 'steel3') pix.set(x, y, 'steel1');
-      }
-      pix.ring(13, 18, 5.4, 5.4, 'steel4');
-      arc(pix, 13, 18, 5.4, 5.4, Math.PI * 0.05, Math.PI * 0.85, 'steel1');
-      ditherIn(pix, 8, 19, 11, 6, 'steel1', 1, ['steel4']);
-
-      // Dial window with a needle, and two knobs.
-      pix.rect(19, 14, 6, 3, 'ink2');
-      pix.rect(19, 14, 6, 1, 'steel4');
-      pix.line(22, 15, 22, 16, 'ember3');
-      pix.disc(20, 21, 1.8, 1.8, 'steel3');
-      pix.set(19, 20, 'steel4');
-      pix.disc(24, 21, 1.8, 1.8, 'steel3');
-      pix.set(23, 20, 'steel4');
-
+      radio(pix, 3, 9);
       pix.outline();
     },
   },
@@ -632,11 +659,9 @@ export const SPRITES = [
     // SM-01. The hero object, so it gets the shape nothing else here has.
     //
     // Drawn as a box with a lever it was, in flat black, the same cut-out as
-    // the radio: wide case, thin stalk off the upper right, one big circle on
-    // the body. So the box is gone. A pot belly, a hopper breaking the top
-    // edge on the *left* — the radio's aerial leaves on the right — and legs
-    // that taper to two feet. The door is the only warm thing in the icon and
-    // it is what your eye lands on.
+    // the radio, which is a box. So the box is gone. A pot belly, a hopper
+    // breaking the top edge on the *left*, and legs that taper to two feet. The
+    // door is the only warm thing in the icon and it is what your eye lands on.
     name: 'obj-machine',
     draw(pix) {
       // Legs, under everything, splaying out as they go down.
@@ -774,6 +799,37 @@ export const SPRITES = [
   },
 
   {
+    // From a kitchen, and a long way from one: painted, with two slats to the back of it.
+    name: 'obj-chair',
+    draw(pix) {
+      // The back legs are the back as well, and lean.
+      for (const [x, foot] of [[7, 30], [17, 28]]) {
+        pix.line(x, foot, x, 17, 'cream2');
+        pix.line(x + 1, foot, x + 1, 17, 'cream3');
+        pix.line(x, 17, x - 2, 2, 'cream2');
+        pix.line(x + 1, 17, x - 1, 2, 'cream3');
+      }
+      pix.poly([[6, 3], [16, 2], [17, 6], [7, 8]], 'cream3');
+      pix.line(6, 3, 16, 2, 'cream4');
+      pix.poly([[7, 11], [17, 9], [17, 11], [7, 13]], 'cream3');
+      pix.line(7, 13, 17, 11, 'cream2');
+      // Then what is sat on, and the two legs nearest.
+      pix.poly([[7, 18], [18, 16], [27, 20], [15, 23]], 'cream3');
+      pix.line(7, 18, 18, 16, 'cream4');
+      pix.line(8, 19, 15, 23, 'cream2');
+      pix.line(8, 20, 15, 24, 'cream1');
+      pix.line(15, 24, 27, 21, 'cream1');
+      pix.line(15, 23, 27, 20, 'cream2');
+      pix.rect(15, 24, 2, 8, 'cream3');
+      pix.rect(16, 24, 1, 8, 'cream2');
+      pix.rect(25, 21, 2, 8, 'cream3');
+      pix.rect(26, 21, 1, 8, 'cream2');
+      pix.line(16, 28, 25, 25, 'cream1');
+      pix.outline();
+    },
+  },
+
+  {
     name: 'obj-seat',
     draw(pix) {
       /*
@@ -844,3 +900,22 @@ export const SPRITES = [
     },
   },
 ];
+
+/** The camp radio from in front, twenty-six by fifteen: its aerial folded down, slats, a lit scale with a needle, keys and a knob. */
+export function radio(pix, left, top) {
+  const [x, y] = [left, top];
+  pix.line(x + 2, y, x + 21, y, 'steel4');
+  pix.set(x + 22, y, 'cream4');
+  pix.rect(x, y + 1, 26, 14, 'steel1');
+  pix.line(x, y + 1, x + 25, y + 1, 'steel3');
+  pix.line(x, y + 1, x, y + 14, 'steel2');
+  for (let row = 4; row <= 12; row += 2) pix.line(x + 2, y + row, x + 9, y + row, 'steel3');
+  pix.rect(x + 12, y + 3, 12, 5, 'cream4');
+  pix.line(x + 12, y + 7, x + 23, y + 7, 'ember4');
+  pix.line(x + 17, y + 3, x + 17, y + 7, 'ember3');
+  pix.rect(x + 12, y + 10, 2, 3, 'cream3');
+  pix.rect(x + 15, y + 11, 2, 2, 'cream2');
+  pix.rect(x + 18, y + 10, 2, 3, 'cream3');
+  pix.disc(x + 22, y + 11, 1.9, 1.9, 'steel4');
+  pix.set(x + 23, y + 12, 'steel2');
+}

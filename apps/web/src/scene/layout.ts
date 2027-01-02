@@ -9,7 +9,7 @@
  * be impossible without importing the renderer into the state layer.
  */
 
-import { bankDistance, type WaterBasin } from '@somemore/sim';
+import { bankDistance, inSpate, type RadioPlace, type WaterBasin } from '@somemore/sim';
 
 /** Where everything stands. The fire pit is the origin of the world. */
 export const LAYOUT = {
@@ -22,9 +22,14 @@ export const LAYOUT = {
    * trail and the pit, and the first thing anybody saw was a burning stump.
    */
   assemblyTable: [0.7, 0.34, 1.81] as [number, number, number],
-  /** The log people sit on, and where the radio has been left. */
+  /** The log people sit on. */
   logSeat: [-1.5, 0, 0.9] as [number, number, number],
-  radio: [-1.72, 0.36, 0.54] as [number, number, number],
+  /**
+   * Where the radio has been left: its feet on top of the log, and its front to
+   * the fire and whoever is round it. The top of the log is that high there.
+   */
+  radio: [-1.72, 0.364, 0.54] as [number, number, number],
+  radioTurned: 1.99,
   /** The torch, lying on the same log. */
   torch: [-1.24, 0.4, 1.33] as [number, number, number],
   machine: [-2.75, 0, 1.75] as [number, number, number],
@@ -32,6 +37,12 @@ export const LAYOUT = {
   machineRotation: 1.03,
   trailStart: [7.5, 0, 6.2] as [number, number, number],
 };
+
+/** The radio on the log again, as the rules have it: where its feet are, and the bearing of its front. */
+export const ON_THE_LOG: RadioPlace = { x: LAYOUT.radio[0], y: LAYOUT.radio[1], z: LAYOUT.radio[2], facing: Math.PI / 2 - LAYOUT.radioTurned };
+
+/** As far out from the fire as the litter is laid, metres. */
+export const LITTER_TO_M = 9.4;
 
 /**
  * How low the ground is where the water covers it. Just above the surface,
@@ -52,6 +63,18 @@ export function isWater(basin: WaterBasin | undefined, x: number, z: number, gro
   if (!basin || ground >= WATERLINE) return false;
   // As far up its own bank as the surface is drawn: `plan` in `Shore.tsx`.
   return bankDistance(basin, x, z) < (basin.halfWidthM === undefined ? 1.5 : 0.45);
+}
+
+/**
+ * And whether there ever is, which is what anything that grows there goes by.
+ *
+ * A creek is wider on some evenings than on others, and what stands beside it
+ * has been there through all of them: so it is out of the whole of its bed,
+ * wherever the edge of the water happens to be tonight.
+ */
+export function floods(basin: WaterBasin | undefined, x: number, z: number, ground: number): boolean {
+  if (basin?.fullHalfWidthM === undefined) return isWater(basin, x, z, ground);
+  return bankDistance(inSpate(basin), x, z) < 0.05;
 }
 
 /** Transforms a point in the machine's local frame into world space. */
@@ -124,10 +147,10 @@ export function machineStand(aspect: number): [number, number, number] {
  * One list, used for what you can walk into and for where a landmark may not
  * be put. They were two lists until a bear box was placed inside the SM-01.
  */
-export function campFurniture(): readonly { x: number; z: number; radius: number }[] {
+export function campFurniture(): readonly { id?: string; x: number; z: number; radius: number }[] {
   return [
     { x: 0, z: 0, radius: 0.62 },
-    { x: LAYOUT.machine[0], z: LAYOUT.machine[2], radius: 0.9 },
+    { id: 'machine', x: LAYOUT.machine[0], z: LAYOUT.machine[2], radius: 0.9 },
     { x: LAYOUT.assemblyTable[0], z: LAYOUT.assemblyTable[2], radius: 0.5 },
     { x: LAYOUT.logSeat[0], z: LAYOUT.logSeat[2], radius: 1.1 },
     { x: 1.7, z: -0.9, radius: 0.6 },

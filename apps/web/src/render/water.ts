@@ -16,6 +16,7 @@
 
 import * as THREE from 'three';
 import { CREEK_WANDERS, type WaterKind, type WaterState } from '@somemore/sim';
+import { GUST, GUST_GLSL } from './gust.js';
 import { PS1_FOG, createPs1Material, type RenderSettings } from './ps1.js';
 import { SKY, SKY_GLSL } from './sky.js';
 import { EYE, LAND, LAND_EXPOSURE, LAND_GLSL, LAND_LIGHT_GLSL, LAND_THERE_GLSL } from './skyline.js';
@@ -29,39 +30,50 @@ export const WATER = {
   uSurface: { value: 0 } as THREE.IUniform<number>,
   /** How steep the ripples are, how fast they go along the bank, seconds, and how hard it is raining. */
   uRipple: { value: new THREE.Vector4(0, 0, 0, 0) } as THREE.IUniform<THREE.Vector4>,
+  /** How much smaller they are than a lake's, across and along. */
+  uFine: { value: 1 } as THREE.IUniform<number>,
+  /** Where there is no lake, the one basin of it that there is: x, z, and how far across from the middle. */
+  uBasin: { value: new THREE.Vector3(0, 0, 0) } as THREE.IUniform<THREE.Vector3>,
+  /** The one lamp there is a long way off across it: which way that is, and how bright it is now. */
+  uLamp: { value: new THREE.Vector4(1, 0, 0, 0) } as THREE.IUniform<THREE.Vector4>,
+  uLampColour: { value: new THREE.Color(0, 0, 0) } as THREE.IUniform<THREE.Color>,
 };
 
 /**
- * What a depth of each kind of water gives back, and what it lets through.
- *
- * `scatter` is how pale it goes when there is nothing to reflect: silt is a
- * brown wall and tannin is a hole. The hue comes off the campsite's own palette.
+ * How pale each kind of water goes when there is nothing in it to reflect:
+ * silt is a brown wall and tannin is a hole. The hue comes off the campsite's
+ * own palette, and how deep it is comes off the bed.
  */
-const KINDS: Readonly<Record<WaterKind, { readonly scatter: number; readonly deepens: number }>> = {
-  none: { scatter: 0, deepens: 0 },
-  creek: { scatter: 0.03, deepens: 0 },
-  river: { scatter: 0.15, deepens: 0.3 },
-  lake: { scatter: 0.02, deepens: 0.3 },
-  tarn: { scatter: 0.05, deepens: 0.22 },
-  sea: { scatter: 0.05, deepens: 0.3 },
-  blackwater: { scatter: 0.004, deepens: 0.3 },
-  'hot-spring': { scatter: 0.09, deepens: 0 },
-  'ephemeral-sheet': { scatter: 0.04, deepens: 0 },
+const SCATTER: Readonly<Record<WaterKind, number>> = {
+  none: 0,
+  creek: 0.03,
+  river: 0.15,
+  lake: 0.02,
+  tarn: 0.05,
+  sea: 0.05,
+  blackwater: 0.004,
+  'hot-spring': 0.09,
+  'ephemeral-sheet': 0.04,
 };
 
 /** How quickly the bottom goes out of sight, per metre of water. */
-export function murkOf(kind: WaterKind, clarity: number): number {
-  // Ankle-deep, over white salt. The basin is deeper than that; the water is not.
-  if (kind === 'ephemeral-sheet') return 0.3;
-  return 0.35 + 12 * (1 - clarity) ** 3;
-}
+export const murkOf = (clarity: number): number => 0.35 + 12 * (1 - clarity) ** 3;
 
 /** The palette's night water, as the colour of the stuff by daylight. */
 export function bodyOf(kind: WaterKind, palette: string, out: THREE.Color): THREE.Color {
   out.set(palette);
   const value = Math.max(1e-4, out.r * 0.2126 + out.g * 0.7152 + out.b * 0.0722);
-  return out.multiplyScalar((KINDS[kind].scatter * LAND_EXPOSURE) / value);
+  return out.multiplyScalar((SCATTER[kind] * LAND_EXPOSURE) / value);
 }
+
+/** How much steeper the ripples are for every metre a second that a line of wind brings with it. */
+const RUFFLES = 0.011;
+/**
+ * And how much less nearly edge on it is seen, wherever you see it from, because
+ * the side of a wavelet that you can see is the side that is turned to you. That
+ * is what a line of wind on water looks like from a long way off: it is dark.
+ */
+const FACES = 0.034;
 
 /**
  * `waterLean(at, foot)`: which way the surface leans there, as its slope in
@@ -73,9 +85,12 @@ export function bodyOf(kind: WaterKind, palette: string, out: THREE.Color): THRE
  * what they are up close, which is lines.
  */
 export const WATER_GLSL = /* glsl */ `
+${GUST_GLSL}
 uniform vec4 uShore;
 uniform float uSurface;
 uniform vec4 uRipple;
+uniform float uFine;
+uniform vec3 uBasin;
 
 vec3 waterNoise(vec2 p) {
   vec2 i = floor(p);
@@ -105,12 +120,21 @@ vec2 rippleAt(vec2 q, float size) {
   return vec2(one.y * 0.39 + two.y * 0.38, one.z + two.z * 0.7);
 }
 
+/* How steep they are there: a line of wind breaks the part of it that it has got to. */
+float steepAt(vec2 at) {
+  return uRipple.x + ${RUFFLES.toFixed(4)} * gustAt(at);
+}
+/* And what is left of a star in that part of it. */
+float unbroken(vec2 at) {
+  return 1.0 - smoothstep(0.010, 0.032, ${RUFFLES.toFixed(4)} * gustAt(at));
+}
+
 vec2 waterLean(vec2 at, float foot) {
   vec2 q = waterFrame(at);
-  float level = max(0.0, log2(max(foot, 1e-4) * 5.0));
+  float level = max(0.0, log2(max(foot, 1e-4) * 5.0 * uFine));
   float whole = floor(level);
-  vec2 lean = mix(rippleAt(q, exp2(whole)), rippleAt(q, exp2(whole + 1.0)), level - whole);
-  lean *= uRipple.x / (1.0 + level * 0.22);
+  vec2 lean = mix(rippleAt(q * uFine, exp2(whole)), rippleAt(q * uFine, exp2(whole + 1.0)), level - whole);
+  lean *= steepAt(at) / (1.0 + level * 0.22);
   /* Rain: a ring in every hand's breadth, one after another. */
   if (uRipple.w > 0.0 && foot < 0.5) {
     vec2 cell = floor(q * 2.4);
@@ -126,6 +150,7 @@ vec2 waterLean(vec2 at, float foot) {
 }
 
 bool overWater(vec2 at) {
+  if (uBasin.z > 0.0) return length(at - uBasin.xy) < uBasin.z;
   float past = waterFrame(at).y;
   return past > 0.0 && (uShore.w <= 0.0 || past < uShore.w);
 }
@@ -145,15 +170,29 @@ vec3 clearOfIt(vec3 at) {
 float waterMirror(float straight) {
   return 0.04 + 0.96 * pow(1.0 - clamp(straight, 0.0, 1.0), 5.0);
 }
+
+/*
+ * How much of a star there is in it. More than there really would be: up here
+ * that is what eyes are for. And nearly all of it in a hole in the rock, which
+ * is only ever leant over, and which is there to have stars in.
+ */
+float starInIt(float straight) {
+  return mix(waterMirror(straight), 1.0, uBasin.z > 0.0 ? 0.85 : 0.3);
+}
 `;
 
+/** The same, for whoever draws something in it that it does not know about. */
+export const waterMirror = (straight: number): number => 0.04 + 0.96 * (1 - Math.min(1, Math.max(0, straight))) ** 5;
+
 export interface WaterUniforms {
-  /** How quickly the bottom goes out of sight, how the bed falls away, how much surf, how much white water. */
-  uDepths: THREE.IUniform<THREE.Vector4>;
+  /** How quickly the bottom goes out of sight, how much surf, how much white water. */
+  uDepths: THREE.IUniform<THREE.Vector3>;
   /** The fire, which stands at the middle of everything: its foot, its height, its width, how bright. */
   uFlame: THREE.IUniform<THREE.Vector4>;
   /** How much of its light on the water there is to see, and how much the bed sends back. */
   uFireOn: THREE.IUniform<THREE.Vector2>;
+  /** How much more of the sky is in it than there would be. 0 is how it is. */
+  uGlaze: THREE.IUniform<number>;
 }
 
 /**
@@ -168,8 +207,14 @@ export function showsBeside(land: Pick<typeof LAND, 'uLandSun' | 'uLandSunWay' |
   return 1 / (1 + 14 * daylight);
 }
 
-/** The surface. Its geometry needs `aBed`: metres of water over the bed. */
-export function createWaterMaterial(settings: RenderSettings, kind: WaterKind, clarity: number, palette: string): THREE.MeshStandardMaterial {
+/**
+ * The surface. Its geometry needs `aBed`: metres of water over the bed.
+ *
+ * `ripple` is for water with the weather of its own: what has been left in a
+ * hole in the rock does not have the sea's waves on it. And `fine` for water
+ * there is so little of that a lake's would not fit on it.
+ */
+export function createWaterMaterial(settings: RenderSettings, kind: WaterKind, clarity: number, palette: string, ripple?: THREE.IUniform<THREE.Vector4>, fine = 1): THREE.MeshStandardMaterial {
   const material = createPs1Material({
     settings,
     color: bodyOf(kind, palette, new THREE.Color()),
@@ -184,16 +229,17 @@ export function createWaterMaterial(settings: RenderSettings, kind: WaterKind, c
     flatShading: true,
   });
   const own: WaterUniforms = {
-    uDepths: { value: new THREE.Vector4(murkOf(kind, clarity), KINDS[kind].deepens, kind === 'sea' ? 1 : 0, 0) },
+    uDepths: { value: new THREE.Vector3(murkOf(clarity), kind === 'sea' ? 1 : 0, 0) },
     uFlame: { value: new THREE.Vector4(0.1, 1, 0.3, 0) },
     uFireOn: { value: new THREE.Vector2(0, 1) },
+    uGlaze: { value: 0 },
   };
   material.userData['water'] = own;
 
   const base = material.onBeforeCompile;
   material.onBeforeCompile = (shader, renderer) => {
     base.call(material, shader, renderer);
-    Object.assign(shader.uniforms, SKY, LAND, WOODS, WATER, own);
+    Object.assign(shader.uniforms, SKY, LAND, WOODS, WATER, GUST, own, ripple ? { uRipple: ripple, uFine: { value: fine } } : {});
     shader.vertexShader = swap(shader.vertexShader, 'void main() {', 'attribute float aBed;\nvarying vec3 vWaterAt;\nvarying float vBed;\nvoid main() {');
     shader.vertexShader = swap(
       shader.vertexShader,
@@ -207,9 +253,12 @@ export function createWaterMaterial(settings: RenderSettings, kind: WaterKind, c
       'void main() {',
       `varying vec3 vWaterAt;
       varying float vBed;
-      uniform vec4 uDepths;
+      uniform vec3 uDepths;
       uniform vec4 uFlame;
       uniform vec2 uFireOn;
+      uniform float uGlaze;
+      uniform vec4 uLamp;
+      uniform vec3 uLampColour;
       ${SKY_GLSL}
       ${LAND_GLSL}
       ${WATER_GLSL}
@@ -252,7 +301,37 @@ vec3 inTheWater(vec3 at, vec3 way) {
     float flame = step(0.0, up) * step(up, 1.0) * (1.0 - smoothstep(0.55, 1.0, aside / max(1.0 - up, 0.05)));
     seen = mix(seen, mix(vec3(1.0, 0.80, 0.36), vec3(1.0, 0.38, 0.09), clamp(up * 1.2 + aside * 0.4, 0.0, 1.0)), flame * uFlame.w);
   }
+  /* In thick fog it has that in it, and nothing else. */
+  if (uMist.x > 0.0) seen = mix(seen, mistColour(way), uMist.x);
   return seen;
+}
+
+/*
+ * The sun or the moon, on it. Still water is one mirror, and shows one of it.
+ * Any other is a great many, and each that is turned to you both shows you all
+ * of it, as bright as it is. So what you get is a road of them, from under the
+ * light to your feet, and the rougher the water the longer and the wider.
+ */
+float glitter(vec3 at, vec3 along, vec2 lean, float steep, vec3 light) {
+  if (light.y < 0.0) return 0.0;
+  vec3 between = light - along;
+  vec2 miss = between.xz / between.y + lean;
+  float rough = 0.012 + 0.25 * steep;
+  float there = exp(-dot(miss, miss) / (rough * rough));
+  if (there < 0.004 || landThere(light)) return 0.0;
+  float reach = 1e6;
+  return there * min(60.0, 0.03 / (rough * rough)) * (1.0 - woodSeen(at, light, reach).a) * smoothstep(0.0, 0.03, light.y);
+}
+
+/*
+ * Its road, no brighter than what is at the other end of it, and then as much
+ * less as there is cloud in front of that. The other way round, a sun that was
+ * all but gone still laid a white one.
+ */
+vec3 roadOf(vec3 bright, vec3 brightest, vec3 light) {
+  if (max(bright.r, bright.g) <= 0.0) return vec3(0.0);
+  float clear = 1.0 - skyClouds(light).a;
+  return min(bright, min(brightest, vec3(1.0))) * clear * clear;
 }
 `;
 
@@ -262,16 +341,17 @@ const SURFACE = /* glsl */ `{
   along /= off;
   float foot = max(length(dFdx(vWaterAt.xz)), length(dFdy(vWaterAt.xz)));
   vec2 lean = waterLean(vWaterAt.xz, foot);
+  float steep = steepAt(vWaterAt.xz);
   vec3 up = normalize(vec3(-lean.x, 1.0, -lean.y));
   vec3 way = reflect(along, up);
   /* What would have gone on down is the back of a wavelet, and the one in front of it is what you see. */
   way = normalize(vec3(way.x, abs(way.y) + 0.0015, way.z));
   /* A rough surface is never seen quite edge on. */
-  float straight = max(dot(-along, up), uRipple.x * 0.3);
-  float mirror = waterMirror(straight);
+  float straight = max(dot(-along, up), steep * 0.3 + ${FACES.toFixed(3)} * gustAt(vWaterAt.xz));
+  float mirror = max(waterMirror(straight), uGlaze * (1.0 - straight) * (1.0 - straight));
 
   vec2 q = waterFrame(vWaterAt.xz);
-  float deep = max(0.0, vBed) + max(0.0, q.y - 2.5) * uDepths.y;
+  float deep = max(0.0, vBed);
   float body = 1.0 - exp(-deep * uDepths.x * (1.0 + 0.8 / max(straight, 0.3)));
 
   vec3 seen = inTheWater(vWaterAt, way);
@@ -290,23 +370,40 @@ const SURFACE = /* glsl */ `{
     vec3 fire = vec3(0.0, uFlame.x + uFlame.y * 0.45, 0.0) - vWaterAt;
     float range = length(fire);
     fire /= range;
-    float lit = clamp(0.42 - dot(lean, fire.xz) / (uRipple.x * 2.2 + 0.004), 0.0, 1.0);
-    float pool = lit * lit * (1.0 - mirror) * uFireOn.y * smoothstep(0.002, 0.03, uRipple.x + 0.004);
-    float glint = pow(max(dot(way, fire), 0.0), mix(420.0, 40.0, clamp(uRipple.x * 6.0, 0.0, 1.0))) * mirror;
+    float lit = clamp(0.42 - dot(lean, fire.xz) / (steep * 2.2 + 0.004), 0.0, 1.0);
+    float pool = lit * lit * (1.0 - mirror) * uFireOn.y * smoothstep(0.002, 0.03, steep + 0.004);
+    float glint = pow(max(dot(way, fire), 0.0), mix(420.0, 40.0, clamp(steep * 6.0, 0.0, 1.0))) * mirror;
     float level = (pool * 0.62 + glint * 1.6) * uFireOn.x * 36.0 / (36.0 + range * range);
     thick = max(thick, min(1.0, level));
     water += vec3(1.0, 0.50, 0.17) * level / max(thick, 0.12);
   }
 
+  /* And a lamp a long way off, which is a mark on still water and a road on any other. */
+  if (uLamp.w > 0.0) {
+    float glint = pow(max(dot(way, uLamp.xyz), 0.0), mix(6000.0, 700.0, clamp(steep * 9.0, 0.0, 1.0))) * mirror * uLamp.w;
+    thick = max(thick, min(1.0, glint));
+    water += uLampColour * glint / max(thick, 0.12);
+  }
+
+  /* The sun and the moon. */
+  vec3 disc = linearToOutputTexel(vec4(uSunDisc, 1.0)).rgb;
+  vec3 bright = roadOf(mirror * disc * glitter(vWaterAt, along, lean, steep, uSunWay), disc, uSunWay)
+    + roadOf(mirror * vec3(0.86, 0.91, 1.0) * uMoonLight * (0.5 - 0.5 * dot(uSunWay, uMoonWay)) * 0.5 * glitter(vWaterAt, along, lean, steep, uMoonWay), vec3(1.0), uMoonWay);
+  float brightest = min(1.0, max(bright.r, bright.g));
+  if (brightest > 0.0) {
+    thick = max(thick, brightest);
+    water += bright / max(thick, 0.12);
+  }
+
   /* White water: in a creek where it goes over stones, and on a beach where it comes in. */
   float t = uRipple.z;
   float white = 0.0;
-  if (uDepths.w > 0.0) {
+  if (uDepths.z > 0.0) {
     float torn = waterNoise(vec2(q.x * 0.9 + uRipple.y * t, q.y * 3.4)).x * 0.62
       + waterNoise(vec2(q.x * 3.1 + uRipple.y * t * 2.6, q.y * 8.0 + 9.0)).x * 0.38;
-    white = smoothstep(0.66, 0.78, torn) * uDepths.w;
+    white = smoothstep(0.66, 0.78, torn) * uDepths.z;
   }
-  if (uDepths.z > 0.0) {
+  if (uDepths.y > 0.0) {
     float wander = waterNoise(vec2(q.x * 0.09, t * 0.04)).x * 5.0 + waterNoise(vec2(q.x * 0.6, t * 0.11 + 5.0)).x * 0.9;
     float torn = waterNoise(vec2(q.x * 1.7, q.y * 2.6 + t * 0.5)).x;
     float crest = smoothstep(0.80, 0.98, sin(q.y * 0.72 + t * 0.62 + wander));
@@ -335,7 +432,7 @@ const SURFACE = /* glsl */ `{
  */
 export function drownPoints(material: THREE.PointsMaterial): THREE.PointsMaterial {
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, SKY, LAND, WOODS, WATER);
+    Object.assign(shader.uniforms, SKY, LAND, WOODS, WATER, GUST);
     shader.vertexShader = swap(
       shader.vertexShader,
       'void main() {',
@@ -353,8 +450,7 @@ export function drownPoints(material: THREE.PointsMaterial): THREE.PointsMateria
       inIt.y = uSurface;
       vec4 mvPosition = viewMatrix * vec4(clearOfIt(inIt), 1.0);
       gl_Position = projectionMatrix * mvPosition;
-      /* More of it than there really would be. Up here that is what eyes are for. */
-      vColor.rgb *= mix(waterMirror(star.y), 1.0, 0.3);
+      vColor.rgb *= starInIt(star.y) * unbroken(inIt.xz);
       float reach = 1e6;
       if (star.y < 0.02 || slant > 160.0 || !overWater(inIt.xz) || landThere(star) || woodSeen(inIt, star, reach).a > 0.5)
         gl_Position = vec4(2.0, 2.0, 2.0, 1.0);`,
@@ -368,11 +464,12 @@ export function drownPoints(material: THREE.PointsMaterial): THREE.PointsMateria
  * And the Milky Way, which is a wash and not a point. Its corners go to where
  * on the surface you would see each of them, and a flat thing seen in a flat
  * mirror is still flat, so what is between them comes out right. What hides it
- * is asked at every pixel, because it is too big to be either there or not.
+ * is asked at every pixel, because it is too big to be either there or not. A
+ * meteor is the same, with two corners.
  */
-export function drownWash(material: THREE.MeshBasicMaterial): THREE.MeshBasicMaterial {
+export function drownWash<Of extends THREE.MeshBasicMaterial | THREE.LineBasicMaterial>(material: Of): Of {
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, SKY, LAND, WOODS, WATER);
+    Object.assign(shader.uniforms, SKY, LAND, WOODS, WATER, GUST);
     shader.vertexShader = swap(shader.vertexShader, 'void main() {', `${SKY_GLSL}\n${WATER_GLSL}\nvarying vec3 vOnIt;\nvoid main() {`);
     shader.vertexShader = swap(
       shader.vertexShader,
@@ -397,7 +494,7 @@ export function drownWash(material: THREE.MeshBasicMaterial): THREE.MeshBasicMat
       star.y = -star.y;
       float reach = 1e6;
       if (!overWater(inIt.xz) || landThere(star) || woodSeen(inIt, star, reach).a > 0.5) discard;
-      diffuseColor.rgb *= mix(waterMirror(star.y), 1.0, 0.3);`,
+      diffuseColor.rgb *= starInIt(star.y) * unbroken(inIt.xz);`,
     );
   };
   material.customProgramCacheKey = () => 'milky-way-in-water';
@@ -415,6 +512,36 @@ export function stirWater(water: WaterState, rain: number, still: boolean): void
     still ? 0 : steppedSeconds(water.elapsed),
     Math.min(1, rain * 1.3),
   );
+  WATER.uBasin.value.z = 0;
+}
+
+/** The middle of the top of it, in the world, and how far that goes. */
+export interface Basin {
+  readonly x: number;
+  readonly y: number;
+  readonly z: number;
+  readonly radiusM: number;
+}
+
+/**
+ * The same, at a campsite with no lake. What is lying in a hole in the rock has
+ * the sky in it as much as a lake does, and lies stiller, down out of the wind.
+ */
+export function stirBasin(basin: Basin | null, { windSpeed, rain, seconds }: { windSpeed: number; rain: number; seconds: number }): void {
+  WATER.uShore.value.set(1, 0, 1e3, 0);
+  WATER.uSurface.value = basin?.y ?? 0;
+  WATER.uBasin.value.set(basin?.x ?? 0, basin?.z ?? 0, basin?.radiusM ?? 0);
+  WATER.uRipple.value.set(0.0035 + 0.0045 * Math.max(0, windSpeed - 2), 0, steppedSeconds(seconds), Math.min(1, rain * 1.3));
+}
+
+/** How near a basin somebody has to be for there to be anything to see in it. */
+const LOOK_IN_M = 9;
+
+/** 0..1: how well the water here holds a star. What breaks them up is the wind. */
+export function holdsStars(water: Pick<WaterState, 'chop' | 'currentMs'> | null, from: { readonly x: number; readonly z: number }): number {
+  const { x, y, z } = WATER.uBasin.value;
+  if (!water && !(z > 0 && Math.hypot(from.x - x, from.z - y) < LOOK_IN_M)) return 0;
+  return 1 - THREE.MathUtils.smoothstep(water ? steepness(water) : WATER.uRipple.value.x, 0.02, 0.055);
 }
 
 /** How steep the ripples are: flat on a still night, and never past what a pond can do. */

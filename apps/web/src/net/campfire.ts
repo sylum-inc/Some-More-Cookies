@@ -37,11 +37,14 @@ import {
   takeSandwich as simTakeSandwich,
   tendFire as simTendFire,
   SIM_DT,
+  createBiteState,
+  isLeftInIt,
   type ComponentKind,
   type MachineAction,
   type RitualState,
   type SandwichRecord,
   type Vec3,
+  type Whose,
   type FuelGrade,
   type LogSpot,
   type LogPlacement,
@@ -52,10 +55,12 @@ import {
   type InputIntent,
   type MachineControl,
   type MachineDialProgram,
+  type Posture,
   type Presence,
   type ServerMessage,
   type SessionState,
   type TendFireAction,
+  intentObjectId,
 } from '@somemore/protocol';
 import { RealtimeTransport, type RealtimeStatus, type RealtimeTransportOptions } from './realtime.js';
 import { SharedTimeline, type TimelineOptions } from './timeline.js';
@@ -110,6 +115,13 @@ const STEPS_PER_STEP_CALL = 12;
  * Over it, the fire carries on without the session (see `SharedTimeline.stepAlone`).
  */
 const RECONNECT_GRACE_MS = 900;
+
+/** How often a hold on something is looked at, and how little of one is left when it is asked for again. */
+const LOOKS_AT_HOLDS_MS = 1_500;
+const RENEWS_WITH_MS = 120_000;
+
+/** Said to somebody who wants a marshmallow, when there is one in the machine and whoever made it has gone. */
+const LEFT_IN_IT = 'There is one in the machine that nobody came back for.';
 
 export interface ChatLine {
   readonly from: string;
@@ -198,7 +210,9 @@ export class Campfire {
   private lastHandSendMs = 0;
   private lastComponentSendMs = 0;
   private lastPresenceSendMs = 0;
+  /** Where the piece in our hand was last put, and whether that has been said yet. */
   private predictedComponent: { offset: Vec3; rotation: number } | null = null;
+  private componentUnsaid = false;
   private autoRotateAccum = 0;
   /** When the socket went, in local milliseconds. Zero while connected. */
   private strandedSinceMs = 0;
@@ -214,18 +228,13 @@ export class Campfire {
    * minutes. Remembered here and reapplied after an adoption.
    */
   private arrived = false;
-  /**
-   * Who last did the thing the ritual is currently doing.
-   *
-   * The ritual's stage is shared — it has to be, it is part of the world — but
-   * the *camera* is not. Without this, one person starting a roast pulled every
-   * other client into an arm's-length close-up of somebody else's marshmallow,
-   * which is the opposite of being at a campfire together: you could no longer
-   * see the fire, the machine, or the person doing it.
-   */
-  private lastActorAccountId: string | null = null;
-  /** Set while this client's own `take_sandwich` is still in flight. */
-  private pendingTake = false;
+  /** They have asked for a marshmallow and been told to wait, and want telling when they need not. */
+  private waiting = false;
+  /** Whose it was, and how far along, when that was last looked at. */
+  private stood = '';
+  /** When holds were last looked at, and when each thing was last asked for or given back. */
+  private lookedAtHoldsMs = -Infinity;
+  private readonly askedMs = new Map<string, number>();
   /**
    * Intents this client has sent and not yet seen placed in the timeline.
    *
@@ -295,33 +304,43 @@ export class Campfire {
   }
 
   /**
-   * Somebody else is doing the thing the ritual is in the middle of.
+   * Whoever is making the one there is, for as long as they are here to.
    *
-   * The composed close-ups (roasting, assembly, the SM-01) are framings of
-   * *your* hands. When they are not your hands you stay on your own feet, free
-   * to walk round the fire and watch — which is what being at somebody else's
-   * roast is.
+   * There is one stick, one stump and one machine, so there is one of these at
+   * a time. Whose it is decides who is down over the coals with it, or bent to
+   * the stump, and who is on their own feet, free to walk round the fire and
+   * watch — which is what being at somebody else's roast is.
+   *
+   * It is whoever has the stick. They keep that until theirs is off the tray,
+   * and can hand it on while there is a marshmallow on it. One that nobody is
+   * keeping is nobody's: whoever it was has gone, or has not looked at it for
+   * five minutes. Left in the machine, it is for whoever puts a hand to it.
    */
-  get spectating(): boolean {
-    if (!this.joined || this.timeline === null || this.accountId === null) return false;
-    /*
-     * Whose hands, asked of the authority model rather than of who started it.
-     * A stick that has been handed over is in the other person's hands even
-     * though this player began the roast, and the camera has to follow the
-     * hands — that is what the close-up is a shot of.
-     */
-    const stage = this.timeline.ritual.stage;
-    if (stage === 'roasting') {
-      const holder = this.authority.holderOf(MARSHMALLOW_OBJECT_ID);
-      return holder !== null && holder !== this.accountId;
-    }
-    if (stage === 'machine' || stage === 'reveal') {
-      const holder = this.authority.holderOf(SM01_OBJECT_ID);
-      return holder !== null && holder !== this.accountId;
-    }
-    // Assembly and eating name no object on this wire, so the best available
-    // answer is who last moved the ritual on.
-    return this.lastActorAccountId !== null && this.lastActorAccountId !== this.accountId;
+  get maker(): string | null {
+    const { timeline } = this;
+    if (timeline === null || timeline.ritual.making === null) return null;
+    const { making } = timeline.ritual;
+    // Ours stays ours when a lost connection has loosened our hold on it. See `keepHold`.
+    const ours = timeline.maker !== null && timeline.maker === this.accountId ? this.accountId : null;
+    // And cut off from the others there is nobody else to be making it.
+    if (timeline.strayed) return ours;
+    const has = (objectId: string): string | null => {
+      const holder = this.authority.holderOf(objectId);
+      return holder !== null && this.isHere(holder) ? holder : null;
+    };
+    return has(MARSHMALLOW_OBJECT_ID) ?? (making === 'machine' || making === 'reveal' ? has(SM01_OBJECT_ID) : null) ?? ours;
+  }
+
+  private get whose(): Whose {
+    const { maker } = this;
+    return maker === null ? 'nobodys' : maker === this.accountId ? 'ours' : 'theirs';
+  }
+
+  /** Whether somebody is at the fire, or on their way to it. On their way off down the trail they have left what they were doing. */
+  private isHere(accountId: string): boolean {
+    if (accountId === this.accountId) return true;
+    const phase = this.roster.get(accountId)?.phase;
+    return phase === 'here' || phase === 'approaching';
   }
 
   /** Now, on the server's clock. Everything about leases is asked of this. */
@@ -354,6 +373,8 @@ export class Campfire {
           for (const person of [...this.roster.everyone]) {
             this.roster.depart(person.accountId, 'dropped', null, this.tick);
           }
+          // And whatever they were making, they have left.
+          this.settle();
         }
         this.options.onChange?.();
       },
@@ -396,18 +417,37 @@ export class Campfire {
             ...(this.options.ritualOptionsFor
               ? { ritualOptions: this.options.ritualOptionsFor(message.environmentId, this.sessionOriginMs) }
               : {}),
+            isUs: (accountId) => accountId === this.accountId,
+            whose: () => this.whose,
           });
         }
-        this.timeline.reset(message);
+        const before = this.timeline.appliedTick > 0 ? this.timeline.ritual : null;
+        const rebuilt = this.timeline.reset(message);
+        // Whatever was on its way when the socket went is in what has just come, or never got there.
+        this.awaitingAck.clear();
+        this.askedMs.clear();
         for (const record of message.authority) this.authority.applyGrant(message.tick, record, null, []);
         this.roster.seed(message.participants, message.tick);
         // Everything the world needs before anybody can act: catch the whole
         // history up in one go, which is cheap (see `BULK_CATCH_UP_TICKS`) and
         // happens while the local player is still walking in.
         this.timeline.pump();
-        // A rebuilt world starts on the trail. Somebody who had already walked
-        // in has not un-walked in because their socket blinked.
-        if (this.arrived) simArrive(this.timeline.ritual);
+        if (rebuilt) {
+          /*
+           * What is in their own hand is not in the history. That says when it
+           * was taken off the tray, and nothing about how much of it is left:
+           * put together again from there, half a s'more came back whole.
+           */
+          const { ritual } = this.timeline;
+          ritual.sandwich = before?.sandwich ?? null;
+          ritual.bite = before?.bite ?? createBiteState();
+          ritual.sandwichAge = before?.sandwichAge ?? 0;
+          // And a rebuilt world starts on the trail. Somebody who had already
+          // walked in has not un-walked in because their socket blinked.
+          ritual.stage = 'arriving';
+          if (this.arrived) simArrive(ritual);
+        }
+        this.settle();
         this.options.onAdopt?.(this.timeline.ritual, message.seed, message.environmentId);
         this.announce();
         this.options.onChange?.();
@@ -415,7 +455,6 @@ export class Campfire {
       }
       case 'input': {
         this.timeline?.enqueue(message.stamped);
-        if (changesStage(message.stamped.intent)) this.lastActorAccountId = message.stamped.accountId;
         if (message.stamped.intent.kind === 'gesture') {
           this.gestures.push({
             from: message.stamped.accountId,
@@ -438,7 +477,6 @@ export class Campfire {
         const intent = this.awaitingAck.get(message.seq);
         if (intent !== undefined) {
           this.awaitingAck.delete(message.seq);
-          if (changesStage(intent)) this.lastActorAccountId = this.accountId;
           this.timeline?.enqueue({
             tick: message.tick,
             serverSeq: message.serverSeq,
@@ -453,6 +491,8 @@ export class Campfire {
       case 'authority': {
         this.timeline?.observe(message.tick);
         this.authority.applyGrant(message.tick, message.record, message.mutualHoldUntilTick, message.mutualHolders);
+        this.askedMs.delete(message.record.objectId);
+        this.settle();
         if (message.reason === 'give' && message.record.holderAccountId !== null) {
           const to = this.roster.nameOf(message.record.holderAccountId);
           this.options.onSubtitle?.(
@@ -473,6 +513,7 @@ export class Campfire {
       case 'authority_expired': {
         this.timeline?.observe(message.tick);
         this.authority.applyExpiry(message.record);
+        this.settle();
         this.options.onChange?.();
         return;
       }
@@ -484,6 +525,7 @@ export class Campfire {
       case 'arrival': {
         this.timeline?.observe(message.tick);
         this.roster.arrive(message.participant, message.path, message.tick);
+        this.settle();
         this.announce();
         this.options.onChange?.();
         return;
@@ -492,6 +534,7 @@ export class Campfire {
         this.timeline?.observe(message.tick);
         this.authority.releaseAllHeldBy(message.accountId, message.releasedObjectIds);
         this.roster.depart(message.accountId, message.manner, message.path, message.tick);
+        this.settle();
         this.announce();
         this.options.onChange?.();
         return;
@@ -525,7 +568,9 @@ export class Campfire {
       }
       case 'error': {
         // Never fatal, and never a modal. `history_truncated` is the one worth
-        // saying out loud, because it is a claim about accuracy.
+        // saying out loud, because it is a claim about accuracy. What has been
+        // refused has not happened, and there is nothing more to wait for.
+        if (message.seq !== undefined && message.seq !== null) this.awaitingAck.delete(message.seq);
         if (message.code === 'history_truncated' && this.timeline !== null) this.timeline.truncated = true;
         this.options.onChange?.();
         return;
@@ -566,15 +611,20 @@ export class Campfire {
    *
    * Alone, this *is* `stepRitual`. At a shared fire the timeline owns the step:
    * it applies each replicated intent on the tick the server stamped it with,
-   * advances the world by however many ticks are now proven complete, and then
-   * puts the local player's own hands back where their pointer is, which is
-   * cosmetic and lasts exactly one frame. See `timeline.ts` for why that is
-   * the whole of the reconciliation and why there is no rollback.
+   * advances the world towards what is now proven complete, and then puts the
+   * local player's own hands back where their pointer is, which is cosmetic and
+   * lasts exactly one frame. See `timeline.ts` for why that is the whole of the
+   * reconciliation and why there is no rollback.
+   *
+   * So a call to this can be one step of the world, or none, or several, and
+   * `then` is called after each. Whatever hears something that lasts one step
+   * has to be told of every one.
    */
-  step(ritual: RitualState, dt: number = SIM_DT): void {
+  step(ritual: RitualState, dt: number = SIM_DT, then?: (ritual: RitualState) => void): void {
     const timeline = this.timeline;
     if (timeline === null) {
       simStepRitual(ritual, dt);
+      then?.(ritual);
       return;
     }
 
@@ -595,7 +645,7 @@ export class Campfire {
       // A slice, not a drain: `advance` may call this sixteen times in one
       // frame after a stall, so the per-call budget is the frame budget divided
       // by that ceiling, and the bulk path is refused. See `SharedTimeline.pump`.
-      timeline.pump(STEPS_PER_STEP_CALL, false);
+      timeline.pump(Math.min(STEPS_PER_STEP_CALL, timeline.pace), false, then);
     } else {
       /*
        * The socket has gone. The fire has not.
@@ -614,10 +664,12 @@ export class Campfire {
        */
       const now = this.now();
       if (this.strandedSinceMs === 0) this.strandedSinceMs = now;
-      if (now - this.strandedSinceMs > RECONNECT_GRACE_MS) timeline.stepAlone(dt);
+      if (now - this.strandedSinceMs > RECONNECT_GRACE_MS) timeline.stepAlone(dt, then);
     }
     if (this.joined) this.strandedSinceMs = 0;
     this.authority.sweep(timeline.appliedTick);
+    this.settle();
+    this.keepHold();
     /*
      * Where to pick the story up if the socket drops.
      *
@@ -631,23 +683,13 @@ export class Campfire {
       this.transport.resumeFromTick = timeline.strayed ? null : timeline.appliedTick;
     }
 
-    /*
-     * Taking the sandwich off the tray is two things: a machine control, which
-     * is replicated, and a move to eating, which is not — there is no `bite`
-     * intent on this wire, so the sandwich belongs to whoever picked it up.
-     * The local half waits for the replicated half to land, so the machine
-     * still agrees on every client. `takeSandwich` re-runs the control, which
-     * the machine now refuses, and performs the local transition only.
-     */
-    if (this.pendingTake && shared.sandwich !== null && !shared.machine.hasSandwich) {
-      this.pendingTake = false;
-      simTakeSandwich(shared);
-    }
-
     const driving = this.authority.canDrive(MARSHMALLOW_OBJECT_ID, timeline.appliedTick);
+    this.sendComponent();
+    // Only until the piece is where we last put it. From there the table draws it in, as it does for anybody.
+    const moving = this.componentUnsaid || this.awaits(({ kind }) => kind === 'move_component' || kind === 'place_component');
     timeline.predict({
       marshmallow: predictedHand !== null && driving ? predictedHand : null,
-      component: this.predictedComponent,
+      component: moving ? this.predictedComponent : null,
     });
   }
 
@@ -695,6 +737,96 @@ export class Campfire {
   }
 
   /* ----------------------------------------------------------------------- */
+  /* Whose it is                                                              */
+  /* ----------------------------------------------------------------------- */
+
+  /**
+   * Sees to it that whoever is making the one there is, and nobody else, is in
+   * the middle of it. After anything that can have changed whose it is.
+   */
+  private settle(): void {
+    const { timeline } = this;
+    if (timeline === null) return;
+    timeline.settle();
+    const stands = `${timeline.ritual.making}/${this.maker}`;
+    if (stands === this.stood) return;
+    this.stood = stands;
+    this.lookedAtHoldsMs = -Infinity;
+    if (this.waiting && this.busy() === null) {
+      this.waiting = false;
+      if (this.whose !== 'ours') this.options.onHint?.('The stick is free.');
+    }
+    this.options.onChange?.();
+  }
+
+  /**
+   * Keeps hold of what theirs is on and in, and gives back what it is not.
+   *
+   * From the frame loop and nowhere else. A page nobody is looking at has no
+   * frames, and what they left on it goes by in the end for whoever is still at
+   * the fire.
+   */
+  private keepHold(): void {
+    const now = this.now();
+    if (!this.joined || now - this.lookedAtHoldsMs < LOOKS_AT_HOLDS_MS) return;
+    this.lookedAtHoldsMs = now;
+    const { making } = this.timeline!.ritual;
+    const ours = making !== null && this.maker === this.accountId;
+    this.keep(MARSHMALLOW_OBJECT_ID, 'marshmallow', ours);
+    this.keep(SM01_OBJECT_ID, 'sm01', ours && (making === 'machine' || making === 'reveal'));
+    this.keep(TORCH_OBJECT_ID, 'prop', this.torchLit);
+  }
+
+  /**
+   * A hold is for five minutes and used to be for all of them: whoever had
+   * roasted one had the stick until it ran out, and whoever had looked in the
+   * machine had that. And a roast that took longer had its stick taken away,
+   * and a torch that had been lit for longer was out for everybody else.
+   */
+  private keep(objectId: string, kind: AuthorityObjectKind, wanted: boolean): void {
+    const now = this.now();
+    // Asked for, or given back, and not answered yet.
+    if (now - (this.askedMs.get(objectId) ?? -Infinity) < 3 * LOOKS_AT_HOLDS_MS) return;
+    const holder = this.authority.holderOf(objectId);
+    if (wanted) {
+      const until = Date.parse(this.authority.record(objectId)?.expiresAt ?? '');
+      const runningOut = holder === this.accountId && until - (now + this.serverClockSkewMs) < RENEWS_WITH_MS;
+      if (holder === null || runningOut) this.ask(objectId, kind);
+    } else if (holder === this.accountId && !this.awaits((intent) => intentObjectId(intent) === objectId)) this.release(objectId, kind);
+  }
+
+  /** Whether something we have done, of this kind, has not happened here yet. */
+  private awaits(such: (intent: InputIntent) => boolean): boolean {
+    return [...this.awaitingAck.values()].some(such) || (this.timeline?.awaits(such) ?? false);
+  }
+
+  /** Why there is no marshmallow to be had just now, in so many words, and null when there is. */
+  private busy(): string | null {
+    const { timeline } = this;
+    if (timeline === null) return null;
+    const { making } = timeline.ritual;
+    const { maker } = this;
+    if (making === null || maker === this.accountId) return null;
+    // Left on the stick or on the stump, it is in nobody's way.
+    if (maker === null) return isLeftInIt(timeline.ritual) ? LEFT_IN_IT : null;
+    const name = this.roster.nameOf(maker);
+    if (making === 'roasting') return `${name} has the stick.`;
+    if (making === 'assembling') return `${name} is still putting one together.`;
+    return `${name} still has one in the machine.`;
+  }
+
+  /** Whether the machine is for somebody else's just now. Says so, if it is. */
+  private keptForTheirs(): boolean {
+    const { timeline } = this;
+    if (timeline === null || this.whose !== 'theirs') return false;
+    const { making, machine } = timeline.ritual;
+    if (making !== 'machine' && making !== 'reveal') return false;
+    const name = this.roster.nameOf(this.maker!);
+    this.options.onHint?.(machine.loaded ? `That one is ${name}'s.` : `${name} is on the way over with one.`);
+    return true;
+  }
+
+  /* ----------------------------------------------------------------------- */
   /* Intents                                                                  */
   /* ----------------------------------------------------------------------- */
 
@@ -735,8 +867,16 @@ export class Campfire {
     return this.timeline?.ritual ?? this.soloRitual;
   }
 
-  private localOnly(apply: (ritual: RitualState) => void): boolean {
+  /** `onTheirs` is for what is done to the one being made, whoever was making it: by ourselves, that is for us to see to. */
+  private localOnly(apply: (ritual: RitualState) => void, onTheirs = false): boolean {
     if (this.joined) return false;
+    const { timeline } = this;
+    if (timeline !== null) {
+      // The others know nothing of it, so what there is here is not what they have from now on.
+      timeline.strayed = true;
+      if (onTheirs) timeline.maker = this.accountId;
+      this.settle();
+    }
     const ritual = this.target;
     if (ritual !== null) apply(ritual);
     return true;
@@ -757,7 +897,18 @@ export class Campfire {
   }
 
   beginRoast(): void {
-    if (this.localOnly((r) => simBeginRoasting(r))) return;
+    const alone = (ritual: RitualState): void => {
+      if (simBeginRoasting(ritual) && this.timeline !== null) this.timeline.maker = this.accountId;
+      else if (ritual.making !== null && ritual.whose !== 'ours') this.options.onHint?.(LEFT_IN_IT);
+    };
+    if (this.localOnly(alone)) return;
+    const why = this.busy();
+    if (why !== null) {
+      this.waiting = true;
+      this.options.onHint?.(why);
+      return;
+    }
+    this.waiting = false;
     this.autoRotateAccum = 0;
     this.lastMarshmallowSent = null;
     /*
@@ -794,6 +945,8 @@ export class Campfire {
   }
 
   holdComponent(kind?: ComponentKind): void {
+    this.predictedComponent = null;
+    this.componentUnsaid = false;
     if (this.localOnly((r) => void simHoldComponent(r, kind))) return;
     const assist = this.options.assists?.().assemblyAssist;
     this.emit({
@@ -805,23 +958,39 @@ export class Campfire {
 
   moveComponent(offset: Vec3, rotation: number): void {
     if (this.localOnly((r) => simMoveComponent(r, offset, rotation))) return;
-    // Predicted so the piece follows the finger, corrected by the next step.
+    // Drawn there at once, so that the piece follows the finger.
     this.predictedComponent = { offset: { ...offset }, rotation };
+    this.componentUnsaid = true;
+    this.sendComponent();
+  }
+
+  /** Says where the piece in our hand is, at a human rate, and in the end always where it was left. */
+  private sendComponent(atOnce = false): void {
+    const at = this.predictedComponent;
+    if (at === null || !this.componentUnsaid) return;
     const now = this.now();
-    if (now - this.lastComponentSendMs < 1000 / HAND_SEND_HZ) return;
+    if (!atOnce && now - this.lastComponentSendMs < 1000 / HAND_SEND_HZ) return;
     this.lastComponentSendMs = now;
-    this.emit({ kind: 'move_component', offset, rotation });
+    this.componentUnsaid = false;
+    this.emit({ kind: 'move_component', offset: at.offset, rotation: at.rotation });
   }
 
   placeComponent(): void {
-    this.predictedComponent = null;
     if (this.localOnly((r) => void simPlaceComponent(r))) return;
+    // It goes down where they have it, and not where it was when that was last said.
+    this.sendComponent(true);
     this.emit({ kind: 'place_component' });
+  }
+
+  /** Puts a hand to one that somebody has left in the machine. It is ours to see to from then on. */
+  takeOver(): void {
+    if (this.localOnly(() => undefined, true) || this.keptForTheirs()) return;
+    this.grab(SM01_OBJECT_ID, 'sm01');
   }
 
   machine(action: MachineAction): void {
     const control = toMachineControl(action);
-    if (control === null || this.localOnly((r) => void simOperateMachine(r, action))) return;
+    if (control === null || this.localOnly((r) => void simOperateMachine(r, action), true) || this.keptForTheirs()) return;
     // The SM-01 is an object like any other: operating it means having your
     // hands on it, and the protocol will not accept a control from anybody who
     // has not reached for it.
@@ -844,11 +1013,12 @@ export class Campfire {
   takeSandwich(): SandwichRecord | null {
     const ritual = this.target;
     if (ritual === null) return null;
-    if (this.localOnly((r) => void simTakeSandwich(r))) return ritual.sandwich;
+    const { onTray } = ritual;
+    if (this.localOnly((r) => void simTakeSandwich(r), true)) return onTray;
+    if (this.keptForTheirs()) return null;
     if (this.authority.holderOf(SM01_OBJECT_ID) !== this.accountId) this.grab(SM01_OBJECT_ID, 'sm01');
-    this.pendingTake = true;
     this.emit({ kind: 'machine_control', objectId: SM01_OBJECT_ID, control: 'take_sandwich' });
-    return ritual.sandwich;
+    return onTray;
   }
 
   /**
@@ -887,17 +1057,48 @@ export class Campfire {
     this.options.onChange?.();
   }
 
-  /** Where the torch is, so everyone can see who is carrying it. */
-  moveTorch(position: Vec3, rotationY: number): void {
-    if (!this.joined) return;
+  /** What somebody last said that way, and how many seconds ago. */
+  gestureOf(accountId: string): { readonly kind: Gesture; readonly since: number } | null {
+    for (let i = this.gestures.length - 1; i >= 0; i--) {
+      const { from, gesture, at } = this.gestures[i]!;
+      if (from === accountId) return { kind: gesture, since: Math.max(0, (this.now() - at) / 1000) };
+    }
+    return null;
+  }
+
+  /**
+   * Where our torch is, so that everyone can see who is carrying it, and null
+   * when it is not lit or not in our hand.
+   *
+   * There is one of them at a fire as far as the fire is concerned. `keepHold`
+   * reaches for it when nobody else has it lit.
+   */
+  carryTorch(position: Vec3 | null, rotationY: number): void {
+    if (this.torchLit !== (position !== null)) {
+      this.torchLit = position !== null;
+      this.lastTorch = null;
+      this.lookedAtHoldsMs = -Infinity;
+    }
+    if (position === null || !this.joined) return;
     if (!this.authority.canDrive(TORCH_OBJECT_ID, this.tick)) return;
     const now = this.now();
     if (now - this.lastPropSendMs < 1000 / PRESENCE_SEND_HZ) return;
+    /*
+     * Held still it is not news, and everything sent is kept for whoever comes
+     * later: there is room for sixty thousand things in an evening, and one
+     * torch in one hand was thirty-six thousand of them an hour.
+     */
+    const last = this.lastTorch;
+    if (last && Math.hypot(position.x - last.x, position.y - last.y, position.z - last.z) < 0.02 && Math.abs(rotationY - last.turned) < 0.02) return;
     this.lastPropSendMs = now;
+    this.lastTorch = { ...position, turned: rotationY };
     this.emit({ kind: 'move_prop', objectId: TORCH_OBJECT_ID, position, rotationY });
   }
 
+  private torchLit = false;
   private lastPropSendMs = 0;
+  /** Where it was when somebody was last told. */
+  private lastTorch: (Vec3 & { turned: number }) | null = null;
 
   /* ----------------------------------------------------------------------- */
   /* Authority                                                                */
@@ -915,7 +1116,14 @@ export class Campfire {
       }
       return false;
     }
-    this.transport.send({
+    this.ask(objectId, objectKind);
+    return true;
+  }
+
+  /** Asks for something nobody has, or for longer with something we have. */
+  private ask(objectId: string, objectKind: AuthorityObjectKind): void {
+    this.askedMs.set(objectId, this.now());
+    this.transport?.send({
       t: 'authority',
       request: {
         objectId,
@@ -926,7 +1134,21 @@ export class Campfire {
         leaseSeconds: this.leaseSeconds,
       },
     });
-    return true;
+  }
+
+  /** Whether it is them who has a marshmallow over the fire. */
+  roasts(accountId: string): boolean {
+    return this.timeline?.ritual.making === 'roasting' && this.maker === accountId;
+  }
+
+  /**
+   * Whether the stick can be held out to them: with one of ours on it, and
+   * their own hands free. There used to be handing it on as well by somebody
+   * who had put it down, and to somebody in the middle of eating.
+   */
+  canHandTo(accountId: string): boolean {
+    const person = this.roster.get(accountId);
+    return this.joined && this.whose === 'ours' && this.timeline?.ritual.making === 'roasting' && person?.phase === 'here' && person.activity !== 'eating';
   }
 
   /**
@@ -970,6 +1192,7 @@ export class Campfire {
   /** Put it down. */
   release(objectId: string, objectKind: AuthorityObjectKind): void {
     if (!this.joined || this.transport === null) return;
+    this.askedMs.set(objectId, this.now());
     this.transport.send({
       t: 'authority',
       request: {
@@ -999,6 +1222,7 @@ export class Campfire {
     position: Vec3;
     facingY: number;
     activity: Presence['activity'];
+    posture: Posture;
     micMuted: boolean;
   }): void {
     if (!this.joined || this.transport === null) return;
@@ -1012,6 +1236,7 @@ export class Campfire {
         position: { x: update.position.x, y: update.position.y, z: update.position.z },
         facingY: clampAngle(update.facingY),
         activity: update.activity,
+        posture: update.posture,
         micMuted: update.micMuted,
       },
     });
@@ -1131,21 +1356,6 @@ function toMachineControl(action: MachineAction): { control: MachineControl; pro
       return { control: 'reset' };
     default:
       return null;
-  }
-}
-
-/** Intents that move the ritual from one stage to another. */
-function changesStage(intent: InputIntent): boolean {
-  switch (intent.kind) {
-    case 'begin_roast':
-    case 'finish_roast':
-    case 'hold_component':
-    case 'place_component':
-    case 'machine_control':
-    case 'tend_fire':
-      return true;
-    default:
-      return false;
   }
 }
 

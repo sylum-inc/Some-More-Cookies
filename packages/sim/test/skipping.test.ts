@@ -312,6 +312,22 @@ describe('nothing is gated, scored or earned', () => {
     expect(skipping.phase).toBe('idle');
     expect(skipping.held).toBeNull();
   });
+
+  it('and there is another in their hand after a throw, which is no part of how that went', () => {
+    const skipping = createSkipping(SEED);
+    const water = createWater(LAKE, { campsiteSeed: SEED });
+    pickUpStone(skipping);
+    throwStone(skipping, createThrow(GOOD), HAND, water);
+    dropStone(skipping);
+    expect(skipping.phase, 'nobody puts down what is in the air').toBe('flying');
+    for (let step = 0; step < 900; step++) stepSkipping(skipping, SIM_DT, water);
+    const { phase, skips } = skipping;
+    expect(['sunk', 'shore']).toContain(phase);
+    expect(skipping.held).not.toBeNull();
+    dropStone(skipping);
+    expect(skipping.held).toBeNull();
+    expect([skipping.phase, skipping.skips]).toEqual([phase, skips]);
+  });
 });
 
 describe('the significance model', () => {

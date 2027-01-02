@@ -68,6 +68,14 @@ describe('sessions', () => {
     expect(heartbeat.status).toBe(200);
     expect(heartbeat.body.activity).toBe('roasting');
     expect(heartbeat.body.position).toEqual({ x: 1, y: 0, z: 2 });
+    // It did not say how they are holding themselves, and nobody has made it up.
+    expect(heartbeat.body.posture).toBeUndefined();
+
+    const sat = await api.request(`/v1/sessions/${session.id}/presence`, { method: 'POST', token: guest.token, body: { posture: 'seated' } });
+    expect(sat.status).toBe(200);
+    expect(sat.body).toMatchObject({ posture: 'seated', activity: 'roasting', position: { x: 1, y: 0, z: 2 } });
+    const juggling = await api.request(`/v1/sessions/${session.id}/presence`, { method: 'POST', token: guest.token, body: { posture: 'juggling' } });
+    expect(juggling.status).toBe(422);
 
     const left = await api.request(`/v1/sessions/${session.id}/leave`, { method: 'POST', token: guest.token });
     expect(left.body.presence.find((p: any) => p.accountId === guest.accountId).connection).toBe('disconnected');

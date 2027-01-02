@@ -10,6 +10,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   animalsPresent,
+  arrive,
   createRitual,
   machineNoise,
   photograph,
@@ -146,10 +147,30 @@ describe('the world systems are actually wired in', () => {
 
   it('steps them every step, without the caller doing anything', () => {
     const ritual = makeRitual();
+    arrive(ritual);
     seconds(ritual, 3);
     expect(ritual.wildlife.elapsed).toBeCloseTo(3, 1);
     expect(ritual.radio.elapsed).toBeCloseTo(3, 1);
     expect(ritual.discovery.elapsed).toBeCloseTo(3, 1);
+  });
+});
+
+/**
+ * The title can be left up for as long as anybody likes, with the evening going
+ * on behind it, and nobody is at the campsite yet to be sitting still in it.
+ */
+describe('somebody who is not there yet', () => {
+  it('finds nothing, however long they leave it, and has not been listening all that time once they are', () => {
+    const ritual = makeRitual();
+    seconds(ritual, 600);
+    expect(ritual.stage).toBe('arriving');
+    expect(ritual.discoveryEvents).toEqual([]);
+
+    arrive(ritual);
+    seconds(ritual, 39);
+    expect(ritual.discoveryEvents, 'forty seconds of quiet are forty seconds from here').toEqual([]);
+    seconds(ritual, 60);
+    expect(ritual.discoveryEvents.map(({ kind, secretId }) => `${kind} ${secretId}`)).toEqual(['noticing the-other-fire', 'discovered the-other-fire']);
   });
 });
 
@@ -176,7 +197,7 @@ describe('cues come from the world, not from the stage', () => {
     seconds(ritual, 1);
     expect(worldCues(ritual)['marshmallow-smell'] ?? 0).toBe(0);
 
-    ritual.stage = 'roasting';
+    ritual.stage = ritual.making = 'roasting';
     for (const patch of ritual.marshmallow.patches) patch.brown = 0;
     expect(worldCues(ritual)['marshmallow-smell'] ?? 0).toBe(0);
 

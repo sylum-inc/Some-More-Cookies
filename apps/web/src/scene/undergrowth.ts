@@ -11,10 +11,10 @@
  * Pure, like `wood.ts`, so that a test can say whether the moss is in rings.
  */
 
-import { Rng, bankDistance, clamp01, hashString, mixSeeds, smoothstep, type WaterBasin } from '@somemore/sim';
+import { Rng, bankDistance, clamp01, hashString, inSpate, mixSeeds, smoothstep, type WaterBasin } from '@somemore/sim';
 import { BRUSH_SPEC, BRUSH_VARIANTS, KIT_BRUSH } from '../render/brush.js';
 import type { BrushKind } from '../render/brushAtlas.js';
-import { WATERLINE, isWater } from './layout.js';
+import { WATERLINE, floods } from './layout.js';
 import { TRAIL_BEARING } from './wood.js';
 
 export interface BrushKit {
@@ -59,7 +59,11 @@ export interface UndergrowthOptions {
   /** What stands over the ground: where, how thick, and how far its crown goes. */
   readonly trees?: readonly { readonly x: number; readonly z: number; readonly trunk: number; readonly crown: number }[];
   readonly keepOut?: readonly { readonly x: number; readonly z: number; readonly radius: number }[];
+  /** And where there is none of it either, though everything else grows where it would have with something there. */
+  readonly bare?: readonly { readonly x: number; readonly z: number; readonly radius: number }[];
   readonly landmarks?: readonly { readonly id: string; readonly x: number; readonly z: number }[];
+  /** There is a line of rails through it. */
+  readonly line?: boolean;
 }
 
 const TAU = Math.PI * 2;
@@ -69,6 +73,8 @@ const BEYOND_FENCE_M = 5;
 export const TRODDEN_M = 3.4;
 /** Half the width of the path in. */
 const PATH_HALF_M = 1.15;
+/** And of one of the smaller plants. */
+const HALF_A_PLANT_M = 0.2;
 /** Which way the wind has been blowing for the last few hundred years. */
 const PREVAILING = 0.9;
 
@@ -224,8 +230,11 @@ const AGES = [
 
 export function plantUndergrowth(options: UndergrowthOptions): Planting[] {
   const { basin, ground } = options;
+  // What grows beside a creek grows beside the whole of its bed, whatever there is in it tonight.
+  const spate = basin && inSpate(basin);
   const reach = options.radius + BEYOND_FENCE_M;
   const keepOut = options.keepOut ?? [];
+  const bare = options.bare ?? [];
   const trees = options.trees ?? [];
   const fringe = fringeOf(trees, reach);
   const trunks = bins(trees, reach);
@@ -238,7 +247,7 @@ export function plantUndergrowth(options: UndergrowthOptions): Planting[] {
     out: Math.hypot(x, z),
     along: x * cosT + z * sinT,
     aside: Math.abs(-x * sinT + z * cosT),
-    bank: basin ? bankDistance(basin, x, z) : 1e3,
+    bank: spate ? bankDistance(spate, x, z) : 1e3,
     fringe: fringe(x, z),
   });
 
@@ -249,6 +258,8 @@ export function plantUndergrowth(options: UndergrowthOptions): Planting[] {
     if (rng.next() > 0.12 + 0.88 * clamp01((site.out - from) / 2.2)) return false;
     if (site.along > 0 && site.aside < PATH_HALF_M + room + rng.range(-0.15, 0.35)) return false;
     for (const thing of keepOut) if (Math.hypot(thing.x - site.x, thing.z - site.z) < thing.radius + room) return false;
+    // On the way in it is `aside`. The line is beside that, and is no better.
+    if (room > 0 && options.line && Math.abs(-site.x * sinT + site.z * cosT - TRACK.offsetM) < BALLAST_M + room * 0.6) return false;
     return !trunks(site.x, site.z, room * 0.3);
   };
 
@@ -272,7 +283,7 @@ export function plantUndergrowth(options: UndergrowthOptions): Planting[] {
     const stand: SpecialTools['stand'] = (x, z, o = {}) => {
       const floor = ground(x, z);
       // On the water or beside it. Nothing here does both.
-      if (isWater(basin, x, z, floor) !== (habit?.floats === true)) return false;
+      if (floods(basin, x, z, floor) !== (habit?.floats === true)) return false;
       let roll = rng.next();
       let age: (typeof AGES)[number] = AGES[2];
       for (const each of AGES) {
@@ -285,7 +296,7 @@ export function plantUndergrowth(options: UndergrowthOptions): Planting[] {
       const height = kit.minHeight + (kit.maxHeight - kit.minHeight) * rng.range(Math.max(age.low, o.from ?? 0), Math.max(age.high, o.from ?? 0));
       // A mat lies along the slope under it. Everything else grows up.
       const slope = o.lies ? slopeAt(ground, x, z) : [rng.range(-0.07, 0.07), rng.range(-0.07, 0.07)];
-      plants.push({
+      const plant: Plant = {
         x,
         // Proud of the surface by more than the ripples on still water.
         y: habit?.floats ? (options.surfaceY ?? WATERLINE) + 0.035 : floor + (o.lies ? 0.012 : -0.015),
@@ -296,7 +307,8 @@ export function plantUndergrowth(options: UndergrowthOptions): Planting[] {
         leanZ: slope[1] as number,
         variant: rng.int(0, BRUSH_VARIANTS - 1),
         tone: rng.next(),
-      });
+      };
+      if (!bare.some((place) => Math.hypot(place.x - x, place.z - z) < place.radius + HALF_A_PLANT_M)) plants.push(plant);
       return true;
     };
 
@@ -349,11 +361,78 @@ interface SpecialTools {
   readonly reach: number;
 }
 
+/** Nothing with a woody stem has got up through that much stone. Half the width of it, metres. */
+const BALLAST_M = 1.75;
+/** How far the line is the campsite's own, and what grows on it is planted with everything else. */
+const ITS_OWN_M = 38;
+
+/**
+ * And out beside it, as far as it goes: the same weeds in the same row, and the
+ * brush, for as far to either side as any of it is drawn. In the plantings that
+ * are there already, because each of those is two things to draw however many
+ * there are in it.
+ */
+export function growAlong(plantings: readonly Planting[], { seed, kits, farM, height }: {
+  readonly seed: number;
+  readonly kits: readonly BrushKit[];
+  /** How far the line goes. */
+  readonly farM: number;
+  /** How high the ground is, so far along it and so far to the side of the middle. */
+  readonly height: (along: number, aside: number) => number;
+}): Planting[] {
+  const [c, s] = [Math.cos(TRACK.bearing), Math.sin(TRACK.bearing)];
+  return plantings.map((planting) => {
+    const { kind } = planting;
+    const kit = kits.find(({ kitId }) => kitId === planting.kitId);
+    if (!kit || (kind !== 'track_weed' && kind !== 'rabbitbrush')) return planting;
+    const rng = new Rng(mixSeeds(seed, hashString(`${kit.kitId}/along`)));
+    const thick = patches(mixSeeds(seed, 0x11e), 9);
+    const more: Plant[] = [];
+    const put = (along: number, aside: number, height01: number): void => {
+      const across = TRACK.offsetM + aside;
+      more.push({
+        x: c * along - s * across,
+        y: height(along, aside) - 0.015,
+        z: s * along + c * across,
+        scale: (kit.minHeight + (kit.maxHeight - kit.minHeight) * height01) / BRUSH_SPEC[kind].nominalM,
+        rotation: rng.range(0, TAU),
+        leanX: rng.range(-0.07, 0.07),
+        leanZ: rng.range(-0.07, 0.07),
+        variant: rng.int(0, BRUSH_VARIANTS - 1),
+        tone: rng.next(),
+      });
+    };
+    for (const way of [-1, 1]) {
+      if (kind === 'track_weed') {
+        for (let along = ITS_OWN_M; along < farM; along += TRACK.sleeperM) {
+          for (const [row, chance] of [[0, 0.82], [-0.42, 0.26], [0.42, 0.26], [-1.05, 0.34], [1.05, 0.34]] as const) {
+            if (rng.chance(chance)) put(way * (along + rng.range(-0.1, 0.1)), row + rng.range(-0.07, 0.07), rng.next() ** 1.4);
+          }
+        }
+        continue;
+      }
+      // Thinner the further from the line, because from the line that is how it looks the same.
+      const cell = 2.3;
+      for (let along = ITS_OWN_M; along < farM + 40; along += cell) {
+        for (let k = 0; k < 15; k++) {
+          for (const side of [-1, 1]) {
+            const [a, b] = [along + rng.range(0, cell), 2.9 + (k + rng.next()) * cell];
+            const lot = rng.next();
+            const grows = clamp01((thick(way * a, side * b) - 0.3) * 3.2) * (1 - 0.6 * clamp01(b / 34));
+            if (lot < grows) put(way * a, side * b, rng.next() ** 1.2);
+          }
+        }
+      }
+    }
+    return { ...planting, plants: [...planting.plants, ...more] };
+  });
+}
+
 /** How far from the middle of a vent each ring of moss is, and how whole it is. */
 export const MOSS_RINGS = [[1.3, 1], [2.3, 0.8], [3.5, 0.5]] as const;
 
-/** How far the old track passes from the fire, and which way it runs. */
-export const TRACK = { bearing: 0.62, offsetM: -7.4, gaugeM: 1.44, sleeperM: 0.75 } as const;
+/** How far the old track passes from the fire, and which way it runs: beside the way in, which is how you find a halt. */
+export const TRACK = { bearing: TRAIL_BEARING, offsetM: -7.4, gaugeM: 1.44, sleeperM: 0.75 } as const;
 
 const SPECIAL: Partial<Record<BrushKind, (tools: SpecialTools) => void>> = {
   /**
@@ -427,7 +506,7 @@ const SPECIAL: Partial<Record<BrushKind, (tools: SpecialTools) => void>> = {
 };
 
 /** "Fumaroles in a rough triangle around the site." One of them has a name. */
-export function ventsOf(options: Pick<UndergrowthOptions, 'landmarks' | 'seed' | 'radius'>): { x: number; z: number }[] {
+export function ventsOf(options: Pick<UndergrowthOptions, 'landmarks' | 'seed'>): { x: number; z: number }[] {
   const named = options.landmarks?.find((l) => l.id === 'steam_vents');
   const rng = new Rng(mixSeeds(options.seed, 0x7e47));
   const first = named ? Math.atan2(named.z, named.x) : rng.range(0, TAU);

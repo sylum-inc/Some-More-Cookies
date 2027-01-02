@@ -33,17 +33,16 @@
  *     `GainNode`, `OscillatorNode`, `AudioBufferSourceNode` (offset, duration,
  *     looping, playback rate), `StereoPannerNode`, `DelayNode`, and
  *     `PannerNode` azimuth + distance gain following the spec's algorithm.
+ *   - `ConvolverNode`, all of it, in partitions of one block each so that none
+ *     of it comes late. A canyon's three and a half seconds cost about a tenth of
+ *     the time they last; whoever does not want to pay for that builds the engine
+ *     with `reverb: { wet: 0 }`, and then it is not worked out at all.
  *
  * What it approximates, and why that is stated rather than hidden
  *   - **Oscillators are naive**, not band-limited: a square or sawtooth aliases
  *     here where a browser's would not. Every level, envelope and panning
  *     measurement is unaffected; a spectral assertion above the fundamental of
  *     a non-sine oscillator would not be trustworthy.
- *   - **`ConvolverNode` renders silence.** A real IR convolution is far too
- *     expensive for a unit test. Anything measured through this renderer is
- *     therefore the *dry* mix; tests that care about total level either build
- *     the engine with `reverb: { wet: 0 }` or say plainly that they measure the
- *     dry path.
  *   - **HRTF is rendered as equal-power panning.** Direction is preserved, the
  *     spectral colouring of a real HRTF is not.
  *   - **Filter coefficients are recomputed per block**, not per sample, so a
@@ -59,6 +58,7 @@ import {
   FakeAudioParam,
   FakeBiquadFilterNode,
   FakeBufferSourceNode,
+  FakeConvolverNode,
   FakeDelayNode,
   FakeDynamicsCompressorNode,
   FakeGainNode,
@@ -186,6 +186,12 @@ function createBiquadState(): BiquadState {
   return { b0: 1, b1: 0, b2: 0, a1: 0, a2: 0, x1: [0, 0], x2: [0, 0], y1: [0, 0], y2: [0, 0] };
 }
 
+/** What is still going round in one that nothing is going into any more. */
+const ringing = ({ x1, x2, y1, y2 }: BiquadState): number =>
+  Math.abs(x1[0]) + Math.abs(x1[1]) + Math.abs(x2[0]) + Math.abs(x2[1]) + Math.abs(y1[0]) + Math.abs(y1[1]) + Math.abs(y2[0]) + Math.abs(y2[1]);
+/** As little of that as this is none: a hundred and eighty decibels down. */
+const RUNG_OUT = 1e-9;
+
 /** RBJ cookbook coefficients, normalised by a0, matching the WebAudio spec. */
 function updateBiquad(
   state: BiquadState,
@@ -292,24 +298,130 @@ function updateBiquad(
 }
 
 /* -------------------------------------------------------------------------- */
+/* Convolution                                                                 */
+/* -------------------------------------------------------------------------- */
+
+/** One block of sound, or of what it is convolved with, as what there is of each pitch in it: both channels, half of the turn each. */
+interface Partition {
+  readonly re: readonly [Float64Array, Float64Array];
+  readonly im: readonly [Float64Array, Float64Array];
+}
+
+/**
+ * What comes back from a place, a block at a time and none of it late.
+ *
+ * The impulse response is cut into pieces as long as a block, and each of them
+ * answers the block that came in so many blocks ago. Two real channels go
+ * through one transform as the two halves of a complex one.
+ */
+class Convolution {
+  private readonly size: number;
+  private readonly answers: readonly Partition[];
+  /** What came in, the newest at `at`, and nothing where there was nothing. */
+  private readonly came: (Partition | null)[];
+  private at = 0;
+  private readonly last: readonly [Float32Array, Float32Array];
+  private readonly re: Float64Array;
+  private readonly im: Float64Array;
+
+  constructor(impulse: readonly [Float32Array, Float32Array], private readonly block: number) {
+    this.size = 2;
+    while (this.size < block * 2) this.size *= 2;
+    this.re = new Float64Array(this.size);
+    this.im = new Float64Array(this.size);
+    this.last = [new Float32Array(this.size), new Float32Array(this.size)];
+    this.answers = Array.from({ length: Math.ceil(impulse[0].length / block) }, (_, n) => this.transformed(impulse, n * block, (n + 1) * block));
+    this.came = this.answers.map(() => null);
+  }
+
+  private transformed([l, r]: readonly [Float32Array, Float32Array], from: number, to: number): Partition {
+    const { re, im, size } = this;
+    re.fill(0);
+    im.fill(0);
+    for (let i = from; i < to; i += 1) {
+      re[i - from] = l[i] ?? 0;
+      im[i - from] = r[i] ?? 0;
+    }
+    fft(re, im);
+    const half = size / 2 + 1;
+    const out: Partition = { re: [new Float64Array(half), new Float64Array(half)], im: [new Float64Array(half), new Float64Array(half)] };
+    for (let k = 0; k < half; k += 1) {
+      const other = (size - k) % size;
+      out.re[0][k] = (re[k]! + re[other]!) / 2;
+      out.im[0][k] = (im[k]! - im[other]!) / 2;
+      out.re[1][k] = (im[k]! + im[other]!) / 2;
+      out.im[1][k] = (re[other]! - re[k]!) / 2;
+    }
+    return out;
+  }
+
+  /** Puts what comes back in the place of what goes in. False when that is nothing at all. */
+  pass(left: Float32Array, right: Float32Array, count: number): boolean {
+    const { block, size, last, came, answers, re, im } = this;
+    let isQuiet = true;
+    for (const [c, data] of [left, right].entries()) {
+      const line = last[c]!;
+      line.copyWithin(0, block);
+      for (let i = 0; i < block; i += 1) line[size - block + i] = i < count ? data[i]! : 0;
+      isQuiet &&= line.every((value) => value === 0);
+    }
+    this.at = (this.at + came.length - 1) % came.length;
+    came[this.at] = isQuiet ? null : this.transformed(last, 0, size);
+    left.fill(0, 0, count);
+    right.fill(0, 0, count);
+    if (came.every((one) => one === null)) return false;
+
+    const half = size / 2 + 1;
+    const sum: Partition = { re: [new Float64Array(half), new Float64Array(half)], im: [new Float64Array(half), new Float64Array(half)] };
+    for (let n = 0; n < answers.length; n += 1) {
+      const one = came[(this.at + n) % came.length];
+      if (!one) continue;
+      for (let c = 0; c < 2; c += 1) {
+        const [aR, aI, bR, bI, sR, sI] = [one.re[c]!, one.im[c]!, answers[n]!.re[c]!, answers[n]!.im[c]!, sum.re[c]!, sum.im[c]!];
+        for (let k = 0; k < half; k += 1) {
+          sR[k]! += aR[k]! * bR[k]! - aI[k]! * bI[k]!;
+          sI[k]! += aR[k]! * bI[k]! + aI[k]! * bR[k]!;
+        }
+      }
+    }
+    // Back again: with the two of them swapped, a turn forward is a turn back.
+    const [[lR, rR], [lI, rI]] = [sum.re, sum.im];
+    for (let k = 0; k < half; k += 1) {
+      const other = (size - k) % size;
+      im[k] = lR[k]! - rI[k]!;
+      re[k] = lI[k]! + rR[k]!;
+      im[other] = lR[k]! + rI[k]!;
+      re[other] = rR[k]! - lI[k]!;
+    }
+    fft(re, im);
+    for (let i = 0; i < count; i += 1) {
+      left[i] = im[size - block + i]! / size;
+      right[i] = re[size - block + i]! / size;
+    }
+    return true;
+  }
+}
+
+/* -------------------------------------------------------------------------- */
 /* Node state                                                                  */
 /* -------------------------------------------------------------------------- */
 
 interface NodeState {
   /** Oscillator phase in cycles, 0..1. */
   phase: number;
-  /** Buffer-source read head, in source frames. */
-  position: number;
+  /** Buffer-source read head, in source frames, or nothing until it has begun. */
+  position: number | null;
   biquad: BiquadState | null;
   /** Delay line, one per channel. */
   delay: Float32Array[] | null;
   delayWrite: number;
   /** Compressor gain reduction in dB, smoothed. */
   reductionDb: number;
+  convolution: Convolution | null;
 }
 
 function createNodeState(): NodeState {
-  return { phase: 0, position: 0, biquad: null, delay: null, delayWrite: 0, reductionDb: 0 };
+  return { phase: 0, position: null, biquad: null, delay: null, delayWrite: 0, reductionDb: 0, convolution: null };
 }
 
 function waveform(type: OscillatorType, phase: number): number {
@@ -387,11 +499,40 @@ export function renderOffline(
     }
   }
 
+  /*
+   * Whatever was over before this began, or does not begin until it has ended,
+   * is left out, and so is everything that only that went through.
+   */
+  const endTime = startTime + frames / sampleRate;
+  const speaking = new Map<FakeAudioNode, boolean>();
+  const speaks = (node: FakeAudioNode): boolean => {
+    const known = speaking.get(node);
+    if (known !== undefined) return known;
+    speaking.set(node, false); // A loop back to itself is not somewhere for it to come from.
+    const does =
+      node instanceof FakeOscillatorNode || node instanceof FakeBufferSourceNode
+        ? node.startedAt !== null && node.startedAt < endTime && (node.stoppedAt === null || node.stoppedAt > startTime)
+        : (inputs.get(node)?.some(speaks) ?? false);
+    speaking.set(node, does);
+    return does;
+  };
+  for (const [node, from] of inputs) inputs.set(node, from.filter(speaks));
+  for (const [param, from] of paramInputs) paramInputs.set(param, from.filter(speaks));
+  // And so is what goes into something that is shut and stays shut.
+  const isShut = ({ assignedValue, events }: FakeAudioParam): boolean => assignedValue === 0 && events.every((event) => event.type === 'cancel' || event.value === 0);
+  for (const node of inputs.keys()) if (node instanceof FakeGainNode && !paramInputs.get(node.gain)?.length && isShut(node.gain)) inputs.set(node, []);
+
   const states = new Map<FakeAudioNode, NodeState>();
   const cursors = new Map<FakeAudioParam, ParamCursor>();
   const buffers = new Map<FakeAudioNode, [Float32Array, Float32Array]>();
   const computed = new Set<FakeAudioNode>();
   const visiting = new Set<FakeAudioNode>();
+  /*
+   * Those with nothing coming out of them in this block. A landslide is nine
+   * hundred of them, and at any one moment of it nearly all have either not
+   * begun or are over.
+   */
+  const silent = new Set<FakeAudioNode>();
   // Modulation can nest (an LFO into a gain whose source is itself modulated),
   // so scratch buffers come off a depth-indexed stack rather than one shared
   // array that a nested call would overwrite under the caller.
@@ -449,6 +590,25 @@ export function renderOffline(
   const automation = (param: FakeAudioParam, time: number): number => paramValueAt(cursorOf(param), time);
 
   /**
+   * How far into its buffer a source has got that began before the render did,
+   * in source frames.
+   *
+   * It used to start from its beginning, and a scene with four minutes of
+   * warm-up opened with every frog of those four minutes at once.
+   */
+  const gotTo = (node: FakeBufferSourceNode, buffer: { sampleRate: number; length: number }, time: number): number => {
+    const { playbackRate, startOffset, startedAt, loop } = node;
+    const began = startedAt ?? time;
+    let position = startOffset * buffer.sampleRate;
+    if (playbackRate.events.length === 0) return position + (time - began) * playbackRate.assignedValue * buffer.sampleRate;
+    const step = blockSize / sampleRate;
+    for (let t = began; t < time && (loop || position < buffer.length); t += step) {
+      position += automation(playbackRate, t) * Math.min(step, time - t) * buffer.sampleRate;
+    }
+    return position;
+  };
+
+  /**
    * Signal connected *into* a param, summed into `out`. WebAudio adds connected
    * signals to the automation value, which is how the fire's wind LFO and the
    * bird calls' FM operator both work.
@@ -486,9 +646,12 @@ export function renderOffline(
 
     // Sum every upstream node first.
     const sources = inputs.get(node);
+    let quiet = true;
     if (sources) {
       for (const source of sources) {
         const [sl, sr] = pull(source, blockStart, count);
+        if (silent.has(source)) continue;
+        quiet = false;
         for (let i = 0; i < count; i += 1) {
           outL[i] = (outL[i] ?? 0) + (sl[i] ?? 0);
           outR[i] = (outR[i] ?? 0) + (sr[i] ?? 0);
@@ -496,9 +659,33 @@ export function renderOffline(
       }
     }
 
-    process(node, outL, outR, blockStart, count);
+    if (staysSilent(node, quiet, blockStart, blockStart + count / sampleRate)) silent.add(node);
+    else process(node, outL, outR, blockStart, count);
     visiting.delete(node);
     return out;
+  }
+
+  /**
+   * Whether nothing at all comes out of it in this block, with or without
+   * something going in. What modulates it has to be asked all the same, because
+   * it goes on turning; so those are never skipped.
+   */
+  function staysSilent(node: FakeAudioNode, quiet: boolean, from: number, to: number): boolean {
+    if (node instanceof FakeOscillatorNode || node instanceof FakeBufferSourceNode) {
+      if (node.startedAt === null || node.startedAt >= to) return true;
+      if (node.stoppedAt !== null && node.stoppedAt <= from) return true;
+      return node instanceof FakeBufferSourceNode && node.startDuration !== null && node.startedAt + node.startDuration <= from;
+    }
+    if (!quiet) return false;
+    if (node instanceof FakeGainNode) return !paramInputs.get(node.gain)?.length;
+    if (node instanceof FakeBiquadFilterNode) {
+      if (paramInputs.get(node.frequency)?.length) return false;
+      const state = stateOf(node);
+      if (state.biquad && ringing(state.biquad) > RUNG_OUT) return false;
+      state.biquad = null;
+      return true;
+    }
+    return node instanceof FakeStereoPannerNode || node instanceof FakePannerNode;
   }
 
   function process(
@@ -607,7 +794,7 @@ export function renderOffline(
           outR[i] = 0;
           continue;
         }
-        if (state.position === 0) state.position = node.startOffset * buffer.sampleRate;
+        state.position ??= t - started > dt ? gotTo(node, buffer, t) : node.startOffset * buffer.sampleRate;
         let frame = state.position;
         if (node.loop) {
           const loopStartFrame = loopStart * buffer.sampleRate;
@@ -678,12 +865,13 @@ export function renderOffline(
 
     if (node instanceof FakeDelayNode) {
       const state = stateOf(node);
-      const maxFrames = Math.max(2, Math.round(sampleRate * 2));
+      const maxFrames = Math.max(2, Math.round(sampleRate * node.maxDelaySeconds) + 1);
+      const modulated = modulation(node.delayTime, blockStart, count);
       if (!state.delay) state.delay = [new Float32Array(maxFrames), new Float32Array(maxFrames)];
       const lines = state.delay;
       for (let i = 0; i < count; i += 1) {
         const t = blockStart + i * dt;
-        const delayFrames = clamp(automation(node.delayTime, t) * sampleRate, 0, maxFrames - 1);
+        const delayFrames = clamp((automation(node.delayTime, t) + (modulated ? (modulated[i] ?? 0) : 0)) * sampleRate, 0, maxFrames - 1);
         const readPos = state.delayWrite - delayFrames;
         const wrapped = ((readPos % maxFrames) + maxFrames) % maxFrames;
         const index = Math.floor(wrapped);
@@ -731,10 +919,16 @@ export function renderOffline(
       return;
     }
 
-    if (node.kind === 'convolver') {
-      // Documented at the top of this file: the reverb return is not modelled.
-      outL.fill(0, 0, count);
-      outR.fill(0, 0, count);
+    if (node instanceof FakeConvolverNode) {
+      const { buffer, normalize } = node;
+      if (!buffer) {
+        silent.add(node);
+        return;
+      }
+      if (normalize) throw new Error('nothing here asks for a convolver that normalises by itself, so this does not know how');
+      const state = stateOf(node);
+      state.convolution ??= new Convolution([buffer.getChannelData(0), buffer.getChannelData(buffer.numberOfChannels > 1 ? 1 : 0)], blockSize);
+      if (!state.convolution.pass(outL, outR, count)) silent.add(node);
       return;
     }
 
@@ -747,6 +941,7 @@ export function renderOffline(
     const count = Math.min(blockSize, frames - offset);
     const blockStart = startTime + offset / sampleRate;
     computed.clear();
+    silent.clear();
     const [bl, br] = pull(target, blockStart, count);
     for (let i = 0; i < count; i += 1) {
       left[offset + i] = bl[i] ?? 0;

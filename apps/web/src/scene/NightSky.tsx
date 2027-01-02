@@ -27,26 +27,34 @@ import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import {
   CONSTELLATIONS,
+  alongMeteor,
   clamp01,
   createRng,
   horizonPositionOf,
   skyTargets,
   type RitualState,
 } from '@somemore/sim';
+import { inTheMist } from '../render/mist.js';
 import { MOON_APPARENT_RADIUS } from '../render/moon.js';
 import { aroundTheEye, hangMoon, skyDirection } from '../render/sky.js';
-import { drownPoints, drownWash, steepness } from '../render/water.js';
+import { LIGHTS, behindTheStorm } from '../render/skyLights.js';
+import { showTheSky } from './skyShow.js';
+import { drownPoints, drownWash, holdsStars } from '../render/water.js';
 
 /** Radius of the celestial dome, metres. Behind the hills (`SKYLINE_DISTANCE`), so that they hide it. */
 export const DOME = 180;
 
 /** How many line segments the streaks may use. */
 const METEOR_SEGMENTS = 8;
+/** How long what a meteor leaves behind it glows. */
+const STREAK_S = 0.26;
 
 export interface NightSkyProps {
   ritual: RitualState;
   /** Reduced motion: the stars hold still instead of twinkling. */
   still?: boolean;
+  /** 0..1, how much anything may flash. */
+  flicker?: number;
 }
 
 const DEG = Math.PI / 180;
@@ -346,6 +354,7 @@ export function lightStars(
   visibility: number,
   time: number | null,
   moonward: THREE.Vector3 | null,
+  behind: Behind | null = null,
 ): void {
   const at = geometry.getAttribute('position').array;
   const baked = geometry.getAttribute('baked').array;
@@ -366,11 +375,12 @@ export function lightStars(
         const restless = 0.1 + 0.4 * (1 - Math.min(1, height * 1.6)) ** 2;
         level *= 1 - restless * (0.5 + 0.5 * Math.sin(time * (4 + (i % 7) * 0.8) + i * 2.4));
       }
-      // Nothing shines through the moon.
-      if (level > 0 && moonward) {
+      // Nothing shines through the moon, or through a storm.
+      if (level > 0 && (moonward || behind)) {
         const east = e[0] * x + e[4] * y + e[8] * z;
         const south = e[2] * x + e[6] * y + e[10] * z;
-        if (east * moonward.x + height * moonward.y + south * moonward.z > MOON_EDGE) level = 0;
+        if (moonward && east * moonward.x + height * moonward.y + south * moonward.z > MOON_EDGE) level = 0;
+        if (behind) level *= 1 - behind(east, height, south);
       }
     }
     for (let k = 0; k < 3; k++) out[i * 3 + k] = (baked[i * 3 + k] as number) * level;
@@ -379,6 +389,9 @@ export function lightStars(
 }
 
 const MOON_EDGE = Math.cos(MOON_APPARENT_RADIUS * 1.05);
+
+/** How much there is in front of what is that way, 0..1, one long. */
+type Behind = (x: number, y: number, z: number) => number;
 
 /* -------------------------------------------------------------------------- */
 /* The galaxy                                                                 */
@@ -509,6 +522,8 @@ const HALO_UNIT = Math.sin(MOON_APPARENT_RADIUS) * HALO_DISTANCE;
 
 /* -------------------------------------------------------------------------- */
 
+const LINE_OPACITY = 0.85;
+
 export interface SkyMaterials {
   bright: THREE.PointsMaterial;
   soft: THREE.PointsMaterial;
@@ -516,6 +531,7 @@ export interface SkyMaterials {
   drownedBright: THREE.PointsMaterial;
   drownedSoft: THREE.PointsMaterial;
   drownedBand: THREE.MeshBasicMaterial;
+  drownedLine: THREE.LineBasicMaterial;
   grain: THREE.PointsMaterial;
   line: THREE.LineBasicMaterial;
   band: THREE.MeshBasicMaterial;
@@ -579,22 +595,25 @@ export function createSkyMaterials(): SkyMaterials {
       fog: false,
       toneMapped: false,
     });
+  const line = (): THREE.LineBasicMaterial =>
+    new THREE.LineBasicMaterial({
+      vertexColors: true,
+      transparent: true,
+      blending: THREE.AdditiveBlending,
+      opacity: LINE_OPACITY,
+      depthWrite: false,
+      fog: false,
+      toneMapped: false,
+    });
   return {
     bright: point(SIZE_BRIGHT),
     soft: point(SIZE_SOFT),
     drownedBright: drownPoints(point(SIZE_BRIGHT)),
     drownedSoft: drownPoints(point(SIZE_SOFT)),
     drownedBand: drownWash(wash()),
+    drownedLine: drownWash(line()),
     grain: point(SIZE_SOFT),
-    line: new THREE.LineBasicMaterial({
-      vertexColors: true,
-      transparent: true,
-      blending: THREE.AdditiveBlending,
-      opacity: 0.85,
-      depthWrite: false,
-      fog: false,
-      toneMapped: false,
-    }),
+    line: line(),
     band: wash(),
     // Its own instance, not the band's: the halo drives its own opacity from
     // the moon's phase, and sharing one material had the Milky Way brightening
@@ -603,10 +622,11 @@ export function createSkyMaterials(): SkyMaterials {
   };
 }
 
-export function NightSky({ ritual, still = false }: NightSkyProps): React.ReactElement {
+export function NightSky({ ritual, still = false, flicker = 1 }: NightSkyProps): React.ReactElement {
   const turningRef = useRef<THREE.Group>(null);
   const drownedRef = useRef<THREE.Group>(null);
   const linesRef = useRef<THREE.LineSegments>(null);
+  const drownedLinesRef = useRef<THREE.LineSegments>(null);
   const haloRef = useRef<THREE.Mesh>(null);
 
   const built = useMemo(
@@ -623,11 +643,13 @@ export function NightSky({ ritual, still = false }: NightSkyProps): React.ReactE
     [built, materials],
   );
 
-  useFrame(({ clock }) => {
+  useFrame(({ clock, camera }) => {
     const { stars, galaxy, lines } = built;
     const stargazing = ritual.stargazing;
     const { moon } = stargazing.sky;
     const cloud = ritual.weather.cloudCover;
+    showTheSky(ritual, { seconds: clock.elapsedTime, still, flicker });
+    const behind = LIGHTS.uStorm.value.w > 0 ? behindTheStorm : null;
 
     /*
      * The sky is rigid, so it is turned rather than recomputed. Everything that
@@ -650,7 +672,7 @@ export function NightSky({ ritual, still = false }: NightSkyProps): React.ReactE
        * the halo is the moon's own light scattered in the air.
        */
       const above = Math.max(0, MOONWARD.y);
-      const level = moon.illumination * (0.35 + above * 0.65) * (1 - cloud * 0.6) * clamp01(above * 12);
+      const level = moon.illumination * (0.35 + above * 0.65) * (1 - cloud * 0.6) * (1 - inTheMist(ritual.weather.fog)) * clamp01(above * 12) * (1 - (behind?.(MOONWARD.x, MOONWARD.y, MOONWARD.z) ?? 0));
       haloRef.current.visible = level > 0.02;
       haloRef.current.position.copy(MOONWARD).multiplyScalar(HALO_DISTANCE);
       // Flat, and turned to face the eye, which is always at the middle.
@@ -666,29 +688,30 @@ export function NightSky({ ritual, still = false }: NightSkyProps): React.ReactE
      * found are the same sky. Binoculars gather more of it.
      */
     const visibility = clamp01(
-      stargazing.sky.starVisibility * (1 - cloud * 0.95) * stargazing.skyOpenness * (stargazing.binoculars ? 1.5 : 1),
+      stargazing.sky.starVisibility * (1 - cloud * 0.95) * (1 - inTheMist(ritual.weather.fog)) * stargazing.skyOpenness * (stargazing.binoculars ? 1.5 : 1),
     );
     const time = still ? null : clock.elapsedTime;
     const moonward = moon.altitude > -MOON_APPARENT_RADIUS ? MOONWARD : null;
-    lightStars(stars.bright, BASIS, visibility, time, moonward);
-    lightStars(stars.soft, BASIS, visibility, time, moonward);
+    lightStars(stars.bright, BASIS, visibility, time, moonward, behind);
+    lightStars(stars.soft, BASIS, visibility, time, moonward, behind);
     // Squared, because the band is a low-contrast thing and is the first a hazy
     // sky takes away, long before it takes the stars.
-    fadeAtHorizon(galaxy.band, BASIS, visibility ** 2);
-    fadeAtHorizon(galaxy.grain, BASIS, visibility ** 2);
+    fadeAtHorizon(galaxy.band, BASIS, visibility ** 2, behind);
+    fadeAtHorizon(galaxy.grain, BASIS, visibility ** 2, behind);
     if (turningRef.current) turningRef.current.visible = visibility > 0.001;
     /*
      * And on the water, if it is lying still enough. The files promise it at
      * two campsites in so many words, and what breaks it up is the wind.
      */
+    const held = holdsStars(ritual.water, camera.position);
     if (drownedRef.current) {
-      const still = ritual.water ? 1 - THREE.MathUtils.smoothstep(steepness(ritual.water), 0.02, 0.055) : 0;
-      drownedRef.current.visible = visibility * still > 0.01;
+      drownedRef.current.visible = visibility * held > 0.01;
       drownedRef.current.matrix.copy(BASIS);
       drownedRef.current.matrixWorldNeedsUpdate = true;
-      materials.drownedBright.opacity = 0.95 * still;
-      materials.drownedSoft.opacity = 0.95 * still;
-      materials.drownedBand.opacity = still;
+      materials.drownedBright.opacity = 0.95 * held;
+      materials.drownedSoft.opacity = 0.95 * held;
+      materials.drownedBand.opacity = held;
+      materials.drownedLine.opacity = LINE_OPACITY * held;
     }
 
     // --- Lines: the figures you know, and the meteors ------------------------
@@ -711,28 +734,24 @@ export function NightSky({ ritual, still = false }: NightSkyProps): React.ReactE
       for (const [a, b] of joins) {
         FROM.set(...slots[a]!.at).applyMatrix4(BASIS);
         TO.set(...slots[b]!.at).applyMatrix4(BASIS);
-        const lit = (height: number): number => 0.17 * visibility * clamp01(height / CLEAR_OF_THE_AIR);
-        draw(FROM, TO, lit(FROM.y), lit(TO.y));
+        const lit = ({ x, y, z }: THREE.Vector3): number => 0.17 * visibility * clamp01(y / CLEAR_OF_THE_AIR) * (1 - (behind?.(x, y, z) ?? 0));
+        draw(FROM, TO, lit(FROM), lit(TO));
       }
     }
     for (const meteor of stargazing.meteors.slice(0, METEOR_SEGMENTS)) {
       // The streak is where it has been, not where it is: a meteor is a line.
-      const tail = meteor.speed * 0.12;
-      const bright = meteor.brightness * Math.max(0, 1 - meteor.age / meteor.lifeSeconds);
+      const tail = alongMeteor(meteor, -meteor.speed * Math.min(meteor.age, STREAK_S));
+      const bright = meteor.brightness * Math.max(0, 1 - (meteor.age / meteor.lifeSeconds) ** 2) * (1 - inTheMist(ritual.weather.fog));
       FROM.set(...skyDirection(meteor.azimuth, meteor.altitude));
-      TO.set(
-        ...skyDirection(
-          meteor.azimuth - Math.cos(meteor.heading) * tail,
-          meteor.altitude - Math.sin(meteor.heading) * tail,
-        ),
-      );
+      TO.set(...skyDirection(tail.azimuth, tail.altitude));
       // The tail fades to nothing, which is what makes it read as motion.
-      draw(FROM, TO, bright, 0);
+      draw(FROM, TO, bright * (1 - (behind?.(FROM.x, FROM.y, FROM.z) ?? 0)), 0);
     }
     lines.setDrawRange(0, segment * 2);
     positions.needsUpdate = true;
     colours.needsUpdate = true;
     if (linesRef.current) linesRef.current.visible = segment > 0;
+    if (drownedLinesRef.current) drownedLinesRef.current.visible = segment > 0 && held > 0.01;
   });
 
   /*
@@ -756,6 +775,16 @@ export function NightSky({ ritual, still = false }: NightSkyProps): React.ReactE
         <points geometry={stars.bright} material={materials.drownedBright} frustumCulled={false} onBeforeRender={aroundTheEye} />
       </group>
       <lineSegments ref={linesRef} geometry={lines} material={materials.line} frustumCulled={false} renderOrder={-1} onBeforeRender={aroundTheEye} />
+      <lineSegments
+        ref={drownedLinesRef}
+        name="drowned-lines"
+        geometry={lines}
+        material={materials.drownedLine}
+        frustumCulled={false}
+        renderOrder={2}
+        visible={false}
+        onBeforeRender={aroundTheEye}
+      />
       <mesh ref={haloRef} geometry={halo} material={materials.halo} frustumCulled={false} renderOrder={-1} onBeforeRender={aroundTheEye} />
     </group>
   );
@@ -822,6 +851,7 @@ export function fadeAtHorizon(
   geometry: THREE.BufferGeometry,
   basis: THREE.Matrix4,
   visibility: number,
+  behind: Behind | null = null,
 ): void {
   const positions = geometry.getAttribute('position') as THREE.BufferAttribute;
   const colours = geometry.getAttribute('color') as THREE.BufferAttribute;
@@ -833,7 +863,11 @@ export function fadeAtHorizon(
       (e[5] as number) * positions.getY(i) +
       (e[9] as number) * positions.getZ(i);
     const t = Math.max(0, Math.min(1, height / HORIZON_FADE));
-    const level = t * t * (3 - 2 * t) * visibility;
+    let level = t * t * (3 - 2 * t) * visibility;
+    if (behind && level > 0) {
+      AXIS_A.fromBufferAttribute(positions, i).applyMatrix4(basis).normalize();
+      level *= 1 - behind(AXIS_A.x, AXIS_A.y, AXIS_A.z);
+    }
     colours.setXYZ(i, baked.getX(i) * level, baked.getY(i) * level, baked.getZ(i) * level);
   }
   colours.needsUpdate = true;

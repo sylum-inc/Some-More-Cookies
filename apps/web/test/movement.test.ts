@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { createPlayer, createWorld, lookDirection, stepPlayer, vec3, type PlayerState } from '@somemore/sim';
 import {
   DEFAULT_MOVEMENT_CONTROL,
   KeyboardMovement,
@@ -25,6 +26,22 @@ describe('tap versus drag', () => {
     const control = new MovementController();
     control.begin(300, 400, 0);
     expect(control.end(DEFAULT_MOVEMENT_CONTROL.tapMaxDuration + 50)).toBeNull();
+  });
+
+  it('knows a press that has gone nowhere, however long it has been there', () => {
+    // A bite: somebody may be slow to lift their finger, and it is still where they put it.
+    const control = new MovementController();
+    expect(control.still, 'nothing is down').toBe(false);
+    control.begin(300, 400, 0);
+    control.move(304, 401);
+    expect(control.still).toBe(true);
+    control.move(340, 400);
+    expect(control.still, 'looking round').toBe(false);
+    control.end(5000);
+    expect(control.still, 'lifted').toBe(false);
+    control.useJoystick = true;
+    control.begin(300, 400, 0);
+    expect(control.still, 'steering').toBe(false);
   });
 
   it('small jitter within the threshold is still a tap', () => {
@@ -169,6 +186,7 @@ describe('keyboard', () => {
     const keys = new KeyboardMovement();
     keys.down('w');
     expect(keys.intent().forward).toBe(1);
+    keys.moved();
     keys.up('w');
     keys.down('s');
     expect(keys.intent().forward).toBe(-1);
@@ -185,13 +203,37 @@ describe('keyboard', () => {
     const keys = new KeyboardMovement();
     keys.down('ArrowLeft');
     expect(keys.intent()).toEqual({ forward: 0, strafe: 0 });
-    expect(keys.look().yaw).toBeGreaterThan(0);
+    expect(keys.look().yaw).toBeLessThan(0);
+    keys.moved();
     keys.up('ArrowLeft');
     keys.down('ArrowRight');
-    expect(keys.look().yaw).toBeLessThan(0);
+    expect(keys.look().yaw).toBeGreaterThan(0);
+    keys.moved();
     keys.up('ArrowRight');
     keys.down('ArrowUp');
     expect(keys.look().pitch).toBeGreaterThan(0);
+  });
+
+  // By where it leaves them, and not by which sign of an angle that is. The sign was tested for, and was wrong.
+  it.each([
+    ['ArrowRight', 'd'],
+    ['ArrowLeft', 'a'],
+  ])('%s looks round to the side that %s steps to', (arrow, step) => {
+    const world = createWorld({ seed: 1, amplitude: 0 });
+    for (const facing of [0, 1.2, 2.9, -2.2]) {
+      const after = (key: string): PlayerState => {
+        const keys = new KeyboardMovement();
+        keys.down(key);
+        const player = createPlayer(vec3(), facing);
+        for (let i = 0; i < 12; i++) stepPlayer(player, world, { move: keys.intent(), lookRate: keys.look() }, 1 / 60);
+        return player;
+      };
+      const [turned, stepped] = [after(arrow), after(step)];
+      const look = lookDirection(turned);
+      const { x, z } = stepped.position;
+      expect(Math.hypot(x, z)).toBeGreaterThan(0.05);
+      expect((look.x * x + look.z * z) / Math.hypot(x, z), `facing ${facing}`).toBeGreaterThan(0.2);
+    }
   });
 
   it('walks and looks at the same time', () => {
@@ -199,14 +241,40 @@ describe('keyboard', () => {
     keys.down('w');
     keys.down('ArrowRight');
     expect(keys.intent().forward).toBe(1);
-    expect(keys.look().yaw).toBeLessThan(0);
+    expect(keys.look().yaw).toBeGreaterThan(0);
   });
 
   it('stops turning when the key comes up', () => {
     const keys = new KeyboardMovement();
     keys.down('ArrowRight');
+    keys.moved();
     keys.up('ArrowRight');
     expect(keys.look()).toEqual({ yaw: 0, pitch: 0 });
+  });
+
+  // On a slow machine a picture takes longer than a finger. It was pressed, and nothing had been told.
+  it('has been pressed, however soon it was let go of', () => {
+    const keys = new KeyboardMovement();
+    keys.down('s');
+    keys.down('ArrowLeft');
+    keys.up('s');
+    keys.up('ArrowLeft');
+    expect(keys.intent().forward).toBe(-1);
+    expect(keys.look().yaw).toBeLessThan(0);
+    // And for one step of it, and no longer.
+    expect(keys.moved()).toBe(true);
+    expect(keys.intent()).toEqual({ forward: 0, strafe: 0 });
+    expect(keys.look()).toEqual({ yaw: 0, pitch: 0 });
+    // One that is still down goes on for as long as it is.
+    keys.down('w');
+    expect(keys.moved()).toBe(false);
+    expect(keys.intent().forward).toBe(1);
+    keys.up('w');
+    expect(keys.intent().forward).toBe(0);
+    // And nothing is left over from before the page was looked away from.
+    keys.down('w');
+    keys.clear();
+    expect(keys.intent().forward).toBe(0);
   });
 
   it('is case insensitive', () => {
@@ -227,6 +295,7 @@ describe('keyboard', () => {
     const keys = new KeyboardMovement();
     keys.down('w');
     keys.down('d');
+    keys.moved();
     keys.up('d');
     expect(keys.intent()).toEqual({ forward: 1, strafe: 0 });
     expect(keys.active).toBe(true);

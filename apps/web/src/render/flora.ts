@@ -19,8 +19,9 @@
 
 import * as THREE from 'three';
 import { Rng } from '@somemore/sim';
-import { ATLAS_SIZE, BARK_WIDTH, cellRect, type CellRect, type FloraCell } from './floraAtlas.js';
-import { SPECIES, SPECIES_SPEC, type SpeciesId, type SpeciesSpec, type Tone } from './floraSpecies.js';
+import { ATLAS_SIZE, BARE_FROM, BARK_WIDTH, cellRect, type CellRect, type FloraCell } from './floraAtlas.js';
+import { BOWED_PINE, HOLLOW_CEDAR, LONE_BIRCH, SPECIES, SPECIES_SPEC, SPLIT_PINE, type SpeciesId, type SpeciesSpec, type Tone } from './floraSpecies.js';
+import { HOLLOW, LEDGE, SNAG } from './measures.js';
 
 export type V3 = readonly [number, number, number];
 
@@ -39,6 +40,7 @@ export const unit = (a: V3): V3 => {
   return [a[0] / l, a[1] / l, a[2] / l];
 };
 const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
+const clamp01 = (x: number): number => Math.max(0, Math.min(1, x));
 /** A direction from a bearing and a rise, both in radians. */
 export const heading = (bearing: number, rise = 0): V3 => [
   Math.cos(bearing) * Math.cos(rise),
@@ -65,6 +67,12 @@ interface TubeOptions {
   tone?: (along: number, bearing: number) => Tone;
   /** Extra movement at the far end, for limbs. */
   whip?: number;
+  /** What it bends round, for one that starts upright and does not finish that way; or what a corner of it is a quarter turn from, for one that has to face some way. */
+  bends?: V3;
+  /** Which column of the bark it begins at. */
+  column?: number;
+  /** Leaves that piece of it out, for whoever says so to put what there is of it there: `at` is a corner so far across and so far up it, 0..1. */
+  open?: (side: number, ring: number, at: (across: number, up: number, shade?: number) => number) => boolean;
 }
 
 /** A cell of a tree's tile by name, or a rectangle of anybody's. */
@@ -97,7 +105,22 @@ export interface CardOptions {
   centred?: boolean;
 }
 
+/** Somewhere along a branch that would hold a bird, and where the branch leaves the tree. */
+export interface Limb {
+  readonly at: V3;
+  readonly fork: V3;
+}
+
+export interface Ring {
+  readonly at: V3;
+  readonly radius: number;
+}
+
 export class FloraSurfaces {
+  /** What there is to sit on in it. */
+  readonly limbs: Limb[] = [];
+  /** And the first thing that was made of it, which is the trunk: ring by ring, how high, and how far out it comes there from where. */
+  trunk: readonly Ring[] = [];
   readonly positions: number[] = [];
   readonly normals: number[] = [];
   readonly uvs: number[] = [];
@@ -122,10 +145,12 @@ export class FloraSurfaces {
   /** A trunk or a limb: a ring of sides swept along a path. */
   tube(path: readonly V3[], radii: readonly number[], options: TubeOptions, rng: Rng): void {
     const { sides } = options;
+    if (this.trunk.length === 0) this.trunk = path.map((at, j) => ({ at, radius: radii[j] as number }));
     const baseRadius = Math.max(...radii);
     // Whole texels per side, so no side samples a sliver of its neighbour.
     const texels = Math.max(2, Math.min(32, Math.round(((baseRadius * Math.PI * 2) / sides) * BARK_DENSITY)));
-    const run = Math.max(1, Math.floor(BARK_WIDTH / texels));
+    const column = options.column ?? 0;
+    const run = Math.max(1, Math.floor((BARK_WIDTH - column) / texels));
     const offset = rng.next();
     const inset = 0.04;
 
@@ -142,14 +167,14 @@ export class FloraSurfaces {
       const before = path[Math.max(0, j - 1)] as V3;
       const after = path[Math.min(path.length - 1, j + 1)] as V3;
       const along = unit(add(after, before, -1));
-      const reference: V3 = Math.abs(along[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0];
+      const reference: V3 = options.bends ?? (Math.abs(along[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0]);
       const side = unit(cross(along, reference));
       return { side, other: cross(along, side) };
     });
 
     for (let i = 0; i < sides; i++) {
-      const u0 = ((i % run) * texels + inset) / ATLAS_SIZE;
-      const u1 = (((i % run) + 1) * texels - inset) / ATLAS_SIZE;
+      const u0 = (column + (i % run) * texels + inset) / ATLAS_SIZE;
+      const u1 = (column + ((i % run) + 1) * texels - inset) / ATLAS_SIZE;
       let last: [number, number] | null = null;
       for (let j = 0; j < path.length; j++) {
         const t = (lengths[j] as number) / total;
@@ -163,11 +188,27 @@ export class FloraSurfaces {
           return this.vertex(add(path[j] as V3, n, r), n, k === 0 ? u0 : u1, v, tone, 1, 0, (options.whip ?? 0) * t * t, 0);
         }) as [number, number];
         if (last) {
-          this.index.push(last[0], pair[0], last[1], last[1], pair[0], pair[1]);
+          const corners = [...last, ...pair];
+          if (!options.open?.(i, j, (across, up, shade) => this.between(corners, [(1 - across) * (1 - up), across * (1 - up), (1 - across) * up, across * up], shade))) {
+            this.index.push(last[0], pair[0], last[1], last[1], pair[0], pair[1]);
+          }
         }
         last = pair;
       }
     }
+  }
+
+  /** Another corner, among some there are, with so much of each of them in it. */
+  private between(corners: readonly number[], much: readonly number[], shade = 1): number {
+    const some = (of: readonly number[], size: number, c: number): number => corners.reduce((sum, corner, k) => sum + (of[corner * size + c] as number) * (much[k] as number), 0);
+    const three = (of: readonly number[]): V3 => [some(of, 3, 0), some(of, 3, 1), some(of, 3, 2)];
+    const [leaf, whip, flutter] = three(this.flora);
+    return this.vertex(three(this.positions), unit(three(this.normals)), some(this.uvs, 2, 0), some(this.uvs, 2, 1), three(this.colors), shade, leaf, whip, flutter);
+  }
+
+  /** Where one of them is. */
+  placed(corner: number): V3 {
+    return [this.positions[corner * 3] as number, this.positions[corner * 3 + 1] as number, this.positions[corner * 3 + 2] as number];
   }
 
   /** One painted quad. */
@@ -200,6 +241,11 @@ export class FloraSurfaces {
       if (last) this.index.push(last[0], pair[0], last[1], last[1], pair[0], pair[1]);
       last = pair;
     }
+  }
+
+  /** Notes a branch, if it goes out and not up. A bird sits where it is still thick enough not to move. */
+  limb(from: V3, out: V3, length: number): void {
+    if (Math.abs(out[1]) < 0.45 && length > 0.5) this.limbs.push({ at: add(from, out, Math.min(1.1, length * 0.42)), fork: from });
   }
 
   /** Two quads crossed on a vertical, standing on or hung from a point. */
@@ -334,6 +380,7 @@ function bough(s: FloraSurfaces, rng: Rng, at: V3, bearing: number, length: numb
   const roll = style.roll * (rng.chance(0.5) ? 1 : -1) * rng.range(0.6, 1.25);
   const across = add([upright[0] * Math.cos(roll), upright[1] * Math.cos(roll), upright[2] * Math.cos(roll)], level, Math.sin(roll));
   const normal = unit([Math.cos(bearing) * 0.85, lerp(-0.35, 0.95, up), Math.sin(bearing) * 0.85]);
+  s.limb(at, out, length);
   s.card({
     cell: style.cell?.(rng) ?? anyBough(rng),
     at,
@@ -388,6 +435,7 @@ const SILVER: Tone = [0.52, 0.5, 0.47];
 
 /** A bare branch, or a dead one. */
 function twig(s: FloraSurfaces, at: V3, out: V3, length: number, tint: Tone): void {
+  s.limb(at, out, length);
   s.card({ cell: 'twigs', at, out, across: [0, 1, 0], length, normal: unit([out[0], 0.25, out[2]]), leaf: 0, inner: 0.8, outer: 1, tint });
 }
 
@@ -461,15 +509,181 @@ function heart(s: FloraSurfaces, rng: Rng, path: readonly V3[], from: number, to
 
 type Builder = (s: FloraSurfaces, rng: Rng, spec: SpeciesSpec, variant: number) => void;
 
+/**
+ * "Bowed almost to horizontal and still alive."
+ *
+ * The one with a name. The wind has had it over toward its own +X for as long
+ * as it has been there, so it goes up half as far again as a person and then
+ * along, and down, until the end of it found out which way up is. Things can be
+ * under it, and there is something on it where it is lowest: none of its green
+ * is in front of that, for anybody who comes to it from the fire.
+ */
+function bowedPine(s: FloraSurfaces, rng: Rng, spec: SpeciesSpec): void {
+  const [x, y, z] = LEDGE.at;
+  const path: V3[] = [[0, -0.4, 0], [-0.22, 0.75, 0.06], [0, 1.5, 0.14], [0.68, 2.14, 0.12], [1.65, 2.5, -0.02], [2.65, 2.43, -0.12], [x - 0.3, y + 0.015, z], [x + 0.3, y - 0.015, z], [4.7, 2.3, 0.1]];
+  const thick = [0.36, 0.25, 0.22, 0.2, 0.17, 0.15, LEDGE.thick, LEDGE.thick * 0.94, 0.02];
+  s.tube(path, thick, {
+    sides: 6,
+    bends: [0, 0, 1],
+    // Bark on the side it is bowed to, and scoured silver on the side it is bowed by.
+    tone: (_, b) => (Math.cos(b) > 0.1 ? [0.5, 0.36, 0.28] : [1.05, 1.05, 1.08]),
+  }, rng);
+  for (let i = 0; i < 19; i++) {
+    const out = i / 18;
+    const at = along(path, lerp(0.5, 0.98, out));
+    const bearing = rng.range(-1.4, 1.4);
+    const [length, up] = [rng.range(1.05, 1.7) * lerp(1, 0.8, out), rng.range(0.15, 1)];
+    // Where people stand up under it they start from the top of it, and go up.
+    // Along the ledge they all go the other way besides, and are turned hardly at
+    // all. None of the others is turned so that it is a line from there, or from
+    // the fire.
+    const over = at[0] > 1.5;
+    const ledge = at[0] > x - 1.9 && at[0] < x + 0.5;
+    bough(s, rng, over ? add(at, [0, 1, 0], LEDGE.thick * 0.8) : at, ledge ? -0.2 - Math.abs(bearing) * 0.7 : bearing * 0.4, length * (over ? 0.9 : 1), up, {
+      tint: spec.leafTint,
+      ...(over ? { riseLow: 0.4, riseHigh: 0.8 } : { riseLow: 0.02, riseHigh: 0.6 }),
+      roll: ledge ? 0.12 : 0.3,
+    });
+  }
+  // What died on it is all on the outside of the bend, where the wind gets at it first.
+  for (let i = 0; i < 7; i++) {
+    const bearing = Math.PI + rng.range(-1.2, 1.2);
+    const at = along(path, rng.range(0.2, 0.37));
+    if (i < 3) s.tube([at, add(at, heading(bearing, 0.7), rng.range(0.5, 0.9))], [0.055, 0.015], { sides: 3 }, rng);
+    twig(s, at, heading(bearing, rng.range(0.2, 0.9)), rng.range(0.7, 1.15), SILVER);
+  }
+  // "Watches every stage of the ritual from the top of the pine": on the bare wood
+  // where it has come round, and not in among the needles, where nobody would see it.
+  s.limbs.length = 0;
+  for (const t of [0.2, 0.4, 0.6, 0.8]) {
+    const top = add(along(path, (3 + t) / (path.length - 1)), [0, 1, 0], lerp(thick[3]!, thick[4]!, t));
+    s.limbs.push({ at: top, fork: top });
+  }
+}
+
+/** Which sides of it there are to each side of +X, for a trunk of twelve. */
+const [LEFT_OF_IT, RIGHT_OF_IT] = [8, 9];
+
+/**
+ * "One is hollow at the base: a burned-out cavity a person can stand inside." The
+ * hole in the bark of it, the thickness of the wood it goes through, and the back
+ * of that, which shuts what is made in `landmarkModels.ts` against it. `k` is how
+ * much of a metre a metre of it is made as.
+ */
+function wayIntoTheCedar(s: FloraSurfaces, k: number): NonNullable<TubeOptions['open']> {
+  const { mouth, root, thick, groove } = HOLLOW;
+  const top = mouth.findIndex(([aside]) => aside === 0);
+  const edge: V3[] = [];
+  // Black, off a tile that is red.
+  const burned: Tone = [0.065, 0.085, 0.11];
+  return (side, ring, at) => {
+    if (ring !== 1 || (side !== LEFT_OF_IT && side !== RIGHT_OF_IT)) return false;
+    const left = side === LEFT_OF_IT;
+    // So far round from the middle of the groove to the top of the next buttress.
+    const from = (out: number, up: number, shade?: number): number => at(left ? 1 - out : out, up, shade);
+    const [foot, crest] = [s.placed(from(1, 0)), s.placed(from(1, 1))];
+    const tall = crest[1] - foot[1];
+    const points = left ? mouth.slice(0, top + 1) : mouth.slice(top);
+    const ids = points.map(([aside, up]) => {
+      const t = Math.max(0, ((up + root) * k) / tall);
+      return from((Math.abs(aside) * k) / Math.abs(lerp(foot[2], crest[2], t)), t, 0.07);
+    });
+    // All of it that is left: round the hole from the foot of the buttress, and then from the top of it.
+    const round = left ? ids : [...ids].reverse();
+    const [low, high, over] = [from(1, 0), from(1, 1), from(0, 1)];
+    const turn = (round.length - 1) >> 1;
+    round.slice(1).forEach((id, i) => s.index.push(i < turn ? low : high, round[i] as number, id));
+    s.index.push(low, round[turn] as number, high, high, round[round.length - 1] as number, over);
+    for (const id of left ? ids : ids.slice(1)) edge.push(s.placed(id));
+    if (left) return true;
+
+    const [inner, outer]: [V3[], V3[]] = [[], []];
+    edge.forEach(([, y, z], i) => {
+      const x = (groove.at - thick) * k - groove.leans * y;
+      const [aside, up] = [z, y - 1.1 * k];
+      const long = Math.hypot(aside, up) || 1;
+      inner.push([x + 0.05 * k * Math.sin(i * 2.3), y, z * 0.97]);
+      outer.push([x, y + (i === 0 || i === edge.length - 1 ? 0 : (up / long) * 0.4 * k), z + (aside / long) * 0.4 * k]);
+    });
+    const strip = (near: readonly V3[], far: readonly V3[], shades: readonly [number, number], facing: (i: number) => V3): void => {
+      for (let i = 1; i < near.length; i++) {
+        const n = facing(i);
+        const quad = [near[i - 1], near[i], far[i - 1], far[i]].map((p, c) => s.vertex(p as V3, n, ((c >> 1) * 9 + 1) / ATLAS_SIZE, ((p as V3)[1] * BARK_DENSITY) / ATLAS_SIZE, burned, shades[c >> 1] as number, 0, 0, 0)) as [number, number, number, number];
+        s.index.push(quad[0], quad[1], quad[2], quad[2], quad[1], quad[3]);
+      }
+    };
+    strip(edge, inner, [1, 0.55], (i) => {
+      const [a, b] = [edge[i - 1] as V3, edge[i] as V3];
+      return unit([0.25, b[2] - a[2], -(b[1] - a[1])]);
+    });
+    strip(inner, outer, [0.55, 0.4], () => [-1, 0, 0]);
+    return true;
+  };
+}
+
+/** Off the floor, the left, the top and the right of something that is open at the front, towards the middle of it. */
+const INWARDS: readonly V3[] = [[0, 1, 0], [1, 0, 0], [0, -1, 0], [-1, 0, 0]];
+
+/**
+ * "A dead pine caught in the crotch of a living one": the dead one, which has been
+ * dead for so long that it is bare, and grey, and most of what it had is off it. One
+ * side of it is open where it has split, and it is as dark in there as it is in any
+ * tree. What the opening looks like from in front of it, and what is in it, is made
+ * in `found/pineHollow.ts`, and goes over this.
+ */
+function splitPine(s: FloraSurfaces, rng: Rng, nominalM: number): void {
+  const k = nominalM / SNAG.tallM;
+  const path = SNAG.rings.map(([up]): V3 => [0, up * k, 0]);
+  const top = path[path.length - 1]![1];
+  s.tube(path, SNAG.rings.map(([, out]) => out * k), {
+    sides: 6,
+    column: BARE_FROM,
+    // So that one of the six is to the fire, which is −Z.
+    bends: heading(Math.PI / 6),
+    tone: (t) => {
+      const k = lerp(0.42, 0.7, Math.min(1, t * 9));
+      return [k, k * 1.01, k * 1.03];
+    },
+    open: (side, ring, at) => {
+      if (side !== 0 || ring !== 2) return false;
+      // A little in from the corners of it, so that none of the dark shows round the edge of what goes over it.
+      const rim = ([[0, 0], [1, 0], [1, 1], [0, 1]] as const).map(([across, up]): V3 => {
+        const [x, y, z] = s.placed(at(across, up));
+        return [x * 0.9, y, z + 0.012];
+      });
+      const back = rim.map(([x, y, z]): V3 => [x * 0.95, y, z + 0.28 * k]);
+      const shut = (corners: readonly V3[], n: V3, near: number): void => {
+        const ids = corners.map((p, i) => s.vertex(p, n, (BARE_FROM + 2) / ATLAS_SIZE, 0.1, [1.15, 0.94, 0.76], i < 2 ? near : 0.014, 0, 0, 0)) as [number, number, number, number];
+        s.index.push(ids[0], ids[1], ids[2], ids[0], ids[2], ids[3]);
+      };
+      rim.forEach((p, i) => {
+        const next = (i + 1) % 4;
+        shut([p, rim[next]!, back[next]!, back[i]!], INWARDS[i]!, 0.09);
+      });
+      shut(back, [0, 0, -1], 0.014);
+      return true;
+    },
+  }, rng);
+  // Stubs, for the most part, broken off short. The lowest stick out to the sides, where they are seen from the fire.
+  for (let i = 0; i < 13; i++) {
+    const up = lerp(0.2, 0.96, (i + rng.next() * 0.7) / 13);
+    const at: V3 = [0, top * up, 0];
+    const bearing = up < 0.5 ? (i % 2) * Math.PI + rng.range(-0.5, 0.5) : rng.range(0, 6.28);
+    if (i % 4 === 3) twig(s, at, heading(bearing, rng.range(-0.1, 0.35)), rng.range(0.9, 1.6), SILVER);
+    else s.tube([at, add(at, heading(bearing, rng.range(0, 0.55)), rng.range(0.34, 0.8))], [0.042, 0.016], { sides: 3, column: BARE_FROM, tone: () => [0.62, 0.63, 0.64] }, rng);
+  }
+}
+
 const BUILDERS: Record<SpeciesId, Builder> = {
   /**
    * "Straight, branchless for the first four metres. Reads as columns, which
-   * is what makes the site feel like a room." The last shape is a dead one,
-   * still standing; how often it is planted is up to `wood.ts`.
+   * is what makes the site feel like a room." The last shape but one is dead,
+   * and still standing; how often that is planted is up to `wood.ts`.
    */
   lodgepole: (s, rng, spec, variant) => {
+    if (variant === SPLIT_PINE) return splitPine(s, rng, spec.nominalM);
     const h = spec.nominalM;
-    const dead = variant === spec.variants - 1;
+    const dead = variant === SPLIT_PINE - 1;
     const path = stem(rng, dead ? h * 0.82 : h, 4, 0.012, 0.015);
     const r = rng.range(0.155, 0.205);
     s.tube(path, [r * 1.22, r * 0.86, r * 0.58, dead ? r * 0.34 : r * 0.12], {
@@ -558,38 +772,35 @@ const BUILDERS: Record<SpeciesId, Builder> = {
   redcedar: (s, rng, spec, variant) => {
     const h = spec.nominalM;
     const path = stem(rng, h, 7, 0.006, 0.004);
-    const r = rng.range(2.15, 2.75);
-    // The hollow one is regular, so that there is a groove between two
-    // buttresses exactly on +X for the hollow to be in, and whoever plants it
-    // knows which way it faces.
-    const hollow = variant === 1;
-    const lobes = hollow ? 6 : rng.int(5, 7);
-    const turn = hollow ? 0 : rng.range(0, Math.PI * 2);
+    const [hollow, across] = [variant === HOLLOW_CEDAR, rng.range(2.15, 2.75)];
+    const r = hollow ? HOLLOW.round : across;
+    // A regular one has a groove between two buttresses exactly on +X. The hole
+    // in the hollow one is in that, so whoever plants it knows which way it faces.
+    const regular = variant > 0;
+    const lobes = regular ? 6 : rng.int(5, 7);
+    const turn = regular ? 0 : rng.range(0, Math.PI * 2);
     const mossy = rng.range(0, Math.PI * 2);
-    s.tube(path, [r * 1.16, r * 0.72, r * 0.56, r * 0.46, r * 0.34, r * 0.2, r * 0.05], {
-      sides: hollow ? 12 : 14,
+    let foot = r * 1.16;
+    if (hollow) {
+      // Plumb for as far up as anybody can see into it, and with its foot in the ground:
+      // it stands at the height of its own floor, and the ground goes down from there.
+      const deep = (HOLLOW.root * h) / HOLLOW.tallM;
+      const up = (path[1] as V3)[1];
+      foot += ((foot - r * 0.72) * deep) / up;
+      path.splice(0, 2, [0, -deep, 0], [0, up, 0]);
+    }
+    s.tube(path, [foot, r * 0.72, r * 0.56, r * 0.46, r * 0.34, r * 0.2, r * 0.05], {
+      sides: regular ? 12 : 14,
       // Buttresses at the foot that run up into the trunk and are gone by ten metres.
       flute: (bearing, t) => 1 + Math.cos(bearing * lobes + turn) * 0.17 * Math.max(0.18, 1 - t * 4.2),
       tone: (t, bearing) => {
         const groove = 0.8 + 0.2 * Math.cos(bearing * lobes + turn);
-        const moss = Math.max(0, Math.cos(bearing - mossy)) * Math.max(0, 1 - t * 3.4) * 0.75;
-        return [groove * lerp(1, 0.62, moss), groove * lerp(1, 1.42, moss), groove * lerp(1, 0.55, moss)];
+        // Up one side of it, and green. It was lighter than the bark, which is not moss but a yellow tree.
+        const moss = Math.max(0, Math.cos(bearing - mossy)) ** 1.3 * Math.max(0, 1 - t * 3.4);
+        return [groove * lerp(1, 0.13, moss), groove * lerp(1, 0.72, moss), groove * lerp(1, 0.24, moss)];
       },
+      ...(hollow ? { open: wayIntoTheCedar(s, h / HOLLOW.tallM) } : {}),
     }, rng);
-    if (hollow) {
-      // Burned out at the base, tall enough to stand in. A shadow, not a hole:
-      // soot laid across the groove, just clear of the wood at every height.
-      const soot: Tone = [0.05, 0.045, 0.045];
-      const points: V3[] = [
-        [r * 1.085, -0.06, -0.75],
-        [r * 1.085, -0.06, 0.75],
-        [r * 0.985, 1.7, 0.5],
-        [r * 0.975, 1.9, -0.42],
-        [r * 0.895, 2.9, 0.06],
-      ];
-      const ids = points.map((p) => s.vertex(p, [1, 0, 0], 0.02, 0.02, soot, 1, 0, 0, 0)) as [number, number, number, number, number];
-      s.index.push(ids[0], ids[2], ids[1], ids[0], ids[3], ids[2], ids[3], ids[4], ids[2]);
-    }
     // Great drooping limbs, the lowest already higher than a house.
     const limbs = 17;
     for (let i = 0; i < limbs; i++) {
@@ -656,14 +867,16 @@ const BUILDERS: Record<SpeciesId, Builder> = {
    * come up from one root in twos, threes and fours.
    */
   paper_birch: (s, rng, spec, variant) => {
-    const stems = variant === 0 ? 3 : 4;
+    // They come up in threes and fours, and now and then by themselves.
+    const stems = variant === LONE_BIRCH ? 1 : 3 + (variant % 2);
+    const alone = stems === 1;
     const start = rng.range(0, Math.PI * 2);
     for (let k = 0; k < stems; k++) {
       const h = spec.nominalM * (k === 0 ? 1 : rng.range(0.72, 0.95));
       const bearing = start + (k / stems) * Math.PI * 2 + rng.range(-0.3, 0.3);
       const root = heading(bearing);
-      const path = stem(rng, h, 5, 0.018, rng.range(0.07, 0.15), bearing).map((p) => add(p, root, 0.2)) as V3[];
-      const r = rng.range(0.1, 0.145);
+      const path = stem(rng, h, 5, 0.018, alone ? 0.012 : rng.range(0.07, 0.15), bearing).map((p) => add(p, root, alone ? 0 : 0.2)) as V3[];
+      const r = alone ? 0.15 : rng.range(0.1, 0.145);
       s.tube(path, [r * 1.25, r, r * 0.8, r * 0.52, r * 0.14], {
         sides: 5,
         // Black and cracked at the foot, and thin brown twigs at the top.
@@ -741,7 +954,9 @@ const BUILDERS: Record<SpeciesId, Builder> = {
       const bearing = (i / 7) * Math.PI * 2 + rng.range(-0.35, 0.35);
       const foot = add([0, -0.3, 0], heading(bearing), r * rng.range(1.7, 3));
       const tall = rng.range(0.55, 1.25);
-      s.tube([foot, add(add(foot, [0, 1, 0], tall), heading(rng.range(0, 6)), 0.06)], [0.17, 0.05], { sides: 5, tone: () => [0.62, 0.6, 0.56] }, rng);
+      const top = add(add(foot, [0, 1, 0], tall), heading(rng.range(0, 6)), 0.06);
+      s.tube([foot, top], [0.17, 0.05], { sides: 5, tone: () => [0.62, 0.6, 0.56] }, rng);
+      s.limbs.push({ at: top, fork: top });
     }
     // A flat-topped crown on long level limbs.
     const limbs = 13;
@@ -860,7 +1075,11 @@ const BUILDERS: Record<SpeciesId, Builder> = {
   },
 
   /** "Wind-twisted, half of every tree dead and silver, half stubbornly green." */
-  survivor_pine: (s, rng, spec) => {
+  survivor_pine: (s, rng, spec, variant) => {
+    if (variant === BOWED_PINE) {
+      bowedPine(s, rng, spec);
+      return;
+    }
     const h = spec.nominalM;
     const live = rng.range(0, 6.28);
     const path: V3[] = [[0, 0, 0]];
@@ -912,13 +1131,38 @@ const BUILDERS: Record<SpeciesId, Builder> = {
   },
 };
 
+/** The limbs and the trunk of whatever has been grown so far, by species and campsite. */
+const grown = new Map<string, { readonly limbs: readonly Limb[]; readonly trunk: readonly Ring[] }[]>();
+
+function shapesOf(species: SpeciesId, seed: number): readonly { readonly limbs: readonly Limb[]; readonly trunk: readonly Ring[] }[] {
+  const key = `${species}/${seed}`;
+  if (!grown.has(key)) for (const geometry of createSpeciesGeometries(species, seed)) geometry.dispose();
+  return grown.get(key)!;
+}
+
+/** What there is to sit on in each shape of a species, in the shape's own metres. */
+export const limbsOf = (species: SpeciesId, seed: number): readonly (readonly Limb[])[] => shapesOf(species, seed).map(({ limbs }) => limbs);
+
+/** Where the middle of one's trunk is so high up it, and how far out the wood of it comes there, in the same. */
+export function trunkAt(species: SpeciesId, seed: number, variant: number, high: number): Ring {
+  const rings = shapesOf(species, seed)[variant]?.trunk ?? [];
+  const above = Math.max(1, rings.findIndex(({ at }) => at[1] > high));
+  const [a, b] = [rings[above - 1], rings[above]];
+  if (!a || !b) return { at: [0, high, 0], radius: 0 };
+  const t = clamp01((high - a.at[1]) / (b.at[1] - a.at[1]));
+  return { at: [lerp(a.at[0], b.at[0], t), high, lerp(a.at[2], b.at[2], t)], radius: lerp(a.radius, b.radius, t) };
+}
+
 /** The shapes of one species at one campsite. */
 export function createSpeciesGeometries(species: SpeciesId, seed: number): THREE.BufferGeometry[] {
   const spec = SPECIES_SPEC[species];
+  const shapes: { limbs: readonly Limb[]; trunk: readonly Ring[] }[] = [];
+  grown.set(`${species}/${seed}`, shapes);
   return Array.from({ length: spec.variants }, (_, variant) => {
     const surfaces = new FloraSurfaces();
     const rng = new Rng((seed ^ Math.imul(SPECIES.indexOf(species) + 1, 0x9e3779b1)) + variant * 977);
     BUILDERS[species](surfaces, rng, spec, variant);
+    shapes.push({ limbs: surfaces.limbs, trunk: surfaces.trunk });
     // Bark tints are baked, so two species on one tile painter still differ.
     for (let i = 0; i < surfaces.flora.length / 3; i++) {
       if ((surfaces.flora[i * 3] as number) > 0.5) continue;

@@ -272,7 +272,7 @@ export class RealtimeTransport {
     const max = this.options.maxRetries ?? 12;
     this.attempt += 1;
     if (this.attempt > max) {
-      this.setStatus('alone', `${detail} — carrying on alone.`);
+      this.setStatus('alone', 'Nobody answers. Carrying on alone.');
       return;
     }
     const delay = backoffMs(

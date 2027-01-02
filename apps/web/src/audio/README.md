@@ -7,13 +7,16 @@ convolution with impulse responses that are also generated in JS.
 
 Nothing is created at import time. Constructing an `AudioEngine` touches no
 browser API; an `AudioContext` is created only inside `resume()`, which browsers
-require to be called from a user gesture. That is also what makes the whole
+require to be called from a user gesture. Which part of one that is depends on what
+it is made with: a mouse button going down, a finger being *lifted*, any key but Escape.
+`App.tsx` asks at all of them until there is a sound. That is also what makes the whole
 module importable and testable in Node.
 
 ```ts
-import { AudioEngine, AMBIENCE_PRESETS } from './audio/index.js';
+import { AudioEngine, ambienceFromCampsite } from './audio/index.js';
 
-const engine = new AudioEngine({ seed: campsiteId, ambienceProfile: AMBIENCE_PRESETS.lakeside });
+const { id, ambience } = campsite; // its own file, in packages/content
+const engine = new AudioEngine({ seed: id, ambienceProfile: ambienceFromCampsite(id, ambience) });
 
 startButton.addEventListener('click', async () => {
   if (await engine.resume()) engine.startBeds();
@@ -21,7 +24,7 @@ startButton.addEventListener('click', async () => {
 
 // every simulation frame — allocates nothing:
 engine.setFireState({ intensity, emberHeat, fuelLoad, windSpeed, crackleRate });
-engine.setAmbienceConditions({ temperatureC, windSpeed, timeOfDay, playerLoudness });
+engine.ambience?.setWind(windMs, null);
 engine.listenerUpdate(cameraPosition, cameraForward, cameraUp);
 ```
 
@@ -46,12 +49,14 @@ reaches the bundle.
 | `setMuted`, `toggleMute`, `muted` | Global mute. |
 | `setReducedAudioIntensity(bool)`, `reducedAudioIntensity` | Accessibility. |
 | `snapshot()` | Serialisable mixer state for settings persistence. |
-| `fire`, `ambience`, `machine`, `foley`, `radio`, `wildlife`, `reverb` | The layers (null before `resume()`). |
-| `setFireState`, `setAmbienceConditions`, `setSizzleState` | Hot-path passthroughs. |
-| `startBeds()`, `stopBeds()` | Start/stop the continuous fire + ambience beds. |
+| `fire`, `ambience`, `water`, `insects`, `far`, `machine`, `foley`, `radio`, `otherRadio`, `wildlife`, `reverb`, and a getter for each of the kits further down | The layers (null before `resume()`). `otherRadio` is the one that somebody left on, at the one campsite where there is such a thing. |
+| `setFireState`, `setFallingState`, `setSizzleState` | Hot-path passthroughs. |
+| `startBeds()`, `stopBeds()` | Start/stop the fire and the wind. The water and whatever sings are there once they have been given a place. |
 | `setAmbienceProfile(profile)`, `setSpace(space, wet?)` | Campsite change. |
+| `setIndoors('hut' \| 'tree' \| null)` | In under a roof, or out again. What is out there (`ambience`, `fire`, `machine`) goes through a high shelf on its way to the master and to the reverb, the space is `indoorSmall` however often the campsite's own is set meanwhile, and under an iron roof the rain is heard on that as well, by way of `foley`, which is in there with them. Inside a tree it is all but dead, and there is no roof to hear. |
 | `listenerUpdate(pos, forward, up)` | Listener transform. |
-| `setFirePosition`, `setMachinePosition`, `setRadioPosition` | Move the built-in emitters. |
+| `setFirePosition`, `setMachinePosition` | Move the built-in emitters. |
+| `placeRadio('own' \| 'other', x, y, z, under)` | Where a set is, and what it is under. Each has a high shelf of its own: a set in the hut is heard out here through the wall, and one that is in there with somebody is not, whatever the ambience bus is doing to the rest of the night. |
 | `createEmitter(bus, opts?)`, `releaseEmitter`, `emitterCount` | Ad-hoc positioned sources. |
 | `busInput(bus)` | The bus `GainNode`, for custom routing. |
 | `pump(now?)` | Drives stochastic scheduling. Automatic on a timer unless `pumpIntervalMs: 0`. |
@@ -86,16 +91,44 @@ squared fader curve (a 0.5 slider lands near −12 dB).
 `FireBed`: `start`, `stop`, `setState`, `crackleNow`, `pump`, `state`, `params`,
 `cracklesScheduled`, `dispose`.
 
-### `ambience.ts` — `NightAmbience`
-`AmbienceProfile` and its sub-shapes (`WindCharacter`, `InsectCharacter`,
-`WaterCharacter`, `BirdCharacter`, `RoomToneCharacter`, `ReverbCharacter`),
+### `ambience.ts`: `NightAmbience`
+The air: the wind, what it is in, and how quiet it is when there is none.
+`AmbienceProfile` and its parts (`WindCharacter`, `RoomToneCharacter`, `ReverbCharacter`:
+what sort of a place it is, how much of anything goes round it, and how much of what is a long
+way off does),
 `DEFAULT_AMBIENCE_PROFILE`, `resolveAmbienceProfile(input, base?)`,
-`AMBIENCE_PRESETS` (`lakeside`, `pineRidge`, `canyonMouth`, `winterHollow`),
-`AmbienceConditions`, and the pure curves `nightFactor`, `insectActivity`,
-`birdCallRate`, `windLevel`, `windCutoff`, `insectVoiceCount`. `BIRD_SPECS`
-describes the loon/owl/nightjar calls as data.
-`NightAmbience`: `start`, `stop`, `setProfile`, `setConditions`, `pump`,
-`insectActivityLevel`, `insectVoicesActive`, `birdCallsScheduled`, `dispose`.
+`ambienceFromCampsite(id, spec)`, which reads a campsite's own file, `inTheWind(material)`,
+which reads the one sentence in it about what the wind is in, and the pure curves
+`windLevel`, `windCutoff` and `frontLevel`.
+`NightAmbience`: `start`, `stop`, `setProfile`, `setWind(windMs, front | null)`, `hold(forS)`,
+`running`, `profile`, `dispose`.
+
+### `water.ts`: `WaterBed`
+The water, by what it does, from where it is: `running`, `rushing`, `tidal`, `lapping`,
+`slow`, under the stones, and steam out of the ground. A tarn is still, and has nothing. A
+creek is as loud as it is `high` tonight, and with little in it there is nothing that falls.
+`WaterBed`: `place(there | null)`, `setState(x, z, chop)`, `turn(semitones, forS?)`,
+`hurry(forS)`, `hold(forS)`, `heard`, `pump`, `dispose`.
+
+### `insects.ts`: `InsectChorus`
+Whoever sings all night. `WHO_SINGS` is by campsite: what each one sings, where it is, how
+loud, how often, and on what sort of a night. Ashfall has nobody, because its file says so.
+`InsectChorus`: `place(id, perches)`, `setState(evening)`, `hush(forS, together)`, `stop`,
+`singing`, `many`, `pump`, `dispose`.
+
+### `far.ts`: `FarKit`
+What is heard from a long way off: `FAR`, forty-one of them by the id they have in the
+campsite's file, each with the sentence it was made from over it. `DOES_TO_THE_BEDS` is
+for the ones that are something happening to a sound that was going already. Five are
+calls that somebody else here has: the loon, the curlew, the coyotes, a cow and thunder. And
+three are a line of wind on its way over, which is not played at all. The simulation sends
+one (`bringTheWind`), and it is heard because the wind is. Three more in `FAR`
+are not heard on any night but come of something that takes place (a snowfield that lets go; a storm, and the
+fence under it), and the bridge plays them when the simulation says that it has got that far.
+`FELT_MS` says which are felt, and for how long.
+`FarKit`: `play(id, { at, to })`, which says when it will be over, `stop`, `dispose`.
+**A new far-off sound in a manifest has to be one of those four things**, and there is a
+test that fails until it is.
 
 ### `machine.ts` — `MachineKit` (SM-01)
 Pure data: `RELAY_CHARACTERS` / `relayCharacter(index)` / `RELAY_COUNT`,
@@ -105,10 +138,10 @@ Pure data: `RELAY_CHARACTERS` / `relayCharacter(index)` / `RELAY_COUNT`,
 
 Methods (each returns the audio-clock time it finishes, and takes an optional
 `when` for scheduling ahead):
-`latchClunk()`, `switchDetent()`, `relayClick(index)`, `compressorStart()`,
+`latchClunk()`, `switchDetent()`, `leverThrow()`, `relayClick(index)`, `compressorStart()`,
 `compressorStop()`, `fanRamp(targetSpeed, rampSeconds?)`,
 `refrigerantFlow(when?, duration?)`, `frostCrackle(intensity)`,
-`completionTone()`, `beep(kind)`, `crtWhine(on)`, `doorOpen()`,
+`completionTone()`, `beep(kind)`, `crtWhine(on)`, `doorOpen()`, `doorShut()`,
 `vaporRelease(when?, strength?)`, plus `pump`, `compressorRunning`, `fanSpeed`,
 `fanParams`, `frostIntensity`, `crtOn`, `dispose`.
 
@@ -120,35 +153,93 @@ Pure data and maths: `RadioBandKind`, `RadioSegmentKind`, `RadioAudioState` /
 `RADIO_HISS_PEAK`, `RADIO_PROGRAMME_PEAK`, `RADIO_WHISTLE_PEAK`.
 
 `RadioKit`: `setPower(on)`, `bandChange()`, `setReception(partial)`,
-`playSegment('primary' | 'bleed', programme | null)`, `segmentOf(slot)`, plus
-`pump`, `powered`, `state`, `params`, `programmeEvents`, `dispose`.
+`playSegment('primary' | 'bleed', programme | null)`, `segmentOf(slot)`,
+`intoIt(slot)` (seconds), `hearBehind(what | null)` (something in the room that
+the station is playing in), plus `pump`, `powered`, `state`, `params`,
+`programmeEvents`, `dispose`.
 
 Routed to the **`ambience`** bus, through its own `SpatialEmitter` — the radio
-is an object sitting on the log, so it is placed like one. It does not get a bus
+is an object that stands somewhere, so it is placed like one. It does not get a bus
 of its own: it already has a diegetic volume knob (`RadioState.volume`), and one
 more fader in the settings screen would be a knob to explain rather than a knob
 anyone wants.
 
-### `wildlife.ts` — `WildlifeKit`
-Pure: `WildlifeAudioPhase`, `WildlifeAnimalAudio`, `WildlifeArchetype` /
-`WILDLIFE_ARCHETYPES`, `WildlifeVoiceSpec`, `speciesVoice(id, shyness,
-curiosity)`, `individualVoice(spec, individualId)`, `MAX_CALL_SECONDS`,
-`PHASE_MOVEMENT_RATE` / `movementRate`, `PHASE_CALL_RATE` / `callRate`,
-`WILDLIFE_AUDIBLE_METRES`, `distanceCutoffHz`.
+### `stations.ts`, and what it is put together from
+What a station plays, as its campsite's file has it (`plays`).
+`SCORES[sound](seed, seconds, particulars)` is a `Score`: who plays what, when, for how long and how
+loud, and who says what in between, in order, and the same one from the same seed. It is a list, so
+it can be tested without a sound being made.
 
-`WildlifeKit`: `setAnimals(list)`, `setWatched(on, x, y, z)`, `call(animal)`,
-`rustle(x, y, z, distanceM, effort)`, `twigSnap(...)`, `startle(animal)`,
-`tookObject(...)`, `voiceFor(...)`, plus `start`, `pump`, `watched`, `tracked`,
-`callsScheduled`, `dispose`. Also on the **`ambience`** bus; it owns a pool of
-`SpatialEmitter`s because every animal is somewhere different.
+| File | What is in it |
+| --- | --- |
+| `score.ts` | What is written down: `Played`, `Spoken`, and for the set itself when there is anybody there (`onAir`) and how much of the static they hold down (`quiets`). `Sheet` is for writing on. `laidOut`, `paced` and `goesEven` have a piece come home when its time is up, and not before. |
+| `tunes.ts` | Chords as they are pencilled over the music, and a tune over them that asks something, answers it, asks again and comes home. |
+| `records.ts` | Fourteen ways of playing, from a tape going round to a brass band. |
+| `signals.ts` | What goes by a rule: Morse, the minute, six pips, a buzz, a music box, a carrier. |
+| `talk.ts` | Whoever is talking, given their time: a breath at a comma, a longer one at a full stop, and the button of a set that somebody is holding. |
+| `words.ts` | How each word sounds, written down by hand. **A word that is not in there is not said.** |
+| `speakers.ts` | Twenty-eight people. What makes one of them nobody else is how high they speak and how far up and down that goes, how far it is from there to their lips, how much of it is breath, and how long they take. |
+| `saying.ts` | The mouth. `Speaking` works out a phrase a few words at a time. |
+| `instruments.ts`, `players.ts` | One note of each, sample by sample (`noteOf(bank, by, which)`), and how it is played. It is played at the speed that makes it the height it is wanted at. |
+| `bandstand.ts` | Plays a score from wherever it has got to (`play(score \| null, into)`, `into`, `pump(now)`). It takes what is coming up half a second ahead, thinks of what is said two seconds before it is, and makes no more than one note in one go, because a picture is drawn meanwhile. |
+
+### `creatures.ts` and `wildlife.ts`: `WildlifeKit`
+`CREATURES` is what each of the animals says, out of what its own campsite's file says it
+sounds like, and how it is heard getting about: `says`, `or`, `alarm`, `loud`, `nearM`,
+`often`, `once`, `answers`, `heavy`, `hushed`. `creatureOf(id)` is that, and somebody who
+says nothing for one that is not in there. `FAR_OFF` is the few of them that are heard from
+further off than they can be seen.
+Pure, in `wildlife.ts`: `offTheRest(individualId)`, `PHASE_MOVEMENT_RATE` / `movementRate`,
+`PHASE_CALL_RATE` / `callRate`, `WILDLIFE_AUDIBLE_METRES`, `distanceCutoffHz`.
+
+`WildlifeKit`: `setAnimals(list)`, `setWatched(on, x, y, z)`, `call(animal)`, `move(animal,
+effort)`, `startle(animal)`, `tookObject(...)`, plus `start`, `pump`, `watched`, `tracked`,
+`dispose`. Also on the **`ambience`** bus; it owns a pool of `SpatialEmitter`s because every
+animal is somewhere different.
+
+### `falling.ts`, `calling.ts`, `soak.ts`, `mothsheet.ts`, `shadowplay.ts`, `register.ts`, `listening.ts`, `whistle.ts`, `rail.ts`
+One kit each, on the **`ambience`** bus, and each file starts with a list of what is
+in it. `falling.ts` is rain, snow and thunder. `calling.ts` is a clap, a voice, the
+loon, and what the narrows, the slot, the wash and the headwall send back (`Echoes`), which
+anything loud asks for by also playing into `carries`. `soak.ts` is the hot tub at Ashfall: the pipe, the
+note of the box as it fills, and the hole. `mothsheet.ts` is the sheet at Pine Hollow
+and whoever is on it. `shadowplay.ts` is what answers a shadow at Lantern Mesa: coyotes
+several ridges over, who start as one, become six and stop in the middle of a note, and
+something small drumming its feet. `register.ts` is the tin at Meltwater Cirque, the book in
+it and a pencil that is as loud as it is quick, and is on **`foley`**, because all of that is
+in their hands. `listening.ts` is the wind in the wall at Foxglove Fells, to an ear that is
+against it: the five gaps that are nearest, each of them breath and as much of a note as there
+is in that, the one that whistles, and a curlew that answers. `whistle.ts` is a blade of
+grass at Sweetgrass Coulee, being picked, flapping, hissing and at last speaking, and a cow
+that has heard it. `rail.ts` is a boot on a rail at Copperline Halt, the clank where two of
+them meet, coming off into the ballast, and the one note that the wind finds in the gantry, for
+anybody who has walked out to it. The levels in those last seven were set against the fire's,
+which is 0.15 rms from the log.
+
+**One-shots stop at the mixer's ceiling, which is 1.** Asking `Synth` for a peak of 2 gives 1,
+and says nothing. What has to be louder than that goes through a gain of its own afterwards, as
+the clank does.
+
+### `calls.ts`
+A call written down as somebody would whistle it: a `Line` of corners, each so far in, so
+high and so loud. `sing` plays one, `say` plays several one after another, and `again` is so
+many of the same. `Sung` is whose mouth it is in: its partials or its wave, what shape the
+mouth is, how rough, and how much of it is breath. Curlews, a loon, a howl and some yips are
+written down in it already.
 
 ### `foley.ts` — `FoleyKit`
 `SizzleState`, `SizzleParams`, `sizzleParams(state, out)` (pure),
 `FOOTSTEP_MATERIALS` / `FOOTSTEP_SPECS` / `footstepSpec`, `STICK_ACTIONS`.
+`floorOf(ground)` is what a campsite's floor is to walk on, and `inWeather(floor, weather)`
+is what that is in the rain or the snow. Which of them anybody is on just now is
+`scene/underfoot.ts`: boards, ballast, stone, water, or the floor. On a ladder it is `iron`,
+which rings, and a `ring` in its spec says for how long.
 Methods: `startSizzle`, `stopSizzle`, `setSizzleState`, `pump`,
 `ignitionWhoosh(scale?)`, `blowOut(strength?)`, `grahamSnap()`,
 `chocolateFracture()`, `squish(strength?)`, `stickHandling(action)`,
-`footstep(material, intensity?)`, `dispose`.
+`footstep(material, intensity?)`, `creak(intensity?)` for a board that is loose,
+`plop(size?, loud?)` for anything that goes into the water, `skip(fast?, loud?, ruffled?)` for
+a stone that touches it and goes on (the faster, the higher), `dispose`.
 
 ### `spatial.ts`
 `SpatialEmitter` (`input`, `panner`, `setPosition`, `setOrientation`, `setGain`,
@@ -162,16 +253,26 @@ Methods: `startSizzle`, `stopSizzle`, `setSizzleState`, `pump`,
 `SPACE_TYPES` (`openForest`, `clearing`, `canyon`, `snowfield`, `indoorSmall`),
 `SPACE_PRESETS`, `ImpulseSpec`, `generateImpulseResponse(spec, sampleRate, seed)`,
 `impulseSampleCount`, `tailEnvelope`, `mixingTimeSeconds`, `ImpulseCache`.
-`ReverbBus` (`input`, `setSpace`, `setWet`, `setDamping`, `createSend`,
-`space`, `wet`, `dispose`) and `DEFAULT_REVERB_SENDS`.
+`ReverbBus` (`input`, `setSpace`, `setWet`, `setDamping`, `createSend`, `tidy`,
+`space`, `wet`, `dispose`) and `DEFAULT_REVERB_SENDS`. `setSpace` puts the new space
+beside the old one and hands over to it in 0.15 s. What was sent to the old one rings
+on there until its tail is over, and then `tidy` takes it down.
+`ImpulseSpec.gain` is how loud the tail of something that goes on is next to what was sent
+in, and the gain of an early reflection is how loud that one is. So 1 is as loud as the
+thing itself, whatever the tail's length and the sample rate are.
 
 ### `noise.ts` / `buffers.ts`
 `fillWhiteNoise`, `fillPinkNoise`, `fillBrownNoise`, `fillBlueNoise`,
 `fillVelvetNoise`, `fillGrain`, `fillImpulseTrain`, `generateNoise`,
 `crossfadeLoopInPlace`, `loopEndFor`, `normalizeInPlace`, and the analysis
 helpers `peakOf`, `rmsOf`, `zeroCrossingRate`, `windowedRms`, `correlation`.
+`turnOf(shape)` is one turn of anything that goes round, worked out once, and
+`after(turns, turn)` is where it has got to: ten times as quick as asking `Math.sin`.
+`fillBubbles` is a great many small notes that each go up as they go, which is what
+running water is.
 `NoiseBank` caches the `AudioBuffer`s (`loop`, `loopEnd`, `grain`,
-`grainForBrightness`, `velvet`) that every layer shares.
+`grainForBrightness`, `velvet`) that every layer shares, and `made(name, seconds, fill)`
+keeps anything else that is worth making once.
 
 ### `envelopes.ts`, `math.ts`, `rng.ts`, `voices.ts`, `synth.ts`, `layer.ts`, `context.ts`
 Envelope maths (`percussiveValueAt`, `adsrValueAt`, `timeConstantForDecay`,
@@ -195,10 +296,13 @@ on call counts — level, pitch, stereo placement, spectral balance, envelope
 shape, sample-exact determinism. It models param automation (including
 `setTargetAtTime` starting from wherever the param genuinely is, and signals
 connected into a param), RBJ biquads, oscillators, buffer sources with looping
-and playback rate, both panners, delay and the compressor. It does **not** model
-convolution — the reverb return renders as silence, so anything measured through
-it is the dry mix — and it renders HRTF as equal-power panning. Those caveats are
-listed at the top of the file and repeated wherever a test relies on them.
+and playback rate, both panners, delay, convolution and the compressor. It renders HRTF as
+equal-power panning. Next to that, a browser has what comes from somewhere about four
+decibels louder below 400 Hz, and duller on top. It works out nothing that is silent, which
+is most of a long sound most of the time, so what it says is the same and it says it up to
+ten times sooner. A test that has no use for the echo says `reverb: { wet: 0 }`, and then it
+costs nothing either. Those caveats are listed at the top of the file and repeated wherever a
+test relies on them.
 Measurement helpers: `renderPeak`, `renderRms`, `renderChannelRms`,
 `largestDiscontinuity`, `largestEnvelopeStep`, `dominantFrequency`,
 `spectrumOf`, `bandFraction`, `pannerGains`.
@@ -217,14 +321,32 @@ Measurement helpers: `renderPeak`, `renderRms`, `renderChannelRms`,
 | Crackles | Poisson-scheduled grains from the shared grain bank, band-passed, fast attack + exponential tail, randomly panned and pitched. ~9 % are a lower, duller, longer "pop" — a sap pocket letting go. |
 | Wind | Not a layer: a sine LFO summed into the roar's **gain** *and* **cutoff** params. WebAudio adds connected signals to a param's automation value, so this coexists with the `setTargetAtTime` moves the state update makes. |
 
-### Night ambience
-Wind is band-passed pink noise with a slow gust LFO modulating level and cutoff
-together, plus a brighter "through the trees" band. Water is brown noise for the
-body with a band-passed detail layer, distance-filtered. Insects are band-passed
-**triangle** pulse trains — several voices, each detuned, each gated by its own
-Poisson process, `pulsesPerChirp` blips at `chirpRateHz`. Birds are two-operator
-FM with a swept carrier and a band-pass to place them in the distance. Room tone
-is a very quiet low-passed brown bed.
+### The night
+A campsite's file is the brief for all of this, and its `arrival.firstHeard` is the first line of
+it. No two are alike, and one of them is next to nothing.
+
+**The wind** is a band of pink noise, and more of it, and higher, the harder it blows. How hard
+is taken against what is usual *here*, so an ordinary night on the fells and one in the wood are
+both ordinary. What it goes through is most of what anybody hears of it: needles, grass, leaves
+and heather are each a band of their own, taken from the sentence about it in the file, and where
+it says there is nothing for wind to move, there is nothing. Where there is a note in something it
+finds that once it blows hard enough. The gantry's is the same tube that `rail.ts` has. A line of
+wind on its way over is heard as an edge, from where that is.
+
+**The water** comes from where the water is. A creek is bubbles, thousands of them, each one a
+small note going up, over a sheet of noise, from two places along it where it goes over something.
+The sea is one wave and then another, from two places along the beach that do not wait for each
+other. A lake laps one lap at a time and never quite in time, more often once the wind has got up.
+All of it has a note, so that something upstream can change it.
+
+**What sings** is somebody, somewhere. Each song is worked out once into a loop, stroke by stroke,
+at the pitch of a warm night, and goes slower and lower on a cold one. Anything loud stops the lot
+at the same moment, and then they come back one at a time.
+
+**What is heard a long way off** is whatever the sentence in the file says, as it goes. How far
+away it is, is in how it sounds, and never in how much of it is left: the air takes the top off,
+and a place that gives anything back gives that back as well. Where each of them is, is worked out
+in `scene/whence.ts` out of the words in the file, and two of them can be seen from there too.
 
 ### SM-01 (the signature kit)
 Three techniques do most of the work:
@@ -242,6 +364,7 @@ Three techniques do most of the work:
 | --- | --- |
 | `latchClunk` | Scrape (band-pass swept 2.6 k→1.3 k) → gap → thunk + broadband impact + inharmonic steel ring. |
 | `switchDetent` | 0.6 ms tick at 3.4 kHz + short plastic modal ping + a quieter return-spring click 21 ms later. |
+| `leverThrow` | Four teeth going by, quicker as it comes down, then a knock at the bottom 0.12 s later, where the first relay goes. |
 | `relayClick(i)` | Coil thump (62–210 Hz) then contact snap (0.9–5.2 kHz) with 0–3 bounces. Five characters differing in register, brightness, bounce count and decay. |
 | `compressorStart` | Contactor click; harmonic stack glides from 42 % to running speed over 1.1 s under a broadband surge; settles into a hum with mains ripple at 2× line, casing rattle, and a permanent 0.063 Hz ±0.4 % pitch drift. |
 | `compressorStop` | Contactor click, hum droops and dies over 0.75 s, then refrigerant equalising. |
@@ -252,6 +375,7 @@ Three techniques do most of the work:
 | `beep(kind)` | `confirm` / `deny` (two falling steps) / `nudge` / `tick`. Square or triangle, low-passed, 2 ms edges, peak ≤ 0.26. |
 | `crtWhine(on)` | ~8.4 kHz sine + a quiet 2nd harmonic, gain 0.012, 0.13 Hz wobble. Deliberately an octave below a real 15.7 kHz flyback, which is inaudible to many adults and painful to the rest. |
 | `doorOpen` | Gasket peel (band-pass swept 900→260 Hz) → seal thump → latch + insulated-panel ring → air inrush. |
+| `doorShut` | Air squeezed out past the gasket → the weight of it → the panel. Nothing comes in. |
 | `vaporRelease` | Valve crack, then a band-pass swept 3 k→700 Hz over 0.42 s, plus a low pressure component. |
 
 ### The radio
@@ -273,6 +397,8 @@ a carrier is arriving) and `beat = 1 − exp(−x²·14)` (a zero-frequency beat
 silence by definition). The level therefore peaks a little off-station and dies
 as you land on it — turn the knob, and if the whistle descends you are getting
 closer. This is why you rock an analogue dial back and forth to find the bottom.
+Let go of it close enough and it finds the bottom by itself (`HOLDS_ON` in
+`packages/sim/src/radio.ts`), and the whistle is heard to run down to nothing.
 
 Programme material is synthesised from `ProgrammeSegment.seed`, which the
 simulation hands over expressly so the same broadcast is the same broadcast on
@@ -287,6 +413,13 @@ RNG.
 | `code` | Slow seeded tones in groups. Atmosphere only: the pitches carry nothing and nothing anywhere requires having heard one (spec §8). |
 | `interference` | Band-passed noise with an LFO wandering the centre frequency, plus occasional bursts of something else beating against the carrier. |
 | `silence` / `carrier` | Dead air and an unmodulated carrier: both nearly silent, both quieter than programme, and *different from each other* — a transmitter that is on but saying nothing is not the same sound as one that is off. |
+| any of them that says what it `sounds` like | None of these. It is a score, out of `stations.ts`, and it is come in on where it is. Every station of a campsite's own says so. The others are for whoever the service sends. |
+
+**It is as loud as a radio.** What comes out of `RadioKit` was set against itself and sounded
+well, and beside the fire it was twenty-four decibels under everything else. `SET_IS_LOUD` in
+`engine.ts` is what it goes up by on its way out, and the hiss and the whistle have come down by as
+much as keeps them under whoever is there (`RADIO_HISS_PEAK`, `RADIO_WHISTLE_PEAK`).
+`audio-stations.test.ts` asks it of the whole night from the seat.
 
 Power and band changes are ramps, never switches, and the receiver's graph stays
 alive across a power cycle (a stopped `OscillatorNode` can never be restarted,
@@ -299,27 +432,19 @@ it is the classic way to introduce the click you were trying to avoid.
 Spatial first: the point of the system is an animal you can hear behind you and
 cannot see. Everything goes through a `SpatialEmitter`.
 
-There is **no per-species audio data in the content package** and none was added.
-A species has an id, a `shyness` and a `curiosity`, and that is enough:
+What each of them says is written down in `creatures.ts` as lines, from what its own campsite's
+file says of it: one that falls down the scale and slows as it goes, one flat croak, somebody
+laughing quietly at the far end of a corridor. It used to be made out of the letters in its name,
+so a barn owl whistled and a heron trilled. A good many of them are silent in their own files, and
+those say nothing. The one at the fire tonight is off what the rest of its kind sound like by less
+than a semitone, which is enough to know the fox by and never enough to be another animal.
 
-* **The id seeds the voice.** `speciesVoice` is pure, so a species sounds like
-  itself everywhere, and a new species in a manifest gets a voice without anyone
-  authoring one. Four archetypes — `whistle` (two-operator FM with a glide),
-  `chitter` (fast AM buzz), `huff` (low and breathy), `trill` (a buzzy roll).
-* **Shyness sets register and carry**: 420 Hz at `shyness 0` up to 2.5 kHz at
-  `shyness 1`, quieter and with less breath behind it as it rises. Shyness is
-  also rarity in this model, so the rarest thing at a campsite is also the
-  thinnest sound in it.
-* **Curiosity sets expression**: FM index, repeat count and interval width.
-* **The individual id detunes it** by under a semitone with a few per cent on the
-  length — enough to recognise the fox, never enough to read as another animal.
-
-Movement foley is leaf litter: a soft body thump plus a stochastic grain cluster,
-scheduled by a Poisson process whose rate comes from each animal's phase and
-shyness, with a twig snap 7 % of the time (22 % for something fleeing). Distance
-takes the top off (`distanceCutoffHz`) and the panner does the level, so the two
-never fight. `startle` is a scramble plus optional wingbeats; `tookObject` is a
-small knock and a drag.
+What one sounds like going about is what it is going about *on*: claws on bark, a hoof on ballast,
+a wing, or the floor there is here. A small one is heard from close to and a large one from a good
+way off, an owl is never heard to fly at all, and nothing is heard under water. How often is a
+Poisson process whose rate is its phase and how shy it is. Distance takes the top off
+(`distanceCutoffHz`) and the panner does the level, so the two never fight. A raven that has been
+listening to the machine does the machine.
 
 **Being watched** is a low, quiet, slowly-rising presence at the watcher's
 bearing: brown noise low-passed at 220 Hz, peak 0.014, four seconds of fade in
@@ -343,9 +468,18 @@ Each space is data (`ImpulseSpec`) rendered to a stereo IR: pre-delay silence,
 a diffuse tail of damped, optionally sparse noise under an exponential envelope,
 energy building linearly over the **mixing time** so early reflections are
 audible as distinct events, then discrete reflections stamped on top with a
-per-channel time jitter for width. IRs are peak-normalised as a pair (preserving
-the stereo image), scaled to the preset gain, and cached per space + sample rate
-+ seed.
+per-channel time jitter for width. The tail is made as loud as its gain says for
+something that goes on (each ear divided by the root of its own energy), and each is
+cached per space + sample rate + seed.
+
+They used to be as high as the gain at their loudest sample. Whatever goes on is the sum
+of all of the tail, so the longer that was the louder it came back: the fire at the three
+canyons ten decibels louder than the fire.
+
+What is a long way off goes round the place before it gets here. So it is sent in
+separately, and by more (`ReverbCharacter.afar`): an owl rings, and a fire at somebody's
+feet hardly does. What comes back *whole*, a moment later, is not this. That is `Echoes`,
+in `calling.ts`.
 
 ---
 
@@ -364,15 +498,18 @@ the stereo image), scaled to the preset gain, and cached per space + sample rate
 A dead fire (`intensity = emberHeat = 0`) produces **exactly zero** crackles —
 silence is information too.
 
-### `AmbienceConditions`
+### The night
 
 | Input | Drives |
 | --- | --- |
-| `windSpeed` | Wind level ×0.35→1.6, band centre ×0.7→1.9, leaf band 2.6→4.8 kHz, gust depth; suppresses insects above 0.45 and birds above 0.55. |
-| `temperatureC` | Insects fade in across `minTemperatureC … +7 °C` and are **exactly zero** below it. |
-| `playerLoudness` | Insects hush from `loudnessThreshold` over +0.25; birds stop by 0.95. |
-| `timeOfDay` (0..1, 0 = midnight) | `nightFactor` — full at night, zero at midday, smooth dusk/dawn ramps. Scales insects ×0.25→1 and birds ×0.35→1. |
-| `wetness` | Insects ×`(1 − 0.65·wetness)`. |
+| The wind where they are standing, over what is usual here | Wind level, to the power 1.7 and never more than five times what it is on an ordinary night; band centre ×0.7→1.9; everything it moves; and each note in anything, between the two speeds in the profile. |
+| `weather.line` | The edge of it: how far off (`frontLevel`) and from which way. |
+| Where the listener is | How near the water is, and to which part of a creek; which of the crickets is close. |
+| `water.chop` | How often a lake laps, and how much there is on a sheet of water. |
+| `temperatureC` | How fast and how high they sing. None at all below 1 °C and all of them by 7 °C. |
+| `dark`, and how long since sunset | Who is out: a mosquito for an hour, brine flies until it is dark, cicadas all day as well. |
+| `wetness` | Rain sends most of them in. |
+| `loud` (a shout, a clap, a whistle, something that howled, a camera, somebody getting up off the log) | Above 0.2 they all stop, and come back one at a time over the next fifteen seconds. |
 
 ### `SizzleState`
 
@@ -387,8 +524,8 @@ silence is information too.
 
 | Input | Drives |
 | --- | --- |
-| `hiss` | Hiss gain `0.22 · bandLevel · hiss^1.15`, low-pass cutoff (28 %→100 % of the band's ceiling) and high-pass together — level *and* bandwidth. |
-| `detune` / `halfWidth` | `x = |detune| / halfWidth`. Whistle frequency `x · whistleSpan` (900 Hz per half-width on FM, 1250 on AM, 1500 on shortwave), capped at 4.6 kHz; whistle gain `0.085 · exp(−x²·0.3) · (1 − exp(−x²·14))`. |
+| `hiss` | Hiss gain `0.06 · bandLevel · hiss^1.15`, low-pass cutoff (28 %→100 % of the band's ceiling) and high-pass together — level *and* bandwidth. |
+| `detune` / `halfWidth` | `x = |detune| / halfWidth`. Whistle frequency `x · whistleSpan` (900 Hz per half-width on FM, 1250 on AM, 1500 on shortwave), capped at 4.6 kHz; whistle gain `0.05 · exp(−x²·0.3) · (1 − exp(−x²·14))`. |
 | `clarity` | Programme gain `0.34 · clarity^0.75`, and opens the receiver's audio stage from 42 % to 100 % of the band's cutoff. |
 | `bleed` | Bleed gain `0.34 · 0.42 · bleed^1.3 · (1 − 0.45·clarity)` and its cutoff, 700→1900 Hz. |
 | `hum` | `0.055 · bandHumLevel · hum^1.1`, applied after the volume control. |
@@ -399,14 +536,13 @@ silence is information too.
 
 | Input | Drives |
 | --- | --- |
-| `speciesId` | Seeds the whole voice — archetype, glide, FM ratio, repeats, filter. |
-| `shyness` | Base frequency 420→2500 Hz, peak 0.4→0.15, breath 0.55→0.06, filter Q 0.8→2.4, and ×1→×0.45 on how often it disturbs the undergrowth. |
-| `curiosity` | FM index, repeat count, gap between repeats, interval width, and call rate ×0.55→×1.5. |
-| `id` (individual) | ±a semitone, ±9 % duration, ±12 % peak. |
-| `phase` | Rustle rate (`PHASE_MOVEMENT_RATE`: 3.2/s fleeing → 0.12/s watching → 0 absent) and call rate (`PHASE_CALL_RATE`). A watching animal is nearly silent, because stillness is the mechanic. |
-| `distanceM` | Air and undergrowth take the top off (`distanceCutoffHz`); beyond 26 m there is nothing to hear over the fire. Level is the panner's job. |
-| `alarm` | Shortens the call ×0.72, lifts it ×1.18 and adds a repeat above 0.6. |
-| `interest` | Call rate ×0.7→×1.35. |
+| `speciesId` | All of what it says, and how heavy it is (`creatures.ts`). |
+| `shyness` | ×1→×0.45 on how often it disturbs anything. Shy animals place their feet carefully. |
+| `curiosity` | Call rate ×0.6→×1.4. |
+| `id` (individual) | ±4.5 % in pitch and a little in length. |
+| `phase` | Rate of moving (`PHASE_MOVEMENT_RATE`: 3.2/s fleeing → 0.12/s watching → 0 absent) and of calling (`PHASE_CALL_RATE`). A watching animal is nearly silent, because stillness is the mechanic. |
+| `on`, `moving` | What it is heard on, and whether it is on its way or only shifting its feet. |
+| `distanceM` | Air and undergrowth take the top off (`distanceCutoffHz`); beyond 26 m there is nothing to hear over the fire, and for something small a good deal less than that. Level is the panner's job. |
 
 ### Machine
 `fanRamp(speed)` → level `0.34·s^1.15`, cutoff 260→5200 Hz (log), blade tone
@@ -428,12 +564,13 @@ silence is information too.
   no call site can forget it.
 * **Nothing depends on hearing.** The engine is a redundant channel: it never
   carries information that is not also available visually, and every mapping is
-  a pure function the UI can read (`mapFireState`, `insectActivity`,
-  `fanCurve`, `frostTickRate`, `mapRadioState`, `speciesVoice`, `movementRate`)
-  to drive an equivalent visual or haptic cue. The two layers that carry the
-  most information — the dial and the animals — also produce **subtitle lines**:
+  a pure function the UI can read (`mapFireState`, `windLevel`,
+  `fanCurve`, `frostTickRate`, `mapRadioState`, `movementRate`)
+  to drive an equivalent visual or haptic cue. Whatever is heard from a long way off
+  has a caption that is its own label, a few words in one pair of brackets, and the two
+  that are felt before they are heard are felt (`FELT_MS`). The dial and the animals also produce **subtitle lines**:
   `AudioBridge.update` returns an `AudioCue` whenever a station identifies
-  itself, a segment changes, or something appears out of the dark. The copy is
+  itself, a segment changes, or something appears out of the dark and has been heard to. The copy is
   `describeReception` and `describeSighting` from the simulation, never a
   parallel vocabulary invented in the audio layer, and the caller decides
   whether the player has subtitles switched on. When
@@ -444,7 +581,7 @@ silence is information too.
 
 ## Performance
 
-* **The per-frame path allocates nothing.** `setState`/`setConditions`/
+* **The per-frame path allocates nothing.** `setState`/`setWind`/
   `setSizzleState` write into pre-built parameter objects and call
   `setTargetAtTime`. There is a regression test asserting that 200 `setFireState`
   calls create zero nodes.
@@ -468,19 +605,28 @@ silence is information too.
 ## Tests
 
 ```
-npx vitest run apps/web/test/audio.test.ts        # pure maths + scheduling
+npx vitest run apps/web/test/audio.test.ts           # pure maths + scheduling
 npx vitest run apps/web/test/audio-offline.test.ts   # the renderer's own proof
-npx vitest run apps/web/test/audio-radio.test.ts
-npx vitest run apps/web/test/audio-wildlife.test.ts
+npx vitest run apps/web/test/ambience.test.ts        # what the wind makes of each campsite's file
+npx vitest run apps/web/test/audio-night.test.ts     # wind, water and whatever sings
+npx vitest run apps/web/test/audio-far.test.ts       # everything from a long way off
+npx vitest run apps/web/test/whence.test.ts          # where that is, and what can be seen of it
+npx vitest run apps/web/test/audio-animals.test.ts apps/web/test/audio-wildlife.test.ts
 npx vitest run apps/web/test/audio-world.test.ts     # the bridge, and the whole mix
+npx vitest run apps/web/test/audio-echo.test.ts      # what each campsite hands back
+npx vitest run apps/web/test/audio-stations.test.ts  # every part of every station, through the set
+npx vitest run apps/web/test/audio-talk.test.ts apps/web/test/audio-records.test.ts apps/web/test/audio-signals.test.ts
 ```
 
+and one for each of the kits (`audio-calling`, `audio-rail`, `audio-soak`, …).
+
 `audio.test.ts` covers the pure maths and the scheduling through
-`FakeAudioContext`. The four newer files assert on **rendered samples** instead,
+`FakeAudioContext`. The rest assert on **rendered samples** instead,
 via `offline.ts`: the whistle's pitch really tracks the dial and really falls to
 nothing on the station, hiss really dominates between stations, the same segment
 seed really renders bit-identical samples twice, a call really lands on the
-correct side of the stereo field, nothing steps at power on/off or a band change,
+correct side of the stereo field, a foghorn really has two notes and an aircraft is
+really behind its own light, nothing steps at power on/off or a band change,
 and the whole mix really stays inside the headroom.
 `audio-offline.test.ts` exists because a confident number from a broken
 instrument is worse than no number: it drives the renderer with sines, ramps,
@@ -488,48 +634,35 @@ filters and noise whose answers are known in closed form, and proves that the
 envelope-step measure can tell a cut from a fade where a sample-delta measure
 provably cannot.
 
-Covers the pure maths directly (noise colour ordering by zero-crossing rate,
-velvet impulse density, IR length/pre-delay/decay-monotonicity/early-reflection
-prominence/stereo decorrelation/damping, Poisson interval mean and budget
-behaviour, envelope phases, all four state→parameter mappings including hostile
-input, and the mixer state machine), and drives the engine end-to-end against
-`FakeAudioContext` for graph construction, bus routing, mute, reduced intensity,
-crackle scheduling rates, the latch's two-stage timing, relay distinguishability,
-compressor spin-up, fan geometry, spatial placement and determinism.
+Two things about that renderer are worth knowing before you ask it anything. It renders the
+graph as it stands at the *end*, so a node that has been unplugged by then was never there. And
+the lowest of a loud sound's partials is not always the note anybody would sing: a dog's is
+its mouth.
 
 ---
 
-## Measured gaps, found by rendering the shipping path
+## Listening to it without ears
 
-`npm run audio:soundscape` renders whole scenes through the real `AudioBridge`
-and measures each submix bus on its own. Three things it found are recorded
-here rather than in a report nobody will re-run, because each is a sound that
-exists in this directory and never reaches a player.
+`npm run audio:soundscape` renders whole scenes through the real `AudioBridge`, at the real
+campsites, and writes each of them as a WAV that anybody can play, with a picture of it and its
+numbers, into `artifacts/audio/`. There is a night for each campsite, by a low fire, with one of
+its far-off sounds in it; and one scene for each of the fifty-four, which are only made when they
+are asked for:
 
-**Footsteps are synthesised and never played.** `FoleyKit.footstep` works —
-called directly it puts a peak of 0.15 on the `foley` bus — and
-`FOOTSTEP_SPECS` describes five materials. Nothing calls it. `bridge.ts` has a
-`playFoley` switch covering every other one-shot and `FoleySound` has no
-`'footstep'` member; `cameraMotion.ts` computes a per-frame `footfall` flag
-under a comment saying it is "reported rather than acted on, so the audio layer
-can put a footstep exactly there", and nothing outside that file reads it. A
-fifteen-second render of a player walking at 1.4 m/s puts the `foley` bus at
-exact digital silence.
+```
+npm run audio:soundscape -- --only night-cicada_bottoms,far-foghorn
+```
 
-**The `ui` bus carries nothing.** `BUS_DESCRIPTIONS` calls it "Interface beeps
-and confirmations" and `Settings.tsx` gives it a slider, but every beep is a
-`MachineKit` method and `MachineKit` is built on the `machine` bus. Rendered:
-`beep('confirm')` puts 0.245 on `machine` and 0.000 on `ui`. The slider is
-connected to a `GainNode` that no source ever reaches, so moving it changes
-nothing a player can hear. Either route the beeps to `ui` or drop the fader.
+`npm run audio:record` takes the same things down from the game itself in a browser, and it
+takes as long as they last. [`tools/README.md`](../../../../tools/README.md) has both. A browser
+test can do the same: `putAnEarTo(page)` in `e2e/ear.ts` writes down what comes out of the page.
 
-**`wetness` has no layer to drive.** `AmbienceConditions.wetness` is mapped
-faithfully from `weather.precipitation` by the bridge, and the only thing it
-does is scale insect activity by `1 − 0.65·wetness` — which is documented in
-the mapping table below and is not a bug on its own. The consequence is: there
-is no rain and no snow in this engine. `NightAmbience` builds wind, leaf, water,
-water-detail, room-tone, insect and bird layers and no precipitation layer at
-all, so heavy rain differs from a clear night only by wind level and quieter
-crickets. Measured across the ten `WeatherKind`s, the ambience bus moves 8.8 dB
-from clear to storm, and the spectral centroid moves 2.5 % — one sound at ten
-volumes.
+The first of them also measures each bus by itself, because a sound that is made and never
+reaches the output looks just like one nobody wrote. That is how it was found out that footsteps
+were never played, that the slider for pages and buttons moved nothing, and that there was no
+rain. All three have been put right since, and so have the two largest, which it could not find.
+It had never been stood at a real campsite: fifty-two of the fifty-four things that these
+campsites say can be heard a long way off were a caption, and made no sound at all. And it took
+the echo for silence, and said so under every number, so nobody knew that at three campsites the
+echo was most of what there was to hear. What an instrument says it cannot do is where to look
+next.

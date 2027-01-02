@@ -7,7 +7,7 @@
 
 export const SPRITE_CELL = 32;
 export const SPRITE_SHEET = 'sprites/atlas.png';
-export const SPRITE_SHEET_SIZE = { width: 256, height: 384 } as const;
+export const SPRITE_SHEET_SIZE = { width: 256, height: 512 } as const;
 
 /** The same bezel again as a contiguous 3x3, for CSS `border-image`. */
 export const SPRITE_FRAME = 'sprites/frame.png';
@@ -42,6 +42,7 @@ export type SpriteName =
   | 'marker-reach'
   | 'obj-binoculars'
   | 'obj-camera'
+  | 'obj-chair'
   | 'obj-chocolate'
   | 'obj-graham'
   | 'obj-kindling'
@@ -50,6 +51,7 @@ export type SpriteName =
   | 'obj-marshmallow'
   | 'obj-passport'
   | 'obj-plate'
+  | 'obj-pool'
   | 'obj-radio'
   | 'obj-rod'
   | 'obj-sandwich'
@@ -58,6 +60,7 @@ export type SpriteName =
   | 'obj-stone'
   | 'obj-tinder'
   | 'obj-torch'
+  | 'obj-tub'
   | 'plate-idle'
   | 'plate-press'
   | 'plate-round-idle'
@@ -81,7 +84,9 @@ export type SpriteName =
   | 'state-time-dusk'
   | 'state-time-night'
   | 'state-weather-clear'
+  | 'state-weather-clear-night'
   | 'state-weather-cloud'
+  | 'state-weather-cloud-night'
   | 'state-weather-fog'
   | 'state-weather-overcast'
   | 'state-weather-rain'
@@ -97,15 +102,39 @@ export type SpriteName =
   | 'verb-add-log'
   | 'verb-bank'
   | 'verb-blow'
+  | 'verb-call'
+  | 'verb-climb'
+  | 'verb-climb-down'
+  | 'verb-cover'
+  | 'verb-dip'
+  | 'verb-hang'
   | 'verb-leave-out'
+  | 'verb-light-behind'
+  | 'verb-listen'
   | 'verb-look'
+  | 'verb-page-back'
+  | 'verb-page-on'
   | 'verb-photo'
+  | 'verb-plug'
   | 'verb-poke'
+  | 'verb-put-away'
+  | 'verb-radio-along'
+  | 'verb-radio-back'
+  | 'verb-rail'
+  | 'verb-rail-off'
+  | 'verb-rail-on'
   | 'verb-rake'
+  | 'verb-rod-back'
+  | 'verb-shadow'
+  | 'verb-sign'
   | 'verb-sit'
   | 'verb-stand'
   | 'verb-strike'
-  | 'verb-take';
+  | 'verb-take'
+  | 'verb-touch'
+  | 'verb-unplug'
+  | 'verb-walk-back'
+  | 'verb-whistle';
 
 export const SPRITES: Record<SpriteName, { readonly x: number; readonly y: number }> = {
   'bezel-bl': { x: 0, y: 0 },
@@ -136,68 +165,97 @@ export const SPRITES: Record<SpriteName, { readonly x: number; readonly y: numbe
   'marker-reach': { x: 32, y: 96 },
   'obj-binoculars': { x: 64, y: 96 },
   'obj-camera': { x: 96, y: 96 },
-  'obj-chocolate': { x: 128, y: 96 },
-  'obj-graham': { x: 160, y: 96 },
-  'obj-kindling': { x: 192, y: 96 },
-  'obj-log': { x: 224, y: 96 },
-  'obj-machine': { x: 0, y: 128 },
-  'obj-marshmallow': { x: 32, y: 128 },
-  'obj-passport': { x: 64, y: 128 },
-  'obj-plate': { x: 96, y: 128 },
-  'obj-radio': { x: 128, y: 128 },
-  'obj-rod': { x: 160, y: 128 },
-  'obj-sandwich': { x: 192, y: 128 },
-  'obj-seat': { x: 224, y: 128 },
-  'obj-sliders': { x: 0, y: 160 },
-  'obj-stone': { x: 32, y: 160 },
-  'obj-tinder': { x: 64, y: 160 },
-  'obj-torch': { x: 96, y: 160 },
-  'plate-idle': { x: 128, y: 160 },
-  'plate-press': { x: 160, y: 160 },
-  'plate-round-idle': { x: 192, y: 160 },
-  'plate-round-press': { x: 224, y: 160 },
-  'state-bite-crumbs': { x: 0, y: 192 },
-  'state-bite-half': { x: 32, y: 192 },
-  'state-bite-nibbled': { x: 64, y: 192 },
-  'state-bite-whole': { x: 96, y: 192 },
-  'state-fire-embers': { x: 128, y: 192 },
-  'state-fire-good': { x: 160, y: 192 },
-  'state-fire-low': { x: 192, y: 192 },
-  'state-fire-out': { x: 224, y: 192 },
-  'state-roast-browning': { x: 0, y: 224 },
-  'state-roast-burning': { x: 32, y: 224 },
-  'state-roast-cold': { x: 64, y: 224 },
-  'state-roast-scorching': { x: 96, y: 224 },
-  'state-roast-toasting': { x: 128, y: 224 },
-  'state-roast-warm': { x: 160, y: 224 },
-  'state-time-dawn': { x: 192, y: 224 },
-  'state-time-day': { x: 224, y: 224 },
-  'state-time-dusk': { x: 0, y: 256 },
-  'state-time-night': { x: 32, y: 256 },
-  'state-weather-clear': { x: 64, y: 256 },
-  'state-weather-cloud': { x: 96, y: 256 },
-  'state-weather-fog': { x: 128, y: 256 },
-  'state-weather-overcast': { x: 160, y: 256 },
-  'state-weather-rain': { x: 192, y: 256 },
-  'state-weather-snow': { x: 224, y: 256 },
-  'state-weather-storm': { x: 0, y: 288 },
-  'state-weather-wind': { x: 32, y: 288 },
-  'trace-ash': { x: 64, y: 288 },
-  'trace-cone': { x: 96, y: 288 },
-  'trace-feather': { x: 128, y: 288 },
-  'trace-prints': { x: 160, y: 288 },
-  'trace-scat': { x: 192, y: 288 },
-  'trace-scratch': { x: 224, y: 288 },
-  'verb-add-log': { x: 0, y: 320 },
-  'verb-bank': { x: 32, y: 320 },
-  'verb-blow': { x: 64, y: 320 },
-  'verb-leave-out': { x: 96, y: 320 },
-  'verb-look': { x: 128, y: 320 },
-  'verb-photo': { x: 160, y: 320 },
-  'verb-poke': { x: 192, y: 320 },
-  'verb-rake': { x: 224, y: 320 },
-  'verb-sit': { x: 0, y: 352 },
-  'verb-stand': { x: 32, y: 352 },
-  'verb-strike': { x: 64, y: 352 },
-  'verb-take': { x: 96, y: 352 },
+  'obj-chair': { x: 128, y: 96 },
+  'obj-chocolate': { x: 160, y: 96 },
+  'obj-graham': { x: 192, y: 96 },
+  'obj-kindling': { x: 224, y: 96 },
+  'obj-log': { x: 0, y: 128 },
+  'obj-machine': { x: 32, y: 128 },
+  'obj-marshmallow': { x: 64, y: 128 },
+  'obj-passport': { x: 96, y: 128 },
+  'obj-plate': { x: 128, y: 128 },
+  'obj-pool': { x: 160, y: 128 },
+  'obj-radio': { x: 192, y: 128 },
+  'obj-rod': { x: 224, y: 128 },
+  'obj-sandwich': { x: 0, y: 160 },
+  'obj-seat': { x: 32, y: 160 },
+  'obj-sliders': { x: 64, y: 160 },
+  'obj-stone': { x: 96, y: 160 },
+  'obj-tinder': { x: 128, y: 160 },
+  'obj-torch': { x: 160, y: 160 },
+  'obj-tub': { x: 192, y: 160 },
+  'plate-idle': { x: 224, y: 160 },
+  'plate-press': { x: 0, y: 192 },
+  'plate-round-idle': { x: 32, y: 192 },
+  'plate-round-press': { x: 64, y: 192 },
+  'state-bite-crumbs': { x: 96, y: 192 },
+  'state-bite-half': { x: 128, y: 192 },
+  'state-bite-nibbled': { x: 160, y: 192 },
+  'state-bite-whole': { x: 192, y: 192 },
+  'state-fire-embers': { x: 224, y: 192 },
+  'state-fire-good': { x: 0, y: 224 },
+  'state-fire-low': { x: 32, y: 224 },
+  'state-fire-out': { x: 64, y: 224 },
+  'state-roast-browning': { x: 96, y: 224 },
+  'state-roast-burning': { x: 128, y: 224 },
+  'state-roast-cold': { x: 160, y: 224 },
+  'state-roast-scorching': { x: 192, y: 224 },
+  'state-roast-toasting': { x: 224, y: 224 },
+  'state-roast-warm': { x: 0, y: 256 },
+  'state-time-dawn': { x: 32, y: 256 },
+  'state-time-day': { x: 64, y: 256 },
+  'state-time-dusk': { x: 96, y: 256 },
+  'state-time-night': { x: 128, y: 256 },
+  'state-weather-clear': { x: 160, y: 256 },
+  'state-weather-clear-night': { x: 192, y: 256 },
+  'state-weather-cloud': { x: 224, y: 256 },
+  'state-weather-cloud-night': { x: 0, y: 288 },
+  'state-weather-fog': { x: 32, y: 288 },
+  'state-weather-overcast': { x: 64, y: 288 },
+  'state-weather-rain': { x: 96, y: 288 },
+  'state-weather-snow': { x: 128, y: 288 },
+  'state-weather-storm': { x: 160, y: 288 },
+  'state-weather-wind': { x: 192, y: 288 },
+  'trace-ash': { x: 224, y: 288 },
+  'trace-cone': { x: 0, y: 320 },
+  'trace-feather': { x: 32, y: 320 },
+  'trace-prints': { x: 64, y: 320 },
+  'trace-scat': { x: 96, y: 320 },
+  'trace-scratch': { x: 128, y: 320 },
+  'verb-add-log': { x: 160, y: 320 },
+  'verb-bank': { x: 192, y: 320 },
+  'verb-blow': { x: 224, y: 320 },
+  'verb-call': { x: 0, y: 352 },
+  'verb-climb': { x: 32, y: 352 },
+  'verb-climb-down': { x: 64, y: 352 },
+  'verb-cover': { x: 96, y: 352 },
+  'verb-dip': { x: 128, y: 352 },
+  'verb-hang': { x: 160, y: 352 },
+  'verb-leave-out': { x: 192, y: 352 },
+  'verb-light-behind': { x: 224, y: 352 },
+  'verb-listen': { x: 0, y: 384 },
+  'verb-look': { x: 32, y: 384 },
+  'verb-page-back': { x: 64, y: 384 },
+  'verb-page-on': { x: 96, y: 384 },
+  'verb-photo': { x: 128, y: 384 },
+  'verb-plug': { x: 160, y: 384 },
+  'verb-poke': { x: 192, y: 384 },
+  'verb-put-away': { x: 224, y: 384 },
+  'verb-radio-along': { x: 0, y: 416 },
+  'verb-radio-back': { x: 32, y: 416 },
+  'verb-rail': { x: 64, y: 416 },
+  'verb-rail-off': { x: 96, y: 416 },
+  'verb-rail-on': { x: 128, y: 416 },
+  'verb-rake': { x: 160, y: 416 },
+  'verb-rod-back': { x: 192, y: 416 },
+  'verb-shadow': { x: 224, y: 416 },
+  'verb-sign': { x: 0, y: 448 },
+  'verb-sit': { x: 32, y: 448 },
+  'verb-stand': { x: 64, y: 448 },
+  'verb-strike': { x: 96, y: 448 },
+  'verb-take': { x: 128, y: 448 },
+  'verb-touch': { x: 160, y: 448 },
+  'verb-unplug': { x: 192, y: 448 },
+  'verb-walk-back': { x: 224, y: 448 },
+  'verb-whistle': { x: 0, y: 480 },
 };

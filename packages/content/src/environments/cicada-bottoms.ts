@@ -36,6 +36,48 @@ export const CICADA_BOTTOMS: EnvironmentManifest = {
       'The boardwalk widens into a platform and the fire is in a rusted half-drum on legs, throwing orange up into a low canopy of moss. Everything around the light is completely black water.',
     walkSeconds: { min: 24, max: 40 },
   },
+  says: {
+    way: {
+      heard: 'Cicadas and frogs, all at once, too loud to talk over.',
+      seen: 'Fireflies, a whole slow field of them, nearly in time.',
+      underfoot: 'Boards that give a little, and knock behind you.',
+      there: 'The fire is in half a drum, and all around it is black water.',
+      trail: 'Two planks wide, no handrail. It flexes, and it talks.',
+    },
+    place: {
+      ground: 'Grey boards, and mud in the gaps. One always creaks.',
+      lie: 'Level water, level boards, and a ceiling of moss.',
+      echo: 'It sounds like indoors, out on a plank over a swamp.',
+      wind: 'There is hardly ever any wind in here.',
+      cold: 'The fire is not for heat here. It is for the light.',
+      exposure: 'Rain reaches the water long before it reaches the fire.',
+      insects: 'Sometimes it all stops, for two seconds. Nobody knows why.',
+    },
+    things: {
+      the_platform: 'Two chairs, and a shelf of coffee cans full of tackle.',
+      drum_fire: 'It is rusted through in one place, and the light gets out.',
+      sunken_boat: 'There is a small tree growing out of it.',
+      gauge_board: 'It is never quite the same number twice.',
+      the_far_light: 'A porch. It has to be a porch.',
+    },
+    finds: {
+      cb_coffee_can_tackle: 'Under the hooks, a photograph of two people and a huge fish. It is this platform, eleven years ago. They are laughing.',
+      cb_gauge_reading: 'There is a dark line on every trunk, three metres up. That is how high it came, once.',
+      cb_the_far_light_goes_out: 'The light across the water goes out. Nothing else changes. You keep looking at where it was.',
+      cb_boat_name: 'A name, and a home port. The river report on the radio reads it out every night.',
+    },
+    wood: {
+      oak: 'Water oak, stacked up out of the mud on two bricks.',
+      pine: 'Fat lighter, in a coffee can. It is for starting fires.',
+      driftwood: 'Cypress off the pilings. It needs a day to dry.',
+    },
+    machine: 'There is a puddle under one foot that never dries. The stain is the exact shape of the machine.',
+    radio: 'Warm static that flutters when the moss moves.',
+    tips: {
+      flashlight: 'The fireflies would rather you put that out.',
+      fishing: 'Watch the float. Sometimes it goes under.',
+    },
+  },
   scene: {
     ground: 'boardwalk-plank',
     groundNote:
@@ -47,10 +89,10 @@ export const CICADA_BOTTOMS: EnvironmentManifest = {
       { kitId: 'kit_duckweed', label: 'Duckweed mat', density: 90, heightRange: { min: 0.01, max: 0.02 }, lowTierDrop: true, note: 'A skin of green on the still water that your boat wake — or a fish — opens and closes again.' },
     ],
     landmarks: [
-      { id: 'the_platform', label: 'The fishing platform', kind: 'built', handcrafted: true, note: 'Scavenged lumber on cypress posts, with two chairs, a hook for a lantern and a shelf of rusted coffee cans full of tackle.' },
-      { id: 'drum_fire', label: 'The drum', kind: 'camp', handcrafted: true, note: 'A half-drum firepit on angle-iron legs, rusted through in one spot so a bar of orange light escapes sideways across the deck.' },
-      { id: 'sunken_boat', label: 'The sunken jon boat', kind: 'abandoned', handcrafted: true, note: 'Twenty metres out, one gunwale above water, full of black water and one small tree growing out of it.' },
-      { id: 'gauge_board', label: 'The water gauge', kind: 'signage', handcrafted: true, note: 'A painted board nailed to a piling with numbers on it. The current level is always readable and always slightly different.' },
+      { id: 'the_platform', label: 'The fishing platform', kind: 'built', handcrafted: true, stands: { from: 'shore', outM: 0.8, asideM: 4.6, roomM: 1.9 }, note: 'Scavenged lumber on cypress posts, with two chairs, a hook for a lantern and a shelf of rusted coffee cans full of tackle.' },
+      { id: 'drum_fire', label: 'The drum', kind: 'camp', handcrafted: true, stands: { from: 'across', outM: 5.4, roomM: 0.9, behindM: 0.3 }, note: 'A half-drum firepit on angle-iron legs, rusted through in one spot so a bar of orange light escapes sideways across the deck.' },
+      { id: 'sunken_boat', label: 'The sunken jon boat', kind: 'abandoned', handcrafted: true, stands: { from: 'shore', outM: 0.9, asideM: -3.6, roomM: 0.6 }, note: 'Twenty metres out, one gunwale above water, full of black water and one small tree growing out of it.' },
+      { id: 'gauge_board', label: 'The water gauge', kind: 'signage', handcrafted: true, stands: { from: 'shore', outM: 0.9, asideM: 1.9, roomM: 0.4 }, note: 'A painted board nailed to a piling with numbers on it. The current level is always readable and always slightly different.' },
       { id: 'the_far_light', label: 'The light across the water', kind: 'sky', handcrafted: false, note: 'A single small yellow light, a long way off through the trunks. It is a porch. It has to be a porch.' },
     ],
     elevation: 'flat',
@@ -94,16 +136,16 @@ export const CICADA_BOTTOMS: EnvironmentManifest = {
   },
   weatherCharacter: {
     temperatureNote:
-      'Warm all night and never dropping. The fire is not for heat here — it is for light and for the ritual, and it is the only environment where that is true.',
+      'Warm all night and never dropping. The fire is not for heat here. It is for light, and for the doing of it.',
     windNote: 'Effectively none. Smoke goes straight up until it hits the canopy and then spreads out flat underneath it.',
     exposureNote: 'The most sheltered pit in the catalogue. Rain reaches the water long before it reaches the fire.',
     nightRangeC: { min: 21, max: 31 },
   },
   fuel: {
     sources: [
-      { woodId: 'oak', weight: 6, foundAs: 'Water oak split and stacked under the platform, up off the mud on two bricks.', moistureBias: 0.14 },
-      { woodId: 'pine', weight: 3, foundAs: 'Fat lighter — resin-soaked heart pine in a coffee can, saved for starting.', moistureBias: -0.15 },
-      { woodId: 'driftwood', weight: 2, foundAs: 'Cypress limbs caught against the pilings, needing a full day on the rail to be worth anything.', moistureBias: 0.3 },
+      { woodId: 'oak', called: 'water oak', weight: 6, foundAs: 'Water oak split and stacked under the platform, up off the mud on two bricks.', moistureBias: 0.14, by: 'the_platform' },
+      { woodId: 'pine', called: 'fat lighter', weight: 3, foundAs: 'Fat lighter — resin-soaked heart pine in a coffee can, saved for starting.', moistureBias: -0.15, by: 'the_platform', sorts: { tinder: true } },
+      { woodId: 'driftwood', called: 'cypress', weight: 2, foundAs: 'Cypress limbs caught against the pilings, needing a full day on the rail to be worth anything.', moistureBias: 0.3, by: 'the_platform' },
     ],
     note:
       'Everything here has taken on damp, so every fire starts with a long steamy sulk before it decides to burn. The fat lighter in the coffee can is the answer and finding it is one of the small pleasures of the place. Once the oak is going it makes a slow, low, humid ember bed that roasts beautifully.',
@@ -121,6 +163,7 @@ export const CICADA_BOTTOMS: EnvironmentManifest = {
       investigatesObjects: false,
       traces: ['a scrap of moss pulled loose from the stump'],
       note: 'A startling wet yellow against all that green-brown, and then it is behind a trunk.',
+      haunt: { on: 'perch', by: 'tree', flies: true, offM: 8, pace: 6, roamsM: 8 },
     },
     {
       id: 'firefly',
@@ -133,7 +176,8 @@ export const CICADA_BOTTOMS: EnvironmentManifest = {
       canPersist: false,
       investigatesObjects: false,
       traces: ['none — they are simply fewer later in the night'],
-      note: 'Hundreds, at knee height, in a synchronising pattern that almost locks and then falls apart. Turning the flashlight off is the mechanic.',
+      note: 'Hundreds, at knee height, in a synchronising pattern that almost locks and then falls apart. They come when the flashlight goes off.',
+      haunt: { on: 'air', upM: 0.5, flies: true, pace: 0.2, many: 240, swarms: 'lights' },
     },
     {
       id: 'barred_owl',
@@ -147,6 +191,7 @@ export const CICADA_BOTTOMS: EnvironmentManifest = {
       investigatesObjects: false,
       traces: ['a pellet on the deck boards', 'a wet mark on the rail where it sat'],
       note: 'Calls the eight-note phrase from close range and then, alarmingly and delightfully, answers itself from the other side. Lands on the platform rail if you have been quiet a long time.',
+      haunt: { on: 'perch', by: 'the_platform', flies: true, pace: 5.5 },
     },
     {
       id: 'raccoon',
@@ -160,6 +205,7 @@ export const CICADA_BOTTOMS: EnvironmentManifest = {
       investigatesObjects: true,
       traces: ['perfect little hand prints on the SM-01 door', 'a coffee can knocked off the shelf and its contents sorted', 'wet prints leading away down the boardwalk'],
       note: 'Comes up the far end of the boardwalk with total confidence, opens whatever is closed, and washes a graham cracker in the water until there is nothing left of it. Has a torn ear.',
+      haunt: { on: 'ground', from: 'the_platform', pace: 0.9, roamsM: 1.5 },
     },
     {
       id: 'bullfrog',
@@ -173,6 +219,7 @@ export const CICADA_BOTTOMS: EnvironmentManifest = {
       investigatesObjects: false,
       traces: ['a ring of ripples under the platform'],
       note: 'One directly beneath the deck at a volume that goes through the boards and into your feet. When you stand up it stops. When you sit down, eventually, it starts again.',
+      haunt: { on: 'water', by: 'the_platform', hides: true, pace: 0.3 },
     },
     {
       id: 'gar',
@@ -186,6 +233,7 @@ export const CICADA_BOTTOMS: EnvironmentManifest = {
       investigatesObjects: false,
       traces: ['a long straight parting in the duckweed that closes behind it'],
       note: 'Rolls at the surface to gulp air, showing a metre of armoured back, and is gone before the sound registers. Prehistoric and completely uninterested in you.',
+      haunt: { on: 'water', offM: 13, hides: true, passes: true, pace: 0.5 },
     },
   ],
   ambience: {
@@ -193,16 +241,17 @@ export const CICADA_BOTTOMS: EnvironmentManifest = {
     insectDensity: 1,
     insectNote:
       'The maximum. Three distinct layers — a cicada band that pulses about every eleven seconds, a continuous cricket floor, and individual frogs that are clearly individuals. It stops all at once, sometimes, for two seconds. That silence is the eeriest sound in the game.',
+    atALight: { of: 'moth', many: 7 },
     waterPresence: 0.3,
     reverb: 'indoorSmall',
     reverbNote:
-      'Genuinely small and close. The canopy and the water make a low flat room with early reflections off the deck, and a voice at normal volume sounds like it is indoors — which is why the environment feels sheltered rather than exposed despite being outdoors on a plank over a swamp.',
+      'Genuinely small and close. The canopy and the water make a low flat room, and a voice at normal volume sounds like it is indoors — which is why you feel sheltered here, out on a plank over a swamp.',
     distantEvents: [
-      { id: 'insect_dropout', label: 'Everything stops at once', weight: 3, minGapSeconds: 340, note: 'Two seconds of total silence, then it all resumes. Nothing caused it. Nothing follows it.' },
-      { id: 'far_dogs', label: 'Dogs, across the water', weight: 4, minGapSeconds: 260, note: 'Two of them, from the direction of the far light, briefly, and then somebody calls them in.' },
-      { id: 'tree_fall', label: 'Something falls in the water', weight: 4, minGapSeconds: 180, note: 'A single heavy splash out past the sunken boat. A limb. It is a limb.' },
-      { id: 'boat_motor', label: 'A small outboard', weight: 2, minGapSeconds: 500, note: 'Somebody running a channel a long way off, throttling down, then nothing.' },
-      { id: 'train_horn', label: 'A train horn through the humidity', weight: 3, minGapSeconds: 420, note: 'Flattened and stretched by the wet air until it sounds like a held chord.' },
+      { id: 'insect_dropout', label: 'Everything stops at once', weight: 3, minGapSeconds: 340, from: 'all-round', note: 'Two seconds of total silence, then it all resumes. Nothing caused it. Nothing follows it.' },
+      { id: 'far_dogs', label: 'Dogs, across the water', weight: 4, minGapSeconds: 260, from: 'the_far_light', note: 'Two of them, from the direction of the far light, briefly, and then somebody calls them in.' },
+      { id: 'tree_fall', label: 'Something falls in the water', weight: 4, minGapSeconds: 180, from: 'sunken_boat', note: 'A single heavy splash out past the sunken boat. A limb. It is a limb.' },
+      { id: 'boat_motor', label: 'A small outboard', weight: 2, minGapSeconds: 500, from: 'the-water', note: 'Somebody running a channel a long way off, throttling down, then nothing.' },
+      { id: 'train_horn', label: 'A train horn through the humidity', weight: 3, minGapSeconds: 420, from: 'anywhere', note: 'Flattened and stretched by the wet air until it sounds like a held chord.' },
     ],
     nightFloorDb: -30,
   },
@@ -219,10 +268,33 @@ export const CICADA_BOTTOMS: EnvironmentManifest = {
   ],
   radio: {
     stations: [
-      { id: 'wblk_1053', dial: 105.3, band: 'fm', name: 'WBLK — Late Line', character: 'lofi', reception: 0.55, note: 'Slow soul and dusty organ, hosted by a voice that sounds like it is in the same humidity you are.' },
-      { id: 'gospel_1290', dial: 1290, band: 'am', name: 'Sunday all week', character: 'community', reception: 0.44, note: 'A small congregation recorded in a room with a lot of reverb, playing at three in the morning on a Tuesday.' },
-      { id: 'river_gauge', dial: 162.525, band: 'fm', name: 'River stage report', character: 'weather-service', reception: 0.6, note: 'Gauge heights at fourteen named places, read in order, forever. One of them is the board nailed to your piling.' },
-      { id: 'the_hum_899', dial: 89.9, band: 'fm', name: 'A tone and a room', character: 'strange', reception: 0.34, note: 'A held organ note and, very faintly under it, a room with people moving around in it. No announcement in forty minutes.' },
+      {
+        id: 'wblk_1053', dial: 105.3, band: 'fm', name: 'WBLK — Late Line', character: 'lofi', reception: 0.55, note: 'Slow soul and dusty organ, hosted by a voice that sounds like it is in the same humidity you are.',
+        plays: [
+          { sounds: 'slow-soul', forS: [170, 230], said: 'slow soul' },
+          { sounds: 'talk', forS: [9, 11], said: 'somebody, in the same heat', says: [['low', '{WBLK. The Late Line.|This is the Late Line.}', 1.3], ['low', '{It is still warm out there.|You are not the only one up.|Nobody is asleep.|Do not get up.}']] },
+          { sounds: 'slow-soul', forS: [170, 230], said: 'an organ, and dust' },
+          { sounds: 'between-records', forS: [5, 9] },
+        ],
+      },
+      {
+        id: 'gospel_1290', dial: 1290, band: 'am', name: 'Sunday all week', character: 'community', reception: 0.44, note: 'A small congregation recorded in a room with a lot of reverb, playing at three in the morning on a Tuesday.',
+        plays: [
+          { sounds: 'congregation', forS: [150, 210], said: 'a small congregation' },
+          { sounds: 'between-records', forS: [8, 14], said: 'pages being turned' },
+        ],
+      },
+      {
+        id: 'river_gauge', dial: 162.525, band: 'fm', name: 'River stage report', character: 'weather-service', reception: 0.6, note: 'Gauge heights at fourteen named places, read in order, forever. One of them is the board nailed to your piling.',
+        plays: [
+          { sounds: 'talk', forS: [72, 74], said: 'fourteen places, in order', tonights: true, says: [['machine', 'River stages, in feet.', 0.8], ['machine', 'Three Rivers. {9..16}.{0..9}. {Rising.|Falling.|Steady.|Steady.}', 0.6], ['machine', 'Pine Bluff. {9..14}.{0..9}. {Rising.|Falling.|Steady.|Steady.}', 0.6], ['machine', 'Old Ferry. {8..13}.{0..9}. {Rising.|Falling.|Steady.|Steady.}', 0.6], ['machine', 'Turtle Bend. {7..12}.{0..9}. {Rising.|Falling.|Steady.|Steady.}', 0.6], ['machine', 'Cotton Bridge. {7..11}.{0..9}. {Rising.|Falling.|Steady.|Steady.}', 0.6], ['machine', 'Church Landing. {6..11}.{0..9}. {Rising.|Falling.|Steady.|Steady.}', 0.6], ['machine', 'Heron Point. {5..9}.{0..9}. {Rising.|Falling.|Steady.|Steady.}', 0.6], ['machine', 'Mud Lake. {4..8}.{0..9}. {Rising.|Falling.|Steady.|Steady.}', 0.6], ['machine', 'Long Reach. {4..8}.{0..9}. {Rising.|Falling.|Steady.|Steady.}', 0.6], ['machine', 'Bird Island. {3..7}.{0..9}. {Rising.|Falling.|Steady.|Steady.}', 0.6], ['machine', 'Cypress Landing. {3..6}.{0..9}. {Rising.|Falling.|Steady.|Steady.}', 0.6], ['machine', 'Cicada Bottoms. {2..5}.{0..9}. {Rising.|Falling.|Steady.|Steady.}', 0.6], ['machine', 'Black Water. {2..4}.{0..9}. {Rising.|Falling.|Steady.|Steady.}', 0.6], ['machine', 'Salt Creek. {1..3}.{0..9}. {Rising.|Falling.|Steady.|Steady.}', 0.6]] },
+          { sounds: 'between-records', forS: [3, 5] },
+        ],
+      },
+      {
+        id: 'the_hum_899', dial: 89.9, band: 'fm', name: 'A tone and a room', character: 'strange', reception: 0.34, note: 'A held organ note and, very faintly under it, a room with people moving around in it. No announcement in forty minutes.',
+        plays: [{ sounds: 'note-in-a-room', forS: [900, 1200], said: 'one note, and a room' }],
+      },
     ],
     baseReception: 0.42,
     receptionNote: 'Wet air, dense canopy, and no elevation. Everything is weak, and the weakness is part of the atmosphere rather than a frustration.',
@@ -245,6 +317,7 @@ export const CICADA_BOTTOMS: EnvironmentManifest = {
     {
       id: 'cb_gauge_reading',
       title: 'The gauge board reads high',
+      called: 'The gauge board',
       discovery: 'The water gauge nailed to the piling reads a level well above the actual water.',
       telling:
         'There is a dark tide line on every trunk at exactly that height, three metres up. Whatever happened, happened, and the trees are still carrying the mark of it. The boardwalk was rebuilt afterwards; that is why three boards are newer.',
@@ -264,6 +337,7 @@ export const CICADA_BOTTOMS: EnvironmentManifest = {
       channels: ['recurring-figures', 'campsite-changes'],
       oneTime: false,
       leavesEvidence: null,
+      happens: { begins: 'in-sight', forS: 118, toldAtS: 5, seenS: 4, shows: 'The light across the water has gone out' },
       rarity: 0.18,
       optional: true,
       gatesNothing: true,
@@ -288,6 +362,10 @@ export const CICADA_BOTTOMS: EnvironmentManifest = {
       'The humidity is the enemy here and the unit knows it. The compressor runs long, the condenser fan works audibly hard, and there is a permanent puddle of condensate under the left rear foot that has stained the decking a darker grey in the exact shape of the machine.',
     stickerHint: 'THIS UNIT RUNS QUIET, which is a lie in this climate and everybody knows it.',
     frostNote: 'Frost fights the wet air and wins, then loses immediately — the door sheds it in dripping sheets the moment it opens, and the deck steams.',
+    frost: { spreads: 'ferns', ink: 'white', heavy: 1.2, comes: [[0, 0], [0.18, 0.36], [0.3, 0.12], [0.5, 0.6], [0.64, 0.34], [1, 0.8], [1.5, 1]], stays: 'shut', goes: 4, to: 'sheets', panels: ['front'] },
+    stands: 'deck',
+    weathered: { sun: 0.25, rust: 1.6 },
+    shows: ['puddle'],
   },
   procedural: {
     seedStreams: ['scatter', 'weather', 'wildlife', 'radio', 'water', 'insects', 'machine'],

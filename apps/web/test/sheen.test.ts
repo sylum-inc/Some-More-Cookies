@@ -24,12 +24,13 @@ describe('sheen', () => {
   it('lands in the shader, after the values it scales are computed', () => {
     const { fragmentShader } = compile(createPs1Material({ sheen: 0.08 }));
     const computed = fragmentShader.indexOf('#include <lights_physical_fragment>');
-    const scaled = fragmentShader.indexOf('material.specularColorBlended *= uSheen');
+    const scaled = fragmentShader.indexOf('material.specularColorBlended *= shines');
     const used = fragmentShader.indexOf(LIGHTS_THAT_REACH);
     expect(computed).toBeGreaterThan(-1);
     expect(scaled).toBeGreaterThan(computed);
     expect(used).toBeGreaterThan(scaled);
     expect(fragmentShader).toContain('uniform float uSheen;');
+    expect(fragmentShader).toContain('float shines = uSheen;');
   });
 
   it('scales the terms three actually shades with', () => {
@@ -44,5 +45,10 @@ describe('sheen', () => {
     expect(uniforms['uSheen']?.value).toBe(1);
     setSheen(material, 0.3);
     expect(uniforms['uSheen']?.value).toBe(0.3);
+  });
+
+  it('is on all of a thing alike, but for what is a floor', () => {
+    expect(compile(createPs1Material()).uniforms['uGlints']?.value).toEqual(new THREE.Vector2(0, 0));
+    expect(compile(createPs1Material({ glints: { mean: 0.03, evenly: 0.08 } })).uniforms['uGlints']?.value).toEqual(new THREE.Vector2(0.03, 0.08));
   });
 });

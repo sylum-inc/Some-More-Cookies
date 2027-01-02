@@ -21,6 +21,7 @@
 
 import * as THREE from 'three';
 import { SUNWARD } from './daylight.js';
+import { MIST, MIST_GLSL } from './mist.js';
 
 /** Material fidelity tiers (ARCHITECTURE §4.2). */
 export type MaterialTier = 'ps1' | 'ps1Plus' | 'hero';
@@ -145,6 +146,17 @@ export const PS1_VERTEX_CHUNK = /* glsl */ `
 uniform float uJitterResolution;
 uniform float uJitterAmount;
 uniform float uAffineness;
+/*
+ * How near a corner may be and still pull at the picture.
+ *
+ * The warp divides by a sum of the corners' depths. A corner behind the eye
+ * has a negative one, the sum goes through nothing, and the picture runs off
+ * the edge of its own cell: standing on Copperline's platform you stood on
+ * bricks. The machines this is after never drew a polygon like that; they cut
+ * it up as it came close, and it stopped swimming. This does the same: nearer
+ * than this, every corner counts alike, which is no warp at all.
+ */
+const float AFFINE_NEAR = 1.5;
 varying vec2 vAffineUv;
 varying float vAffineW;
 varying float vViewDepth;
@@ -167,13 +179,15 @@ vec4 ps1Snap(vec4 clipPosition) {
  * so with one fog a tree in the west faded to the orange of the east.
  */
 export const AIR_GLSL = /* glsl */ `
+${MIST_GLSL}
 uniform vec2 uAirSun;
 uniform vec3 uAirToward;
 uniform vec3 uAirAway;
 uniform vec4 uAirHaze;
 vec3 airToward(vec3 dir) {
   float across = dot(dir.xz, uAirSun) / max(length(dir.xz), 1e-4);
-  return mix(uAirAway, uAirToward, smoothstep(${SUNWARD.from.toFixed(3)}, ${SUNWARD.to.toFixed(3)}, across));
+  vec3 air = mix(uAirAway, uAirToward, smoothstep(${SUNWARD.from.toFixed(3)}, ${SUNWARD.to.toFixed(3)}, across));
+  return uMist.x > 0.0 ? mix(air, mistColour(dir), uMist.x) : air;
 }
 /* How much of it there is over this many metres, with this much of the way in the ground mist. */
 float airBetween(float away, float inMist) {
@@ -227,13 +241,27 @@ vec3 ps1Quantise(vec3 color, vec2 fragCoord) {
 export const PS1_FRAGMENT_CHUNK = /* glsl */ `
 uniform float uAffineness;
 uniform float uSheen;
+uniform vec2 uGlints;
+uniform float uLying;
+uniform float uHoldsSnow;
+uniform vec2 uFlecks;
 varying vec2 vAffineUv;
 varying float vAffineW;
 varying float vViewDepth;
 ${QUANTISE_GLSL}
 ${AIR_GLSL}
-vec3 ps1Air(vec3 viewPosition) {
-  return airToward((vec4(-viewPosition, 0.0) * viewMatrix).xyz);
+vec3 ps1Way(vec3 viewPosition) {
+  return normalize((vec4(-viewPosition, 0.0) * viewMatrix).xyz);
+}
+vec3 ps1Air(vec3 viewPosition, float haze) {
+  vec3 dir = ps1Way(viewPosition);
+  vec3 air = airToward(dir);
+  return uMist.x > 0.0 ? mix(air, mistFire(air, dir, length(viewPosition), haze), uMist.x) : air;
+}
+/* As far off as it looks: thick fog goes by in banks, and there is more of it that way or less. */
+float ps1Off(vec3 viewPosition) {
+  float off = length(viewPosition);
+  return uMist.x > 0.0 ? off * (1.0 + 0.3 * uMist.x * mistBanks(ps1Way(viewPosition))) : off;
 }
 
 vec2 ps1Uv(vec2 perspectiveUv) {
@@ -250,13 +278,18 @@ vec2 ps1Uv(vec2 perspectiveUv) {
  * your head does not change it.
  */
 export const PS1_HAZE = /* glsl */ `max(
-    smoothstep(fogNear, fogFar, min(length(vViewPosition), ${CLEARING.toFixed(1)})),
+    smoothstep(fogNear, fogFar, min(ps1Off(vViewPosition), ${CLEARING.toFixed(1)})),
     airBetween(length(vViewPosition), 1.0)
   )`;
 
+/** And the torch in it, when it is thick enough for a beam. */
+export const PS1_BEAM = /* glsl */ `if (uMistBeam.w > 0.0) gl_FragColor.rgb = mistBeam(gl_FragColor.rgb, ps1Way(vViewPosition), length(vViewPosition));`;
+
 /** In place of three's own fog. Exported because what grows patches it again. */
 export const PS1_FOG = /* glsl */ `#ifdef USE_FOG
-  gl_FragColor.rgb = mix(gl_FragColor.rgb, ps1Air(vViewPosition), ${PS1_HAZE});
+  float haze = ${PS1_HAZE};
+  gl_FragColor.rgb = mix(gl_FragColor.rgb, ps1Air(vViewPosition, haze), haze);
+  ${PS1_BEAM}
 #endif`;
 
 /**
@@ -281,6 +314,14 @@ export const LIGHTS_THAT_REACH = THREE.ShaderChunk.lights_fragment_begin.replace
 const COLOUR_IF_ANY = THREE.ShaderChunk.color_vertex
   .replace('vColor *= color;', 'vColor *= mix( vec4( 1.0 ), color, uPainted );')
   .replace('vColor.rgb *= color;', 'vColor.rgb *= mix( vec3( 1.0 ), color, uPainted );');
+
+/**
+ * How much brighter than the rest of a floor a dot of it is that stands up out of
+ * it: from where it begins to shine to where all of it does. And how much of a
+ * floor that is all told, which is what there is to see of it from a way off,
+ * where one dot of the picture is a good many of the floor's. See `glints`.
+ */
+export const GLINTS = { from: 1, full: 1.35, farOff: 0.28 } as const;
 
 /** What glows evenly glows through this. */
 const EVENLY = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
@@ -322,7 +363,24 @@ export interface Ps1MaterialOptions {
    * `setSheen`.
    */
   sheen?: number;
+  /**
+   * For a floor: how bright what it is painted with is on the whole, linear,
+   * and how much of its sheen is on all of it alike. The rest of that is on what
+   * stands up out of it, and not on what is down between.
+   *
+   * A lamp low over wet ground is given back by all of it at once, and the same
+   * amount from every dot. That was a grey sheet with a floor somewhere under it.
+   * What shines out there is the top of each leaf.
+   */
+  glints?: { readonly mean: number; readonly evenly: number };
+  /** How much of what falls stays on the top of it, 0..1. Default none. See `LYING`. */
+  holdsSnow?: number;
+  /** How many flecks of it there are across the sheet, and how much of where it lies first is chance. What is looked at from close by wants them as small as its paint, and lying more evenly: on a slab to stand on, one of 64 was a tile. Default 64, and all of it. */
+  flecks?: readonly [across: number, chance: number];
 }
+
+/** How much snow is lying, 0..1. One for everything that is out in it. */
+export const LYING: THREE.IUniform<number> = { value: 0 };
 
 /** Uniforms shared by every PS1 material, so settings can be updated globally. */
 export interface Ps1Uniforms {
@@ -352,6 +410,7 @@ export const AIR = {
    * it are already standing in.
    */
   uAirHaze: { value: new THREE.Vector4(0, 0, 10, 0) } as THREE.IUniform<THREE.Vector4>,
+  ...MIST,
 };
 
 /** Sets the air for this frame. Every material reads it. */
@@ -378,6 +437,16 @@ const AIR_SCRATCH = { r: 0, g: 0, b: 0 };
 export function pointSize(metres: number, camera: THREE.Camera): number {
   const fov = (camera as Partial<THREE.PerspectiveCamera>).fov ?? 90;
   return metres / Math.tan(THREE.MathUtils.degToRad(fov) / 2);
+}
+
+/**
+ * Moves something further off, if it is nearer than `leastM`, along the line
+ * that it is seen on. So it is where it was in the picture and does not get any
+ * larger, which is as much as there is to a spark.
+ */
+export function noNearer(at: THREE.Vector3, eye: THREE.Vector3, leastM: number): THREE.Vector3 {
+  const away = at.distanceTo(eye);
+  return away < leastM && away > 1e-4 ? at.sub(eye).multiplyScalar(leastM / away).add(eye) : at;
 }
 
 const materialRegistry = new Set<{ material: THREE.Material; uniforms: Ps1Uniforms; tier: MaterialTier }>();
@@ -424,12 +493,14 @@ export function createPs1Material(options: Ps1MaterialOptions = {}): THREE.MeshS
     uSheen: { value: options.sheen ?? 1 },
   };
   material.userData['uSheen'] = uniforms.uSheen;
+  material.userData['warp'] = { uniform: uniforms.uAffineness, affineness: params.affineness };
   const painted = { uPainted: { value: options.vertexColors ? 1 : 0 } };
+  const outside = { uLying: LYING, uHoldsSnow: { value: options.holdsSnow ?? 0 }, uFlecks: { value: new THREE.Vector2(...(options.flecks ?? [64, 1])) }, uGlints: { value: new THREE.Vector2(options.glints?.mean ?? 0, options.glints?.evenly ?? 0) } };
   // `vertexColors` is true of all of them. This is which of them mean it.
   material.userData['uPainted'] = painted.uPainted;
 
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, uniforms, painted, AIR);
+    Object.assign(shader.uniforms, uniforms, painted, outside, AIR);
 
     shader.vertexShader = shader.vertexShader.replace(
       '#include <common>',
@@ -440,9 +511,9 @@ export function createPs1Material(options: Ps1MaterialOptions = {}): THREE.MeshS
     shader.vertexShader = shader.vertexShader.replace(
       '#include <project_vertex>',
       `#include <project_vertex>
-      vAffineW = gl_Position.w;
+      vAffineW = max(gl_Position.w, AFFINE_NEAR);
       #ifdef USE_MAP
-        vAffineUv = vMapUv * gl_Position.w;
+        vAffineUv = vMapUv * vAffineW;
       #else
         vAffineUv = vec2(0.0);
       #endif
@@ -466,9 +537,29 @@ export function createPs1Material(options: Ps1MaterialOptions = {}): THREE.MeshS
     // leave a grazing floor -- which is most of the floor -- as bright as ever.
     shader.fragmentShader = shader.fragmentShader.replace(
       '#include <lights_physical_fragment>',
-      `#include <lights_physical_fragment>
-      material.specularColorBlended *= uSheen;
-      material.specularF90 *= uSheen;`,
+      `/* Snow, on whatever faces up: a fleck here and there, and then the lot. */
+      if ( uLying * uHoldsSnow > 0.0 ) {
+        float up = dot( normal, ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).xyz );
+        float fleck = 0.5;
+        #ifdef USE_MAP
+          fleck = mix( 0.5, fract( sin( dot( floor( ps1Uv( vMapUv ) * uFlecks.x ), vec2( 12.9898, 78.233 ) ) ) * 43758.5453 ), uFlecks.y );
+        #endif
+        float lies = smoothstep( 0.0, 0.25, 1.35 * uLying * uHoldsSnow * smoothstep( 0.3, 0.72, up ) - 0.9 * fleck );
+        diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.42, 0.47, 0.55 ) * ( 0.9 + 0.2 * fleck ), lies );
+        roughnessFactor = mix( roughnessFactor, 1.0, lies );
+        metalnessFactor *= 1.0 - lies;
+      }
+      #include <lights_physical_fragment>
+      float shines = uSheen;
+      #ifdef USE_MAP
+        if ( uGlints.x > 0.0 ) {
+          float stands = smoothstep( ${GLINTS.from.toFixed(2)}, ${GLINTS.full.toFixed(2)}, dot( ps1Sampled.rgb, vec3( 0.2126, 0.7152, 0.0722 ) ) / uGlints.x );
+          stands = mix( stands, ${GLINTS.farOff.toFixed(2)}, smoothstep( 6.0, 18.0, vViewDepth ) );
+          shines = min( shines, uGlints.y ) + max( 0.0, shines - uGlints.y ) * stands;
+        }
+      #endif
+      material.specularColorBlended *= shines;
+      material.specularF90 *= shines;`,
     );
     shader.fragmentShader = shader.fragmentShader.replace('#include <lights_fragment_begin>', LIGHTS_THAT_REACH);
     shader.fragmentShader = shader.fragmentShader.replace(
@@ -509,6 +600,16 @@ export function followDither(material: THREE.ShaderMaterial, settings: RenderSet
 export function setSheen(material: THREE.Material, sheen: number): void {
   const uniform = material.userData['uSheen'] as THREE.IUniform<number> | undefined;
   if (uniform) uniform.value = sheen;
+}
+
+/**
+ * How much of its texture's warp a surface has, 0..1, for one whose corners are
+ * a long way apart. On a floor of two-metre squares it is a wobble, and on one
+ * of twenty it is a smear.
+ */
+export function setWarp(material: THREE.Material, settings: RenderSettings, much: number): void {
+  const warp = material.userData['warp'] as { readonly uniform: THREE.IUniform<number>; readonly affineness: number } | undefined;
+  if (warp) warp.uniform.value = warp.affineness * settings.affine * much;
 }
 
 /** Applies updated settings to every material built by `createPs1Material`. */

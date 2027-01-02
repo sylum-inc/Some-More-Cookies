@@ -24,7 +24,7 @@ import { tmpdir } from 'node:os';
 import { extname, join, normalize, resolve } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 
-const DIST = resolve(process.cwd(), 'apps/web/dist');
+const DIST = resolve(process.cwd(), process.env['SOMEMORE_BUILT_SITE'] ?? 'apps/web/dist');
 
 const MIME: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -237,6 +237,13 @@ test.describe('the service worker update path', () => {
     await waitForWorker(page);
     await context.setOffline(true);
 
+    /*
+     * Cold is with the game open nowhere else, so each page is shut before the
+     * next is opened. With all three left up there were three worlds being
+     * drawn at once on a machine with no graphics card, and this took anything
+     * from eight seconds to forty-six, nearly all of it spent on the other two.
+     */
+    await page.close();
     const cold = await context.newPage();
     const response = await cold.goto(`${origin}/?camp=camp-cold`);
     expect(response?.status(), 'the shell should come out of the cache').toBe(200);
@@ -244,6 +251,7 @@ test.describe('the service worker update path', () => {
 
     // A route the build never emitted still lands on the shell, because the
     // app is a single page and a deep link is a navigation like any other.
+    await cold.close();
     const deep = await context.newPage();
     const deepResponse = await deep.goto(`${origin}/some/deep/link`);
     expect(deepResponse?.status()).toBe(200);

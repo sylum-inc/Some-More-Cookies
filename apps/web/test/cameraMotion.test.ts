@@ -53,6 +53,14 @@ describe('reduced motion', () => {
     }
   });
 
+  it('is of what they see: they hear their own steps, as often as anybody', () => {
+    const steps = (scale: number): number[] =>
+      run(createCameraMotion(), { ...WALK, scale }, 6).flatMap(({ footfall }, i) => (footfall ? [i] : []));
+    expect(steps(0).length).toBeGreaterThan(6);
+    expect(steps(0)).toEqual(steps(1));
+    expect(run(createCameraMotion(), { ...STILL, scale: 0 }, 6).some(({ footfall }) => footfall)).toBe(false);
+  });
+
   it('does not jump when it is switched back on', () => {
     // The state keeps advancing while the offsets are suppressed, so a player
     // toggling the setting mid-session does not get a lurch.

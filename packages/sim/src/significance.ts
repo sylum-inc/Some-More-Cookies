@@ -213,7 +213,7 @@ export function describeReturn(
   if (hours > 8) observations.push({ id: 'fire-out', line: 'The fire has gone out. The coals are cold.' });
   else if (hours > 1) observations.push({ id: 'fire-low', line: 'The fire has burned down to coals.' });
 
-  if (hours > 24) observations.push({ id: 'leaves', line: 'Leaves have collected against the log.' });
+  if (hours > 24) observations.push({ id: 'leaves', line: 'The wind has left a drift against the log.' });
   if (hours > 72) observations.push({ id: 'tracks', line: 'Something small crossed the clearing while you were gone.' });
 
   const landmarks = traces.filter((t) => t.disposition === 'landmark');

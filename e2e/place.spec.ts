@@ -9,7 +9,8 @@
  * tests are about whether a player meets any of it.
  */
 import { expect, test } from '@playwright/test';
-import { act, advanceUntil, capture } from './helpers.js';
+import { act, advanceUntil, capture, waitForWorld } from './helpers.js';
+import { waitForCameraStill } from './stages.js';
 
 interface LandmarkReadout {
   id: string;
@@ -31,22 +32,21 @@ function readLandmarks(page: import('@playwright/test').Page): Promise<LandmarkR
 }
 
 test.describe('the arrival is this campsite’s arrival', () => {
-  test('the walk in is told in the words the manifest wrote for this place', async ({ page }) => {
+  test('the walk in says one thing, in the words the manifest wrote for this place', async ({ page }) => {
     await page.goto('/?camp=camp-place&env=pine_hollow');
     await page.waitForFunction(() => Boolean(window.__someMore?.three));
     await page.waitForTimeout(1400);
 
-    // Before you tap: the path in.
-    const body = page.locator('body');
-    await expect(body).toContainText('gravel spur', { timeout: 10_000 });
+    // Before you tap: where this is, and no more than that. The rest of it is in the picture.
+    const line = page.getByTestId('arrival-beat');
+    await expect(line).toHaveText('Pine Hollow', { timeout: 10_000 });
     await capture(page, '50-arrival-approach');
 
     /*
-     * Walking: the beats, in order, one at a time.
+     * Walking: one of the four, and it is up until the walk is over.
      *
      * Written down by the page as each is put up. Asked for from out here every
-     * so often, the last two could come and go while the picture of the second
-     * was being taken.
+     * so often, one could come and go while a picture was being taken.
      */
     const seen = await page.evaluateHandle(() => {
       const line = document.querySelector('[data-testid="arrival-beat"]')!;
@@ -58,20 +58,119 @@ test.describe('the arrival is this campsite’s arrival', () => {
       return beats;
     });
     await page.locator('canvas').click({ position: { x: 640, y: 400 } });
-    await page.waitForFunction((beats) => beats.length >= 2, seen, { timeout: 40_000 });
+    await page.waitForFunction((beats) => beats.length >= 1, seen, { timeout: 40_000 });
     await capture(page, '51-arrival-beat');
     await page.waitForFunction(() => window.__someMore!.store.state.ritual.stage !== 'arriving', null, {
       timeout: 40_000,
     });
 
-    // Four beats were written for this place. A player should meet them.
+    // Four used to go by in one walk, faster than anybody can read. The first
+    // time it is the creek, which you hear before there is anything to see.
     const beats = await seen.jsonValue();
-    expect(beats, `beats seen: ${JSON.stringify(beats)}`).toHaveLength(4);
-    const all = beats.join(' ');
-    // The creek you hear before you see anything, and the reflector that is
-    // the first thing to resolve out of the dark. Pine Hollow's own words.
-    expect(all).toMatch(/creek|white noise/i);
-    expect(all).toMatch(/reflector|needles|bowl/i);
+    expect(beats, `said on the way in: ${JSON.stringify(beats)}`).toHaveLength(1);
+    expect(beats[0]).toMatch(/creek.*white noise/i);
+  });
+
+  test('and nothing else is said over its name, however long the page is left open there', async ({ page }) => {
+    // Whatever is said by itself, from the first picture on. It is up for a few seconds and gone again.
+    await page.addInitScript(() => {
+      const said: string[] = [];
+      Object.assign(window, { __saidByItself: said });
+      const look = (): void => {
+        for (const channel of ['notice', 'subtitle']) {
+          const words = document.querySelector(`[data-testid="${channel}"]`)?.textContent;
+          if (words && !said.includes(words)) said.push(words);
+        }
+        requestAnimationFrame(look);
+      };
+      requestAnimationFrame(look);
+    });
+    const saidByItself = (): Promise<string[]> => page.evaluate(() => (window as unknown as { __saidByItself: string[] }).__saidByItself);
+    await page.goto('/?camp=camp-place&env=copperline_halt');
+    await page.waitForFunction(() => Boolean(window.__someMore?.three));
+
+    /*
+     * Twenty-five minutes of it. The weather turns, the fire burns down, and
+     * somebody sitting as still as this beside it would have heard something
+     * a long way off by now. Then the night goes on to its next part.
+     */
+    await act(page, 'advanceSeconds', 1_500);
+    await page.waitForTimeout(600);
+    await page.evaluate(() => {
+      const { ritual } = window.__someMore!.store.state;
+      ritual.window = ritual.window === 'dusk' ? 'dawn' : 'dusk';
+      ritual.weather.secondsUntilTransition = 0;
+    });
+    await page.waitForTimeout(1_500);
+    expect(await saidByItself()).toEqual([]);
+    await expect(page.getByTestId('arrival-beat')).toHaveText(/\S/);
+    const found = await page.evaluate(() => window.__someMore!.store.state.ritual.discovery.records.length);
+    expect(found, 'nobody has found anything who is not there yet').toBe(0);
+
+  });
+
+  test('stops telling them how to walk once they have', async ({ page }) => {
+    await page.goto('/?camp=camp-feet&env=pine_hollow');
+    await page.waitForFunction(() => window.__someMore?.three !== undefined);
+    await act(page, 'arrive');
+    await waitForWorld(page, "r.stage === 'at-fire'", 'at the fire');
+    await waitForCameraStill(page);
+    const how = page.getByTestId('guidance');
+    await expect(how).toHaveText('tap walk, drag look');
+    const wide = async (): Promise<number> => (await how.boundingBox())?.width ?? 0;
+    await expect.poll(wide, { timeout: 10_000 }).toBeGreaterThan(100);
+    await page.keyboard.down('s');
+    await expect.poll(wide, { message: 'it is still up', timeout: 30_000 }).toBeLessThan(2);
+    await page.keyboard.up('s');
+    // It is out of the picture, and not out of the document. And it is about the keys, now that they have used one.
+    await expect(how).toContainText('WASD walk');
+  });
+
+  test('and tells them nothing twice, on another evening either, unless they would rather it did', async ({ page }) => {
+    const how = page.getByTestId('guidance');
+    const isUp = async (): Promise<boolean> => ((await how.boundingBox())?.width ?? 0) > 2;
+    const comeIn = async (): Promise<void> => {
+      await page.waitForFunction(() => window.__someMore?.three !== undefined);
+      await act(page, 'arrive');
+      await waitForWorld(page, "r.stage === 'at-fire'", 'at the fire');
+      await waitForCameraStill(page);
+      await expect(how).toHaveText('tap walk, drag look');
+    };
+    await page.goto('/?camp=camp-twice&env=pine_hollow');
+    await comeIn();
+    await expect.poll(isUp, { message: 'the first time they are there', timeout: 10_000 }).toBe(true);
+    // They have not touched anything. It goes by itself, once it has been there to read.
+    await expect.poll(isUp, { message: 'it is still up', timeout: 60_000 }).toBe(false);
+
+    await page.reload();
+    await comeIn();
+    expect(await page.evaluate(() => window.__someMore!.store.state.ritual.options.visitIndex), 'this is another evening').toBeGreaterThan(1);
+    for (let i = 0; i < 12; i += 1) {
+      expect(await isUp(), 'they were told that the last time').toBe(false);
+      await page.waitForTimeout(250);
+    }
+    // For anybody who would rather have it in front of them.
+    await page.evaluate(() => window.__someMore!.store.updateAccessibility({ keepHints: true }));
+    await expect.poll(isUp, { timeout: 30_000 }).toBe(true);
+    await page.waitForTimeout(14_000);
+    expect(await isUp(), 'and it stays').toBe(true);
+  });
+
+  test('says everything in the game’s own letters', async ({ page }) => {
+    await page.goto('/?camp=camp-face&env=pine_hollow');
+    await expect(page.getByTestId('logotype')).toBeVisible();
+    const set = await page.getByTestId('arrival-beat').evaluate(async (line) => {
+      await document.fonts.ready;
+      const words = document.createElement('span');
+      words.style.cssText = 'position:absolute;white-space:nowrap';
+      words.textContent = 'A gravel spur off';
+      line.append(words);
+      const wide = words.getBoundingClientRect().width;
+      words.remove();
+      return { wide, em: parseFloat(getComputedStyle(line).fontSize) };
+    });
+    // Eighty-six pixels of the face from one end to the other, which no other is.
+    expect(set.wide / (set.em / 10)).toBeCloseTo(86, 1);
   });
 
   test('the walk in can be skipped by anybody who has seen it', async ({ page }) => {
@@ -262,12 +361,31 @@ test.describe('the campsite has a voice', () => {
       for (const id of spoke.lastHeard) if (!heard.includes(id)) heard.push(id);
     }
 
-    // It talked about itself, and it was not a list read out on arrival.
-    expect(said.length, `said: ${said.join(', ')}`).toBeGreaterThan(1);
-    expect(said).toContain('ground');
+    // It talked about itself, and never about what is in front of whoever is
+    // standing there.
+    expect(said.length, `said: ${said.join(', ')}`).toBeGreaterThan(0);
+    expect(said).not.toContain('ground');
+    expect(said).not.toContain('elevation');
     // And something happened out past the treeline that had nothing to do
     // with the player.
     expect(heard.length, `heard: ${heard.join(', ')}`).toBeGreaterThan(0);
+  });
+
+  test('and what is heard is a few words in one pair of brackets', async ({ page }) => {
+    const caption = page.getByTestId('subtitle');
+    // Each of them in its turn. What it was like is in the sound of it.
+    for (let i = 0; i < 3; i += 1) {
+      await page.evaluate(() => {
+        const { store } = window.__someMore!;
+        store.setSubtitle(null);
+        store.state.ritual.place.untilDistant = 0;
+      });
+      await expect(caption).toHaveText(/^\[[^[\]]+\]$/, { timeout: 15_000 });
+      const words = (await caption.textContent())!;
+      expect(words.split(' ').length, words).toBeLessThanOrEqual(9);
+      const heard = await page.evaluate(() => [...window.__someMore!.store.state.ritual.place.lastHeard.keys()].length);
+      expect(heard, 'and that was one of them, and not something else').toBe(i + 1);
+    }
   });
 
   test('asking what is around you answers in this campsite’s own words', async ({ page }) => {
@@ -635,48 +753,17 @@ test.describe('the trail out', () => {
 });
 
 /**
- * The twenty-eight secrets that could not be found.
+ * The small things there are to find, each on or in or under one of the named
+ * ones: what is cut into the underside of the table, and the tin beneath the
+ * stone that wobbles.
  *
- * `defaultConditions` infers `{ kind: 'inspecting', targetId: secret.id }` for
- * every `notes` and `strange-objects` secret, and until the curios were placed
- * nothing in the product ever wrote `presence.inspecting`. A shelf of shift
- * entries stopping mid-sentence with the pencil still in the fold was written,
- * validated, shipped, and impossible to reach. The unit tests cover the
- * placement and the hold; this covers the part only a browser can answer —
- * whether the thing is offered, whether it is *on screen* when it is offered,
- * and whether crouching over it ends with the catalogue's own sentence in
- * front of the player.
+ * Where each of them is, is for the unit tests. This is for what only a browser
+ * can answer: whether it is offered, whether going on looking puts it in the
+ * middle of the picture and opens it, and whether that ends with the sentence
+ * that somebody wrote for it.
  */
-/**
- * A curio whose secret asks for nothing but the look.
- *
- * Some of them also want a second visit, or a particular weather, and picking
- * the first in the list would make the test a coin toss on content it is not
- * about. This picks one the browser can actually finish tonight, and fails
- * loudly if the campsite has none.
- */
-async function firstVisitCurio(
-  page: import('@playwright/test').Page,
-): Promise<{ secretId: string; label: string; x: number; z: number }> {
-  const curio = await page.evaluate(() => {
-    const ritual = window.__someMore!.store.state.ritual as unknown as {
-      curios: { secretId: string; label: string; x: number; z: number }[];
-      discovery: { secrets: { secret: { id: string }; conditions: { kind: string }[] }[] };
-    };
-    const onlyLooking = new Set(
-      ritual.discovery.secrets
-        .filter((runtime) => runtime.conditions.every((condition) => condition.kind === 'inspecting'))
-        .map((runtime) => runtime.secret.id),
-    );
-    return ritual.curios.find((c) => onlyLooking.has(c.secretId)) ?? null;
-  });
-  expect(curio, 'no curio here can be found on a first visit').not.toBeNull();
-  return curio!;
-}
-
 test.describe('the things you find by looking', () => {
-  test.beforeEach(async ({ page }) => {
-    await page.goto('/?camp=curio-camp&env=pine_hollow');
+  const walkIn = async (page: import('@playwright/test').Page): Promise<void> => {
     await page.waitForFunction(() => Boolean(window.__someMore?.three));
     await page.waitForTimeout(1200);
     await page.locator('canvas').click({ position: { x: 640, y: 400 } });
@@ -685,106 +772,329 @@ test.describe('the things you find by looking', () => {
     await page.waitForFunction(() => window.__someMore!.store.state.stage !== 'arriving', null, {
       timeout: 20_000,
     });
+  };
+
+  test.beforeEach(async ({ page }) => {
+    await page.goto('/?camp=curio-camp&env=pine_hollow');
+    await walkIn(page);
   });
 
+  /** Beside what one of them is on, which has already said what it is. */
+  async function besideFind(page: import('@playwright/test').Page, id: string): Promise<{ label: string; x: number; z: number }> {
+    return page.evaluate((id) => {
+      const { finds, player, store } = window.__someMore!;
+      const find = finds!.find((one) => one.id === id)!;
+      const { at, stand } = find;
+      for (const landmark of store.state.ritual.landmarks) landmark.introduced = true;
+      // A step back from where it is looked at, and facing it.
+      const back = Math.atan2(stand.z - at.z, stand.x - at.x);
+      player!.position.x = stand.x + Math.cos(back) * 0.35;
+      player!.position.z = stand.z + Math.sin(back) * 0.35;
+      player!.facing = back + Math.PI;
+      player!.pitch = -0.3;
+      return { label: find.label, x: at.x, z: at.z };
+    }, id);
+  }
+
+  /** How far their eyes are from where they should be for it. */
+  const headOff = (page: import('@playwright/test').Page, id: string): Promise<number> =>
+    page.evaluate((id) => {
+      const { finds, three } = window.__someMore!;
+      const { x, y, z } = finds!.find((one) => one.id === id)!.eye;
+      const { position } = three!.camera;
+      return Math.hypot(position.x - x, position.y - y, position.z - z);
+    }, id);
+
+  /** What lies over any of it on the page, or that it is off the edge of that; and how much of the page it is, the longer way. */
+  const onPage = (page: import('@playwright/test').Page, id: string): Promise<{ over: string[]; share: number }> =>
+    page.evaluate((id) => {
+      const { finds, three } = window.__someMore!;
+      const { at: middle, lies, wide, high } = finds!.find((one) => one.id === id)!;
+      const { camera, scene } = three!;
+      // The middle of it, by as much higher or lower as it is drawn, and the corners of it square to the line from their eyes.
+      const at = scene.getObjectByName(`look:${id}`)!.position.clone();
+      const { elements: plan } = lies;
+      at.set(at.x + middle.x - plan[12]!, at.y + middle.y - plan[13]!, at.z + middle.z - plan[14]!);
+      const look = at.clone().sub(camera.position).normalize();
+      const right = look.clone().cross(camera.up).normalize();
+      const up = right.clone().cross(look);
+      const corners = [-0.5, 0.5].flatMap((a) => [-0.5, 0.5].map((b) => at.clone().addScaledVector(right, a * wide).addScaledVector(up, b * high).project(camera)));
+      const [x, y] = [corners.map((one) => ((one.x + 1) / 2) * innerWidth), corners.map((one) => ((1 - one.y) / 2) * innerHeight)];
+      const [l, r, t, b] = [Math.min(...x), Math.max(...x), Math.min(...y), Math.max(...y)];
+      const over = [...document.querySelectorAll('button, [data-testid="notice"], [data-testid="guidance"], [data-testid="subtitle"], [data-testid="doing"], [data-testid="status-cluster"]')].flatMap((one) => {
+        const box = one.getBoundingClientRect();
+        return box.width > 2 && box.left < r && box.right > l && box.top < b && box.bottom > t ? [one.getAttribute('aria-label') ?? one.getAttribute('data-testid') ?? one.textContent ?? 'something'] : [];
+      });
+      if (l < 0 || t < 0 || r > innerWidth || b > innerHeight) over.push('the edge of the page');
+      return { over, share: Math.max((r - l) / innerWidth, (b - t) / innerHeight) };
+    }, id);
+
   test('are each somewhere you can walk to, and each offered by name', async ({ page }) => {
-    const curios = await page.evaluate(() => {
-      const ritual = window.__someMore!.store.state.ritual as unknown as {
-        curios: { secretId: string; label: string; x: number; z: number }[];
-      };
-      const world = window.__someMore!.walkable!;
+    const found = await page.evaluate(() => {
+      const { finds, store, walkable } = window.__someMore!;
       return {
-        curios: ritual.curios,
-        radius: world.radius,
-        offered: world.interactables.filter((i) => i.id.startsWith('look:')).map((i) => i.id),
+        curios: store.state.ritual.curios.map(({ secretId, label }) => ({ secretId, label })),
+        finds: finds!.map(({ id, stand }) => ({ id, out: Math.hypot(stand.x, stand.z) })),
+        radius: walkable!.radius,
+        offered: walkable!.interactables.filter((i) => i.id.startsWith('look:')).map((i) => i.id),
       };
     });
 
-    expect(curios.curios.length, 'this campsite has nothing to look at').toBeGreaterThan(0);
-    for (const curio of curios.curios) {
-      const distance = Math.hypot(curio.x, curio.z);
-      expect(distance, `${curio.secretId} is in the fire`).toBeGreaterThan(2.2);
-      expect(distance, `${curio.secretId} is outside the fence`).toBeLessThan(curios.radius);
+    expect(found.curios.length, 'this campsite has nothing to look at').toBeGreaterThan(0);
+    expect(found.finds.map(({ id }) => id).sort()).toEqual(found.curios.map(({ secretId }) => secretId).sort());
+    for (const { id, out } of found.finds) {
+      expect(out, `${id} is in the fire`).toBeGreaterThan(2.2);
+      expect(out, `${id} is outside the fence`).toBeLessThan(found.radius);
+    }
+    for (const { secretId, label } of found.curios) {
       // Offered under its own name, which is the title the catalogue wrote.
-      expect(curios.offered).toContain(`look:${curio.secretId}`);
-      expect(curio.label.length, `${curio.secretId} has nothing to call it`).toBeGreaterThan(0);
+      expect(found.offered).toContain(`look:${secretId}`);
+      expect(label.length, `${secretId} has nothing to call it`).toBeGreaterThan(0);
     }
   });
 
-  test('are on screen when the prompt for them is', async ({ page }) => {
-    /*
-     * The failure this exists to catch: the eye is at a metre and a half and a
-     * tin on its side is sixteen centimetres tall, so from standing, at the
-     * range that offers the prompt, the thing is a good twenty degrees *below*
-     * the bottom of the frame. The first build of this shipped a button
-     * reading "Look closely at the tin in the creek" over an empty patch of
-     * ground. Coming within reach now stoops the body, which is what brings it
-     * into shot — so this asserts the stoop, in metres, at the moment the
-     * button appears.
-     */
-    const curio = await firstVisitCurio(page);
+  for (const id of ['ph_carved_initials', 'ph_creek_tin', 'ph_squirrel_hoard']) {
+    test(`are got down to, and looked at from nearer and nearer with nothing over them, on any shape of page: ${id}`, async ({ page }) => {
+      const { label } = await besideFind(page, id);
+      await page.getByRole('button', { name: `Look closely at ${label.toLowerCase()}` }).click();
+      await page.waitForFunction((id) => window.__someMore!.store.state.ritual.presence.inspecting === id, id, { timeout: 15_000 });
+      // Within what the ground as it is drawn is out from the ground as it is walked on.
+      await expect.poll(async () => Math.round((await headOff(page, id)) * 100), { message: 'their head never got to where it is seen from', timeout: 15_000 }).toBeLessThan(6);
+      const fov = (): Promise<number> => page.evaluate(() => (window.__someMore!.three!.camera as unknown as { fov: number }).fov);
+      const wide = await fov();
+      await page.waitForFunction((id) => window.__someMore!.store.state.ritual.discovery.records.some((one) => one.secretId === id), id, { timeout: 40_000 });
+      expect(await fov(), 'going on looking did not bring it any closer').toBeLessThan(wide * 0.85);
 
-    const standing = await page.evaluate(() => window.__someMore!.player!.stance);
-    expect(standing, 'the player did not start on their feet').toBeGreaterThan(0.9);
+      for (const [width, height] of [[1280, 720], [844, 390], [390, 844], [320, 568]] as const) {
+        await page.setViewportSize({ width, height });
+        // As much as is ever said.
+        await page.evaluate(() => window.__someMore!.store.setNotice('Somebody has written down everything there is to be said about it.'));
+        await expect.poll(async () => (await onPage(page, id)).over, { message: `over it, at ${width} by ${height}`, timeout: 15_000 }).toEqual([]);
+        expect((await onPage(page, id)).share, `lost in the middle of ${width} by ${height}`).toBeGreaterThan(0.45);
+      }
+    });
+  }
 
-    await stand(page, curio.x, curio.z);
-    await expect(
-      page.getByRole('button', { name: `Look closely at ${curio.label.toLowerCase()}` }),
-    ).toBeVisible({ timeout: 10_000 });
+  for (const still of [false, true]) {
+    test(`are climbed to where there is a ladder, and climbed down from${still ? ', and there is no climbing for whoever asked for less motion' : ''}`, async ({ page }) => {
+      await page.goto('/?camp=curio-camp&env=sweetgrass_coulee');
+      await walkIn(page);
+      if (still) await page.evaluate(() => window.__someMore!.store.updateRender({ reducedMotion: true }));
+      const { label } = await besideFind(page, 'sg_windmill_plate');
+      // Everything that is to be seen of how they go, a picture at a time.
+      await page.evaluate(() => {
+        const { player, three } = window.__someMore!;
+        const went: { y: number; hands: number; grass: boolean }[] = ((window as unknown as { went: unknown[] }).went = []) as never;
+        const look = (): void => {
+          const hands = three!.scene.getObjectByName('on-the-rungs')!;
+          went.push({
+            y: player!.position.y,
+            hands: hands.visible ? hands.children.filter((one) => one.visible && (one as unknown as { isMesh?: boolean }).isMesh).length : 0,
+            grass: document.querySelector('[data-testid="act-whistle"]') !== null || /grass/.test(document.querySelector('[data-testid="guidance"]')?.textContent ?? ''),
+          });
+          requestAnimationFrame(look);
+        };
+        look();
+      });
+      const went = (): Promise<{ y: number; hands: number; grass: boolean }[]> =>
+        page.evaluate(() => (window as unknown as { went: { y: number; hands: number; grass: boolean }[] }).went.splice(0));
+      const ground = await page.evaluate(() => window.__someMore!.player!.position.y);
+      // There is grass to be blown on here, and it takes both hands.
+      await expect(page.getByTestId('act-whistle')).toBeVisible();
 
-    const stooped = await page.evaluate(() => window.__someMore!.player!.stance);
-    expect(stooped, 'the prompt appeared but the body never went down to it').toBeLessThan(0.75);
-  });
+      await page.getByRole('button', { name: `Climb up to the${label.slice(3)}` }).click();
+      await page.waitForFunction(() => window.__someMore!.store.state.ritual.presence.inspecting === 'sg_windmill_plate', null, { timeout: 30_000 });
+      await expect.poll(async () => Math.round((await headOff(page, 'sg_windmill_plate')) * 100), { message: 'their head never got to where it is seen from', timeout: 15_000 }).toBeLessThan(6);
+      const up = await went();
+      const top = up.at(-1)!.y;
+      expect(top - ground, 'they are looking at it from the ground').toBeGreaterThan(2);
+      // Up it by the rungs, or there at once: how many pictures there were of them on the way.
+      const between = (all: readonly { y: number }[]): number => all.filter(({ y }) => y > ground + 0.3 && y < top - 0.1).length;
+      if (still) expect(between(up)).toBeLessThan(2);
+      else {
+        expect(between(up)).toBeGreaterThan(5);
+        expect(up.some(({ hands }) => hands === 2), 'nobody climbs a ladder with their hands in their pockets').toBe(true);
+      }
 
-  test('tell you what they are when you crouch and hold', async ({ page }) => {
-    const curio = await firstVisitCurio(page);
+      await page.getByRole('button', { name: 'Climb down' }).click();
+      await page.waitForFunction((ground) => Math.abs(window.__someMore!.player!.position.y - ground) < 0.12, ground, { timeout: 20_000 });
+      const down = await went();
+      if (still) expect(between(down)).toBeLessThan(2);
+      else expect(between(down)).toBeGreaterThan(5);
+      expect([...up, ...down].filter(({ y, grass }) => y > ground + 0.3 && grass), 'somebody with both hands on a ladder was offered a blade of grass').toEqual([]);
+      await expect(page.getByTestId('act-whistle')).toBeVisible();
+      await page.waitForFunction(() => window.__someMore!.store.state.ritual.presence.inspecting === null);
 
-    await stand(page, curio.x, curio.z);
-    await page.getByRole('button', { name: `Look closely at ${curio.label.toLowerCase()}` }).click();
+      // With their feet on the ground they can walk off, and there is nothing in their hands.
+      const from = await page.evaluate(() => ({ ...window.__someMore!.player!.position }));
+      await page.keyboard.down('s');
+      await expect
+        .poll(() => page.evaluate(({ x, z }) => Math.hypot(window.__someMore!.player!.position.x - x, window.__someMore!.player!.position.z - z), from), { timeout: 15_000 })
+        .toBeGreaterThan(0.8);
+      await page.keyboard.up('s');
+      expect((await went()).at(-1)!.hands).toBe(0);
+    });
+  }
+
+  test('tell you what they are when you go on looking, and let you up when you have had enough', async ({ page }) => {
+    const { label } = await besideFind(page, 'ph_carved_initials');
+    await page.getByRole('button', { name: `Look closely at ${label.toLowerCase()}` }).click();
 
     // Latched, and the prompt is now the way back out of it.
-    await expect(page.getByRole('button', { name: 'Straighten up' })).toBeVisible({ timeout: 5_000 });
-    expect(await page.evaluate(() => window.__someMore!.store.state.ritual.presence.inspecting)).toBe(
-      curio.secretId,
-    );
-
-    // A rare secret asks about eleven seconds of a held look; twenty-five is
-    // past the longest of them with room for a slow frame.
-    await page.waitForFunction(
-      (id) => {
-        const ritual = window.__someMore!.store.state.ritual as unknown as {
-          discovery: { records: { secretId: string }[] };
-        };
-        return ritual.discovery.records.some((record) => record.secretId === id);
-      },
-      curio.secretId,
-      { timeout: 25_000 },
-    );
+    const up = page.getByRole('button', { name: 'Straighten up' });
+    await expect(up).toBeVisible({ timeout: 5_000 });
+    await page.waitForFunction(() => window.__someMore!.store.state.ritual.discovery.records.some((one) => one.secretId === 'ph_carved_initials'), null, { timeout: 40_000 });
 
     // And the find reaches the player as the sentence somebody wrote for it,
     // not as a log line or a counter (§5.3).
-    const telling = await page.evaluate(() => {
-      const ritual = window.__someMore!.store.state.ritual as unknown as {
-        discoveryEvents: { kind: string; secretId: string; telling: string }[];
-      };
-      return ritual.discoveryEvents.find((event) => event.kind === 'discovered')?.telling ?? '';
-    });
+    const telling = await page.evaluate(() => window.__someMore!.store.state.ritual.discoveryEvents.find((event) => event.kind === 'discovered')?.telling ?? '');
     expect(telling.length, 'the secret was found and never told').toBeGreaterThan(20);
-    await expect(page.getByText(telling.slice(0, 40), { exact: false })).toBeVisible({ timeout: 5_000 });
+    // The first line of it, which is all of it that is said at once.
+    await expect(page.getByText(telling.slice(0, 40).split('. ')[0]!, { exact: false })).toBeVisible({ timeout: 5_000 });
 
-    /*
-     * Found, so you are back on your feet: the look does not stay latched on a
-     * thing that has nothing left to say. Waited for rather than asserted flat
-     * — the record lands inside the simulation step and the crouch is released
-     * by the client reading the event afterwards, so a bare read here catches
-     * the one frame in between and fails on a product that is behaving.
-     */
-    await page.waitForFunction(
-      () => window.__someMore!.store.state.ritual.presence.inspecting === null,
-      null,
-      { timeout: 5_000 },
-    );
-    await expect(page.getByRole('button', { name: 'Straighten up' })).toHaveCount(0);
+    // It does not send them away: they are down at it until they get up.
+    await expect(up).toBeVisible();
+    await up.click();
+    await page.waitForFunction(() => window.__someMore!.store.state.ritual.presence.inspecting === null, null, { timeout: 5_000 });
+    await expect(up).toHaveCount(0);
+  });
+
+  test('are found once if that is all they can be, and then there is what that left', async ({ page }) => {
+    const { label } = await besideFind(page, 'ph_creek_tin');
+    await page.getByRole('button', { name: `Look closely at ${label.toLowerCase()}` }).click();
+    await page.waitForFunction(() => window.__someMore!.store.state.ritual.presence.inspecting === 'ph_creek_tin', null, { timeout: 15_000 });
+    // Most of the looking is in the two above.
+    await page.evaluate(() => {
+      const tin = window.__someMore!.store.state.ritual.discovery.secrets.find((one) => one.secret.id === 'ph_creek_tin')!;
+      tin.heldSeconds = Math.max(tin.heldSeconds, tin.requiredSeconds * 0.9);
+    });
+    await page.waitForFunction(() => window.__someMore!.store.state.ritual.discovery.records.some((one) => one.secretId === 'ph_creek_tin'), null, { timeout: 20_000 });
+
+    /** How much there is in the hoard: a cone, or a cap, is so many triangles. */
+    const hoarded = (): Promise<number> =>
+      page.evaluate(() => {
+        let corners = 0;
+        window.__someMore!.three!.scene.getObjectByName('look:ph_squirrel_hoard')!.traverse((one) => void (corners += (one as unknown as { geometry?: { getAttribute(name: string): { count: number } } }).geometry?.getAttribute('position').count ?? 0));
+        return corners / 3;
+      });
+    /** Everything there is to find, and what there is of what was. */
+    const there = (): Promise<{ visit: number; finds: string[]; offered: string[]; drawn: string[] }> =>
+      page.evaluate(() => {
+        const { finds, store, three, walkable } = window.__someMore!;
+        const drawn: string[] = [];
+        three!.scene.traverse((one) => void (/^(look|left):/.test(one.name) && drawn.push(one.name)));
+        return {
+          visit: store.state.ritual.options.visitIndex ?? 0,
+          finds: finds!.map(({ id }) => id).sort(),
+          offered: walkable!.interactables.map(({ id }) => id).filter((id) => id.startsWith('look:')).sort(),
+          drawn: drawn.sort(),
+        };
+      });
+    expect(await there()).toEqual({
+      visit: 1,
+      finds: ['ph_carved_initials', 'ph_creek_tin', 'ph_squirrel_hoard'],
+      offered: ['look:ph_carved_initials', 'look:ph_creek_tin', 'look:ph_squirrel_hoard'],
+      drawn: ['look:ph_carved_initials', 'look:ph_creek_tin', 'look:ph_squirrel_hoard'],
+    });
+    const before = await hoarded();
+
+    // Another evening. It is not in the creek any more. It is on the table, shut.
+    await page.reload();
+    await walkIn(page);
+    expect(await there()).toEqual({
+      visit: 2,
+      finds: ['ph_carved_initials', 'ph_squirrel_hoard'],
+      offered: ['look:ph_carved_initials', 'look:ph_squirrel_hoard'],
+      drawn: ['left:ph_creek_tin', 'look:ph_carved_initials', 'look:ph_squirrel_hoard'],
+    });
+    // And the squirrel has been on the stump since.
+    expect(await hoarded(), 'there is nothing of theirs in the hoard').toBeGreaterThan(before);
+    const away = await page.evaluate(() => {
+      const { finds, three } = window.__someMore!;
+      const tin = three!.scene.getObjectByName('left:ph_creek_tin')!;
+      const { at } = finds!.find(({ id }) => id === 'ph_carved_initials')!;
+      return tin.visible && tin.matrixWorld.elements[13]! > at.y ? Math.hypot(tin.matrixWorld.elements[12]! - at.x, tin.matrixWorld.elements[14]! - at.z) : Infinity;
+    });
+    expect(away, 'it is not on the top of the table with the initials under it').toBeLessThan(1);
+  });
+
+  test('are in the Passport as soon as they have them, those that somebody takes along', async ({ page }) => {
+    await page.goto('/?camp=curio-camp&env=longlight_shore');
+    await walkIn(page);
+    /** What is between its pages, as it is read out. */
+    const book = async (): Promise<string[]> => {
+      await page.getByRole('button', { name: 'Passport', exact: true }).click();
+      const open = page.getByRole('dialog', { name: 'Campfire Passport' });
+      await expect(open).toContainText('Record of sandwiches');
+      const pressed = await open.getByTestId('passport-pressed').locator('li').allTextContents();
+      await page.getByRole('button', { name: 'Close passport' }).click();
+      await expect(open).toHaveCount(0);
+      return pressed;
+    };
+    expect(await book(), 'it says that there is something to be had').toEqual([]);
+
+    await besideFind(page, 'ls_boot_in_the_planks');
+    await page.getByRole('button', { name: 'Look closely at the boot in the planks' }).click();
+    await page.waitForFunction(() => window.__someMore!.store.state.ritual.discovery.records.some((one) => one.secretId === 'ls_boot_in_the_planks'), null, { timeout: 40_000 });
+    const permit = ['A permit for Foxglove Fells, one night, stamped and never used. There is still sand in the fold.'];
+    expect(await book()).toEqual(permit);
+
+    // And on any evening after it, when the gap in the planks is empty.
+    await page.reload();
+    await walkIn(page);
+    expect(await page.evaluate(() => window.__someMore!.finds!.map(({ id }) => id))).not.toContain('ls_boot_in_the_planks');
+    expect(await book()).toEqual(permit);
+  });
+
+  for (const [env, id] of [['copperline_halt', 'ch_the_hut_shelf'], ['cedar_switchback', 'cs_hollow_cedar']] as const) test(`are indoors, some of them, and somebody who taps on one from outside goes in at the door: ${id}`, async ({ page }) => {
+    await page.goto(`/?camp=curio-camp&env=${env}`);
+    await walkIn(page);
+    // Some metres off in front of the door, which is open, and the shelf is straight in through it.
+    await page.evaluate((id) => {
+      const { finds, player, store } = window.__someMore!;
+      const { at, stand } = finds!.find((one) => one.id === id)!;
+      for (const landmark of store.state.ritual.landmarks) landmark.introduced = true;
+      const out = Math.atan2(stand.z - at.z, stand.x - at.x);
+      Object.assign(player!.position, { x: at.x + Math.cos(out) * 5, z: at.z + Math.sin(out) * 5 });
+      Object.assign(player!, { facing: out + Math.PI, pitch: 0 });
+    }, id);
+    await page.waitForTimeout(600);
+    const { offered, x, y } = await page.evaluate((id) => {
+      const { three, store } = window.__someMore!;
+      const at = three!.scene.getObjectByName(`look:${id}`)!.position.clone().project(three!.camera);
+      return { offered: store.state.ritual.looking, x: ((at.x + 1) / 2) * innerWidth, y: ((1 - at.y) / 2) * innerHeight };
+    }, id);
+    expect(offered).toBeNull();
+    await page.locator('canvas').click({ position: { x, y } });
+
+    // How far past each wall of it they ever are, on the way from out there to in here.
+    const look = page.getByRole('button', { name: /^Look closely at /i });
+    await expect(look).toBeVisible({ timeout: 20_000 });
+    const inside = await page.evaluate(() => {
+      const { player, walkable } = window.__someMore!;
+      const [room] = walkable!.indoors!;
+      return Math.hypot(player!.position.x - room!.x, player!.position.z - room!.z) < Math.min(room!.halfWide, room!.halfDeep);
+    });
+    expect(inside, 'it is offered to somebody who is not in there').toBe(true);
+
+    await look.click();
+    await expect.poll(async () => Math.round((await headOff(page, id)) * 100), { message: 'their head never got to where it is seen from', timeout: 15_000 }).toBeLessThan(6);
+    await page.waitForFunction((id) => window.__someMore!.store.state.ritual.discovery.records.some((one) => one.secretId === id), id, { timeout: 40_000 });
+    for (const [width, height] of [[1280, 720], [390, 844]] as const) {
+      await page.setViewportSize({ width, height });
+      await page.evaluate(() => window.__someMore!.store.setNotice('Somebody has written down everything there is to be said about it.'));
+      await expect.poll(async () => (await onPage(page, id)).over, { message: `over it, at ${width} by ${height}`, timeout: 15_000 }).toEqual([]);
+    }
+  });
+
+  test('are left by walking away from them', async ({ page }) => {
+    const { label } = await besideFind(page, 'ph_carved_initials');
+    await page.getByRole('button', { name: `Look closely at ${label.toLowerCase()}` }).click();
+    await page.waitForFunction(() => window.__someMore!.store.state.ritual.presence.inspecting !== null, null, { timeout: 15_000 });
+    await page.keyboard.down('s');
+    await page.waitForFunction(() => window.__someMore!.store.state.ritual.looking === null, null, { timeout: 5_000 });
+    await page.keyboard.up('s');
+    await expect.poll(() => page.evaluate(() => window.__someMore!.player!.stance), { timeout: 10_000 }).toBeGreaterThan(0.95);
   });
 });
 

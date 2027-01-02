@@ -386,7 +386,7 @@ export function terminalPage(
       role: 'status',
       live: 'polite',
       label: 'What happens next',
-      text: 'We will make you one. It will not be the one you made tonight — that one is yours.',
+      text: 'We will make you one. The one you made tonight is yours.',
     });
   }
 
@@ -411,10 +411,9 @@ export function terminalPage(
       label: 'What the depot said',
       text:
         order.stage === 'unavailable'
-          ? // In the terminal's own voice. The engineering note that used to
-            // print here belongs in the README, not on a readout the player is
-            // looking at.
-            `${order.reason ?? ''}\nTHE DEPOT CANNOT TAKE PAYMENT TONIGHT. THE ONE YOU MADE IS YOURS.`
+          ? // In the terminal's own voice. What is not set up, and what it is
+            // called, is for whoever looks after the depot (`order.reason`).
+            'THE DEPOT CANNOT TAKE PAYMENT TONIGHT. THE ONE YOU MADE IS YOURS.'
           : `${order.reason ?? ''}\nApple Pay · Google Pay · Card`,
     });
   }

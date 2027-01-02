@@ -22,7 +22,7 @@ export const BUS_DESCRIPTIONS: Readonly<Record<BusName, string>> = Object.freeze
   fire: 'The campfire bed, crackles and rumble',
   machine: 'The SM-01 and other machinery',
   foley: 'Cooking, handling and footsteps',
-  ui: 'Interface beeps and confirmations',
+  ui: 'Pages, buttons, and the next line of something',
   voice: 'Other players and spoken lines',
 });
 

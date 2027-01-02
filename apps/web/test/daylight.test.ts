@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
+import { shadowsAgainst } from '../src/render/firelight.js';
 import {
   fogAt,
   lightningStrike,
+  strikeIn,
   luminance,
   mix,
   skyAt,
@@ -115,6 +117,27 @@ describe('the sky at an hour', () => {
       warmth(skyLook(45, PINE).sunColor),
     );
     expect(warmth(skyLook(6, PINE).sunColor)).toBeGreaterThan(60);
+  });
+
+  it('has the fire throw shadows from dusk to dawn, and lets them go before noon', () => {
+    // Whatever there is to be seen of them at sundown is all there still, and by day nothing is, or is drawn.
+    for (const daylight of [0, 0.2, 0.35, 0.45]) expect(shadowsAgainst(daylight)).toBe(1);
+    for (const daylight of [0.86, 1]) expect(shadowsAgainst(daylight)).toBe(0);
+    // Fading and not switched off.
+    const steps = Array.from({ length: 60 }, (_, i) => shadowsAgainst(i / 60) - shadowsAgainst((i + 1) / 60));
+    expect(Math.min(...steps)).toBeGreaterThanOrEqual(0);
+    expect(Math.max(...steps)).toBeLessThan(0.1);
+  });
+
+  it('leaves the last of the sun on what is five miles up', () => {
+    // Two degrees under for everybody below, and still over the edge from there.
+    const gone = skyLook(-2, PINE);
+    expect(gone.highShare).toBeGreaterThan(gone.sunShare + 0.1);
+    const [red, , blue] = [16, 8, 0].map((shift) => (gone.highSun >> shift) & 0xff);
+    expect(red! - blue!, 'and it is red').toBeGreaterThan(80);
+    // Nobody has any of it at midnight, or more than anybody else at noon.
+    expect(skyLook(-40, PINE).highShare).toBe(0);
+    expect(skyLook(60, PINE).highShare).toBe(skyLook(60, PINE).sunShare);
   });
 
   it('puts the moon away as the sky comes up', () => {
@@ -570,16 +593,32 @@ describe('the nine weather states, on the ground and the props', () => {
     }
     // Two strikes close together, then a long wait: the second is the same
     // bolt's afterglow.
-    expect(lightningStrike(0)).toBeCloseTo(1, 5);
-    expect(lightningStrike(0.19)).toBeCloseTo(0.55, 5);
-    expect(lightningStrike(4)).toBe(0);
-    // Deterministic in elapsed time, so it cannot fire twice in a frame.
-    expect(lightningStrike(8.5)).toBe(lightningStrike(0));
+    const bolts = Array.from({ length: 400 }, (_, turn) => strikeIn(turn)).filter((bolt) => bolt !== null);
+    // Three turns in four, and no two waits alike.
+    expect(bolts.length).toBeGreaterThan(260);
+    expect(bolts.length).toBeLessThan(340);
+    const waits = bolts.slice(1).map((bolt, i) => bolt.at - bolts[i]!.at);
+    expect(Math.min(...waits)).toBeGreaterThan(3);
+    expect(Math.max(...waits)).toBeGreaterThan(16);
+    expect(new Set(waits.map((wait) => wait.toFixed(1))).size).toBeGreaterThan(80);
+    for (const { at, near } of bolts) {
+      const full = 0.6 + 0.4 * near;
+      expect(lightningStrike(at + 1e-6)).toBeCloseTo(full, 2);
+      expect(lightningStrike(at + 0.19 + 1e-6)).toBeCloseTo(full * 0.55, 2);
+      expect(lightningStrike(at + 0.4)).toBe(0);
+    }
     // Bounded, because it is added to an ambient intensity and mixed into a sky.
     for (let t = 0; t < 17; t += 0.011) {
       expect(lightningStrike(t)).toBeGreaterThanOrEqual(0);
       expect(lightningStrike(t)).toBeLessThanOrEqual(1);
     }
+  });
+
+  it('keeps the thin cloud a long way up for the kinds that have it, and a lid for the ones that are one', () => {
+    expect(settled('high-cloud').wisps).toBe(1);
+    for (const kind of ['clear', 'overcast', 'light-rain', 'rain', 'storm', 'fog', 'snow', 'snow-squall']) expect(settled(kind).wisps, kind).toBe(0);
+    expect(settled('wind').wisps).toBeGreaterThan(0.2);
+    expect(weatherLook({ kind: 'high-cloud', nextKind: 'overcast', transition: 0.5 }).wisps).toBeCloseTo(0.5);
   });
 
   it('arrives over a transition rather than between two frames', () => {

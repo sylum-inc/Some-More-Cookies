@@ -15,7 +15,7 @@
 
 import * as THREE from 'three';
 import { Rng, type FuelGrade, type Log } from '@somemore/sim';
-import { mix, paintRidges, paintSheet, sheetTexture, type Ink } from './sheet.js';
+import { mix, paintRidges, paintSheet, sheetTexture, type Ink, type Put } from './sheet.js';
 import { Solid, type Cell, type Point } from './tubes.js';
 
 export const WOOD_SHEET = 128;
@@ -29,7 +29,7 @@ export const SAWN: Cell = { x: 96, y: 0, w: 32, h: 32 };
 export const TWIG: Cell = { x: 96, y: 32, w: 32, h: 96 };
 
 /** One run of a cross-section that shares a cell: points as [across, up]. */
-interface Strip {
+export interface Strip {
   readonly cell: Cell;
   readonly points: readonly (readonly [z: number, y: number])[];
   /** How far across the cell the first and the last of them are, 0..1. */
@@ -56,7 +56,7 @@ interface Piece {
 }
 
 /** Cuts one piece, lying along X. */
-function cut(solid: Solid, rng: Rng, piece: Piece): void {
+export function cut(solid: Solid, rng: Rng, piece: Piece): void {
   const { length, strips, heart, tree, bow = 0, taper = 1, splintered = 0, at = [0, 0, 0], yaw = 0, pitch = 0 } = piece;
   const stations = bow > 0 || length > 1 ? [0, 0.3, 0.64, 1] : [0, 0.55, 1];
   const bends = stations.map((t) => Math.sin(t * Math.PI) * bow * (rng.chance(0.5) ? 1 : 0.7));
@@ -128,8 +128,8 @@ function cut(solid: Solid, rng: Rng, piece: Piece): void {
   }
 }
 
-/** The outside of a whole trunk or branch: not quite round, and round once. */
-function round(rng: Rng, radius: number, sides: number, cell = BARK): Strip[] {
+/** The outside of a whole trunk or branch: not quite round, and round once from the top of it. */
+export function round(rng: Rng, radius: number, sides: number, cell = BARK): Strip[] {
   const points = Array.from({ length: sides }, (_, k): readonly [number, number] => {
     const angle = (k / sides) * Math.PI * 2;
     const r = radius * (0.93 + rng.next() * 0.14);
@@ -375,66 +375,87 @@ const BARK_CRACK: Ink = [32, 25, 20];
 const BARK_DARK: Ink = [58, 45, 35];
 const BARK_FACE: Ink = [82, 64, 49];
 const BARK_LIT: Ink = [112, 90, 69];
-const HEARTWOOD: Ink = [142, 101, 64];
-const SAPWOOD: Ink = [184, 146, 100];
-const GRAIN: Ink = [112, 78, 48];
-const RING: Ink = [118, 84, 53];
+
+/** What a wood is like inside its bark: at the heart of it, out towards the edge, along the grain, round each ring, and the edge. */
+export interface Inside {
+  readonly heart: Ink;
+  readonly sap: Ink;
+  readonly grain: Ink;
+  readonly ring: Ink;
+  readonly rim: Ink;
+}
+
+/** Any wood, which is what everything in the pit is made of. */
+const COMMON: Inside = { heart: [142, 101, 64], sap: [184, 146, 100], grain: [112, 78, 48], ring: [118, 84, 53], rim: BARK_DARK };
+
+/** The split face: darker towards the heart, the grain running along it. */
+export function paintSplit(put: Put, rng: Rng, { heart, sap, grain, rim }: Inside): void {
+  const mottle = (by: number): number => 1 - by / 2 + rng.next() * by;
+  const streaks = Array.from({ length: SPLIT.w }, () => (rng.chance(0.3) ? rng.range(0.3, 0.75) : 0));
+  for (let y = 0; y < SPLIT.h; y++) {
+    for (let x = 0; x < SPLIT.w; x++) {
+      const out = x / (SPLIT.w - 1);
+      const sway = Math.round(Math.sin(y * 0.045 + x * 0.21) * 1.2);
+      const streak = streaks[Math.max(0, Math.min(SPLIT.w - 1, x + sway))]!;
+      let ink = mix(mix(heart, sap, Math.min(1, out * 1.5)), grain, streak);
+      if (x >= SPLIT.w - 2) ink = rim;
+      put(SPLIT.x + x, SPLIT.y + y, ink, mottle(0.12));
+    }
+  }
+  // Where fibres lifted away instead of parting.
+  for (let i = 0; i < 16; i++) {
+    const x = SPLIT.x + 2 + Math.floor(rng.next() * (SPLIT.w - 6));
+    const y = SPLIT.y + Math.floor(rng.next() * (SPLIT.h - 16));
+    const tall = 5 + Math.floor(rng.next() * 11);
+    for (let j = 0; j < tall; j++) {
+      put(x, y + j, grain, 0.8);
+      put(x + 1, y + j, sap, 1.08);
+    }
+  }
+}
+
+/** The sawn end: rings, a few drying cracks, and the bark round the outside. */
+export function paintSawn(put: Put, rng: Rng, { heart, sap, ring, rim }: Inside): void {
+  const mottle = (by: number): number => 1 - by / 2 + rng.next() * by;
+  const checks = Array.from({ length: 4 }, () => ({ angle: rng.range(-Math.PI, Math.PI), reach: rng.range(8, 14) }));
+  for (let y = 0; y < SAWN.h; y++) {
+    for (let x = 0; x < SAWN.w; x++) {
+      const dx = x - SAWN.w / 2 + 0.5;
+      const dy = y - SAWN.h / 2 + 0.5;
+      const angle = Math.atan2(dy, dx);
+      const r = Math.hypot(dx, dy) * (1 + 0.03 * Math.sin(angle * 3 + 1));
+      const dry = checks.some((c) => {
+        const off = Math.atan2(Math.sin(angle - c.angle), Math.cos(angle - c.angle));
+        return r < c.reach && Math.abs(off) * r < 0.7 && r > 1.5;
+      });
+      const round = r % 2.7 < 1;
+      const ink = r > 14 ? rim : dry ? BARK_CRACK : round ? mix(ring, sap, 0.15) : mix(heart, sap, Math.min(1, r / 10));
+      put(SAWN.x + x, SAWN.y + y, ink, mottle(0.1));
+    }
+  }
+}
+
+/** Bark that is too thin for plates: where it is knotted, and down one side of each ridge and the other. */
+export type Fine = readonly [knot: Ink, dark: Ink, face: Ink, lit: Ink];
+
+export function paintTwig(put: Put, rng: Rng, [knotted, dark, face, lit]: Fine): void {
+  const mottle = (by: number): number => 1 - by / 2 + rng.next() * by;
+  for (let y = 0; y < TWIG.h; y++) {
+    for (let x = 0; x < TWIG.w; x++) {
+      const knot = rng.chance(0.012);
+      put(TWIG.x + x, TWIG.y + y, knot ? knotted : x % 5 === 0 ? dark : x % 5 === 3 ? lit : face, mottle(0.26));
+    }
+  }
+}
 
 /** What each face of a piece of wood is made of. */
 export function paintWood(): Uint8Array {
   return paintSheet(WOOD_SHEET, (put) => {
     const rng = new Rng('cut wood');
-    const mottle = (by: number): number => 1 - by / 2 + rng.next() * by;
-
     paintRidges(put, BARK, rng, 9);
-
-    // The split face: darker towards the heart, the grain running along it.
-    const streaks = Array.from({ length: SPLIT.w }, () => (rng.chance(0.3) ? rng.range(0.3, 0.75) : 0));
-    for (let y = 0; y < SPLIT.h; y++) {
-      for (let x = 0; x < SPLIT.w; x++) {
-        const out = x / (SPLIT.w - 1);
-        const sway = Math.round(Math.sin(y * 0.045 + x * 0.21) * 1.2);
-        const streak = streaks[Math.max(0, Math.min(SPLIT.w - 1, x + sway))]!;
-        let ink = mix(mix(HEARTWOOD, SAPWOOD, Math.min(1, out * 1.5)), GRAIN, streak);
-        if (x >= SPLIT.w - 2) ink = BARK_DARK;
-        put(SPLIT.x + x, SPLIT.y + y, ink, mottle(0.12));
-      }
-    }
-    // Where fibres lifted away instead of parting.
-    for (let i = 0; i < 16; i++) {
-      const x = SPLIT.x + 2 + Math.floor(rng.next() * (SPLIT.w - 6));
-      const y = SPLIT.y + Math.floor(rng.next() * (SPLIT.h - 16));
-      const tall = 5 + Math.floor(rng.next() * 11);
-      for (let j = 0; j < tall; j++) {
-        put(x, y + j, GRAIN, 0.8);
-        put(x + 1, y + j, SAPWOOD, 1.08);
-      }
-    }
-
-    // The sawn end: rings, a few drying cracks, and the bark round the outside.
-    const checks = Array.from({ length: 4 }, () => ({ angle: rng.range(-Math.PI, Math.PI), reach: rng.range(8, 14) }));
-    for (let y = 0; y < SAWN.h; y++) {
-      for (let x = 0; x < SAWN.w; x++) {
-        const dx = x - SAWN.w / 2 + 0.5;
-        const dy = y - SAWN.h / 2 + 0.5;
-        const angle = Math.atan2(dy, dx);
-        const r = Math.hypot(dx, dy) * (1 + 0.03 * Math.sin(angle * 3 + 1));
-        const dry = checks.some((c) => {
-          const off = Math.atan2(Math.sin(angle - c.angle), Math.cos(angle - c.angle));
-          return r < c.reach && Math.abs(off) * r < 0.7 && r > 1.5;
-        });
-        const ring = r % 2.7 < 1;
-        const ink = r > 14 ? BARK_DARK : dry ? BARK_CRACK : ring ? mix(RING, SAPWOOD, 0.15) : mix(HEARTWOOD, SAPWOOD, Math.min(1, r / 10));
-        put(SAWN.x + x, SAWN.y + y, ink, mottle(0.1));
-      }
-    }
-
-    for (let y = 0; y < TWIG.h; y++) {
-      for (let x = 0; x < TWIG.w; x++) {
-        const knot = rng.chance(0.012);
-        put(TWIG.x + x, TWIG.y + y, knot ? BARK_CRACK : x % 5 === 0 ? BARK_DARK : x % 5 === 3 ? BARK_LIT : BARK_FACE, mottle(0.26));
-      }
-    }
+    paintSplit(put, rng, COMMON);
+    paintSawn(put, rng, COMMON);
+    paintTwig(put, rng, [BARK_CRACK, BARK_DARK, BARK_FACE, BARK_LIT]);
   });
 }
 

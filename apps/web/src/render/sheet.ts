@@ -52,6 +52,43 @@ export function fillCell(put: Put, cell: Cell, ink: (x: number, y: number) => In
   for (let y = 0; y < cell.h; y++) for (let x = 0; x < cell.w; x++) put(cell.x + x, cell.y + y, ink(x, y), mottle());
 }
 
+/** Soft blotches, 0 to 1, about `size` texels across. */
+export function blotches(rng: Rng, size: number): (x: number, y: number) => number {
+  const grid = Array.from({ length: 24 * 24 }, () => rng.next());
+  const at = (i: number, j: number): number => grid[(((j % 24) + 24) % 24) * 24 + (((i % 24) + 24) % 24)]!;
+  return (x, y) => {
+    const [u, v] = [x / size, y / size];
+    const [i, j] = [Math.floor(u), Math.floor(v)];
+    const [s, t] = [(u - i) ** 2 * (3 - 2 * (u - i)), (v - j) ** 2 * (3 - 2 * (v - j))];
+    return (at(i, j) * (1 - s) + at(i + 1, j) * s) * (1 - t) + (at(i, j + 1) * (1 - s) + at(i + 1, j + 1) * s) * t;
+  };
+}
+
+/**
+ * Finds every cell a place on a square sheet, tallest first, each as high up
+ * as it will go.
+ *
+ * Forty of them placed by hand is forty chances to paint one over another.
+ */
+export function layOut<Name extends string>(size: number, wants: Readonly<Record<Name, readonly [w: number, h: number]>>): Readonly<Record<Name, Cell>> {
+  const cells = {} as Record<Name, Cell>;
+  /** How far down each column is already full. */
+  const full = new Uint16Array(size);
+  const names = (Object.keys(wants) as Name[]).sort((a, b) => wants[b][1] - wants[a][1] || wants[b][0] - wants[a][0]);
+  for (const name of names) {
+    const [w, h] = wants[name];
+    let best = { x: 0, y: Infinity };
+    for (let x = 0; x + w <= size; x++) {
+      const y = Math.max(...full.subarray(x, x + w));
+      if (y < best.y) best = { x, y };
+    }
+    if (best.y + h > size) throw new Error(`no room on the sheet for ${name}`);
+    full.fill(best.y + h, best.x, best.x + w);
+    cells[name] = { ...best, w, h };
+  }
+  return cells;
+}
+
 const BARK_CRACK: Ink = [32, 25, 20];
 const BARK_DARK: Ink = [58, 45, 35];
 const BARK_FACE: Ink = [82, 64, 49];

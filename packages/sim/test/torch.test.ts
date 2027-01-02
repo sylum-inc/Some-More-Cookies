@@ -6,12 +6,14 @@ import {
   describeTorch,
   focusTorch,
   illumination,
+  nextTwist,
   stepTorch,
   stowTorch,
   switchTorch,
   takeTorch,
   torchCue,
   torchSteadiness,
+  twistTorch,
   type TorchState,
 } from '../src/torch.js';
 import { assertNoScoring } from '../src/activity.js';
@@ -96,6 +98,41 @@ describe('the beam', () => {
     const edge = illumination(torch, AT_THE_FIRE, vec3(5, 1.5, 5 * Math.tan(torch.beamAngle * 0.85)));
     expect(centre).toBeGreaterThan(edge);
     expect(edge).toBeGreaterThan(0);
+  });
+});
+
+describe('twisting the head', () => {
+  const round = (torch: TorchState, times: number): string[] =>
+    Array.from({ length: times }, () => {
+      const to = nextTwist(torch);
+      twistTorch(torch);
+      return to;
+    });
+
+  it('goes wide and narrow and wide again on nearly all of them', () => {
+    const torch = createTorch();
+    takeTorch(torch);
+    expect(round(torch, 4)).toEqual(['narrow', 'wide', 'narrow', 'wide']);
+    expect(torch.ultraviolet).toBe(false);
+  });
+
+  it('goes one further on the one that has it, and round again', () => {
+    const torch = createTorch(true);
+    takeTorch(torch);
+    expect(round(torch, 2)).toEqual(['narrow', 'ultraviolet']);
+    expect(torch.ultraviolet).toBe(true);
+    expect(round(torch, 1)).toEqual(['wide']);
+    expect(torch.ultraviolet).toBe(false);
+  });
+
+  it('is not minded nearly as much when there is hardly anything to see', () => {
+    const torch = createTorch(true);
+    takeTorch(torch);
+    sweep(torch, 2, 1.8);
+    const white = torchCue(torch);
+    round(torch, 2);
+    expect(torchCue(torch)).toBeLessThan(white * 0.5);
+    expect(torchCue(torch)).toBeGreaterThan(0);
   });
 });
 

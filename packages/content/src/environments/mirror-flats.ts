@@ -38,6 +38,47 @@ export const MIRROR_FLATS: EnvironmentManifest = {
       'The causeway ends at a gravel island about the size of a tennis court. A picnic table, a fire ring, the SM-01 — and their reflections, going down as far as they go up.',
     walkSeconds: { min: 40, max: 60 },
   },
+  says: {
+    way: {
+      heard: 'Footsteps, a fraction behind yours. They are yours.',
+      seen: 'The sky, and underneath you, the sky again.',
+      underfoot: 'Salt that crunches like snow, then water as warm as you are.',
+      there: 'A picnic table, a fire ring, and both of them again, below.',
+      trail: 'White gravel, running straight out, further than you expect.',
+    },
+    place: {
+      ground: 'Cracked salt. Where it is wet, it is a mirror.',
+      lie: 'The flattest place there is. A footprint counts as a hill.',
+      echo: 'Your voice comes back doubled, and a little too close.',
+      wind: 'You see the wind before you feel it, crossing the water.',
+      cold: 'The water keeps the day, and gives it back all night.',
+      exposure: 'There is nothing on any side to keep it off.',
+      insects: 'A few brine flies at dusk. After that, nothing at all.',
+    },
+    things: {
+      picnic_table: 'Somebody decided this should exist, and did the work.',
+      boat_ramp: 'NO WAKE, it says, over two centimetres of water.',
+      the_causeway: 'Nine hundred metres, and you can see all of it.',
+      far_range: 'Forty kilometres off, and twice, because of the water.',
+      the_pole: 'The water has never reached the second mark.',
+    },
+    finds: {
+      mf_the_pole_mark: 'A date, scratched by a mark the water never came close to.',
+      mf_the_table_carving: 'Eleven dates, burned in, decades apart. The last one is recent.',
+      mf_your_own_light: 'The right colour for a campfire, and the right size. It is a reflection of yours. Almost certainly.',
+      mf_the_ramp_sign: 'A photograph of the ramp, with a boat, and water to the top. On the back: "it was like this. I know."',
+    },
+    wood: {
+      mesquite: 'A bundle out of the truck at the trailhead. It never moves.',
+      driftwood: 'Driftwood from when this was a lake, light with salt.',
+      oak: 'Pallet slats, from behind the boat ramp sign.',
+    },
+    machine: 'There is a salt line thirty centimetres up all four sides. Nothing out here gets in the way of its tone.',
+    radio: 'Low static, and lightning a very long way off in it.',
+    tips: {
+      stargazing: 'Or look down. It works the same.',
+    },
+  },
   scene: {
     ground: 'salt-crust',
     groundNote:
@@ -47,11 +88,11 @@ export const MIRROR_FLATS: EnvironmentManifest = {
       { kitId: 'kit_salt_grass', label: 'Salt grass tuft', density: 6, heightRange: { min: 0.1, max: 0.3 }, lowTierDrop: true, note: 'Bleached, sparse, growing out of the gravel where the causeway was built up.' },
     ],
     landmarks: [
-      { id: 'picnic_table', label: 'The picnic table', kind: 'camp', handcrafted: true, note: 'Steel frame, wooden top, bolted to a concrete pad on a gravel island in the middle of a salt lake. Somebody decided this should exist and did the work.' },
-      { id: 'boat_ramp', label: 'The boat ramp', kind: 'abandoned', handcrafted: true, note: 'A concrete ramp running down into two centimetres of water, with a sign that says NO WAKE. It has not been usable in decades and it is maintained.' },
-      { id: 'the_causeway', label: 'The causeway', kind: 'built', handcrafted: true, note: 'Nine hundred metres of white gravel going back the way you came, visible end to end, with your own footprints on it.' },
-      { id: 'far_range', label: 'The range on the horizon', kind: 'natural', handcrafted: true, note: 'A low blue line, forty kilometres off, doubled by the water so it reads as a lens rather than a mountain.' },
-      { id: 'the_pole', label: 'The measuring pole', kind: 'signage', handcrafted: true, note: 'A striped pole driven into the pan a hundred metres out, marked in centimetres. The water has never reached the second mark.' },
+      { id: 'picnic_table', label: 'The picnic table', kind: 'camp', handcrafted: true, stands: { from: 'across', outM: 6, roomM: 1.9, behindM: 1.2 }, note: 'Steel frame, wooden top, bolted to a concrete pad on a gravel island in the middle of a salt lake. Somebody decided this should exist and did the work.' },
+      { id: 'boat_ramp', label: 'The boat ramp', kind: 'abandoned', handcrafted: true, stands: { from: 'shore', outM: 1.6, asideM: 5, roomM: 1.9 }, note: 'A concrete ramp running down into two centimetres of water, with a sign that says NO WAKE. It has not been usable in decades and it is maintained.' },
+      { id: 'the_causeway', label: 'The causeway', kind: 'built', handcrafted: true, stands: { from: 'trail', outM: 9, roomM: 0.9 }, note: 'Nine hundred metres of white gravel going back the way you came, visible end to end, with your own footprints on it.' },
+      { id: 'far_range', label: 'The range on the horizon', kind: 'natural', handcrafted: true, stands: { from: 'shore', outM: 1.4, asideM: -6, roomM: 1.2, afar: true }, note: 'A low blue line, forty kilometres off, doubled by the water so it reads as a lens rather than a mountain.' },
+      { id: 'the_pole', label: 'The measuring pole', kind: 'signage', handcrafted: true, stands: { from: 'shore', outM: 0.9, asideM: -3.4, roomM: 0.6 }, note: 'A striped pole driven into the pan a hundred metres out, marked in centimetres. The water has never reached the second mark.' },
     ],
     elevation: 'flat',
     elevationNote:
@@ -102,9 +143,9 @@ export const MIRROR_FLATS: EnvironmentManifest = {
   },
   fuel: {
     sources: [
-      { woodId: 'mesquite', weight: 5, foundAs: 'A bundle in the bed of the maintenance truck that is parked at the trailhead and never moves.', moistureBias: -0.1 },
-      { woodId: 'driftwood', weight: 4, foundAs: 'Wood from an old shoreline, deposited when the lake was a lake, salt-cured and unnaturally light.', moistureBias: -0.14 },
-      { woodId: 'oak', weight: 2, foundAs: 'Broken pallet slats stacked behind the boat ramp sign.', moistureBias: -0.08 },
+      { woodId: 'mesquite', weight: 5, foundAs: 'A bundle in the bed of the maintenance truck that is parked at the trailhead and never moves.', moistureBias: -0.1, by: 'the_causeway', sorts: { log: true, kindling: true } },
+      { woodId: 'driftwood', weight: 4, foundAs: 'Wood from an old shoreline, deposited when the lake was a lake, salt-cured and unnaturally light.', moistureBias: -0.14, by: 'the_pole' },
+      { woodId: 'oak', called: 'a pallet slat', weight: 2, foundAs: 'Broken pallet slats stacked behind the boat ramp sign.', moistureBias: -0.08, by: 'boat_ramp', sorts: { log: true, kindling: true } },
     ],
     note:
       'Ancient shoreline driftwood is so dry and so salt-loaded that it lights instantly and burns with a pale, almost white flame with green at the edges. It is the strangest-looking fire in the catalogue and the fire reflected in the water beneath it doubles the effect exactly.',
@@ -122,6 +163,7 @@ export const MIRROR_FLATS: EnvironmentManifest = {
       investigatesObjects: false,
       traces: ['a scrape at the mouth of a burrow out on the flat'],
       note: 'Stands on the ground at the edge of its hole in broad daylight, which no owl is supposed to do, and watches you the whole time.',
+      haunt: { on: 'ground', offM: 9, hides: true, pace: 0.4 },
     },
     {
       id: 'brine_fly',
@@ -135,6 +177,7 @@ export const MIRROR_FLATS: EnvironmentManifest = {
       investigatesObjects: false,
       traces: ['a dark band along the waterline that moves apart as you walk through it'],
       note: 'A carpet of them at the water edge at dusk that opens around your feet and closes behind you. Gone entirely by full dark.',
+      haunt: { on: 'ground', by: 'shore', offM: 9, flies: true, pace: 0.2, many: 600, swarms: 'carpet' },
     },
     {
       id: 'avocet',
@@ -148,6 +191,7 @@ export const MIRROR_FLATS: EnvironmentManifest = {
       investigatesObjects: false,
       traces: ['long-toed prints in the salt going out and not coming back'],
       note: 'Wading in the shallow sheet a long way out, upside down in their own reflections, sweeping their bills side to side. Silent unless startled, and then absurdly loud.',
+      haunt: { on: 'shallows', offM: 20, wadesM: 0.12, pace: 0.45, roamsM: 6, many: 4 },
     },
     {
       id: 'kit_fox',
@@ -161,6 +205,7 @@ export const MIRROR_FLATS: EnvironmentManifest = {
       investigatesObjects: true,
       traces: ['tiny prints on the causeway, going out, with a matching set on the reflection', 'a marshmallow taken from an open bag with impressive delicacy'],
       note: 'Ears far too big for it. Trots the causeway on its own errand and detours to the fire out of pure curiosity. Sits down at eight metres and waits to see what you do.',
+      haunt: { on: 'ground', from: 'the_causeway', offM: 8, pace: 1.5 },
     },
     {
       id: 'night_heron',
@@ -174,6 +219,7 @@ export const MIRROR_FLATS: EnvironmentManifest = {
       investigatesObjects: false,
       traces: ['a single large print at the boat ramp waterline'],
       note: 'Announces itself with one flat croak from somewhere overhead and is never seen at all, on most visits. Stands motionless on the boat ramp on a few.',
+      haunt: { on: 'shallows', by: 'boat_ramp', flies: true, wadesM: 0.08, pace: 5 },
     },
   ],
   ambience: {
@@ -183,12 +229,12 @@ export const MIRROR_FLATS: EnvironmentManifest = {
     waterPresence: 0.12,
     reverb: 'snowfield',
     reverbNote:
-      'Water over flat salt: sound gets one clean specular reflection off the surface and then nothing at all. Voices sound slightly doubled and slightly too close, which is exactly the intended feeling.',
+      'Water over flat salt: sound gets one clean specular reflection off the surface and then nothing at all. Voices sound slightly doubled and slightly too close.',
     distantEvents: [
-      { id: 'distant_truck', label: 'A truck on the far highway', weight: 4, minGapSeconds: 380, note: 'Ten kilometres off, audible for four minutes, gone. You can see its lights the whole time.' },
-      { id: 'salt_tick', label: 'The crust ticking as it cools', weight: 5, minGapSeconds: 100, note: 'Very small, very sharp, from a hundred metres in every direction simultaneously.' },
-      { id: 'heron_croak', label: 'A croak, overhead', weight: 3, minGapSeconds: 300, note: 'One note, close, from a bird you never see, and then nothing for an hour.' },
-      { id: 'wind_line_arrives', label: 'A wind line crossing the mirror', weight: 3, minGapSeconds: 420, note: 'Visible for thirty seconds before it is audible, and audible for five seconds before you feel it.' },
+      { id: 'distant_truck', label: 'A truck on the far highway', weight: 4, minGapSeconds: 380, from: 'the-water', note: 'Ten kilometres off, audible for four minutes, gone. You can see its lights the whole time.' },
+      { id: 'salt_tick', label: 'The crust ticking as it cools', weight: 5, minGapSeconds: 100, from: 'all-round', note: 'Very small, very sharp, from a hundred metres in every direction simultaneously.' },
+      { id: 'heron_croak', label: 'A croak, overhead', weight: 3, minGapSeconds: 300, from: 'overhead', note: 'One note, close, from a bird you never see, and then nothing for an hour.' },
+      { id: 'wind_line_arrives', label: 'A wind line crossing the mirror', weight: 3, minGapSeconds: 420, from: 'the-wind', line: { inS: 35, strongMs: 3.6 }, note: 'Visible for thirty seconds before it is audible, and audible for five seconds before you feel it.' },
     ],
     nightFloorDb: -68,
   },
@@ -205,10 +251,34 @@ export const MIRROR_FLATS: EnvironmentManifest = {
   ],
   radio: {
     stations: [
-      { id: 'ksal_1078', dial: 107.8, band: 'fm', name: 'KSAL — Automated', character: 'ambient', reception: 0.68, note: 'An unattended transmitter playing a four-hour playlist that has been on shuffle since before you were born. Station ident every twenty minutes, in a voice recorded once.' },
-      { id: 'border_blaster', dial: 1570, band: 'am', name: 'A very large transmitter, somewhere south', character: 'community', reception: 0.8, note: 'Enormous signal, in another language, playing brass band music and then a man talking for a very long time, warmly.' },
-      { id: 'the_beacon_310', dial: 310, band: 'am', name: 'NDB — three letters', character: 'environmental', reception: 0.85, note: 'A non-directional beacon repeating three letters in Morse forever. It is the loudest, clearest and least informative signal in the entire product.' },
-      { id: 'empty_band', dial: 98.1, band: 'fm', name: 'A carrier with nothing on it', character: 'strange', reception: 0.4, note: 'A dead-flat carrier that suppresses the static entirely. You tune to it and the radio goes silent in a way that is different from being off.' },
+      {
+        id: 'ksal_1078', dial: 107.8, band: 'fm', name: 'KSAL — Automated', character: 'ambient', reception: 0.68, note: 'An unattended transmitter playing a four-hour playlist that has been on shuffle since before you were born. Station ident every twenty minutes, in a voice recorded once.',
+        plays: [
+          { sounds: 'soft-band', forS: [150, 200], said: 'something' },
+          { sounds: 'tape-loop', forS: [160, 220], said: 'something else' },
+          { sounds: 'talk', forS: [3, 5], said: 'its name', says: [['recorded', 'KSAL.']] },
+          { sounds: 'dusty-guitar', forS: [150, 200], said: 'something with a guitar' },
+          { sounds: 'night-piano', forS: [150, 200], said: 'something with a piano' },
+          { sounds: 'between-records', forS: [2, 4] },
+          { sounds: 'slow-trio', forS: [142, 168], said: 'something slow' },
+          { sounds: 'talk', forS: [3, 5], said: 'its name', says: [['recorded', 'KSAL.']] },
+        ],
+      },
+      {
+        id: 'border_blaster', dial: 1570, band: 'am', name: 'Something huge, to the south', character: 'community', reception: 0.8, note: 'Enormous signal, in another language, playing brass band music and then a man talking for a very long time, warmly.',
+        plays: [
+          { sounds: 'brass-waltz', forS: [110, 150], said: 'a brass band' },
+          { sounds: 'another-tongue', forS: [170, 260], said: 'a man, talking warmly', by: 'warm' },
+        ],
+      },
+      {
+        id: 'the_beacon_310', dial: 310, band: 'am', name: 'NDB — three letters', character: 'environmental', reception: 0.85, note: 'A non-directional beacon repeating three letters in Morse forever. It is the loudest, clearest and least informative signal on the dial.',
+        plays: [{ sounds: 'morse', forS: [600, 900], said: 'three letters in Morse', sends: 'MRF' }],
+      },
+      {
+        id: 'empty_band', dial: 98.1, band: 'fm', name: 'A carrier with nothing on it', character: 'strange', reception: 0.4, note: 'A dead-flat carrier that suppresses the static entirely. You tune to it and the radio goes silent in a way that is different from being off.',
+        plays: [{ sounds: 'dead-carrier', forS: [900, 1200], said: 'nothing, held open' }],
+      },
     ],
     baseReception: 0.72,
     receptionNote: 'A conductive salt plain is a genuinely excellent ground plane. AM is spectacular. There is simply nothing on it.',
@@ -231,6 +301,7 @@ export const MIRROR_FLATS: EnvironmentManifest = {
     {
       id: 'mf_the_table_carving',
       title: 'Under the table',
+      called: 'The underside of the table',
       discovery: 'The underside of the picnic table top, with a flashlight.',
       telling:
         'A single line burned into the wood with a hot wire: a list of eleven dates in one hand, decades apart, the last one recent. No names. Someone comes back here.',
@@ -250,6 +321,7 @@ export const MIRROR_FLATS: EnvironmentManifest = {
       channels: ['recurring-figures', 'campsite-changes'],
       oneTime: false,
       leavesEvidence: null,
+      happens: { begins: 'out-of-sight', toldAtS: 8, seenS: 6, shows: 'A small orange light, far out on the flats' },
       rarity: 0.12,
       optional: true,
       gatesNothing: true,
@@ -257,6 +329,7 @@ export const MIRROR_FLATS: EnvironmentManifest = {
     {
       id: 'mf_the_ramp_sign',
       title: 'Behind the NO WAKE sign',
+      called: 'The back of the NO WAKE sign',
       discovery: 'The sign is bolted through into a steel post, and something is wedged behind the plate.',
       telling:
         'A laminated photograph of this ramp with a boat on it and water to the top of the concrete, and on the back, in ballpoint: "it was like this. I know."',
@@ -274,6 +347,9 @@ export const MIRROR_FLATS: EnvironmentManifest = {
       'Salt has crept up the machine’s feet and left a white tide line thirty centimetres up all four sides. The completion tone here has no reflections to interfere with it, so it is the purest the tone ever sounds — and it carries out over the water for what feels like a kilometre.',
     stickerHint: 'RETURN TO DEPOT IF FOUND, which raises a question nobody answers.',
     frostNote: 'In warm still air the frost forms slowly and evenly and then sweats, and the run-off leaves clean vertical tracks through the salt bloom.',
+    frost: { spreads: 'evenly', ink: 'white', heavy: 1.4, comes: [[0.05, 0], [1, 1]], stays: 2, goes: 34, to: 'runs', panels: ['front'], on: 'salt' },
+    stands: 'crust',
+    weathered: { sun: 1, rust: 1.4 },
   },
   procedural: {
     seedStreams: ['scatter', 'weather', 'wildlife', 'radio', 'water', 'sky', 'machine'],

@@ -15,10 +15,16 @@
  * note when the night actually turns cold, the frost note when it actually
  * freezes. Each one lands once. A campsite that recited its own description on
  * arrival would be a loading screen with trees.
+ *
+ * Which is what it still did, eight seconds in. The ground was described to
+ * somebody standing on it and the shape of the land to somebody who had just
+ * walked across it, both true at every moment and neither one news. Those two
+ * are for whoever asks what is around them (`surveyPlace`).
  */
 
-import { clamp01 } from './math.js';
+import { clamp01, wrapAngle } from './math.js';
 import type { Rng } from './rng.js';
+import type { SkyEvent } from './weather.js';
 
 /** Something you might hear a long way off. Content data. */
 export interface DistantSoundSpec {
@@ -28,7 +34,14 @@ export interface DistantSoundSpec {
   readonly weight: number;
   /** Minimum seconds between two firings, so it stays rare. */
   readonly minGapSeconds: number;
-  readonly note: string;
+  /** Only while there is one of these in the sky. Thunder needs a storm. */
+  readonly during?: SkyEvent;
+  /** Where it comes from. `anywhere` is out there somewhere, and never the same way twice running. */
+  readonly from?: string;
+  /** The wind does it, and no less wind than this, metres a second. */
+  readonly windMs?: number;
+  /** It is the wind: how long it takes to get here, seconds, and how much more of it there is then. */
+  readonly line?: { readonly inS: number; readonly strongMs: number };
 }
 
 /** The campsite's own words about itself, from its manifest. */
@@ -40,6 +53,8 @@ export interface PlaceNotes {
   readonly exposure?: string;
   readonly insects?: string;
   readonly reverb?: string;
+  /** What there is to see when the tide is out. */
+  readonly tide?: string;
   /** Typical overnight low and high, °C. */
   readonly nightRangeC?: { readonly min: number; readonly max: number };
   readonly distant?: readonly DistantSoundSpec[];
@@ -63,6 +78,9 @@ export interface PlaceNotes {
   readonly eeriness?: number;
 }
 
+/** How far round from the last thing heard the next one is, at the least. */
+const ANOTHER_WAY = 1.1;
+
 /** 0 at the homely end of the eeriness axis, 1 at the strange end. */
 function strangeness(notes: PlaceNotes): number {
   return clamp01(((notes.eeriness ?? 3) - 1) / 4);
@@ -73,12 +91,14 @@ export interface PlaceState {
   readonly said: Set<string>;
   /** Seconds until this campsite may be heard from a distance again. */
   untilDistant: number;
-  /** When each distant sound was last heard, so a rare one stays rare. */
-  readonly lastHeard: Map<string, number>;
+  /** When each distant sound was last heard, so a rare one stays rare, and which way that was. */
+  readonly lastHeard: Map<string, { readonly at: number; readonly bearing: number }>;
   /** Set for one step when the place has something to say. */
   remark: { id: string; telling: string } | null;
   /** Set for one step when something is heard a long way off. */
   heard: DistantSoundSpec | null;
+  /** And which way that was, for one that might have been any, radians. */
+  bearing: number;
   elapsed: number;
 }
 
@@ -90,9 +110,10 @@ export function createPlace(): PlaceState {
     // opening gap everywhere: eeriness is a thing you notice over an evening,
     // not something a campsite announces in its first two minutes.
     untilDistant: 95,
-    lastHeard: new Map<string, number>(),
+    lastHeard: new Map(),
     remark: null,
     heard: null,
+    bearing: 0,
     elapsed: 0,
   };
 }
@@ -106,18 +127,20 @@ export interface PlaceConditions {
   temperatureC: number;
   windSpeed: number;
   precipitation: number;
-  /** How far the player is from the fire, metres. */
-  distanceFromFire: number;
   /** Whether the fire is currently being knocked about by the weather. */
   fireHarried: boolean;
+  /** What there is in the sky, for a sound that comes from it. */
+  skyEvent?: SkyEvent;
+  /** The tide is out, and there is somewhere to walk that there usually is not. */
+  lowWater?: boolean;
 }
 
 /**
  * The one remark this campsite has earned the right to make right now.
  *
- * Ordered by how much it matters that you hear it: the ground under your feet
- * when you arrive, then the weather when the weather does something, then the
- * quiet things. Only ever one per step, and never the same one twice.
+ * Ordered by how much it matters that you hear it: the weather when the
+ * weather does something, then the quiet things. Only ever one per step, and
+ * never the same one twice.
  */
 function nextRemark(
   notes: PlaceNotes,
@@ -127,15 +150,10 @@ function nextRemark(
   const unsaid = (id: string, telling: string | undefined): { id: string; telling: string } | null =>
     telling && telling.length > 0 && !said.has(id) ? { id, telling } : null;
 
-  // The ground, once you have stood on it for a moment.
-  if (now.elapsed > 8) {
-    const ground = unsaid('ground', notes.ground);
-    if (ground) return ground;
-  }
-  // The shape of the land, once you have walked through some of it.
-  if (now.distanceFromFire > 5.5) {
-    const elevation = unsaid('elevation', notes.elevation);
-    if (elevation) return elevation;
+  // What the sea has uncovered, once they have had a look at the rest of it.
+  if (now.lowWater && now.elapsed > 50) {
+    const tide = unsaid('tide', notes.tide);
+    if (tide) return tide;
   }
   // The wind, when the wind does something.
   if (now.windSpeed > 3.1) {
@@ -192,8 +210,10 @@ export function stepPlace(
   if (place.untilDistant > 0) return;
 
   const eligible = distant.filter((sound) => {
+    if (sound.during !== undefined && sound.during !== now.skyEvent) return false;
+    if (sound.windMs !== undefined && now.windSpeed < sound.windMs) return false;
     const last = place.lastHeard.get(sound.id);
-    return last === undefined || place.elapsed - last >= sound.minGapSeconds;
+    return last === undefined || place.elapsed - last.at >= sound.minGapSeconds;
   });
   if (eligible.length === 0) {
     // Nothing is due. Ask again shortly rather than every step.
@@ -215,11 +235,24 @@ export function stepPlace(
     Math.max(0.0001, sound.weight) ** sharpness,
   );
   if (!picked) return;
-  place.lastHeard.set(picked.id, place.elapsed);
+  // From another way than the last one, and not by a little.
+  place.bearing = wrapAngle(place.bearing + rng.range(ANOTHER_WAY, 2 * Math.PI - ANOTHER_WAY));
   place.heard = picked;
+  place.lastHeard.set(picked.id, { at: place.elapsed, bearing: place.bearing });
   // Rare on purpose. A campsite that produces a distant sound every minute is
   // a campsite with a sound effect, not a campsite in a landscape.
   place.untilDistant = rng.range(115, 290) * gapFactor(notes);
+}
+
+/**
+ * How long it is since one of them was heard, seconds, and which way that was.
+ *
+ * For whatever there is to see of it: a truck is four minutes going by, and
+ * something else may well be heard before it has gone.
+ */
+export function sinceHeard({ lastHeard, elapsed }: PlaceState, id: string): { readonly seconds: number; readonly bearing: number } | null {
+  const last = lastHeard.get(id);
+  return last ? { seconds: elapsed - last.at, bearing: last.bearing } : null;
 }
 
 /**

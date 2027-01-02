@@ -53,6 +53,12 @@ const SKY_REFRESH_SECONDS = 20;
 /** Meteors kept alive at once. A shower is busy, not infinite. */
 const MAX_METEORS = 8;
 
+/** Meteors a minute, over the whole sky, when the night itself is having a shower. */
+const SHOWER_PER_MINUTE = 48;
+
+/** How high up the point is that a shower's all come from, radians. */
+const RADIANT_UP = 0.9;
+
 export interface Meteor {
   /** Where it starts, radians. */
   azimuth: number;
@@ -170,6 +176,12 @@ export interface StargazingState {
  * mid-August, mid-Perseids, a modest moon.
  */
 const CURATED_EPOCH = Date.UTC(2024, 7, 12, 3, 0, 0);
+
+/** How long it is past the middle of the night here, by the sun, hours: before it is less than nothing. */
+export function hoursPastMidnight({ epochMs, elapsed, timeScale, longitudeDeg }: StargazingState): number {
+  const hour = (epochMs + elapsed * 1000 * timeScale) / 3.6e6 + longitudeDeg / 15;
+  return ((((hour + 12) % 24) + 24) % 24) - 12;
+}
 
 export function createStargazing(config: StargazingConfig): StargazingState {
   const epochMs = config.epochMs > 0 ? config.epochMs : CURATED_EPOCH;
@@ -400,32 +412,87 @@ export function stepStargazing(
   stepMeteors(state, dt, input, rng);
 }
 
+/** Which way it is going, and from where. */
+export type MeteorWay = Pick<Meteor, 'azimuth' | 'altitude' | 'heading'>;
+
+/**
+ * Where a meteor is `far` radians further on, or was, if that is less than
+ * nothing.
+ *
+ * It goes straight, which on a sky is a great circle and not a constant bearing.
+ * Kept on one bearing it bent, and a shower was a bunch of hoops.
+ */
+export function alongMeteor({ azimuth, altitude, heading }: MeteorWay, far: number): MeteorWay {
+  const [level, up] = [Math.cos(altitude), Math.sin(altitude)];
+  const [ahead, off] = [Math.cos(far), Math.sin(far)];
+  // As if it were seen due "x", so that only the turn of azimuth is left to add.
+  const x = level * ahead - up * Math.sin(heading) * off;
+  const y = Math.cos(heading) * off;
+  const z = up * ahead + level * Math.sin(heading) * off;
+  const round = Math.hypot(x, y);
+  // Which way that is now, in what "round" and "up" have become there.
+  const goesX = -level * off - up * Math.sin(heading) * ahead;
+  const goesY = Math.cos(heading) * ahead;
+  const goesZ = -up * off + level * Math.sin(heading) * ahead;
+  const [cos, sin] = round > 1e-9 ? [x / round, y / round] : [1, 0];
+  return {
+    azimuth: wrapAngle(azimuth + Math.atan2(y, x)),
+    altitude: Math.atan2(z, round),
+    heading: Math.atan2(goesZ * round - (goesX * cos + goesY * sin) * z, goesY * cos - goesX * sin),
+  };
+}
+
+/** Which way is straight away from a shower's point, from somewhere else in the sky. */
+function awayFrom(from: number, azimuth: number, altitude: number): number {
+  const round = from - azimuth;
+  const across = Math.sin(round) * Math.cos(RADIANT_UP);
+  const up = Math.cos(altitude) * Math.sin(RADIANT_UP) - Math.sin(altitude) * Math.cos(RADIANT_UP) * Math.cos(round);
+  return Math.atan2(-up, -across);
+}
+
+/** 0..1: how well the stars show, with whatever there is of dusk and moon and cloud taken off it, and as much of the sky as there is here. */
+export const starsShow = ({ sky, skyOpenness }: Pick<StargazingState, 'sky' | 'skyOpenness'>, cloudCover: number): number =>
+  clamp01(sky.starVisibility * (1 - clamp01(cloudCover) * 0.95) * skyOpenness);
+
+/** How fast one goes that somebody is there to see, radians a second, and for how long. */
+const ACROSS = { speed: 0.95, forS: 0.85 } as const;
+
+/** One that goes right across where somebody is looking, one way or the other, and a little downhill. */
+export function meteorAcross(state: StargazingState, { azimuth, altitude }: Pick<Meteor, 'azimuth' | 'altitude'>, rng: Rng): void {
+  const heading = rng.range(-0.5, -0.2);
+  const way = { azimuth, altitude, heading: rng.chance(0.5) ? heading : -Math.PI - heading };
+  state.meteors.push({ ...alongMeteor(way, (-ACROSS.speed * ACROSS.forS) / 2), speed: ACROSS.speed, age: 0, lifeSeconds: ACROSS.forS, brightness: 1, seen: true });
+}
+
 function stepMeteors(
   state: StargazingState,
   dt: number,
   input: { cloudCover: number; meteorShowerBoost?: number },
   rng: Rng,
 ): void {
-  const clarity = clamp01(
-    state.sky.starVisibility * (1 - clamp01(input.cloudCover) * 0.95) * state.skyOpenness,
-  );
+  const clarity = starsShow(state, input.cloudCover);
   const shower = state.sky.meteorShower;
-  const boost = 1 + clamp01(input.meteorShowerBoost ?? 0);
-  // `meteorRate` is per minute in the astronomy model.
-  const perSecond = (state.sky.meteorRate / 60) * clarity * boost;
+  const tonight = clamp01(input.meteorShowerBoost ?? 0);
+  // `meteorRate` is per minute in the astronomy model, and has the moon in it.
+  // The shower has not: `clarity` takes the moon off it, and once is enough.
+  const perMinute = state.sky.meteorRate + tonight * SHOWER_PER_MINUTE;
 
-  if (state.meteors.length < MAX_METEORS && rng.chance(perSecond * dt)) {
-    // During a shower they radiate from a point; otherwise they are sporadic.
-    const radiantAz = shower ? ((shower.shower.peakDay * 0.37) % TAU) : rng.range(0, TAU);
-    const azimuth = shower ? radiantAz + rng.range(-0.9, 0.9) : rng.range(0, TAU);
+  if (state.meteors.length < MAX_METEORS && rng.chance((perMinute / 60) * clarity * dt)) {
+    // During a shower they all come away from one point, wherever in the sky
+    // they are seen. Otherwise they are sporadic, and go any way at all.
+    const from = (shower ? shower.shower.peakDay * 0.37 : Math.floor(state.epochMs / 864e5) * 2.399) % TAU;
+    const azimuth = rng.range(0, TAU);
     const altitude = rng.range(0.12, 1.35);
+    const together = shower !== null || tonight > 0;
+    // One that starts near the point is coming nearly at you, and hardly crosses anything.
+    const across = together ? lerp(0.3, 1, Math.sin(separation(from, RADIANT_UP, azimuth, altitude))) : 1;
     state.meteors.push({
       azimuth,
       altitude,
-      heading: shower ? Math.atan2(altitude - 0.9, 0.4) + rng.range(-0.3, 0.3) : rng.range(0, TAU),
-      speed: rng.range(1.4, 3.6),
+      heading: together ? awayFrom(from, azimuth, altitude) + rng.range(-0.04, 0.04) : rng.range(0, TAU),
+      speed: rng.range(0.6, 1.3) * across,
       age: 0,
-      lifeSeconds: rng.range(0.28, 0.85),
+      lifeSeconds: rng.range(0.35, 0.95),
       brightness: clamp01(rng.range(0.35, 1) * (shower ? 0.7 + shower.strength * 0.5 : 0.7)),
       seen: false,
     });
@@ -441,8 +508,7 @@ function stepMeteors(
   for (let i = state.meteors.length - 1; i >= 0; i--) {
     const meteor = state.meteors[i] as Meteor;
     meteor.age += dt;
-    meteor.azimuth = wrapAngle(meteor.azimuth + Math.cos(meteor.heading) * meteor.speed * dt);
-    meteor.altitude = clamp(meteor.altitude + Math.sin(meteor.heading) * meteor.speed * dt, -0.2, 1.5);
+    Object.assign(meteor, alongMeteor(meteor, meteor.speed * dt));
 
     // Seeing one is a matter of having been looking. The field for *noticing*
     // a streak is much wider than the field for reading a constellation —

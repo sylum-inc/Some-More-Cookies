@@ -36,6 +36,11 @@ import { Rng } from '@somemore/sim';
 export const ATLAS_SIZE = 128;
 export const BARK_WIDTH = 64;
 export const CELL_SIZE = 32;
+/**
+ * No trunk with plates on it is big enough round to use all of them. From this
+ * column on there is bare wood instead, for one of those that has lost its bark.
+ */
+export const BARE_FROM = 42;
 
 export type BarkKind =
   | 'plated'
@@ -676,6 +681,29 @@ const BARK_PAINTERS: Record<BarkKind, BarkPainter> = {
   },
 };
 
+/**
+ * And a trunk that still stands with none of it left on: grey, with a grain that is
+ * fine and goes on for metres, a knot where there was a branch, and a crack here and
+ * there that is as long as somebody is tall.
+ */
+const standingBare: BarkPainter = (rng, seed) => {
+  const somewhere = (): number => rng.range(BARE_FROM, BARK_WIDTH);
+  const cracks = Array.from({ length: 8 }, () => ({ x: somewhere(), y: rng.range(0, BARK_HEIGHT), long: rng.range(12, 48) }));
+  const knots = Array.from({ length: 5 }, () => ({ x: somewhere(), y: rng.range(0, BARK_HEIGHT) }));
+  const upFrom = (y: number, from: number): number => (((y - from) % BARK_HEIGHT) + BARK_HEIGHT) % BARK_HEIGHT;
+  return (x, y) => {
+    const near = Math.min(...knots.map((knot) => Math.hypot(x - knot.x, (upFrom(y, knot.y - 64) - 64) * 0.7)));
+    if (near < 1.1) return hexRgb(0x4a4038);
+    const wander = (tileNoise(x, y, 3, 4, seed) - 0.5) * 3;
+    if (cracks.some((crack) => Math.abs(x + wander - crack.x) < 0.55 && upFrom(y, crack.y) < crack.long)) return hexRgb(0x433b35);
+    const grain = tileNoise(Math.round(x + wander), y, BARK_WIDTH, 4, seed ^ 0x51) * 0.7 + tileNoise(Math.round(x + wander), y, BARK_WIDTH, 17, seed ^ 0x8d) * 0.3;
+    return blend(0x6e675f, 0xb7b0a4, grain * 1.1 - (near < 2.2 ? 0.3 : 0), 8);
+  };
+};
+
+/** The bark of one kind of tree, a tile of it: for what has come down off one as well as for what has not. */
+export const barkPainter = (kind: BarkKind, seed: number): ((x: number, y: number) => Rgb) => BARK_PAINTERS[kind](new Rng(seed ^ 0x6b17), seed | 0);
+
 /* -------------------------------------------------------------------------- */
 /* The tile                                                                   */
 /* -------------------------------------------------------------------------- */
@@ -686,12 +714,12 @@ const LUMA = [0.2126, 0.7152, 0.0722] as const;
 export function paintFloraAtlas(bark: BarkKind, leaf: LeafKind, seed: number): FloraAtlas {
   const data = new Uint8Array(ATLAS_SIZE * ATLAS_SIZE * 4);
 
-  const rng = new Rng(seed ^ 0x6b17);
-  const painter = BARK_PAINTERS[bark](rng, seed | 0);
+  const painter = barkPainter(bark, seed);
+  const bare = bark === 'plated' ? standingBare(new Rng(seed ^ 0x3b9a), seed | 0) : painter;
   const sum = [0, 0, 0];
   for (let y = 0; y < BARK_HEIGHT; y++) {
     for (let x = 0; x < BARK_WIDTH; x++) {
-      const [r, g, b] = painter(x, y);
+      const [r, g, b] = (x < BARE_FROM ? painter : bare)(x, y);
       const i = (y * ATLAS_SIZE + x) * 4;
       data[i] = r;
       data[i + 1] = g;

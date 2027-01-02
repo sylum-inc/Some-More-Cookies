@@ -35,6 +35,50 @@ export const CEDAR_SWITCHBACK: EnvironmentManifest = {
       'The last switchback comes out onto a flat bench between two enormous cedars, and the fire is there, and the sound of the creek drops by half because the bench is out of the slot.',
     walkSeconds: { min: 38, max: 58 },
   },
+  says: {
+    way: {
+      heard: 'The creek, and then the creek again, from the other way.',
+      seen: 'One trunk, filling everything, with moss growing on the moss.',
+      underfoot: 'Wet cedar stairs, with chicken wire for grip.',
+      there: 'Two enormous cedars, and the creek drops to half.',
+      trail: 'Switchbacks, stairs, ferns at head height. It smells green.',
+    },
+    place: {
+      ground: 'Red cedar litter under moss, silent to walk on.',
+      lie: 'The bench is flat because somebody cut it flat, long ago.',
+      echo: 'A shout comes back twice, off one wall and then the other.',
+      wind: 'The wind is up in the canopy. It never gets down here.',
+      cold: 'The trees are a lid. It is warmer here than up the slope.',
+      exposure: 'Rain gets here as one big drop at a time.',
+      insects: 'One cranefly, bumping into things.',
+    },
+    things: {
+      the_two_cedars: 'One is hollow, and dry inside in any weather.',
+      plank_bridge: 'Some of the cable is newer than the rest.',
+      the_slot: 'The pool at the bottom stays green, even at night.',
+      trail_sign: 'One arrow has been prised off.',
+      the_cache_box: 'Three lighters, a pencil stub and a small ceramic bird.',
+    },
+    finds: {
+      cs_hollow_cedar: 'Dry maple, stacked, and eleven candle stubs in a row. Somebody means to come back, and never seems to.',
+      cs_cache_logbook: 'Everyone writes about the trees. One line, in pencil: "heard it twice, same as last year."',
+      cs_bridge_signal: 'Four notes of a music box, with this creek behind them. Nobody ever finds a transmitter.',
+      cs_missing_arrow: 'It is nailed to a tree, a long way up the wrong side. It points back at the bench.',
+    },
+    wood: {
+      pine: 'Hemlock off the slope, damp all the way through.',
+      birch: 'Red alder from the creek. It breaks easily.',
+      oak: 'Split maple, kept dry inside the hollow cedar.',
+      driftwood: 'Jammed in by high water, and dried there by the wind.',
+    },
+    machine: 'Somebody scrapes the moss off, and it always comes back. The canyon makes it sound enormous.',
+    radio: 'Deep, soft static, with the top taken off it by the trees.',
+    tips: {
+      radio: 'In here, reception is a place you walk to.',
+      'echo-calling': 'Clap, shout, sing a note, hold it.',
+      flashlight: 'Point it straight up.',
+    },
+  },
   scene: {
     ground: 'moss-duff',
     groundNote:
@@ -47,11 +91,11 @@ export const CEDAR_SWITCHBACK: EnvironmentManifest = {
       { kitId: 'kit_nurse_log', label: 'Nurse logs', density: 3, heightRange: { min: 0.8, max: 2 }, lowTierDrop: false, note: 'Fallen giants with a straight line of young hemlock growing out of the top of each. The clearest visual statement of what this forest is doing.' },
     ],
     landmarks: [
-      { id: 'the_two_cedars', label: 'The two cedars', kind: 'natural', handcrafted: true, note: 'The bench sits between them. One is hollow at the base — a burned-out cavity a person can stand inside, dry in any weather.' },
-      { id: 'plank_bridge', label: 'The plank bridge', kind: 'built', handcrafted: true, note: 'Two planks and a hand cable across the slot, four metres above the water, with a section of the cable replaced in newer wire.' },
-      { id: 'the_slot', label: 'The slot', kind: 'water', handcrafted: true, note: 'The creek in a narrow gorge of water-carved rock, with a pool at the bottom that holds a green light even at night.' },
-      { id: 'trail_sign', label: 'The routed trail sign', kind: 'signage', handcrafted: true, note: 'Cedar, routed lettering, arrows, and distances in miles to places you will not be going. One arrow has been prised off. The game never shows those places.' },
-      { id: 'the_cache_box', label: 'The trail cache', kind: 'built', handcrafted: false, note: 'An ammunition box wired to a stump with a logbook, a pencil stub, three lighters and a small ceramic bird in it.' },
+      { id: 'the_two_cedars', label: 'The two cedars', kind: 'natural', handcrafted: true, stands: { from: 'across', outM: 9, roomM: 5.6, behindM: 0.5, wings: { asideM: 4.3, roomM: 3.4 } }, note: 'The bench sits between them. One is hollow at the base — a burned-out cavity a person can stand inside, dry in any weather.' },
+      { id: 'plank_bridge', label: 'The plank bridge', kind: 'built', handcrafted: true, stands: { from: 'shore', outM: 0.8, asideM: -3.4, roomM: 0.9 }, note: 'Two planks and a hand cable across the slot, four metres above the water, with a section of the cable replaced in newer wire.' },
+      { id: 'the_slot', label: 'The slot', kind: 'water', handcrafted: true, stands: { from: 'shore', outM: 0.7, asideM: 4.2, roomM: 1.6 }, note: 'The creek in a narrow gorge of water-carved rock, with a pool at the bottom that holds a green light even at night.' },
+      { id: 'trail_sign', label: 'The routed trail sign', kind: 'signage', handcrafted: true, stands: { from: 'trail', outM: 7.4, asideM: 1.6, roomM: 0.7 }, note: 'Cedar, routed lettering, arrows, and distances in miles to places you will not be going. One arrow has been prised off. The game never shows those places.' },
+      { id: 'the_cache_box', label: 'The trail cache', kind: 'built', handcrafted: false, stands: { from: 'anywhere', outM: 6.2, roomM: 0.9, behindM: 0.4 }, note: 'An ammunition box wired to a stump with a logbook, a pencil stub, three lighters and a small ceramic bird in it.' },
     ],
     elevation: 'steep',
     elevationNote:
@@ -103,10 +147,10 @@ export const CEDAR_SWITCHBACK: EnvironmentManifest = {
   },
   fuel: {
     sources: [
-      { woodId: 'pine', weight: 4, foundAs: 'Hemlock deadfall from the slope, everywhere, and damp all the way through.', moistureBias: 0.22 },
-      { woodId: 'birch', weight: 3, foundAs: 'Red alder from the creek bank, straight and easy to break.', moistureBias: 0.16 },
-      { woodId: 'oak', weight: 2, foundAs: 'Split maple from a stack inside the hollow cedar, dry because the tree is a roof.', moistureBias: -0.12 },
-      { woodId: 'driftwood', weight: 2, foundAs: 'Wedged in the slot by high water and dried out by wind funnelling through the gorge.', moistureBias: 0.02 },
+      { woodId: 'pine', called: 'hemlock', weight: 4, foundAs: 'Hemlock deadfall from the slope, everywhere, and damp all the way through.', moistureBias: 0.22, by: 'kit_hemlock' },
+      { woodId: 'birch', called: 'red alder', weight: 3, foundAs: 'Red alder from the creek bank, straight and easy to break.', moistureBias: 0.16, by: 'plank_bridge' },
+      { woodId: 'oak', called: 'split maple', weight: 2, foundAs: 'Split maple from a stack inside the hollow cedar, dry because the tree is a roof.', moistureBias: -0.12, by: 'the_two_cedars' },
+      { woodId: 'driftwood', weight: 2, foundAs: 'Wedged in the slot by high water and dried out by wind funnelling through the gorge.', moistureBias: 0.02, by: 'the_slot' },
     ],
     note:
       'Everything on the forest floor is wet. The stack inside the hollow cedar is the answer and it is the best-kept secret in the catalogue: a dry woodshed inside a living tree, restocked by nobody in particular. Cedar bark shredded off a trunk lights in one strike and smells like the entire coast.',
@@ -124,6 +168,7 @@ export const CEDAR_SWITCHBACK: EnvironmentManifest = {
       investigatesObjects: true,
       traces: ['a cedar seed cone worked open on the rail'],
       note: 'Works through the low branches in a loose gang, upside down as often as not, and is gone up the slope in a minute.',
+      haunt: { on: 'perch', by: 'tree', flies: true, pace: 5, roamsM: 9, many: 5 },
     },
     {
       id: 'varied_thrush',
@@ -137,6 +182,7 @@ export const CEDAR_SWITCHBACK: EnvironmentManifest = {
       investigatesObjects: false,
       traces: ['none'],
       note: 'A single long buzzing note on one pitch, then a long pause, then the same note a semitone away. Sounds like the forest itself is tuning up. The most unmistakable sound in the game.',
+      haunt: { on: 'perch', by: 'tree', offM: 10, flies: true, pace: 7 },
     },
     {
       id: 'pacific_wren',
@@ -150,6 +196,7 @@ export const CEDAR_SWITCHBACK: EnvironmentManifest = {
       investigatesObjects: true,
       traces: ['moss pulled loose at the base of a nurse log'],
       note: 'The size of a walnut, with a song about eight seconds long and roughly forty notes in it. Investigates your boots at close range and takes offence at everything.',
+      haunt: { on: 'ground', darts: true, pace: 0.9, roamsM: 2 },
     },
     {
       id: 'black_bear_sign',
@@ -163,6 +210,7 @@ export const CEDAR_SWITCHBACK: EnvironmentManifest = {
       investigatesObjects: false,
       traces: ['claw marks in the moss on a cedar', 'a rolled-over nurse log with the bark stripped', 'a print in the mud at the pool, filled with water'],
       note: 'Never appears. Never approaches. Never seen at any point, by design — the calibration rule means nothing here can read as a threat. You find its work in the morning and that is all.',
+      haunt: { on: 'unseen', pace: 1 },
     },
     {
       id: 'rough_skinned_newt',
@@ -176,6 +224,7 @@ export const CEDAR_SWITCHBACK: EnvironmentManifest = {
       investigatesObjects: false,
       traces: ['none'],
       note: 'Orange underneath, walking across the trail with total unconcern after rain at a pace that suggests they have all night. They do.',
+      haunt: { on: 'ground', by: 'trail', offM: 4, pace: 0.05, many: 3 },
     },
     {
       id: 'flying_squirrel_cedar',
@@ -189,28 +238,34 @@ export const CEDAR_SWITCHBACK: EnvironmentManifest = {
       investigatesObjects: true,
       traces: ['a soft landing thump on the cache box lid', 'claws on bark, above'],
       note: 'Comes down the trunk in short bursts, headfirst, and stops dead each time you look up. Takes a graham cracker corner off the log if you have been quiet for several minutes.',
+      haunt: { on: 'trunk', by: 'tree', upM: 2.2, flies: true, darts: true, pace: 1.2 },
     },
   ],
   ambience: {
     wind: { character: 'channelled', baseLevel: 0.18, gustiness: 0.35, material: 'canopy sixty metres up, heard and never felt' },
     insectDensity: 0.25,
     insectNote: 'Few, and mostly a single cranefly bouncing off things. Too wet and too cool for a chorus; the water does the work the insects do elsewhere.',
+    atALight: { of: 'cranefly', many: 1 },
     waterPresence: 0.85,
     reverb: 'canyon',
     reverbNote:
-      'The best space in the product. The slot returns a hard first reflection at about 0.4 seconds and the far canyon wall gives a second at 1.6, so a shout comes back twice, distinctly. The two cedars add a close wooden warmth on top. Everything recorded here sounds expensive.',
+      'The best space in the product. The slot returns a hard first reflection at about 0.4 seconds and the far canyon wall gives a second at 1.6, so a shout comes back twice, distinctly. The two cedars add a close wooden warmth on top.',
+    echoes: [
+      { afterS: 0.4, level: 0.8, darker: 0.08, off: 'the_slot' },
+      { afterS: 1.6, level: 0.75, darker: 0.55, voice: 'it comes back twice, hard, and then low off the far wall', clap: 'two claps back, a hard one and then a dull one' },
+    ],
     distantEvents: [
-      { id: 'canopy_drop', label: 'A canopy drop lands', weight: 6, minGapSeconds: 40, note: 'One very large drop hitting a fern from sixty metres up. It is not raining. It is never entirely not raining.' },
-      { id: 'limb_fall', label: 'A limb comes down somewhere', weight: 3, minGapSeconds: 350, note: 'A long tearing crack and then a series of impacts. Always far. Always fine.' },
-      { id: 'thrush_far', label: 'The thrush, further along the slope', weight: 5, minGapSeconds: 130, note: 'One note, and its echo off the far wall, arriving as a chord.' },
-      { id: 'log_shift', label: 'A nurse log settles', weight: 4, minGapSeconds: 260, note: 'A slow wooden groan from a tree that fell over a century ago and is still going.' },
-      { id: 'creek_stone', label: 'A stone moves in the slot', weight: 4, minGapSeconds: 180, note: 'A knock under the water sound, and the note of the whole creek changes slightly and stays changed.' },
+      { id: 'canopy_drop', label: 'A canopy drop lands', weight: 6, minGapSeconds: 40, from: 'anywhere', note: 'One very large drop hitting a fern from sixty metres up. It is not raining. It is never entirely not raining.' },
+      { id: 'limb_fall', label: 'A limb comes down somewhere', weight: 3, minGapSeconds: 350, from: 'anywhere', note: 'A long tearing crack and then a series of impacts. Always far. Always fine.' },
+      { id: 'thrush_far', label: 'The thrush, further along the slope', weight: 5, minGapSeconds: 130, from: 'anywhere', note: 'One note, and its echo off the far wall, arriving as a chord.' },
+      { id: 'log_shift', label: 'A nurse log settles', weight: 4, minGapSeconds: 260, from: 'anywhere', note: 'A slow wooden groan from a tree that fell over a century ago and is still going.' },
+      { id: 'creek_stone', label: 'A stone moves in the slot', weight: 4, minGapSeconds: 180, from: 'the_slot', note: 'A knock under the water sound, and the note of the whole creek changes slightly and stays changed.' },
     ],
     nightFloorDb: -40,
   },
   activities: [
     { id: 'fire-tending', label: 'Tend the fire', prominence: 'notable', note: 'Damp fuel and no wind. Airflow is the whole problem here — a smothered stack will smoke for twenty minutes and teach you more than any tutorial.' },
-    { id: 'echo-calling', label: 'Call into the slot', prominence: 'signature', note: 'Two returns at different delays and different tones. Clap, shout, sing a note, hold it. This is the reason the audio engine has a canyon impulse response.' },
+    { id: 'echo-calling', label: 'Call into the slot', prominence: 'signature', at: 'the_slot', note: 'Clap, shout, sing a note, hold it. Two returns, at different delays and in different tones. This is the reason the audio engine has a canyon impulse response.' },
     { id: 'stone-skipping', label: 'Skip stones in the pool', prominence: 'available', note: 'One quiet pool at the bottom of the fall. Every skip comes back off the rock as a separate tap.' },
     { id: 'fishing', label: 'Fish the pool', prominence: 'available', note: 'Small cutthroat holding in the seam. Sight fishing by lantern light, which barely works and is lovely.' },
     { id: 'photography', label: 'Photograph', prominence: 'notable', note: 'Fern fronds and fog bands lit from below. The forest gives you a natural vignette in every direction.' },
@@ -222,10 +277,36 @@ export const CEDAR_SWITCHBACK: EnvironmentManifest = {
   ],
   radio: {
     stations: [
-      { id: 'kcdr_889', dial: 88.9, band: 'fm', name: 'KCDR — Community', character: 'lofi', reception: 0.3, note: 'A volunteer overnight show from a town down the valley. Somebody’s carefully sequenced two hours of quiet records, on a signal that keeps almost going away.' },
-      { id: 'marine_wx_cedar', dial: 162.55, band: 'fm', name: 'Coastal forecast', character: 'weather-service', reception: 0.4, note: 'Inland waters, small craft advisory, and a list of buoys reporting. Comes in only from the bridge, where the slot opens west.' },
-      { id: 'cb_19', dial: 27.185, band: 'shortwave', name: 'Channel 19', character: 'community', reception: 0.5, note: 'Trucks on the highway over the pass, in fragments, mid-conversation, gone.' },
-      { id: 'the_slot_signal', dial: 1710, band: 'am', name: 'Something in the slot', character: 'strange', reception: 0.2, note: 'Only receivable standing on the plank bridge. A slow repeated four-note figure on something like a music box, with the creek audible in the background of the transmission — which would mean it is being transmitted from here.' },
+      {
+        id: 'kcdr_889', dial: 88.9, band: 'fm', name: 'KCDR — Community', character: 'lofi', reception: 0.3, note: 'A volunteer overnight show from a town down the valley. Somebody’s carefully sequenced two hours of quiet records, on a signal that keeps almost going away.',
+        plays: [
+          { sounds: 'quiet-guitar', forS: [130, 170], said: 'a quiet record' },
+          { sounds: 'between-records', forS: [4, 7] },
+          { sounds: 'night-piano', forS: [140, 180], said: 'another, as quiet as that' },
+          { sounds: 'talk', forS: [8, 10], said: 'somebody, close to the microphone', says: [['volunteer', '{I put those two together on purpose.|I like the end of that one.|That was for anybody who is still up.}', 1.2], ['volunteer', 'This is KCDR.']] },
+        ],
+        comesIn: { fades: [0.55, 50] },
+      },
+      {
+        id: 'marine_wx_cedar', dial: 162.55, band: 'fm', name: 'Coastal forecast', character: 'weather-service', reception: 0.4, note: 'Inland waters, small craft advisory, and a list of buoys reporting. Comes in only from the bridge, where the slot opens west.',
+        plays: [
+          { sounds: 'talk', forS: [38, 40], said: 'small craft, and a list of buoys', tonights: true, says: [['clerk', 'Inland waters. Small craft advisory in effect.', 0.9], ['clerk', 'Wind {west|southwest|northwest}, {15|20|25} knots. Waves, {3..5} feet.', 1.1], ['clerk', 'Buoys reporting.', 0.9], ['clerk', 'Buoy 3. West, {10..18}. {2..4} feet.', 0.8], ['clerk', 'Buoy 7. Northwest, {10..19}. {2..4} feet.', 0.8], ['clerk', 'Buoy 12. Not reporting.', 0.8], ['clerk', 'Buoy 14. Southwest, {8..16}. {2..3} feet.', 0.8], ['clerk', 'Buoy 22. Calm. Fog.']] },
+          { sounds: 'between-records', forS: [8, 14] },
+        ],
+        comesIn: { near: { what: 'plank_bridge', overM: 6.7, m: [6, 1.5] } },
+      },
+      {
+        id: 'cb_19', dial: 27185, band: 'shortwave', name: 'Channel 19', character: 'community', reception: 0.5, note: 'Trucks on the highway over the pass, in fragments, mid-conversation, gone.',
+        plays: [
+          { sounds: 'nobody-on', forS: [14, 40], said: 'nobody' },
+          { sounds: 'talk', forS: [14, 16], said: 'trucks, on the pass', over: 'two-way', says: [['trucker', 'northbound, have you got a copy?', 1.3], ['another-trucker', 'go ahead.', 1.2], ['trucker', 'snow on the top. Take it slow.', 1.3], ['another-trucker', 'ten four.']] },
+          { sounds: 'nobody-on', forS: [14, 40], said: 'nobody' },
+          { sounds: 'talk', forS: [11, 13], said: 'trucks, in the middle of something', over: 'two-way', says: [['another-trucker', 'so I told him no.', 2], ['trucker', 'what did he say?', 1.5], ['another-trucker', 'he said that is what his mother said.']] },
+          { sounds: 'nobody-on', forS: [14, 40], said: 'nobody' },
+          { sounds: 'talk', forS: [9, 11], said: 'trucks, going home', over: 'two-way', says: [['trucker', 'where are you headed?', 1.6], ['another-trucker', 'home.', 2.4], ['trucker', '{lucky.|me too.}']] },
+        ],
+      },
+      { id: 'the_slot_signal', dial: 1710, band: 'am', name: 'Something in the slot', character: 'strange', reception: 0.45, note: 'Only receivable standing on the plank bridge. A slow repeated four-note figure on something like a music box, with the creek audible in the background of the transmission — which would mean it is being transmitted from here.', plays: [{ sounds: 'four-notes', forS: [180, 320], said: 'four notes, over and over' }], comesIn: { near: { what: 'plank_bridge', overM: 6.7, m: [6, 1.5] } } },
     ],
     baseReception: 0.28,
     receptionNote: 'Six hundred metres of wet timber and rock in every direction. Reception is a place you walk to rather than a thing you tune for, which makes the radio a location activity here.',
@@ -235,6 +316,7 @@ export const CEDAR_SWITCHBACK: EnvironmentManifest = {
     {
       id: 'cs_hollow_cedar',
       title: 'Inside the hollow cedar',
+      called: 'The shelf in the hollow cedar',
       discovery: 'The burned-out cavity at the base of the north cedar is big enough to stand in.',
       telling:
         'Dry ground, a stack of split maple, a shelf cut into the living wood, and eleven candle stubs on it in a row. The wood is stacked by somebody who intends to come back and never seems to.',
@@ -263,8 +345,9 @@ export const CEDAR_SWITCHBACK: EnvironmentManifest = {
       title: 'The signal on the bridge',
       discovery: 'Stand on the plank bridge with the radio on, tuned to the very top of the AM band.',
       telling:
-        'A four-note music-box figure with this creek audible behind it. Walk twenty metres off the bridge and it is gone. Nobody ever finds a transmitter, and the game never brings it up again.',
+        'A four-note music-box figure with this creek audible behind it. Walk twenty metres off the bridge and it is gone. Nobody ever finds a transmitter.',
       channels: ['radio', 'distant-sounds'],
+      onAir: { station: 'the_slot_signal' },
       oneTime: false,
       leavesEvidence: null,
       rarity: 0.2,
@@ -291,6 +374,9 @@ export const CEDAR_SWITCHBACK: EnvironmentManifest = {
       'Moss has started on the north side of this unit — a genuine green fuzz along the bottom of the panel that somebody scrapes off periodically and that always comes back. The compressor sounds enormous here because the canyon returns it.',
     stickerHint: 'PROPERTY OF SOME MORE, gone soft and slightly furry at the edges from permanent damp.',
     frostNote: 'The window frosts thickly and then immediately begins to bead in the wet air, so the reveal happens through running water rather than through frost.',
+    frost: { spreads: 'ferns', ink: 'white', heavy: 1.3, comes: [[0, 0], [0.5, 1]], stays: 1, goes: 50, to: 'runs', panels: ['front'] },
+    stands: 'moss',
+    weathered: { sun: 0, rust: 1.3 },
   },
   procedural: {
     seedStreams: ['scatter', 'weather', 'wildlife', 'radio', 'creek', 'canopy', 'machine'],

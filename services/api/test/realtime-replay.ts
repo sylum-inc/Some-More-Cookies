@@ -29,6 +29,7 @@ import {
   tendFire,
   type MachineAction,
   type RitualState,
+  type SandwichRecord,
 } from '@somemore/sim';
 import { compareStampedInputs, type InputIntent, type StampedInput } from '@somemore/protocol';
 
@@ -59,11 +60,22 @@ function toMachineAction(control: string, program: string | undefined): MachineA
   }
 }
 
+/**
+ * Whose hands an intent came from, and what is in them. Once it is off the tray
+ * a s'more is in the hand of whoever took it, and nobody else's.
+ */
+export interface Hands {
+  readonly ours: boolean;
+  smore: SandwichRecord | null;
+}
+
+const OUR_HANDS: Hands = { ours: true, smore: null };
+
 /** Apply one replicated intent to a local simulation. */
-export function applyIntent(ritual: RitualState, intent: InputIntent): void {
+export function applyIntent(ritual: RitualState, intent: InputIntent, hands: Hands = OUR_HANDS): void {
   switch (intent.kind) {
     case 'begin_roast':
-      beginRoasting(ritual);
+      beginRoasting(ritual, hands.ours ? 'ours' : 'theirs');
       return;
     case 'move_marshmallow':
       moveMarshmallow(ritual, intent.position, intent.rotation, intent.blow);
@@ -74,7 +86,8 @@ export function applyIntent(ritual: RitualState, intent: InputIntent): void {
     case 'finish_roast':
       finishRoasting(ritual);
       return;
-    case 'tend_fire':
+    case 'tend_fire': {
+      const { stage } = ritual;
       if (intent.action.action === 'add_log') {
         tendFire(ritual, {
           type: 'add-log',
@@ -93,8 +106,11 @@ export function applyIntent(ritual: RitualState, intent: InputIntent): void {
       } else {
         tendFire(ritual, { type: 'fan', strength: intent.action.strength });
       }
+      if (!hands.ours) ritual.stage = stage;
       return;
+    }
     case 'hold_component':
+      if (intent.assist !== undefined && intent.assist !== null) ritual.assembly.assist = intent.assist;
       holdComponent(ritual, intent.component ?? undefined);
       return;
     case 'move_component':
@@ -104,7 +120,8 @@ export function applyIntent(ritual: RitualState, intent: InputIntent): void {
       placeComponent(ritual);
       return;
     case 'leave_offering':
-      leaveSandwich(ritual, intent.position.x, intent.position.z);
+      if (hands.ours) leaveSandwich(ritual, intent.position.x, intent.position.z);
+      else if (hands.smore && leaveSandwich(ritual, intent.position.x, intent.position.z, hands.smore)) hands.smore = null;
       return;
     case 'machine_control': {
       /*
@@ -119,7 +136,8 @@ export function applyIntent(ritual: RitualState, intent: InputIntent): void {
        * hands the product over. ADR-0006 replicates intents; this is one.
        */
       if (intent.control === 'take_sandwich') {
-        takeSandwich(ritual);
+        const taken = takeSandwich(ritual, hands.ours);
+        if (taken && !hands.ours) hands.smore = taken;
         return;
       }
       const action = toMachineAction(intent.control, intent.program);
@@ -141,10 +159,13 @@ export function applyIntent(ritual: RitualState, intent: InputIntent): void {
  * the ritual is stepped once per tick. Two mirrors fed the same stamped inputs
  * — one incrementally from live relays, one in a batch from a late joiner's
  * snapshot — must end up identical. That is the whole claim of ADR-0006.
+ *
+ * It is nobody's page, so everybody who does anything here is somebody else.
  */
 export class SimMirror {
   readonly ritual: RitualState;
   private readonly queue: StampedInput[] = [];
+  private readonly hands = new Map<string, Hands>();
   tick = 0;
 
   constructor(seed: number, environmentId: string) {
@@ -161,7 +182,10 @@ export class SimMirror {
   advanceTo(targetTick: number): this {
     while (this.tick <= targetTick) {
       while (this.queue.length > 0 && (this.queue[0] as StampedInput).tick === this.tick) {
-        applyIntent(this.ritual, (this.queue.shift() as StampedInput).intent);
+        const { accountId, intent } = this.queue.shift() as StampedInput;
+        const hands = this.hands.get(accountId) ?? { ours: false, smore: null };
+        this.hands.set(accountId, hands);
+        applyIntent(this.ritual, intent, hands);
       }
       stepRitual(this.ritual, SIM_DT);
       this.tick += 1;
@@ -180,11 +204,13 @@ export class SimMirror {
  *
  * Log ids come from a process-global counter, so they differ between two
  * rituals constructed at different moments and are deliberately excluded; every
- * value that the *player* can see is included, patch by patch.
+ * value that everybody at the fire can see is included, patch by patch. What
+ * each of them is doing, and has in their own hand, is not the same for all of
+ * them and is not in here.
  */
 export function digest(ritual: RitualState): unknown {
   return {
-    stage: ritual.stage,
+    making: ritual.making,
     elapsed: round(ritual.elapsed),
     marshmallow: {
       rotation: ritual.marshmallow.rotation,
@@ -239,7 +265,7 @@ export function digest(ritual: RitualState): unknown {
      * two different object lists, which is two different sets of animals, and
      * the whole of ADR-0006 is that this cannot happen.
      */
-    sandwich: ritual.sandwich === null ? null : ritual.sandwich.class,
+    onTray: ritual.onTray === null ? null : ritual.onTray.class,
     offering:
       ritual.offering === null
         ? null

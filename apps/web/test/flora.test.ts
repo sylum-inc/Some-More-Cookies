@@ -23,7 +23,8 @@ import {
   type LeafKind,
 } from '../src/render/floraAtlas.js';
 import { createSpeciesGeometries } from '../src/render/flora.js';
-import { KIT_SPECIES, SPECIES, SPECIES_SPEC } from '../src/render/floraSpecies.js';
+import { HOLLOW_CEDAR, KIT_SPECIES, SPECIES, SPECIES_SPEC } from '../src/render/floraSpecies.js';
+import { HOLLOW } from '../src/render/measures.js';
 
 const PAIRS: [BarkKind, LeafKind][] = [
   ...new Map(SPECIES.map((s) => [`${SPECIES_SPEC[s].bark}/${SPECIES_SPEC[s].leaf}`, [SPECIES_SPEC[s].bark, SPECIES_SPEC[s].leaf]] as [string, [BarkKind, LeafKind]])).values(),
@@ -121,8 +122,9 @@ describe('the shape of each kind of tree', () => {
       }
       const index = geometry.index as THREE.BufferAttribute;
       for (let i = 0; i < index.count; i++) expect(index.getX(i)).toBeLessThan(count);
-      // Fifteen cedars, or a hundred and sixty pines, in a third of the budget.
-      expect(index.count / 3).toBeLessThanOrEqual(species === 'cottonwood' ? 420 : 320);
+      // Fifteen cedars, or a hundred and sixty pines, in a third of the budget; and one with a way into it.
+      const hollow = species === 'redcedar' && geometry === shapes[HOLLOW_CEDAR];
+      expect(index.count / 3).toBeLessThanOrEqual(species === 'cottonwood' ? 420 : hollow ? 340 : 320);
     }
   });
 
@@ -144,24 +146,27 @@ describe('the shape of each kind of tree', () => {
     }
   });
 
-  it('is a cedar whose hollow faces the way it is turned, and shows', () => {
-    // Whoever plants it aims local +X at the fire. Soot is the darkest thing
-    // on the trunk, so it is found by its colour.
-    for (const seed of [1, 2, 3, 4, 5, 6]) {
-      const geometry = createSpeciesGeometries('redcedar', seed)[1]!;
-      const position = geometry.getAttribute('position') as THREE.BufferAttribute;
-      const colour = geometry.getAttribute('color') as THREE.BufferAttribute;
-      const soot: THREE.Vector3[] = [];
-      for (let i = 0; i < position.count; i++) if (colour.getY(i) < 0.06) soot.push(new THREE.Vector3().fromBufferAttribute(position, i));
-      expect(soot).toHaveLength(5);
-      // In front of the bark at its own height, seen from the fire.
-      const mesh = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
-      const middle = soot.reduce((sum, p) => sum.add(p), new THREE.Vector3()).multiplyScalar(1 / soot.length);
-      expect(middle.x).toBeGreaterThan(Math.abs(middle.z) * 8);
-      const ray = new THREE.Raycaster(new THREE.Vector3(12, 1.2, 0), new THREE.Vector3(-1, 0, 0));
-      const hit = ray.intersectObject(mesh)[0]!;
-      expect(colour.getY(hit.face!.a), 'the hollow is behind the bark').toBeLessThan(0.06);
+  it('is a cedar with a way into it that faces the way it is turned, burned black round the edge', () => {
+    // Whoever plants it aims local +X at the fire.
+    const [, whole, hollow] = createSpeciesGeometries('redcedar', 3).map((geometry) => new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide })));
+    const hits = (mesh: THREE.Mesh, up: number, aside: number): THREE.Intersection[] => new THREE.Raycaster(new THREE.Vector3(12, up, aside), new THREE.Vector3(-1, 0, 0), 0, 12).intersectObject(mesh);
+    for (const up of [0.2, 0.8, 1.6, 2.2]) {
+      expect(hits(hollow!, up, 0), `${up} m up`).toEqual([]);
+      expect(hits(whole!, up, 0).length, 'they all have one').toBeGreaterThan(0);
     }
+    expect(hits(hollow!, 3.9, 0).length, 'it goes on up for ever').toBeGreaterThan(0);
+    for (const aside of [-1.1, 1.1]) expect(hits(hollow!, 0.8, aside).length, 'it has no sides to it').toBeGreaterThan(0);
+
+    // Wider than a person is, and taller than one, at the size that it is planted.
+    const k = HOLLOW.tallM / SPECIES_SPEC.redcedar.nominalM;
+    const wide = (up: number): number => Array.from({ length: 81 }, (_, i) => (i - 40) * 0.025).filter((aside) => hits(hollow!, up / k, aside).length === 0).length * 0.025 * k;
+    expect(wide(0.6)).toBeGreaterThan(1.1);
+    expect(wide(1.58)).toBeGreaterThan(0.7);
+
+    // And the edge of it is the darkest thing there is on the trunk.
+    const colour = hollow!.geometry.getAttribute('color') as THREE.BufferAttribute;
+    const edge = [-0.75, 0.75].map((aside) => hits(hollow!, 0.8, aside)[0]!);
+    for (const { face } of edge) expect(Math.min(...[face!.a, face!.b, face!.c].map((i) => colour.getY(i)))).toBeLessThan(0.06);
   });
 });
 

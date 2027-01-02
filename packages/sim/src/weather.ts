@@ -8,8 +8,8 @@
  * degraded world.
  */
 
-import { approach, clamp01, lerp, smoothstep } from './math.js';
-import { fbm1D, type Rng } from './rng.js';
+import { angleDelta, approach, clamp01, lerp, smoothstep, wrapAngle } from './math.js';
+import { fbm1D, hashToUnit, type Rng } from './rng.js';
 
 /**
  * Exported as data as well as a type, for the same reason `ACTIVITY_WINDOWS`
@@ -49,9 +49,18 @@ export interface WeatherProfile {
   readonly skyEventChance: number;
   /** Sky events this campsite can produce. */
   readonly skyEvents: readonly SkyEvent[];
+  /** 0..1, how far up the sky an aurora comes here: a glow along the north, or right over you. */
+  readonly auroraHigh?: number;
+  /** The landmark a far storm is behind, seen from the fire. Over the water where none is named. */
+  readonly lightningBehind?: string;
+  /** How near thick fog comes, metres: what is further off than that is all but gone. `FOG_CLOSES_TO_M` where it does not say. */
+  readonly fogClosesToM?: number;
   /** Mean seconds between weather transitions. */
   readonly transitionSeconds: number;
 }
+
+/** How near it comes at a campsite that is not known for it, metres. */
+export const FOG_CLOSES_TO_M = 13;
 
 export const DEFAULT_WEATHER_PROFILE: WeatherProfile = {
   id: 'temperate',
@@ -64,6 +73,31 @@ export const DEFAULT_WEATHER_PROFILE: WeatherProfile = {
   transitionSeconds: 210,
 };
 
+/**
+ * Wind that comes over all at once, with an edge to it.
+ *
+ * On open ground somebody can watch it on its way: the steam goes over one
+ * column after another, or the mirror breaks further off and then nearer. So it
+ * is somewhere, and gets here when it gets here, and what it does to anything it
+ * does to that when it is there (`windAt`).
+ */
+export interface WindLine {
+  /** Where it is coming from, radians. */
+  readonly from: number;
+  /** How fast, and how much more of it there is behind the edge than in front, metres a second. */
+  readonly paceMs: number;
+  readonly strongMs: number;
+  /** For how long there is next to none at all when all of it has gone by, seconds. */
+  readonly stillS: number;
+  /** How far the edge of it still has to come to the fire, metres. Less than nothing is past it. */
+  awayM: number;
+}
+
+/** Seconds: how long after the edge of one there is all of it, how long there is, and when there is no more. */
+export const LINE_LASTS = { riseS: 0.7, holdsS: 5, goneS: 17 } as const;
+/** How fast one goes, metres a second. */
+export const LINE_PACE_MS = 9;
+
 export interface WeatherState {
   kind: WeatherKind;
   /** The kind being transitioned toward. */
@@ -73,6 +107,9 @@ export interface WeatherState {
   temperatureC: number;
   windSpeed: number;
   windDirection: number;
+  /** A line of it on its way over, and how much of the wind at the fire is that. */
+  line: WindLine | null;
+  gustMs: number;
   /** Precipitation intensity, 0..1. */
   precipitation: number;
   /** Fog density, 0..1 — shortens draw distance. */
@@ -82,11 +119,23 @@ export interface WeatherState {
   /** Humidity, 0..1 — affects how wet found firewood is. */
   humidity: number;
   skyEvent: SkyEvent;
+  /** How long it has left, and how long it has been going, in seconds. */
   skyEventSeconds: number;
+  skyEventAge: number;
+  /** 0..1, how much of it there is to see just now. */
+  skyShow: number;
+  /** 0..1, what a radio makes of it just now. */
+  skyNoise: number;
+  /**
+   * 0..1, how dark the sky is, and how good a moon there is for a bow. Written
+   * by the caller, as the chill is.
+   */
+  darkness: number;
+  bowMoon: number;
   /**
    * The kind the weather started turning toward on this step, or null.
    *
-   * Set for exactly one step, the way `stageChangedTo` is, and it is the whole
+   * Set for exactly one step, the way `windowChangedTo` is, and it is the whole
    * of the warning system: weather takes the best part of a minute to arrive,
    * so knowing it has *started* is knowing it is coming. Everything a player
    * needs to do about rain — bank the fire, bring the wood in off the stones —
@@ -136,12 +185,19 @@ export function createWeather(profile: WeatherProfile, rng: Rng): WeatherState {
     temperatureC: profile.baseTempC + character.tempOffset,
     windSpeed: profile.baseWind * character.wind,
     windDirection: rng.range(0, Math.PI * 2),
+    line: null,
+    gustMs: 0,
     precipitation: character.precipitation,
     fog: character.fog,
     cloudCover: character.cloud,
     humidity: character.humidity,
     skyEvent: 'none',
     skyEventSeconds: 0,
+    skyEventAge: 0,
+    skyShow: 0,
+    skyNoise: 0,
+    darkness: 1,
+    bowMoon: 1,
     changedTo: null,
     nightChill: 0,
     elapsed: 0,
@@ -149,6 +205,45 @@ export function createWeather(profile: WeatherProfile, rng: Rng): WeatherState {
     profile,
   };
 }
+
+/** Sends one over, from where the wind is coming from, or from something that has sent it, to be at the fire in so many seconds. */
+export function bringTheWind(
+  weather: WeatherState,
+  { inS, strongMs, stillS = 0 }: { readonly inS: number; readonly strongMs: number; readonly stillS?: number },
+  from: number = weather.windDirection + Math.PI,
+): WindLine {
+  return (weather.line = { from: wrapAngle(from), paceMs: LINE_PACE_MS, strongMs, stillS, awayM: inS * LINE_PACE_MS });
+}
+
+/** How much of one there is somewhere, metres a second. */
+function gustAt({ from, paceMs, strongMs, awayM }: WindLine, x: number, z: number): number {
+  const since = (x * Math.cos(from) + z * Math.sin(from) - awayM) / paceMs;
+  return strongMs * smoothstep(0, LINE_LASTS.riseS, since) * (1 - smoothstep(LINE_LASTS.holdsS, LINE_LASTS.goneS, since));
+}
+
+/** How hard it is blowing there, metres a second. With no line of it about that is the same everywhere. */
+export const windAt = ({ windSpeed, gustMs, line }: Pick<WeatherState, 'windSpeed' | 'gustMs' | 'line'>, x: number, z: number): number =>
+  windSpeed - gustMs + (line ? gustAt(line, x, z) : 0);
+
+function stepTheLine(weather: WeatherState, dt: number): void {
+  const { line } = weather;
+  if (line) line.awayM -= line.paceMs * dt;
+  weather.gustMs = line ? gustAt(line, 0, 0) : 0;
+  weather.windSpeed += weather.gustMs;
+  // As far past the fire as anybody can walk, and gone from there as well.
+  if (line && line.awayM < -line.paceMs * (LINE_LASTS.goneS + line.stillS) - 40) weather.line = null;
+}
+
+/** How much there is of the wind there always is, 0..1: what one of them leaves behind it can be next to none. */
+function windLeft(line: WindLine | null): number {
+  if (!line || line.stillS === 0) return 1;
+  const since = -line.awayM / line.paceMs;
+  const { holdsS, goneS } = LINE_LASTS;
+  return 1 - 0.94 * smoothstep(holdsS, goneS - 5, since) * (1 - smoothstep(goneS + line.stillS, goneS + line.stillS + 3, since));
+}
+
+/** How fast the wind comes round to where one that something has sent is coming from, a second. */
+const COMES_ROUND = 0.5;
 
 function pickKind(profile: WeatherProfile, rng: Rng): WeatherKind {
   const entries = Object.entries(profile.weights) as [WeatherKind, number][];
@@ -181,11 +276,13 @@ export function stepWeather(weather: WeatherState, dt: number, rng: Rng): void {
   const to = CHARACTER[weather.nextKind];
   const t = weather.transition;
 
-  const targetWind = lerp(from.wind, to.wind, t) * weather.profile.baseWind;
+  const targetWind = lerp(from.wind, to.wind, t) * weather.profile.baseWind * windLeft(weather.line);
   // Gusts on top of the base, so wind has texture rather than a flat value.
   const gust = fbm1D(0x3d21, weather.elapsed * 0.22, 3);
-  weather.windSpeed = approach(weather.windSpeed, targetWind * lerp(0.55, 1.55, gust), 0.35, dt);
+  weather.windSpeed = approach(weather.windSpeed - weather.gustMs, targetWind * lerp(0.55, 1.55, gust), 0.35, dt);
+  stepTheLine(weather, dt);
   weather.windDirection += (fbm1D(0x9c4a, weather.elapsed * 0.04, 2) - 0.5) * 0.22 * dt;
+  if (weather.line) weather.windDirection += angleDelta(weather.windDirection, weather.line.from + Math.PI) * (1 - Math.exp(-COMES_ROUND * dt));
 
   weather.precipitation = approach(weather.precipitation, lerp(from.precipitation, to.precipitation, t), 0.3, dt);
   weather.fog = approach(weather.fog, lerp(from.fog, to.fog, t), 0.16, dt);
@@ -198,18 +295,97 @@ export function stepWeather(weather: WeatherState, dt: number, rng: Rng): void {
     dt,
   );
 
-  // --- Rare sky events ---------------------------------------------------
+  stepSkyEvent(weather, dt, rng);
+}
+
+/** How long each of them goes on, and how long it takes to come up and to go again, in seconds. */
+const SHOWINGS: Readonly<Record<Exclude<SkyEvent, 'none'>, { lasts: readonly [number, number]; eases: number }>> = {
+  'meteor-shower': { lasts: [110, 260], eases: 25 },
+  'heat-lightning': { lasts: [140, 320], eases: 30 },
+  aurora: { lasts: [190, 380], eases: 40 },
+  moonbow: { lasts: [90, 190], eases: 30 },
+};
+
+/** "When the aurora shows, the radio hears it first." By this many seconds. */
+const HEARD_FIRST_S = 22;
+
+/** Whether the sky is any good for one of them. None of the four is a thing anybody sees by day. */
+function skyAllows({ darkness, bowMoon }: WeatherState, event: SkyEvent): boolean {
+  return darkness > 0.5 && (event !== 'moonbow' || bowMoon > 0.3);
+}
+
+function stepSkyEvent(weather: WeatherState, dt: number, rng: Rng): void {
   if (weather.skyEvent !== 'none') {
+    weather.skyEventAge += dt;
     weather.skyEventSeconds -= dt;
+    // Morning, or the moon going down. It goes the way it would have gone anyway.
+    if (!skyAllows(weather, weather.skyEvent)) {
+      weather.skyEventSeconds = Math.min(weather.skyEventSeconds, SHOWINGS[weather.skyEvent].eases);
+    }
     if (weather.skyEventSeconds <= 0) weather.skyEvent = 'none';
   } else if (weather.cloudCover < 0.35 && weather.profile.skyEvents.length > 0) {
     // Checked rarely and only under clear sky, so an event is a genuine gift.
     const chancePerSecond = (weather.profile.skyEventChance / 600) * dt;
     if (rng.chance(chancePerSecond)) {
-      weather.skyEvent = rng.pick(weather.profile.skyEvents) ?? 'none';
-      weather.skyEventSeconds = rng.range(45, 210);
+      const event = rng.pick(weather.profile.skyEvents.filter((could) => skyAllows(weather, could)));
+      if (event !== undefined && event !== 'none') {
+        weather.skyEvent = event;
+        weather.skyEventAge = 0;
+        weather.skyEventSeconds = rng.range(...SHOWINGS[event].lasts);
+      }
     }
   }
+
+  const { skyEvent: event, skyEventAge: age, skyEventSeconds: left } = weather;
+  weather.skyShow = 0;
+  weather.skyNoise = 0;
+  if (event === 'none') return;
+  const { eases } = SHOWINGS[event];
+  const going = smoothstep(0, eases, left);
+  if (event === 'aurora') {
+    // It swells and sinks for as long as it lasts, and the static with it.
+    const swell = lerp(0.42, 1, smoothstep(0.32, 0.66, fbm1D(0x71c3, weather.elapsed * 0.05, 3)));
+    weather.skyNoise = smoothstep(0, HEARD_FIRST_S * 0.7, age) * going * swell;
+    weather.skyShow = smoothstep(HEARD_FIRST_S, HEARD_FIRST_S + eases, age) * going * swell;
+    return;
+  }
+  weather.skyShow = smoothstep(0, eases, age) * going * (event === 'moonbow' ? weather.bowMoon : 1);
+  if (event === 'heat-lightning') weather.skyNoise = weather.skyShow * farLightning(weather.elapsed).bright;
+}
+
+/** What there is in the sky that anybody would notice. The start of one is not, and nor is the end. */
+export function skyEventSeen({ skyEvent, skyShow }: WeatherState): SkyEvent {
+  return skyShow > 0.2 ? skyEvent : 'none';
+}
+
+/** How often a far storm may flicker, in seconds, and how late in its turn it can. */
+const FLICKER_EVERY_S = 4.3;
+const FLICKER_LATE_S = 2.2;
+
+/**
+ * A storm eighty kilometres away. One flicker, or two or three together, from
+ * somewhere inside it, and then nothing for a few seconds.
+ *
+ * `bright` is 0..1, `where` is -1..1 from one end of it to the other and `up` is
+ * 0..1 from the bottom of it to the top. Never more than three in a second, which
+ * is as many as anybody should be shown: so there is at least a second between
+ * how late the last of one turn can be, 0.8 s after the first, and the next turn.
+ */
+export function farLightning(seconds: number, everyS = FLICKER_EVERY_S, lateS = FLICKER_LATE_S): { bright: number; where: number; up: number } {
+  const turn = Math.floor(seconds / everyS);
+  const lot = (k: number): number => hashToUnit(0x2f6b + k * 977, turn);
+  const where = lot(0) * 2 - 1;
+  const up = lot(11);
+  // One turn in five goes by with nothing in it.
+  if (lot(1) < 0.2) return { bright: 0, where, up };
+  const many = 1 + Math.floor(lot(2) * 3);
+  let since = seconds - turn * everyS - lot(3) * lateS;
+  let bright = 0;
+  for (let i = 0; i < many && since >= 0; i++) {
+    bright = Math.max(bright, (i === 0 ? 1 : 0.55 + 0.45 * lot(4 + i)) * Math.exp(-since / 0.1));
+    since -= 0.2 + 0.2 * lot(7 + i);
+  }
+  return { bright: bright * lerp(0.5, 1, lot(10)), where, up };
 }
 
 /**
@@ -254,24 +430,24 @@ export function describeWeatherChange(
   const windier = CHARACTER[to].wind - CHARACTER[from].wind;
   const colder = CHARACTER[to].tempOffset - CHARACTER[from].tempOffset;
 
-  if (to === 'storm') return 'The wind comes round hard and the treetops start moving. This one means it.';
-  if (to === 'snow-squall') return 'The air goes white at the edges. Something is coming down the valley.';
-  if (to === 'fog') return 'The far trees have gone. It is closing in.';
+  if (to === 'storm') return 'The wind comes round hard. This one means it.';
+  if (to === 'snow-squall') return 'The air goes white at the edges. Something is coming.';
+  if (to === 'fog') return 'Everything far off has gone. It is closing in.';
   if (to === 'snow') return 'The first of it is coming down, slow and enormous.';
   if (wetter > 0.4) return 'The wind has turned around, and there is rain in it.';
-  if (wetter > 0.1) return 'Something fine is starting to fall. You can hear it before you feel it.';
-  if (wetter < -0.25) return 'It is easing off. The dripping is just the trees now.';
-  if (windier > 2) return 'The wind gets up. Sparks go sideways and the flames lean with it.';
+  if (wetter > 0.1) return 'Something fine is starting to fall.';
+  if (wetter < -0.25) return 'It is easing off.';
+  if (windier > 2) return 'The wind gets up, and the sparks go sideways with it.';
   if (colder < -3) return 'The cold arrives all at once, the way it does out here.';
   const day = daylight > 0.5;
   if (to === 'clear' && CHARACTER[from].cloud > 0.6) {
     return day
-      ? 'The cloud tears open and the sun comes down through it all at once.'
+      ? 'The cloud tears open, and the sun comes straight down.'
       : 'The cloud tears open and the stars are all still there.';
   }
   if (CHARACTER[to].cloud - CHARACTER[from].cloud > 0.4) {
     return day
-      ? 'The light goes flat and every shadow in the clearing disappears.'
+      ? 'The light goes flat, and every shadow disappears.'
       : 'The stars go out one patch at a time.';
   }
   return null;
@@ -325,9 +501,10 @@ export function describeWeather(weather: WeatherState): string {
     wind: 'Windy',
   };
   const base = labels[weather.kind];
-  if (weather.skyEvent === 'meteor-shower') return `${base}, meteors`;
-  if (weather.skyEvent === 'heat-lightning') return `${base}, heat lightning`;
-  if (weather.skyEvent === 'aurora') return `${base}, aurora`;
-  if (weather.skyEvent === 'moonbow') return `${base}, moonbow`;
+  const seen = skyEventSeen(weather);
+  if (seen === 'meteor-shower') return `${base}, meteors`;
+  if (seen === 'heat-lightning') return `${base}, heat lightning`;
+  if (seen === 'aurora') return `${base}, aurora`;
+  if (seen === 'moonbow') return `${base}, moonbow`;
   return base;
 }

@@ -29,6 +29,29 @@ export function act(page: Page, name: string, ...args: unknown[]): Promise<unkno
   );
 }
 
+/**
+ * Puts them beside something there is to reach, looking at it, where there is
+ * the most room to stand. Everything round about has had its say by then, so
+ * that it is this that is offered. False if there is no such thing.
+ */
+export function standBeside(page: Page, id: string, offM = 0.75): Promise<boolean> {
+  return page.evaluate(
+    ([id, offM]) => {
+      const { store, player, walkable } = window.__someMore!;
+      const it = walkable!.interactables.find((one) => one.id === id);
+      if (!it) return false;
+      for (const landmark of store.state.ritual.landmarks) landmark.introduced = true;
+      const room = ({ x, z }: { x: number; z: number }): number => Math.min(...walkable!.obstacles.map((one) => Math.hypot(one.x - x, one.z - z) - one.radius));
+      const round = Array.from({ length: 24 }, (_, i) => (i * Math.PI) / 12).map((way) => ({ x: it.x + Math.cos(way) * offM, z: it.z + Math.sin(way) * offM }));
+      const at = round.reduce((best, one) => (room(one) > room(best) ? one : best));
+      Object.assign(player!.position, at);
+      Object.assign(player!, { facing: Math.atan2(it.z - at.z, it.x - at.x), pitch: -0.7, moveTarget: null });
+      return true;
+    },
+    [id, offM] as const,
+  );
+}
+
 /** A compact readout of the world, used for assertions and for logging. */
 export function readWorld(page: Page): Promise<{
   stage: string;
@@ -48,9 +71,12 @@ export function readWorld(page: Page): Promise<{
       fire: { flame: number; emberMass: number };
       marshmallow: { patches: { brown: number; char: number }[] };
       machine: { stage: string; frost: number };
+      onTray: { class: string; caption: string } | null;
       sandwich: { class: string; caption: string } | null;
       bite: { eaten: number };
     };
+    // The one there is: on the tray until it is taken, and then in the hand.
+    const smore = anyR.onTray ?? anyR.sandwich;
     const patches = anyR.marshmallow.patches;
     const mean = (pick: (p: { brown: number; char: number }) => number) =>
       patches.reduce((total, p) => total + pick(p), 0) / patches.length;
@@ -62,8 +88,8 @@ export function readWorld(page: Page): Promise<{
       char: Number(mean((p) => p.char).toFixed(3)),
       machineStage: anyR.machine.stage,
       frost: Number(anyR.machine.frost.toFixed(3)),
-      sandwichClass: anyR.sandwich?.class ?? null,
-      sandwichCaption: anyR.sandwich?.caption ?? null,
+      sandwichClass: smore?.class ?? null,
+      sandwichCaption: smore?.caption ?? null,
       eaten: Number(anyR.bite.eaten.toFixed(3)),
     };
   });
@@ -72,6 +98,8 @@ export function readWorld(page: Page): Promise<{
 /** Two real nights, for suites whose answer depends on the moon. */
 export const MOONLESS = '2026-09-12T21:00:00Z';
 export const FULL_MOON = '2026-09-28T21:00:00Z';
+/** And one that is already dark by the time somebody has walked in, wherever it is they have walked in to. */
+export const LONG_NIGHT = '2026-12-21T22:30:00Z';
 
 /**
  * Starts the page's clock on a given date, and lets it run from there.
@@ -150,6 +178,22 @@ export async function capture(page: Page, name: string): Promise<void> {
 export async function advanceSeconds(page: Page, seconds: number): Promise<void> {
   await act(page, 'advanceSeconds', seconds);
   await page.waitForTimeout(500);
+}
+
+/**
+ * Somebody has sat still for as long as that one takes, and nothing else is
+ * about to happen. What brings each of them on is for the unit tests: this is
+ * for what somebody sees of it. What is on the radio waits for that station and
+ * for nothing else, and is left to: nobody is quiet with a radio on.
+ */
+export async function bringOn(page: Page, secretId: string): Promise<void> {
+  await page.evaluate((id) => {
+    const { discovery } = window.__someMore!.store.state.ritual as unknown as { discovery: { secrets: { secret: { id: string; onAir?: unknown } }[] } };
+    for (const one of discovery.secrets) {
+      if (one.secret.id !== id) Object.assign(one, { discovered: true });
+      else Object.assign(one, { requiredSeconds: 1, secret: { ...one.secret, rarity: 1 } }, one.secret.onAir ? {} : { conditions: [{ kind: 'quiet', seconds: 1 }] });
+    }
+  }, secretId);
 }
 
 /** Fast-forwards in small slices until a condition holds. */
@@ -249,8 +293,11 @@ export const HUD_CHANNELS = [
   'notice',
   'reach',
   'subtitle',
+  'doing',
+  'heat',
   'survey',
   'corner-controls',
+  'company',
   'photo-control',
   'leave-control',
   'stick',
@@ -276,13 +323,62 @@ export async function hudBoxes(page: Page): Promise<HudBox[]> {
   return page.evaluate((ids) => {
     const found: HudBox[] = [];
     for (const id of ids) {
-      const box = document.querySelector(`[data-testid="${id}"]`)?.getBoundingClientRect();
-      if (!box || box.width <= 0 || box.height <= 0) continue;
+      const channel = document.querySelector(`[data-testid="${id}"]`);
+      const box = channel?.getBoundingClientRect();
+      // One dot of it is what there is only for somebody who is having it read to them.
+      if (!box || box.width <= 2 || box.height <= 2) continue;
       const onScreen = box.right > 0 && box.bottom > 0 && box.left < window.innerWidth && box.top < window.innerHeight;
       if (onScreen) found.push({ id, box: { x: box.x, y: box.y, width: box.width, height: box.height } });
     }
     return found;
   }, HUD_CHANNELS);
+}
+
+/** The plates a campsite says things on. Only ever one of them is up. */
+export const VOICES: readonly string[] = ['guidance', 'notice', 'subtitle', 'doing', 'survey'];
+
+/** Which of those are up at this moment. */
+export const speaking = async (page: Page): Promise<string[]> => (await hudBoxes(page)).map(({ id }) => id).filter((id) => VOICES.includes(id));
+
+/** What is wrong with the buttons at a selector: which of them are too small for a finger, not all in the picture, or have something over any of them. */
+export async function outOfReach(page: Page, buttons: string): Promise<{ wrong: string[]; many: number }> {
+  return page.evaluate((buttons) => {
+    const all = [...document.querySelectorAll(buttons)].filter((one) => one.getBoundingClientRect().width > 2);
+    const wrong = all.flatMap((button) => {
+      const { left, top, right, bottom } = button.getBoundingClientRect();
+      const name = button.getAttribute('aria-label') ?? 'a button';
+      if (left < 0 || top < 0 || right > innerWidth || bottom > innerHeight) return [`"${name}" is off the picture`];
+      if (Math.min(right - left, bottom - top) < 43.5) return [`"${name}" is ${Math.round(right - left)} by ${Math.round(bottom - top)}`];
+      // All of it, and not only the middle.
+      const covered = [[0.5, 0.5], [0.06, 0.1], [0.94, 0.1], [0.06, 0.9], [0.94, 0.9]].some(([x, y]) => !button.contains(document.elementFromPoint(left + (right - left) * x!, top + (bottom - top) * y!)));
+      return covered ? [`"${name}" is under something`] : [];
+    });
+    return { wrong, many: all.length };
+  }, buttons);
+}
+
+/** What is wrong with where something is: how much of it is cut away by what it is in or by the edge of the page, and which of the things at a selector it lies over, whether or not it lets a press through to them. */
+export async function inTheWay(page: Page, testId: string, others: string): Promise<string[]> {
+  return page.evaluate(([testId, others]) => {
+    const one = document.querySelector(`[data-testid="${testId}"]`);
+    const box = one?.getBoundingClientRect();
+    if (!box || box.width <= 2) return [`no ${testId}`];
+    let shown = { left: Math.max(0, box.left), top: Math.max(0, box.top), right: Math.min(innerWidth, box.right), bottom: Math.min(innerHeight, box.bottom) };
+    for (let up = one!.parentElement; up; up = up.parentElement) {
+      if (getComputedStyle(up).overflowY === 'visible') continue;
+      const edge = up.getBoundingClientRect();
+      shown = { left: Math.max(shown.left, edge.left), top: Math.max(shown.top, edge.top), right: Math.min(shown.right, edge.right), bottom: Math.min(shown.bottom, edge.bottom) };
+    }
+    const [wide, high] = [box.width - Math.max(0, shown.right - shown.left), box.height - Math.max(0, shown.bottom - shown.top)].map(Math.round) as [number, number];
+    const over = [...document.querySelectorAll(others)].filter((other) => {
+      const { left, top, right, bottom, width } = other.getBoundingClientRect();
+      return width > 2 && Math.min(right, shown.right) - Math.max(left, shown.left) > 1 && Math.min(bottom, shown.bottom) - Math.max(top, shown.top) > 1;
+    });
+    return [
+      ...(wide > 1 || high > 1 ? [`${testId}: ${wide} by ${high} of ${Math.round(box.width)} by ${Math.round(box.height)} cut away`] : []),
+      ...over.map((other) => `${testId} over "${other.getAttribute('aria-label') ?? (other as HTMLElement).dataset['testid'] ?? 'something'}"`),
+    ];
+  }, [testId, others] as const);
 }
 
 /** Every pair of visible channels that shares pixels. */

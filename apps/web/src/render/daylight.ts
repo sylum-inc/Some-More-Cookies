@@ -100,6 +100,9 @@ export interface SkyLook {
    * exactly the kind of pop that makes a sky look like a slideshow.
    */
   readonly sunShare: number;
+  /** The same for cloud five miles up, where the sun goes down a quarter of an hour later. */
+  readonly highSun: number;
+  readonly highShare: number;
   /** How bright the sun's disc is drawn, 0..1. */
   readonly sunDisc: number;
   /** And the moon's, which is washed out long before the sun is properly up. */
@@ -332,6 +335,9 @@ const STOPS: readonly Stop[] = [
   },
 ];
 
+/** How much higher the sun stands for a cloud five miles up, which sees over the edge. */
+const HIGH_UP_DEG = 3;
+
 /**
  * The scene's whole look for one sun altitude.
  *
@@ -399,6 +405,7 @@ export function skyLook(
   });
   const altitude = Number.isFinite(sunAltitudeDeg) ? sunAltitudeDeg : -90;
   const blended = sample(stops, altitude);
+  const high = sample(stops, altitude + HIGH_UP_DEG);
   const cloud = clamp01(cloudCover);
 
   // Overcast: sky and fog converge, and the sun stops being a disc long before
@@ -593,6 +600,8 @@ export function skyLook(
     // the D7 floor is standing on.
     sunIntensity: blended.sunIntensity * (1 - cloud * 0.72) * (1 - clamp01(gloom) * 0.6),
     sunShare: blended.sunShare,
+    highSun: high.sunColor,
+    highShare: high.sunShare,
     sunDisc: blended.sunDisc * (1 - cloud * 0.95),
     // The moon goes as the sky comes up, and behind cloud.
     moonDisc: clamp01(1 - blended.sunShare * 1.4) * (1 - cloud * 0.85),
@@ -871,6 +880,8 @@ export interface WeatherLook {
   readonly gale: number;
   /** Whether this state flashes. Honoured only when motion is allowed. */
   readonly lightning: boolean;
+  /** How much of its cloud is ice a long way up, rather than a deck over the trees, 0..1. */
+  readonly wisps: number;
 }
 
 interface Surfaces {
@@ -884,6 +895,7 @@ interface Surfaces {
   puddles: number;
   shear: number;
   lightning: boolean;
+  wisps?: number;
 }
 
 /**
@@ -913,7 +925,7 @@ const SURFACES: Record<string, Surfaces> = {
   },
   'high-cloud': {
     gloom: 0.04, wet: 0, settling: 0, groundValue: 0.98, chill: 0.07,
-    topLight: 1.05, topColor: 0x000000, puddles: 0, shear: 0.18, lightning: false,
+    topLight: 1.05, topColor: 0x000000, puddles: 0, shear: 0.18, lightning: false, wisps: 1,
   },
   /*
    * The seven kinds below `storm` are the ones the shipping campsite can
@@ -958,7 +970,8 @@ const SURFACES: Record<string, Surfaces> = {
   },
   wind: {
     gloom: 0.02, wet: 0, settling: 0, groundValue: 1, chill: 0.12,
-    topLight: 1.05, topColor: 0x000000, puddles: 0, shear: 0.95, lightning: false,
+    // Blown to threads up there as well.
+    topLight: 1.05, topColor: 0x000000, puddles: 0, shear: 0.95, lightning: false, wisps: 0.5,
   },
 };
 
@@ -1007,25 +1020,58 @@ export function weatherLook(weather: {
     shear: clamp01(Math.max(lerp(from.shear, to.shear, t), gust * 0.85)),
     gale: clamp01(lerp(from.shear, to.shear, t)),
     lightning: t < 0.5 ? from.lightning : to.lightning,
+    wisps: lerp(from.wisps ?? 0, to.wisps ?? 0, t),
   };
 }
 
+/** How often there may be one, and how late in its turn it can come. */
+const STRIKE_EVERY_S = 8.5;
+const STRIKE_LATE_S = 5;
+
+export interface Strike {
+  /** When, in seconds. */
+  readonly at: number;
+  /** Nought for the far side of the hills, one for the next field. */
+  readonly near: number;
+}
+
 /**
- * The lightning, as one number.
+ * The bolt in this turn of a storm, if it has one.
  *
- * Driven off elapsed time rather than a roll so it cannot fire twice in a frame
- * or stutter, and returned rather than applied so that the reduced-motion path
- * is a single call site that passes zero. Two strikes close together the way
- * they actually come, then a long wait; the second is the same bolt's
- * afterglow and is weaker.
+ * It struck every eight and a half seconds to the millisecond, all night, and
+ * always as hard. A storm that keeps time is a lamp on a timer. One turn in four
+ * passes with nothing in it, and the others come early or late and near or far.
+ */
+export function strikeIn(turn: number): Strike | null {
+  const lot = (k: number): number => {
+    const n = Math.sin(turn * 127.1 + k * 311.7) * 43758.5453;
+    return n - Math.floor(n);
+  };
+  if (lot(1) < 0.25) return null;
+  return { at: turn * STRIKE_EVERY_S + lot(2) * STRIKE_LATE_S, near: lot(3) };
+}
+
+/** Which turn of the storm it is. */
+export function strikeTurn(elapsedSeconds: number): number {
+  return Math.floor(elapsedSeconds / STRIKE_EVERY_S);
+}
+
+/**
+ * How much of the picture is lightning at this moment, nought to one.
+ *
+ * Deterministic in elapsed time so it cannot fire twice in one frame, and the
+ * caller passes nought under reduced motion. The bolt and then its afterglow,
+ * two close together the way they actually come and then a long wait.
  */
 export function lightningStrike(elapsedSeconds: number): number {
-  const beat = elapsedSeconds % 8.5;
+  const strike = strikeIn(strikeTurn(elapsedSeconds));
+  if (strike === null) return 0;
+  const beat = elapsedSeconds - strike.at;
   // A short spike: instant on, quick off, nothing in between.
   const pulse = (at: number, width: number): number => {
     if (at < 0 || at > width) return 0;
     const k = 1 - at / width;
     return k * k;
   };
-  return Math.max(pulse(beat, 0.06), pulse(beat - 0.19, 0.09) * 0.55);
+  return Math.max(pulse(beat, 0.06), pulse(beat - 0.19, 0.09) * 0.55) * (0.6 + 0.4 * strike.near);
 }

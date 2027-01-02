@@ -10,6 +10,9 @@
 import * as THREE from 'three';
 import { DOME_ALOFT, DOME_BAND, SUNWARD } from './daylight.js';
 import { MOON_GLSL } from './moon.js';
+import { MIST, MIST_GLSL } from './mist.js';
+import { DEFAULT_RENDER_SETTINGS, QUANTISE_GLSL, followDither, type RenderSettings } from './ps1.js';
+import { LIGHTS, SKY_LIGHTS_GLSL } from './skyLights.js';
 
 /**
  * The direction of something in the sky, as a unit vector in the scene.
@@ -82,9 +85,14 @@ export const SKY = {
   uLitFrom: way(0, 1, 0),
   /** 0..1 cover, and a clock for it to drift on. */
   uCover: { value: 0 } as THREE.IUniform<number>,
+  /** The same for the cloud that is a long way above it: how much, and which stretch of it is over them. And what is lighting that. */
+  uWisps: { value: new THREE.Vector2(0, 0) },
+  uWispsLit: colour(0x4a4f58),
   uSkyTime: { value: 0 } as THREE.IUniform<number>,
   /** Full-frame lightning, 0..1. Zero whenever motion is reduced. */
   uFlash: { value: 0 } as THREE.IUniform<number>,
+  ...LIGHTS,
+  ...MIST,
 };
 
 /**
@@ -123,8 +131,11 @@ uniform vec3 uCloud;
 uniform vec3 uCloudLit;
 uniform vec3 uLitFrom;
 uniform float uCover;
+uniform vec2 uWisps;
+uniform vec3 uWispsLit;
 uniform float uSkyTime;
 uniform float uFlash;
+${MIST_GLSL}
 ${MOON_GLSL}
 /* 1 facing that way, 0 with your back to it. The same curve the fog uses. */
 float skyToward(vec3 dir, vec3 way) {
@@ -205,6 +216,25 @@ vec4 skyClouds(vec3 dir) {
 }
 
 /*
+ * Mares' tails: ice, five miles over the rest of it and combed out by the wind
+ * up there. They all lie one way, so they run together toward two ends of the
+ * sky, and each of them bends a little. Thin enough for a star to come through.
+ *
+ * On a shell and not on a plane, or most of them would be in the last degree.
+ */
+float skyWisps(vec3 dir) {
+  if (dir.y < 0.0 || uWisps.x <= 0.0) return 0.0;
+  vec2 p = dir.xz / (dir.y + 0.16);
+  vec2 q = vec2(0.8 * p.x + 0.6 * p.y + uWisps.y + uSkyTime * 0.002, 0.8 * p.y - 0.6 * p.x);
+  q.y += 0.45 * skyNoise(q * vec2(0.55, 0.9));
+  float bank = 0.65 * skyNoise(q * vec2(0.5, 1.1) + 7.0) + 0.35 * skyNoise(q * vec2(1.3, 3.1) + 5.0);
+  // Low down the finest of them are finer than a line of the picture, and only make it paler there.
+  float fine = mix(0.5, skyNoise(q * vec2(1.9, 27.0)), smoothstep(0.06, 0.26, dir.y));
+  float hair = 0.45 * skyNoise(q * vec2(0.7, 6.0)) + 0.3 * skyNoise(q * vec2(1.1, 13.0)) + 0.25 * fine;
+  return uWisps.x * smoothstep(0.34, 0.64, bank) * smoothstep(0.32, 0.80, hair) * smoothstep(0.0, 0.08, dir.y);
+}
+
+/*
  * The sun and the moon, which are behind the cloud and in front of the stars.
  * The sun has a glare round it. Without one, at noon, it is another moon.
  */
@@ -214,6 +244,7 @@ vec3 skyDiscs(vec3 dir) {
   return uSunDisc * sun + skyMoon(dir);
 }
 
+${SKY_LIGHTS_GLSL}
 /*
  * Lightning, as the sky rather than as a filter: for two frames it is the
  * brightest thing there is and every tree in front of it is a cut-out. The
@@ -222,7 +253,10 @@ vec3 skyDiscs(vec3 dir) {
  */
 vec3 skyBehind(vec3 dir, vec3 discs) {
   vec4 deck = skyClouds(dir);
-  return mix(mix(skyGradient(dir) + discs, deck.rgb, deck.a), vec3(0.86, 0.90, 1.0), uFlash);
+  vec3 far = skyGradient(dir) + discs + skyCurtain(dir, uCurtain, 0.0) + skyCurtain(dir, uCurtainToo, 2.7) + skyFarStorm(dir);
+  far = skyStorm(dir, far);
+  far = mix(far, uWispsLit * (0.6 + 0.4 * skyToward(dir, uLitFrom)), 0.7 * skyWisps(dir));
+  return mix(mix(far, deck.rgb, deck.a) + skyBow(dir), vec3(0.86, 0.90, 1.0), uFlash);
 }
 
 vec3 skyColour(vec3 dir) {
@@ -241,9 +275,9 @@ vec3 skyColour(vec3 dir) {
  * light in an sRGB buffer, at half the value asked for, through two rounds of
  * art direction tuned against it.
  */
-export function createDomeMaterial(): THREE.ShaderMaterial {
-  return new THREE.ShaderMaterial({
-    uniforms: SKY,
+export function createDomeMaterial(settings: RenderSettings = DEFAULT_RENDER_SETTINGS): THREE.ShaderMaterial {
+  const material = new THREE.ShaderMaterial({
+    uniforms: { ...SKY },
     vertexShader: /* glsl */ `
       varying vec3 vDirection;
       void main() {
@@ -252,11 +286,20 @@ export function createDomeMaterial(): THREE.ShaderMaterial {
       }
     `,
     fragmentShader: /* glsl */ `
+      ${QUANTISE_GLSL}
       ${SKY_GLSL}
       varying vec3 vDirection;
       void main() {
-        gl_FragColor = vec4(skyColour(normalize(vDirection)), 1.0);
+        vec3 dir = normalize(vDirection);
+        gl_FragColor = vec4(uMist.x < 1.0 ? skyColour(dir) : vec3(0.0), 1.0);
         #include <colorspace_fragment>
+        /* What is going out of sight in it has to come to this, to the dot. */
+        if (uMist.x > 0.0) {
+          vec3 mist = mix(gl_FragColor.rgb, mistColour(dir), uMist.x);
+          mist = mix(mist, mistFire(mist, dir, MIST_ENDS, 1.0), uMist.x);
+          if (uMistBeam.w > 0.0) mist = mistBeam(mist, dir, MIST_ENDS);
+          gl_FragColor.rgb = mix(mist, ps1Quantise(mist, gl_FragCoord.xy), uMist.x);
+        }
       }
     `,
     side: THREE.BackSide,
@@ -265,4 +308,6 @@ export function createDomeMaterial(): THREE.ShaderMaterial {
     fog: false,
     toneMapped: false,
   });
+  followDither(material, settings);
+  return material;
 }

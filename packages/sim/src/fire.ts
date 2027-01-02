@@ -68,7 +68,7 @@ export const WOOD_TYPES: Record<string, WoodType> = {
     defaultMoisture: 0.2,
     bark: 0x6b4a32,
     note:
-      'Light, and sticky with resin. It will take from almost nothing, and be gone about as quickly.',
+      'Light, and sticky with resin. It catches from almost nothing, and is gone as quickly.',
   },
   oak: {
     id: 'oak',
@@ -82,7 +82,7 @@ export const WOOD_TYPES: Record<string, WoodType> = {
     defaultMoisture: 0.24,
     bark: 0x4a3a2a,
     note:
-      'Heavy for its size. It will not take on a cold fire — but it leaves a bed worth roasting over.',
+      'Heavy for its size. It will not take on a cold fire, but it leaves a good bed.',
   },
   birch: {
     id: 'birch',
@@ -370,9 +370,9 @@ export function describeArrangement(fire: FireState): Arrangement {
 export function arrangementNote(arrangement: Arrangement): string {
   switch (arrangement) {
     case 'tepee':
-      return 'The wood leans together over the coals. It draws like a chimney.';
+      return 'The wood leans together, and draws like a chimney.';
     case 'cabin':
-      return 'Stacked with the gaps left in. It will burn a long time like this.';
+      return 'Stacked with gaps in it. It will burn a long time.';
     case 'heaped':
       return 'Piled on top of itself. There is no air in there.';
     case 'spread':

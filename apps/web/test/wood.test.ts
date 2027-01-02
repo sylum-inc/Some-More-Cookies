@@ -8,12 +8,13 @@
  */
 
 import { describe, expect, it } from 'vitest';
+import * as THREE from 'three';
 import { ENVIRONMENTS, getEnvironment } from '@somemore/content';
 import { LOCOMOTION, createRitual, terrainHeight } from '@somemore/sim';
-import { KIT_SPECIES, SPECIES_SPEC } from '../src/render/floraSpecies.js';
+import { BOWED_PINE, HOLLOW_CEDAR, KIT_SPECIES, SPECIES_SPEC, SPLIT_PINE, commonShapes, goesAlong, trunkOf } from '../src/render/floraSpecies.js';
 import { buildCampground } from '../src/scene/campground.js';
 import { LAYOUT, isWater } from '../src/scene/layout.js';
-import { CLEARING_M, TRAIL_BEARING, TREE_LANDMARKS, isPlantedAsWood } from '../src/scene/wood.js';
+import { CLEARING_M, TRAIL_BEARING, TREE_LANDMARKS, isPlantedAsWood, treeStands, type WoodTree } from '../src/scene/wood.js';
 import { worldContentFor } from '../src/state/worldContent.js';
 import { EVERY_CAMP, SEEDS, camp } from './camp.js';
 
@@ -25,7 +26,8 @@ const turn = (a: number, b: number): number => {
 };
 
 describe('the wood a campsite is described as having', () => {
-  it('is the same wood on every visit', () => {
+  // And on another evening, with more water in the creek or less: `campground.test.ts`.
+  it('is the same wood however often it is planted', () => {
     const environment = getEnvironment('pine_hollow')!;
     const again = () =>
       buildCampground('pine_hollow', 'x', createRitual({ campsiteSeed: 'x', environmentId: 'pine_hollow', world: worldContentFor(environment) })).wood;
@@ -42,6 +44,32 @@ describe('the wood a campsite is described as having', () => {
       expect(height).toBeGreaterThanOrEqual(kit!.heightRange.min * 0.99);
       expect(height).toBeLessThanOrEqual(kit!.heightRange.max * 1.05);
     }
+  });
+
+  it('has the one pine with a split in it, which is the dead one of the two that are the leaning snag', () => {
+    expect(commonShapes('lodgepole')).toBe(SPLIT_PINE);
+    const isSplit = ({ species, variant }: WoodTree): boolean => species === 'lodgepole' && variant === SPLIT_PINE;
+    for (const [id, seed] of EVERY_CAMP) {
+      const split = trees(id, seed).filter(isSplit);
+      expect(split.map(({ landmarkId }) => landmarkId), `${id} (${seed})`).toEqual(id === 'pine_hollow' ? ['leaning_snag'] : []);
+      if (!split[0]) continue;
+      // And it has come to rest on the live one, which is what holds it up.
+      const [live] = trees(id, seed).filter((tree) => tree.landmarkId === 'leaning_snag' && !isSplit(tree));
+      const [dead, up] = [new THREE.Vector3().setFromMatrixPosition(treeStands(split[0])), new THREE.Vector3().setFromMatrixColumn(treeStands(split[0]), 1).normalize()];
+      const near = Math.min(...Array.from({ length: 120 }, (_, i) => dead.clone().addScaledVector(up, 1 + i * 0.1)).map(({ x, z }) => Math.hypot(x - live!.x, z - live!.z)));
+      expect(near, seed).toBeLessThan(0.3);
+    }
+  });
+
+  it('has the one pine that is bowed over, and no other that is anything like it', () => {
+    expect(commonShapes('survivor_pine')).toBe(BOWED_PINE);
+    expect(commonShapes('survivor_pine')).toBeLessThan(SPECIES_SPEC.survivor_pine.variants);
+    expect(commonShapes('paper_birch')).toBe(SPECIES_SPEC.paper_birch.variants);
+    for (const seed of SEEDS) {
+      const bowed = trees('ashfall_barrens', seed).filter(goesAlong);
+      expect(bowed.map(({ landmarkId }) => landmarkId), seed).toEqual(['bent_pine']);
+    }
+    for (const [id, seed] of EVERY_CAMP) if (id !== 'ashfall_barrens') expect(trees(id, seed).some(goesAlong), `${id} (${seed})`).toBe(false);
   });
 
   it.each(EVERY_CAMP)('%s (%s) plants every tall kit it lists', (id, seed) => {
@@ -138,8 +166,10 @@ describe('the trees you can bump into', () => {
   it.each(EVERY_CAMP)('%s (%s): a trunk you can see is a trunk in the way', (id, seed) => {
     const { world, wood } = camp(id, seed);
     for (const tree of wood!.trees) {
-      const trunk = SPECIES_SPEC[tree.species].trunkM * tree.scale;
+      const trunk = trunkOf(tree);
       if (trunk === 0 || tree.species === 'nurse_log' || Math.hypot(tree.x, tree.z) > world.radius) continue;
+      // All but one, which somebody can walk into: see `hollow.test.ts`.
+      if (tree.species === 'redcedar' && tree.variant === HOLLOW_CEDAR) continue;
       const solid = world.obstacles.find((o) => o.x === tree.x && o.z === tree.z);
       expect(solid, `${tree.species} is a hologram`).toBeDefined();
       expect(solid!.radius).toBeCloseTo(trunk, 6);
@@ -179,6 +209,8 @@ describe('the trees you can bump into', () => {
       queue.push([i + 1, j], [i - 1, j], [i, j + 1], [i, j - 1]);
     }
     for (const thing of world.interactables) {
+      // Along the line at Copperline there is a chair, four hundred metres out, and no trees. `walks.test.ts` goes to it.
+      if (Math.hypot(thing.x, thing.z) > world.radius + 2) continue;
       let near = false;
       const r = thing.reach * 0.95;
       for (let i = Math.floor((thing.x - r) / step); i <= Math.ceil((thing.x + r) / step) && !near; i++) {

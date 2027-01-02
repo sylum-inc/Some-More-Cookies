@@ -8,7 +8,7 @@
  * Typical wiring:
  *
  * ```ts
- * const engine = new AudioEngine({ seed: campsiteId, ambienceProfile: AMBIENCE_PRESETS.lakeside });
+ * const engine = new AudioEngine({ seed: campsiteId, ambienceProfile: ambienceFromCampsite(campsiteId, spec) });
  * button.addEventListener('click', async () => {
  *   if (await engine.resume()) engine.startBeds();
  * });
@@ -34,35 +34,34 @@ export {
 export type { FireAudioState, FireBedOptions, FireVoiceParams } from './fire.js';
 
 export {
-  AMBIENCE_PRESETS,
-  BIRD_KINDS,
-  BIRD_SPECS,
-  DEFAULT_AMBIENCE_CONDITIONS,
-  DEFAULT_AMBIENCE_OPTIONS,
   DEFAULT_AMBIENCE_PROFILE,
   NightAmbience,
-  birdCallRate,
-  insectActivity,
-  insectVoiceCount,
-  nightFactor,
+  ambienceFromCampsite,
+  inTheWind,
   resolveAmbienceProfile,
   windCutoff,
   windLevel,
 } from './ambience.js';
 export type {
-  AmbienceConditions,
-  AmbienceOptions,
   AmbienceProfile,
   AmbienceProfileInput,
-  BirdCallSpec,
-  BirdCharacter,
-  BirdKind,
-  InsectCharacter,
+  CampsiteAmbienceSpec,
+  Found,
+  Front,
+  Moved,
   ReverbCharacter,
   RoomToneCharacter,
-  WaterCharacter,
   WindCharacter,
 } from './ambience.js';
+
+export { WaterBed } from './water.js';
+export type { WaterThere } from './water.js';
+
+export { InsectChorus, WHO_SINGS } from './insects.js';
+export type { Evening, Perches } from './insects.js';
+
+export { DOES_TO_THE_BEDS, FAR, FarKit, hasSound } from './far.js';
+export type { ToTheBeds, Whence } from './far.js';
 
 export {
   BEEP_KINDS,
@@ -85,11 +84,13 @@ export type { BeepKind, BeepSpec, FanCurve, MachineKitOptions, RelayCharacter } 
 export {
   DEFAULT_FOLEY_OPTIONS,
   DEFAULT_SIZZLE_STATE,
+  FLOORS,
   FOOTSTEP_MATERIALS,
   FOOTSTEP_SPECS,
   FoleyKit,
   STICK_ACTIONS,
   createSizzleParams,
+  floorOf,
   footstepSpec,
   isFootstepMaterial,
   sizzleParams,
@@ -120,25 +121,18 @@ export type {
 
 export {
   DEFAULT_WILDLIFE_OPTIONS,
-  MAX_CALL_SECONDS,
   PHASE_CALL_RATE,
   PHASE_MOVEMENT_RATE,
-  WILDLIFE_ARCHETYPES,
   WILDLIFE_AUDIBLE_METRES,
   WildlifeKit,
   callRate,
   distanceCutoffHz,
-  individualVoice,
   movementRate,
-  speciesVoice,
+  offTheRest,
 } from './wildlife.js';
-export type {
-  WildlifeAnimalAudio,
-  WildlifeArchetype,
-  WildlifeAudioPhase,
-  WildlifeKitOptions,
-  WildlifeVoiceSpec,
-} from './wildlife.js';
+export type { GoesOn, Whereabouts, WildlifeAnimalAudio, WildlifeAudioPhase, WildlifeKitOptions } from './wildlife.js';
+export { CREATURES, creatureOf } from './creatures.js';
+export type { Creature, Speech } from './creatures.js';
 
 export {
   DEFAULT_SPATIAL_OPTIONS,

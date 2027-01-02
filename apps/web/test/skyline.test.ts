@@ -9,11 +9,15 @@
 
 import { describe, expect, it } from 'vitest';
 import { ENVIRONMENTS } from '@somemore/content';
-import { SKYLINE_DISTANCE, STRIP, columnOfBearing, paintStrip, type PaintedStrip } from '../src/render/skyline.js';
+import { onLine } from '@somemore/sim';
+import { GANTRY_M } from '../src/render/line.js';
+import { MILL } from '../src/render/measures.js';
+import { EYE, SKYLINE_DISTANCE, STRIP, columnOfBearing, paintStrip, type PaintedStrip } from '../src/render/skyline.js';
 import { skylineFor, type Skyline } from '../src/scene/skylines.js';
 import { DOME, HALO_DISTANCE } from '../src/scene/NightSky.js';
+import { LINE } from '../src/scene/line.js';
 import { TRACK } from '../src/scene/undergrowth.js';
-import { camp } from './camp.js';
+import { SEEDS, camp } from './camp.js';
 
 const seen = new Map<string, { skyline: Skyline; strip: PaintedStrip }>();
 function look(id: string): { skyline: Skyline; strip: PaintedStrip } {
@@ -53,6 +57,27 @@ describe('every campsite is somewhere', () => {
     expect(sawn, 'columns that run off the top').toBe(0);
   });
 
+  it.each(ENVIRONMENTS.map((e) => e.id))('%s has no hill that is painted in streaks straight down', (id) => {
+    // A piece of land eight dots high and all of it one colour, over and over,
+    // is one spot of the ground drawn eight times. A fifth of Longlight was.
+    const { what } = paintStrip({ ...look(id).skyline.country, standing: [] });
+    let [land, streaks] = [0, 0];
+    for (let column = 0; column < STRIP.width; column++) {
+      let [run, last] = [0, -1];
+      for (let row = 0; row <= STRIP.height; row++) {
+        const o = (row * STRIP.width + column) * 4;
+        const now = row < STRIP.height && what[o + 3] ? (what[o]! << 16) | (what[o + 1]! << 8) | what[o + 2]! : -1;
+        if (now >= 0) land += 1;
+        if (now === last) run += 1;
+        else {
+          if (last >= 0 && run >= 8) streaks += run;
+          [run, last] = [1, now];
+        }
+      }
+    }
+    expect(streaks / land).toBeLessThan(0.015);
+  });
+
   it('stands in front of the stars and behind everything else', () => {
     expect(SKYLINE_DISTANCE).toBeLessThan(HALO_DISTANCE);
     expect(HALO_DISTANCE).toBeLessThan(DOME);
@@ -71,13 +96,15 @@ describe('it is the one that was written down', () => {
     expect(highest('lantern_mesa', butte + 0.06, 0.004)).toBeGreaterThan(tall * 0.8);
   });
 
-  it('Sweetgrass Coulee: the windmill is on the skyline, with its wheel on top of it', () => {
+  it('Sweetgrass Coulee: the wheel of the windmill is against the sky, and so is most of what it stands on', () => {
     const mill = towards('sweetgrass_coulee', 'windmill');
-    const { skyline } = look('sweetgrass_coulee');
-    expect(Math.atan2(skyline.wheel!.z, skyline.wheel!.x)).toBeCloseTo(mill, 1);
-    // Against the sky, that is, and not against the trees. It was behind them.
-    const tower = highest('sweetgrass_coulee', mill, 0.012);
-    for (const off of [-0.09, -0.06, 0.06, 0.09]) expect(tower).toBeGreaterThan(highest('sweetgrass_coulee', mill + off, 0.012) + 2);
+    // As high up as its lowest blade comes, and as the first bar across it, seen from the fire.
+    const over = (up: number): number => (Math.atan2(up - EYE, 26 + MILL.back) * 180) / Math.PI;
+    for (const off of [-0.09, -0.06, -0.03, 0, 0.03, 0.06, 0.09]) {
+      const land = highest('sweetgrass_coulee', mill + off, 0.012);
+      expect(land).toBeLessThan(over(MILL.hub - MILL.wheel) - 4);
+      expect(land).toBeLessThan(over(MILL.girts[2]));
+    }
   });
 
   it('Loonwater Narrows: an island, with water either side of it', () => {
@@ -97,16 +124,45 @@ describe('it is the one that was written down', () => {
     expect(look('longlight_shore').skyline.lights.some((light) => light.turnsEvery === 9)).toBe(true);
   });
 
+  it.each(SEEDS)('Longlight Shore: the light on the point is over everything in front of it, in a tower that stands on the land (%s)', (seed) => {
+    const { world, landmarks } = camp('longlight_shore', seed);
+    const { country, lights } = skylineFor('longlight_shore', { basin: world.basin, landmarks: landmarks as never, seed: world.seed })!;
+    const lamp = lights.find(({ turnsEvery }) => turnsEvery === 9)!;
+    const [way, away] = [Math.atan2(lamp.z, lamp.x), Math.hypot(lamp.x, lamp.z)];
+    const climb = (up: number, d: number): number => (up - EYE) / d;
+    let most = -1;
+    for (let d = country.from; d < away - 2; d += 3) most = Math.max(most, climb(country.height(Math.cos(way) * d, Math.sin(way) * d), d));
+    expect(climb(lamp.up, away), 'it shines through the cliff').toBeGreaterThan(most);
+
+    // And it is two dots wide, which is as much as can be seen from everywhere, with no sky between its foot and the cliff.
+    const [all, bare] = [paintStrip(country), paintStrip({ ...country, standing: [] })];
+    const middle = columnOfBearing(way + 1e-4);
+    const top = (strip: PaintedStrip, column: number): number => {
+      let row = 0;
+      while (row < STRIP.height && strip.what[(row * STRIP.width + column) * 4 + 3]) row += 1;
+      return row;
+    };
+    const taller = Array.from({ length: 9 }, (_, i) => middle - 4 + i).filter((column) => top(all, column) - top(bare, column) >= 5);
+    expect(taller).toEqual([middle - 1, middle]);
+  });
+
   it('Meltwater Cirque: a wall across the tarn, and a lip behind you', () => {
     const tarn = shoreOf('meltwater_cirque');
     for (const off of [-0.6, -0.3, 0, 0.3, 0.6]) expect(highest('meltwater_cirque', tarn + off, 0.05)).toBeGreaterThan(18);
     expect(highest('meltwater_cirque', tarn + Math.PI, 0.2)).toBeLessThan(12);
   });
 
-  it('Copperline Halt: the gantry is over the track', () => {
-    expect(highest('copperline_halt', TRACK.bearing, 0.05)).toBeGreaterThan(highest('copperline_halt', TRACK.bearing + 0.4, 0.05) + 0.4);
-    const { lights } = look('copperline_halt').skyline;
-    expect(lights.length).toBeGreaterThanOrEqual(2);
+  it('Copperline Halt: the gantry is over the track, with its two glasses, and is not in the painting', () => {
+    // Somebody can walk to it. Painted, it would keep its distance.
+    expect(highest('copperline_halt', TRACK.bearing, 0.05)).toBeLessThan(highest('copperline_halt', TRACK.bearing + 0.4, 0.05) + 0.4);
+    const glasses = look('copperline_halt').skyline.lights.filter(({ id }) => id.startsWith('signal-'));
+    expect(glasses.map(({ id, near }) => [id, near])).toEqual([['signal-green', true], ['signal-red', true]]);
+    // One to either side of the rails, a long way down them, and over anybody's head.
+    const [left, right] = glasses.map(({ x, z }) => onLine(LINE, x, z));
+    expect(left!.aside).toBeLessThan(-LINE.gaugeM);
+    expect(right!.aside).toBeGreaterThan(LINE.gaugeM);
+    for (const one of [left!, right!]) expect(one.along).toBeCloseTo(GANTRY_M, 3);
+    for (const { up } of glasses) expect(up).toBeGreaterThan(15);
   });
 
   it('Mirror Flats: a low blue line and nothing else for forty kilometres', () => {

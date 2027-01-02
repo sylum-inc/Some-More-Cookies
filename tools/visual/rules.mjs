@@ -7,19 +7,34 @@
  * reviewer will actually look, with the reasoning attached.
  */
 
-export const HEALTH = Object.freeze({
-  /**
-   * Per-pixel colour distance below which Playwright counts two pixels as
-   * equal (its `threshold`, a 0..1 YIQ distance).
-   *
-   * The PS1 pipeline quantises colour to 5:5:5 and applies an ordered 4×4
-   * Bayer dither in screen space (ADR-0003), so two frames of an identical
-   * scene legitimately differ by one quantisation step across large flat
-   * areas. 0.25 absorbs a step or two of that without absorbing a real change
-   * of material or lighting.
-   */
-  pixelThreshold: 0.25,
+/**
+ * How far a picture may be from its baseline and still be the same picture.
+ *
+ * The clock is held while the pictures are taken (`e2e/heldClock.ts`), so here
+ * the same game gives the same pictures to the dot, however busy the machine is.
+ * What is let through is only for a machine that is not this one.
+ *
+ * `threshold` is Playwright's, a distance between two colours from 0 to 1. The
+ * game has thirty-two steps each of red, green and blue, and one step of blue,
+ * which is the least of them to look at, is 0.0103. So any dot that is a step
+ * away from what it was counts, and the rounding of what is laid over the game
+ * does not.
+ *
+ * `ratio` is how many of them there may be. The same build in the browser that
+ * GitHub uses, eight versions older than the one here, came out at 0.02 to
+ * 0.23 % (and no dot by more than two steps). Trodden ground that is six
+ * hundredths darker, which nobody would see without the two side by side, comes
+ * out at 4 to 9 % of an evening and 20 to 27 % of a noon. One in a hundred is
+ * well clear of both.
+ *
+ * It used to be 0.25 and 6 to 12 %, because the game went by the clock on the
+ * wall while it was being photographed. A new floor went through that.
+ *
+ * Raising either of these is a decision and not a fix.
+ */
+export const SAME = Object.freeze({ threshold: 0.01, ratio: 0.01 });
 
+export const HEALTH = Object.freeze({
   /**
    * A floor, not the main black-frame detector.
    *
@@ -58,66 +73,6 @@ export const HEALTH = Object.freeze({
    * 0.0015 (machine-armed) to 0.0155 (assembling).
    */
   minColourVariety: 0.0006,
-});
-
-/**
- * Per-stage maximum fraction of pixels allowed to differ from the baseline.
- *
- * **Measured, not guessed.** `npm run visual:measure` re-runs the whole suite
- * against the committed baselines with zero tolerance and prints the resulting
- * difference ratio per stage — that is the run-to-run noise floor. On this
- * runner it came out at 0–3 % of pixels, worst at `eating` (3 %), `roasting`,
- * `assembling` and `bitten` (2 %), everything else at or below 1 %, and
- * `machine-armed` at exactly zero.
- *
- * Where that noise comes from is worth knowing, because it bounds how tight
- * these can ever be: the ordered 4×4 Bayer dither and the 5:5:5 quantisation
- * make flat areas differ by a quantisation step; the vertex jitter snaps
- * positions to a virtual raster; and — the big one — the render loop advances
- * the simulation by *wall-clock* delta, so the flame's flicker phase at the
- * instant of a screenshot is not reproducible between runs.
- *
- * The values below sit roughly 4–12× above the measured noise, which absorbs a
- * slower CI runner (more real time elapsing between stages means the fire burns
- * further down) without absorbing a real change. Raising one of these numbers is
- * a decision, not a fix: every point of tolerance is a regression this suite
- * will now sleep through.
- */
-export const TOLERANCE = Object.freeze({
-  default: 0.08,
-
-  // Fire-lit stages. The flame is a particle system whose population and
-  // brightness change every frame and whose phase is not reproducible, so a
-  // large, bright, constantly-moving fraction of these frames legitimately
-  // differs between runs. Measured noise: 1 %.
-  arrival: 0.12,
-  'at-fire': 0.12,
-  'fire-tended': 0.12,
-
-  // Coals rather than flames: dimmer and steadier. Measured noise: 1–2 %.
-  'ember-bed': 0.1,
-  roasting: 0.1,
-  roasted: 0.1,
-
-  // Away from the fire and lit by a lantern. Measured noise: 1–2 %.
-  assembling: 0.08,
-  assembled: 0.08,
-
-  // The SM-01 at rest is the steadiest picture in the product — the only
-  // stage that matched its baseline pixel-for-pixel. Measured noise: 0–1 %.
-  'machine-idle': 0.06,
-  'machine-armed': 0.06,
-
-  // Running: amber/blue light sequence, growing frost, vapour. Measured: 1 %.
-  processing: 0.08,
-  freezing: 0.08,
-  complete: 0.08,
-
-  // The reveal has falling vapour over it; eating has crumbs and fracture.
-  // Measured noise: 1 % (reveal), 3 % (eating), 2 % (bitten).
-  reveal: 0.1,
-  eating: 0.1,
-  bitten: 0.1,
 });
 
 /**

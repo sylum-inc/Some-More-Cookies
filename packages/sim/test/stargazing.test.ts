@@ -4,6 +4,7 @@ import {
   createStargazing,
   describeSkyMoment,
   drainStargazingEvents,
+  meteorAcross,
   separation,
   setBinoculars,
   setPosture,
@@ -228,6 +229,29 @@ describe('meteors', () => {
     const state = make(PERSEID_NIGHT);
     run(state, 1800, 0, 2);
     expect(state.meteors.length).toBeLessThanOrEqual(8);
+  });
+
+  it('can be had just where somebody is looking, which it goes straight through the middle of', () => {
+    for (let seed = 1; seed < 9; seed++) {
+      const state = make(ORDINARY_NIGHT);
+      const [azimuth, altitude] = [seed * 0.7, 0.72];
+      meteorAcross(state, { azimuth, altitude }, new Rng(seed));
+      const [began] = state.meteors.map((one) => ({ ...one }));
+      let nearest = Infinity;
+      let last = began!;
+      for (let t = 0; t < 2 && state.meteors.length > 0; t += SIM_DT) {
+        last = { ...state.meteors[0]! };
+        nearest = Math.min(nearest, separation(azimuth, altitude, last.azimuth, last.altitude));
+        stepStargazing(state, SIM_DT, { cloudCover: 1 }, new Rng(1));
+      }
+      expect(nearest).toBeLessThan(0.02);
+      // As far on the one side of that as on the other, and down a little.
+      const [from, to] = [began!, last].map((at) => separation(azimuth, altitude, at.azimuth, at.altitude)) as [number, number];
+      expect(from).toBeGreaterThan(0.35);
+      expect(Math.abs(from - to)).toBeLessThan(0.03);
+      expect(last.altitude).toBeLessThan(began!.altitude);
+      expect(last.age).toBeGreaterThan(0.75);
+    }
   });
 
   it('are gifts and never gates: an ordinary night still works completely', () => {

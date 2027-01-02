@@ -37,13 +37,14 @@ import {
   stepBenchHand,
 } from './bench.js';
 import { AT_THE_STUMP, LitInTheHand } from './HandLights.js';
+import { Moths } from './Moths.js';
 import { BAG_AT, BENCH_YAW, LANTERN_AT, LAYOUT } from './layout.js';
 import { STICK_REACH } from './roast.js';
 
 type Placed = RitualState['assembly']['components'][number];
 
 /** What everything cut from the bench's own sheet is drawn with. */
-function useBenchMaterial(settings: RenderSettings): THREE.MeshStandardMaterial {
+export function useBenchMaterial(settings: RenderSettings): THREE.MeshStandardMaterial {
   const material = useMemo(
     () => createPs1Material({ settings, map: benchTexture(), roughness: 0.86, sheen: 0.35, vertexColors: true }),
     [settings],
@@ -161,13 +162,11 @@ export function PlacedStack({ components, marshmallow, settings, from = 0 }: Pla
 export interface BenchProps {
   ritual: RitualState;
   settings: RenderSettings;
-  /** Whose hands are at it. Somebody else's pieces come without our arm on them. */
-  ours: boolean;
   /** The bag has been touched. */
   onBag: () => void;
 }
 
-export function Bench({ ritual, settings, ours, onBag }: BenchProps): React.ReactElement {
+export function Bench({ ritual, settings, onBag }: BenchProps): React.ReactElement {
   const material = useBenchMaterial(settings);
   const bench = useGeometry(createBenchGeometry, []);
   const bag = useGeometry(createBagGeometry, []);
@@ -193,8 +192,10 @@ export function Bench({ ritual, settings, ours, onBag }: BenchProps): React.Reac
 
   const lampRef = useRef<THREE.PointLight>(null);
   const lit = useRef(0);
-  // Until it has been put in the machine, somebody might still be at it.
-  const working = ritual.stage === 'assembling' || (ritual.stage === 'machine' && ritual.machine.stage === 'idle');
+  const { making, whose } = ritual;
+  // Until it has been put in the machine, somebody might still be at it. What nobody is at is still lying there.
+  const attended = whose !== 'nobodys' && (making === 'assembling' || (making === 'machine' && !ritual.machine.loaded));
+  const laidOut = attended || making === 'assembling';
   const crumbs = Math.round(ritual.assembly.components.reduce((total, piece) => total + piece.crumbs, 0) * 16);
   const crumbsGeometry = useGeometry(() => createCrumbsGeometry(crumbs), [crumbs]);
 
@@ -207,7 +208,7 @@ export function Bench({ ritual, settings, ours, onBag }: BenchProps): React.Reac
      * whole of it is black. A lantern is how a campsite does that.
      */
     const dark = 1 - ritual.stargazing.sky.sun.daylight;
-    const wanted = dark * (working ? 1 : 0.42);
+    const wanted = dark * (attended ? 1 : 0.42);
     lit.current += (wanted - lit.current) * (1 - Math.exp(-2.2 * delta));
     const seconds = state.clock.elapsedTime;
     const flutter = settings.reducedMotion ? 1 : 1 + 0.035 * Math.sin(seconds * 9.1) + 0.03 * Math.sin(seconds * 23.7 + 1.3);
@@ -219,6 +220,9 @@ export function Bench({ ritual, settings, ours, onBag }: BenchProps): React.Reac
     <group position={LAYOUT.assemblyTable} rotation={[0, BENCH_YAW, 0]} name="bench">
       <mesh name="stump" geometry={bench} material={material} castShadow receiveShadow />
       <mesh geometry={globe} material={globeMaterial} position={[LANTERN_AT[0], LANTERN_AT[1], LANTERN_AT[2]]} />
+      <group position={[LANTERN_AT[0], FLAME_UP, LANTERN_AT[2]]}>
+        <Moths environmentId={ritual.options.environmentId} by="lantern" lit={() => lit.current} weather={ritual.weather} settings={settings} />
+      </group>
       {/* Beside the glass and not inside it, where the tank under it was all
           it could light. Mounted for good: how many lights there are is in
           every material, and adding one has them all compiled again. */}
@@ -249,7 +253,7 @@ export function Bench({ ritual, settings, ours, onBag }: BenchProps): React.Reac
         }}
       />
       {crumbs > 0 && <mesh geometry={crumbsGeometry} material={material} />}
-      {working && <Building ritual={ritual} settings={settings} ours={ours} material={material} />}
+      {laidOut && <Building ritual={ritual} settings={settings} material={material} />}
     </group>
   );
 }
@@ -258,15 +262,15 @@ export function Bench({ ritual, settings, ours, onBag }: BenchProps): React.Reac
 function Building({
   ritual,
   settings,
-  ours,
   material,
 }: {
   ritual: RitualState;
   settings: RenderSettings;
-  ours: boolean;
   material: THREE.Material;
 }): React.ReactElement {
-  const { assembly, marshmallow } = ritual;
+  const { assembly, marshmallow, whose } = ritual;
+  /** Whether the hand on them is this player's. Somebody else's pieces come without our arm. */
+  const ours = whose === 'ours';
   const size = useThree((state) => state.size);
   const hand = useRef(createBenchHand());
   const pieceRef = useRef<THREE.Group>(null);
@@ -287,7 +291,8 @@ function Building({
 
   useFrame((_, delta) => {
     const state = hand.current;
-    stepBenchHand(state, assembly, settings.reducedMotion, delta);
+    // What was in the hand of somebody who has gone went with them.
+    stepBenchHand(state, whose === 'nobodys' ? { ...assembly, heldKind: null } : assembly, settings.reducedMotion, delta);
     const away = handAway(state);
     const skewered = state.kind === 'marshmallow';
 
@@ -320,7 +325,7 @@ function Building({
   return (
     <>
       {/* Finished, it is the player's to pick up: see `Carried`. */}
-      {ritual.stage === 'assembling' && (
+      {ritual.making === 'assembling' && (
         <PlacedStack components={assembly.components} marshmallow={marshmallow} settings={settings} from={PLATE_WELL} />
       )}
       <group ref={overRef}>

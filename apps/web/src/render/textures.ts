@@ -17,10 +17,6 @@ import { SIGN_SIZE, signLetters } from './machinePrint.js';
 
 export type TextureKey =
   | 'bark'
-  | 'dirt'
-  | 'duff'
-  | 'trodden'
-  | 'paintedMetal'
   | 'enamel'
   | 'aluminium'
   | 'smokedPlastic'
@@ -28,7 +24,6 @@ export type TextureKey =
   | 'frost'
   | 'beads'
   | 'ash'
-  | 'ember'
   | 'steam'
   | 'stone'
   | 'canvas'
@@ -99,126 +94,6 @@ function blotches(
   }
 }
 
-/**
- * Short strokes at random angles, wrapped around the tile.
- *
- * The workhorse for anything made of *fibres* — needle litter, a bough of
- * foliage, a scuff. Speckle cannot do this job: a one-pixel dot has no
- * orientation and no extent, so a field of them averages to a flat tone the
- * moment the surface is more than a few pixels from the camera, which is
- * exactly what "a smooth radial gradient of brown" was. A stroke four to eight
- * texels long survives the downsample to 426x240 as a mark rather than as
- * noise, and that is the difference between a texture and a tint.
- *
- * Drawn nine times at tile offsets so a stroke that runs off one edge comes
- * back on the other; without that every tile has a clean border and the
- * repeat reads as a grid.
- */
-function strokes(
-  ctx: Ctx2D,
-  size: number,
-  rng: Rng,
-  colors: readonly string[],
-  count: number,
-  minLength: number,
-  maxLength: number,
-  width = 1,
-): void {
-  ctx.lineWidth = width;
-  for (let i = 0; i < count; i++) {
-    const x = rng.range(0, size);
-    const y = rng.range(0, size);
-    const angle = rng.range(0, Math.PI * 2);
-    const length = rng.range(minLength, maxLength);
-    const dx = Math.cos(angle) * length;
-    const dy = Math.sin(angle) * length;
-    ctx.strokeStyle = colors[rng.int(0, colors.length - 1)] ?? '#000';
-    for (let ox = -1; ox <= 1; ox++) {
-      for (let oy = -1; oy <= 1; oy++) {
-        // Only the wraps that can actually reach the tile are worth drawing.
-        if (ox !== 0 && Math.min(x, size - x) > maxLength) continue;
-        if (oy !== 0 && Math.min(y, size - y) > maxLength) continue;
-        ctx.beginPath();
-        ctx.moveTo(x + ox * size, y + oy * size);
-        ctx.lineTo(x + dx + ox * size, y + dy + oy * size);
-        ctx.stroke();
-      }
-    }
-  }
-  ctx.lineWidth = 1;
-}
-
-/**
- * The forest floor's reference brightness: the mean of the `dirt` tile the
- * ground has always worn, in the renderer's linear working space.
- *
- * The ground tiles are normalised against this rather than eyeballed, because
- * a tile's *mean* and a tile's *structure* are two different things and only
- * one of them is the art direction here. `duff` was drawn with a value range
- * four times `dirt`'s, which is the whole point — but it also came out half a
- * stop brighter overall, and multiplied by the manifest's ground colour that
- * is a 50 % lift on the largest surface in the game at every hour, including
- * the night the whole product is set in. `e2e/night.spec.ts` asserts a *band*,
- * not a floor; brightening the ground is as much a failure as darkening it.
- *
- * So the tiles carry the grain and the material colours carry the level,
- * exactly as before, and swapping a tile cannot quietly relight the campsite.
- */
-export const GROUND_TILE_MEAN = 0.0343;
-
-/**
- * How much lighter bare trodden soil is than needle litter.
- *
- * Small on purpose: the difference between a worn ring and the duff around it
- * is mostly *grain* — no needles left in it, the stones pressed up out of it —
- * and only a little value. A ring that is twice the brightness of its
- * surroundings reads as a light shining on the ground, which is the failure
- * this replaced.
- */
-export const TRODDEN_LIFT = 1.7;
-
-/** Rec.709 luma of an sRGB byte triple, in linear light. */
-function linearLuma(r: number, g: number, b: number): number {
-  const decode = (c: number): number => {
-    const v = c / 255;
-    return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
-  };
-  return 0.2126 * decode(r) + 0.7152 * decode(g) + 0.0722 * decode(b);
-}
-
-/**
- * Scales a finished tile so its mean linear luminance is exactly `target`.
- *
- * Done in linear light and applied to the linear values, so it changes the
- * level and nothing else: hue, the ratio between the light and dark parts, and
- * the size of the marks all survive. Computed from the tile rather than
- * written down, so the tile can be redrawn without the balance drifting.
- */
-function normaliseLinearMean(ctx: Ctx2D, size: number, target: number): void {
-  const image = ctx.getImageData(0, 0, size, size);
-  const data = image.data;
-  let sum = 0;
-  for (let i = 0; i < size * size; i++) {
-    sum += linearLuma(data[i * 4] as number, data[i * 4 + 1] as number, data[i * 4 + 2] as number);
-  }
-  const mean = sum / (size * size);
-  if (mean <= 0) return;
-  const scale = target / mean;
-  const encode = (c: number): number => {
-    const v = c / 255;
-    const linear = (v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4)) * scale;
-    const clamped = Math.min(1, Math.max(0, linear));
-    const out = clamped <= 0.0031308 ? clamped * 12.92 : 1.055 * Math.pow(clamped, 1 / 2.4) - 0.055;
-    return Math.round(out * 255);
-  };
-  for (let i = 0; i < size * size; i++) {
-    data[i * 4] = encode(data[i * 4] as number);
-    data[i * 4 + 1] = encode(data[i * 4 + 1] as number);
-    data[i * 4 + 2] = encode(data[i * 4 + 2] as number);
-  }
-  ctx.putImageData(image, 0, 0);
-}
-
 // --- Generators ------------------------------------------------------------
 
 const GENERATORS: Record<TextureKey, (ctx: Ctx2D, size: number, rng: Rng, colors?: string[]) => void> = {
@@ -232,162 +107,6 @@ const GENERATORS: Record<TextureKey, (ctx: Ctx2D, size: number, rng: Rng, colors
       ctx.fillRect(x, 0, w, size);
     }
     speckle(ctx, size, rng, ['#2f241b', '#65503c'], 0.25);
-  },
-
-  /**
-   * Compacted soil, for the sides of the pit and for the terrain past the mats.
-   *
-   * Every colour here used to sit between 25° and 30° of hue, which is orange,
-   * and it multiplies against a manifest ground colour that is also 27° — so
-   * the two compounded and a midday capture of the forest floor was graded
-   * "closer to Mars than to a pine hollow". Soil is not one hue. The wet and
-   * shaded parts of it go cool and almost neutral while the dry crust stays
-   * warm, and it is that split, rather than the average, that reads as earth.
-   */
-  dirt: (ctx, size, rng) => {
-    fill(ctx, size, '#3a3028');
-    speckle(ctx, size, rng, ['#312a24', '#463a2e', '#272426', '#52432f'], 0.7);
-    // The cool half: damp soil in the low spots, which is what stops a whole
-    // hillside reading as one warm field.
-    speckle(ctx, size, rng, ['#2b2c30', '#343138'], 0.06);
-  },
-
-  /**
-   * The forest floor away from the fire: needle litter over dark soil.
-   *
-   * `dirt` is a fine four-colour speckle, which is right for the sides of a
-   * pit and wrong for the largest surface in the game. Half of every frame is
-   * ground; at a metre and a half a texel is a tenth of a pixel and the whole
-   * field collapses to its average. What has to be there instead is *litter* —
-   * fallen needles, cone scales, patches where the duff has worn through to
-   * soil — at a scale of four to ten texels, which is a few pixels on screen
-   * even from standing height.
-   */
-  duff: (ctx, size, rng) => {
-    /*
-     * Rust-brown, not orange-brown, and that is a smaller change than it
-     * sounds.
-     *
-     * The manifest's own words for this campsite's floor are "deep rust-brown
-     * needle litter over compacted dirt". Every colour in the first version of
-     * this tile sat between 24° and 32° of hue — which is orange — and the tile
-     * is *multiplied* by a manifest ground colour that is itself at 27°, so the
-     * two compounded rather than averaging. A midday capture of the clearing
-     * came back a near-uniform saturated orange with a very narrow value range,
-     * and the note on it was that the forest floor read closer to Mars than to
-     * a pine hollow.
-     *
-     * Rust is red-brown: the same value, ten degrees round the wheel, and a
-     * good deal less yellow in the pale end. The rest of the fix is not here —
-     * it is the daylight ramp no longer *raising* the ground's chroma as it
-     * lifts its value, and the terrain past the mats no longer being handed the
-     * same colour as the ground at the player's feet.
-     */
-    fill(ctx, size, '#3f2e23');
-    // Broad patches: where the litter is deep, and where it has worn thin.
-    blotches(ctx, size, rng, ['#2f2118', '#261a14'], 7, size / 9, size / 4.2);
-    blotches(ctx, size, rng, ['#4a3428', '#553c2c'], 6, size / 10, size / 4.5);
-    // Fallen needles, in three ages: fresh rust, weathered brown, black.
-    strokes(ctx, size, rng, ['#6e442c', '#5a3a26', '#2a1c15'], size * 2, size / 16, size / 7);
-    strokes(ctx, size, rng, ['#7f5334'], size * 0.5, size / 20, size / 10);
-    // Grit and cone scales, the small pale things that catch a low sun. Greyer
-    // than they were: cone scales weather to bone, not to straw, and a pale
-    // yellow speck at this density is what pushed the whole field warm.
-    speckle(ctx, size, rng, ['#867b6a', '#978c7a'], 0.035);
-    // The cool dark: the gaps between needles are shadow lit only by the sky,
-    // and they are the entire reason a real forest floor is not monochrome.
-    // Sparse and barely blue — rendered at six times life size it looks like
-    // confetti, and at the one texel per fifth of a pixel this tile is actually
-    // sampled at, anything stronger averages into a grey cast over everything.
-    speckle(ctx, size, rng, ['#1b1712'], 0.042);
-    speckle(ctx, size, rng, ['#1e2128'], 0.014);
-    // Same level as the tile it replaces; four times the value range.
-    normaliseLinearMean(ctx, size, GROUND_TILE_MEAN);
-  },
-
-  /**
-   * Where people have stood: compacted bare soil, paler and greyer.
-   *
-   * "Worn to bare soil in a ring around the fire" has been in this campsite's
-   * own prose for four rounds and has never been on the screen. It cannot be
-   * done with a tint alone — a ring of the same texture at a different
-   * brightness reads as a light, not as a surface — so the trodden ground gets
-   * its own tile with its own grain: no needles left in it, the small stones
-   * pressed up out of it, and the scuff of feet across it.
-   */
-  trodden: (ctx, size, rng) => {
-    /*
-     * Only about a third brighter than `duff` on average, not twice.
-     *
-     * The first version put a #66 base against duff's #3a, and with the
-     * material colours on top of that the ring came out as a pale disc with a
-     * dark moat round it — a decal, which is the one thing a worn ring must
-     * not be. Bare soil next to needle litter is a small step in value and a
-     * large step in *grain*, and it is the grain that has to do the work.
-     */
-    // Greyer than the duff around it as well as lighter: bare soil that has
-    // been walked on has had the needles taken out of it, and the needles are
-    // where the red in a forest floor lives.
-    fill(ctx, size, '#4b4036');
-    blotches(ctx, size, rng, ['#55493d', '#42372d', '#5d5145'], 12, size / 9, size / 3.6);
-    // Stones pressed up out of the soil, each with a shadow on one side.
-    for (let i = 0; i < size / 3.4; i++) {
-      const x = rng.range(0, size);
-      const y = rng.range(0, size);
-      const r = rng.range(1, Math.max(2, size / 22));
-      ctx.fillStyle = '#3a3128';
-      ctx.beginPath();
-      ctx.arc(x + r * 0.35, y + r * 0.35, r, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = rng.chance(0.5) ? '#7d7160' : '#6d6455';
-      ctx.beginPath();
-      ctx.arc(x, y, r, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    // Scuffs, and the ash that always ends up outside a fire ring.
-    strokes(ctx, size, rng, ['#463a2e', '#63553f'], size * 0.7, size / 12, size / 5);
-    speckle(ctx, size, rng, ['#8d8271', '#332c25'], 0.045);
-    normaliseLinearMean(ctx, size, GROUND_TILE_MEAN * TRODDEN_LIFT);
-  },
-
-  /**
-   * Painted steel that has been outdoors for thirty years.
-   *
-   * The landmarks wore `aluminium`, which is a brushed grain over a flat mid
-   * grey — at twenty metres that is a uniform rectangle, and an art review
-   * picked out exactly one object in the frame as "an untextured box". Paint
-   * is the difference: it chips, and where it chips it rusts, and it streaks
-   * down from the chip. Those are large marks, which is why they survive being
-   * two pixels wide.
-   */
-  paintedMetal: (ctx, size, rng) => {
-    fill(ctx, size, '#4d5347');
-    // Panel shading, so a face is not one value across its width.
-    for (let y = 0; y < size; y++) {
-      const shade = Math.sin((y / size) * Math.PI * 2) * 5 + rng.range(-3, 3);
-      ctx.fillStyle = `rgba(${shade > 0 ? 255 : 0},${shade > 0 ? 255 : 0},${shade > 0 ? 240 : 0},${(Math.abs(shade) / 90).toFixed(3)})`;
-      ctx.fillRect(0, y, size, 1);
-    }
-    // Chips down to bare metal, and the rust that follows them.
-    for (let i = 0; i < size / 3; i++) {
-      const x = rng.range(0, size);
-      const y = rng.range(0, size);
-      const r = rng.range(0.8, Math.max(1.6, size / 26));
-      ctx.fillStyle = rng.chance(0.45) ? '#6f6a5f' : '#5a3a24';
-      ctx.beginPath();
-      ctx.arc(x, y, r, 0, Math.PI * 2);
-      ctx.fill();
-      if (rng.chance(0.5)) {
-        ctx.strokeStyle = 'rgba(96,58,32,0.5)';
-        ctx.lineWidth = Math.max(1, r * 0.7);
-        ctx.beginPath();
-        ctx.moveTo(x, y);
-        ctx.lineTo(x + rng.range(-1, 1), y + rng.range(2, size / 5));
-        ctx.stroke();
-        ctx.lineWidth = 1;
-      }
-    }
-    speckle(ctx, size, rng, ['#565d50', '#43483e', '#63594a'], 0.14);
   },
 
   enamel: (ctx, size, rng) => {
@@ -464,12 +183,6 @@ const GENERATORS: Record<TextureKey, (ctx: Ctx2D, size: number, rng: Rng, colors
   ash: (ctx, size, rng) => {
     fill(ctx, size, '#3a3733');
     speckle(ctx, size, rng, ['#4a4741', '#2c2a27', '#5c5852'], 0.55);
-  },
-
-  ember: (ctx, size, rng) => {
-    fill(ctx, size, '#241109');
-    blotches(ctx, size, rng, ['#7a2408', '#b53c07', '#e06012', '#f08a1e'], 40, 1, Math.max(2, size / 14));
-    speckle(ctx, size, rng, ['#ffb347', '#301508'], 0.2);
   },
 
   /** A wisp coming off wet wood. Widens as it rises, and goes nowhere fast. */
@@ -1055,6 +768,21 @@ export interface MachineSkinOptions {
   wear: number;
   /** Atlas edge in pixels. The reference size on `mid`, half it on `low`. */
   size?: number;
+  /** What the place has done to it since. */
+  outdoors?: Outdoors;
+}
+
+/** What thirty years of standing where it stands have done to the paint. */
+export interface Outdoors {
+  /** See `Weathered` in the campsites' files. */
+  readonly sun: number;
+  readonly rust: number;
+  /** What splashes up it, which is the ground there as it is by day. */
+  readonly mud: number;
+  /** Whether that lies wherever there is an edge for it to lie on, as well. */
+  readonly dusty: boolean;
+  /** Whether it is the sea that has been at it. */
+  readonly salty: boolean;
 }
 
 /**
@@ -1070,7 +798,8 @@ export interface MachineSkinOptions {
  */
 export function createMachineBodyTexture(options: MachineSkinOptions): THREE.Texture | null {
   const size = options.size ?? MACHINE_ATLAS_SIZE;
-  const cacheKey = `machineBody:${options.serial}:${size}:${options.wear.toFixed(2)}`;
+  const { outdoors } = options;
+  const cacheKey = `machineBody:${options.serial}:${size}:${options.wear.toFixed(2)}:${outdoors ? Object.values(outdoors).join() : ''}`;
   const cached = cache.get(cacheKey);
   if (cached) return cached;
 
@@ -1086,10 +815,12 @@ export function createMachineBodyTexture(options: MachineSkinOptions): THREE.Tex
     enamelCoat(ctx, MACHINE_ATLAS[face], scale, rng, ENAMEL.base, ENAMEL.light, ENAMEL.dark);
   }
 
-  drawFrontElevation(ctx, scale, rng, wear);
-  drawSideElevation(ctx, scale, rng, wear);
+  drawFrontElevation(ctx, scale, rng, wear, outdoors?.rust ?? 1);
+  drawSideElevation(ctx, scale, rng, wear, outdoors?.sun ?? 1, outdoors?.rust ?? 1);
   drawBackElevation(ctx, scale, rng, wear);
   drawTopElevation(ctx, scale, rng, wear);
+  // By a chance of its own, so that none of the rest is anywhere else for it.
+  if (outdoors) leftOutside(ctx, scale, new Rng(`${options.serial}-outdoors`), outdoors);
 
   const texture = new THREE.CanvasTexture(canvas);
   texture.magFilter = THREE.NearestFilter;
@@ -1101,6 +832,64 @@ export function createMachineBodyTexture(options: MachineSkinOptions): THREE.Tex
   return texture;
 }
 
+/**
+ * What came up it out of the ground, and what came down on it out of the air.
+ *
+ * It was the same cabinet twelve times over, splashed with the same brown, and
+ * all of that behind the plinth. What splashes it is the ground it stands on.
+ */
+function leftOutside(ctx: Ctx2D, scale: number, rng: Rng, { mud, dusty, salty }: Outdoors): void {
+  const { front, side } = MACHINE_ATLAS;
+  const colour = `#${mud.toString(16).padStart(6, '0')}`;
+  const over = (region: AtlasRegion, h0: number, v0: number, h1: number, v1: number, alpha: number, ink = colour): void => {
+    ctx.globalAlpha = alpha;
+    metreRect(ctx, region, scale, h0, v0, h1, v1, ink);
+    ctx.globalAlpha = 1;
+  };
+  /** As far up as the plinth goes, which is where there begins to be any paint. */
+  const foot = 0.088;
+  for (const [region, half] of [[front, 0.43], [side, 0.35]] as const) {
+    // Rain hits the ground beside it and comes up again with some of that in it.
+    for (let h = -half; h < half; h += 0.021) {
+      const up = rng.range(0.006, 0.05) + (rng.chance(0.2) ? 0.03 : 0);
+      over(region, h, foot, h + 0.021, foot + up, 0.62);
+    }
+    for (let i = 0; i < 16; i++) {
+      const [h, v] = [rng.range(-half, half - 0.02), foot + rng.range(0.04, 0.17)];
+      over(region, h, v, h + rng.range(0.008, 0.016), v + 0.008, 0.5);
+    }
+  }
+  /** Something lying along an edge: thicker here and there, and nowhere quite level. */
+  const along = (region: AtlasRegion, h0: number, h1: number, v: number, thick: number, ink = colour): void => {
+    for (let h = h0; h < h1; h += 0.014) over(region, h, v, Math.min(h1, h + 0.014), v + thick * rng.range(0.5, 1.3), 0.85, ink);
+  };
+  if (dusty) {
+    // A veil of it from the ground up, and then wherever there is a shelf.
+    for (const [v, alpha] of [[0.088, 0.3], [0.2, 0.2], [0.34, 0.12]] as const) for (const region of [front, side]) over(region, -0.43, v, 0.43, v + 0.13, alpha);
+    along(front, -0.43, 0.43, 0.742, 0.022);
+    along(front, -0.3, 0.3, 0.8, 0.014);
+    along(front, -0.41, -0.045, 0.998, 0.014);
+    along(front, -0.2, 0.2, 0.25, 0.018);
+    along(front, -0.18, 0.18, 0.094, 0.05);
+    along(front, -0.335, -0.285, 0.732, 0.014);
+    along(front, -0.335, -0.285, 0.412, 0.014);
+    along(side, -0.235, 0.275, 0.5, 0.02);
+  }
+  if (salty) {
+    // It takes the shine off first. Over the door there is the least to stop it.
+    over(front, -0.43, 0.742, 0.43, 1.008, 0.4, '#d6d6c4');
+    for (let i = 0; i < 26; i++) {
+      const [h, v] = [rng.range(-0.43, 0.38), rng.range(0.75, 0.99)];
+      over(front, h, v, h + rng.range(0.02, 0.06), v + rng.range(0.01, 0.03), 0.3, '#e4e2d2');
+    }
+    // And then it finds every screw.
+    for (const h of [-0.395, -0.062]) rustStreak(ctx, front, scale, h, 0.815, 0.815 - rng.range(0.05, 0.07), 0.026, rng);
+    for (const h of [-0.19, 0.19]) rustStreak(ctx, front, scale, h, 0.25, 0.25 - rng.range(0.09, 0.14), 0.03, rng);
+    rustStreak(ctx, front, scale, 0.33, 0.415, 0.415 - rng.range(0.16, 0.24), 0.034, rng);
+    for (const h of [-0.235, 0.0, 0.275]) rustStreak(ctx, side, scale, h, 0.5, 0.5 - rng.range(0.12, 0.3), 0.03, rng);
+  }
+}
+
 /** The paint going from round a key that has been pressed for years. */
 function handWear(ctx: Ctx2D, region: AtlasRegion, scale: number, h: number, v: number, rng: Rng): void {
   for (let i = 0; i < 7; i++) {
@@ -1110,7 +899,7 @@ function handWear(ctx: Ctx2D, region: AtlasRegion, scale: number, h: number, v: 
 }
 
 /** The face the player operates: crown sign, panel recess, hinge rust. */
-function drawFrontElevation(ctx: Ctx2D, scale: number, rng: Rng, wear: number): void {
+function drawFrontElevation(ctx: Ctx2D, scale: number, rng: Rng, wear: number, rust: number): void {
   const front = MACHINE_ATLAS.front;
 
   // The crown sign board, 1.06–1.33 m. A dark plaque, so the mark on it is a
@@ -1160,7 +949,7 @@ function drawFrontElevation(ctx: Ctx2D, scale: number, rng: Rng, wear: number): 
   // since the unit was installed.
   for (const y of [0.72, 0.40]) {
     metreRect(ctx, front, scale, -0.335, y - 0.012, -0.285, y + 0.012, ENAMEL.shadow);
-    rustStreak(ctx, front, scale, -0.31, y - 0.014, y - 0.014 - 0.28 * (0.5 + wear), 0.028, rng);
+    rustStreak(ctx, front, scale, -0.31, y - 0.014, Math.max(0.09, y - 0.014 - 0.28 * (0.5 + wear) * rust), 0.028 * (0.6 + 0.4 * rust), rng);
   }
 
   // The drip-tray mouth under the door: a dark slot with a lip shadow. The
@@ -1190,7 +979,7 @@ function drawFrontElevation(ctx: Ctx2D, scale: number, rng: Rng, wear: number): 
 }
 
 /** The flank that faces the clearing: the painted sign, and ten summers of sun. */
-function drawSideElevation(ctx: Ctx2D, scale: number, rng: Rng, wear: number): void {
+function drawSideElevation(ctx: Ctx2D, scale: number, rng: Rng, wear: number, sun: number, rust: number): void {
   const side = MACHINE_ATLAS.side;
 
   /*
@@ -1209,12 +998,13 @@ function drawSideElevation(ctx: Ctx2D, scale: number, rng: Rng, wear: number): v
     { v0: 0.74, v1: 1.02, color: ENAMEL.bleached },
     { v0: 1.02, v1: 1.10, color: ENAMEL.bleachedLight },
   ];
-  for (const step of steps) metreRect(ctx, side, scale, -0.35, step.v0, 0.35, step.v1, step.color);
+  // And where the sun does not get to it, it is the paint it left the works in.
+  if (sun > 0.02) for (const step of steps) metreRect(ctx, side, scale, -0.35, step.v0, 0.35, step.v1, mixHex(ENAMEL.base, step.color, sun));
 
   // The painted sign: the same mark, large, faded most where the band is
   // brightest. This is the one that has to survive being seen from the fire,
   // so it takes nearly the full depth of the flank.
-  smoreMark(ctx, side, scale, 0.02, 0.715, 0.44, 0.34, 0.42);
+  smoreMark(ctx, side, scale, 0.02, 0.715, 0.44, 0.34, 0.1 + 0.32 * sun);
 
   // A hairline border round the sign, the way a stencilled panel is edged.
   ctx.globalAlpha = 0.5;
@@ -1227,7 +1017,7 @@ function drawSideElevation(ctx: Ctx2D, scale: number, rng: Rng, wear: number): v
 
   // Rust from the top seam, which is where the water sits.
   for (let i = 0; i < 3; i++) {
-    rustStreak(ctx, side, scale, rng.range(-0.28, 0.28), 1.05, 1.05 - rng.range(0.12, 0.34) * (0.4 + wear), 0.02, rng);
+    rustStreak(ctx, side, scale, rng.range(-0.28, 0.28), 1.05, Math.max(0.3, 1.05 - rng.range(0.12, 0.34) * (0.4 + wear) * rust), 0.02 * (0.6 + 0.4 * rust), rng);
   }
 
   // Mud and needle wash up the bottom of the flank.

@@ -47,12 +47,16 @@
  * rebuilding the whole chain — wasteful, and one more chance to click.
  */
 
-import { clamp, clamp01, lerp, mapExp, midiToHz } from './math.js';
+import type { RadioSound } from '@somemore/sim';
+import { clamp, clamp01, lerp, mapExp, midiToHz, smoothstep } from './math.js';
 import { safeFrequency } from './envelopes.js';
 import { safeDisconnect, safeStop } from './context.js';
 import type { LayerDeps, PumpableLayer } from './layer.js';
 import type { Rng } from './rng.js';
+import { Bandstand } from './bandstand.js';
 import { createRng } from './rng.js';
+import type { Particulars, Score } from './score.js';
+import { SCORES } from './stations.js';
 import { Synth } from './synth.js';
 import { LookaheadWindow } from './voices.js';
 
@@ -85,6 +89,8 @@ export interface RadioAudioState {
   clarity: number;
   /** The noise floor between stations. */
   hiss: number;
+  /** How far the sky has lifted that, on a night with an aurora or a far storm. */
+  lift: number;
   /** How much a neighbouring station is muscling in. */
   bleed: number;
   /** Mains and machinery hum riding on the signal. */
@@ -101,6 +107,7 @@ export interface RadioAudioState {
 export const DEFAULT_RADIO_STATE: Readonly<RadioAudioState> = Object.freeze({
   clarity: 0,
   hiss: 1,
+  lift: 0,
   bleed: 0,
   hum: 0,
   detune: 0,
@@ -122,6 +129,22 @@ export interface RadioProgramme {
   /** 0..1 how energetic this block is. */
   intensity: number;
   durationSeconds: number;
+  /** What exactly it is playing, for a station that says so (`stations.ts`). Left out, it is something of that kind. */
+  sounds?: RadioSound | null;
+  /** And what its own file has to say about that: whose words, or which letters, and which of its blocks it is. */
+  what?: Particulars;
+  /** How far into it the station has got, seconds. */
+  into?: number;
+}
+
+/** Something else that gets into the microphone over there. */
+export interface Behind {
+  readonly score: Score;
+  /** How far into it it is, seconds. */
+  readonly into: number;
+  /** How much of it there is, and what does not get through to where the microphone is: everything over so many hertz. */
+  readonly loud: number;
+  readonly upToHz: number;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -201,10 +224,14 @@ export function createRadioVoiceParams(): RadioVoiceParams {
   };
 }
 
-/** Peak level any one part of the receiver is allowed to reach. */
-export const RADIO_HISS_PEAK = 0.22;
+/**
+ * Peak level any one part of the receiver is allowed to reach. Between two
+ * stations there is as much to hear as there is on one, and no more: hiss is
+ * all up where an ear is at its sharpest, so that is less of it.
+ */
+export const RADIO_HISS_PEAK = 0.06;
 export const RADIO_PROGRAMME_PEAK = 0.34;
-export const RADIO_WHISTLE_PEAK = 0.085;
+export const RADIO_WHISTLE_PEAK = 0.05;
 
 /**
  * Pure mapping from reception to synthesis parameters.
@@ -223,6 +250,7 @@ export function mapRadioState(state: RadioAudioState, out: RadioVoiceParams): Ra
   const character = bandCharacter(state.band);
   const clarity = clamp01(state.clarity);
   const hiss = clamp01(state.hiss);
+  const lift = clamp01(state.lift);
   const bleed = clamp01(state.bleed);
   const hum = clamp01(state.hum);
   const halfWidth = Math.max(Math.abs(state.halfWidth), 1e-6);
@@ -230,8 +258,12 @@ export function mapRadioState(state: RadioAudioState, out: RadioVoiceParams): Ra
 
   // Hiss: level and bandwidth together. A station arriving narrows the noise as
   // well as quieting it, which is what "the static closes up" sounds like.
-  out.hissGain = RADIO_HISS_PEAK * character.hissLevel * Math.pow(hiss, 1.15);
-  out.hissCutoffHz = safeFrequency(mapExp(0.25 + 0.75 * hiss, character.hissCutoffHz * 0.28, character.hissCutoffHz));
+  // What the sky puts on top is brighter than the floor as well as louder, or a
+  // swell is only somebody turning the volume up.
+  out.hissGain = RADIO_HISS_PEAK * character.hissLevel * Math.pow(hiss, 1.15) * (1 + 0.7 * lift);
+  out.hissCutoffHz = safeFrequency(
+    mapExp(0.25 + 0.75 * hiss, character.hissCutoffHz * 0.28, character.hissCutoffHz) * (1 + 0.8 * lift),
+  );
   out.hissBassHz = safeFrequency(character.audioBassHz * lerp(1.7, 0.9, hiss));
 
   // Heterodyne.
@@ -304,6 +336,13 @@ const FORMANT_GAIN: readonly [number, number, number] = [1, 0.5, 0.22];
 /* Programme voice                                                             */
 /* -------------------------------------------------------------------------- */
 
+/** What is to be heard may be so far ahead of what is going on, or behind it, before it is put right, seconds: a page that stood still for a moment. */
+export const OUT_OF_STEP_S = 1;
+
+/** How much static there is where nobody has the button down, 0..1: nearly as much as between two stations. And how fast it shuts once somebody has, seconds to most of the way. */
+const NOBODY_THERE = 0.72;
+const KEYED_S = 0.03;
+
 interface ProgrammeVoiceOptions {
   /** Sustained pad voices. The bleeding station gets fewer; nobody can tell. */
   padVoices: number;
@@ -355,11 +394,20 @@ class ProgrammeVoice {
 
   private readonly roomBus: GainNode;
 
+  /** Whoever plays, on a station that says what it plays, and what else there is in the room with them. */
+  private readonly stand: Bandstand;
+  private readonly behind: Bandstand;
+  private readonly wall: BiquadFilterNode;
+  private readonly wallGain: GainNode;
+  private behindWhat: Score | null = null;
+
   private readonly synth: Synth;
   private readonly window: LookaheadWindow;
   private readonly sources: AudioBufferSourceNode[] = [];
 
   private segment: RadioProgramme | null = null;
+  /** What of that is written down, for one that says what it plays. */
+  private score: Score | null = null;
   private rng: Rng = createRng(1);
   private started = false;
   private disposed = false;
@@ -517,6 +565,18 @@ class ProgrammeVoice {
     room.connect(roomFilter);
     this.sources.push(room);
 
+    // --- what it says it plays ---------------------------------------------
+    this.stand = new Bandstand(deps, this.bass, this.options.lookaheadSeconds);
+    this.wall = ctx.createBiquadFilter();
+    this.wall.type = 'lowpass';
+    this.wall.frequency.value = 1200;
+    this.wall.Q.value = 0.5;
+    this.wallGain = ctx.createGain();
+    this.wallGain.gain.value = 1;
+    this.wall.connect(this.wallGain);
+    this.wallGain.connect(this.bass);
+    this.behind = new Bandstand(deps, this.wall, this.options.lookaheadSeconds);
+
     this.synth = new Synth(deps, this.leadBus);
     this.window = new LookaheadWindow(this.options.lookaheadSeconds);
   }
@@ -563,16 +623,19 @@ class ProgrammeVoice {
     if (this.disposed) return;
     this.segment = segment;
     const fade = 0.3;
-    const kind = segment?.kind ?? null;
+    const sounds = segment?.sounds ?? null;
+    const kind = sounds ? null : (segment?.kind ?? null);
+    this.score = segment && sounds ? SCORES[sounds](segment.seed >>> 0, segment.durationSeconds, { ...segment.what, station: segment.stationSeed }) : null;
+    this.stand.play(this.score, segment?.into ?? 0);
 
     this.gate(this.padBus, kind === 'music-bed' ? this.padLevel(segment) : 0, fade);
     this.gate(this.leadBus, kind === 'music-bed' ? 0.6 : kind === 'ident' ? 0.9 : 0, fade);
     this.gate(this.toneBus, kind === 'code' || kind === 'ident' ? 0.9 : 0, fade);
     this.gate(this.speechBus, kind === 'spoken' ? 2.6 : 0, fade);
     this.gate(this.noiseBus, kind === 'interference' ? 0.5 : 0, fade);
-    this.gate(this.roomBus, kind === 'silence' ? 0.07 : kind === 'carrier' ? 0.13 : 0.02, fade);
+    this.gate(this.roomBus, kind === 'silence' ? 0.07 : kind === 'carrier' ? 0.13 : sounds ? 0 : 0.02, fade);
 
-    if (!segment) {
+    if (!segment || sounds) {
       this.nextEventAt = Number.POSITIVE_INFINITY;
       this.nextChordAt = Number.POSITIVE_INFINITY;
       return;
@@ -619,6 +682,40 @@ class ProgrammeVoice {
       this.nextChordAt = Number.POSITIVE_INFINITY;
       this.nextEventAt = Number.POSITIVE_INFINITY;
     }
+  }
+
+  /** How far into that it has got, by the sound of it, or nothing where there is no saying. */
+  get into(): number | null {
+    return this.stand.into;
+  }
+
+  /** Whether there is anybody there only now and then. */
+  get comesAndGoes(): boolean {
+    return this.score?.onAir !== undefined;
+  }
+
+  /** How much static there is with that on, of as much as how well it comes in would leave. */
+  staticUnder(hiss: number, clarity: number): number {
+    const { score } = this;
+    if (!score) return hiss;
+    if (score.onAir) {
+      const t = this.stand.into ?? 0;
+      for (const [from, to] of score.onAir) if (t >= from && t < to) return hiss;
+      return Math.max(hiss, NOBODY_THERE);
+    }
+    return hiss * (1 - (score.quiets ?? 0) * smoothstep(0.1, 0.45, clarity));
+  }
+
+  /** What else there is to hear from there. The same as before goes on as it was. */
+  hearBehind(what: Behind | null): void {
+    if (what) {
+      const now = this.deps.ctx.currentTime;
+      this.wall.frequency.setTargetAtTime(what.upToHz, now, 0.05);
+      this.wallGain.gain.setTargetAtTime(what.loud, now, 0.05);
+      if (what.score === this.behindWhat && Math.abs((this.behind.into ?? -99) - what.into) < OUT_OF_STEP_S) return;
+    } else if (!this.behindWhat) return;
+    this.behindWhat = what?.score ?? null;
+    this.behind.play(this.behindWhat, what?.into ?? 0);
   }
 
   private padLevel(segment: RadioProgramme | null): number {
@@ -748,10 +845,12 @@ class ProgrammeVoice {
   /** Schedule whatever the current segment owes the next lookahead window. */
   pump(now: number): number {
     if (!this.started || this.disposed) return 0;
+    const played = this.stand.pump(now) + this.behind.pump(now);
+    this.eventsScheduled += played;
     const horizon = this.window.advance(now);
-    if (horizon === null) return 0;
+    if (horizon === null) return played;
     const segment = this.segment;
-    if (!segment) return 0;
+    if (!segment || segment.sounds) return played;
 
     let scheduled = 0;
     while (this.nextChordAt <= horizon) {
@@ -816,12 +915,16 @@ class ProgrammeVoice {
       scheduled += 1;
     }
     this.eventsScheduled += scheduled;
-    return scheduled;
+    return scheduled + played;
   }
 
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
+    this.stand.dispose();
+    this.behind.dispose();
+    safeDisconnect(this.wall);
+    safeDisconnect(this.wallGain);
     const end = this.deps.ctx.currentTime + 0.05;
     for (const voice of this.padVoices) {
       safeStop(voice.osc, end);
@@ -876,6 +979,8 @@ export const DEFAULT_RADIO_OPTIONS: Readonly<RadioKitOptions> = Object.freeze({
 export class RadioKit implements PumpableLayer {
   private readonly options: RadioKitOptions;
   private readonly stateValue: RadioAudioState = { ...DEFAULT_RADIO_STATE };
+  /** The same, but for as much of the static as whoever is on lets through. */
+  private readonly heardValue: RadioAudioState = { ...DEFAULT_RADIO_STATE };
   private readonly paramsValue: RadioVoiceParams = createRadioVoiceParams();
 
   private readonly output: GainNode;
@@ -1100,6 +1205,7 @@ export class RadioKit implements PumpableLayer {
     const state = this.stateValue;
     if (next.clarity !== undefined) state.clarity = clamp01(next.clarity);
     if (next.hiss !== undefined) state.hiss = clamp01(next.hiss);
+    if (next.lift !== undefined) state.lift = clamp01(next.lift);
     if (next.bleed !== undefined) state.bleed = clamp01(next.bleed);
     if (next.hum !== undefined) state.hum = clamp01(next.hum);
     if (next.detune !== undefined) state.detune = Number.isFinite(next.detune) ? next.detune : 0;
@@ -1113,13 +1219,18 @@ export class RadioKit implements PumpableLayer {
     const ctx = this.deps.ctx;
     const now = ctx.currentTime;
     const tc = this.options.smoothingSeconds;
-    const params = mapRadioState(this.stateValue, this.paramsValue);
+    // The static is what is left over by whatever is on.
+    Object.assign(this.heardValue, this.stateValue);
+    this.heardValue.hiss = this.primary.staticUnder(this.stateValue.hiss, this.stateValue.clarity);
+    const params = mapRadioState(this.heardValue, this.paramsValue);
     const shaping = this.deps.mixer.shaping;
     const scale = shaping.peakScale;
 
-    this.hissGain.gain.setTargetAtTime(params.hissGain * scale, now, tc);
-    this.hissLow.frequency.setTargetAtTime(params.hissCutoffHz, now, tc);
-    this.hissHigh.frequency.setTargetAtTime(params.hissBassHz, now, tc);
+    // Somebody who lets go of a button does it all at once.
+    const shuts = this.primary.comesAndGoes ? KEYED_S : tc;
+    this.hissGain.gain.setTargetAtTime(params.hissGain * scale, now, shuts);
+    this.hissLow.frequency.setTargetAtTime(params.hissCutoffHz, now, shuts);
+    this.hissHigh.frequency.setTargetAtTime(params.hissBassHz, now, shuts);
 
     // The whistle glides. Sweeping the dial has to sound like one continuous
     // swoop; stepping the oscillator would be the zipper noise itself.
@@ -1149,6 +1260,18 @@ export class RadioKit implements PumpableLayer {
     const when = Math.max(this.deps.ctx.currentTime, 0);
     const voice = slot === 'primary' ? this.primary : this.bleed;
     voice.play(segment, when);
+    // How much static there is goes by what is on.
+    if (voice === this.primary) this.applyReception();
+  }
+
+  /** What else there is to hear where the station is that they are tuned to, or nothing. */
+  hearBehind(what: Behind | null): void {
+    if (!this.disposed) this.primary.hearBehind(what);
+  }
+
+  /** How far into its block that slot has got, by the sound of it, or nothing where there is no saying. */
+  intoIt(slot: 'primary' | 'bleed'): number | null {
+    return slot === 'primary' ? this.primary.into : this.bleed.into;
   }
 
   /** What each slot is currently playing. */
@@ -1158,6 +1281,7 @@ export class RadioKit implements PumpableLayer {
 
   pump(now: number): number {
     if (this.disposed || !this.started || !this.poweredValue) return 0;
+    if (this.primary.comesAndGoes) this.applyReception();
     return this.primary.pump(now) + this.bleed.pump(now);
   }
 

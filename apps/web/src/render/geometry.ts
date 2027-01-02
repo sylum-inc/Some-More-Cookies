@@ -1,7 +1,7 @@
 /** Code-authored low-poly geometry (ADR-0002): the ground, and what stands on it. */
 
 import * as THREE from 'three';
-import { clamp01, creekWander, terrainHeight, type WaterBasin } from '@somemore/sim';
+import { clamp01, creekWander, smoothstep, terrainHeight, WATER_Y, type Heap, type WaterBasin } from '@somemore/sim';
 
 // --- Campsite props --------------------------------------------------------
 
@@ -52,87 +52,7 @@ function pushTriangle(
 }
 
 /**
- * A box that is a surface rather than a primitive.
- *
- * Everything built out of boxes in this world — the bear box, the site post,
- * the ruined frame, the survey stake, the shelf — used `BoxGeometry` straight,
- * and `BoxGeometry` lays 0..1 UVs across every face whatever size the face is.
- * That is the same defect the ground had, at a smaller scale and with the same
- * result: a metre-wide face carrying a sixty-four pixel tile magnified to a
- * centimetre and a half a texel, which is not a texture, it is a wash. An art
- * review picked exactly one object out of a dusk frame and called it "a plain
- * grey rectangle... an untextured box", and it was untextured in every way
- * that matters.
- *
- * Two things fix it and neither costs a triangle:
- *
- *   - **UVs in metres.** Each face is scaled by its own real dimensions, so
- *     one tile is `tile` metres whichever face it lands on and a big face gets
- *     more texture rather than a bigger texture.
- *   - **A weathering tint.** A vertex colour that darkens the undersides,
- *     lifts the top, and runs a gradient down each side — the dirt line every
- *     object that has stood outdoors has, and the single cheapest thing that
- *     separates a made object from a rendered cuboid.
- */
-export function createBoxGeometry(
-  width: number,
-  height: number,
-  depth: number,
-  options: { tile?: number; seed?: number; index?: number; tone?: number } = {},
-): THREE.BufferGeometry {
-  const geometry = new THREE.BoxGeometry(width, height, depth);
-  const tile = options.tile ?? 0.45;
-  const uv = geometry.getAttribute('uv') as THREE.BufferAttribute;
-  const position = geometry.getAttribute('position') as THREE.BufferAttribute;
-
-  /*
-   * `BoxGeometry` builds its faces in a fixed order — +x, -x, +y, -y, +z, -z —
-   * four vertices each at one segment. Each face's UV runs across two of the
-   * three dimensions, and which two is what this table says.
-   */
-  const spans: readonly [number, number][] = [
-    [depth, height], [depth, height],
-    [width, depth], [width, depth],
-    [width, height], [width, height],
-  ];
-  for (let face = 0; face < 6; face++) {
-    const [su, sv] = spans[face] as [number, number];
-    for (let v = 0; v < 4; v++) {
-      const i = face * 4 + v;
-      if (i >= uv.count) break;
-      uv.setXY(i, uv.getX(i) * (su / tile), uv.getY(i) * (sv / tile));
-    }
-  }
-  uv.needsUpdate = true;
-
-  const seed = options.seed ?? 1;
-  const index = options.index ?? 0;
-  const base = options.tone ?? 1;
-  const colors = new Float32Array(position.count * 3);
-  const half = height / 2;
-  for (let i = 0; i < position.count; i++) {
-    const y = position.getY(i);
-    const ny = geometry.getAttribute('normal')?.getY(i) ?? 0;
-    // Top faces catch the sky, undersides get nothing at all.
-    const facing = ny > 0.5 ? 1.16 : ny < -0.5 ? 0.68 : 1;
-    // And every vertical face is dirtier at the bottom than at the top.
-    const up = half > 0 ? clamp01((y + half) / (height || 1)) : 1;
-    const grime = ny > -0.5 && ny < 0.5 ? 0.8 + up * 0.26 : 1;
-    // A per-part nudge, so a box built out of seven boxes is not seven
-    // identical values.
-    const nudge = 0.94 + latticeValue(index + 1, i >> 2, seed) * 0.12;
-    const value = base * facing * grime * nudge;
-    colors[i * 3] = value * 1.02;
-    colors[i * 3 + 1] = value;
-    colors[i * 3 + 2] = value * 0.96;
-  }
-  geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-  return geometry;
-}
-
-/** An irregular low-poly rock. */
-/**
- * A rock, and the bug that made every one of them a pile of loose triangles.
+ * An irregular low-poly rock, and the bug that made every one of them a pile of loose triangles.
  *
  * `IcosahedronGeometry` is **non-indexed**: twenty faces are stored as sixty
  * separate corners, so the twelve corners of the solid appear five times each.
@@ -143,9 +63,8 @@ export function createBoxGeometry(
  * and about half of them faced away from whatever was lighting the scene and
  * shaded to nothing.
  *
- * That is every rock in the game: the fire ring, the four scatter rocks in the
- * clearing, the curio stones, and the stumps, rootballs and cairn stones in
- * `landmarks.ts`. An art director described the result without seeing any code
+ * That was every rock in the game: the fire ring, the scatter rocks in the
+ * clearing, and the cairns. An art director described the result without seeing any code
  * — "hard-edged angular wedges whose undersides are solid near-black, reading
  * as z-fighting shards or folded card, silhouette all sharp points" — which is
  * exactly what twenty disconnected triangles look like.
@@ -453,6 +372,7 @@ export function createTerrainGeometry(
   amplitude = 0.6,
   basin?: WaterBasin,
   outskirts: readonly number[] = [],
+  dug?: TerrainGrid['dug'],
 ): THREE.BufferGeometry {
   const geometry = new THREE.PlaneGeometry(size, size, segments, segments);
   geometry.rotateX(-Math.PI / 2);
@@ -473,7 +393,8 @@ export function createTerrainGeometry(
   for (let i = 0; i < position.count; i++) {
     const x = position.getX(i);
     const z = position.getZ(i);
-    position.setY(i, i < creek ? terrainHeight(x, z, seed, amplitude, uncut(basin)) : creekHeight(x, z, grid));
+    const y = i < creek ? terrainHeight(x, z, seed, amplitude, uncut(basin)) : creekHeight(x, z, grid);
+    position.setY(i, dug ? dug(x, z, y) : y);
   }
   position.needsUpdate = true;
   geometry.computeVertexNormals();
@@ -500,6 +421,52 @@ export function createTerrainGeometry(
   return geometry;
 }
 
+/**
+ * Heaps of the ground, lying on it.
+ *
+ * They have the ground's own picture on them, where that would be if it were
+ * flat, and the ground's own tint: what there is to see of a heap is how it is
+ * lit. `light` is how light each of its rows is, for one that is thin enough at
+ * its edge for what is under it to come through.
+ */
+export function createDriftGeometry(heaps: readonly Heap[], grid: TerrainGrid, light: readonly number[] = []): THREE.BufferGeometry {
+  const at: number[] = [];
+  const uv: number[] = [];
+  const index: number[] = [];
+  const lit: number[] = [];
+  for (const rows of heaps) {
+    const wide = rows[0]!.length;
+    for (let j = 0; j < rows.length; j++) lit.push(...Array.from({ length: wide }, () => light[j] ?? 1));
+    const first = at.length / 3;
+    for (const [x, y, z] of rows.flat()) {
+      at.push(x, y, z);
+      uv.push(x / grid.size + 0.5, 0.5 - z / grid.size);
+    }
+    for (let j = 0; j + 1 < rows.length; j++) {
+      for (let k = 0; k + 1 < wide; k++) {
+        const a = first + j * wide + k;
+        const [b, c, e] = [a + 1, a + wide + 1, a + wide];
+        // Whichever way its rows run, the top of it is up.
+        const up = (at[b * 3]! - at[a * 3]!) * (at[c * 3 + 2]! - at[a * 3 + 2]!) < (at[c * 3]! - at[a * 3]!) * (at[b * 3 + 2]! - at[a * 3 + 2]!);
+        index.push(...(up ? [a, b, c, a, c, e] : [a, c, b, a, e, c]));
+      }
+    }
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(at, 3));
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  geometry.setIndex(index);
+  geometry.computeVertexNormals();
+  geometry.setAttribute('color', groundTint(geometry.getAttribute('position') as THREE.BufferAttribute, grid.seed));
+  if (grid.basin) wetTheEdge(geometry, grid.basin);
+  const color = geometry.getAttribute('color') as THREE.BufferAttribute;
+  lit.forEach((value, i) => color.setXYZ(i, color.getX(i) * value, color.getY(i) * value, color.getZ(i) * value));
+  return geometry;
+}
+
+/** How high out of the water the ground is that is as wet as it gets, and how high it is dry, metres, and how far back from the bank any of it is wet. */
+export const WET = { soakedM: 0.03, dryM: 0.15, withinM: 1.5 } as const;
+
 /** Ground is dark where water has been over it: the margin, and the bed you can see through it. */
 function wetTheEdge(geometry: THREE.BufferGeometry, basin: WaterBasin): void {
   const position = geometry.getAttribute('position') as THREE.BufferAttribute;
@@ -507,8 +474,8 @@ function wetTheEdge(geometry: THREE.BufferGeometry, basin: WaterBasin): void {
   for (let i = 0; i < position.count; i++) {
     const { out } = creekFrame(basin, position.getX(i), position.getZ(i));
     // Hollows a long way from any water are dry, however low they are.
-    if ((basin.halfWidthM === undefined ? -out : Math.abs(out) - basin.halfWidthM) > 1.5) continue;
-    const dry = Math.min(1, Math.max(0, (position.getY(i) + 0.13) / 0.12));
+    if ((basin.halfWidthM === undefined ? -out : Math.abs(out) - basin.halfWidthM) > WET.withinM) continue;
+    const dry = Math.min(1, Math.max(0, (position.getY(i) - WATER_Y - WET.soakedM) / (WET.dryM - WET.soakedM)));
     const value = 0.56 + 0.44 * dry;
     color.setXYZ(i, color.getX(i) * value, color.getY(i) * value, color.getZ(i) * value);
   }
@@ -663,6 +630,87 @@ function addOutskirts(geometry: THREE.BufferGeometry, size: number, segments: nu
   geometry.setIndex(index);
 }
 
+/**
+ * A strip of ground of its own, for where somebody can walk on out past all of
+ * that: `place` says where each of its corners is, by which line across it is
+ * on and how far along that. Its tile is laid at the size the rest is laid at.
+ */
+export function createGroundStrip(alongs: readonly number[], asides: readonly number[], size: number, seed: number, place: (along: number, aside: number) => readonly [number, number, number]): THREE.BufferGeometry {
+  const positions: number[] = [];
+  const uvs: number[] = [];
+  const index: number[] = [];
+  const wide = asides.length;
+  for (const [j, along] of alongs.entries()) {
+    for (const [i, aside] of asides.entries()) {
+      const [x, y, z] = place(along, aside);
+      positions.push(x, y, z);
+      uvs.push(x / size + 0.5, 0.5 - z / size);
+      if (i === 0 || j === 0) continue;
+      const [a, b, c, d] = [(j - 1) * wide + i - 1, (j - 1) * wide + i, j * wide + i, j * wide + i - 1];
+      // Whichever way it was gone along, it is seen from on top.
+      const [ax, az, bx, bz, dx, dz] = [a, b, d].flatMap((k) => [positions[k * 3]!, positions[k * 3 + 2]!]) as [number, number, number, number, number, number];
+      if ((bz - az) * (dx - ax) - (bx - ax) * (dz - az) > 0) index.push(a, b, c, a, c, d);
+      else index.push(a, c, b, a, d, c);
+    }
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geometry.setIndex(index);
+  geometry.computeVertexNormals();
+  geometry.setAttribute('color', groundTint(geometry.getAttribute('position') as THREE.BufferAttribute, seed));
+  return geometry;
+}
+
+/**
+ * Takes a strip out of a piece of ground, right across it, with something laid
+ * there instead. `aside` is how far to one side of the middle of the strip a
+ * place is, and `edge` the most that what is left can come up to along there.
+ *
+ * What is left stops exactly at the edges of it. Digging cannot do that: a
+ * corner of this ground is two metres from the next, so lowering the ones that
+ * are in the way lowers what is beside them as well, and leaving those alone
+ * brings some of it up through whatever was laid.
+ */
+export function cutStrip(geometry: THREE.BufferGeometry, aside: (x: number, z: number) => number, halfM: number, edge: (x: number, z: number) => number): THREE.BufferGeometry {
+  const all = Object.entries(geometry.attributes).map(([name, { array, itemSize }]) => ({ name, itemSize, values: Array.from(array as ArrayLike<number>) }));
+  const place = all.find(({ name }) => name === 'position')!.values;
+  const off = Array.from({ length: place.length / 3 }, (_, i) => aside(place[i * 3]!, place[i * 3 + 2]!));
+  const corners = geometry.getIndex() ? Array.from(geometry.getIndex()!.array) : off.map((_, i) => i);
+  const made = new Map<string, number>();
+  /** Where an edge of it crosses an edge of the strip. The same corner for the triangle on either side of that edge. */
+  const crossing = (i: number, j: number, at: number): number => {
+    const [a, b] = i < j ? [i, j] : [j, i];
+    const key = `${a} ${b} ${at}`;
+    const known = made.get(key);
+    if (known !== undefined) return known;
+    const t = (at - off[a]!) / (off[b]! - off[a]!);
+    for (const { itemSize, values } of all) for (let k = 0; k < itemSize; k++) values.push(values[a * itemSize + k]! * (1 - t) + values[b * itemSize + k]! * t);
+    const last = off.push(at) - 1;
+    place[last * 3 + 1] = Math.min(place[last * 3 + 1]!, edge(place[last * 3]!, place[last * 3 + 2]!));
+    made.set(key, last);
+    return last;
+  };
+  const index: number[] = [];
+  for (let i = 0; i < corners.length; i += 3) {
+    const three = corners.slice(i, i + 3);
+    for (const side of [-1, 1]) {
+      const left: number[] = [];
+      for (const [k, corner] of three.entries()) {
+        const next = three[(k + 1) % 3]!;
+        const [out, nextOut] = [off[corner]! * side >= halfM, off[next]! * side >= halfM];
+        if (out) left.push(corner);
+        if (out !== nextOut) left.push(crossing(corner, next, side * halfM));
+      }
+      for (let k = 1; k + 1 < left.length; k++) index.push(left[0]!, left[k]!, left[k + 1]!);
+    }
+  }
+  const cut = new THREE.BufferGeometry();
+  for (const { name, itemSize, values } of all) cut.setAttribute(name, new THREE.Float32BufferAttribute(values, itemSize));
+  cut.setIndex(index);
+  return cut;
+}
+
 /** How `createTerrainGeometry` was called, so its drawn surface can be sampled. */
 export interface TerrainGrid {
   readonly size: number;
@@ -670,6 +718,24 @@ export interface TerrainGrid {
   readonly seed: number;
   readonly amplitude?: number;
   readonly basin?: WaterBasin;
+  /** Where some of it was taken out, for something to be laid there: how high a corner of it is after that, which was at `y`. */
+  readonly dug?: (x: number, z: number, y: number) => number;
+}
+
+/**
+ * The ground a campsite this size is drawn on.
+ *
+ * Finer where there is water: a creek is two metres across, which is nothing at
+ * 1.8 m to a triangle, and the shore is the one edge that has to read. A bigger
+ * campsite gets more triangles and not bigger ones, because the drawn ground and
+ * the walked ground part company when they are too big to follow it. No more
+ * than so many, though: it goes up as the square.
+ */
+export function terrainGridFor(seed: number, extent: number, basin?: WaterBasin): TerrainGrid {
+  const size = Math.max(46, extent * 2 + 12);
+  const metresPerSegment = basin ? 46 / 44 : 46 / 26;
+  const segments = Math.min(basin ? 72 : 48, Math.round(size / metresPerSegment));
+  return { size, segments, seed, amplitude: 0.7, ...(basin ? { basin } : {}) };
 }
 
 /**
@@ -706,7 +772,10 @@ export function drawnTerrainHeight(x: number, z: number, grid: TerrainGrid): num
   const z0 = j * step - half;
   if (inCreek(grid.basin, x, z)) return terrainHeight(x, z, grid.seed, amplitude, grid.basin);
   const basin = uncut(grid.basin);
-  const h = (px: number, pz: number): number => terrainHeight(px, pz, grid.seed, amplitude, basin);
+  const h = (px: number, pz: number): number => {
+    const y = terrainHeight(px, pz, grid.seed, amplitude, basin);
+    return grid.dug ? grid.dug(px, pz, y) : y;
+  };
   if (u + v <= 1) {
     const h00 = h(x0, z0);
     return h00 + (h(x0 + step, z0) - h00) * u + (h(x0, z0 + step) - h00) * v;
@@ -746,13 +815,29 @@ export function drawnTerrainHeight(x: number, z: number, grid: TerrainGrid): num
  * concentrated in the two metres in front of your feet.
  */
 export interface GroundCover {
-  /** Compacted bare soil, from the fire out to the ragged boundary. */
+  /** Compacted bare soil, from the fire out to the ragged boundary, and on under the litter. */
   readonly worn: THREE.BufferGeometry;
   /** Needle litter, from the boundary out to where the mat fades away. */
   readonly duff: THREE.BufferGeometry;
+  /** Where the one gives way to the other. For `thinLitter`, which is what draws that. */
+  readonly edge: LitterEdge;
   /** Triangles in both pieces together, for budgeting. */
   readonly triangles: number;
 }
+
+/** How the litter lies: how far out it starts, all the way round, and where it has gone. */
+export interface LitterEdge {
+  /** Metres from the fire to the end of the trodden ground, evenly round from +X towards +Z. */
+  readonly worn: Float32Array;
+  /** Over how many metres it gets to its full thickness. */
+  readonly inM: number;
+  /** Where there is no more of it, and over how many metres it goes. */
+  readonly outer: number;
+  readonly outM: number;
+}
+
+/** How many ways round `LitterEdge.worn` looks. */
+export const LITTER_BEARINGS = 64;
 
 /**
  * How far the burnt ground reaches past the ring stones, in metres.
@@ -896,6 +981,18 @@ function laneFalloff(angle: number, lane: WornLane): number {
   return Math.exp(-t * t);
 }
 
+/**
+ * How far over the ground the litter lies: enough to win the depth test against
+ * the coarse grid under it, and under a pixel where it ends.
+ */
+const LITTER_UP_M = 0.015;
+
+/** The top of what there is underfoot: the litter, as far out as there is any, and past that the ground. A twig that lay on the ground was under it. */
+export const onTheLitter =
+  (height: (x: number, z: number) => number, outerRadius: number) =>
+  (x: number, z: number): number =>
+    height(x, z) + LITTER_UP_M * (1 - smoothstep(outerRadius - 0.4, outerRadius + 0.4, Math.hypot(x, z)));
+
 export function createGroundCoverGeometry(options: {
   seed: number;
   /**
@@ -912,13 +1009,21 @@ export function createGroundCoverGeometry(options: {
   outerRadius?: number;
   /** Radial spokes. The quality tier's dial: fewer is coarser, not smaller. */
   spokes?: number;
-  /** Ground height at a point — the same analytic function the player walks. */
+  /** Ground height at a point, as it is drawn. */
   height: (x: number, z: number) => number;
+  /** The grid it is drawn on. The litter is laid on the same triangles. */
+  grid?: Pick<TerrainGrid, 'size' | 'segments' | 'basin'>;
   /** Metres per texture tile, per piece. */
   wornTile?: number;
   duffTile?: number;
   /** Paths worn out of the clearing. See `laneInfluence`. */
   lanes?: readonly WornLane[];
+  /**
+   * Trodden ground that is heaped up against something: three corners to a
+   * face, wound to be seen from above, and how much light gets to each. It is
+   * drawn with the rest of it, because it is the rest of it.
+   */
+  heaped?: { readonly at: readonly (readonly [number, number, number])[]; readonly light: readonly number[] } | null;
 }): GroundCover {
   const seed = options.seed;
   const innerRadius = options.innerRadius ?? 0.58;
@@ -952,18 +1057,17 @@ export function createGroundCoverGeometry(options: {
    * long lobes — the sides people come in from are worn further out than the
    * side with the woodpile against it.
    */
-  const boundary = new Float64Array(spokes);
   const phaseA = valueNoise2D(seed * 0.017, 3.1, seed) * Math.PI * 2;
   const phaseB = valueNoise2D(seed * 0.031, 7.7, seed ^ 0x2f11) * Math.PI * 2;
-  for (let s = 0; s < spokes; s++) {
-    const angle = (s / spokes) * Math.PI * 2;
+  const boundaryAt = (angle: number): number => {
     const lobe = Math.sin(angle * 2 + phaseA) * 0.42 + Math.sin(angle * 3 + phaseB) * 0.26;
     const grain = valueNoise2D(Math.cos(angle) * 4, Math.sin(angle) * 4, seed ^ 0x77a3) - 0.5;
     // And the paths, which is what turns a ring into a camp. The lobes above
     // are still there: a lane is where people go *most*, not the only place
     // the ground is bare.
-    boundary[s] = wornRadius * (1 + lobe * 0.22) + grain * 0.5 + laneReach(angle, lanes);
-  }
+    return wornRadius * (1 + lobe * 0.22) + grain * 0.5 + laneReach(angle, lanes);
+  };
+  const boundary = Array.from({ length: spokes }, (_, s) => boundaryAt((s / spokes) * Math.PI * 2));
 
   /** Radii for one piece, packed toward the inside so the near ground is finer. */
   const ringsBetween = (inner: number, outer: number, count: number, bias: number): number[] => {
@@ -975,29 +1079,36 @@ export function createGroundCoverGeometry(options: {
     return out;
   };
 
+  /*
+   * Where the litter starts and stops, which is not at a line.
+   *
+   * Both pieces used to end at straight edges three metres long, from one
+   * spoke to the next, and from most of what there is to walk to at a campsite
+   * that is what you saw on the ground: a corner. So the trodden ground goes on
+   * under the first of the litter, and `thinLitter` draws one or the other of
+   * them, scrap by scrap. At the outside it thins away to nothing.
+   */
+  const edge: LitterEdge = {
+    worn: Float32Array.from({ length: LITTER_BEARINGS }, (_, i) => boundaryAt((i / LITTER_BEARINGS) * Math.PI * 2)),
+    inM: 1.1,
+    outer: outerRadius,
+    outM: 1.9,
+  };
+
   const build = (
-    innerAt: (spoke: number) => number,
-    outerAt: (spoke: number) => number,
+    radiiAt: (spoke: number) => number[],
     steps: number,
-    bias: number,
     tile: number,
     tone: (x: number, z: number, radial: number, along: number) => Tone,
-  ): THREE.BufferGeometry => {
+  ): Surfaces => {
     const surfaces: Surfaces = { positions: [], normals: [], uvs: [], colors: [] };
     const at = (spoke: number, step: number): [number, number, number, Tone, number, number] => {
       const s = spoke % spokes;
       const angle = (s / spokes) * Math.PI * 2;
-      const inner = innerAt(s);
-      const outer = outerAt(s);
-      const radii = ringsBetween(inner, outer, steps, bias);
-      const r = radii[step] as number;
+      const r = radiiAt(s)[step] as number;
       const x = Math.cos(angle) * r;
       const z = Math.sin(angle) * r;
-      // Lifted a centimetre and a half. Enough to win the depth test against
-      // the coarse grid it lies on everywhere between that grid's vertices,
-      // small enough that the lip is under a pixel at the distance the mat
-      // ends.
-      const y = height(x, z) + 0.015;
+      const y = height(x, z) + LITTER_UP_M;
       return [x, y, z, tone(x, z, step / steps, s / spokes), x / tile, z / tile];
     };
 
@@ -1007,7 +1118,7 @@ export function createGroundCoverGeometry(options: {
         const b = at(s + 1, step);
         const c = at(s + 1, step + 1);
         const d = at(s, step + 1);
-        const push = (p: [number, number, number, Tone, number, number]): void => {
+        const push = (p: ReturnType<typeof at>): void => {
           surfaces.positions.push(p[0], p[1], p[2]);
           surfaces.normals.push(0, 1, 0);
           surfaces.uvs.push(p[4], p[5]);
@@ -1028,6 +1139,10 @@ export function createGroundCoverGeometry(options: {
       }
     }
 
+    return surfaces;
+  };
+
+  const wrap = (surfaces: Surfaces): THREE.BufferGeometry => {
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position', new THREE.Float32BufferAttribute(surfaces.positions, 3));
     geometry.setAttribute('normal', new THREE.Float32BufferAttribute(surfaces.normals, 3));
@@ -1043,13 +1158,52 @@ export function createGroundCoverGeometry(options: {
    * disappear into the terrain around it. Anything else and the mat has a
    * visible rim, which is the decal failure again.
    */
-  const wornSteps = 6;
-  const duffSteps = 4;
-
-  const worn = build(
-    () => innerRadius,
-    (s) => boundary[s] as number,
-    wornSteps,
+  const wornTone = (x: number, z: number): Tone => {
+    const grain = valueNoise2D(x / 1.7, z / 1.7, seed ^ 0x51ab) - 0.5;
+    const broad = valueNoise2D(x / 5.5, z / 5.5, seed) - 0.5;
+    /*
+     * Scorch, in metres rather than in mesh parameter.
+     *
+     * It used to be a fraction of the way along the worn piece, which makes
+     * the burnt ground's width depend on how far out the trodden boundary
+     * happens to lobe on that spoke — a metre and a half on one side of the
+     * pit and half that on the other, for no reason a player could see. The
+     * ash bed does not know where people walk. It is a disc, broken at its
+     * edge, measured from the stones.
+     */
+    const r = Math.hypot(x, z);
+    const ragged = valueNoise2D(x * 1.9, z * 1.9, seed ^ 0x2c7f) - 0.5;
+    const scorch = clamp01(1 - (r - innerRadius) / SCORCH_REACH + ragged * 0.24);
+    /*
+     * And deep enough to actually be dark, which is the part that was
+     * silently false.
+     *
+     * The trodden tile is normalised to `TRODDEN_LIFT` — 1.7x the reference
+     * ground mean — so the worn piece starts 70 per cent brighter than the
+     * duff around it before any of this runs. A scorch that took 34 per cent
+     * off left the burnt ground at 1.12 of the untrodden floor: still the
+     * brightest ground in the clearing. Measured on the shipped build, the
+     * value at the stones was 89 against the duff's 74, which is the exact
+     * opposite of what a fire does to earth, and is why three art directors
+     * asked for "a dark scorched apron immediately around the stones" while
+     * looking at one that was already being drawn.
+     *
+     * 0.6 puts the centre at 0.4 of the tile, which after the lift is about
+     * 0.72 of the duff — properly darker. It is safe against the D7
+     * legibility floor precisely because it is the ground the fire is
+     * standing on: the darkest albedo in the clearing sits under the
+     * brightest light in it.
+     */
+    const value = 1 + grain * 0.16 + broad * 0.14 - scorch * 0.62;
+    // Bare soil is greyer than duff, and scorched soil greyer still: the red
+    // in a forest floor is the needles, and there are none here.
+    return [
+      value * (1 - scorch * 0.05),
+      value * (1 + 0.015),
+      value * (1 + 0.05 + scorch * 0.06),
+    ];
+  };
+  const trodden = build(
     /*
      * Biased inward, which this genuinely is now.
      *
@@ -1059,63 +1213,65 @@ export function createGroundCoverGeometry(options: {
      * pit. It put exactly one vertex inside a metre and a third, which is the
      * whole width of the burnt ground, so the scorch had nowhere to resolve
      * however hard it was authored. Above one is inward: 1.6 places four of
-     * the six rings inside 1.7 m.
+     * the six rings inside 1.7 m. The seventh is the one under the litter.
      */
-    1.6,
+    (s) => [...ringsBetween(innerRadius, boundary[s] as number, 6, 1.6), (boundary[s] as number) + edge.inM + 0.15],
+    7,
     wornTile,
-    (x, z) => {
-      const grain = valueNoise2D(x / 1.7, z / 1.7, seed ^ 0x51ab) - 0.5;
-      const broad = valueNoise2D(x / 5.5, z / 5.5, seed) - 0.5;
-      /*
-       * Scorch, in metres rather than in mesh parameter.
-       *
-       * It used to be a fraction of the way along the worn piece, which makes
-       * the burnt ground's width depend on how far out the trodden boundary
-       * happens to lobe on that spoke — a metre and a half on one side of the
-       * pit and half that on the other, for no reason a player could see. The
-       * ash bed does not know where people walk. It is a disc, broken at its
-       * edge, measured from the stones.
-       */
-      const r = Math.hypot(x, z);
-      const ragged = valueNoise2D(x * 1.9, z * 1.9, seed ^ 0x2c7f) - 0.5;
-      const scorch = clamp01(1 - (r - innerRadius) / SCORCH_REACH + ragged * 0.24);
-      /*
-       * And deep enough to actually be dark, which is the part that was
-       * silently false.
-       *
-       * The trodden tile is normalised to `TRODDEN_LIFT` — 1.7x the reference
-       * ground mean — so the worn piece starts 70 per cent brighter than the
-       * duff around it before any of this runs. A scorch that took 34 per cent
-       * off left the burnt ground at 1.12 of the untrodden floor: still the
-       * brightest ground in the clearing. Measured on the shipped build, the
-       * value at the stones was 89 against the duff's 74, which is the exact
-       * opposite of what a fire does to earth, and is why three art directors
-       * asked for "a dark scorched apron immediately around the stones" while
-       * looking at one that was already being drawn.
-       *
-       * 0.6 puts the centre at 0.4 of the tile, which after the lift is about
-       * 0.72 of the duff — properly darker. It is safe against the D7
-       * legibility floor precisely because it is the ground the fire is
-       * standing on: the darkest albedo in the clearing sits under the
-       * brightest light in it.
-       */
-      const value = 1 + grain * 0.16 + broad * 0.14 - scorch * 0.62;
-      // Bare soil is greyer than duff, and scorched soil greyer still: the red
-      // in a forest floor is the needles, and there are none here.
-      return [
-        value * (1 - scorch * 0.05),
-        value * (1 + 0.015),
-        value * (1 + 0.05 + scorch * 0.06),
-      ];
-    },
+    wornTone,
   );
 
-  const duff = build(
-    (s) => boundary[s] as number,
-    () => outerRadius,
-    duffSteps,
-    1.25,
-    duffTile,
+  for (const [i, [x, y, z]] of (options.heaped?.at ?? []).entries()) {
+    const face = options.heaped!.at.slice(i - (i % 3), i - (i % 3) + 3);
+    const [a, b, c] = face.map((corner) => new THREE.Vector3(...corner)) as [THREE.Vector3, THREE.Vector3, THREE.Vector3];
+    const out = b.sub(a).cross(c.sub(a)).normalize();
+    const light = options.heaped!.light[i]!;
+    const [r, g, blue] = wornTone(x, z);
+    trodden.positions.push(x, y, z);
+    trodden.normals.push(out.x, out.y, out.z);
+    trodden.uvs.push(x / wornTile, z / wornTile);
+    trodden.colors.push(r * light, g * light, blue * light);
+  }
+  const worn = wrap(trodden);
+
+  /*
+   * The litter is the ground's own triangles, a centimetre and a half up.
+   *
+   * It used to be a wheel of its own, four rings of long triangles from one
+   * height to the next, and the ground between them did as it liked: at every
+   * campsite there is, a seventh of the litter was underneath it, by up to
+   * nineteen centimetres, and some of the rest was eleven above.
+   */
+  const grid = options.grid ?? { size: 46, segments: 26 };
+  const cell = grid.size / grid.segments;
+  const laid: Surfaces = { positions: [], normals: [], uvs: [], colors: [] };
+  const layLitter = (tone: (x: number, z: number, radial: number) => Tone): void => {
+    const reach = Math.ceil(outerRadius / cell) + 1;
+    const line = (k: number): number => k * cell - grid.size / 2;
+    const middle = Math.round(grid.segments / 2);
+    for (let i = middle - reach; i < middle + reach; i++) {
+      for (let j = middle - reach; j < middle + reach; j++) {
+        const corners = [[i, j], [i, j + 1], [i + 1, j], [i, j + 1], [i + 1, j + 1], [i + 1, j]] as const;
+        for (const three of [corners.slice(0, 3), corners.slice(3)]) {
+          const at = three.map(([a, b]) => [line(a), line(b)] as const);
+          const radii = at.map(([x, z]) => Math.hypot(x, z));
+          if (Math.min(...radii) > outerRadius) continue;
+          if (at.every(([x, z], k) => (radii[k] as number) < boundaryAt(Math.atan2(z, x)) - 0.3)) continue;
+          // The creek has been cut out of it, and has a floor of its own.
+          if (at.some(([x, z]) => inCreek(grid.basin, x, z))) continue;
+          for (const [k, [x, z]] of at.entries()) {
+            const from = boundaryAt(Math.atan2(z, x));
+            laid.positions.push(x, height(x, z) + LITTER_UP_M, z);
+            laid.normals.push(0, 1, 0);
+            laid.uvs.push(x / duffTile, z / duffTile);
+            laid.colors.push(...tone(x, z, clamp01(((radii[k] as number) - from) / (outerRadius - from))));
+          }
+        }
+      }
+    }
+  };
+
+  layLitter(
     (x, z, radial) => {
       const grain = valueNoise2D(x / 2.2, z / 2.2, seed ^ 0x5bd1) - 0.5;
       const broad = valueNoise2D(x / 7.4, z / 7.4, seed) - 0.5;
@@ -1169,11 +1325,8 @@ export function createGroundCoverGeometry(options: {
     },
   );
 
-  return {
-    worn,
-    duff,
-    triangles: spokes * (wornSteps + duffSteps) * 2,
-  };
+  const duff = wrap(laid);
+  return { worn, duff, edge, triangles: (worn.getAttribute('position').count + duff.getAttribute('position').count) / 3 };
 }
 
 /**
@@ -1231,37 +1384,39 @@ export function createLitterGeometry(kind: LitterKind, seed: number, size = 0.09
     }
   } else {
     /*
-     * A sprig of fallen needles and one small stick, lying flat. Three long
-     * thin triangles at different angles: at 426x240 a twig is one or two
-     * pixels wide, so what it contributes is a dark directional mark on a
-     * surface that otherwise has none.
+     * A twig off a branch, lying flat: bent once, with two shoots on it.
+     *
+     * It was three spikes in a star, which is what a pinch of needles comes to
+     * in three triangles, and in snow and on salt it was a crack in the ground.
      */
-    const blades = 3;
-    for (let i = 0; i < blades; i++) {
-      const angle = (i / blades) * Math.PI * 2 + rng() * 1.1;
-      const length = size * (1.5 + rng() * 1.6);
-      const width = size * (0.16 + rng() * 0.14);
-      const lift = size * 0.035;
-      const cx = (rng() - 0.5) * size * 0.7;
-      const cz = (rng() - 0.5) * size * 0.7;
-      const dx = Math.cos(angle);
-      const dz = Math.sin(angle);
-      const value = 0.72 + rng() * 0.5;
+    const lies = rng() * Math.PI * 2;
+    const [lift, thin] = [size * 0.035, size * 0.13];
+    const along = (from: readonly [number, number], bearing: number, long: number): [number, number] =>
+      [from[0] + Math.cos(bearing) * long, from[1] + Math.sin(bearing) * long];
+    const stick = (from: readonly [number, number], bearing: number, long: number, wide: number, value: number): [number, number] => {
+      const to = along(from, bearing, long);
+      const [nx, nz] = [Math.sin(bearing) * wide, -Math.cos(bearing) * wide];
       const tone: Tone = [value * 1.1, value, value * 0.86];
       pushTriangle(
         surfaces,
-        cx + dz * width, lift, cz - dx * width,
-        cx - dz * width, lift, cz + dx * width,
-        cx + dx * length, lift + size * 0.02, cz + dz * length,
-        0, 0,
-        1, 0,
-        0.5, 1,
-        tone,
-        tone,
+        from[0] + nx, lift, from[1] + nz,
+        from[0] - nx, lift, from[1] - nz,
+        to[0], lift + size * 0.05, to[1],
+        0, 0, 1, 0, 0.5, 1,
+        tone, tone,
         // The far end of a stick is the end that catches the light.
         [tone[0] * 1.25, tone[1] * 1.22, tone[2] * 1.18],
       );
-    }
+      return to;
+    };
+    const long = size * (2 + rng() * 0.8);
+    const foot = along([0, 0], lies, -long * 0.8);
+    const bend = lies + 0.3 + rng() * 0.25;
+    // Each piece starts some way back inside the one before it, which is wider there.
+    stick(foot, lies, long * 1.5, thin, 0.8);
+    stick(along(foot, lies, long * 0.8), bend, long * 1.1, thin * 0.8, 0.92);
+    stick(along(foot, lies, long * 0.55), lies - 0.75, long * 0.62, thin * 0.6, 1.05);
+    stick(along(along(foot, lies, long * 0.8), bend, long * 0.4), bend + 0.8, long * 0.45, thin * 0.5, 1.1);
   }
 
   const geometry = new THREE.BufferGeometry();

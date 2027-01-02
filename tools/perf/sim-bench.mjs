@@ -148,7 +148,7 @@ function toMachineRunning(seed) {
 
 function toEating(seed) {
   const ritual = toMachineRunning(seed);
-  for (let i = 0; i < 200 && !ritual.sandwich; i += 1) {
+  for (let i = 0; i < 200 && !ritual.onTray; i += 1) {
     run(ritual, 1);
     if (ritual.machine.stage === 'complete') {
       operateMachine(ritual, { type: 'release-latch' });

@@ -7,6 +7,7 @@ export default defineConfig({
     // timed by it. At the five seconds it comes with, the tests that draw or
     // render a whole sound failed whenever something else was running.
     testTimeout: 60_000,
+    setupFiles: ['./test/setup.ts'],
     include: [
       'packages/*/test/**/*.test.ts',
       'services/*/test/**/*.test.ts',

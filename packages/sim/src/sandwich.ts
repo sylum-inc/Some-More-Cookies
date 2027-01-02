@@ -369,6 +369,15 @@ export function stampForClass(sandwichClass: SandwichClass): string {
   return `stamp-${sandwichClass.toLowerCase()}`;
 }
 
+/** What anybody would say who had been watching. It read "6.2 turns". */
+function turned(turns: number): string {
+  if (turns < 0.4) return 'Not once';
+  if (turns < 1.6) return 'All the way round';
+  if (turns < 5) return 'A few times';
+  if (turns < 14) return 'Over and over';
+  return 'The whole while';
+}
+
 /** Used by tests and the terminal to show provenance in a human way. */
 export function provenanceLines(sandwich: SandwichRecord): string[] {
   return [
@@ -376,8 +385,8 @@ export function provenanceLines(sandwich: SandwichRecord): string[] {
     `ROAST  ${sandwich.roast.label}`,
     `STACK  ${sandwich.assembly.label}`,
     `UNIT   ${sandwich.machine.serial}`,
-    `CYCLE  ${sandwich.machine.program.toUpperCase()} · ${Math.round(sandwich.machine.durationSeconds)}s`,
-    `TURNED ${(sandwich.roast.rotationTravel / (Math.PI * 2)).toFixed(1)} turns`,
+    `CYCLE  ${sandwich.machine.program.toUpperCase()}`,
+    `TURNED ${turned(sandwich.roast.rotationTravel / (Math.PI * 2))}`,
     inverseLerp(0, 1, sandwich.appearance.frost) > 0.7 ? 'NOTE   Heavy frost' : '',
   ].filter((line) => line.length > 0);
 }

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { createRitual, type RitualState, type WildlifeAnimal, type PlacedLandmark } from '@somemore/sim';
 import { subjectsInFrame } from '../src/interaction/subjects.js';
+import { inAFog } from './fog.js';
 
 /**
  * A camera at eye height looking down -Z, which is three's own default
@@ -100,15 +101,65 @@ describe('what a photograph is of', () => {
     expect(subjectsInFrame(camera, ritual)).toEqual(['the_snag']);
   });
 
+  it('has nothing in it that the fog has all of', () => {
+    const camera = cameraLookingForward();
+    const ritual = ritualWith((r) => {
+      r.landmarks.push(landmarkAt('the_snag', 0, -9));
+      r.wildlife.animals.push(animalAt('red_fox', 1, -4));
+    });
+    inAFog(6, () => expect(subjectsInFrame(camera, ritual)).toEqual(['red_fox']));
+    expect(subjectsInFrame(camera, ritual)).toEqual(['red_fox', 'the_snag']);
+  });
+
+  it('goes by where a thing is tonight, and not by where it is on other nights', () => {
+    const camera = cameraLookingForward();
+    const ritual = ritualWith((r) => r.landmarks.push(landmarkAt('the_cairn', 0, -3)));
+    const furtherOn = { interactables: [{ id: 'the_cairn', x: 0, z: -13, reach: 1.5 }] };
+    inAFog(6, () => {
+      expect(subjectsInFrame(camera, ritual)).toEqual(['the_cairn']);
+      expect(subjectsInFrame(camera, ritual, furtherOn)).toEqual([]);
+      camera.position.z = -9;
+      camera.updateMatrixWorld();
+      expect(subjectsInFrame(camera, ritual, furtherOn)).toEqual(['the_cairn']);
+    });
+  });
+
   it('names the sky event only when the camera is actually aimed up at it', () => {
     const camera = cameraLookingForward();
     const ritual = ritualWith(() => {});
-    ritual.weather.skyEvent = 'meteor-shower';
+    Object.assign(ritual.weather, { skyEvent: 'meteor-shower', skyShow: 0.9 });
 
     expect(subjectsInFrame(camera, ritual)).toEqual([]);
 
     aimAt(camera, 0, 30, -10);
     expect(subjectsInFrame(camera, ritual)).toEqual(['meteor-shower']);
+  });
+
+  it('has an aurora or a far storm in it if it was pointed at one', () => {
+    const camera = cameraLookingForward();
+    const ritual = ritualWith(() => {});
+    // Forward is north, and the first of them is along the north.
+    Object.assign(ritual.weather, { skyEvent: 'aurora', skyShow: 0.9 });
+    aimAt(camera, 0, 4, -10);
+    expect(subjectsInFrame(camera, ritual)).toEqual(['aurora']);
+    aimAt(camera, 0, 4, 10);
+    expect(subjectsInFrame(camera, ritual), 'with their back to it').toEqual([]);
+
+    Object.assign(ritual.weather, { skyEvent: 'heat-lightning' });
+    ritual.landmarks.push(landmarkAt('the_windmill', 40, 0));
+    ritual.weather.profile = { ...ritual.weather.profile, lightningBehind: 'the_windmill' };
+    aimAt(camera, 10, 1.5, 0);
+    expect(subjectsInFrame(camera, ritual)).toEqual(['heat-lightning']);
+    aimAt(camera, 10, 30, 0);
+    expect(subjectsInFrame(camera, ritual), 'over the top of it').toEqual([]);
+  });
+
+  it('has nothing in it that nobody could have seen yet', () => {
+    const camera = cameraLookingForward();
+    const ritual = ritualWith(() => {});
+    Object.assign(ritual.weather, { skyEvent: 'aurora', skyShow: 0.05 });
+    aimAt(camera, 0, 4, -10);
+    expect(subjectsInFrame(camera, ritual)).toEqual([]);
   });
 
   it('says nothing about an empty clearing', () => {

@@ -1,18 +1,21 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { printedStations } from '../src/ui/RadioDial.js';
 import {
   AdaptiveQuality,
+  applyRenderSettings,
   bayer4x4,
   createPs1Material,
   DEFAULT_RENDER_SETTINGS,
   internalRenderSize,
   LIGHTS_THAT_REACH,
+  noNearer,
   pointSize,
   probeQualityTier,
   QUALITY,
   quantiseChannel,
+  releasePs1Material,
   rendererSettings,
+  setWarp,
   snapNdc,
   TIER_PARAMS,
   type QualityTier,
@@ -82,6 +85,31 @@ describe('the one shader everything painted is drawn with', () => {
       // And so is anything that wants to know.
       expect(material.userData['uPainted']).toBe(written(material).uniforms['uPainted']);
     }
+  });
+
+  it('is the same one for a surface whose corners are far apart, which can have less of the warp for as long as they are', () => {
+    const settings = { ...DEFAULT_RENDER_SETTINGS, affine: 0.8 };
+    const [far, near] = [createPs1Material(), createPs1Material()];
+    applyRenderSettings(settings);
+    const warp = (material: THREE.Material): number => written(material).uniforms['uAffineness']!.value as number;
+    const full = warp(near);
+    expect(full).toBeGreaterThan(0);
+    setWarp(far, settings, 0.25);
+    expect(warp(far)).toBeCloseTo(full / 4, 9);
+    expect(warp(near)).toBe(full);
+    expect(far.customProgramCacheKey()).toBe(near.customProgramCacheKey());
+    setWarp(far, settings, 1);
+    expect(warp(far)).toBe(full);
+    // Somebody who has asked for none of it is given none of it.
+    setWarp(far, { ...settings, affine: 0 }, 1);
+    expect(warp(far)).toBe(0);
+    // And one that never had any has none to give back.
+    const hero = createPs1Material({ tier: 'hero' });
+    setWarp(hero, settings, 1);
+    expect(warp(hero)).toBe(0);
+    // Nor is anything asked of what is not one of these.
+    expect(() => setWarp(new THREE.MeshBasicMaterial(), settings, 1)).not.toThrow();
+    for (const material of [far, near, hero]) releasePs1Material(material);
   });
 
   it('glows all over by what it is given, and in places only with a map that says where', () => {
@@ -275,6 +303,26 @@ describe('what the renderer is told', () => {
   });
 });
 
+describe('a spark on the wind', () => {
+  it('stays where it is in the picture and gets no larger, however near it comes', () => {
+    const camera = new THREE.PerspectiveCamera(68, 1.5, 0.05, 50);
+    camera.position.set(2.4, 1.5, 0.6);
+    camera.lookAt(0, 0.4, 0);
+    camera.updateMatrixWorld(true);
+    const least = 2;
+    for (const [x, y, z] of [[0, 0.4, 0], [1.2, 1, 0.3], [1.9, 1.3, 0.5], [2.3, 1.45, 0.55]] as const) {
+      const was = new THREE.Vector3(x, y, z);
+      const now = noNearer(was.clone(), camera.position, least);
+      expect(now.distanceTo(camera.position)).toBeGreaterThan(least - 1e-6);
+      const [before, after] = [was.clone().project(camera), now.clone().project(camera)];
+      expect(after.x).toBeCloseTo(before.x, 5);
+      expect(after.y).toBeCloseTo(before.y, 5);
+      // And is left alone if it was far enough off already.
+      if (was.distanceTo(camera.position) >= least) expect(now.distanceTo(was)).toBe(0);
+    }
+  });
+});
+
 describe('quality probe', () => {
   it('picks low for a weak device', () => {
     expect(probeQualityTier({ deviceMemoryGb: 2, hardwareConcurrency: 2 })).toBe('low');
@@ -404,70 +452,5 @@ describe('how much a device is given to draw', () => {
     };
     expect(stutters(6)).not.toBe('high');
     expect(stutters(20)).toBe('high');
-  });
-});
-
-/* -------------------------------------------------------------------------- */
-/* The radio's dial face                                                       */
-/* -------------------------------------------------------------------------- */
-
-describe('what a dial face has printed on it', () => {
-  const station = (id: string, name: string, dial: number, reception = 0.8) => ({
-    id,
-    name,
-    dial,
-    band: 'fm' as const,
-    character: 'lofi' as const,
-    reception,
-    note: '',
-  });
-
-  const radio = (stations: ReturnType<typeof station>[]) =>
-    ({
-      band: 'fm' as const,
-      profile: { stations, baseReception: 0.6, receptionNote: '', betweenStations: '' },
-    }) as unknown as Parameters<typeof printedStations>[0];
-
-  it('prints the leading token, not the whole station name', () => {
-    // Regression: Pine Hollow's three FM stations printed their full names
-    // centred on the same few millimetres of glass and came out as
-    // `NIGHDKEERVIDEF REPEATER`.
-    const printed = printedStations(radio([station('a', 'Forest Service Repeater', 91.3)]), 88, 20);
-    expect(printed[0]?.label).toBe('FOREST');
-  });
-
-  it('staggers two nearby stations onto separate rows', () => {
-    const printed = printedStations(
-      radio([station('a', 'KHOL', 88.7), station('b', 'WNGT', 89.4)]),
-      88,
-      20,
-    );
-    expect(printed).toHaveLength(2);
-    expect(printed[0]?.row).toBe(0);
-    expect(printed[1]?.row).toBe(1);
-  });
-
-  it('leaves a third crowded station off the glass entirely', () => {
-    const printed = printedStations(
-      radio([station('a', 'KHOL', 88.7), station('b', 'WNGT', 89.0), station('c', 'KRVR', 89.2)]),
-      88,
-      20,
-    );
-    expect(printed.map((p) => p.id)).toEqual(['a', 'b']);
-  });
-
-  it('does not print a station too faint to have been marked', () => {
-    const printed = printedStations(radio([station('a', 'GHOST', 96.1, 0.2)]), 88, 20);
-    expect(printed).toHaveLength(0);
-  });
-
-  it('prints a well-separated dial in full', () => {
-    const printed = printedStations(
-      radio([station('a', 'KHOL', 88.7), station('b', 'WNGT', 96.0), station('c', 'KRVR', 104.1)]),
-      88,
-      20,
-    );
-    expect(printed).toHaveLength(3);
-    expect(printed.every((p) => p.row === 0)).toBe(true);
   });
 });

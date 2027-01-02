@@ -28,16 +28,24 @@ import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { fireLightIntensity, fuelGrade, PIT, type FireState } from '@somemore/sim';
 import { getTexture } from '../render/textures.js';
-import { createPs1Material, pointSize } from '../render/ps1.js';
+import { createPs1Material, noNearer, pointSize, releasePs1Material } from '../render/ps1.js';
+import { createCoalsGeometry, createCoalsTextures, dust, turnOver } from '../render/coals.js';
 import { crackTexture, createFuelGeometry, layWood, woodTexture } from '../render/firewood.js';
+import { FIRELIGHT, LOOKING_IN, reachOf, shadowsAgainst, shadowsSeenFrom } from '../render/firelight.js';
+import { fireInTheMist, seenThroughIt } from '../render/mist.js';
 import { WOODS } from '../render/woodMap.js';
 import type { RenderSettings } from '../render/ps1.js';
 
 const FLAME_COUNT = 24;
-const EMBER_COUNT = 22;
 const SPARK_COUNT = 30;
-/** How big a spark is. */
+/** How big a spark is, and how many dots of the picture that may be from up close. */
 const SPARK_M = 0.015;
+const SPARK_DOTS = 2;
+/** What a fire at full flame gives to thick fog round it (`render/mist.ts`). */
+const IN_THE_MIST = 0.44;
+/** One that the wind blows at you is drawn no nearer than this much of the way to the fire, or it is an orange square on the sky. */
+const SPARK_NO_NEARER = 0.8;
+const SPARK_AT = new THREE.Vector3();
 /**
  * How many pieces of fuel can be drawn at once.
  *
@@ -47,6 +55,19 @@ const SPARK_M = 0.015;
  */
 const LOG_SLOTS = 12;
 const STEAM_COUNT = 14;
+
+/** How bright a texel of the hottest coal is, before the tone mapping has it. */
+const COALS_BRIGHT = 3.4;
+/** How often they are looked at again, in seconds. Coals are slow, and twelve times is plenty. */
+const COALS_EVERY = 1 / 12;
+
+/**
+ * How high over the pit the coals' own light hangs.
+ *
+ * Down among them, where it was, it lit the one it was next to white and
+ * missed the ground altogether, which it only grazed.
+ */
+const EMBER_LIGHT_M = 0.2;
 
 /** The height a dragged piece is carried at — a hand's width above the ash. */
 const PIT_PLANE_Y = 0.07;
@@ -349,6 +370,10 @@ export interface FireProps {
    * a phone that already dropped to 180 lines cannot afford.
    */
   shadows?: boolean;
+  /** How much daylight there is, 0..1. */
+  daylight?: () => number;
+  /** 0..1 how far they have got used to having their back to it. See `render/firelight.ts`. */
+  outwardRef?: React.RefObject<number>;
   /**
    * Arranging: dragging one piece of fuel across the pit.
    *
@@ -378,13 +403,24 @@ export interface FireProps {
    * swallowed the tap that was trying to walk the player over to it.
    */
   canTouch?: () => boolean;
+  /**
+   * The wind that everything else here is standing in.
+   *
+   * The fire keeps a breeze of its own for the burning, with its own bearing,
+   * and the picture was drawn from that: in a gale the trees went over one way
+   * and the flames the other, and the sparks went straight up.
+   */
+  wind: { readonly windSpeed: number; readonly windDirection: number };
 }
 
 export function Fire({
   fire,
+  wind,
   settings,
   maxParticles,
   shadows = false,
+  daylight,
+  outwardRef,
   onWorkBed,
   onMoveLog,
   glow,
@@ -392,7 +428,9 @@ export function Fire({
   canTouch,
 }: FireProps): React.ReactElement {
   const flamesRef = useRef<THREE.InstancedMesh>(null);
-  const embersRef = useRef<THREE.InstancedMesh>(null);
+  const coalsRef = useRef<THREE.Mesh>(null);
+  /** When the coals were last turned over, and how much ash was on them. */
+  const coalsAt = useRef({ t: -1, ash: 0 });
   const sparksRef = useRef<THREE.Points>(null);
   const lightRef = useRef<THREE.PointLight>(null);
   const emberLightRef = useRef<THREE.PointLight>(null);
@@ -410,18 +448,21 @@ export function Fire({
   // one geometry, so density is bought in vertices and vertices are the thing
   // this scene has room for.
   const flameCount = Math.min(FLAME_COUNT, Math.max(5, Math.floor(maxParticles / 10)));
-  const emberCount = Math.min(EMBER_COUNT, Math.max(6, Math.floor(maxParticles / 8)));
   const sparkCount = Math.min(SPARK_COUNT, Math.max(8, Math.floor(maxParticles / 6)));
   const steamCount = Math.min(STEAM_COUNT, Math.max(4, Math.floor(maxParticles / 14)));
 
   const flameGeometry = useMemo(() => createTongueGeometry(), []);
   useEffect(() => () => flameGeometry.dispose(), [flameGeometry]);
-  // Flattened: coals are a bed, not a pile of marbles.
-  const emberGeometry = useMemo(() => {
-    const geometry = new THREE.IcosahedronGeometry(0.021, 0);
-    geometry.scale(1, 0.45, 1);
-    return geometry;
-  }, []);
+  const coalsGeometry = useMemo(() => createCoalsGeometry(), []);
+  const coals = useMemo(() => createCoalsTextures(), []);
+  useEffect(
+    () => () => {
+      coalsGeometry.dispose();
+      coals.made.dispose();
+      coals.alight.dispose();
+    },
+    [coalsGeometry, coals],
+  );
   // Three cuts of each kind, so an armful of it is not one piece repeated.
   const fuelGeometries = useMemo(() => {
     const cuts = (grade: 'log' | 'kindling' | 'tinder'): THREE.BufferGeometry[] =>
@@ -458,9 +499,9 @@ export function Fire({
     [],
   );
 
-  const emberMaterial = useMemo(
-    () => createPs1Material({ map: getTexture('ember', { size: 32 }), settings, emissive: 0xff5a12, emissiveIntensity: 1.6 }),
-    [settings],
+  const coalsMaterial = useMemo(
+    () => createPs1Material({ settings, map: coals.made, emissive: 0xffffff, emissiveMap: coals.alight, vertexColors: true, roughness: 1, sheen: 0.3 }),
+    [settings, coals],
   );
 
   /*
@@ -528,6 +569,15 @@ export function Fire({
       }),
     [settings],
   );
+  useEffect(
+    () => () => {
+      for (const material of [coalsMaterial, ashMaterial, stoneMaterial, ...logMaterials]) {
+        releasePs1Material(material);
+        material.dispose();
+      }
+    },
+    [coalsMaterial, ashMaterial, stoneMaterial, logMaterials],
+  );
 
   /*
    * A wisp, not a bedsheet.
@@ -582,7 +632,9 @@ export function Fire({
         sizeAttenuation: true,
         transparent: true,
         opacity: 0.9,
-        blending: THREE.AdditiveBlending,
+        // Over what is behind it and not added to it: in the dark that is the
+        // same thing, and against a day sky a spark that is added is white.
+        blending: THREE.NormalBlending,
         depthWrite: false,
         toneMapped: false,
         /*
@@ -606,7 +658,7 @@ export function Fire({
    */
   const phases = useMemo(
     () =>
-      Array.from({ length: Math.max(flameCount, emberCount, sparkCount, steamCount) }, (_, i) => ({
+      Array.from({ length: Math.max(flameCount, sparkCount, steamCount) }, (_, i) => ({
         offset: (i * 2.399963229728653) % (Math.PI * 2),
         radius: 0.04 + ((i * 37) % 100) / 100 * 0.14,
         speed: 0.6 + ((i * 53) % 100) / 100 * 0.9,
@@ -614,7 +666,7 @@ export function Fire({
         slenderness: 0.24 + ((i * 43) % 100) / 100 * 0.2,
         yaw: ((i * 61) % 100) / 100 * Math.PI,
       })),
-    [flameCount, emberCount, sparkCount, steamCount],
+    [flameCount, sparkCount, steamCount],
   );
 
   /** The fire ring: nine cobbles, one geometry, one draw call. */
@@ -650,6 +702,8 @@ export function Fire({
     const intensity = fire.flame;
     /** Reduced motion damps every drift and wobble in here, not just the camera. */
     const motion = settings.reducedMotion ? 0.22 : 1;
+    /** A flame is not drawn in the air that is between, so it is told how much of it gets through thick fog. */
+    const through = seenThroughIt(state.camera.position.length());
     /*
      * How close the player's face is, 0 at arm's length and 1 in the fire.
      *
@@ -668,15 +722,6 @@ export function Fire({
     const buried = 1 - fire.ashCover * 0.92;
     const emberGlow = Math.min(1, fire.emberMass) * buried;
     /*
-     * The coals' own light, not just their colour.
-     *
-     * Their per-instance colour already followed the glow, but the emissive
-     * term on the shared material did not, so a banked bed — "grey ash, and
-     * heat still under it" — still showed ten bright orange coals sitting on
-     * top of the ash. One write, one material.
-     */
-    emberMaterial.emissiveIntensity = 1.6 * emberGlow;
-    /*
      * The ring's own warmth, so no stone in it is ever a black shape.
      *
      * The stones face every direction, and the side of one facing away from
@@ -687,6 +732,10 @@ export function Fire({
      * lights. This is the D7 floor for the fire ring: dark, never black.
      */
     stoneMaterial.emissiveIntensity = (0.24 + Math.min(1, intensity + emberGlow * 0.6) * 0.62) * brightness;
+
+    // In the lee of the stones and the people, until it leaves them.
+    const windSpeed = Math.max(fire.windSpeed, wind.windSpeed * 0.75);
+    const [downwindX, downwindZ] = [Math.cos(wind.windDirection), Math.sin(wind.windDirection)];
 
     // --- Flames -----------------------------------------------------------
     const flames = flamesRef.current;
@@ -734,7 +783,7 @@ export function Fire({
         const sway =
           Math.sin(t * 3 * flicker * motion + p.offset) *
           0.05 *
-          (0.3 + fire.windSpeed * 0.2) *
+          (0.3 + windSpeed * 0.2) *
           motion;
         /*
          * The lean, which the prose has always claimed and the picture never
@@ -749,16 +798,16 @@ export function Fire({
          * into a bend. An art review's note was blunt: "you already write 'the
          * flames lean with it'; the flames do not lean."
          */
-        const lean = fire.windSpeed * 0.115 * height * height * 2.4;
+        const lean = windSpeed * 0.115 * height * height * 2.4;
         // How far out from the axis this tongue sits. `huddle` is the near
         // term: walk up to the fire and the column packs in rather than
         // spreading, which is what stops it fanning across the whole frame.
         const radius = p.radius * (1 - life * 0.5) * huddle;
 
         dummy.position.set(
-          Math.cos(p.angle) * radius + sway + Math.cos(fire.windDirection) * lean,
+          Math.cos(p.angle) * radius + sway + downwindX * lean,
           height + 0.012,
-          Math.sin(p.angle) * radius + Math.sin(fire.windDirection) * lean,
+          Math.sin(p.angle) * radius + downwindZ * lean,
         );
         // The tongue is a unit shape, so its height and its width are set
         // separately: a flame is narrow, and a uniform scale is what made the
@@ -774,7 +823,7 @@ export function Fire({
          * is a picket fence, which is what the close-range fire read as even
          * on the frames where nothing else was wrong with it.
          */
-        const tilt = (p.slenderness - 0.34) * 1.6 + fire.windSpeed * 0.05 * motion;
+        const tilt = (p.slenderness - 0.34) * 1.6 + windSpeed * 0.05 * motion;
         dummy.rotation.set(
           Math.sin(p.yaw) * tilt,
           p.yaw + sway * 2,
@@ -796,7 +845,7 @@ export function Fire({
          */
         const core = 1 - Math.min(1, p.radius / 0.15);
         const heat =
-          Math.pow(1 - life, 1.15) * intensity * brightness * density * (0.78 + core * 0.42);
+          Math.pow(1 - life, 1.15) * intensity * brightness * density * (0.78 + core * 0.42) * through;
         color.copy(glowTint).multiplyScalar(heat);
         flames.setColorAt(i, color);
       }
@@ -805,48 +854,52 @@ export function Fire({
       flames.visible = intensity > 0.02;
     }
 
-    // --- Ember bed --------------------------------------------------------
-    const embers = embersRef.current;
-    if (embers) {
-      for (let i = 0; i < emberCount; i++) {
-        const p = phases[i] ?? FALLBACK_PHASE;
-        const r = p.radius * 1.9;
-        dummy.position.set(Math.cos(p.angle) * r * 0.85, 0.012, Math.sin(p.angle) * r * 0.85);
-        dummy.rotation.set(0, p.angle, 0);
-        dummy.scale.setScalar(0.75 + emberGlow * 0.5);
-        dummy.updateMatrix();
-        embers.setMatrixAt(i, dummy.matrix);
-
-        // Coals pulse slowly and independently — the bed is never uniform.
-        const pulse = 0.55 + Math.sin(t * 1.4 * flicker + p.offset * 3) * 0.25;
-        const glow = emberGlow * pulse * brightness;
-        color.setRGB(glow * 1.1, glow * 0.32, glow * 0.06);
-        embers.setColorAt(i, color);
+    // --- The coals --------------------------------------------------------
+    const heap = coalsRef.current;
+    if (heap) {
+      const much = Math.min(1, fire.emberMass / 0.6);
+      heap.visible = much > 0.02;
+      heap.scale.set(0.5 + much * 0.5, 0.35 + much * 0.65, 0.5 + much * 0.5);
+      coalsMaterial.emissiveIntensity = COALS_BRIGHT * brightness;
+      const last = coalsAt.current;
+      if (Math.abs(t - last.t) > COALS_EVERY) {
+        last.t = t;
+        turnOver(coals.alight.image.data as Uint8Array, coals.bed, fire, t, flicker);
+        coals.alight.needsUpdate = true;
       }
-      embers.instanceMatrix.needsUpdate = true;
-      if (embers.instanceColor) embers.instanceColor.needsUpdate = true;
-      embers.visible = emberGlow > 0.01;
+      if (Math.abs(fire.ashCover - last.ash) > 0.03) {
+        last.ash = fire.ashCover;
+        dust(coals.made.image.data as Uint8Array, coals.bed, fire.ashCover);
+        coals.made.needsUpdate = true;
+      }
     }
 
     // --- Sparks -----------------------------------------------------------
     const sparks = sparksRef.current;
     if (sparks) {
       const positions = sparkGeometry.getAttribute('position') as THREE.BufferAttribute;
+      const eye = state.camera.position;
+      const nearest = eye.length() * SPARK_NO_NEARER;
       for (let i = 0; i < sparkCount; i++) {
         const p = phases[i] ?? FALLBACK_PHASE;
         const life = (t * p.speed * 0.35 + p.offset) % 1;
         const rise = life * (1.4 + fire.flame * 1.2);
-        const drift = life * fire.windSpeed * 0.35;
-        positions.setXYZ(
-          i,
-          Math.cos(p.angle) * p.radius * (1 + life) + Math.cos(fire.windDirection) * drift,
-          0.1 + rise,
-          Math.sin(p.angle) * p.radius * (1 + life) + Math.sin(fire.windDirection) * drift,
-        );
+        // Straight up out of the pit, and then the wind has it.
+        const drift = rise * rise * wind.windSpeed * 0.24;
+        SPARK_AT.set(Math.cos(p.angle) * p.radius * (1 + life) + downwindX * drift, 0.1 + rise, Math.sin(p.angle) * p.radius * (1 + life) + downwindZ * drift);
+        noNearer(SPARK_AT, eye, nearest);
+        positions.setXYZ(i, SPARK_AT.x, SPARK_AT.y, SPARK_AT.z);
       }
       positions.needsUpdate = true;
-      sparkMaterial.opacity = 0.75 * intensity * brightness;
-      sparkMaterial.size = pointSize(SPARK_M, state.camera);
+      // A low fire throws fewer of them and not fainter ones, and over the coals
+      // one is still a dot: they were tan squares there, five dots across, that
+      // could be seen through.
+      sparkGeometry.setDrawRange(0, Math.round(sparkCount * Math.min(1, intensity)));
+      sparkMaterial.opacity = Math.min(1, 0.9 * brightness) * through;
+      sparkMaterial.size = Math.min(
+        pointSize(SPARK_M, state.camera),
+        (SPARK_DOTS * 2 * state.camera.position.length()) / state.gl.domElement.height,
+      );
       sparks.visible = intensity > 0.08;
     }
 
@@ -872,8 +925,14 @@ export function Fire({
       // whether or not the thing itself is on screen.
       const jitter =
         1 + Math.sin(t * 11) * 0.06 * flicker * motion + Math.sin(t * 23.3) * 0.035 * flicker * motion;
-      light.intensity = base * jitter;
-      light.position.y = 0.28 + fire.flameHeight * 0.35;
+      const reach = reachOf(outwardRef?.current ?? 0);
+      light.intensity = base * jitter * reach.much;
+      light.decay = reach.falls;
+      light.distance = reach.endsM;
+      light.position.y = 0.28 + fire.flameHeight * 0.35 + reach.upM;
+      light.shadow.intensity = shadowsAgainst(daylight?.() ?? 0);
+      // Once in any case, because what is looked up in nothing is anybody's guess.
+      light.shadow.autoUpdate = (light.shadow.intensity > 0 || !light.shadow.map) && shadowsSeenFrom(state.camera.position);
       /*
        * The campsite's own firelight at full flame, reddening as it dies.
        *
@@ -888,7 +947,12 @@ export function Fire({
         glowColor.b * (0.62 + intensity * 0.38),
       );
       // The trees it lights are lit in the water too.
-      WOODS.uWoodsFire.value.copy(light.color).multiplyScalar(light.intensity);
+      WOODS.uWoodsFire.value.copy(light.color).multiplyScalar(base * jitter);
+      FIRELIGHT.uFireLamp.value.copy(light.color).multiplyScalar(light.intensity);
+      FIRELIGHT.uFireAt.value.copy(light.position);
+      FIRELIGHT.uFireFalls.value = light.decay;
+      FIRELIGHT.uFireEnds.value = light.distance;
+      fireInTheMist(light.position, light.color, IN_THE_MIST * Math.min(1.5, (base * jitter) / 11) * (1 - 0.8 * (daylight?.() ?? 0)));
     }
     const emberLight = emberLightRef.current;
     if (emberLight) {
@@ -970,7 +1034,7 @@ export function Fire({
              */
             const nearFade = 1 - near * 0.55;
             const fade =
-              Math.min(1, 0.3 + log.steam * 0.7) * Math.pow(1 - life, 0.75) * nearFade * brightness;
+              Math.min(1, 0.3 + log.steam * 0.7) * Math.pow(1 - life, 0.75) * nearFade * brightness * through;
             color.setRGB(fade, fade * 0.82, fade * 0.63);
             steamRef.current?.setColorAt(steamIndex, color);
             steamIndex++;
@@ -1179,7 +1243,7 @@ export function Fire({
           out every spark over it. */}
       <instancedMesh ref={steamRef} args={[steamGeometry, steamMaterial, steamCount]} frustumCulled={false} />
 
-      <instancedMesh ref={embersRef} args={[emberGeometry, emberMaterial, emberCount]} />
+      <mesh ref={coalsRef} name="coals" geometry={coalsGeometry} material={coalsMaterial} receiveShadow />
       <instancedMesh ref={flamesRef} args={[flameGeometry, flameMaterial, flameCount]} frustumCulled={false} />
       <points ref={sparksRef} geometry={sparkGeometry} material={sparkMaterial} frustumCulled={false} />
 
@@ -1211,20 +1275,18 @@ export function Fire({
       <pointLight
         ref={lightRef}
         position={[0, 0.35, 0]}
-        distance={70}
-        decay={1.35}
+        distance={LOOKING_IN.endsM}
+        decay={LOOKING_IN.falls}
         castShadow={shadows}
         shadow-mapSize-width={512}
         shadow-mapSize-height={512}
+        // It reaches as far as the light does. `distance` is what three takes for
+        // that, and a `far` of nine metres that stood here was never used.
         shadow-camera-near={0.12}
-        // Short, because a point light's shadow camera is six faces and the
-        // precision is spent on whatever this range covers. Everything worth
-        // shadowing here is inside the fire ring's own few metres.
-        shadow-camera-far={9}
         shadow-bias={-0.004}
         shadow-normalBias={0.02}
       />
-      <pointLight ref={emberLightRef} position={[0, 0.06, 0]} distance={26} decay={2} />
+      <pointLight ref={emberLightRef} position={[0, EMBER_LIGHT_M, 0]} distance={26} decay={2} />
     </group>
   );
 }

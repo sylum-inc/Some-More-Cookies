@@ -68,6 +68,8 @@ const SCRIPTS: Record<string, (ctx: BaseAudioContext, out: AudioNode, seed: numb
 
   'switch-detent': (ctx, out, seed) => new MachineKit(makeDeps(ctx, out, seed)).switchDetent(0.05),
 
+  'lever-throw': (ctx, out, seed) => new MachineKit(makeDeps(ctx, out, seed)).leverThrow(0.05),
+
   'relay-click': (ctx, out, seed, arg) =>
     new MachineKit(makeDeps(ctx, out, seed)).relayClick(Number(arg ?? 0), 0.05),
 
@@ -103,6 +105,7 @@ const SCRIPTS: Record<string, (ctx: BaseAudioContext, out: AudioNode, seed: numb
   'beep-deny': (ctx, out, seed) => new MachineKit(makeDeps(ctx, out, seed)).beep('deny', 0.05),
 
   'door-open': (ctx, out, seed) => new MachineKit(makeDeps(ctx, out, seed)).doorOpen(0.05),
+  'door-shut': (ctx, out, seed) => new MachineKit(makeDeps(ctx, out, seed)).doorShut(0.05),
 
   'vapor-release': (ctx, out, seed) => new MachineKit(makeDeps(ctx, out, seed)).vaporRelease(0.05, 1),
 

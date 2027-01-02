@@ -35,6 +35,8 @@
  * have margin to live in and nothing bleeds into the atlas neighbour.
  */
 
+import { radio } from './objects.mjs';
+
 /** Motion is steel. No verb draws a steel object, so nothing else is this colour. */
 const MOTION = 'steel4';
 
@@ -208,9 +210,64 @@ function ground(pix, x, w) {
   pix.dither(x, 25, w, 1, 'stone3');
 }
 
+/** A ladder of iron, straight up. */
+function ladder(pix, x, top, foot) {
+  const half = 6;
+  for (let y = top + 3; y < foot - 1; y += 5) {
+    pix.rect(x - half, y, half * 2, 2, 'steel2');
+    pix.rect(x - half, y, half * 2, 1, 'steel4');
+  }
+  for (const [side, lit, dark] of [[-half - 1, 'steel4', 'steel3'], [half, 'steel3', 'steel1']]) {
+    pix.rect(x + side, top, 1, foot - top + 1, lit);
+    pix.rect(x + side + 1, top, 1, foot - top + 1, dark);
+  }
+}
+
+/** The end of a rail, as anybody sees it who has ever looked: wide at the top, no waist, and wide at the bottom. */
+function railEnd(pix, x, y) {
+  pix.rect(x - 4, y, 9, 3, 'steel3');
+  pix.rect(x - 4, y, 9, 1, 'steel4');
+  pix.rect(x - 1, y + 3, 3, 4, 'steel2');
+  pix.rect(x + 1, y + 3, 1, 4, 'steel1');
+  pix.rect(x - 5, y + 7, 11, 2, 'steel2');
+  pix.rect(x - 5, y + 7, 11, 1, 'steel3');
+}
+
+/** Somebody with an arm out to each side, one foot in front of the other, over to one side by `lean`. */
+function balancing(pix, x, y, lean) {
+  const over = (up) => Math.round((lean * up) / 14);
+  // From the feet up: both legs come down to the one place.
+  pix.poly([[x - 2, y], [x + 1, y], [x + 2 + over(8), y - 8], [x - 3 + over(8), y - 8]], 'sky2');
+  pix.line(x - 2, y - 1, x - 3 + over(8), y - 8, 'sky3');
+  pix.poly([[x - 3 + over(7), y - 7], [x + 2 + over(7), y - 7], [x + 3 + over(14), y - 15], [x - 4 + over(14), y - 15]], 'sky3');
+  pix.line(x - 3 + over(7), y - 8, x - 4 + over(14), y - 15, 'sky4');
+  // And level is what arms are for.
+  const [ax, ay] = [x + over(13), y - 13];
+  for (const side of [-1, 1]) {
+    const drop = Math.round(side * lean * 0.5);
+    pix.line(ax + side * 3, ay, ax + side * 10, ay + drop, 'sky3');
+    pix.line(ax + side * 3, ay + 1, ax + side * 10, ay + 1 + drop, side < 0 ? 'sky3' : 'sky2');
+    pix.rect(ax + side * 11 - (side < 0 ? 1 : 0), ay + drop, 2, 2, 'cream3');
+  }
+  head(pix, x + over(18), y - 18);
+}
+
 /* -------------------------------------------------------------------------- */
 /* The verbs                                                                  */
 /* -------------------------------------------------------------------------- */
+
+/** A bath plug hanging from the top of the picture, the middle of it here. */
+function plugOnItsChain(pix, x, y) {
+  for (let up = y - 5; up >= 0; up -= 3) {
+    pix.line(x, up, x, up + 1, 'steel4');
+    pix.set(x - 1, up + 1, 'steel3');
+    pix.set(x + 1, up, 'steel2');
+  }
+  pix.rect(x - 1, y - 4, 3, 2, 'steel3');
+  pix.poly([[x - 6, y - 2], [x + 6, y - 2], [x + 4, y + 4], [x - 4, y + 4]], 'ember1');
+  pix.poly([[x - 6, y - 2], [x - 1, y - 2], [x - 1, y + 4], [x - 4, y + 4]], 'ember2');
+  pix.line(x - 6, y - 2, x + 5, y - 2, 'ember3');
+}
 
 export const SPRITES = [
   {
@@ -534,4 +591,554 @@ export const SPRITES = [
       pix.outline();
     },
   },
+
+  {
+    // Calling out: a face from the side with a hand up at the mouth of it, and
+    // the call going away. The arcs are drawn as motion is, in steel.
+    name: 'verb-call',
+    draw(pix) {
+      pix.poly([[4, 27], [4, 25], [7, 22], [12, 22], [14, 25], [14, 27]], 'sky2');
+      pix.poly([[4, 26], [4, 25], [7, 22], [11, 22], [12, 24]], 'sky3');
+      // Hair, and then the face in front of it.
+      pix.disc(9.4, 11.4, 5.4, 6.4, 'wood1');
+      pix.disc(9, 10.8, 4.6, 5.4, 'wood2');
+      pix.line(5, 8, 8, 5, 'wood3');
+      pix.rect(8, 18, 4, 5, 'cream1');
+      pix.poly([[9, 9], [14, 8], [15, 12], [16, 14], [14, 15], [14, 20], [10, 20], [8, 15]], 'cream2');
+      pix.poly([[9, 10], [13, 9], [14, 13], [12, 14], [9, 14]], 'cream3');
+      pix.set(13, 11, 'ink');
+      pix.set(13, 12, 'ink');
+      // Wide open.
+      pix.rect(12, 16, 4, 3, 'ink');
+      pix.rect(12, 18, 2, 1, 'ember1');
+      // The hand, at the far side of it: three fingers, and a thumb this side.
+      pix.line(13, 27, 17, 22, 'sky3');
+      pix.line(14, 27, 18, 22, 'sky4');
+      pix.line(15, 27, 19, 22, 'sky2');
+      pix.poly([[16, 18], [20, 18], [21, 22], [17, 23]], 'cream3');
+      for (const [x, top] of [[17, 11], [20, 10]]) {
+        pix.poly([[x, top], [x + 1, top], [x + 1, 18], [x, 18]], 'cream3');
+        pix.set(x, top, 'cream4');
+        pix.set(x, top + 1, 'cream4');
+      }
+      pix.line(17, 22, 20, 22, 'cream1');
+      pix.line(16, 18, 16, 20, 'cream4');
+      // And away.
+      for (const [r, wide] of [[7, 30], [11, 34]]) {
+        for (let a = -wide; a <= wide; a += 4) {
+          const [x, y] = [16 + Math.cos((a * Math.PI) / 180) * r, 15 + Math.sin((a * Math.PI) / 180) * r];
+          pix.set(Math.round(x), Math.round(y - 1), MOTION);
+          pix.set(Math.round(x) + 1, Math.round(y - 1), MOTION);
+        }
+      }
+      pix.outline();
+    },
+  },
+
+  {
+    // A finger in the water: the hand from over the right shoulder, and the
+    // rings going away from where the end of it is.
+    name: 'verb-dip',
+    draw(pix) {
+      pix.disc(13, 23.5, 12, 6.5, 'sky2');
+      pix.disc(13, 24, 10.5, 5, 'sky1');
+      pix.ring(11.5, 23.5, 8.5, 4, 'sky3');
+      pix.ring(11.5, 23.5, 4.5, 2.2, MOTION);
+      // The sleeve, and the cuff of it.
+      pix.poly([[31, 0], [31, 9], [27, 13], [21, 7], [25, 1]], 'ember1');
+      pix.poly([[31, 0], [25, 1], [21, 7], [23, 9], [28, 4], [31, 3]], 'ember2');
+      pix.line(21, 7, 27, 13, 'cream1');
+      pix.line(20, 8, 26, 14, 'cream1');
+      // The hand, shut, and one finger of it not.
+      pix.poly([[20, 8], [26, 14], [24, 18], [20, 19], [16, 15], [16, 10]], 'cream2');
+      pix.poly([[19, 9], [16, 10], [16, 14], [20, 14], [23, 12]], 'cream3');
+      pix.line(19, 19, 21, 16, 'cream1');
+      pix.line(22, 19, 24, 16, 'cream1');
+      pix.poly([[16, 10], [18, 13], [15, 18], [12, 24], [10, 24], [12, 17]], 'cream3');
+      pix.line(16, 11, 13, 17, 'cream4');
+      pix.line(12, 18, 10, 23, 'cream4');
+      pix.line(17, 15, 13, 23, 'cream1');
+      pix.set(10, 24, 'cream4');
+      pix.outline();
+    },
+  },
+
+  {
+    // The plug, up on its chain, and what it was in: water going round and down.
+    name: 'verb-unplug',
+    draw(pix) {
+      pix.disc(12, 24, 11, 5.4, 'sky2');
+      pix.ring(12, 24, 11, 5.4, 'sky3');
+      pix.ring(12, 24.4, 7, 3.4, 'sky4');
+      pix.disc(12, 25, 3.6, 1.8, 'ink');
+      pix.line(5, 22, 9, 25, 'sky3');
+      pix.line(19, 26, 15, 25, 'sky3');
+      plugOnItsChain(pix, 21, 12);
+      // Up and away.
+      for (const x of [12, 13]) pix.line(x, 17, x, 7, MOTION);
+      pix.poly([[8, 9], [12, 4], [13, 4], [17, 9]], MOTION);
+      pix.outline();
+    },
+  },
+
+  {
+    // And the plug, on its way back to a hole in some boards.
+    name: 'verb-plug',
+    draw(pix) {
+      pix.poly([[1, 24], [8, 18], [25, 18], [31, 24], [24, 30], [6, 30]], 'wood2');
+      pix.line(4, 21, 28, 21, 'wood1');
+      pix.line(2, 25, 30, 25, 'wood1');
+      pix.line(8, 18, 25, 18, 'wood3');
+      pix.disc(16, 25, 7, 3.2, 'steel2');
+      pix.disc(16, 25.4, 5.6, 2.2, 'ink');
+      plugOnItsChain(pix, 16, 11);
+      for (const x of [5, 6]) pix.line(x, 4, x, 11, MOTION);
+      pix.poly([[1, 10], [10, 10], [6, 15], [5, 15]], MOTION);
+      pix.outline();
+    },
+  },
+
+  {
+    // A sheet on a line: pegged at one end, and still being pulled out along it.
+    name: 'verb-hang',
+    draw(pix) {
+      for (const x of [3, 28]) {
+        pix.line(x, 4, x, 29, 'wood3');
+        pix.line(x + 1, 4, x + 1, 29, 'wood1');
+      }
+      pix.line(4, 7, 27, 7, 'wood4');
+      // Down as far as it goes this side, and the last of it on its way across.
+      pix.poly([[5, 8], [15, 8], [17, 12], [14, 17], [15, 25], [5, 26]], 'cream3');
+      pix.poly([[12, 8], [15, 8], [17, 12], [14, 17], [15, 25], [12, 25], [11, 16]], 'cream2');
+      pix.line(8, 11, 9, 25, 'cream2');
+      pix.line(5, 8, 12, 8, 'cream4');
+      pix.line(5, 23, 14, 22, 'sky3');
+      for (const x of [6, 12]) {
+        pix.rect(x, 5, 2, 5, 'wood2');
+        pix.set(x, 5, 'wood4');
+      }
+      arrow(pix, 26, 14, 1, 0, 8);
+      pix.outline();
+    },
+  },
+
+  {
+    // The same sheet from the front with a light behind it, and something that has seen it.
+    name: 'verb-light-behind',
+    draw(pix) {
+      for (const x of [3, 28]) {
+        pix.line(x, 4, x, 29, 'wood3');
+        pix.line(x + 1, 4, x + 1, 29, 'wood1');
+      }
+      pix.line(4, 7, 27, 7, 'wood4');
+      pix.rect(5, 8, 22, 18, 'cream1');
+      pix.disc(15, 17, 10, 8, 'cream2');
+      pix.disc(15, 17, 7.6, 6.2, 'cream3');
+      pix.disc(15, 17, 5, 4.2, 'cream4');
+      pix.disc(15, 17, 2.4, 2, 'ember4');
+      for (const x of [3, 4, 28, 29]) pix.line(x, 8, x, 26, x === 3 || x === 28 ? 'wood3' : 'wood1');
+      for (const x of [7, 23]) pix.rect(x, 5, 2, 5, 'wood2');
+      // Two wings and a body, flat against it.
+      pix.poly([[21, 13], [25, 10], [25, 14], [22, 16]], 'ink');
+      pix.poly([[20, 13], [16, 10], [16, 14], [19, 16]], 'ink');
+      pix.rect(20, 12, 2, 5, 'ink');
+      pix.outline();
+    },
+  },
+
+  {
+    // The same finger that goes in the water, and what has walked up to the end of it.
+    name: 'verb-touch',
+    draw(pix) {
+      // The sleeve, and the cuff of it.
+      pix.poly([[31, 6], [31, 17], [28, 20], [21, 13], [25, 7]], 'ember1');
+      pix.poly([[31, 6], [25, 7], [21, 13], [23, 15], [28, 10], [31, 9]], 'ember2');
+      pix.line(21, 13, 27, 19, 'cream1');
+      pix.line(20, 14, 26, 20, 'cream1');
+      // The hand, shut, and one finger of it not.
+      pix.poly([[20, 14], [26, 20], [24, 24], [20, 25], [16, 21], [16, 16]], 'cream2');
+      pix.poly([[19, 15], [16, 16], [16, 20], [20, 20], [23, 18]], 'cream3');
+      pix.line(19, 25, 21, 22, 'cream1');
+      pix.line(22, 25, 24, 22, 'cream1');
+      pix.poly([[17, 16], [18, 20], [13, 20], [8, 20], [8, 17], [12, 17]], 'cream3');
+      pix.line(9, 17, 16, 17, 'cream4');
+      pix.line(9, 20, 17, 20, 'cream1');
+      // Standing on the end of it with its wings up.
+      pix.poly([[9, 14], [2, 6], [2, 11], [6, 15]], 'choc3');
+      pix.poly([[10, 14], [16, 5], [17, 10], [13, 15]], 'choc3');
+      pix.line(3, 7, 8, 13, 'wood4');
+      pix.line(15, 7, 11, 13, 'wood4');
+      pix.disc(4, 10, 1, 1, 'cream4');
+      pix.disc(14.6, 9.4, 1, 1, 'cream4');
+      pix.rect(9, 11, 2, 6, 'cream2');
+      pix.line(8, 9, 7, 7, 'choc3');
+      pix.line(11, 9, 12, 7, 'choc3');
+      pix.outline();
+    },
+  },
+
+  {
+    // The rod going back in the fork it was leaning in, with the line wound on.
+    name: 'verb-rod-back',
+    draw(pix) {
+      ground(pix, 12, 16);
+      // The forked stick, behind.
+      stick(pix, 23, 26, 21, 14);
+      pix.line(21, 14, 17, 9, 'wood3');
+      pix.line(22, 14, 18, 9, 'wood2');
+      pix.line(22, 14, 26, 9, 'wood3');
+      pix.line(23, 14, 27, 9, 'wood2');
+      // The rod, across it.
+      pix.line(14, 18, 25, 3, 'wood4');
+      pix.line(15, 18, 26, 3, 'wood2');
+      pix.line(10, 25, 14, 18, 'cream3');
+      pix.line(11, 25, 15, 18, 'cream2');
+      pix.line(12, 25, 16, 18, 'cream1');
+      pix.disc(17, 20, 2.4, 2.4, 'steel2');
+      pix.disc(16.6, 19.6, 1.4, 1.4, 'steel4');
+      arrow(pix, 7, 20, 0, 1, 9);
+      pix.outline();
+    },
+  },
+
+  {
+    // A hand up to a light, and what that is on the rock: ears, and a long nose.
+    name: 'verb-shadow',
+    draw(pix) {
+      pix.disc(14.5, 13.5, 13.5, 12.5, 'ember1');
+      pix.disc(14.5, 13.5, 12, 11, 'ember2');
+      pix.disc(14, 12.5, 10, 9, 'ember3');
+      pix.dither(5, 4, 19, 3, 'ember2');
+      pix.disc(13, 11, 5, 4, 'ember4');
+      pix.dither(7, 6, 13, 11, 'ember3');
+      pix.poly([[11, 4], [13, 3], [15, 9], [16, 9], [18, 3], [20, 4], [20, 12], [22, 18], [22, 25], [13, 25], [13, 17], [6, 16], [3, 14], [3, 12], [10, 9]], 'ink');
+      pix.set(12, 11, 'ember3');
+      pix.set(13, 11, 'ember3');
+      pix.line(4, 14, 9, 14, 'ember2');
+      // The sleeve, and the hand that it is.
+      pix.poly([[24, 27], [31, 25], [31, 31], [23, 31]], 'ember1');
+      pix.poly([[24, 27], [28, 26], [27, 31], [23, 31]], 'ember2');
+      pix.line(23, 26, 30, 24, 'cream1');
+      pix.poly([[22, 16], [24, 16], [25, 20], [27, 20], [28, 15], [30, 16], [29, 25], [23, 26], [22, 23], [17, 23], [17, 21], [21, 20]], 'cream2');
+      pix.line(22, 16, 23, 20, 'cream4');
+      pix.line(28, 16, 27, 20, 'cream3');
+      pix.poly([[18, 21], [23, 20], [26, 21], [25, 24], [23, 23], [18, 22]], 'cream3');
+      pix.outline();
+    },
+  },
+
+  {
+    // An ear, and a gap in a wall with something coming out of it.
+    name: 'verb-listen',
+    draw(pix) {
+      pix.poly([[1, 3], [8, 3], [9, 5], [9, 11], [1, 11]], 'stone3');
+      pix.line(1, 3, 8, 3, 'stone4');
+      pix.line(1, 11, 9, 11, 'stone1');
+      pix.poly([[1, 18], [7, 18], [8, 20], [8, 28], [1, 28]], 'stone2');
+      pix.line(1, 18, 7, 18, 'stone4');
+      pix.dither(2, 6, 5, 4, 'stone2');
+      pix.dither(2, 22, 5, 5, 'stone3');
+      pix.rect(1, 12, 6, 6, 'ink');
+      for (const [r, wide] of [[4, 34], [8, 34]]) {
+        for (let a = -wide; a <= wide; a += 6) {
+          const [x, y] = [6 + Math.cos((a * Math.PI) / 180) * r, 15 + Math.sin((a * Math.PI) / 180) * r];
+          pix.set(Math.round(x), Math.round(y), MOTION);
+          pix.set(Math.round(x) + 1, Math.round(y), MOTION);
+        }
+      }
+      // The rim of it, and what is inside the rim, and the way in.
+      pix.poly([[18, 6], [21, 3], [26, 3], [30, 7], [30, 14], [27, 19], [26, 24], [23, 28], [19, 28], [17, 25], [18, 20], [17, 15], [17, 9]], 'cream3');
+      pix.poly([[29, 8], [30, 8], [30, 14], [27, 19], [26, 24], [23, 28], [21, 28], [24, 24], [25, 19], [28, 14]], 'cream2');
+      pix.line(20, 4, 26, 3, 'cream4');
+      pix.line(18, 7, 20, 4, 'cream4');
+      pix.poly([[20, 9], [22, 6], [25, 6], [27, 9], [26, 14], [23, 17], [22, 21], [20, 20], [20, 15]], 'cream1');
+      pix.poly([[22, 10], [24, 9], [25, 11], [23, 14], [22, 14]], 'cream3');
+      pix.rect(19, 15, 3, 3, 'ink');
+      pix.set(20, 24, 'cream4');
+      pix.set(21, 25, 'cream4');
+      pix.outline();
+    },
+  },
+
+  {
+    // The end of a finger, over the same thing.
+    name: 'verb-cover',
+    draw(pix) {
+      pix.poly([[1, 3], [15, 3], [16, 5], [16, 11], [1, 11]], 'stone3');
+      pix.line(1, 3, 15, 3, 'stone4');
+      pix.line(1, 11, 16, 11, 'stone1');
+      pix.dither(3, 6, 11, 4, 'stone2');
+      pix.poly([[1, 22], [13, 22], [14, 24], [14, 29], [1, 29]], 'stone2');
+      pix.line(1, 22, 13, 22, 'stone4');
+      pix.dither(3, 25, 9, 4, 'stone3');
+      pix.poly([[1, 13], [6, 13], [6, 20], [1, 20]], 'stone3');
+      pix.line(1, 13, 6, 13, 'stone4');
+      pix.line(1, 20, 6, 20, 'stone1');
+      pix.rect(7, 12, 5, 10, 'ink');
+      // The sleeve, and the cuff of it, and the hand shut but for one finger.
+      pix.poly([[31, 8], [31, 20], [28, 23], [22, 16], [26, 9]], 'ember1');
+      pix.poly([[31, 8], [26, 9], [22, 16], [24, 18], [28, 12], [31, 11]], 'ember2');
+      pix.line(22, 15, 28, 22, 'cream1');
+      pix.line(21, 16, 27, 23, 'cream1');
+      pix.poly([[20, 15], [26, 22], [25, 26], [20, 27], [17, 23], [17, 17]], 'cream2');
+      pix.poly([[20, 16], [17, 17], [17, 21], [21, 21], [24, 20]], 'cream3');
+      pix.line(20, 27, 22, 23, 'cream1');
+      pix.line(23, 27, 25, 24, 'cream1');
+      pix.poly([[19, 16], [19, 20], [14, 20], [9, 20], [8, 18], [9, 16], [13, 16]], 'cream3');
+      pix.line(9, 16, 18, 16, 'cream4');
+      pix.line(10, 20, 18, 20, 'cream1');
+      pix.set(9, 17, 'cream4');
+      pix.set(10, 17, 'cream4');
+      pix.outline();
+    },
+  },
+
+  {
+    // Two thumbs, from behind, and a blade of grass held up between them.
+    name: 'verb-whistle',
+    draw(pix) {
+      for (const side of [0, 1]) {
+        const x = (at) => (side ? 31 - at : at);
+        const line = (x1, y1, x2, y2, ink) => pix.line(x(x1), y1, x(x2), y2, ink);
+        // The rest of the hand, shut, and narrower where it comes to the wrist.
+        pix.poly([[x(3), 17], [x(7), 14], [x(14), 15], [x(14), 31], [x(8), 31], [x(7), 27], [x(3), 23]], 'cream2');
+        line(4, 18, 8, 19, 'cream1');
+        line(3, 20, 7, 21, 'cream1');
+        line(4, 23, 8, 24, 'cream1');
+        line(8, 28, 8, 30, 'cream1');
+        // The thumb, standing up out of it, with the nail of it this way.
+        pix.poly([[x(9), 11], [x(10), 8], [x(13), 8], [x(14), 10], [x(14), 25], [x(12), 28], [x(9), 24]], 'cream3');
+        line(9, 12, 9, 24, 'cream1');
+        line(9, 11, 10, 8, 'cream2');
+        pix.poly([[x(11), 10], [x(13), 10], [x(13), 14], [x(11), 14]], 'cream4');
+        line(11, 19, 13, 19, 'cream2');
+      }
+      // It is held for as long as the thumbs are, and over the top of them it does as it likes.
+      pix.line(15, 7, 15, 26, 'green2');
+      pix.line(16, 7, 16, 26, 'green3');
+      pix.poly([[15, 8], [15, 4], [17, 1], [20, 1], [23, 2], [25, 5], [22, 4], [19, 4], [18, 8]], 'green3');
+      pix.line(15, 7, 16, 2, 'green2');
+      pix.line(18, 2, 22, 2, 'green4');
+      // And away.
+      for (const side of [-1, 1]) {
+        for (const [r, wide] of [[11, 20], [14, 25]]) {
+          for (let a = -wide; a <= wide; a += 4) {
+            const [dx, dy] = [Math.cos((a * Math.PI) / 180) * r, Math.sin((a * Math.PI) / 180) * r];
+            pix.set(Math.round(15.5 + side * dx), Math.round(12 + dy * 0.9), MOTION);
+          }
+        }
+      }
+      pix.outline();
+    },
+  },
+
+  {
+    // Up on it, with an arm out to each side.
+    name: 'verb-rail',
+    draw(pix) {
+      railEnd(pix, 15, 23);
+      balancing(pix, 15, 22, 3);
+      pix.outline();
+    },
+  },
+
+  {
+    // And down again, beside it.
+    name: 'verb-rail-off',
+    draw(pix) {
+      railEnd(pix, 8, 22);
+      pix.rect(15, 29, 15, 2, 'stone2');
+      pix.dither(15, 29, 15, 1, 'stone3');
+      pix.poly([[19, 13], [25, 13], [25, 22], [19, 22]], 'sky3');
+      pix.rect(19, 13, 2, 9, 'sky4');
+      pix.rect(24, 13, 1, 9, 'sky2');
+      pix.rect(17, 14, 2, 7, 'sky3');
+      pix.rect(25, 14, 2, 7, 'sky2');
+      pix.rect(17, 21, 2, 2, 'cream3');
+      pix.rect(25, 21, 2, 2, 'cream2');
+      pix.rect(19, 22, 2, 7, 'sky2');
+      pix.rect(19, 22, 1, 7, 'sky3');
+      pix.rect(23, 22, 2, 7, 'sky2');
+      head(pix, 22, 10);
+      arrow(pix, 8, 18, 0, 1, 10);
+      pix.outline();
+    },
+  },
+
+  {
+    // Up a ladder, as far as it goes.
+    name: 'verb-climb',
+    draw(pix) {
+      ladder(pix, 13, 3, 28);
+      arrow(pix, 25, 5, 0, -1, 12);
+      pix.outline();
+    },
+  },
+
+  {
+    // And back down it.
+    name: 'verb-climb-down',
+    draw(pix) {
+      ladder(pix, 13, 3, 28);
+      arrow(pix, 25, 26, 0, 1, 12);
+      pix.outline();
+    },
+  },
+
+  {
+    // And along it, to where it goes: two rails that meet, and an arrow up the middle of them.
+    name: 'verb-rail-on',
+    draw(pix) {
+      for (const [y, half] of [[28, 13], [23, 10], [19, 8], [15, 6], [12, 4]]) {
+        pix.line(16 - half - 1, y, 15 + half + 1, y, 'wood3');
+        if (y > 14) pix.line(16 - half - 1, y + 1, 15 + half + 1, y + 1, 'wood1');
+      }
+      for (const side of [-1, 1]) {
+        const x = (at) => 15.5 + side * at;
+        pix.line(Math.round(x(11.5)), 31, Math.round(x(1.5)), 5, 'steel4');
+        pix.line(Math.round(x(10.5)), 31, Math.round(x(1)), 6, 'steel3');
+        pix.line(Math.round(x(12.5)), 31, Math.round(x(2)), 5, 'steel2');
+      }
+      arrow(pix, 15, 10, 0, -1, 13, 'ember4');
+      pix.outline();
+    },
+  },
+
+  {
+    // Somebody a long way from a fire, and which way they are going.
+    name: 'verb-walk-back',
+    draw(pix) {
+      pix.rect(2, 26, 28, 2, 'stone2');
+      pix.dither(2, 26, 28, 1, 'stone3');
+      // It is small, because it is a long way off.
+      pix.line(3, 25, 11, 25, 'wood3');
+      pix.line(4, 24, 10, 24, 'wood2');
+      pix.poly([[5, 23], [3, 20], [4, 17], [6, 18], [7, 13], [10, 17], [11, 20], [9, 23]], 'ember2');
+      pix.poly([[6, 23], [5, 20], [6, 18], [7, 16], [9, 19], [8, 23]], 'ember3');
+      pix.poly([[6, 23], [7, 19], [8, 21], [8, 23]], 'ember4');
+      // Mid stride, and leaning into it.
+      pix.poly([[19, 12], [24, 12], [25, 19], [20, 19]], 'sky3');
+      pix.line(19, 12, 20, 18, 'sky4');
+      pix.line(24, 13, 25, 18, 'sky2');
+      pix.poly([[20, 19], [22, 19], [19, 25], [16, 25]], 'sky3');
+      pix.poly([[23, 19], [25, 19], [28, 25], [25, 25]], 'sky2');
+      pix.line(18, 14, 16, 18, 'sky3');
+      pix.line(17, 14, 15, 18, 'sky3');
+      pix.rect(14, 18, 2, 2, 'cream3');
+      head(pix, 21, 8);
+      arrow(pix, 5, 6, -1, 0, 10);
+      pix.outline();
+    },
+  },
+
+  {
+    // The book people sign, and the pencil that is kept with it.
+    name: 'verb-sign',
+    draw(pix) {
+      openBook(pix, 27);
+      for (const [y, to] of [[12, 13], [15, 11], [18, 13]]) pix.line(6, y, to, y + 1, 'cream1');
+      pix.line(18, 14, 23, 13, 'cream1');
+      // The pencil, with the point of it on the clean page.
+      pix.line(19, 20, 28, 5, 'ember4');
+      pix.line(20, 20, 29, 5, 'ember3');
+      pix.line(21, 20, 29, 7, 'ember2');
+      pix.set(28, 4, 'ember1');
+      pix.set(29, 4, 'ember1');
+      pix.set(19, 20, 'cream3');
+      pix.set(19, 21, 'steel1');
+      pix.set(18, 22, 'steel1');
+      pix.outline();
+    },
+  },
+
+  {
+    // A leaf of it on the way over to the right, which is back.
+    name: 'verb-page-back',
+    draw(pix) {
+      openBook(pix, 28);
+      leafUp(pix, 1);
+      arrow(pix, 10, 5, -1, 0, 11);
+      pix.outline();
+    },
+  },
+
+  {
+    // And to the left, which is on.
+    name: 'verb-page-on',
+    draw(pix) {
+      openBook(pix, 28);
+      leafUp(pix, -1);
+      arrow(pix, 21, 5, 1, 0, 11);
+      pix.outline();
+    },
+  },
+
+  {
+    // On its strap, and on the way to wherever they are going.
+    name: 'verb-radio-along',
+    draw(pix) {
+      const strap = [[5, 16], [7, 9], [11, 4], [16, 2], [21, 4], [25, 9], [27, 16]];
+      for (let i = 1; i < strap.length; i++) {
+        const [[x0, y0], [x1, y1]] = [strap[i - 1], strap[i]];
+        pix.line(x0, y0 + 1, x1, y1 + 1, 'wood2');
+        pix.line(x0, y0, x1, y1, 'wood4');
+      }
+      arrow(pix, 22, 11, 1, 0, 11);
+      radio(pix, 3, 15);
+      pix.outline();
+    },
+  },
+
+  {
+    // Back where it was, on top of the log.
+    name: 'verb-radio-back',
+    draw(pix) {
+      radio(pix, 3, 1);
+      arrow(pix, 15, 25, 0, 1, 8);
+      pix.rect(2, 27, 28, 4, 'wood2');
+      pix.line(2, 27, 29, 27, 'wood3');
+      pix.line(4, 29, 14, 29, 'wood1');
+      pix.line(18, 30, 27, 30, 'wood1');
+      pix.outline();
+    },
+  },
+
+  {
+    // Shut, and on its way down into the tin.
+    name: 'verb-put-away',
+    draw(pix) {
+      pix.poly([[9, 4], [23, 4], [23, 16], [9, 16]], 'green2');
+      pix.poly([[9, 4], [12, 4], [12, 16], [9, 16]], 'green1');
+      pix.line(13, 5, 22, 5, 'green3');
+      pix.rect(15, 8, 6, 3, 'cream3');
+      pix.line(23, 5, 23, 16, 'cream2');
+      arrow(pix, 5, 14, 0, 1, 9);
+      arrow(pix, 27, 14, 0, 1, 9);
+      // The front of the tin, and what can be seen of the back of it.
+      pix.line(6, 17, 25, 17, 'steel2');
+      pix.poly([[4, 19], [28, 19], [27, 28], [5, 28]], 'steel3');
+      pix.line(4, 19, 28, 19, 'cream4');
+      pix.line(6, 27, 26, 27, 'steel2');
+      pix.poly([[22, 20], [27, 20], [26, 27], [21, 27]], 'steel2');
+      pix.outline();
+    },
+  },
 ];
+
+/** A book lying open: two pages that come up from the middle, and a green cover under both. */
+function openBook(pix, foot) {
+  pix.poly([[3, foot - 17], [16, foot - 14], [29, foot - 17], [29, foot], [16, foot + 1], [3, foot]], 'green2');
+  pix.poly([[4, foot - 18], [11, foot - 18], [15, foot - 16], [15, foot - 1], [11, foot - 3], [4, foot - 3]], 'cream4');
+  pix.poly([[28, foot - 18], [21, foot - 18], [17, foot - 16], [17, foot - 1], [21, foot - 3], [28, foot - 3]], 'cream3');
+  pix.line(16, foot - 15, 16, foot - 1, 'cream1');
+  pix.line(4, foot - 2, 11, foot - 2, 'cream2');
+  pix.line(28, foot - 2, 21, foot - 2, 'cream2');
+}
+
+/** One page of that, up on its edge and leaning the way it is going. */
+function leafUp(pix, way) {
+  const at = (x) => 16 + (x - 16) * way;
+  pix.poly([[16, 26], [at(19), 12], [at(24), 9], [at(22), 23]], 'cream2');
+  pix.line(16, 26, at(19), 12, 'cream4');
+  pix.line(at(19), 12, at(24), 9, 'cream4');
+}

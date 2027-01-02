@@ -29,11 +29,15 @@ import {
   type BarkKind,
   type LeafKind,
 } from './floraAtlas.js';
-import { PS1_FOG, PS1_HAZE, createPs1Material, type RenderSettings } from './ps1.js';
+import { GUST, GUST_GLSL } from './gust.js';
+import { PS1_FOG, PS1_BEAM, PS1_HAZE, createPs1Material, type RenderSettings } from './ps1.js';
+
+/** As hard as it blows, metres a second. What is over that does nothing more to a tree. */
+export const FULL_WIND_MS = 9;
 
 /** The things that happen to every tree at once. One object, shared by reference. */
 export interface FloraUniforms {
-  /** Which way the wind is going, as a unit x and z, and how hard, 0..1. */
+  /** Which way the wind is going, as a unit x and z, and how hard, 0..1. What a line of it on its way over has more than that is `GUST`'s. */
   uWind: THREE.IUniform<THREE.Vector3>;
   uFloraTime: THREE.IUniform<number>;
   /** How much snow has settled, 0..1. */
@@ -42,7 +46,12 @@ export interface FloraUniforms {
   uFloraAloft: THREE.IUniform<THREE.Vector3>;
   /** Where somebody is wading through it, as x and z. */
   uWalker: THREE.IUniform<THREE.Vector2>;
+  /** How high the water here once came, up the world, or nowhere near. */
+  uHighWater: THREE.IUniform<number>;
 }
+
+/** Where it never did. */
+export const NO_FLOOD = -1e4;
 
 export function createFloraUniforms(): FloraUniforms {
   return {
@@ -51,6 +60,7 @@ export function createFloraUniforms(): FloraUniforms {
     uFloraSnow: { value: 0 },
     uFloraAloft: { value: new THREE.Vector3(0.05, 0.07, 0.1) },
     uWalker: { value: new THREE.Vector2(1e4, 1e4) },
+    uHighWater: { value: NO_FLOOD },
   };
 }
 
@@ -129,6 +139,7 @@ export function getBrushTile(kinds: readonly BrushKind[], seed: number): FloraTi
 const FLORA_VERTEX = /* glsl */ `
 attribute vec3 aFlora;
 uniform vec3 uWind;
+${GUST_GLSL}
 uniform vec2 uWalker;
 uniform float uFloraTime;
 uniform float uField;
@@ -139,6 +150,11 @@ varying float vSkyward;
 varying float vRootPhase;
 varying float vBow;
 
+/* How hard it is blowing there, 0..1. */
+float windThere(float gusts) {
+  return min(uWind.z + gusts / ${FULL_WIND_MS.toFixed(1)}, 1.0);
+}
+
 /*
  * A tree in wind, in world space so a whole wood leans one way.
  *
@@ -148,12 +164,13 @@ varying float vBow;
  */
 vec3 floraWind(vec3 world, vec3 root) {
   float h = max(world.y - root.y, 0.0);
+  float hard = windThere(gustAt(root.xz));
   float phase = dot(root.xz, vec2(0.37, 0.53));
   float gust = sin(uFloraTime * 0.9 + phase * 0.6 - dot(root.xz, uWind.xy) * 0.14);
   float bend = 0.55 * h * h / (h * h + 150.0);
   float whip = sin(uFloraTime * 2.7 + phase * 1.7 + h * 1.1 + world.x * 0.8 + world.z * 1.1);
-  world.xz += uWind.xy * uWind.z * (bend * (0.6 + 0.5 * gust) + aFlora.y * (0.5 + 0.8 * whip));
-  world.y -= uWind.z * aFlora.y * 0.4 * whip;
+  world.xz += uWind.xy * hard * (bend * (0.6 + 0.5 * gust) + aFlora.y * (0.5 + 0.8 * whip));
+  world.y -= hard * aFlora.y * 0.4 * whip;
   return world;
 }
 
@@ -165,6 +182,9 @@ vec3 floraWind(vec3 world, vec3 root) {
  * line bent so that it is not a ripple tank, and every plant bows as it goes
  * by and stands up behind it. How far over it is goes to the fragment stage:
  * a field in wind is seen as bands of light more than as movement.
+ *
+ * And when a line of wind comes over it that is as hard as that, "the grass goes
+ * flat": it lies down and it stays down, until that has gone by.
  */
 vec3 fieldWind(vec3 world, vec3 root) {
   float h = max(world.y - root.y, 0.0);
@@ -173,8 +193,11 @@ vec3 fieldWind(vec3 world, vec3 root) {
   float front = sin(downwind * 0.8 - uFloraTime * 2.3 + 1.4 * sin(abeam * 0.33 + downwind * 0.1));
   float rush = pow(0.5 + 0.5 * front, 1.7);
   float shiver = sin(uFloraTime * 6.1 + dot(root.xz, vec2(3.1, 4.7)) + h * 3.0);
-  vBow = uWind.z * rush;
-  float over = uWind.z * (0.3 + 1.5 * rush + 0.16 * shiver);
+  float gusts = gustAt(root.xz);
+  float hard = windThere(gusts);
+  float lies = smoothstep(2.5, 6.0, gusts);
+  vBow = mix(hard * rush, 0.8 + 0.3 * rush, lies);
+  float over = mix(hard * (0.3 + 1.5 * rush + 0.16 * shiver), 2.15 + 0.12 * rush + 0.06 * shiver, lies);
   world.xz += uWind.xy * aFlora.y * over;
   world.y -= aFlora.y * 0.45 * over * over;
   // Parted by whoever is walking through it, and closed again behind them.
@@ -219,6 +242,7 @@ uniform float uLeafGain;
 uniform float uBarkGain;
 uniform vec2 uThin;
 uniform vec3 uFloraAloft;
+uniform float uHighWater;
 varying vec3 vFlora;
 varying vec3 vAirRay;
 varying float vSkyward;
@@ -244,6 +268,13 @@ const FLORA_MAP = /* glsl */ `
 /* Bark arrives in its own colours. Foliage is grey and takes the campsite's. */
 diffuseColor.rgb = mix( vec3( uBarkGain ), diffuseColor.rgb * uLeafGain, vFlora.x );
 diffuseColor *= ps1Sampled;
+/*
+ * "A dark tide line on every trunk at exactly that height." All of them at the
+ * one height, whatever the tree and however it leans, because it was the water
+ * that drew it; and what was under that for a while has never been as pale since.
+ */
+float floraUnder = uHighWater - vAirRay.y - cameraPosition.y;
+if ( floraUnder > 0.0 && vFlora.x < 0.5 ) diffuseColor.rgb *= floraUnder < 0.15 ? vec3( 0.3, 0.28, 0.26 ) : vec3( 0.72, 0.7, 0.68 );
 /*
  * Leaves that turn over. An aspen's leaf is pale underneath and hangs on a
  * flat stalk, so the tree glitters in air too still to feel. Done to the
@@ -272,8 +303,10 @@ if ( uFloraSnow > 0.0 ) {
 const FLORA_FOG = /* glsl */ `
 #ifdef USE_FOG
   float floraRise = clamp( normalize( vAirRay ).y, 0.0, 1.0 );
-  vec3 floraAir = mix( ps1Air( vViewPosition ), uFloraAloft, smoothstep( ${DOME_ALOFT.from.toFixed(3)}, ${DOME_ALOFT.to.toFixed(3)}, floraRise ) );
-  gl_FragColor.rgb = mix( gl_FragColor.rgb, floraAir, ${PS1_HAZE} );
+  float haze = ${PS1_HAZE};
+  vec3 floraAir = mix( ps1Air( vViewPosition, haze ), uFloraAloft, smoothstep( ${DOME_ALOFT.from.toFixed(3)}, ${DOME_ALOFT.to.toFixed(3)}, floraRise ) * ( 1.0 - uMist.x ) );
+  gl_FragColor.rgb = mix( gl_FragColor.rgb, floraAir, haze );
+  ${PS1_BEAM}
 #endif
 `;
 
@@ -315,13 +348,15 @@ export function createFloraMaterial(options: FloraMaterialOptions): THREE.MeshSt
     uField: { value: options.field ? 1 : 0 },
     uReach: { value: options.reach ?? 1e6 },
     uSnowHold: { value: options.snowHold ?? 1 },
+    // All that is low has come up since.
+    ...(options.field ? { uHighWater: { value: NO_FLOOD } } : {}),
   };
   material.userData['uBarkGain'] = own.uBarkGain;
 
   const base = material.onBeforeCompile;
   material.onBeforeCompile = (shader, renderer) => {
     base.call(material, shader, renderer);
-    Object.assign(shader.uniforms, options.shared, own);
+    Object.assign(shader.uniforms, options.shared, GUST, own);
     shader.vertexShader = replaceOnce(shader.vertexShader, 'void main() {', `${FLORA_VERTEX}\nvoid main() {`);
     shader.vertexShader = replaceOnce(shader.vertexShader, '#include <project_vertex>', FLORA_PROJECT);
     let fragment = shader.fragmentShader;

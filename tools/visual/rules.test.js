@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { HEALTH, TOLERANCE, checkFrameHealth } from './rules.mjs';
+import { SAME, checkFrameHealth } from './rules.mjs';
 import { ASSERT_AT, KNOWN_DEVIATIONS, STATIC_BUDGETS } from '../budgets.mjs';
 
 /**
@@ -85,25 +85,31 @@ describe('frame health', () => {
   });
 });
 
-describe('tolerances', () => {
-  it('covers every stage the suite captures, or falls back to a default', () => {
-    expect(TOLERANCE.default).toBeGreaterThan(0);
-    for (const [stage, value] of Object.entries(TOLERANCE)) {
-      expect(value, `${stage} tolerance`).toBeGreaterThan(0);
-      // A tolerance above 25 % of the frame is not a regression test any more.
-      expect(value, `${stage} tolerance`).toBeLessThanOrEqual(0.25);
+describe('what counts as the same picture', () => {
+  /** How far apart two colours are to Playwright, which has it from pixelmatch. The most there can be is 35,215. */
+  const apart = (red, green, blue) => {
+    const y = 0.29889531 * red + 0.58662247 * green + 0.11448223 * blue;
+    const i = 0.59597799 * red - 0.2741761 * green - 0.32180189 * blue;
+    const q = 0.21147017 * red - 0.52261711 * green + 0.31114694 * blue;
+    return Math.sqrt((0.5053 * y * y + 0.299 * i * i + 0.1957 * q * q) / 35215);
+  };
+  /** One of the thirty-two steps the game has of each. */
+  const STEP = 255 / 31;
+
+  it('counts a dot that is one step of any colour away', () => {
+    for (const [name, colour] of Object.entries({ red: [STEP, 0, 0], green: [0, STEP, 0], blue: [0, 0, STEP], grey: [STEP, STEP, STEP] })) {
+      expect(apart(...colour), `one step of ${name}`).toBeGreaterThan(SAME.threshold);
     }
   });
 
-  it('stays above the measured noise floor of 3 % everywhere', () => {
-    for (const [stage, value] of Object.entries(TOLERANCE)) {
-      expect(value, `${stage} would be flaky`).toBeGreaterThanOrEqual(0.03);
-    }
+  it('and not one that has only been rounded the other way', () => {
+    // The worn plastic of the handheld is laid over the game by the browser, and two browsers round it differently.
+    expect(apart(2, 2, 2)).toBeLessThan(SAME.threshold);
   });
 
-  it('keeps the pixel threshold loose enough for the dither but not for a repaint', () => {
-    expect(HEALTH.pixelThreshold).toBeGreaterThan(0.1);
-    expect(HEALTH.pixelThreshold).toBeLessThan(0.4);
+  it('lets through what another browser makes of it, and little more', () => {
+    expect(SAME.ratio).toBeGreaterThanOrEqual(0.0023 * 2);
+    expect(SAME.ratio).toBeLessThanOrEqual(0.02);
   });
 });
 

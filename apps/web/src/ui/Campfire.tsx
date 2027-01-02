@@ -116,7 +116,7 @@ export function CampfirePanel({
     fire.roster.everyone
       .map((p) => `${p.accountId}:${p.phase}:${p.activity}:${String(p.blocked)}:${p.volume}:${String(p.micMuted)}`)
       .join(','),
-    fire.authority.holderOf(MARSHMALLOW_OBJECT_ID) ?? '',
+    fire.roster.everyone.map((p) => `${String(fire.roasts(p.accountId))}${String(fire.canHandTo(p.accountId))}`).join(','),
   ].join('·');
   const page = useMemo(() => campfirePage(fire, draft), [fire, draft, stamp]);
 
@@ -172,7 +172,6 @@ export function campfirePage(
   const presses: Record<string, () => void> = {};
 
   const people = fire.roster.everyone;
-  const holder = fire.authority.holderOf(MARSHMALLOW_OBJECT_ID);
   const voiceReady = fire.voice.status === 'ready';
 
   blocks.push({ kind: 'heading', id: 'title', level: 1, text: 'At the fire' });
@@ -216,7 +215,7 @@ export function campfirePage(
       kind: 'body',
       id: `doing-${person.accountId}`,
       tone: 'soft',
-      text: describePerson(person.phase, person.activity, person.micMuted, holder === person.accountId),
+      text: describePerson(person.phase, person.activity, person.micMuted, fire.roasts(person.accountId)),
     });
 
     const volumeId = `volume-${person.accountId}`;
@@ -254,7 +253,7 @@ export function campfirePage(
           kind: 'button',
           id: offerId,
           label: `Hand the stick to ${person.name}`,
-          disabled: holder !== fire.accountId || person.phase !== 'here',
+          disabled: !fire.canHandTo(person.accountId),
         },
         {
           kind: 'button',
@@ -272,8 +271,10 @@ export function campfirePage(
     id: 'voice-note',
     tone: 'soft',
     text: voiceReady
-      ? `Spatial voice through ${fire.voice.provider ?? 'the room'}. Never recorded.`
-      : `No voice here — ${fire.voice.reason ?? 'nothing is configured'}. Text and gesture carry the fire, and always can.`,
+      ? 'You hear them from where they sit. Never recorded.'
+      : // Why not is for whoever looks after the service. It used to be printed
+        // here, down to the names of the settings that were missing.
+        'No voice at this fire. You can type, or wave.',
   });
   const voiceControls: PanelControl[] = VOICE_MODES.map((mode) => {
     presses[`voice-${mode.id}`] = () => fire.requestVoice('set_mode', { mode: mode.id });
@@ -343,7 +344,7 @@ export function campfirePage(
     kind: 'body',
     id: 'leave-note',
     tone: 'soft',
-    text: 'Walking off keeps you on the trail for a few seconds, so the others see you go.',
+    text: 'If you walk off, they see you go.',
   });
   presses['walk-off'] = () => fire.depart('walk_off');
   presses['leave-now'] = () => fire.depart('immediate');
@@ -362,15 +363,16 @@ export function campfirePage(
 function statusLine(fire: Campfire): string {
   switch (fire.status) {
     case 'joined':
-      // A round trip, because a slow one is worth knowing about. Not a tick
-      // count: this is a campsite, and nobody wants a telemetry readout.
-      return fire.catchingUp ? 'catching up with the fire…' : `at the fire · ${Math.round(fire.latencyMs)} ms`;
+      // A slow round trip is worth knowing about, and worth knowing about in
+      // words: this is a campsite, and nobody wants a telemetry readout.
+      if (fire.catchingUp) return 'catching up with the fire…';
+      return fire.latencyMs > 400 ? 'at the fire · it is a long way off' : 'at the fire';
     case 'joining':
       return 'walking in…';
     case 'connecting':
       return 'finding the trail…';
     case 'reconnecting':
-      return `the trail went quiet — ${fire.statusDetail ?? 'trying again'}`;
+      return 'the trail went quiet · trying again';
     case 'alone':
       return fire.statusDetail ?? 'your own fire';
     default:

@@ -14,8 +14,10 @@ import { currentCampsite, rootSeed } from './state/journey.js';
 import {
   arrive,
   beginRoasting,
+  Rng,
   SIM_DT,
   bite,
+  bringIn,
   castLine,
   finishRoasting,
   holdComponent,
@@ -43,9 +45,11 @@ import {
   layFuel,
   type FuelGrade,
   toggleTorch,
+  twistTorchHead,
   vec3,
 } from '@somemore/sim';
 import { App } from './App.js';
+import { installPixelFace } from './render/pixelFace.js';
 import { LAYOUT, campFurniture } from './scene/layout.js';
 import { facingForSkyAzimuth, pitchForSkyAltitude, reclineLift } from './scene/skyAim.js';
 import { overlayForBoot } from './net/overlay.js';
@@ -194,16 +198,11 @@ if (typeof window !== 'undefined') {
         described: describeArmful(store.state.ritual.gathering),
       }),
       fuelPatches: () =>
-        store.state.ritual.gathering.patches.map((p) => ({
-          id: p.id,
-          woodId: p.woodId,
-          grade: p.grade,
-          x: p.x,
-          z: p.z,
-          moisture: p.moisture,
-          remaining: p.remaining,
-          foundAs: p.foundAs,
-        })),
+        store.state.ritual.gathering.patches.map((p) => {
+          // Where it is, which is for the campground to say.
+          const { x, z } = handle.walkable?.interactables.find(({ id }) => id === p.id) ?? p;
+          return { id: p.id, woodId: p.woodId, grade: p.grade, x, z, moisture: p.moisture, remaining: p.remaining, foundAs: p.foundAs };
+        }),
       // --- Secondary activities (spec §5.2) --------------------------------
       // The same entry points the interface calls when a player walks up to
       // the log, the shore or the water and touches something.
@@ -212,6 +211,7 @@ if (typeof window !== 'undefined') {
         toggleTorch(store.state.ritual, on as boolean | undefined),
       ),
       focusTorch: wrap((focus = 0.5) => setTorchFocus(store.state.ritual, focus as number)),
+      twistTorch: wrap(() => twistTorchHead(store.state.ritual)),
       takeStone: wrap((id?: unknown) => takeStone(store.state.ritual, id as string | undefined)),
       skipStone: wrap((power = 0.9, elevation = 0.08, tilt = 0.32, spin = 0.85, bearing = 0) => {
         const ritual = store.state.ritual;
@@ -296,6 +296,25 @@ if (typeof window !== 'undefined') {
        */
       skyTargets: () =>
         skyTargets(store.state.ritual.stargazing, store.state.ritual.weather.cloudCover),
+      /**
+       * Has one of this campsite's animals come now rather than when it feels
+       * like it, and gives it as long as it takes to get to where it was going.
+       */
+      bringIn: wrap((speciesId: unknown) => {
+        const { ritual } = store.state;
+        const swarm = ritual.wildlife.swarms.find((each) => each.speciesId === speciesId);
+        if (swarm) {
+          stepRitual(ritual, SIM_DT);
+          Object.assign(swarm, { out: 1, hushed: 0 });
+          return { position: swarm.about[0] };
+        }
+        const animal = bringIn(ritual.wildlife, speciesId as string, new Rng(7));
+        if (!animal) return null;
+        // One that goes by is where it was going when it is halfway there.
+        const isThere = (): boolean => (animal.species.haunt?.passes ? (animal.way?.stretches.length ?? 0) < 2 : animal.way?.stretches.length === 0);
+        for (let i = 0; i < 120 / SIM_DT && !isThere(); i++) stepRitual(ritual, SIM_DT);
+        return animal;
+      }),
       beginRoasting: wrap(() => beginRoasting(store.state.ritual)),
       finishRoasting: wrap(() => finishRoasting(store.state.ritual)),
       holdComponent: wrap(() => holdComponent(store.state.ritual)),
@@ -334,6 +353,7 @@ if (typeof window !== 'undefined') {
 const container = document.getElementById('root');
 if (!container) throw new Error('Missing #root');
 
+installPixelFace();
 createRoot(container).render(
   <StrictMode>
     <App store={store} />

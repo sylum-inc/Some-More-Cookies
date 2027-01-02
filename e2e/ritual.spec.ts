@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { act, advanceUntil, capture, readWorld, runMachine, waitForWorld } from './helpers.js';
+import { act, advanceSeconds, advanceUntil, capture, readWorld, runMachine, waitForWorld } from './helpers.js';
 import { waitForCameraStill } from './stages.js';
 
 /**
@@ -414,7 +414,7 @@ test.describe('accessibility', () => {
 
     // Before a key is touched the line teaches the gesture, because a pointer
     // is what most people arrive with.
-    await expect(page.getByTestId('guidance')).toContainText('Drag');
+    await expect(page.getByTestId('guidance')).toContainText('drag');
 
     const before = await rotation();
     // No waiting between presses, deliberately. Every press must reach the
@@ -428,7 +428,8 @@ test.describe('accessibility', () => {
 
     // And having used a key, the line now names the keys. The non-gestural
     // path is worth little if nobody is told it is there (spec §12).
-    await expect(page.getByTestId('guidance')).toContainText('Arrows');
+    await expect(page.getByTestId('guidance')).toContainText('left and right');
+    await expect(page.getByTestId('guidance')).not.toContainText('drag');
   });
 });
 
@@ -484,7 +485,10 @@ test.describe('the last two acts are acts, not buttons', () => {
 
     // Nothing offering to do it for you.
     await offScreenButOffered(page, /take it to the plate/i);
-    await expect(page.getByTestId('guidance')).toContainText(/pull/i);
+    // And how it comes off is said once it is worth taking off.
+    await expect(page.getByTestId('guidance')).not.toContainText(/pull/i);
+    await page.evaluate(() => window.__someMore!.store.state.ritual.marshmallow.patches.forEach((patch) => void (patch.brown = 0.6)));
+    await expect(page.getByTestId('guidance')).toContainText(/pull right back/i);
 
     const box = page.viewportSize()!;
     await page.mouse.move(box.width / 2, box.height * 0.35);
@@ -504,6 +508,31 @@ test.describe('the last two acts are acts, not buttons', () => {
     expect(await page.evaluate(() => window.__someMore!.store.state.ritual.stage)).toBe(
       'assembling',
     );
+  });
+
+  /*
+   * One that is left on fire for long enough drops off. There was a bare stick
+   * then, and the only thing that said how to go on from there was a button
+   * nobody with a finger could see.
+   */
+  test('one that has dropped into the fire is followed by another, for pulling the stick back', async ({ page }) => {
+    await page.goto('/?camp=camp-dropped&env=pine_hollow');
+    await page.waitForFunction(() => Boolean(window.__someMore?.three));
+    await act(page, 'arrive');
+    await act(page, 'beginRoasting');
+    await waitForWorld(page, "r.stage === 'roasting'", 'roasting');
+    await page.evaluate(() => void Object.assign(window.__someMore!.store.state.ritual.marshmallow, { fallen: true }));
+    const guidance = page.getByTestId('guidance');
+    await expect(guidance).toContainText('It fell in. pull right back take another');
+    await expect.poll(async () => (await guidance.boundingBox())?.width ?? 0, { message: 'where it can be read', timeout: 10_000 }).toBeGreaterThan(100);
+
+    const box = page.viewportSize()!;
+    await page.mouse.move(box.width / 2, box.height * 0.35);
+    await page.mouse.down();
+    await page.mouse.move(box.width / 2, box.height * 0.99, { steps: 20 });
+    await page.mouse.up();
+    await waitForWorld(page, "r.stage === 'roasting' && !r.marshmallow.fallen", 'another one on the stick', 10_000);
+    await expect(guidance).not.toContainText('It fell in');
   });
 
   test('the sandwich comes out because you lift it out', async ({ page }) => {
@@ -563,7 +592,7 @@ test.describe('the last two acts are acts, not buttons', () => {
     await page.waitForTimeout(1200);
 
     await offScreenButOffered(page, /^take it$/i);
-    await expect(page.getByTestId('guidance')).toContainText(/lift/i);
+    await expect(page.getByTestId('guidance')).toHaveText('pull it out');
 
     /*
      * Found by looking, not computed: the reveal is a composed shot and the
@@ -592,6 +621,125 @@ test.describe('the last two acts are acts, not buttons', () => {
     expect(taken, 'the sandwich could not be lifted off the tray by hand').toBe(true);
     expect(await page.evaluate(() => window.__someMore!.store.state.ritual.stage)).toBe('eating');
   });
+
+  /*
+   * To somebody with keys they are buttons. Most people who walk with W, A, S
+   * and D have a mouse in the other hand, and press a button with that. It was
+   * gone before the press was over: a press said "a pointer, then", and to
+   * somebody with a pointer these two are not shown.
+   */
+  test('with a hand on the keys they are buttons, and a mouse can press them', async ({ page }) => {
+    await page.goto('/?camp=camp-lift&env=pine_hollow');
+    await page.waitForFunction(() => Boolean(window.__someMore?.three));
+    await act(page, 'arrive');
+    await act(page, 'beginRoasting');
+    await waitForWorld(page, "r.stage === 'roasting'", 'roasting');
+
+    await page.keyboard.press('ArrowRight');
+    await page.getByRole('button', { name: 'Take it to the plate' }).click({ timeout: 10_000 });
+    await waitForWorld(page, "r.stage === 'assembling'", 'off the fire');
+    await expect(page.getByTestId('guidance'), 'it took them for somebody with no keys').toContainText('Enter');
+
+    await page.evaluate(() => {
+      const { holdComponent, placeComponent } = window.__someMore!.actions;
+      for (let i = 0; i < 4; i += 1) {
+        holdComponent!();
+        placeComponent!();
+      }
+    });
+    await runMachine(page);
+    await page.getByRole('button', { name: 'Take it', exact: true }).click({ timeout: 10_000 });
+    await waitForWorld(page, "r.stage === 'eating'", 'off the tray');
+  });
+});
+
+test.describe('a finished one, with nothing but the keys', () => {
+  /*
+   * "Take it out." "Bite from whichever side you like." And there was no key for
+   * either of them: there was a button to be tabbed to, or eight.
+   */
+  test('one key takes it out and bites it, and it is the one it says', async ({ page }) => {
+    await page.goto('/?camp=camp-lift&env=pine_hollow');
+    await page.waitForFunction(() => Boolean(window.__someMore?.three));
+    await act(page, 'arrive');
+    await act(page, 'beginRoasting');
+    await waitForWorld(page, "r.stage === 'roasting'", 'roasting');
+    await page.keyboard.press('ArrowRight');
+    await act(page, 'finishRoasting');
+    await waitForWorld(page, "r.stage === 'assembling'", 'off the fire');
+    for (let i = 0; i < 4; i += 1) {
+      await act(page, 'holdComponent');
+      await act(page, 'placeComponent');
+    }
+    await runMachine(page);
+    const guidance = page.getByTestId('guidance');
+    await expect(guidance).toHaveText('Enter take it out');
+    await page.keyboard.press('Enter');
+    await waitForWorld(page, "r.stage === 'eating'", 'in their hand', 10_000);
+    await expect(guidance).toHaveText('Enter take a bite');
+    await page.keyboard.press('Enter');
+    await waitForWorld(page, 'r.bite.bites === 1', 'a bite', 10_000);
+    await expect(guidance, 'and then they know').toHaveText('');
+    let bites = 1;
+    while (bites < 16 && (await page.evaluate(() => window.__someMore!.store.state.ritual.stage)) === 'eating') {
+      await page.keyboard.press('Enter');
+      bites += 1;
+      await waitForWorld(page, `r.bite.bites === ${String(bites)} || r.stage === 'after'`, `bite ${String(bites)}`, 10_000);
+    }
+    // eslint-disable-next-line no-console
+    console.log(`  gone in ${String(bites)}`);
+    await waitForWorld(page, "r.stage === 'after'", 'all of it', 10_000);
+  });
+});
+
+/*
+ * There was one in an evening. The second was roasted, built, carried over and
+ * frozen like the first, and then the door opened on nothing, with that person at
+ * the machine for the rest of the night.
+ */
+test('there is another one after it', async ({ page }) => {
+  await page.goto('/?camp=camp-another&env=pine_hollow');
+  await page.waitForFunction(() => Boolean(window.__someMore?.three));
+  await act(page, 'arrive');
+  const smore = () =>
+    page.evaluate(() => {
+      const { store, three } = window.__someMore!;
+      const { stage, onTray, sandwich, bite } = store.state.ritual;
+      let drawn = 0;
+      three!.scene.traverse(({ name }) => {
+        if (name === 'sandwich') drawn += 1;
+      });
+      return { stage, waiting: onTray?.id ?? null, had: sandwich?.id ?? null, bites: bite.bites, drawn };
+    });
+
+  const made: (string | null)[] = [];
+  for (const which of ['the first', 'the second']) {
+    await act(page, 'beginRoasting');
+    await advanceSeconds(page, 3);
+    await act(page, 'finishRoasting');
+    await waitForWorld(page, "r.stage === 'assembling'", `building ${which}`, 30_000);
+    for (let piece = 0; piece < 4; piece += 1) {
+      await act(page, 'holdComponent');
+      await act(page, 'placeComponent');
+    }
+    await runMachine(page);
+    await page.waitForTimeout(600);
+
+    const there = await smore();
+    expect(there, `${which}, on the tray`).toMatchObject({ stage: 'reveal', had: made[made.length - 1] ?? null, drawn: 1 });
+    expect(there.waiting, `${which}, on the tray`).not.toBeNull();
+    made.push(there.waiting);
+
+    // By the button that a key can get to, which is the one that says it is there.
+    await page.getByRole('button', { name: /^take it$/i }).focus();
+    await page.keyboard.press('Enter');
+    await waitForWorld(page, "r.stage === 'eating'", `${which}, in hand`, 30_000);
+    await page.waitForTimeout(600);
+    expect(await smore(), `${which}, in hand`).toEqual({ stage: 'eating', waiting: null, had: there.waiting, bites: 0, drawn: 1 });
+    for (let side = 0; side < 40 && (await smore()).stage === 'eating'; side += 1) await act(page, 'bite', side % 8);
+    expect((await smore()).stage, `${which}, eaten`).toBe('after');
+  }
+  expect(new Set(made).size, 'two of them').toBe(2);
 });
 
 test.describe('exploration', () => {
@@ -826,6 +974,27 @@ test.describe('leaving the s’more out', () => {
     await act(page, 'takeSandwich');
     await waitForWorld(page, "r.stage === 'eating'", 'eating');
 
+    /*
+     * Out where the ground rolls, with the fire behind them. It was drawn at
+     * the height of the fire wherever they put it, which out here is some way
+     * down inside the ground.
+     */
+    await waitForCameraStill(page);
+    await page.evaluate(() => {
+      const player = window.__someMore!.player!;
+      Object.assign(player.position, { x: 6.9, z: 0 });
+      player.facing = 0;
+      player.pitch = -0.3;
+      const heights: number[] = [];
+      (window as unknown as { __heights: number[] }).__heights = heights;
+      const look = (): void => {
+        const put = window.__someMore!.three!.scene.getObjectByName('offering');
+        if (put) heights.push((put.children[0] ?? put).getWorldPosition(put.position.clone()).y);
+        if (heights.length < 60) requestAnimationFrame(look);
+      };
+      requestAnimationFrame(look);
+    });
+
     const leave = page.getByRole('button', { name: 'Leave it out' });
     await expect(leave).toBeVisible();
     await leave.click();
@@ -853,6 +1022,37 @@ test.describe('leaving the s’more out', () => {
     // Never on the coals, wherever the player was standing when they let go.
     expect(Math.hypot(placed!.x, placed!.z), 'it went in the fire').toBeGreaterThan(0.9);
 
+    // On the ground there, as the ground is drawn, once it has been put down.
+    await page.waitForFunction(() => {
+      const heights = (window as unknown as { __heights: number[] }).__heights;
+      return heights.length > 4 && Math.abs(heights.at(-1)! - heights.at(-3)!) < 1e-4;
+    });
+    const lies = await page.evaluate(() => {
+      const { scene } = window.__someMore!.three!;
+      const at = scene.getObjectByName('offering')!.position;
+      const ground = scene.getObjectByName('ground-terrain') as unknown as {
+        geometry: { index: { count: number; getX(i: number): number }; attributes: Record<string, unknown> };
+        localToWorld(v: typeof at): typeof at;
+      };
+      const { index, attributes } = ground.geometry;
+      const corner = (i: number): typeof at =>
+        ground.localToWorld(at.clone().fromBufferAttribute(attributes['position'] as never, index.getX(i)));
+      let under = NaN;
+      for (let i = 0; i < index.count; i += 3) {
+        const [a, b, c] = [corner(i), corner(i + 1), corner(i + 2)];
+        const whole = (b.z - c.z) * (a.x - c.x) + (c.x - b.x) * (a.z - c.z);
+        const u = ((b.z - c.z) * (at.x - c.x) + (c.x - b.x) * (at.z - c.z)) / whole;
+        const v = ((c.z - a.z) * (at.x - c.x) + (a.x - c.x) * (at.z - c.z)) / whole;
+        if (u >= -1e-6 && v >= -1e-6 && u + v <= 1 + 1e-6) under = u * a.y + v * b.y + (1 - u - v) * c.y;
+      }
+      return { above: at.y - under, under, heights: (window as unknown as { __heights: number[] }).__heights };
+    });
+    expect(Math.abs(lies.under), 'the ground is flat here, and this proves nothing').toBeGreaterThan(0.1);
+    expect(lies.above, 'it is not on the ground').toBeGreaterThan(0);
+    expect(lies.above, 'it is not on the ground').toBeLessThan(0.04);
+    // Put down, and not simply there: it starts at about the height of a hand.
+    expect(lies.heights[0]! - lies.under, 'it went from the hand to the ground in one frame').toBeGreaterThan(0.4);
+
     /*
      * Then turned to look at it, with the keys a player would use.
      *
@@ -874,9 +1074,9 @@ test.describe('leaving the s’more out', () => {
         [placed!.x, placed!.z] as const,
       );
       if (Math.abs(off) < 0.12) break;
-      await page.keyboard.down(off > 0 ? 'ArrowLeft' : 'ArrowRight');
+      await page.keyboard.down(off > 0 ? 'ArrowRight' : 'ArrowLeft');
       await page.waitForTimeout(Math.min(400, Math.max(60, Math.abs(off) * 260)));
-      await page.keyboard.up(off > 0 ? 'ArrowLeft' : 'ArrowRight');
+      await page.keyboard.up(off > 0 ? 'ArrowRight' : 'ArrowLeft');
       await page.waitForTimeout(90);
     }
     // And down, because that is where the ground is.

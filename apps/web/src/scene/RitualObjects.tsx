@@ -12,9 +12,10 @@ import { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import type { BiteState, FireState, MarshmallowState, SandwichRecord } from '@somemore/sim';
+import { seenThroughIt } from '../render/mist.js';
 import { createPs1Material, type RenderSettings } from '../render/ps1.js';
 import { createIceCreamTexture, getTexture } from '../render/textures.js';
-import { buildSandwichGeometry, sandwichShell, sideAt, smoreTexture } from '../render/smore.js';
+import { buildSandwichGeometry, sandwichShell, smoreTexture } from '../render/smore.js';
 import { overWood } from '../render/firewood.js';
 import { createGripGeometry, createStickGeometry, handTexture } from '../render/hand.js';
 import { createMarshmallowMesh, turnOverFire } from '../render/marshmallow.js';
@@ -33,11 +34,11 @@ export interface RoastingStickProps {
   logs: FireState['logs'];
   /** Whose stick it is. Somebody else's comes without our hand on it. */
   ours: boolean;
+  /** How far off the hand is that has it, when that is somebody else's. */
+  reachRef: React.RefObject<number>;
 }
 
 const TONGUES = 9;
-/** What holds a stick that is not ours is over there, so it is a longer one. */
-const THEIR_STICK = 2.6;
 /** Past the far side of the marshmallow, from `createStickGeometry`. */
 const POINT = 0.036;
 
@@ -47,6 +48,7 @@ export function RoastingStick({
   stickRef,
   logs,
   ours,
+  reachRef,
 }: RoastingStickProps): React.ReactElement {
   const onStickRef = useRef<THREE.Group>(null);
   const woodRef = useRef<THREE.Mesh>(null);
@@ -135,7 +137,13 @@ export function RoastingStick({
     mesh.update(marshmallow, still ? 0 : seconds);
 
     const turn = turnOverFire(marshmallow);
-    if (woodRef.current) woodRef.current.rotation.z = turn;
+    if (woodRef.current) {
+      woodRef.current.rotation.z = turn;
+      // Ours is as long as an arm's length of it that can be seen, and theirs is all of it.
+      const long = ours ? 1 : Math.max(1, reachRef.current / STICK_REACH);
+      woodRef.current.scale.z = long;
+      woodRef.current.position.z = POINT - (STICK_REACH + POINT) * long;
+    }
     // Rolling a stick between a thumb and two fingers takes the wrist with it.
     if (handRef.current) handRef.current.rotation.z = Math.sin(turn) * 0.07;
 
@@ -170,6 +178,7 @@ export function RoastingStick({
     if (tongues) {
       tongues.visible = burning > 0.005;
       if (tongues.visible) {
+        flameMaterial.opacity = seenThroughIt(tongues.getWorldPosition(dummy.position).distanceTo(state.camera.position));
         for (let i = 0; i < TONGUES; i++) {
           const life = still ? 0.35 : (seconds * (1.1 + (i % 3) * 0.17) + i * 0.377) % 1;
           // Off the top half of it, from one end to the other.
@@ -195,7 +204,6 @@ export function RoastingStick({
     alight.current = burning * settings.fireBrightness;
   });
 
-  const long = ours ? 1 : THEIR_STICK;
   return (
     <group ref={stickRef} name="roasting-stick">
       {ours && <mesh ref={handRef} name="hand" geometry={hand} material={handMaterial} position={[0, 0, -STICK_REACH]} />}
@@ -203,8 +211,6 @@ export function RoastingStick({
         ref={woodRef}
         geometry={wood}
         material={handMaterial}
-        position={[0, 0, POINT - (STICK_REACH + POINT) * long]}
-        scale={[1, 1, long]}
       />
       <group ref={onStickRef}>
         <mesh geometry={mesh.geometry} material={marshmallowMaterial} castShadow />
@@ -230,7 +236,6 @@ export interface SandwichProps {
   turnedRef?: React.RefObject<THREE.Group | null>;
   /** Whether it is the one being looked at, or one that was left somewhere. */
   lit?: boolean;
-  onBite?: (position: number) => void;
 }
 
 export function Sandwich({
@@ -241,7 +246,6 @@ export function Sandwich({
   bites,
   turnedRef,
   lit = true,
-  onBite,
 }: SandwichProps): React.ReactElement {
   const own = useRef<THREE.Group>(null);
   const stackRef = turnedRef ?? own;
@@ -342,14 +346,6 @@ export function Sandwich({
     void state;
   });
 
-  const handleBite = (event: { stopPropagation: () => void; point: THREE.Vector3 }) => {
-    if (!onBite || !stackRef.current) return;
-    event.stopPropagation();
-    // Which side was clicked becomes which side is bitten.
-    const { x, z } = stackRef.current.worldToLocal(event.point.clone());
-    onBite(sideAt(x, z));
-  };
-
   return (
     <group position={position} rotation={[0, 0, sandwich.appearance.lean]} name="sandwich">
       <group ref={stackRef}>
@@ -361,7 +357,6 @@ export function Sandwich({
             position={[layer.offsetX, layer.y, layer.offsetZ]}
             castShadow
             receiveShadow
-            onClick={onBite ? handleBite : undefined}
           />
         ))}
         {sandwich.appearance.frost > 0.05 && <mesh ref={frostRef} geometry={frosted} material={frostMaterial} />}

@@ -29,9 +29,9 @@
  * ceiling already clears the worst weather in the sheet. If the lighting pass
  * brings the weathered fire up, the margin grows; it does not need retuning.
  *
- * Flames, that is. Coals read about 140 at any hour and lose to every ceiling
- * here. It is the coals that want doing something about (S20): a HUD dimmed to
- * sit under them could not be read at noon.
+ * Coals have to win it as well, since they are what the marshmallow is offered
+ * over. They did not until they were modelled (`render/coals.ts`), and a HUD
+ * dimmed to sit under the old ones could not have been read at noon.
  */
 
 import type { ActivityWindow } from '@somemore/sim';

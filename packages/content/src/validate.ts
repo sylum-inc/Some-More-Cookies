@@ -14,10 +14,17 @@
 
 import {
   ACTIVITY_WINDOWS as SIM_ACTIVITY_WINDOWS,
+  HAUNTS_ANYWHERE,
   QUIRK_POOL,
+  RADIO_SOUNDS,
+  RADIO_VOICES,
   WOOD_TYPES,
+  type FrostWays,
+  type FuelGrade,
+  type GiftKind,
   type SkyEvent,
   type WeatherKind,
+  type WildlifeHaunt,
 } from '@somemore/sim';
 
 import {
@@ -28,9 +35,15 @@ import {
   REVERB_SPACES,
   SEASONAL_EVENT_KINDS,
   type EnvironmentManifest,
+  type LandmarkFrom,
+  type LandmarkProp,
+  type MachineMark,
+  type MachineStand,
   type SeasonalEventManifest,
+  type SoundsFromAnywhere,
   type StationProgrammingManifest,
 } from './schema.js';
+import { inTurns, isOfTheGame, PLATE, rowsOf } from './voice.js';
 
 /* -------------------------------------------------------------------------- */
 /* Issue reporting                                                            */
@@ -62,6 +75,14 @@ class Issues {
 function keysOf<K extends string>(record: Record<K, true>): readonly K[] {
   return Object.keys(record) as K[];
 }
+
+const FROST_SPREADS = keysOf<FrostWays['spreads']>({ ferns: true, evenly: true, middle: true });
+const FROST_INKS = keysOf<FrostWays['ink']>({ white: true, blue: true, gold: true });
+const FROST_TO = keysOf<FrostWays['to']>({ air: true, drops: true, runs: true, sheets: true });
+const FROST_PANELS = keysOf<NonNullable<FrostWays['panels']>[number]>({ front: true, left: true, right: true });
+const FROST_ON = keysOf<NonNullable<FrostWays['on']>>({ bloom: true, salt: true, chalk: true });
+const STANDS = keysOf<MachineStand>({ pad: true, slates: true, bedrock: true, deck: true, gravel: true, sleepers: true, sand: true, dust: true, ice: true, grass: true, crust: true, moss: true });
+const MARKS = keysOf<MachineMark>({ bleached: true, dusty: true, rusted: true, tally: true, fuse: true, puddle: true });
 
 export const WEATHER_KINDS = keysOf<WeatherKind>({
   clear: true,
@@ -117,6 +138,7 @@ const GROUND_MATERIALS = [
   'cracked-clay',
 ];
 const ELEVATIONS = ['flat', 'gentle', 'rolling', 'terraced', 'basin', 'bench', 'ridge', 'steep'];
+const LANDMARK_FROM: readonly LandmarkFrom[] = ['trail', 'shore', 'machine', 'beside', 'across', 'north', 'west', 'anywhere'];
 const LANDMARK_KINDS = ['natural', 'built', 'abandoned', 'signage', 'water', 'sky', 'camp'];
 const WATER_FLOWS = ['still', 'slow', 'lapping', 'running', 'rushing', 'tidal', 'seeping'];
 /* The simulation's own list, not a copy of it. See `ActivityWindow`. */
@@ -193,6 +215,11 @@ const ACTIVITY_IDS = [
 ];
 const ACTIVITY_PROMINENCE = ['available', 'notable', 'signature'];
 const RADIO_BANDS = ['fm', 'am', 'shortwave'];
+/**
+ * How far each goes, in what it is counted in. Two stations were at 27.185 on
+ * shortwave, which is kilohertz: that is not a radio any more but a hum.
+ */
+const ON_THE_BAND: Readonly<Record<string, readonly [number, number]>> = { fm: [30, 300], am: [140, 1800], shortwave: [1800, 30_000] };
 const STATION_CHARACTERS = ['lofi', 'ambient', 'environmental', 'strange', 'community', 'weather-service'];
 const MYSTERY_CHANNELS = [
   'radio',
@@ -327,6 +354,68 @@ function validateArrival(issues: Issues, path: string, value: unknown): void {
   range(issues, `${path}.walkSeconds`, value['walkSeconds'], 1, 300);
 }
 
+/** One line, on one plate. */
+function line(issues: Issues, path: string, value: unknown): void {
+  const said = str(issues, path, value);
+  if (said === null) return;
+  if (rowsOf(said) > PLATE.rows) issues.add(path, `must fit on ${PLATE.rows} rows of ${PLATE.letters} letters`);
+  if (isOfTheGame(said)) issues.add(path, 'must be about the place, and not about the game');
+}
+
+/** A line that is told in turns, each of which has a plate to itself. */
+function turns(issues: Issues, path: string, value: unknown, most = 2): void {
+  const said = str(issues, path, value);
+  if (said === null) return;
+  const told = inTurns(said);
+  if (told.length > most) issues.add(path, `must be told in no more than ${most} turns`);
+  for (const turn of told) line(issues, path, turn);
+}
+
+/** What there is of something here, by what it goes by. */
+const idsOf = (list: unknown, key = 'id'): readonly string[] => (Array.isArray(list) ? list.filter(isRecord).map((one) => String(one[key])) : []);
+
+/** Everything that has something to say has a line, and no line is about something that is not here. */
+function validateSays(issues: Issues, path: string, value: unknown, { scene, secrets, fuel, activities }: Record<string, unknown>): void {
+  if (!isRecord(value)) {
+    issues.add(path, 'must be an object');
+    return;
+  }
+  const things = landmarkIds(scene);
+  const pools = Array.isArray(activities) ? activities.filter(isRecord).find(({ id }) => id === 'tide-pooling') : undefined;
+
+  /** A line for each of `all`, and for nothing that is not one of `any`. */
+  const each = (key: string, all: readonly string[], any: readonly string[], check: typeof line): void => {
+    const said = value[key];
+    if (said === undefined && all.length === 0) return;
+    if (!isRecord(said)) {
+      issues.add(`${path}.${key}`, 'must be an object');
+      return;
+    }
+    for (const id of new Set([...all, ...Object.keys(said)])) {
+      if (any.includes(id)) check(issues, `${path}.${key}.${id}`, said[id]);
+      else issues.add(`${path}.${key}.${id}`, 'there is no such thing here');
+    }
+  };
+
+  const way = ['heard', 'seen', 'underfoot', 'there', 'trail'];
+  each('way', way, way, line);
+  const place = ['ground', 'lie', 'echo', 'wind', 'cold', 'exposure', 'insects', ...(pools ? ['tide'] : [])];
+  each('place', place, place, line);
+  each('things', things, things, turns);
+  each('covered', pools && typeof pools['at'] === 'string' ? [pools['at']] : [], things, turns);
+  each('finds', idsOf(secrets), idsOf(secrets), turns);
+  each('since', [], idsOf(secrets), (all, where, said) => {
+    if (!isRecord(said)) all.add(where, 'must be an object');
+    else for (const [id, one] of Object.entries(said)) if (things.includes(id)) turns(all, `${where}.${id}`, one); else all.add(`${where}.${id}`, 'there is no such thing here');
+  });
+  const woods = isRecord(fuel) ? idsOf(fuel['sources'], 'woodId') : [];
+  each('wood', woods, woods, line);
+  turns(issues, `${path}.machine`, value['machine']);
+  line(issues, `${path}.radio`, value['radio']);
+  // A rail is walked again and again, and there is one for each of the first three goes at it.
+  each('tips', [], idsOf(activities), (all, where, said) => turns(all, where, said, where.endsWith('.rail-walking') ? 3 : 2));
+}
+
 function validateScene(issues: Issues, path: string, value: unknown): void {
   if (!isRecord(value)) {
     issues.add(path, 'must be an object');
@@ -368,6 +457,27 @@ function validateScene(issues: Issues, path: string, value: unknown): void {
     str(issues, `${lmPath}.label`, landmark['label']);
     oneOf(issues, `${lmPath}.kind`, landmark['kind'], LANDMARK_KINDS);
     if (typeof landmark['handcrafted'] !== 'boolean') issues.add(`${lmPath}.handcrafted`, 'must be a boolean');
+    const { stands } = landmark;
+    if (stands !== undefined) {
+      if (!isRecord(stands)) issues.add(`${lmPath}.stands`, 'must be an object when present');
+      else {
+        oneOf(issues, `${lmPath}.stands.from`, stands['from'], LANDMARK_FROM);
+        num(issues, `${lmPath}.stands.outM`, stands['outM'], -40, 70);
+        if (stands['asideM'] !== undefined) num(issues, `${lmPath}.stands.asideM`, stands['asideM'], -40, 40);
+        if (stands['northward'] !== undefined && (typeof stands['northward'] !== 'boolean' || stands['from'] !== 'shore')) issues.add(`${lmPath}.stands.northward`, 'must be a boolean, along the shore');
+        if (stands['roomM'] !== undefined) num(issues, `${lmPath}.stands.roomM`, stands['roomM'], 0.2, 12);
+        if (stands['behindM'] !== undefined) num(issues, `${lmPath}.stands.behindM`, stands['behindM'], 0, 12);
+        for (const key of ['afar', 'outlined', 'runs']) if (stands[key] !== undefined && stands[key] !== true) issues.add(`${lmPath}.stands.${key}`, 'must be true, or not there');
+        if (stands['wings'] !== undefined) {
+          const { wings } = stands;
+          if (!isRecord(wings)) issues.add(`${lmPath}.stands.wings`, 'must be an object when present');
+          else for (const key of ['asideM', 'roomM']) num(issues, `${lmPath}.stands.wings.${key}`, wings[key], 0.2, 12);
+        }
+        const others = landmarks.filter((other) => isRecord(other) && other['id'] !== landmark['id']).map((other) => (other as Record<string, unknown>)['id']);
+        if (stands['from'] === 'beside' && !others.includes(stands['beside'])) issues.add(`${lmPath}.stands.beside`, 'must be the id of another landmark here');
+        if (stands['from'] === 'shore' && value['water'] === undefined) issues.add(`${lmPath}.stands.from`, 'there is no water here');
+      }
+    }
     str(issues, `${lmPath}.note`, landmark['note']);
   });
 
@@ -410,7 +520,7 @@ function validateScene(issues: Issues, path: string, value: unknown): void {
   }
 }
 
-function validateWeather(issues: Issues, path: string, value: unknown): void {
+function validateWeather(issues: Issues, path: string, value: unknown, scene: unknown): void {
   if (!isRecord(value)) {
     issues.add(path, 'must be an object');
     return;
@@ -449,9 +559,54 @@ function validateWeather(issues: Issues, path: string, value: unknown): void {
       issues.add(ePath, '"none" is the absence of an event and must not be listed');
     }
   });
+
+  // Where in the sky to look for the two that are somewhere. Neither has to be
+  // said: a live event can bring an aurora to a campsite that never had one.
+  if (value['auroraHigh'] !== undefined) unit(issues, `${path}.auroraHigh`, value['auroraHigh']);
+  if (value['fogClosesToM'] !== undefined) num(issues, `${path}.fogClosesToM`, value['fogClosesToM'], 4, 40);
+  const behind = value['lightningBehind'];
+  const known = landmarkIds(scene);
+  if (behind !== undefined && !known.includes(behind as string)) {
+    issues.add(`${path}.lightningBehind`, `must be a landmark here (one of: ${known.join(', ')})`);
+  }
 }
 
-function validateFuel(issues: Issues, path: string, value: unknown): void {
+/** Where a sound comes from, where that is not one of the landmarks. */
+const SOUNDS_FROM: readonly string[] = ['anywhere', 'overhead', 'underfoot', 'all-round', 'the-water', 'the-trail', 'the-wind', 'the-line', 'the-grove'] satisfies SoundsFromAnywhere[];
+
+/** The ids of a scene's landmarks, for whatever else has to name one; or of those of them that are of that kind. */
+function landmarkIds(scene: unknown, kind?: LandmarkProp['kind']): string[] {
+  const landmarks = isRecord(scene) && Array.isArray(scene['landmarks']) ? scene['landmarks'] : [];
+  return landmarks.flatMap((landmark) => (isRecord(landmark) && typeof landmark['id'] === 'string' && (kind === undefined || landmark['kind'] === kind) ? [landmark['id']] : []));
+}
+
+const FUEL_SORTS = keysOf<FuelGrade>({ tinder: true, kindling: true, log: true });
+
+/** As many pieces as a campsite can say that there are of anything: after that it is "a stack". */
+const PIECES = [1, 12] as const;
+
+/** Which sorts of a wood there are: at least one of them, and how many where that is known. */
+function validateSorts(issues: Issues, path: string, value: unknown): void {
+  if (!isRecord(value)) {
+    issues.add(path, 'must be an object');
+    return;
+  }
+  if (Object.keys(value).length === 0) issues.add(path, 'must have at least one sort of it in it');
+  for (const [sort, many] of Object.entries(value)) {
+    oneOf(issues, `${path}.${sort}`, sort, FUEL_SORTS);
+    if (many === true) continue;
+    const pieces = num(issues, `${path}.${sort}`, many, ...PIECES);
+    if (pieces !== null && !Number.isInteger(pieces)) issues.add(`${path}.${sort}`, `must be a whole number of pieces (got ${pieces})`);
+  }
+}
+
+/** What grows here, by the kits that it is planted from. */
+function kitIds(scene: unknown): string[] {
+  const kits = isRecord(scene) && Array.isArray(scene['vegetation']) ? scene['vegetation'] : [];
+  return kits.flatMap((kit) => (isRecord(kit) && typeof kit['kitId'] === 'string' ? [kit['kitId']] : []));
+}
+
+function validateFuel(issues: Issues, path: string, value: unknown, scene: unknown): void {
   if (!isRecord(value)) {
     issues.add(path, 'must be an object');
     return;
@@ -477,10 +632,45 @@ function validateFuel(issues: Issues, path: string, value: unknown): void {
     }
     str(issues, `${sPath}.foundAs`, source['foundAs']);
     num(issues, `${sPath}.moistureBias`, source['moistureBias'], -1, 1);
+    if (source['called'] !== undefined) str(issues, `${sPath}.called`, source['called'], 24);
+    if (source['by'] !== undefined) oneOf(issues, `${sPath}.by`, source['by'], [...landmarkIds(scene), ...kitIds(scene)]);
+    if (source['sorts'] !== undefined) validateSorts(issues, `${sPath}.sorts`, source['sorts']);
   });
 }
 
-function validateWildlife(issues: Issues, path: string, value: unknown): void {
+const HAUNT_ON = keysOf<WildlifeHaunt['on']>({ ground: true, perch: true, trunk: true, shallows: true, water: true, air: true, unseen: true });
+
+const SWARMS = keysOf<NonNullable<WildlifeHaunt['swarms']>>({ lights: true, column: true, carpet: true });
+
+/** Each of a haunt's numbers, and the least and most of it there could be. */
+const HAUNT_NUMBERS = {
+  offM: [0, 120],
+  upM: [0, 40],
+  wadesM: [0, 1],
+  roamsM: [0, 30],
+  many: [1, 600],
+} as const;
+
+/** Where an animal is to be found: somewhere there is, at this campsite. */
+function validateHaunt(issues: Issues, path: string, value: unknown, scene: unknown): void {
+  if (!isRecord(value)) {
+    issues.add(path, 'must be an object');
+    return;
+  }
+  oneOf(issues, `${path}.on`, value['on'], HAUNT_ON);
+  num(issues, `${path}.pace`, value['pace'], 0.01, 12);
+  for (const [name, [least, most]] of Object.entries(HAUNT_NUMBERS)) if (value[name] !== undefined) num(issues, `${path}.${name}`, value[name], least, most);
+  if (value['swarms'] !== undefined) oneOf(issues, `${path}.swarms`, value['swarms'], SWARMS);
+  for (const name of ['flies', 'darts', 'passes', 'hides', 'always']) if (value[name] !== undefined && typeof value[name] !== 'boolean') issues.add(`${path}.${name}`, 'must be a boolean');
+  const places = [...HAUNTS_ANYWHERE, ...landmarkIds(scene)];
+  for (const name of ['by', 'from']) if (value[name] !== undefined) oneOf(issues, `${path}.${name}`, value[name], places);
+  if (value['home'] !== undefined) oneOf(issues, `${path}.home`, value['home'], landmarkIds(scene));
+  // In the water, unless it is water that something here is holding.
+  const wet = value['by'] === 'shore' || ((value['on'] === 'water' || value['on'] === 'shallows') && value['by'] === undefined);
+  if (wet && isRecord(scene) && scene['water'] === undefined) issues.add(path, 'needs water, and there is none here');
+}
+
+function validateWildlife(issues: Issues, path: string, value: unknown, scene: unknown): void {
   const roster = arrayOf(issues, path, value, 1, 12);
   if (!roster) return;
   const seen = new Set<string>();
@@ -509,10 +699,35 @@ function validateWildlife(issues: Issues, path: string, value: unknown): void {
     const traces = arrayOf(issues, `${ePath}.traces`, entry['traces'], 1, 8);
     traces?.forEach((trace, t) => str(issues, `${ePath}.traces[${t}]`, trace));
     str(issues, `${ePath}.note`, entry['note']);
+    validateHaunt(issues, `${ePath}.haunt`, entry['haunt'], scene);
+    if (isRecord(entry['haunt']) && entry['haunt']['always'] === true && entry['canPersist'] !== true) issues.add(`${ePath}.haunt.always`, 'is always the same one, so it has to be one that can persist');
   });
 }
 
-function validateAmbience(issues: Issues, path: string, value: unknown): void {
+/** What comes back. Something has to be said of it, and it is said of the last. */
+function validateEchoes(issues: Issues, path: string, value: unknown, landmarks: readonly string[]): void {
+  const list = arrayOf(issues, path, value, 1, 3);
+  let after = 0;
+  list?.forEach((echo, i) => {
+    const ePath = `${path}[${i}]`;
+    if (!isRecord(echo)) {
+      issues.add(ePath, 'must be an object');
+      return;
+    }
+    num(issues, `${ePath}.afterS`, echo['afterS'], 0.05, 4);
+    if (typeof echo['afterS'] === 'number') {
+      if (echo['afterS'] <= after) issues.add(`${ePath}.afterS`, 'must be later than the one before it');
+      after = echo['afterS'];
+    }
+    unit(issues, `${ePath}.level`, echo['level']);
+    unit(issues, `${ePath}.darker`, echo['darker']);
+    if (echo['changed'] !== undefined) unit(issues, `${ePath}.changed`, echo['changed']);
+    if (echo['off'] !== undefined && !landmarks.includes(echo['off'] as string)) issues.add(`${ePath}.off`, 'must be a landmark here');
+    for (const said of ['voice', 'clap']) if (echo[said] !== undefined) str(issues, `${ePath}.${said}`, echo[said]);
+  });
+}
+
+function validateAmbience(issues: Issues, path: string, value: unknown, scene: unknown): void {
   if (!isRecord(value)) {
     issues.add(path, 'must be an object');
     return;
@@ -528,9 +743,19 @@ function validateAmbience(issues: Issues, path: string, value: unknown): void {
   }
   unit(issues, `${path}.insectDensity`, value['insectDensity']);
   str(issues, `${path}.insectNote`, value['insectNote']);
+  const drawn = value['atALight'];
+  if (drawn !== undefined) {
+    if (!isRecord(drawn)) issues.add(`${path}.atALight`, 'must be an object');
+    else {
+      oneOf(issues, `${path}.atALight.of`, drawn['of'], ['moth', 'cranefly', 'fly']);
+      num(issues, `${path}.atALight.many`, drawn['many'], 1, 12);
+      if (drawn['by'] !== undefined) oneOf(issues, `${path}.atALight.by`, drawn['by'], ['fire']);
+    }
+  }
   unit(issues, `${path}.waterPresence`, value['waterPresence']);
   oneOf(issues, `${path}.reverb`, value['reverb'], REVERB_SPACES);
   str(issues, `${path}.reverbNote`, value['reverbNote']);
+  if (value['echoes'] !== undefined) validateEchoes(issues, `${path}.echoes`, value['echoes'], landmarkIds(scene));
   num(issues, `${path}.nightFloorDb`, value['nightFloorDb'], -90, -10);
 
   const events = arrayOf(issues, `${path}.distantEvents`, value['distantEvents'], 1, 10);
@@ -554,10 +779,66 @@ function validateAmbience(issues: Issues, path: string, value: unknown): void {
     }
     num(issues, `${ePath}.minGapSeconds`, event['minGapSeconds'], 1, 3600);
     str(issues, `${ePath}.note`, event['note']);
+    if (![...SOUNDS_FROM, ...landmarkIds(scene)].includes(event['from'] as string)) issues.add(`${ePath}.from`, `must be one of ${SOUNDS_FROM.join(', ')}, or a landmark here`);
+    if (event['windMs'] !== undefined) num(issues, `${ePath}.windMs`, event['windMs'], 0.5, 9);
+    const line = event['line'];
+    if ((event['from'] === 'the-wind') !== isRecord(line)) issues.add(`${ePath}.line`, 'is what comes from the wind, and only that');
+    if (isRecord(line)) {
+      num(issues, `${ePath}.line.inS`, line['inS'], 1, 60);
+      num(issues, `${ePath}.line.strongMs`, line['strongMs'], 1, 9);
+    }
+    const during = event['during'];
+    if (during !== undefined && !SKY_EVENTS.includes(during as SkyEvent)) {
+      issues.add(`${ePath}.during`, `must be a SkyEvent (one of: ${SKY_EVENTS.join(', ')})`);
+    }
   });
 }
 
-function validateActivities(issues: Issues, path: string, value: unknown): void {
+/** The ones that are done with your own voice, and are nothing without something to send it back. */
+const CALLING: readonly unknown[] = ['echo-calling', 'loon-answering'];
+/** And the ones that are something to have done, at the one thing there is to do them with. */
+const KEEPS: readonly unknown[] = ['hot-spring-soak', 'moth-sheet', 'shadow-puppets', 'wind-listening'];
+/** And the one that is done anywhere there is grass, and is something to have learned. */
+const WHISTLE = 'grass-whistle';
+/** And the one that is done along a line with two ends to it. */
+const RAIL = 'rail-walking';
+
+const HANDWRITING = ['pencil', 'pen', 'ink', 'capitals', 'yours'] as const;
+
+/** One page of a book people sign. `dated` is that they wrote the day down themselves. */
+function validatePage(issues: Issues, path: string, page: unknown, dated: boolean): void {
+  if (!isRecord(page)) {
+    issues.add(path, 'must be an object');
+    return;
+  }
+  if (dated) str(issues, `${path}.when`, page['when'], 24);
+  else if (page['when'] !== undefined) issues.add(`${path}.when`, 'is whenever they came, which is not known here');
+  oneOf(issues, `${path}.hand`, page['hand'], HANDWRITING);
+  if (page['by'] !== undefined) str(issues, `${path}.by`, page['by'], 24);
+  if (page['drew'] !== undefined) unit(issues, `${path}.drew`, page['drew']);
+  // Whoever has drawn something need not have said anything.
+  if (page['says'] !== '' || page['drew'] === undefined) str(issues, `${path}.says`, page['says'], 110);
+}
+
+function validateBook(issues: Issues, path: string, book: unknown, isSecret: (id: unknown) => boolean): void {
+  if (!isRecord(book)) {
+    issues.add(path, 'must be an object');
+    return;
+  }
+  if (!isSecret(book['tells'])) issues.add(`${path}.tells`, 'must be a secret here');
+  arrayOf(issues, `${path}.pages`, book['pages'], 6, 40)?.forEach((page, i) => validatePage(issues, `${path}.pages[${i}]`, page, true));
+  const seen = new Set<unknown>();
+  arrayOf(issues, `${path}.since`, book['since'], 4, 40)?.forEach((page, i) => {
+    validatePage(issues, `${path}.since[${i}]`, page, false);
+    const id = isRecord(page) ? page['id'] : undefined;
+    if (typeof id !== 'string' || !KEY_PATTERN.test(id) || seen.has(id)) issues.add(`${path}.since[${i}].id`, 'must match ^[a-z0-9_]+$, and be nobody else');
+    seen.add(id);
+  });
+  validatePage(issues, `${path}.answer`, book['answer'], false);
+}
+
+function validateActivities(issues: Issues, path: string, value: unknown, { scene, ambience, wildlife, secrets }: Record<string, unknown>): void {
+  const has = (list: unknown, id: unknown): boolean => Array.isArray(list) && list.some((entry) => isRecord(entry) && entry['id'] === id);
   const list = arrayOf(issues, path, value, 3, 16);
   if (!list) return;
   const seen = new Set<string>();
@@ -576,13 +857,62 @@ function validateActivities(issues: Issues, path: string, value: unknown): void 
     str(issues, `${ePath}.label`, entry['label']);
     oneOf(issues, `${ePath}.prominence`, entry['prominence'], ACTIVITY_PROMINENCE);
     str(issues, `${ePath}.note`, entry['note']);
+    if (entry['ultraviolet'] !== undefined && (entry['ultraviolet'] !== true || id !== 'flashlight')) {
+      issues.add(`${ePath}.ultraviolet`, 'must be true, on a flashlight, or left out');
+    }
+    const at = entry['at'];
+    const water = isRecord(scene) && scene['water'] !== undefined;
+    if (at !== undefined && !(at === 'water-edge' ? water : landmarkIds(scene).includes(at as string))) {
+      issues.add(`${ePath}.at`, 'must be a landmark here, or water-edge where there is water');
+    }
+    if (CALLING.includes(id)) {
+      const echoes = isRecord(ambience) ? ambience['echoes'] : undefined;
+      if (at === undefined || echoes === undefined) issues.add(ePath, 'must say where it is done from, and the ambience must say what comes back');
+      // Whoever has called is told what came back. Where nobody can, there is nothing to say: a stone comes back, and that is heard.
+      const last = Array.isArray(echoes) ? echoes[echoes.length - 1] : undefined;
+      if (isRecord(last)) for (const said of ['voice', 'clap']) if (last[said] === undefined) issues.add(`${ePath}.at`, `the last of what comes back there must have a \`${said}\``);
+    }
+    const pools = id === 'tide-pooling';
+    if (pools) {
+      str(issues, `${ePath}.resident`, entry['resident']);
+      if (at === undefined || at === 'water-edge') issues.add(`${ePath}.at`, 'must be the shelf they are in');
+    } else if (entry['resident'] !== undefined) issues.add(ePath, 'only tide pools are lived in');
+    const book = entry['book'];
+    if (book !== undefined) validateBook(issues, `${ePath}.book`, book, (secret) => has(secrets, secret));
+    if (KEEPS.includes(id) || book !== undefined) {
+      str(issues, `${ePath}.kept`, entry['kept']);
+      if (at === undefined || at === 'water-edge') issues.add(`${ePath}.at`, 'must be what there is to sit in, to hang it on, to throw it towards, to listen to, or to find it under');
+    } else if (id === WHISTLE) {
+      str(issues, `${ePath}.kept`, entry['kept']);
+      const brings = isRecord(entry['brings']) ? entry['brings'] : {};
+      if (!has(wildlife, brings['species'])) issues.add(`${ePath}.brings.species`, 'must be a species here');
+      str(issues, `${ePath}.brings.seen`, brings['seen']);
+    } else if (id === RAIL) {
+      str(issues, `${ePath}.kept`, entry['kept']);
+      for (const way of ['out', 'back'] as const) {
+        const end = isRecord(entry['ends']) ? entry['ends'][way] : undefined;
+        for (const word of ['found', 'kept'] as const) str(issues, `${ePath}.ends.${way}.${word}`, isRecord(end) ? end[word] : undefined);
+      }
+    } else if (entry['kept'] !== undefined) issues.add(`${ePath}.kept`, 'is of a soak, a moth sheet, a shadow, a wall, a book, a blade of grass or a rail');
+    if (entry['brings'] !== undefined && id !== WHISTLE) issues.add(`${ePath}.brings`, 'is of a blade of grass');
+    if (entry['ends'] !== undefined && id !== RAIL) issues.add(`${ePath}.ends`, 'is of a line of rails');
+    const answered = entry['answered'];
+    if (answered !== undefined) {
+      if (!CALLING.includes(id) || !isRecord(answered)) issues.add(`${ePath}.answered`, 'must be an object, on an activity that is calling out');
+      else {
+        if (!has(wildlife, answered['by'])) issues.add(`${ePath}.answered.by`, 'must be a species here');
+        if (!has(isRecord(ambience) && ambience['distantEvents'], answered['asks'])) issues.add(`${ePath}.answered.asks`, 'must be a distant sound here');
+        str(issues, `${ePath}.answered.far`, answered['far']);
+        str(issues, `${ePath}.answered.near`, answered['near']);
+      }
+    }
   });
   if (!list.some((entry) => isRecord(entry) && entry['prominence'] === 'signature')) {
     issues.add(path, 'must include at least one signature activity — every environment needs something only it has');
   }
 }
 
-function validateRadio(issues: Issues, path: string, value: unknown): void {
+function validateRadio(issues: Issues, path: string, value: unknown, scene: unknown): void {
   if (!isRecord(value)) {
     issues.add(path, 'must be an object');
     return;
@@ -591,30 +921,139 @@ function validateRadio(issues: Issues, path: string, value: unknown): void {
   str(issues, `${path}.receptionNote`, value['receptionNote']);
   str(issues, `${path}.betweenStations`, value['betweenStations']);
 
-  const stations = arrayOf(issues, `${path}.stations`, value['stations'], 1, 12);
-  const seen = new Set<string>();
-  stations?.forEach((station, i) => {
-    const sPath = `${path}.stations[${i}]`;
-    if (!isRecord(station)) {
-      issues.add(sPath, 'must be an object');
+  validateStationList(issues, `${path}.stations`, value['stations'], 1, 12, landmarkIds(scene));
+  const { leftOn: left, bestAt: best } = value;
+  if (isRecord(left)) {
+    oneOf(issues, `${path}.leftOn.station`, left['station'], stationIds(value));
+    oneOf(issues, `${path}.leftOn.at`, left['at'], landmarkIds(scene));
+  } else if (left !== undefined) issues.add(`${path}.leftOn`, 'must be an object');
+  if (isRecord(best)) {
+    oneOf(issues, `${path}.bestAt.what`, best['what'], ['the-trail', ...landmarkIds(scene)]);
+    fromTo(issues, `${path}.bestAt.m`, best['m'], 0, 60, 'down');
+    unit(issues, `${path}.bestAt.elsewhere`, best['elsewhere']);
+  } else if (best !== undefined) issues.add(`${path}.bestAt`, 'must be an object');
+}
+
+const stationIds = (radio: unknown): readonly string[] =>
+  isRecord(radio) && Array.isArray(radio['stations']) ? radio['stations'].flatMap((station) => (isRecord(station) && typeof station['id'] === 'string' ? [station['id']] : [])) : [];
+
+/** Where on the dial something is that is on the radio: on one of the stations here, and in something that station plays. */
+function validateOnAir(issues: Issues, path: string, value: unknown, radio: unknown): void {
+  if (!isRecord(value) || !isRecord(radio)) {
+    issues.add(path, 'must be an object');
+    return;
+  }
+  const { station, during, besides } = value;
+  oneOf(issues, `${path}.station`, station, stationIds(radio));
+  const plays = (radio['stations'] as readonly unknown[]).find((one) => isRecord(one) && one['id'] === station);
+  const blocks = isRecord(plays) && Array.isArray(plays['plays']) ? plays['plays'] : [];
+  if (during !== undefined) oneOf(issues, `${path}.during`, during, blocks.flatMap((block) => (isRecord(block) ? [block['sounds'] as string] : [])));
+  if (besides !== undefined) oneOf(issues, `${path}.besides`, besides, isRecord(radio['leftOn']) ? [radio['leftOn']['station'] as string] : []);
+}
+
+/** What of it goes into the Passport, and what is on that. To be listed as a station it has to be on the radio. */
+function validatePressed(issues: Issues, path: string, value: unknown, onAir: unknown): void {
+  if (!isRecord(value)) {
+    issues.add(path, 'must be an object');
+    return;
+  }
+  const { of } = value;
+  oneOf(issues, `${path}.of`, of, ['permit', 'station']);
+  if (of === 'permit') str(issues, `${path}.to`, value['to'], 64);
+  if (of === 'station' && onAir === undefined) issues.add(`${path}.of`, 'must be a permit, or be on the radio');
+  str(issues, `${path}.reads`, value['reads'], 100);
+}
+
+/** How they are found that there is something to look at, and nothing that has to happen first. */
+const LOOKED_AT: readonly string[] = ['notes', 'strange-objects', 'serial-numbers', 'diagnostics'];
+
+/**
+ * How one that is witnessed goes. What would never be said is an error, because
+ * it looks exactly like one that only has not happened yet: to be told after the
+ * end of it, or to wait for them to have seen some of it and not say how much.
+ */
+function validateHappens(issues: Issues, path: string, value: unknown, channels: unknown, scene: unknown): void {
+  if (!isRecord(value)) {
+    issues.add(path, 'must be an object');
+    return;
+  }
+  if (Array.isArray(channels) && channels.some((channel) => LOOKED_AT.includes(channel as string))) issues.add(path, 'is for what takes place, and this is something to look at');
+  const told = num(issues, `${path}.toldAtS`, value['toldAtS'], 0, 1200);
+  const { inWeather, forS, seenS, staysAtS, begins, ends, strays, stopsFor, later, heard, shows } = value;
+  if (inWeather !== undefined) stringsFrom(issues, `${path}.inWeather`, inWeather, WEATHER_KINDS, 1);
+  if (ends !== undefined) {
+    oneOf(issues, `${path}.ends`, ends, ['unseen']);
+    if (inWeather === undefined) issues.add(`${path}.inWeather`, 'must say what weather it is over with, if it ends with that');
+    if (forS !== undefined) issues.add(`${path}.forS`, 'is for what ends by itself, and this ends with the weather');
+  }
+  if (strays !== undefined) {
+    if (isRecord(strays)) {
+      oneOf(issues, `${path}.strays.what`, strays['what'], landmarkIds(scene));
+      num(issues, `${path}.strays.onM`, strays['onM'], 4, 12);
+    } else issues.add(`${path}.strays`, 'must be an object');
+    if (begins !== 'unseen' || ends !== 'unseen') issues.add(`${path}.strays`, 'is never to be seen going, so it must begin and end unseen');
+  }
+  if (forS !== undefined) {
+    const long = num(issues, `${path}.forS`, forS, 1, 1200);
+    if (long !== null && told !== null && told > long) issues.add(`${path}.toldAtS`, 'must not be after the end of it');
+  }
+  if (seenS !== undefined) num(issues, `${path}.seenS`, seenS, 0.5, 60);
+  if (staysAtS !== undefined) {
+    const stays = num(issues, `${path}.staysAtS`, staysAtS, 0, 1200);
+    if (stays !== null && told !== null && stays > told) issues.add(`${path}.staysAtS`, 'must be before it is told');
+    if (seenS === undefined) issues.add(`${path}.seenS`, 'must say how much of it they have to see, if it waits for that');
+  }
+  if (begins !== undefined) oneOf(issues, `${path}.begins`, begins, ['in-sight', 'out-of-sight', 'unseen']);
+  if (stopsFor !== undefined) oneOf(issues, `${path}.stopsFor`, stopsFor, ['torch']);
+  if (later !== undefined) validateLater(issues, `${path}.later`, later, forS, scene);
+  if (heard !== undefined) str(issues, `${path}.heard`, heard, 40);
+  if (shows !== undefined) str(issues, `${path}.shows`, shows, 60);
+}
+
+/** What comes of something further on: each of them a gust, or something to hear, and one after another. */
+function validateLater(issues: Issues, path: string, value: unknown, forS: unknown, scene: unknown): void {
+  let before = 0;
+  arrayOf(issues, path, value, 1, 12)?.forEach((entry, i) => {
+    const ePath = `${path}[${i}]`;
+    if (!isRecord(entry)) {
+      issues.add(ePath, 'must be an object');
       return;
     }
-    const id = str(issues, `${sPath}.id`, station['id'], 64);
-    if (id !== null) {
-      if (!KEY_PATTERN.test(id)) issues.add(`${sPath}.id`, 'must match ^[a-z0-9_]+$');
-      if (seen.has(id)) issues.add(`${sPath}.id`, `duplicate station id "${id}"`);
-      seen.add(id);
-    }
-    num(issues, `${sPath}.dial`, station['dial'], 0.1, 30_000);
-    oneOf(issues, `${sPath}.band`, station['band'], RADIO_BANDS);
-    str(issues, `${sPath}.name`, station['name']);
-    oneOf(issues, `${sPath}.character`, station['character'], STATION_CHARACTERS);
-    unit(issues, `${sPath}.reception`, station['reception']);
-    str(issues, `${sPath}.note`, station['note']);
+    const at = num(issues, `${ePath}.atS`, entry['atS'], 0, typeof forS === 'number' ? forS : 1200);
+    if (at !== null && at < before) issues.add(`${ePath}.atS`, 'must not be before the one in front of it');
+    before = at ?? before;
+    const { wind, sounds, from, heard } = entry;
+    if (wind === undefined && sounds === undefined) issues.add(ePath, 'must be a gust or something to hear');
+    if (isRecord(wind)) {
+      num(issues, `${ePath}.wind.inS`, wind['inS'], 1, 60);
+      num(issues, `${ePath}.wind.strongMs`, wind['strongMs'], 1, 9);
+      num(issues, `${ePath}.wind.stillS`, wind['stillS'], 0, 60);
+    } else if (wind !== undefined) issues.add(`${ePath}.wind`, 'must be an object');
+    if (sounds !== undefined) str(issues, `${ePath}.sounds`, sounds, 64);
+    if (from !== undefined) oneOf(issues, `${ePath}.from`, from, landmarkIds(scene));
+    if (heard !== undefined) str(issues, `${ePath}.heard`, heard, 40);
   });
 }
 
-function validateSecrets(issues: Issues, path: string, value: unknown): void {
+const GIFTS = keysOf<GiftKind>({ spoon: true, 'bottle-cap': true, key: true });
+/** As many as there is room for where it puts them. */
+const MOST_BROUGHT = 5;
+
+function validateBrought(issues: Issues, path: string, value: unknown, scene: unknown, wildlife: unknown): void {
+  if (!isRecord(value)) {
+    issues.add(path, 'must be an object');
+    return;
+  }
+  const { by, from, to, things } = value;
+  const one = Array.isArray(wildlife) ? wildlife.find((animal: unknown) => isRecord(animal) && animal['id'] === by) : undefined;
+  if (!isRecord(one)) issues.add(`${path}.by`, 'must be one of the animals here');
+  // One that is somebody else the next evening does not know anybody from the last one.
+  else if (one['canPersist'] !== true || !isRecord(one['haunt']) || one['haunt']['on'] !== 'ground') issues.add(`${path}.by`, 'must be one that goes about on the ground, and is the same one every evening');
+  for (const [name, landmark] of Object.entries({ from, to })) if (!landmarkIds(scene).includes(landmark as string)) issues.add(`${path}.${name}`, 'must be one of the landmarks here');
+  arrayOf(issues, `${path}.things`, things, 1, MOST_BROUGHT)?.forEach((thing, i) => oneOf(issues, `${path}.things[${i}]`, thing, GIFTS));
+}
+
+function validateSecrets(issues: Issues, path: string, value: unknown, activities: unknown, scene: unknown, wildlife: unknown, radio: unknown): void {
   // Spec §8: two to four optional discoveries per environment.
   const list = arrayOf(issues, path, value, 2, 4);
   if (!list) return;
@@ -632,10 +1071,23 @@ function validateSecrets(issues: Issues, path: string, value: unknown): void {
       seen.add(id);
     }
     str(issues, `${ePath}.title`, entry['title']);
+    if (entry['called'] !== undefined) str(issues, `${ePath}.called`, entry['called'], 40);
     str(issues, `${ePath}.discovery`, entry['discovery']);
     str(issues, `${ePath}.telling`, entry['telling']);
     stringsFrom(issues, `${ePath}.channels`, entry['channels'], MYSTERY_CHANNELS, 1);
     unit(issues, `${ePath}.rarity`, entry['rarity']);
+    const called = entry['calledIn'];
+    const answers = (activity: unknown): boolean => isRecord(activity) && isRecord(activity['answered']) && activity['answered']['by'] === called;
+    if (called !== undefined && !(Array.isArray(activities) && activities.some(answers))) {
+      issues.add(`${ePath}.calledIn`, 'must be the species that answers one of the activities here');
+    }
+    const mirror = entry['mirroredIn'];
+    if (mirror !== undefined && !landmarkIds(scene, 'water').includes(mirror as string)) {
+      issues.add(`${ePath}.mirroredIn`, 'must be one of the landmarks here that is water');
+    }
+    if (entry['brought'] !== undefined) validateBrought(issues, `${ePath}.brought`, entry['brought'], scene, wildlife);
+    if (entry['happens'] !== undefined) validateHappens(issues, `${ePath}.happens`, entry['happens'], entry['channels'], scene);
+    if (entry['onAir'] !== undefined) validateOnAir(issues, `${ePath}.onAir`, entry['onAir'], radio);
 
     // The two rules that are not negotiable (spec §8).
     if (entry['optional'] !== true) {
@@ -664,12 +1116,69 @@ function validateSecrets(issues: Issues, path: string, value: unknown): void {
     } else if (evidence !== null) {
       issues.add(`${ePath}.leavesEvidence`, 'must be null for a repeatable discovery');
     }
+    if (entry['pressed'] !== undefined) {
+      if (!oneTime) issues.add(`${ePath}.pressed`, 'must be what is left of a one-time discovery');
+      validatePressed(issues, `${ePath}.pressed`, entry['pressed'], entry['onAir']);
+    }
+    const leaves = entry['leaves'];
+    if (leaves === undefined) return;
+    if (!oneTime || !isRecord(leaves)) {
+      issues.add(`${ePath}.leaves`, 'must be something to read, left behind by a one-time discovery');
+      return;
+    }
+    str(issues, `${ePath}.leaves.called`, leaves['called'], 40);
+    str(issues, `${ePath}.leaves.reads`, leaves['reads'], 80);
   });
+}
+
+/** When it comes: later and later, from none of it at all. */
+function validateFrostComes(issues: Issues, path: string, value: unknown): void {
+  let before = -Infinity;
+  (arrayOf(issues, path, value, 2, 8) ?? []).forEach((mark, i) => {
+    const [into, come] = arrayOf(issues, `${path}[${i}]`, mark, 2, 2) ?? [];
+    // Before the lever there is nothing to make any, and after a run and a half it is over on every programme.
+    const at = num(issues, `${path}[${i}][0]`, into, -0.8, 1.6);
+    unit(issues, `${path}[${i}][1]`, come);
+    if (i === 0 && come !== 0) issues.add(`${path}[0][1]`, 'must begin with none of it: what is always there is `keeps`');
+    if (at !== null && at <= before) issues.add(`${path}[${i}][0]`, 'must be later than the one before it');
+    before = at ?? before;
+  });
+}
+
+function validateFrost(issues: Issues, path: string, value: unknown): void {
+  if (!isRecord(value)) {
+    issues.add(path, 'must be an object');
+    return;
+  }
+  oneOf(issues, `${path}.spreads`, value['spreads'], FROST_SPREADS);
+  oneOf(issues, `${path}.ink`, value['ink'], FROST_INKS);
+  oneOf(issues, `${path}.to`, value['to'], FROST_TO);
+  if (value['size'] !== undefined) num(issues, `${path}.size`, value['size'], 0.5, 2);
+  if (value['heavy'] !== undefined) num(issues, `${path}.heavy`, value['heavy'], 0.5, 2.5);
+  validateFrostComes(issues, `${path}.comes`, value['comes']);
+  const cold = value['cold'];
+  if (isRecord(cold)) {
+    num(issues, `${path}.cold.belowC`, cold['belowC'], -40, 30);
+    validateFrostComes(issues, `${path}.cold.comes`, cold['comes']);
+  } else if (cold !== undefined) issues.add(`${path}.cold`, 'must be an object');
+  if (value['stays'] !== 'shut') num(issues, `${path}.stays`, value['stays'], 0, 900);
+  num(issues, `${path}.goes`, value['goes'], 1, 900);
+  if (value['keeps'] !== undefined) num(issues, `${path}.keeps`, value['keeps'], 0.05, 0.95);
+  if (value['panels'] !== undefined) stringsFrom(issues, `${path}.panels`, value['panels'], FROST_PANELS, 1);
+  if (value['on'] !== undefined) oneOf(issues, `${path}.on`, value['on'], FROST_ON);
 }
 
 function validateMachine(issues: Issues, path: string, value: unknown): void {
   prose(issues, path, value, ['flavourNote', 'stickerHint', 'frostNote']);
   if (!isRecord(value)) return;
+  validateFrost(issues, `${path}.frost`, value['frost']);
+  oneOf(issues, `${path}.stands`, value['stands'], STANDS);
+  if (!isRecord(value['weathered'])) issues.add(`${path}.weathered`, 'expected an object');
+  else {
+    num(issues, `${path}.weathered.sun`, value['weathered']['sun'], 0, 1);
+    num(issues, `${path}.weathered.rust`, value['weathered']['rust'], 0, 2);
+  }
+  if (value['shows'] !== undefined) stringsFrom(issues, `${path}.shows`, value['shows'], MARKS, 1);
   const weights = value['quirkWeights'];
   if (!isRecord(weights)) {
     issues.add(`${path}.quirkWeights`, 'must be an object');
@@ -808,8 +1317,9 @@ export function validateEnvironment(value: unknown, pathPrefix?: string): readon
 
   validateCharacter(issues, `${path}.character`, value['character']);
   validateArrival(issues, `${path}.arrival`, value['arrival']);
+  validateSays(issues, `${path}.says`, value['says'], value);
   validateScene(issues, `${path}.scene`, value['scene']);
-  validateWeather(issues, `${path}.weather`, value['weather']);
+  validateWeather(issues, `${path}.weather`, value['weather'], value['scene']);
   prose(issues, `${path}.weatherCharacter`, value['weatherCharacter'], [
     'temperatureNote',
     'windNote',
@@ -818,12 +1328,12 @@ export function validateEnvironment(value: unknown, pathPrefix?: string): readon
   if (isRecord(value['weatherCharacter'])) {
     range(issues, `${path}.weatherCharacter.nightRangeC`, value['weatherCharacter']['nightRangeC'], -60, 55);
   }
-  validateFuel(issues, `${path}.fuel`, value['fuel']);
-  validateWildlife(issues, `${path}.wildlife`, value['wildlife']);
-  validateAmbience(issues, `${path}.ambience`, value['ambience']);
-  validateActivities(issues, `${path}.activities`, value['activities']);
-  validateRadio(issues, `${path}.radio`, value['radio']);
-  validateSecrets(issues, `${path}.secrets`, value['secrets']);
+  validateFuel(issues, `${path}.fuel`, value['fuel'], value['scene']);
+  validateWildlife(issues, `${path}.wildlife`, value['wildlife'], value['scene']);
+  validateAmbience(issues, `${path}.ambience`, value['ambience'], value['scene']);
+  validateActivities(issues, `${path}.activities`, value['activities'], value);
+  validateRadio(issues, `${path}.radio`, value['radio'], value['scene']);
+  validateSecrets(issues, `${path}.secrets`, value['secrets'], value['activities'], value['scene'], value['wildlife'], value['radio']);
   validateMachine(issues, `${path}.machine`, value['machine']);
   validateProcedural(issues, `${path}.procedural`, value['procedural']);
   validateDiscovery(issues, `${path}.discovery`, value['discovery']);
@@ -942,6 +1452,8 @@ function validateStationList(
   value: unknown,
   minLength: number,
   maxLength: number,
+  /** The landmarks there are, where that is known. */
+  landmarks: readonly string[] | null = null,
 ): void {
   const stations = arrayOf(issues, path, value, minLength, maxLength);
   if (!stations) return;
@@ -958,13 +1470,90 @@ function validateStationList(
       if (seen.has(id)) issues.add(`${sPath}.id`, `duplicate station id "${id}"`);
       seen.add(id);
     }
-    num(issues, `${sPath}.dial`, station['dial'], 0.1, 30_000);
-    oneOf(issues, `${sPath}.band`, station['band'], RADIO_BANDS);
+    const band = station['band'];
+    oneOf(issues, `${sPath}.band`, band, RADIO_BANDS);
+    const [least, most] = (typeof band === 'string' && ON_THE_BAND[band]) || [0.1, 30_000];
+    num(issues, `${sPath}.dial`, station['dial'], least, most);
     str(issues, `${sPath}.name`, station['name']);
     oneOf(issues, `${sPath}.character`, station['character'], STATION_CHARACTERS);
     unit(issues, `${sPath}.reception`, station['reception']);
     str(issues, `${sPath}.note`, station['note']);
+    if (station['plays'] !== undefined) validatePlays(issues, `${sPath}.plays`, station['plays']);
+    if (station['comesIn'] !== undefined) validateComesIn(issues, `${sPath}.comesIn`, station['comesIn'], landmarks);
   });
+}
+
+/** What a station plays. Of something there is no way to make the sound of, there would be nothing on the dial but a name. */
+function validatePlays(issues: Issues, path: string, value: unknown): void {
+  arrayOf(issues, path, value, 1, 12)?.forEach((block, i) => {
+    const bPath = `${path}[${i}]`;
+    if (!isRecord(block)) {
+      issues.add(bPath, 'must be an object');
+      return;
+    }
+    const { sounds, says, by, over, sends, again, tonights } = block;
+    oneOf(issues, `${bPath}.sounds`, sounds, Object.keys(RADIO_SOUNDS));
+    fromTo(issues, `${bPath}.forS`, block['forS'], 2, 1200, 'up');
+    if (block['said'] !== undefined) str(issues, `${bPath}.said`, block['said'], 40);
+    if ((says !== undefined) !== (sounds === 'talk')) issues.add(`${bPath}.says`, 'is for somebody who talks, and who is nobody without it');
+    if (says !== undefined) validateSaying(issues, `${bPath}.says`, says);
+    if ((by !== undefined) !== (sounds === 'another-tongue')) issues.add(`${bPath}.by`, 'is whoever it is that nobody understands, and nobody else');
+    if (by !== undefined) oneOf(issues, `${bPath}.by`, by, RADIO_VOICES);
+    if (tonights !== undefined && (tonights !== true || says === undefined)) issues.add(`${bPath}.tonights`, 'is only ever true, and of something that is said');
+    if (over !== undefined) oneOf(issues, `${bPath}.over`, over, ['two-way', 'repeater']);
+    if ((sends !== undefined) !== (sounds === 'morse')) issues.add(`${bPath}.sends`, 'is what there is in Morse, and nothing else');
+    if (sends !== undefined && !/^[A-Z0-9]{1,8}$/.test(String(sends))) issues.add(`${bPath}.sends`, 'must be capitals and figures, eight of them at the most');
+    if (again !== undefined) {
+      const back = num(issues, `${bPath}.again`, again, 1, 11);
+      if (back !== null && (!Number.isInteger(back) || back > i)) issues.add(`${bPath}.again`, 'must be one that there has been by then');
+    }
+  });
+}
+
+/** Who says what. Whether everybody can say all of it is for the audio to know, which has the dictionary. */
+function validateSaying(issues: Issues, path: string, value: unknown): void {
+  arrayOf(issues, path, value, 1, 32)?.forEach((line, i) => {
+    const lPath = `${path}[${i}]`;
+    const [who, words, restS] = arrayOf(issues, lPath, line, 2, 3) ?? [];
+    oneOf(issues, `${lPath}[0]`, who, RADIO_VOICES);
+    const text = str(issues, `${lPath}[1]`, words, 400);
+    if (text !== null && !/^[^{}]*$/.test(text.replace(/\{[^{}]*\}/g, '').replace(/\{[^{}]*\}/g, ''))) issues.add(`${lPath}[1]`, 'has a brace in it that is not shut, or not opened');
+    if (restS !== undefined) num(issues, `${lPath}[2]`, restS, 0, 60);
+  });
+}
+
+/** Where and when it is there. Each goes from where there is none of it to where there is all of it, either way round, and not in no distance at all. */
+function validateComesIn(issues: Issues, path: string, value: unknown, landmarks: readonly string[] | null): void {
+  if (!isRecord(value) || Object.keys(value).length === 0) {
+    issues.add(path, 'must say where or when');
+    return;
+  }
+  const { near, fog, wind, fire, pastMidnight, sky, fades } = value;
+  if (near !== undefined) {
+    if (isRecord(near)) {
+      if (landmarks) oneOf(issues, `${path}.near.what`, near['what'], ['the-trail', ...landmarks]);
+      else str(issues, `${path}.near.what`, near['what'], 64);
+      if (near['overM'] !== undefined) num(issues, `${path}.near.overM`, near['overM'], 0, 40);
+      fromTo(issues, `${path}.near.m`, near['m'], 0, 60, 'down');
+    } else issues.add(`${path}.near`, 'must be an object');
+  }
+  if (fog !== undefined) fromTo(issues, `${path}.fog`, fog, 0, 1);
+  if (wind !== undefined) fromTo(issues, `${path}.wind`, wind, 0, 20);
+  if (fire !== undefined) fromTo(issues, `${path}.fire`, fire, -4, 1);
+  if (pastMidnight !== undefined) fromTo(issues, `${path}.pastMidnight`, pastMidnight, -12, 12);
+  if (sky !== undefined) oneOf(issues, `${path}.sky`, sky, ['aurora', 'meteor-shower', 'heat-lightning']);
+  if (fades !== undefined) {
+    const [least, overS] = arrayOf(issues, `${path}.fades`, fades, 2, 2) ?? [];
+    num(issues, `${path}.fades[0]`, least, 0, 0.95);
+    num(issues, `${path}.fades[1]`, overS, 5, 600);
+  }
+}
+
+/** Two numbers, and which of them is the greater where that matters. */
+function fromTo(issues: Issues, path: string, value: unknown, min: number, max: number, goes?: 'up' | 'down'): void {
+  const [from, to] = (arrayOf(issues, path, value, 2, 2) ?? []).map((each, i) => num(issues, `${path}[${i}]`, each, min, max));
+  if (from === null || to === null || from === undefined || to === undefined) return;
+  if (goes === 'up' ? from > to : goes === 'down' ? from <= to : from === to) issues.add(path, goes === 'up' ? 'must be the least and then the most' : 'must be from where there is none of it to where there is all of it');
 }
 
 /**

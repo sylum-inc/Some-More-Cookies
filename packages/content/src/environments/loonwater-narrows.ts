@@ -35,6 +35,51 @@ export const LOONWATER_NARROWS: EnvironmentManifest = {
       'You come out onto the point and the lake opens on three sides at once. The fire is on the rock in an iron grate, low and orange, doubled exactly in water that is not moving at all.',
     walkSeconds: { min: 30, max: 48 },
   },
+  says: {
+    way: {
+      heard: 'Water against rock. Then, far out, a loon.',
+      seen: 'The rock, pale enough to walk on without a light.',
+      underfoot: 'Roots, then bare rock, still warm through your boots.',
+      there: 'The lake opens on three sides at once.',
+      trail: 'Birch and roots, and then all at once, granite.',
+    },
+    place: {
+      ground: 'Pink-grey granite, with a seam of quartz across the point.',
+      lie: 'Sound carries a long way from up here.',
+      echo: 'A clap comes back off the island, seconds later.',
+      wind: 'The wind comes down the whole lake, pushing small waves.',
+      cold: 'Sitting on the granite is warm. Standing up is not.',
+      exposure: 'Somebody put the grate up here for the view, not for the fire.',
+      insects: 'The mosquitoes stay behind the point. The rock is yours.',
+    },
+    things: {
+      the_point: 'The rock steps down here, just where you would sit.',
+      iron_grate: 'Bolted into the granite. The bolts are shiny from boots.',
+      portage_sign: 'The distance is in rods. Nobody uses rods for anything else.',
+      the_quartz_seam: 'It goes straight down into the water, and keeps going.',
+      canoe_rest: 'Polished on top by years of canoes.',
+      far_island: 'Everybody ends up looking at it.',
+    },
+    finds: {
+      ln_the_island_light: 'It behaves exactly like a campfire, including going out. There is no campsite marked on the island.',
+      ln_the_quartz_seam: 'Five stones, stacked on the seam, three metres down. Nobody could have stood there.',
+      ln_the_rods: 'Behind it, face in, is a much older sign. It is a hundred and forty rods out, to somewhere else.',
+      ln_the_answer: 'It comes right in, black and white and enormous. It looks at you for a while, then dives without a sound.',
+    },
+    wood: {
+      birch: 'Birch from behind the point. The bark lights in any weather.',
+      pine: 'Dead spruce twigs, from under live branches. Dry in rain.',
+      driftwood: 'Stranded on the lee shore, bleached and light.',
+      aspen: 'Poplar the beavers cut. The tooth marks are still in it.',
+    },
+    machine: 'Bolted to the same granite as the grate. The island sends its tone back, and regulars wait for it.',
+    radio: 'Clean, cold static with slow swells in it.',
+    tips: {
+      'loon-answering': 'Cup your hands and try the wail.',
+      flashlight: 'Sweep the shoreline, and the lichen lights up pale green.',
+      radio: 'Out on the point you get twice as much.',
+    },
+  },
   scene: {
     ground: 'shield-rock',
     groundNote:
@@ -46,12 +91,12 @@ export const LOONWATER_NARROWS: EnvironmentManifest = {
       { kitId: 'kit_shore_alder', label: 'Alder on the shoreline', density: 18, heightRange: { min: 1.5, max: 3.5 }, lowTierDrop: true, note: 'A dense fringe everywhere the rock is not, which is what makes the open point feel like a room with one wall missing.' },
     ],
     landmarks: [
-      { id: 'the_point', label: 'The point', kind: 'natural', handcrafted: true, note: 'A whaleback of granite going out into the water, with the fire grate at the top and a natural bench where the rock steps down.' },
-      { id: 'iron_grate', label: 'The fire grate', kind: 'camp', handcrafted: true, note: 'A steel grate on legs, drilled and bolted into the granite, with a decade of soot and the bolt heads worn shiny by boots.' },
-      { id: 'portage_sign', label: 'The portage sign', kind: 'signage', handcrafted: true, note: 'A yellow plastic sign on a birch, with a canoe pictogram and a distance in rods, which is a unit nobody uses for anything else.' },
-      { id: 'the_quartz_seam', label: 'The quartz seam', kind: 'natural', handcrafted: true, note: 'A white band a hand wide running across the point and straight down into the water, visible under the surface for several metres.' },
-      { id: 'canoe_rest', label: 'The canoe rest', kind: 'built', handcrafted: false, note: 'Two peeled poles lashed between two birches at shoulder height, on the portage, polished smooth on top.' },
-      { id: 'far_island', label: 'The island', kind: 'natural', handcrafted: true, note: 'A dark humped shape four hundred metres out with three tall spruce on it. It is the thing everybody looks at.' },
+      { id: 'the_point', label: 'The point', kind: 'natural', handcrafted: true, stands: { from: 'shore', outM: 2.2, asideM: 5.6, roomM: 2.6 }, note: 'A whaleback of granite going out into the water, with the fire grate at the top and a natural bench where the rock steps down.' },
+      { id: 'iron_grate', label: 'The fire grate', kind: 'camp', handcrafted: true, stands: { from: 'across', outM: 5.6, roomM: 1, behindM: 0.4 }, note: 'A steel grate on legs, drilled and bolted into the granite, with a decade of soot and the bolt heads worn shiny by boots.' },
+      { id: 'portage_sign', label: 'The portage sign', kind: 'signage', handcrafted: true, stands: { from: 'trail', outM: 8.6, asideM: 2.1, roomM: 0.5 }, note: 'A yellow plastic sign on a birch, with a canoe pictogram and a distance in rods, which is a unit nobody uses for anything else.' },
+      { id: 'the_quartz_seam', label: 'The quartz seam', kind: 'natural', handcrafted: true, stands: { from: 'shore', outM: 1, asideM: 2.2, roomM: 0.5 }, note: 'A white band a hand wide running across the point and straight down into the water, visible under the surface for several metres.' },
+      { id: 'canoe_rest', label: 'The canoe rest', kind: 'built', handcrafted: false, stands: { from: 'trail', outM: 13, asideM: -3.2, roomM: 1.6 }, note: 'Two peeled poles lashed between two birches at shoulder height, on the portage, polished smooth on top.' },
+      { id: 'far_island', label: 'The island', kind: 'natural', handcrafted: true, stands: { from: 'shore', outM: 0.8, asideM: -3.4, roomM: 0.8, afar: true }, note: 'A dark humped shape four hundred metres out with three tall spruce on it. It is the thing everybody looks at.' },
     ],
     elevation: 'bench',
     elevationNote:
@@ -90,6 +135,7 @@ export const LOONWATER_NARROWS: EnvironmentManifest = {
     exposure: 0.6,
     skyEventChance: 0.3,
     skyEvents: ['aurora', 'meteor-shower', 'moonbow'],
+    auroraHigh: 0.7,
     transitionSeconds: 200,
   },
   weatherCharacter: {
@@ -102,10 +148,10 @@ export const LOONWATER_NARROWS: EnvironmentManifest = {
   },
   fuel: {
     sources: [
-      { woodId: 'birch', weight: 7, foundAs: 'Downed birch behind the point, and bark peeled from a dead trunk that lights in any weather.', moistureBias: 0.02 },
-      { woodId: 'pine', weight: 3, foundAs: 'Dead spruce branches from the underside of live trees — the classic squaw-wood, dry in rain.', moistureBias: -0.04 },
-      { woodId: 'driftwood', weight: 3, foundAs: 'Wave-stranded on the lee shore, bleached and light.', moistureBias: 0.08 },
-      { woodId: 'aspen', weight: 2, foundAs: 'Beaver-cut poplar washed across from the island, still showing the tooth marks.', moistureBias: 0.18 },
+      { woodId: 'birch', weight: 7, foundAs: 'Downed birch behind the point, and bark peeled from a dead trunk that lights in any weather.', moistureBias: 0.02, by: 'the_point' },
+      { woodId: 'pine', called: 'spruce', weight: 3, foundAs: 'Dead spruce branches from the underside of live trees, which stay dry when nothing else has.', moistureBias: -0.04, by: 'kit_black_spruce', sorts: { kindling: true, tinder: true } },
+      { woodId: 'driftwood', weight: 3, foundAs: 'Wave-stranded on the lee shore, bleached and light.', moistureBias: 0.08, by: 'the_quartz_seam' },
+      { woodId: 'aspen', called: 'poplar', weight: 2, foundAs: 'Beaver-cut poplar washed across from the island, still showing the tooth marks.', moistureBias: 0.18, by: 'far_island' },
     ],
     note:
       'Birch bark is the best natural tinder in the product and this is the site that teaches you that: a curl of it takes a spark in rain, in wind, wet, every time. Birch itself burns fast and bright and makes a decent bed; the dead spruce underneath live trees is the trick that makes a fire possible on a wet night here.',
@@ -123,6 +169,7 @@ export const LOONWATER_NARROWS: EnvironmentManifest = {
       investigatesObjects: false,
       traces: ['a fresh scar on the dead branch over the water'],
       note: 'Crosses the narrows at head height rattling like a wound-up toy, and is gone before you have turned.',
+      haunt: { on: 'air', by: 'shore', offM: 11, upM: 2, flies: true, passes: true, pace: 9 },
     },
     {
       id: 'loon',
@@ -136,6 +183,7 @@ export const LOONWATER_NARROWS: EnvironmentManifest = {
       investigatesObjects: false,
       traces: ['a feather on the waterline', 'a wake crossing the narrows at dawn'],
       note: 'A pair. One is missing a bit of the collar pattern and is recognisably the same bird across visits. The wail carries the length of the lake and if you answer it — badly, with your own voice — it will sometimes answer back. The best thing in this environment.',
+      haunt: { on: 'water', offM: 15, hides: true, pace: 0.6, roamsM: 9, many: 2 },
     },
     {
       id: 'beaver_narrows',
@@ -149,6 +197,7 @@ export const LOONWATER_NARROWS: EnvironmentManifest = {
       investigatesObjects: false,
       traces: ['a cut poplar on the shoreline with fresh pale chisel marks', 'a floating branch towed across the narrows'],
       note: 'Crosses from the island most nights, towing something. The tail slap is a genuine event: a rifle-crack across still water, followed by twenty minutes of nothing.',
+      haunt: { on: 'water', offM: 14, hides: true, pace: 0.7, roamsM: 11 },
     },
     {
       id: 'red_squirrel_north',
@@ -162,6 +211,7 @@ export const LOONWATER_NARROWS: EnvironmentManifest = {
       investigatesObjects: true,
       traces: ['a midden of spruce cone scales on the same rock every visit', 'a marshmallow bag holed at the bottom corner'],
       note: 'Owns the point and resents you. Delivers a two-minute chattering complaint from the same branch on every visit and has never once been dissuaded.',
+      haunt: { on: 'perch', by: 'tree', darts: true, pace: 1.6 },
     },
     {
       id: 'moose_sign',
@@ -175,6 +225,7 @@ export const LOONWATER_NARROWS: EnvironmentManifest = {
       investigatesObjects: false,
       traces: ['deep splayed prints in the mud of the far bay', 'a browsed alder with the tops taken off at head height'],
       note: 'Feeds in the shallows on the far shore at first light, four hundred metres off — an enormous dark shape lifting its head with water running off it. Never on this side, never close, and completely unbothered by you.',
+      haunt: { on: 'shallows', offM: 80, wadesM: 0.55, pace: 0.6, roamsM: 6 },
     },
     {
       id: 'whiskeyjack',
@@ -188,28 +239,40 @@ export const LOONWATER_NARROWS: EnvironmentManifest = {
       investigatesObjects: true,
       traces: ['a graham cracker corner glued into a spruce crotch with saliva, for later'],
       note: 'Soft, silent, entirely fearless, and will take food out of an open hand within about ninety seconds of deciding you are worth it. The friendliest animal in the catalogue and the one most likely to make someone say "oh" out loud.',
+      haunt: { on: 'perch', by: 'tree', flies: true, pace: 5, roamsM: 6 },
     },
   ],
   ambience: {
     wind: { character: 'breathing', baseLevel: 0.3, gustiness: 0.45, material: 'birch leaves and spruce, with the lake surface changing texture underneath it' },
     insectDensity: 0.55,
     insectNote: 'A summer-night chorus, plus mosquitoes in the still air behind the point and none at all out on the exposed rock — which is a real and usable reason to sit where the wind is.',
+    atALight: { of: 'moth', many: 4 },
     waterPresence: 0.6,
     reverb: 'openForest',
     reverbNote:
       'The distinctive one. Flat still water sends sound straight across and the far shore returns it two and a half seconds later, once, quietly and slightly darker. A single clap from the point comes back from the island as a soft slap you feel you should not have caused.',
+    echoes: [
+      { afterS: 2.5, level: 0.34, darker: 0.45, off: 'far_island', voice: 'your own voice, off the island, once', clap: 'a soft slap, off the island' },
+    ],
     distantEvents: [
-      { id: 'loon_far', label: 'A loon, down the lake', weight: 7, minGapSeconds: 100, note: 'The wail, from a long way off, answered by the pair off the point.' },
-      { id: 'beaver_slap', label: 'Tail slap', weight: 4, minGapSeconds: 240, note: 'A flat crack across the water and then complete silence for a long time.' },
-      { id: 'wolf_far', label: 'Wolves, very far', weight: 2, minGapSeconds: 600, note: 'Three or four voices, kilometres away, for about twenty seconds. They never come nearer. The game never suggests they might.' },
-      { id: 'ice_or_rock', label: 'A knock from the island', weight: 3, minGapSeconds: 400, note: 'One hard sound from the direction of the island, unexplained, not repeated.' },
-      { id: 'lake_lap_change', label: 'The lapping changes', weight: 6, minGapSeconds: 80, note: 'A distant boat wake or a wind shift arriving as a change in the water rhythm against the rock, a minute before anything else changes.' },
+      { id: 'loon_far', label: 'A loon, down the lake', weight: 7, minGapSeconds: 100, from: 'the-water', note: 'The wail, from a long way off, answered by the pair off the point.' },
+      { id: 'beaver_slap', label: 'Tail slap', weight: 4, minGapSeconds: 240, from: 'the-water', note: 'A flat crack across the water and then complete silence for a long time.' },
+      { id: 'wolf_far', label: 'Wolves, very far', weight: 2, minGapSeconds: 600, from: 'anywhere', note: 'Three or four voices, kilometres away, for about twenty seconds. They never come nearer. The game never suggests they might.' },
+      { id: 'ice_or_rock', label: 'A knock from the island', weight: 3, minGapSeconds: 400, from: 'far_island', note: 'One hard sound from the direction of the island, unexplained, not repeated.' },
+      { id: 'lake_lap_change', label: 'The lapping changes', weight: 6, minGapSeconds: 80, from: 'the-water', note: 'A distant boat wake or a wind shift arriving as a change in the water rhythm against the rock, a minute before anything else changes.' },
     ],
     nightFloorDb: -54,
   },
   activities: [
     { id: 'fire-tending', label: 'Tend the fire', prominence: 'notable', note: 'Birch bark makes lighting trivial and keeping a bed hard. The opposite problem to most of the catalogue.' },
-    { id: 'loon-answering', label: 'Answer the loon', prominence: 'signature', note: 'Cup your hands and try the wail. It is a real input with a real success curve, and when a loon four hundred metres away answers you, everyone within earshot goes quiet.' },
+    {
+      id: 'loon-answering',
+      label: 'Answer the loon',
+      prominence: 'signature',
+      at: 'water-edge',
+      answered: { by: 'loon', asks: 'loon_far', far: 'a loon answers you, a long way down the lake', near: 'one of the pair answers you, from right there on the water' },
+      note: 'Cup your hands and try the wail. When a loon four hundred metres away answers you, everyone within earshot goes quiet.',
+    },
     { id: 'fishing', label: 'Fish off the point', prominence: 'notable', note: 'Cast off the quartz seam into deep water at dusk. Smallmouth, mostly. Something enormous refuses everything, every time.' },
     { id: 'stone-skipping', label: 'Skip stones', prominence: 'notable', note: 'Glass-flat water and a shoreline of perfect flat granite chips. On a dead-still night the skips are audible from the far shore coming back.' },
     { id: 'stargazing', label: 'Stargaze', prominence: 'signature', note: 'Lie on warm rock over cold water. The best aurora odds in the catalogue, and the lake doubles it.' },
@@ -221,15 +284,56 @@ export const LOONWATER_NARROWS: EnvironmentManifest = {
   ],
   radio: {
     stations: [
-      { id: 'cbn_990', dial: 990, band: 'am', name: 'Northern service, overnight', character: 'community', reception: 0.72, note: 'A national overnight programme relayed to a very small number of people. Long documentary segments about things nobody would commission for daytime. Perfect.' },
-      { id: 'klak_1013', dial: 101.3, band: 'fm', name: 'Lakes FM', character: 'lofi', reception: 0.55, note: 'Automated, warm, and occasionally repeating a track it played forty minutes ago. Ice-out dates and fishing reports at the top of the hour, out of season.' },
-      { id: 'marine_ch16', dial: 156.8, band: 'fm', name: 'Channel 16', character: 'environmental', reception: 0.6, note: 'Silence, and then somebody a long way away calling somebody else, and then silence again.' },
-      { id: 'aurora_hiss', dial: 4625, band: 'shortwave', name: 'The buzzer', character: 'strange', reception: 0.34, note: 'A repeating buzz that has been on this frequency for decades. Occasionally, without warning, a voice reads a short list of words and numbers and goes away again.' },
-      { id: 'weather_north', dial: 162.475, band: 'fm', name: 'Lake forecast', character: 'weather-service', reception: 0.68, note: 'Wave heights on named lakes, and a small-craft advisory for water you can see from here.' },
+      {
+        id: 'cbn_990', dial: 990, band: 'am', name: 'Northern service, overnight', character: 'community', reception: 0.72, note: 'A national overnight programme relayed to a very small number of people. Long documentary segments about things nobody would commission for daytime. Perfect.',
+        plays: [
+          { sounds: 'talk', forS: [29, 31], said: 'lakes that have no name', says: [['announcer', 'There are more lakes in this province than anyone has counted.', 1], ['announcer', 'Most of them have no name.', 1.2], ['announcer', 'For thirty one years, giving them one was the work of a single man.', 1], ['announcer', 'He had a desk, a map, and a window that looked at a wall.', 1.1], ['announcer', 'He began with his daughters.', 1.2], ['announcer', 'There were three of them. It did not take long.']] },
+          { sounds: 'night-piano', forS: [31, 38], said: 'a little piano' },
+          { sounds: 'talk', forS: [26, 28], said: 'a lake called Biscuit', says: [['announcer', 'After his daughters, he used his neighbours.', 1], ['announcer', 'After his neighbours, their dogs.', 1.2], ['announcer', 'There is a lake called Biscuit. It is nine miles long.', 1.2], ['announcer', 'In the fourth winter he ran out of dogs, and began to use the weather.', 1.1], ['announcer', 'Slow Rain. Second Snow. Almost Thursday.']] },
+          { sounds: 'night-piano', forS: [31, 38], said: 'a little piano' },
+          { sounds: 'talk', forS: [22, 24], said: 'a letter from a lake', says: [['announcer', 'Some of the lakes wrote back.', 1.1], ['announcer', 'That is, the people who lived on them did.', 1.1], ['announcer', 'One letter said only this.', 1.2], ['announcer', 'It already had a name. You could have asked.', 2], ['announcer', 'He kept that letter on his desk for the rest of his life.']] },
+          { sounds: 'night-piano', forS: [31, 38], said: 'a little piano' },
+          { sounds: 'talk', forS: [20, 22], said: 'the ones he missed', says: [['announcer', 'He never saw any of them.', 1.2], ['announcer', 'When he was old, they asked him which one he would like to visit.', 1.2], ['announcer', 'He said, the ones I missed.', 2.4], ['announcer', 'That was, Lakes With No Name. Next, moss.']] },
+          { sounds: 'night-piano', forS: [60, 90], said: 'a piano' },
+        ],
+      },
+      {
+        id: 'klak_1013', dial: 101.3, band: 'fm', name: 'Lakes FM', character: 'lofi', reception: 0.55, note: 'Automated, warm, and occasionally repeating a track it played forty minutes ago. Ice-out dates and fishing reports at the top of the hour, out of season.',
+        plays: [
+          { sounds: 'soft-band', forS: [150, 200], said: 'something warm' },
+          { sounds: 'quiet-guitar', forS: [130, 170], said: 'a guitar' },
+          { sounds: 'between-records', forS: [2, 4] },
+          { sounds: 'soft-band', forS: [150, 200], said: 'the one from before', again: 3 },
+          { sounds: 'talk', forS: [18, 20], said: 'ice, and the fishing', tonights: true, says: [['recorded', 'Lakes FM. Ice out.', 0.8], ['recorded', 'Long Lake, April {20..29}. Loon Lake, May {2..6}. The Narrows, May {7..11}.', 1], ['recorded', 'Pike are {slow|deep}. Trout are {deep|slow|somewhere else}.']] },
+        ],
+      },
+      {
+        id: 'marine_ch16', dial: 156.8, band: 'fm', name: 'Channel 16', character: 'environmental', reception: 0.6, note: 'Silence, and then somebody a long way away calling somebody else, and then silence again.',
+        plays: [
+          { sounds: 'nobody-on', forS: [60, 130], said: 'nobody' },
+          { sounds: 'talk', forS: [17, 19], said: 'somebody, calling somebody', over: 'two-way', says: [['skipper', '{Mary Ann, Mary Ann|Little Sister, Little Sister}. This is {North Star|Blue Heron}. Over.', 6], ['skipper', '{Nothing heard.|I will try again later.} Out.']] },
+        ],
+      },
+      {
+        id: 'aurora_hiss', dial: 4625, band: 'shortwave', name: 'The buzzer', character: 'strange', reception: 0.34, note: 'A repeating buzz that has been on this frequency for decades. Occasionally, without warning, a voice reads a short list of words and numbers and goes away again.',
+        plays: [
+          { sounds: 'buzzer', forS: [180, 300], said: 'a buzz, and again' },
+          { sounds: 'talk', forS: [7, 9], said: 'a voice, and a short list', says: [['clipped', '{Pine|Anchor|Lantern}. {0..9} {0..9}. {Winter|Copper|River}. {0..9} {0..9} {0..9}. {Bridge|Salt|Willow}.']] },
+          { sounds: 'buzzer', forS: [240, 420], said: 'a buzz, and again' },
+        ],
+      },
+      {
+        id: 'weather_north', dial: 162.475, band: 'fm', name: 'Lake forecast', character: 'weather-service', reception: 0.68, note: 'Wave heights on named lakes, and a small-craft advisory for water you can see from here.',
+        plays: [
+          { sounds: 'talk', forS: [29, 31], said: 'waves, lake by lake', tonights: true, says: [['machine', 'Lake forecast. Wind, {northwest|west|southwest}, {10|15|20} knots.', 1], ['machine', 'Long Lake. Waves, 1 foot.', 0.9], ['machine', 'Big Trout Lake. Waves, {2..4} feet.', 0.9], ['machine', 'Stone Lake. Waves, {2..3} feet.', 0.9], ['machine', 'Loon Lake. Calm.', 0.9], ['machine', 'The Narrows. Waves, {2..4} feet. Small craft advisory.']] },
+          { sounds: 'between-records', forS: [5, 9] },
+        ],
+      },
     ],
     baseReception: 0.6,
     receptionNote: 'Excellent across the water and blocked hard by the ridge behind. Stand on the point for the dial; step back into the birch and it halves.',
-    betweenStations: 'Clean cold static with slow swells, and audible crackling when the aurora is active — the two systems are coupled here on purpose.',
+    bestAt: { what: 'the_point', m: [12, 3], elsewhere: 0.5 },
+    betweenStations: 'Clean cold static with slow swells, and audible crackling when the aurora is active.',
   },
   secrets: [
     {
@@ -241,6 +345,7 @@ export const LOONWATER_NARROWS: EnvironmentManifest = {
       channels: ['recurring-figures', 'campsite-changes'],
       oneTime: false,
       leavesEvidence: null,
+      happens: { begins: 'out-of-sight', staysAtS: 40, seenS: 5, toldAtS: 120, forS: 130, shows: 'A small orange light on the island' },
       rarity: 0.14,
       optional: true,
       gatesNothing: true,
@@ -276,8 +381,9 @@ export const LOONWATER_NARROWS: EnvironmentManifest = {
       title: 'The night it comes close',
       discovery: 'Answer the loon well, repeatedly, on a still night, with the fire low and nobody talking.',
       telling:
-        'It comes in. Right in — twenty metres off the rock, black and white and enormous, riding low, and it looks at you for a while. Then it dives, without a sound, and does not come up anywhere you can see.',
+        'It comes in. Right in — a few metres off the rock, black and white and enormous, riding low, and it looks at you for a while. Then it dives, without a sound, and does not come up anywhere you can see.',
       channels: ['wildlife-behaviour'],
+      calledIn: 'loon',
       oneTime: true,
       leavesEvidence: 'A single black-and-white feather is on the rock at the waterline afterwards, and stays there, weighted by a small stone somebody did not put there.',
       rarity: 0.12,
@@ -291,6 +397,9 @@ export const LOONWATER_NARROWS: EnvironmentManifest = {
       'This unit is bolted to the same granite as the fire grate, with the same generation of hardware, and the lichen has grown right up to the base plate and stopped in a clean line. The completion tone goes out across the narrows and comes back off the island two and a half seconds later, which regulars wait for.',
     stickerHint: 'NIGHT USE PERMITTED, and a fishing-licence agent decal from a bait shop that no longer exists.',
     frostNote: 'Cold air off the lake means the frost forms almost immediately and lasts, and on the coldest nights the whole windward panel goes white before the blue phase even starts.',
+    frost: { spreads: 'ferns', ink: 'white', heavy: 1.3, comes: [[-0.35, 0], [0.15, 0.72], [1.5, 1]], cold: { belowC: 4.5, comes: [[-0.62, 0], [-0.08, 0.9], [1.5, 1]] }, stays: 200, goes: 300, to: 'air', panels: ['front', 'right'] },
+    stands: 'bedrock',
+    weathered: { sun: 0.7, rust: 0.9 },
   },
   procedural: {
     seedStreams: ['scatter', 'weather', 'wildlife', 'radio', 'lake', 'sky', 'machine'],

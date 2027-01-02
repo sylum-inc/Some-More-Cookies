@@ -423,6 +423,8 @@ export const PINE_HOLLOW: EnvironmentManifest = {
     stickerHint: 'CAMPGROUND INSPECTION 08, half peeled, with a newer one stuck over the corner.',
     frostNote: 'Frost comes on grey-blue and fades fast in the damp air — the panel is dry again within a minute of the door opening.',
     frost: { spreads: 'ferns', ink: 'blue', comes: [[0, 0], [0.12, 0.24], [0.4, 0.44], [0.8, 0.64], [1.5, 1]], stays: 'shut', goes: 45, to: 'drops' },
+    stands: 'pad',
+    weathered: { sun: 0.5, rust: 1 },
   },
   procedural: {
     seedStreams: ['scatter', 'weather', 'wildlife', 'radio', 'traces', 'machine'],

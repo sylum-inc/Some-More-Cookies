@@ -363,6 +363,8 @@ export const ASHFALL_BARRENS: EnvironmentManifest = {
     stickerHint: 'DEPT. OF PARKS · CLEARED, with a second stamp beneath it in a language nobody here reads.',
     frostNote: 'Real frost lands on top of the mineral bloom and for about a minute you cannot tell which is which.',
     frost: { spreads: 'ferns', ink: 'white', comes: [[0.03, 0], [0.15, 0.24], [0.4, 0.44], [0.8, 0.64], [1.45, 1]], stays: 'shut', goes: 60, to: 'air', panels: ['front', 'right'], on: 'bloom' },
+    stands: 'gravel',
+    weathered: { sun: 0.7, rust: 0.6 },
   },
   procedural: {
     seedStreams: ['scatter', 'weather', 'wildlife', 'radio', 'vents', 'ash', 'machine'],

@@ -404,6 +404,9 @@ export const LONGLIGHT_SHORE: EnvironmentManifest = {
     stickerHint: 'HANDLE COLD SURFACES WITH CARE, bubbled and lifting at every edge.',
     frostNote: 'Frost fights the salt damp and loses at the corners, so the window frosts in a clean oval with soft grey edges.',
     frost: { spreads: 'middle', ink: 'white', comes: [[0.05, 0], [1.45, 1]], stays: 'shut', goes: 60, to: 'air' },
+    stands: 'sand',
+    weathered: { sun: 0.7, rust: 2 },
+    shows: ['rusted'],
   },
   procedural: {
     seedStreams: ['scatter', 'weather', 'wildlife', 'radio', 'wrack', 'tide', 'machine'],

@@ -1018,6 +1018,12 @@ export function createGroundCoverGeometry(options: {
   duffTile?: number;
   /** Paths worn out of the clearing. See `laneInfluence`. */
   lanes?: readonly WornLane[];
+  /**
+   * Trodden ground that is heaped up against something: three corners to a
+   * face, wound to be seen from above, and how much light gets to each. It is
+   * drawn with the rest of it, because it is the rest of it.
+   */
+  heaped?: { readonly at: readonly (readonly [number, number, number])[]; readonly light: readonly number[] } | null;
 }): GroundCover {
   const seed = options.seed;
   const innerRadius = options.innerRadius ?? 0.58;
@@ -1094,7 +1100,7 @@ export function createGroundCoverGeometry(options: {
     steps: number,
     tile: number,
     tone: (x: number, z: number, radial: number, along: number) => Tone,
-  ): THREE.BufferGeometry => {
+  ): Surfaces => {
     const surfaces: Surfaces = { positions: [], normals: [], uvs: [], colors: [] };
     const at = (spoke: number, step: number): [number, number, number, Tone, number, number] => {
       const s = spoke % spokes;
@@ -1133,7 +1139,7 @@ export function createGroundCoverGeometry(options: {
       }
     }
 
-    return wrap(surfaces);
+    return surfaces;
   };
 
   const wrap = (surfaces: Surfaces): THREE.BufferGeometry => {
@@ -1152,7 +1158,52 @@ export function createGroundCoverGeometry(options: {
    * disappear into the terrain around it. Anything else and the mat has a
    * visible rim, which is the decal failure again.
    */
-  const worn = build(
+  const wornTone = (x: number, z: number): Tone => {
+    const grain = valueNoise2D(x / 1.7, z / 1.7, seed ^ 0x51ab) - 0.5;
+    const broad = valueNoise2D(x / 5.5, z / 5.5, seed) - 0.5;
+    /*
+     * Scorch, in metres rather than in mesh parameter.
+     *
+     * It used to be a fraction of the way along the worn piece, which makes
+     * the burnt ground's width depend on how far out the trodden boundary
+     * happens to lobe on that spoke — a metre and a half on one side of the
+     * pit and half that on the other, for no reason a player could see. The
+     * ash bed does not know where people walk. It is a disc, broken at its
+     * edge, measured from the stones.
+     */
+    const r = Math.hypot(x, z);
+    const ragged = valueNoise2D(x * 1.9, z * 1.9, seed ^ 0x2c7f) - 0.5;
+    const scorch = clamp01(1 - (r - innerRadius) / SCORCH_REACH + ragged * 0.24);
+    /*
+     * And deep enough to actually be dark, which is the part that was
+     * silently false.
+     *
+     * The trodden tile is normalised to `TRODDEN_LIFT` — 1.7x the reference
+     * ground mean — so the worn piece starts 70 per cent brighter than the
+     * duff around it before any of this runs. A scorch that took 34 per cent
+     * off left the burnt ground at 1.12 of the untrodden floor: still the
+     * brightest ground in the clearing. Measured on the shipped build, the
+     * value at the stones was 89 against the duff's 74, which is the exact
+     * opposite of what a fire does to earth, and is why three art directors
+     * asked for "a dark scorched apron immediately around the stones" while
+     * looking at one that was already being drawn.
+     *
+     * 0.6 puts the centre at 0.4 of the tile, which after the lift is about
+     * 0.72 of the duff — properly darker. It is safe against the D7
+     * legibility floor precisely because it is the ground the fire is
+     * standing on: the darkest albedo in the clearing sits under the
+     * brightest light in it.
+     */
+    const value = 1 + grain * 0.16 + broad * 0.14 - scorch * 0.62;
+    // Bare soil is greyer than duff, and scorched soil greyer still: the red
+    // in a forest floor is the needles, and there are none here.
+    return [
+      value * (1 - scorch * 0.05),
+      value * (1 + 0.015),
+      value * (1 + 0.05 + scorch * 0.06),
+    ];
+  };
+  const trodden = build(
     /*
      * Biased inward, which this genuinely is now.
      *
@@ -1167,52 +1218,21 @@ export function createGroundCoverGeometry(options: {
     (s) => [...ringsBetween(innerRadius, boundary[s] as number, 6, 1.6), (boundary[s] as number) + edge.inM + 0.15],
     7,
     wornTile,
-    (x, z) => {
-      const grain = valueNoise2D(x / 1.7, z / 1.7, seed ^ 0x51ab) - 0.5;
-      const broad = valueNoise2D(x / 5.5, z / 5.5, seed) - 0.5;
-      /*
-       * Scorch, in metres rather than in mesh parameter.
-       *
-       * It used to be a fraction of the way along the worn piece, which makes
-       * the burnt ground's width depend on how far out the trodden boundary
-       * happens to lobe on that spoke — a metre and a half on one side of the
-       * pit and half that on the other, for no reason a player could see. The
-       * ash bed does not know where people walk. It is a disc, broken at its
-       * edge, measured from the stones.
-       */
-      const r = Math.hypot(x, z);
-      const ragged = valueNoise2D(x * 1.9, z * 1.9, seed ^ 0x2c7f) - 0.5;
-      const scorch = clamp01(1 - (r - innerRadius) / SCORCH_REACH + ragged * 0.24);
-      /*
-       * And deep enough to actually be dark, which is the part that was
-       * silently false.
-       *
-       * The trodden tile is normalised to `TRODDEN_LIFT` — 1.7x the reference
-       * ground mean — so the worn piece starts 70 per cent brighter than the
-       * duff around it before any of this runs. A scorch that took 34 per cent
-       * off left the burnt ground at 1.12 of the untrodden floor: still the
-       * brightest ground in the clearing. Measured on the shipped build, the
-       * value at the stones was 89 against the duff's 74, which is the exact
-       * opposite of what a fire does to earth, and is why three art directors
-       * asked for "a dark scorched apron immediately around the stones" while
-       * looking at one that was already being drawn.
-       *
-       * 0.6 puts the centre at 0.4 of the tile, which after the lift is about
-       * 0.72 of the duff — properly darker. It is safe against the D7
-       * legibility floor precisely because it is the ground the fire is
-       * standing on: the darkest albedo in the clearing sits under the
-       * brightest light in it.
-       */
-      const value = 1 + grain * 0.16 + broad * 0.14 - scorch * 0.62;
-      // Bare soil is greyer than duff, and scorched soil greyer still: the red
-      // in a forest floor is the needles, and there are none here.
-      return [
-        value * (1 - scorch * 0.05),
-        value * (1 + 0.015),
-        value * (1 + 0.05 + scorch * 0.06),
-      ];
-    },
+    wornTone,
   );
+
+  for (const [i, [x, y, z]] of (options.heaped?.at ?? []).entries()) {
+    const face = options.heaped!.at.slice(i - (i % 3), i - (i % 3) + 3);
+    const [a, b, c] = face.map((corner) => new THREE.Vector3(...corner)) as [THREE.Vector3, THREE.Vector3, THREE.Vector3];
+    const out = b.sub(a).cross(c.sub(a)).normalize();
+    const light = options.heaped!.light[i]!;
+    const [r, g, blue] = wornTone(x, z);
+    trodden.positions.push(x, y, z);
+    trodden.normals.push(out.x, out.y, out.z);
+    trodden.uvs.push(x / wornTile, z / wornTile);
+    trodden.colors.push(r * light, g * light, blue * light);
+  }
+  const worn = wrap(trodden);
 
   /*
    * The litter is the ground's own triangles, a centimetre and a half up.

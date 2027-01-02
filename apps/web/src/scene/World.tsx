@@ -174,6 +174,7 @@ import { MothSheet } from './MothSheet.js';
 import { backFromSheet, canReachSheet, hasLeftSheet, headAtSheet, isAtSheet, onSheet, upAtSheet, upToSheet, worthSeeing } from './mothsheet.js';
 import { NightSky } from './NightSky.js';
 import { reclineLift, skyAzimuth } from './skyAim.js';
+import { floorByDay } from './skylines.js';
 import type { Vec3 } from '@somemore/sim';
 import { arrangementNote, describeArrangement } from '@somemore/sim';
 import { MARSHMALLOW_OBJECT_ID } from '../net/authority.js';
@@ -181,7 +182,7 @@ import { weatherLook } from '../render/daylight.js';
 import { QUALITY, type QualityTier } from '../render/ps1.js';
 import { createPs1Material } from '../render/ps1.js';
 import { sideAt } from '../render/smore.js';
-import { isAPage, type AppState, type Store } from '../state/store.js';
+import { isAPage, madeBy, type AppState, type Store } from '../state/store.js';
 import { applyRoastPose, type RoastController } from '../interaction/roastControl.js';
 
 /**
@@ -818,6 +819,8 @@ export function World({
   const heldSwing = useRef<HeldSwing>(NO_SWING);
   const seedNumber = useMemo(() => hashSeed(state.campsiteSeed), [state.campsiteSeed]);
   const environment = useMemo(() => getEnvironment(state.environmentId), [state.environmentId]);
+  // Asked once, as they arrive: whoever keeps the tally does that when there is nobody about.
+  const marked = useMemo(() => madeBy(ritual.machine.identity.serial, state.passport.entries), [ritual]);
   // The environment's own draw distance, capped by the quality tier so a
   // generous site cannot blow the budget on a weak device.
   const drawDistance = Math.min(qualitySettings.drawDistance, environment?.scene.drawDistanceM ?? 30);
@@ -1906,7 +1909,7 @@ export function World({
         sky={ritual.stargazing.sky}
         settings={settings}
         drawDistance={drawDistance}
-        {...(environment ? { environmentId: environment.id, clearDistance: environment.scene.drawDistanceM } : {})}
+        {...(environment ? { environmentId: environment.id, clearDistance: environment.scene.drawDistanceM, machineStands: environment.machine.stands } : {})}
         // The world is drawn at least as far as it can be walked.
         walkableRadius={walkable.radius}
         fuelPatches={ritual.gathering.patches}
@@ -2278,6 +2281,13 @@ export function World({
           }}
           hintEnabled={ritual.stage === 'machine' || ritual.stage === 'reveal'}
           darkness={() => 1 - ritual.stargazing.sky.sun.daylight}
+          stands={environment?.machine.stands}
+          shows={environment?.machine.shows}
+          weathered={environment?.machine.weathered}
+          mine={marked}
+          mud={floorByDay(environment?.id)}
+          water={environment?.scene.nightPalette.water ?? undefined}
+          wet={() => weatherLook(ritual.weather).wet}
         />
       </group>
 

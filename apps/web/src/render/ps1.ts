@@ -244,6 +244,7 @@ uniform float uSheen;
 uniform vec2 uGlints;
 uniform float uLying;
 uniform float uHoldsSnow;
+uniform vec2 uFlecks;
 varying vec2 vAffineUv;
 varying float vAffineW;
 varying float vViewDepth;
@@ -374,6 +375,8 @@ export interface Ps1MaterialOptions {
   glints?: { readonly mean: number; readonly evenly: number };
   /** How much of what falls stays on the top of it, 0..1. Default none. See `LYING`. */
   holdsSnow?: number;
+  /** How many flecks of it there are across the sheet, and how much of where it lies first is chance. What is looked at from close by wants them as small as its paint, and lying more evenly: on a slab to stand on, one of 64 was a tile. Default 64, and all of it. */
+  flecks?: readonly [across: number, chance: number];
 }
 
 /** How much snow is lying, 0..1. One for everything that is out in it. */
@@ -492,7 +495,7 @@ export function createPs1Material(options: Ps1MaterialOptions = {}): THREE.MeshS
   material.userData['uSheen'] = uniforms.uSheen;
   material.userData['warp'] = { uniform: uniforms.uAffineness, affineness: params.affineness };
   const painted = { uPainted: { value: options.vertexColors ? 1 : 0 } };
-  const outside = { uLying: LYING, uHoldsSnow: { value: options.holdsSnow ?? 0 }, uGlints: { value: new THREE.Vector2(options.glints?.mean ?? 0, options.glints?.evenly ?? 0) } };
+  const outside = { uLying: LYING, uHoldsSnow: { value: options.holdsSnow ?? 0 }, uFlecks: { value: new THREE.Vector2(...(options.flecks ?? [64, 1])) }, uGlints: { value: new THREE.Vector2(options.glints?.mean ?? 0, options.glints?.evenly ?? 0) } };
   // `vertexColors` is true of all of them. This is which of them mean it.
   material.userData['uPainted'] = painted.uPainted;
 
@@ -539,7 +542,7 @@ export function createPs1Material(options: Ps1MaterialOptions = {}): THREE.MeshS
         float up = dot( normal, ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).xyz );
         float fleck = 0.5;
         #ifdef USE_MAP
-          fleck = fract( sin( dot( floor( ps1Uv( vMapUv ) * 64.0 ), vec2( 12.9898, 78.233 ) ) ) * 43758.5453 );
+          fleck = mix( 0.5, fract( sin( dot( floor( ps1Uv( vMapUv ) * uFlecks.x ), vec2( 12.9898, 78.233 ) ) ) * 43758.5453 ), uFlecks.y );
         #endif
         float lies = smoothstep( 0.0, 0.25, 1.35 * uLying * uHoldsSnow * smoothstep( 0.3, 0.72, up ) - 0.9 * fleck );
         diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.42, 0.47, 0.55 ) * ( 0.9 + 0.2 * fleck ), lies );

@@ -398,6 +398,8 @@ export const LOONWATER_NARROWS: EnvironmentManifest = {
     stickerHint: 'NIGHT USE PERMITTED, and a fishing-licence agent decal from a bait shop that no longer exists.',
     frostNote: 'Cold air off the lake means the frost forms almost immediately and lasts, and on the coldest nights the whole windward panel goes white before the blue phase even starts.',
     frost: { spreads: 'ferns', ink: 'white', heavy: 1.3, comes: [[-0.35, 0], [0.15, 0.72], [1.5, 1]], cold: { belowC: 4.5, comes: [[-0.62, 0], [-0.08, 0.9], [1.5, 1]] }, stays: 200, goes: 300, to: 'air', panels: ['front', 'right'] },
+    stands: 'bedrock',
+    weathered: { sun: 0.7, rust: 0.9 },
   },
   procedural: {
     seedStreams: ['scatter', 'weather', 'wildlife', 'radio', 'lake', 'sky', 'machine'],

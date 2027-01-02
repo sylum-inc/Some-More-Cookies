@@ -1019,6 +1019,52 @@ describe('SM-01 flavour', () => {
     expect(wrongWith({ ...frost, keeps: 1 })).toEqual(['frost.keeps']);
     expect(wrongWith({ ...frost, cold: { belowC: 2, comes: [[-0.6, 0.1], [0, 1]] } })).toEqual(['frost.cold.comes[0][1]']);
   });
+
+  it('has no two machines standing on the same thing', () => {
+    expect(new Set(ENVIRONMENTS.map(({ machine }) => machine.stands)).size).toBe(ENVIRONMENTS.length);
+  });
+
+  it.each([
+    ['pine_hollow', 'pad', [], /poured concrete pad/],
+    ['foxglove_fells', 'slates', [], /four slate pads/],
+    ['loonwater_narrows', 'bedrock', [], /bolted to the same granite.*lichen has grown right up to the base plate/],
+    ['cicada_bottoms', 'deck', ['puddle'], /puddle of condensate under the left rear foot.*stained the decking/],
+    ['ashfall_barrens', 'gravel', [], /bed of gravel/],
+    ['copperline_halt', 'sleepers', ['fuse'], /railway equipment.*spare fuse to the handle/],
+    ['cedar_switchback', 'moss', [], /Moss has started on the north side/],
+    ['mirror_flats', 'crust', [], /Salt has crept up the machine’s feet/],
+    ['meltwater_cirque', 'ice', [], /In air this cold/],
+    ['longlight_shore', 'sand', ['rusted'], /badge screws are rust-haloed.*enamel above the door has gone chalky/],
+    ['lantern_mesa', 'dust', ['bleached'], /top surfaces of this unit down to a chalky near-white/],
+    ['sweetgrass_coulee', 'grass', ['dusty', 'tally'], /Dust has got into everything.*hand-drawn tally of runs/],
+  ] as const)('stands, and has come to look, as the note beside it says, at %s', (id, stands, shows, says) => {
+    const { machine } = requireEnvironment(id);
+    expect(machine.flavourNote).toMatch(says);
+    expect([machine.stands, machine.shows ?? []]).toEqual([stands, [...shows]]);
+  });
+
+  it('has had as much sun and as much salt as there is where it stands', () => {
+    const by = (what: 'sun' | 'rust') => [...ENVIRONMENTS].sort((a, b) => b.machine.weathered[what] - a.machine.weathered[what]).map(({ id }) => id);
+    expect(by('rust')[0]).toBe('longlight_shore');
+    expect(by('rust').at(-1)).toBe('lantern_mesa');
+    // "While the shaded side is still factory enamel." And none gets down to the bottom of the canyon.
+    expect(by('sun').slice(-2)).toEqual(['lantern_mesa', 'cedar_switchback']);
+  });
+
+  it('turns away a machine that has stood nowhere', () => {
+    const base = requireEnvironment('sweetgrass_coulee');
+    const wrongWith = (over: Partial<Record<keyof typeof base.machine, unknown>>): string[] =>
+      validateEnvironment({ ...base, machine: { ...base.machine, ...over } }).map(({ path }) => path.replace('sweetgrass_coulee.machine.', ''));
+    expect(wrongWith({})).toEqual([]);
+    expect(wrongWith({ shows: undefined })).toEqual([]);
+    expect(wrongWith({ stands: undefined })).toEqual(['stands']);
+    expect(wrongWith({ stands: 'carpet' })).toEqual(['stands']);
+    expect(wrongWith({ shows: ['dusty', 'haunted'] })).toEqual(['shows[1]']);
+    expect(wrongWith({ shows: 'dusty' })).toEqual(['shows']);
+    expect(wrongWith({ weathered: undefined })).toEqual(['weathered']);
+    expect(wrongWith({ weathered: { sun: 1.2, rust: 0.5 } })).toEqual(['weathered.sun']);
+    expect(wrongWith({ weathered: { sun: 1, rust: 3 } })).toEqual(['weathered.rust']);
+  });
 });
 
 describe('performance hints', () => {

@@ -396,6 +396,8 @@ export const MELTWATER_CIRQUE: EnvironmentManifest = {
     stickerHint: 'TESTED · PASSED with a second, older inspection tag underneath showing through the frost.',
     frostNote: 'Frost never leaves. It builds through the run, survives the door opening, and is still on the left panel an hour later.',
     frost: { spreads: 'ferns', ink: 'white', heavy: 1.2, comes: [[0, 0], [1.5, 1]], stays: 'shut', goes: 400, keeps: 0.5, to: 'air', panels: ['front', 'left'] },
+    stands: 'ice',
+    weathered: { sun: 0.9, rust: 0.5 },
   },
   procedural: {
     seedStreams: ['scatter', 'weather', 'wildlife', 'radio', 'snow', 'tarn', 'machine'],

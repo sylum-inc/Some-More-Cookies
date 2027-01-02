@@ -768,6 +768,21 @@ export interface MachineSkinOptions {
   wear: number;
   /** Atlas edge in pixels. The reference size on `mid`, half it on `low`. */
   size?: number;
+  /** What the place has done to it since. */
+  outdoors?: Outdoors;
+}
+
+/** What thirty years of standing where it stands have done to the paint. */
+export interface Outdoors {
+  /** See `Weathered` in the campsites' files. */
+  readonly sun: number;
+  readonly rust: number;
+  /** What splashes up it, which is the ground there as it is by day. */
+  readonly mud: number;
+  /** Whether that lies wherever there is an edge for it to lie on, as well. */
+  readonly dusty: boolean;
+  /** Whether it is the sea that has been at it. */
+  readonly salty: boolean;
 }
 
 /**
@@ -783,7 +798,8 @@ export interface MachineSkinOptions {
  */
 export function createMachineBodyTexture(options: MachineSkinOptions): THREE.Texture | null {
   const size = options.size ?? MACHINE_ATLAS_SIZE;
-  const cacheKey = `machineBody:${options.serial}:${size}:${options.wear.toFixed(2)}`;
+  const { outdoors } = options;
+  const cacheKey = `machineBody:${options.serial}:${size}:${options.wear.toFixed(2)}:${outdoors ? Object.values(outdoors).join() : ''}`;
   const cached = cache.get(cacheKey);
   if (cached) return cached;
 
@@ -799,10 +815,12 @@ export function createMachineBodyTexture(options: MachineSkinOptions): THREE.Tex
     enamelCoat(ctx, MACHINE_ATLAS[face], scale, rng, ENAMEL.base, ENAMEL.light, ENAMEL.dark);
   }
 
-  drawFrontElevation(ctx, scale, rng, wear);
-  drawSideElevation(ctx, scale, rng, wear);
+  drawFrontElevation(ctx, scale, rng, wear, outdoors?.rust ?? 1);
+  drawSideElevation(ctx, scale, rng, wear, outdoors?.sun ?? 1, outdoors?.rust ?? 1);
   drawBackElevation(ctx, scale, rng, wear);
   drawTopElevation(ctx, scale, rng, wear);
+  // By a chance of its own, so that none of the rest is anywhere else for it.
+  if (outdoors) leftOutside(ctx, scale, new Rng(`${options.serial}-outdoors`), outdoors);
 
   const texture = new THREE.CanvasTexture(canvas);
   texture.magFilter = THREE.NearestFilter;
@@ -814,6 +832,64 @@ export function createMachineBodyTexture(options: MachineSkinOptions): THREE.Tex
   return texture;
 }
 
+/**
+ * What came up it out of the ground, and what came down on it out of the air.
+ *
+ * It was the same cabinet twelve times over, splashed with the same brown, and
+ * all of that behind the plinth. What splashes it is the ground it stands on.
+ */
+function leftOutside(ctx: Ctx2D, scale: number, rng: Rng, { mud, dusty, salty }: Outdoors): void {
+  const { front, side } = MACHINE_ATLAS;
+  const colour = `#${mud.toString(16).padStart(6, '0')}`;
+  const over = (region: AtlasRegion, h0: number, v0: number, h1: number, v1: number, alpha: number, ink = colour): void => {
+    ctx.globalAlpha = alpha;
+    metreRect(ctx, region, scale, h0, v0, h1, v1, ink);
+    ctx.globalAlpha = 1;
+  };
+  /** As far up as the plinth goes, which is where there begins to be any paint. */
+  const foot = 0.088;
+  for (const [region, half] of [[front, 0.43], [side, 0.35]] as const) {
+    // Rain hits the ground beside it and comes up again with some of that in it.
+    for (let h = -half; h < half; h += 0.021) {
+      const up = rng.range(0.006, 0.05) + (rng.chance(0.2) ? 0.03 : 0);
+      over(region, h, foot, h + 0.021, foot + up, 0.62);
+    }
+    for (let i = 0; i < 16; i++) {
+      const [h, v] = [rng.range(-half, half - 0.02), foot + rng.range(0.04, 0.17)];
+      over(region, h, v, h + rng.range(0.008, 0.016), v + 0.008, 0.5);
+    }
+  }
+  /** Something lying along an edge: thicker here and there, and nowhere quite level. */
+  const along = (region: AtlasRegion, h0: number, h1: number, v: number, thick: number, ink = colour): void => {
+    for (let h = h0; h < h1; h += 0.014) over(region, h, v, Math.min(h1, h + 0.014), v + thick * rng.range(0.5, 1.3), 0.85, ink);
+  };
+  if (dusty) {
+    // A veil of it from the ground up, and then wherever there is a shelf.
+    for (const [v, alpha] of [[0.088, 0.3], [0.2, 0.2], [0.34, 0.12]] as const) for (const region of [front, side]) over(region, -0.43, v, 0.43, v + 0.13, alpha);
+    along(front, -0.43, 0.43, 0.742, 0.022);
+    along(front, -0.3, 0.3, 0.8, 0.014);
+    along(front, -0.41, -0.045, 0.998, 0.014);
+    along(front, -0.2, 0.2, 0.25, 0.018);
+    along(front, -0.18, 0.18, 0.094, 0.05);
+    along(front, -0.335, -0.285, 0.732, 0.014);
+    along(front, -0.335, -0.285, 0.412, 0.014);
+    along(side, -0.235, 0.275, 0.5, 0.02);
+  }
+  if (salty) {
+    // It takes the shine off first. Over the door there is the least to stop it.
+    over(front, -0.43, 0.742, 0.43, 1.008, 0.4, '#d6d6c4');
+    for (let i = 0; i < 26; i++) {
+      const [h, v] = [rng.range(-0.43, 0.38), rng.range(0.75, 0.99)];
+      over(front, h, v, h + rng.range(0.02, 0.06), v + rng.range(0.01, 0.03), 0.3, '#e4e2d2');
+    }
+    // And then it finds every screw.
+    for (const h of [-0.395, -0.062]) rustStreak(ctx, front, scale, h, 0.815, 0.815 - rng.range(0.05, 0.07), 0.026, rng);
+    for (const h of [-0.19, 0.19]) rustStreak(ctx, front, scale, h, 0.25, 0.25 - rng.range(0.09, 0.14), 0.03, rng);
+    rustStreak(ctx, front, scale, 0.33, 0.415, 0.415 - rng.range(0.16, 0.24), 0.034, rng);
+    for (const h of [-0.235, 0.0, 0.275]) rustStreak(ctx, side, scale, h, 0.5, 0.5 - rng.range(0.12, 0.3), 0.03, rng);
+  }
+}
+
 /** The paint going from round a key that has been pressed for years. */
 function handWear(ctx: Ctx2D, region: AtlasRegion, scale: number, h: number, v: number, rng: Rng): void {
   for (let i = 0; i < 7; i++) {
@@ -823,7 +899,7 @@ function handWear(ctx: Ctx2D, region: AtlasRegion, scale: number, h: number, v: 
 }
 
 /** The face the player operates: crown sign, panel recess, hinge rust. */
-function drawFrontElevation(ctx: Ctx2D, scale: number, rng: Rng, wear: number): void {
+function drawFrontElevation(ctx: Ctx2D, scale: number, rng: Rng, wear: number, rust: number): void {
   const front = MACHINE_ATLAS.front;
 
   // The crown sign board, 1.06–1.33 m. A dark plaque, so the mark on it is a
@@ -873,7 +949,7 @@ function drawFrontElevation(ctx: Ctx2D, scale: number, rng: Rng, wear: number): 
   // since the unit was installed.
   for (const y of [0.72, 0.40]) {
     metreRect(ctx, front, scale, -0.335, y - 0.012, -0.285, y + 0.012, ENAMEL.shadow);
-    rustStreak(ctx, front, scale, -0.31, y - 0.014, y - 0.014 - 0.28 * (0.5 + wear), 0.028, rng);
+    rustStreak(ctx, front, scale, -0.31, y - 0.014, Math.max(0.09, y - 0.014 - 0.28 * (0.5 + wear) * rust), 0.028 * (0.6 + 0.4 * rust), rng);
   }
 
   // The drip-tray mouth under the door: a dark slot with a lip shadow. The
@@ -903,7 +979,7 @@ function drawFrontElevation(ctx: Ctx2D, scale: number, rng: Rng, wear: number): 
 }
 
 /** The flank that faces the clearing: the painted sign, and ten summers of sun. */
-function drawSideElevation(ctx: Ctx2D, scale: number, rng: Rng, wear: number): void {
+function drawSideElevation(ctx: Ctx2D, scale: number, rng: Rng, wear: number, sun: number, rust: number): void {
   const side = MACHINE_ATLAS.side;
 
   /*
@@ -922,12 +998,13 @@ function drawSideElevation(ctx: Ctx2D, scale: number, rng: Rng, wear: number): v
     { v0: 0.74, v1: 1.02, color: ENAMEL.bleached },
     { v0: 1.02, v1: 1.10, color: ENAMEL.bleachedLight },
   ];
-  for (const step of steps) metreRect(ctx, side, scale, -0.35, step.v0, 0.35, step.v1, step.color);
+  // And where the sun does not get to it, it is the paint it left the works in.
+  if (sun > 0.02) for (const step of steps) metreRect(ctx, side, scale, -0.35, step.v0, 0.35, step.v1, mixHex(ENAMEL.base, step.color, sun));
 
   // The painted sign: the same mark, large, faded most where the band is
   // brightest. This is the one that has to survive being seen from the fire,
   // so it takes nearly the full depth of the flank.
-  smoreMark(ctx, side, scale, 0.02, 0.715, 0.44, 0.34, 0.42);
+  smoreMark(ctx, side, scale, 0.02, 0.715, 0.44, 0.34, 0.1 + 0.32 * sun);
 
   // A hairline border round the sign, the way a stencilled panel is edged.
   ctx.globalAlpha = 0.5;
@@ -940,7 +1017,7 @@ function drawSideElevation(ctx: Ctx2D, scale: number, rng: Rng, wear: number): v
 
   // Rust from the top seam, which is where the water sits.
   for (let i = 0; i < 3; i++) {
-    rustStreak(ctx, side, scale, rng.range(-0.28, 0.28), 1.05, 1.05 - rng.range(0.12, 0.34) * (0.4 + wear), 0.02, rng);
+    rustStreak(ctx, side, scale, rng.range(-0.28, 0.28), 1.05, Math.max(0.3, 1.05 - rng.range(0.12, 0.34) * (0.4 + wear) * rust), 0.02 * (0.6 + 0.4 * rust), rng);
   }
 
   // Mud and needle wash up the bottom of the flank.

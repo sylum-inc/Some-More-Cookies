@@ -348,6 +348,8 @@ export const MIRROR_FLATS: EnvironmentManifest = {
     stickerHint: 'RETURN TO DEPOT IF FOUND, which raises a question nobody answers.',
     frostNote: 'In warm still air the frost forms slowly and evenly and then sweats, and the run-off leaves clean vertical tracks through the salt bloom.',
     frost: { spreads: 'evenly', ink: 'white', heavy: 1.4, comes: [[0.05, 0], [1, 1]], stays: 2, goes: 34, to: 'runs', panels: ['front'], on: 'salt' },
+    stands: 'crust',
+    weathered: { sun: 1, rust: 1.4 },
   },
   procedural: {
     seedStreams: ['scatter', 'weather', 'wildlife', 'radio', 'water', 'sky', 'machine'],

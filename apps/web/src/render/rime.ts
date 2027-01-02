@@ -678,7 +678,7 @@ const SCRAP = { w: 20, h: 15, kinds: 3 } as const;
 /** How fast it gets faster on its way down, and how long it then lies there. */
 const FALLS = 8.4;
 const LIES_S = 0.9;
-/** Where the ground is, and what lies on it. */
+/** Where the ground is, and what lies on it, where nobody has put anything over that. */
 const ON_THE_GROUND = 0.018;
 
 interface Scrap {
@@ -708,7 +708,7 @@ export class Scraps {
   private readonly pieces: readonly Scrap[];
   private gone = 1;
 
-  constructor(door: Rime, seed: string) {
+  constructor(door: Rime, seed: string, private readonly floor = ON_THE_GROUND) {
     const rng = new Rng(`${seed}-rime-scraps`);
     const { w, h, kinds } = SCRAP;
     door.show(1);
@@ -783,14 +783,14 @@ export class Scraps {
     const i = this.pieces.indexOf(piece) * 4;
     const [position, normal] = [this.geometry.getAttribute('position') as THREE.BufferAttribute, this.geometry.getAttribute('normal') as THREE.BufferAttribute];
     const { at, since, facing, turn } = piece;
-    const lands = Math.sqrt((2 * Math.max(0, at.y - ON_THE_GROUND)) / FALLS);
+    const lands = Math.sqrt((2 * Math.max(0, at.y - this.floor)) / FALLS);
     const there = since >= 0 && since < lands + LIES_S;
     const falls = Math.min(since, lands);
     // Its top comes away from the door first, and by the time it is down it is flat on its back.
     const tips = there ? (falls / Math.max(lands, 1e-3)) ** 2 * (Math.PI / 2) : 0;
     const [out, side] = [[Math.sin(facing), Math.cos(facing)], [Math.cos(facing), -Math.sin(facing)]] as const;
     const clear = 0.02 + falls * 0.22;
-    const y = since >= lands ? ON_THE_GROUND : at.y - (FALLS * falls * falls) / 2;
+    const y = since >= lands ? this.floor : at.y - (FALLS * falls * falls) / 2;
     const [wide, high] = [(SCRAP.w / DOOR_RIME.across) * DOOR.width * 0.5, (SCRAP.h / DOOR_RIME.down) * DOOR.height * 0.5];
     [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(([a, b], corner) => {
       // One that is not there is a point.
@@ -798,7 +798,7 @@ export class Scraps {
       const up = there ? b! * high : 0;
       const [s, u] = [along * Math.cos(turn) - up * Math.sin(turn), along * Math.sin(turn) + up * Math.cos(turn)];
       const forward = clear + u * Math.sin(tips);
-      position.setXYZ(i + corner, at.x + side[0]! * s + out[0]! * forward, Math.max(ON_THE_GROUND, y + u * Math.cos(tips)), at.z + side[1]! * s + out[1]! * forward);
+      position.setXYZ(i + corner, at.x + side[0]! * s + out[0]! * forward, Math.max(this.floor, y + u * Math.cos(tips)), at.z + side[1]! * s + out[1]! * forward);
       normal.setXYZ(i + corner, out[0]! * Math.cos(tips), Math.sin(tips), out[1]! * Math.cos(tips));
     });
     return there;

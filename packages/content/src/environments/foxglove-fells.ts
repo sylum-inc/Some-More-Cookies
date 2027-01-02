@@ -361,6 +361,8 @@ export const FOXGLOVE_FELLS: EnvironmentManifest = {
     stickerHint: 'SERVICE — DO NOT PAINT, and it has, unmistakably, been painted.',
     frostNote: 'In this humidity the frost is thick, fast and beautiful — the heaviest frost pattern the machine ever produces, and it holds for minutes.',
     frost: { spreads: 'ferns', ink: 'white', size: 1.7, heavy: 1.45, comes: [[0, 0], [0.4, 0.66], [1.5, 1]], stays: 150, goes: 240, to: 'drops', panels: ['front', 'left', 'right'] },
+    stands: 'slates',
+    weathered: { sun: 0.3, rust: 1.5 },
   },
   procedural: {
     seedStreams: ['scatter', 'weather', 'wildlife', 'radio', 'fog', 'peat', 'machine'],

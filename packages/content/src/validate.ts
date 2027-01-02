@@ -37,6 +37,8 @@ import {
   type EnvironmentManifest,
   type LandmarkFrom,
   type LandmarkProp,
+  type MachineMark,
+  type MachineStand,
   type SeasonalEventManifest,
   type SoundsFromAnywhere,
   type StationProgrammingManifest,
@@ -79,6 +81,8 @@ const FROST_INKS = keysOf<FrostWays['ink']>({ white: true, blue: true, gold: tru
 const FROST_TO = keysOf<FrostWays['to']>({ air: true, drops: true, runs: true, sheets: true });
 const FROST_PANELS = keysOf<NonNullable<FrostWays['panels']>[number]>({ front: true, left: true, right: true });
 const FROST_ON = keysOf<NonNullable<FrostWays['on']>>({ bloom: true, salt: true, chalk: true });
+const STANDS = keysOf<MachineStand>({ pad: true, slates: true, bedrock: true, deck: true, gravel: true, sleepers: true, sand: true, dust: true, ice: true, grass: true, crust: true, moss: true });
+const MARKS = keysOf<MachineMark>({ bleached: true, dusty: true, rusted: true, tally: true, fuse: true, puddle: true });
 
 export const WEATHER_KINDS = keysOf<WeatherKind>({
   clear: true,
@@ -1168,6 +1172,13 @@ function validateMachine(issues: Issues, path: string, value: unknown): void {
   prose(issues, path, value, ['flavourNote', 'stickerHint', 'frostNote']);
   if (!isRecord(value)) return;
   validateFrost(issues, `${path}.frost`, value['frost']);
+  oneOf(issues, `${path}.stands`, value['stands'], STANDS);
+  if (!isRecord(value['weathered'])) issues.add(`${path}.weathered`, 'expected an object');
+  else {
+    num(issues, `${path}.weathered.sun`, value['weathered']['sun'], 0, 1);
+    num(issues, `${path}.weathered.rust`, value['weathered']['rust'], 0, 2);
+  }
+  if (value['shows'] !== undefined) stringsFrom(issues, `${path}.shows`, value['shows'], MARKS, 1);
   const weights = value['quirkWeights'];
   if (!isRecord(weights)) {
     issues.add(`${path}.quirkWeights`, 'must be an object');

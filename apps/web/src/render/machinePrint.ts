@@ -187,10 +187,11 @@ const MARK: readonly Ink[] = [[150, 92, 38], [150, 92, 38], [74, 40, 26], [226, 
  * The plate: whose it is, what it is, which one it is, and whatever got stuck
  * on it. The sign over it already says the name, so this has the mark.
  */
-export function paintPlate({ serial, wear, decalFade, stickers }: PlatePrint): Uint8Array {
+export function paintPlate({ serial, wear, decalFade, stickers }: PlatePrint, rusted = false): Uint8Array {
   const { across, down } = PLATE_SIZE;
   const rng = new Rng(`${serial}-plate`);
   const fade = Math.min(0.75, decalFade);
+  const screws = [[2, 2], [across - 3, 2], [2, down - 3], [across - 3, down - 3]] as const;
   /** Ink that has had some summers. The name is kept touched up. */
   const faded = (ink: Ink, by: number): Ink => [0, 1, 2].map((i) => ink[i]! + (PLATE[i]! - ink[i]!) * fade * by) as unknown as Ink;
   return paintSheet(
@@ -201,6 +202,17 @@ export function paintPlate({ serial, wear, decalFade, stickers }: PlatePrint): U
       for (let i = 0; i < wear * 9; i++) {
         const [x, y, long] = [rng.int(2, across - 8), rng.int(2, down - 3), rng.int(2, 6)];
         for (let k = 0; k < long; k++) put(x + k, y, mixed(PLATE, 0.82));
+      }
+      // What goes round every screw in it, where there is salt in the air.
+      if (rusted) {
+        for (const [sx, sy] of screws) {
+          for (let y = -4; y <= 9; y++) {
+            for (let x = -4; x <= 4; x++) {
+              const far = Math.hypot(x, y > 0 ? y * 0.5 : y);
+              if (far < 4.2) put(sx + x, sy + y, blended(PLATE, [150, 84, 44], Math.min(0.85, 1.1 - far / 4.6)), rng.range(0.94, 1.05));
+            }
+          }
+        }
       }
       const rule = faded(OXIDE, 0.4);
       for (let x = 0; x < across; x++) for (const y of [0, down - 1]) put(x, y, rule);
@@ -235,13 +247,15 @@ export function paintPlate({ serial, wear, decalFade, stickers }: PlatePrint): U
         for (let y = 0; y < 7; y++) put(left - 1, 10 + y, mixed(PLATE, 0.45));
         letter((x, y, ink) => put(x, y + up(x - left), ink), word, left + 1, 11, [44, 42, 40]);
       }
+      if (rusted) for (const [x, y] of screws) for (const [dx, dy] of [[0, 0], [1, 0], [0, 1], [1, 1]] as const) put(x + dx - (x > 9 ? 1 : 0), y + dy - (y > 9 ? 1 : 0), [70, 40, 26]);
     },
     down,
   );
 }
 
 const mixed = (ink: Ink, k: number): Ink => [ink[0] * k, ink[1] * k, ink[2] * k];
+const blended = (a: Ink, b: Ink, k: number): Ink => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
 
-export function createPlateTexture(print: PlatePrint): THREE.DataTexture {
-  return sheetTexture(paintPlate(print), PLATE_SIZE.across, PLATE_SIZE.down);
+export function createPlateTexture(print: PlatePrint, rusted = false): THREE.DataTexture {
+  return sheetTexture(paintPlate(print, rusted), PLATE_SIZE.across, PLATE_SIZE.down);
 }

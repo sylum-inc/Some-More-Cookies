@@ -752,6 +752,18 @@ export interface SecretEntry {
 /* SM-01 flavour (§3.3)                                                       */
 /* -------------------------------------------------------------------------- */
 
+/** What the machine at a campsite stands on, or what has gathered round the foot of it. Each campsite has its own. */
+export type MachineStand = 'pad' | 'slates' | 'bedrock' | 'deck' | 'gravel' | 'sleepers' | 'sand' | 'dust' | 'ice' | 'grass' | 'crust' | 'moss';
+/** What the weather of a place has done to the paint. */
+export interface Weathered {
+  /** How much of the side that faces the fire the sun has bleached, 0..1. Under trees, and on a north side, that is hardly any. */
+  readonly sun: number;
+  /** How far the rust has run, 0..2, where 1 is what it does in an ordinary wood. */
+  readonly rust: number;
+}
+/** What the place has done to its machine, and whoever comes there, that can be seen on it. */
+export type MachineMark = 'bleached' | 'dusty' | 'rusted' | 'tally' | 'fuse' | 'puddle';
+
 /**
  * The machine is not a mystery (§3.5) — this is *recognition* data. Quirk
  * weights bias which quirks a local unit tends to have; they never change how
@@ -768,6 +780,12 @@ export interface MachineFlavour {
   readonly frostNote: string;
   /** And the same as the machine does it: what it looks like, when it comes, when it goes and what to. */
   readonly frost: FrostWays;
+  /** What it stands on, or what has gathered round the foot of it. Drawn by `render/settled.ts` in the web app. */
+  readonly stands: MachineStand;
+  /** What sun and damp have done to its paint. */
+  readonly weathered: Weathered;
+  /** And what else of `flavourNote` there is to see on it. */
+  readonly shows?: readonly MachineMark[];
 }
 
 /* -------------------------------------------------------------------------- */

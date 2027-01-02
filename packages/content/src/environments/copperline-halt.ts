@@ -392,6 +392,9 @@ export const COPPERLINE_HALT: EnvironmentManifest = {
     stickerHint: 'LOT 14 and a rail-company property transfer label, both of them older than the unit.',
     frostNote: 'The frost picks out the chalk mark as a dark line and then erases it as it thaws, and the mark is always back next visit.',
     frost: { spreads: 'ferns', ink: 'white', comes: [[0.03, 0], [0.7, 0.74], [1.4, 1]], stays: 3, goes: 70, to: 'drops', panels: ['right'], on: 'chalk' },
+    stands: 'sleepers',
+    weathered: { sun: 0.9, rust: 0.8 },
+    shows: ['fuse'],
   },
   procedural: {
     seedStreams: ['scatter', 'weather', 'wildlife', 'radio', 'objects', 'traces', 'machine'],

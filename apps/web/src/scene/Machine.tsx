@@ -29,6 +29,7 @@ import {
   type MachineAction,
   type MachineState,
 } from '@somemore/sim';
+import type { MachineMark, MachineStand, Weathered } from '@somemore/content';
 import {
   RIME_SHEET,
   chamberTexture,
@@ -51,13 +52,15 @@ import {
   keyTexture,
 } from '../render/controlDesk.js';
 import { seenThroughIt } from '../render/mist.js';
-import { createPs1Material, pointSize, type RenderSettings } from '../render/ps1.js';
+import { createWaterMaterial, type WaterUniforms } from '../render/water.js';
+import { createPs1Material, pointSize, releasePs1Material, type RenderSettings } from '../render/ps1.js';
 import {
   BODY,
   CHAMBER,
   DOOR,
   DOOR_HINGE,
   GASKET,
+  HANDLE_AT,
   LEVER_AT,
   LEVER_BALL,
   PANEL,
@@ -75,6 +78,7 @@ import {
 } from '../render/machineShell.js';
 import { createPlateTexture, createReadoutTexture, paintReadout } from '../render/machinePrint.js';
 import { Rime, Scraps, cabinetRime, createGlow, doorRime, type RimeSheet } from '../render/rime.js';
+import { PUDDLE, SETTLED_SHEET, landsOn, noGlow, puddleOf, runsMarked, settle, settledTexture } from '../render/settled.js';
 import {
   MACHINE_ATLAS_SIZE,
   MACHINE_DOOR_ATLAS_SIZE,
@@ -82,6 +86,7 @@ import {
   createMachineBodyTexture,
   createMachineDoorTexture,
   getTexture,
+  type Outdoors,
 } from '../render/textures.js';
 import {
   GO_TARGET,
@@ -102,6 +107,18 @@ export interface MachineProps {
   hintEnabled?: boolean;
   /** How dark it is out, 0..1, asked every frame. The light over it is on a photocell. */
   darkness?: () => number;
+  /** What it stands on at this campsite, and what else there is to see on it. */
+  stands?: MachineStand | undefined;
+  shows?: readonly MachineMark[] | undefined;
+  /** What the weather there has done to its paint, and what colour the ground is that splashes up it, by day. */
+  weathered?: Weathered | undefined;
+  /** How many it has made for whoever is playing, up to this evening: where there is a tally, those are on it. */
+  mine?: number;
+  mud?: number | undefined;
+  /** What the water of a puddle there is the colour of. */
+  water?: string | undefined;
+  /** How wet everything is, 0..1, asked every frame as well. */
+  wet?: () => number;
 }
 
 /**
@@ -204,6 +221,13 @@ export function Machine({
   onAction,
   hintEnabled = true,
   darkness = () => 1,
+  stands,
+  shows,
+  weathered,
+  mine = 0,
+  mud,
+  water,
+  wet = () => 0,
 }: MachineProps): React.ReactElement {
   const doorRef = useRef<THREE.Group>(null);
   const leverRef = useRef<THREE.Group>(null);
@@ -244,14 +268,19 @@ export function Machine({
    * All three are the same fix: unwrap the cabinet onto its own elevations at
    * one honest scale, and paint the elevations.
    */
+  const outdoors = useMemo<Outdoors | undefined>(
+    () => (weathered && mud !== undefined ? { ...weathered, mud, dusty: shows?.includes('dusty') ?? false, salty: shows?.includes('rusted') ?? false } : undefined),
+    [weathered, mud, shows],
+  );
   const bodyTexture = useMemo(
     () =>
       createMachineBodyTexture({
         serial: machine.identity.serial,
         wear: machine.identity.wear,
         size: ATLAS_SIZE,
+        ...(outdoors ? { outdoors } : {}),
       }),
-    [machine.identity.serial, machine.identity.wear],
+    [machine.identity.serial, machine.identity.wear, outdoors],
   );
   const ventGlow = useMemo(() => createMachineBodyEmissive(ATLAS_SIZE), []);
   const doorTexture = useMemo(
@@ -339,7 +368,7 @@ export function Machine({
     [settings],
   );
 
-  const plateTexture = useMemo(() => createPlateTexture(machine.identity), [machine.identity]);
+  const plateTexture = useMemo(() => createPlateTexture(machine.identity, outdoors?.salty), [machine.identity, outdoors?.salty]);
   useEffect(() => () => plateTexture.dispose(), [plateTexture]);
   const plateMaterial = useMemo(
     () => createPs1Material({ tier: 'ps1Plus', settings, map: plateTexture, roughness: 0.6 }),
@@ -372,7 +401,7 @@ export function Machine({
     const layout = doorRime(ways);
     const glow = createGlow(layout.glass);
     const door = laid('door', layout, glow);
-    const falls = ways.to === 'sheets' ? new Scraps(door.sheet, serial) : null;
+    const falls = ways.to === 'sheets' ? new Scraps(door.sheet, serial, landsOn(stands)) : null;
     const scraps = falls && { falls, material: createPs1Material({ tier: 'ps1Plus', settings, map: falls.texture, roughness: 0.7, emissive: 0x000000, emissiveMap: falls.texture, side: THREE.DoubleSide }) };
     if (scraps) scraps.material.alphaTest = 0.5;
     return {
@@ -384,7 +413,7 @@ export function Machine({
       chamber: on(new Rime(RIME_SHEET.across, RIME_SHEET.down, { ...ways, spreads: 'ferns', to: 'air', on: undefined }, serial), createRimeGeometry()),
       glow,
     };
-  }, [machine.identity, machine.outside, settings]);
+  }, [machine.identity, machine.outside, settings, stands]);
   useEffect(
     () => () => {
       for (const { sheet, geometry, material } of [rime.door, rime.cabinet, rime.chamber]) {
@@ -409,6 +438,45 @@ export function Machine({
     }, 3000);
     return () => window.clearTimeout(later);
   }, [rime, gl, camera, scene]);
+  /** What is under it here, and round the foot of it, and on the top. */
+  const settled = useMemo(() => {
+    if (!stands) return null;
+    const { paint, geometry, hung, dark } = settle(stands, shows ?? [], machine.identity.serial, runsMarked(machine.identity.lifetimeRuns) + mine);
+    const map = settledTexture(paint);
+    // The same kind of material as the landmarks are, so that there is not one more to get ready.
+    const material = createPs1Material({ tier: 'ps1Plus', settings, map, emissive: 0xffffff, emissiveMap: noGlow(), roughness: 1, sheen: 0.35, vertexColors: true, holdsSnow: 1, flecks: [SETTLED_SHEET, 0.22] });
+    return { geometry, hung, map, material, dark };
+  }, [stands, shows, machine.identity.serial, machine.identity.lifetimeRuns, mine, settings]);
+  useEffect(
+    () => () => {
+      if (!settled) return;
+      settled.geometry?.dispose();
+      settled.hung?.dispose();
+      settled.map.dispose();
+      releasePs1Material(settled.material);
+      settled.material.dispose();
+    },
+    [settled],
+  );
+  const puddle = useMemo(() => {
+    if (!shows?.includes('puddle') || !water) return null;
+    const material = createWaterMaterial(settings, 'tarn', 0.72, water, { value: new THREE.Vector4(0.0016, 0.02, 0, 0) });
+    const own = material.userData['water'] as WaterUniforms;
+    // The machine is between it and the fire. And it is a mirror before it is anything else, there is so little of it.
+    own.uFlame.value.w = 0;
+    own.uFireOn.value.set(0, 1);
+    own.uGlaze.value = 3;
+    return { geometry: puddleOf(machine.identity.serial), material };
+  }, [shows, water, machine.identity.serial, settings]);
+  useEffect(
+    () => () => {
+      if (!puddle) return;
+      puddle.geometry.dispose();
+      releasePs1Material(puddle.material);
+      puddle.material.dispose();
+    },
+    [puddle],
+  );
   const inside = useMemo(
     () => ({ liner: createLinerGeometry(), tray: createTrayGeometry() }),
     [],
@@ -635,6 +703,13 @@ export function Machine({
     const night = Math.min(1, Math.max(0, darkness() * 1.4 - 0.1));
     if (workLightRef.current) workLightRef.current.intensity = 0.25 + night * 1.95;
     tubeMaterial.color.setScalar(0.5 + night * 0.5);
+    // What it stands on gets darker by night with the floor round it, though
+    // not as much: pale concrete on black earth was a lamp. And in the rain.
+    if (settled) {
+      const soaked = wet();
+      settled.material.color.setScalar((1 - settled.dark * night) * (1 - 0.34 * soaked));
+      settled.material.roughness = 1 - 0.55 * soaked;
+    }
 
     // --- In the chamber ---------------------------------------------------
     // White when the door is open, like any freezer. Shut, it is whatever the
@@ -773,6 +848,8 @@ export function Machine({
       <mesh material={enamel} geometry={enamelShell} castShadow receiveShadow />
       <mesh material={aluminium} geometry={aluminiumTrim} castShadow />
       <mesh material={rubber} geometry={rubberTrim} />
+      {settled?.geometry && <mesh name="stands-on" material={settled.material} geometry={settled.geometry} receiveShadow />}
+      {puddle && <mesh name="puddle" material={puddle.material} geometry={puddle.geometry} position={[PUDDLE.x, PUDDLE.y, PUDDLE.z]} renderOrder={1} />}
 
       {/* --- Chamber and door ------------------------------------------- */}
       <mesh material={steel} geometry={inside.liner} />
@@ -860,7 +937,9 @@ export function Machine({
         {/* Door gasket, a rubber frame with the same hole in it */}
         <mesh material={rubber} geometry={doorGasket} />
         {/* Handle */}
-        <mesh material={grips.door} geometry={deskParts.handle} position={[0.53, 0, 0.062]} castShadow />
+        <mesh material={grips.door} geometry={deskParts.handle} position={[...HANDLE_AT]} castShadow />
+        {/* And whatever somebody has tied to it. */}
+        {settled?.hung && <mesh name="hung-on-it" geometry={settled.hung} material={settled.material} castShadow />}
       </group>
 
       {/* --- Latch ------------------------------------------------------- */}

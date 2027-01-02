@@ -2161,6 +2161,17 @@ down the door as water, and at Cicada Bottoms it comes off in sheets as the door
 Meltwater Cirque there is some before anybody has pressed anything. Until the door opens there is something new to see every
 few seconds, and somebody who is having the picture read to them is told of it. What comes out is what it always was.
 
+**And what is told of each machine can be seen on it** (S42). It was one cabinet, set down twelve times on the bare ground
+with a ruled line round the foot of it, and nobody who had been told about the moss could find any. Now it goes up the north side of the
+one at Cedar Switchback. The one at Pine Hollow stands on a pad that somebody wrote 1968 in before it had set, and at Foxglove Fells
+there is a slate under each foot. At Cicada Bottoms there is a stain on the boards in the shape of the machine, and the
+puddle has the trees in it. The one at Loonwater Narrows is bolted to the granite, and the lichen has come as far as the plate. At Copperline Halt
+it is on two sleepers, and there is a spare fuse wired to the handle. At Lantern Mesa the top of it is nearly white, and the side that is
+in the shade is the paint it left the works in. At Sweetgrass Coulee the dust is in all of it, and inside its panel somebody keeps
+a tally, with a stroke more on it for each s'more that whoever is playing has had out of that one. Where nobody has put anything under
+it, what blows about there has blown up against it. And the sun and the rust have got as far with each of them as there
+is sun and damp where it stands.
+
 **With less to move, nobody is swung about** (S31). Somebody who had asked for that was spared
 the bob of the walk and the shake, which are the small part of it. They were still carried in
 along the trail, down to the coals, over to the stump, over to the machine and half way round
@@ -2399,6 +2410,14 @@ What turned up on the way:
   knows. It stands at the real ones now. It had also been starting everything from its beginning
   however long ago that was, so each render opened with four minutes of frogs in one bang.
 
+- **The soft shade under every rock was a dark square.** It is there so that nothing stands on the
+  ground without touching it, and at its edge it should have been nothing. What is multiplied into a
+  picture may not be tone mapped first, and it was: white came out as three quarters, right out to
+  the corners of the square. It is round and soft now, under every rock, every log and the machine, and the
+  suite that reads the scene for mistakes of that kind asks for this one too.
+- **Snow on anything flat was camouflage**, in patches as big as three fingers, along the top of the wall at
+  Meltwater Cirque for one. It is a thin white over all of it now, and it gets thicker.
+
 ## What the tools measured
 
 Automated verification now produces numbers rather than a tick. The full
@@ -2409,10 +2428,10 @@ method, and what each tool can and cannot prove, is in
 | --- | --- | --- |
 | Simulation step ≤ 1.5 ms | worst stage (roasting) **0.0156 ms mean, 0.093 ms p99** | ~96× inside |
 | Retained heap growth | **0.264 B/step over 115,200 steps** (32 simulated minutes) | flat, no leak |
-| ≤ 120 draw calls | **87 peak**, at arrival | 73 % |
-| ≤ 75,000 triangles | 50,394, at arrival | 67 % |
-| ≤ 24 MB textures | 7.28 MB, at the reveal | 30 % |
-| ≤ 200 draw calls and 88,000 triangles on the `high` setting | 162 and 84,630, both at Cedar Switchback | 81 % and 96 % |
+| ≤ 120 draw calls | **88 peak**, at arrival | 73 % |
+| ≤ 75,000 triangles | 50,476, at arrival | 67 % |
+| ≤ 24 MB textures | 7.38 MB, at the reveal | 31 % |
+| ≤ 200 draw calls and 88,000 triangles on the `high` setting | 163 and 85,048, both at Cedar Switchback | 82 % and 97 % |
 | ≤ 6 dynamic lights in the world, ≤ 10 in the anchored close-ups | 5, and 10 in reveal/eating | accepted, and the budget rewritten to say so |
 | Audio: no clipping | **0 clipped samples across 25 sounds**, largest DC offset 0.0064 | pass |
 
@@ -2421,7 +2440,7 @@ Both breaches are now resolved rather than tolerated.
 Draw calls crossed 120 the moment the campsite became explorable (148 → 175
 objects at arrival) and reached 122 as the secondary activities landed. The
 deviation entry named the fix and the fix was done: the trees, rocks and
-woodpile are instanced, and the peak came down to 83. It is 87 now, with fifteen
+woodpile are instanced, and the peak came down to 83. It is 88 now, with fifteen
 kinds of tree in the catalogue and not one, and everything a campsite is said to
 have standing in it. The woodpile is one thing to draw for each wood that is in it,
 so reaching for a particular log still means a particular wood.
@@ -2538,7 +2557,8 @@ Recorded plainly, because a plan that only lists wins is not a plan.
 | S39 | ~~The wood is not where the campsite says it is kept.~~ **Closed** (Session 26). All thirty-nine woods are kept by what their campsite's file says, each of them looks like that wood, and there are as many pieces as it says there are. | It is the same as S37, and everybody who feeds the fire sees it. | — |
 | S40 | ~~There are stars in the fog.~~ **Closed** (Session 26). It has the sky in it, and everything that is further off than the campsite's file says, and the fire and the torch light it. | Nine campsites have it, and at Foxglove Fells it is the weather that the place is for. | — |
 | S41 | ~~What a radio station plays is not what its note says it plays, and two bands out of three cannot be tuned by hand.~~ **Closed** (Session 26). All fifty-four play what is written down for them and come and go as it says, whoever talks is saying words, and a hand can find every one of them. | Somebody puts a hand on the radio in most evenings. | Ears (S7). |
-| S42 | **What is said of a campsite's own machine is not on it.** "Somebody scrapes the moss off, and it always comes back", and there is none at Cedar Switchback. At Cicada Bottoms there is no puddle under one foot, and no stain in the shape of the machine. At Copperline Halt no spare fuse is wired to the handle, at Pine Hollow it does not stand on a pad, and at Lantern Mesa the top of it is not bleached. The salt has not been at it at Longlight Shore, there is no dust on it at Sweetgrass Coulee nor a tally inside its panel, and at Foxglove Fells and Loonwater Narrows it stands on the ground like any other. What is told of its habits is not so either: the door shuts the first time at Pine Hollow and wants no second push at Foxglove Fells, a run at Lantern Mesa is as long as anywhere, and it sounds no lazier at Meltwater Cirque. | It is told at each of them, and there is nothing that somebody looks at for longer. | `render/textures.ts` paints one cabinet for all twelve. What the frost comes over is there already (`machine.frost.on`): the bloom at Ashfall Barrens, the salt line at Mirror Flats and the chalk mark at Copperline Halt. |
+| S42 | ~~What is said of a campsite's own machine is not on it.~~ **Closed** (Session 26). Each of the twelve stands on what its campsite's file says, and what the place and whoever comes there have done to it is there to be seen. | It is told at each of them, and there is nothing that somebody looks at for longer. | — |
+| S43 | **What is told of a machine's habits is not so.** The door shuts the first time at Pine Hollow and wants no second push at Foxglove Fells. A run at Lantern Mesa is as long as anywhere. It sounds no lazier at Meltwater Cirque, and at Cedar Switchback only the finished tone comes back off the canyon. And of the ten things that can be the matter with one of them, three do nothing at all and two next to nothing. | It is told there, in so many words, and it is what makes one of them somebody's own. | `QUIRK_POOL` in `packages/sim/src/machine.ts`. A door that wants a second push changes what has to be pressed, so every test that shuts one at those two campsites has to know of it. |
 | S7 | **Audio is unheard.** Seven hundred tests cover its maths, its loudness, its scheduling and whether it does what the campsites' files say it does; no human has listened to it. | The SM-01's mechanical narrative is carried by sound, and so is most of what a night is like. | Someone with speakers. `npm run audio:soundscape` leaves a WAV of each night and each far-off sound in `artifacts/audio`, and `npm run audio:record` takes them down from the game itself. |
 
 ---

@@ -829,7 +829,16 @@ only makes rust into bright rust. `LYING` in `ps1.ts` is how much there is, for
 everything at once, and `holdsSnow` is how much of it a material keeps; the shader
 lays it on what faces up, a texel at a time. A new thing that stands out in the
 weather says `holdsSnow: 1`. The litter has its own (`thinLitter`), because snow
-fills the hollows between leaves before it covers them.
+fills the hollows between leaves before it covers them. Where it lies first is left to
+chance, a scrap at a time, and `flecks` is how many scraps there are across a sheet. There were
+64 on everything, which on a slab that somebody stands over was camouflage, in patches of four
+centimetres. What is looked at from near has them as small as its paint.
+
+**What is multiplied into the picture is a factor and not a light.** The soft shade under each
+rock and log, and under the machine, is multiplied into the ground (`ContactPools`), and white is
+what changes nothing. It was tone mapped on the way like everything else is, and that takes white
+down to three quarters: so all of each square was dark, out to its edge. It says `toneMapped: false`
+now, and `e2e/invariants.spec.ts` asks that of whatever else is ever multiplied in.
 
 Two rules for the next person who touches this:
 
@@ -1073,6 +1082,29 @@ it. `LAYOUT.assemblyTable` is the only place that says where it is.
   and the frost stopped at the edge of the door.
 - **Somebody who is having the picture read to them is told what it does** (`describeFrost`), once
   when it comes and once when it goes. Nobody else is, because they can see it.
+- **Each stands on what its campsite's file says it does** (`machine.stands`, `render/settled.ts`): a pad
+  that was poured before there was a machine, four slates, boards, raked gravel, two sleepers, a steel
+  plate bolted to the rock. It was one cabinet set down twelve times, and where it met the ground there
+  was a ruled line. Nothing that has been out of doors for thirty years meets the ground in one.
+- **Its sheet is a plan.** What there is to see of something that lies on the ground is seen from above. The
+  middle of that plan is under the machine, where nobody can look, so what lies on the top of the
+  machine is painted there. All of it is one sheet and one thing to draw.
+- **What has blown up against it is the floor.** Sand, dust and salt are heaped there, and a heap with a
+  colour of its own was a lamp by night, because the floor is up to ten times as dark as it is by day.
+  `heapedAgainst` is only the shape. `createGroundCoverGeometry` takes it in with the trodden ground
+  (`heaped`), and so it is wet when that is, and white, and has footprints in it. What is not floor is
+  darkened by night as well (`dark`), and what is white by day the most.
+- **A board has one top.** What is painted on top of it had a second top half a millimetre under that,
+  which belonged to its sides, and with every corner snapped to a grid it was now the one that was seen
+  and now the other. `settled.test.ts` looks straight down on all twelve for two faces closer than three
+  millimetres.
+- **What the weather has done to the paint is two numbers** (`machine.weathered`): how much of the side
+  that faces the fire the sun has bleached, and how far the rust has run. What splashes up the foot of it
+  is the colour of the ground there (`floorByDay`). It has a chance of its own, so no machine has lost a
+  scratch that it had.
+- **And what somebody did to it is there** (`machine.shows`): the spare fuse wired to the handle, and the tally
+  inside the panel. The tally has one more stroke on it for each s'more that whoever is playing has had out
+  of that machine (`madeBy`). It is asked once, as they arrive: whoever keeps it does that when nobody is about.
 - **What is on the tray is not what is in the hand.** `ritual.onTray` is the one
   that is waiting, and `ritual.sandwich` is the one they have or had last. Taking it
   is what moves it from the one to the other, and only a machine with nothing on its

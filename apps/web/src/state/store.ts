@@ -125,6 +125,9 @@ export interface PassportEntry {
   savedAt: number;
 }
 
+/** How many of them came out of this one machine. Each has the number on it of the one that made it. */
+export const madeBy = (serial: string, entries: readonly PassportEntry[]): number => entries.filter(({ sandwich }) => sandwich.machine.serial === serial).length;
+
 /**
  * What a campsite remembers about a player, and a player about a campsite.
  *

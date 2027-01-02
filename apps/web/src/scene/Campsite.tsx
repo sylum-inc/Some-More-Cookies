@@ -9,7 +9,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
-import { getEnvironment, type GroundMaterial } from '@somemore/content';
+import { getEnvironment, type GroundMaterial, type MachineStand } from '@somemore/content';
 import {
   bankDistance,
   clamp01,
@@ -41,7 +41,7 @@ import {
   type SkyLook,
 } from '../render/daylight.js';
 import { SKY, aroundTheEye, createDomeMaterial, skyDirection } from '../render/sky.js';
-import { LAYOUT, LITTER_TO_M, isWater } from './layout.js';
+import { LAYOUT, LITTER_TO_M, isWater, machineToWorld } from './layout.js';
 import { meshKey } from './meshKey.js';
 import { useWood } from './Trees.js';
 import { type Wood } from './wood.js';
@@ -69,6 +69,7 @@ import { OUTSKIRTS, TILE_MEAN, goOverToCountry, paintOutskirts, thinLitter } fro
 import { takesPrints } from '../render/prints.js';
 import { WOODS } from '../render/woodMap.js';
 import { GROUND_TILE_MEAN, TRODDEN_LIFT, createGroundTile, type GroundTile } from '../render/groundTiles.js';
+import { heapedAgainst } from '../render/settled.js';
 import { getTexture } from '../render/textures.js';
 import {
   createGroundCoverGeometry,
@@ -128,6 +129,8 @@ export interface CampsiteProps {
   onGrown?: (plantings: readonly Planting[]) => void;
   /** Which fuels this campsite offers, in order of what the pile shows. */
   fuelIds?: readonly string[];
+  /** What the machine stands on here, because where that is the ground itself it is drawn with the ground. */
+  machineStands?: MachineStand;
   weather: WeatherState;
   /** What has been heard from out there, for the few of those that are something to see as well. */
   place?: PlaceState;
@@ -312,6 +315,11 @@ const STICKS: Partial<Record<GroundMaterial, number>> = {
   'salt-crust': 0.08, 'volcanic-ash': 0.15, 'red-dust': 0.2, 'granite-slab': 0.25, 'peat-moss': 0.25, 'fine-sand': 0.35, 'gravel-pad': 0.5, 'grass-thatch': 0.5,
 };
 
+/** How far the dark goes under what a machine stands on, where that is something somebody put there. */
+const UNDER_THE_MACHINE: Partial<Record<MachineStand, readonly [x: number, z: number]>> = {
+  pad: [0.86, 0.74], slates: [0.8, 0.62], deck: [0.94, 0.84], gravel: [0.98, 0.84], sleepers: [0.92, 0.6],
+};
+
 const DEFAULT_PALETTE = {
   ground: '#4a4438',
   foliage: '#1d3323',
@@ -352,6 +360,7 @@ export function Campsite({
   onGrown,
   fuelIds = ['oak'],
   basin,
+  machineStands,
 }: CampsiteProps): React.ReactElement {
   /*
    * The sky is eased in the frame loop rather than set from a render.
@@ -692,6 +701,7 @@ export function Campsite({
   );
 
   const groundCover = useMemo(() => {
+    const heaped = machineStands ? heapedAgainst(machineStands, seed) : null;
     const cover = createGroundCoverGeometry({
       seed,
       spokes: drawDistance < 26 ? 14 : drawDistance < 36 ? 20 : 26,
@@ -699,12 +709,13 @@ export function Campsite({
       height: groundAt,
       grid: terrainGrid,
       lanes: wornLanes,
+      heaped: heaped && { at: heaped.at.map(([x, y, z]) => machineToWorld([x, y, z])), light: heaped.light },
     });
     // It goes as far as the line. Nobody has swept that.
     if (!hasLine) return cover;
     const level = levelOf(terrainGrid);
     return { ...cover, duff: cutUnder(cover.duff, level), worn: cutUnder(cover.worn, level) };
-  }, [seed, groundAt, terrainGrid, drawDistance, wornLanes, hasLine]);
+  }, [seed, groundAt, terrainGrid, drawDistance, wornLanes, hasLine, machineStands]);
   useEffect(
     () => () => {
       groundCover.worn.dispose();
@@ -1072,7 +1083,9 @@ export function Campsite({
    * player walks across, which is where three critics said the failure reads.
    */
   const contactItems = useMemo(() => {
-    const out: { x: number; z: number; radius: number }[] = [];
+    const out: Pool[] = [];
+    const under = machineStands && UNDER_THE_MACHINE[machineStands];
+    if (under) out.push({ x: LAYOUT.machine[0], z: LAYOUT.machine[2], radius: under[0], deep: under[1], turned: LAYOUT.machineRotation });
     const add = (items: readonly ScatterItem[], factor: number): void => {
       for (const item of items) {
         // Clamped, because `scale` is a multiplier on shapes of very different
@@ -1094,7 +1107,7 @@ export function Campsite({
      * around; below that it is just a smudge under a speck.
      */
     return out;
-  }, [rocks, fallen]);
+  }, [rocks, fallen, machineStands]);
 
   const grown = useMemo(() => (landmarks ?? []).filter((landmark) => wood?.trees.some((tree) => tree.landmarkId === landmark.id)), [landmarks, wood]);
   const weathered = useRef({ wet: 0 });
@@ -2288,7 +2301,15 @@ function lightPosition(altitude: number, azimuth: number, floor = 6, distance = 
   return [x * distance, Math.max(floor, y * distance), z * distance];
 }
 
-/** One placed instance: where it stands, which way it faces, how big it is. */
+/** Where one of them is. What is not round is as deep as that, and turned. */
+interface Pool {
+  readonly x: number;
+  readonly z: number;
+  readonly radius: number;
+  readonly deep?: number;
+  readonly turned?: number;
+}
+
 /**
  * One dark pool per prop, and one draw call for all of them.
  *
@@ -2314,7 +2335,7 @@ function ContactPools({
   texture,
   height,
 }: {
-  items: readonly { x: number; z: number; radius: number }[];
+  items: readonly Pool[];
   texture: THREE.Texture | null;
   height: (x: number, z: number) => number;
 }): React.ReactElement | null {
@@ -2354,6 +2375,13 @@ function ContactPools({
         transparent: true,
         depthWrite: false,
         /*
+         * And what comes out of it is a factor and not a light, so nothing
+         * is done to it on the way to the screen. Tone mapping was, and it
+         * takes white down to three quarters: so all of the square was dark,
+         * out to its edge, under every rock there is.
+         */
+        toneMapped: false,
+        /*
          * Fog OFF, and this is load-bearing rather than an optimisation.
          *
          * `three`'s `fog_fragment` mixes the fragment toward the fog colour,
@@ -2378,8 +2406,8 @@ function ContactPools({
     for (let i = 0; i < items.length; i++) {
       const item = items[i]!;
       dummy.position.set(item.x, height(item.x, item.z) + 0.022, item.z);
-      dummy.rotation.set(0, 0, 0);
-      dummy.scale.set(item.radius * 2, 1, item.radius * 2);
+      dummy.rotation.set(0, item.turned ?? 0, 0);
+      dummy.scale.set(item.radius * 2, 1, (item.deep ?? item.radius) * 2);
       dummy.updateMatrix();
       mesh.setMatrixAt(i, dummy.matrix);
     }

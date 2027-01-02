@@ -374,6 +374,23 @@ const islandFire = (spot: { readonly x: number; readonly z: number; readonly up:
 
 type Site = (options: SkylineOptions) => Skyline;
 
+/** What colour the ground is at each of them in the middle of the day: what the floor is given, and what splashes up whatever stands on it. */
+export const FLOOR_BY_DAY = {
+  pine_hollow: 0x5b4837,
+  cedar_switchback: 0x4b4731,
+  cicada_bottoms: 0x58523f,
+  copperline_halt: 0x857a66,
+  foxglove_fells: 0x4d4b38,
+  lantern_mesa: 0x9c6245,
+  longlight_shore: 0x8b8169,
+  loonwater_narrows: 0x85776d,
+  meltwater_cirque: 0x7d7e80,
+  mirror_flats: 0xb3aeb5,
+  sweetgrass_coulee: 0x97845a,
+  ashfall_barrens: 0x403e3b,
+} as const;
+export const floorByDay = (environmentId: string | undefined): number | undefined => (FLOOR_BY_DAY as Readonly<Record<string, number>>)[environmentId ?? ''];
+
 /** "The ground rises gently on three sides", and the creek goes out by the fourth. */
 const pineHollow: Site = ({ basin, seed }) => {
   const out = (basin?.bearing ?? 0) + Math.PI / 2;
@@ -408,7 +425,7 @@ const pineHollow: Site = ({ basin, seed }) => {
         grows: (x, z) => 0.55 + 0.5 * swell(x, z, 60, seed + 3),
       }),
     },
-    floor: 0x5b4837,
+    floor: FLOOR_BY_DAY.pine_hollow,
     bed: 0x7a7060,
     lights: [lantern(height)],
     clearM: 4200,
@@ -451,7 +468,7 @@ const cedarSwitchback: Site = ({ basin, seed }) => {
         grows: () => 0.85,
       }),
     },
-    floor: 0x4b4731,
+    floor: FLOOR_BY_DAY.cedar_switchback,
     bed: 0x5d6253,
     lights: [],
     clearM: 1500,
@@ -485,7 +502,7 @@ const cicadaBottoms: Site = ({ basin, seed }) => {
         grows: (x, z) => (wet(x, z) ? 0.05 : 0.9) * ease(0.008, 0.03, roundFrom(x, z, Math.atan2(porch.z, porch.x))),
       }),
     },
-    floor: 0x58523f,
+    floor: FLOOR_BY_DAY.cicada_bottoms,
     lights: [
       {
         id: 'the_far_light', ...porch, up: 3.4, colour: 0xffc766, spread: 0.012, overWater: 1,
@@ -540,7 +557,7 @@ const copperlineHalt: Site = ({ seed, landmarks, ground = (x, z) => terrainHeigh
         }),
       ],
     },
-    floor: 0x857a66,
+    floor: FLOOR_BY_DAY.copperline_halt,
     lights: [
       // The gantry is not in the painting: somebody can walk to it. See `render/line.ts`.
       ...GLASSES.map(({ id, x, z, up }) => ({ id, x, z, up, colour: id === 'signal-red' ? 0xff3b2a : 0x3dff9a, spread: 0.0055, near: true as const })),
@@ -594,7 +611,7 @@ const foxgloveFells: Site = (options) => {
       to: 9000,
       standing: [{ ...cairnAt, tall: 6, shape: 'cairn', colour: rgb(0x4c4d50), seed }],
     },
-    floor: 0x4d4b38,
+    floor: FLOOR_BY_DAY.foxglove_fells,
     bed: 0x6a5338,
     lights: [],
     clearM: 5200,
@@ -680,7 +697,7 @@ const lanternMesa: Site = (options) => {
         grows: (x, z) => 0.8 * ease(0.42, 0.7, swell(x, z, 170, seed + 9)),
       }),
     },
-    floor: 0x9c6245,
+    floor: FLOOR_BY_DAY.lantern_mesa,
     lights: [plane, litWindow],
     clearM: 34000,
     mistTop: 6,
@@ -780,7 +797,7 @@ const longlightShore: Site = ({ basin, seed }) => {
         { ...point, tall: LIGHTHOUSE.tall, shape: 'lighthouse', colour: rgb(0xd9d6cb), seed },
       ],
     },
-    floor: 0x8b8169,
+    floor: FLOOR_BY_DAY.longlight_shore,
     lights: [
       {
         id: 'point_light', ...point, up: height(point.x, point.z) + LIGHTHOUSE.lampAt, colour: 0xfff0c8, spread: 0.05, turnsEvery: 9, overWater: 1,
@@ -862,7 +879,7 @@ const loonwaterNarrows: Site = ({ basin, seed }) => {
         })),
       ],
     },
-    floor: 0x85776d,
+    floor: FLOOR_BY_DAY.loonwater_narrows,
     lights: [islandFire({ ...hearth, up: height(hearth.x, hearth.z) + 0.7 })],
     clearM: 9000,
     mistTop: 5,
@@ -972,7 +989,7 @@ const meltwaterCirque: Site = ({ basin, seed, leftHere = [] }) => {
             },
           },
         }),
-    floor: 0x7d7e80,
+    floor: FLOOR_BY_DAY.meltwater_cirque,
     lights: [headlamp(tarn)],
     clearM: 21000,
     mistTop: 10,
@@ -1021,7 +1038,7 @@ const mirrorFlats: Site = ({ basin, seed }) => {
       to: 60000,
       standing: [],
     },
-    floor: 0xb3aeb5,
+    floor: FLOOR_BY_DAY.mirror_flats,
     lights: [truck(toward), truck(toward, true), otherFire],
     clearM: 30000,
     mistTop: 60,
@@ -1084,7 +1101,7 @@ const sweetgrassCoulee: Site = (options) => {
         }),
       ],
     },
-    floor: 0x97845a,
+    floor: FLOOR_BY_DAY.sweetgrass_coulee,
     lights: [],
     clearM: 30000,
     mistTop: 5,
@@ -1150,7 +1167,7 @@ const ashfallBarrens: Site = ({ seed }) => {
       to: 20000,
       standing: [],
     },
-    floor: 0x403e3b,
+    floor: FLOOR_BY_DAY.ashfall_barrens,
     bed: 0x9a7a4e,
     lights: [],
     clearM: 24000,

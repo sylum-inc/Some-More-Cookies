@@ -21,7 +21,7 @@ to 26 are this stretch of work, and "Known shortfalls" is the list),
   itself once #4's branch is gone. The public site changes only when the Pages
   workflow is run by hand after that, and that is the owner's too.
 - Nothing is half done and nothing is uncommitted. On 2 January the types, the
-  7,166 unit tests and all twenty-one browser suites passed in the container this was
+  7,232 unit tests and all twenty-one browser suites passed in the container this was
   written in.
 - **GitHub has run none of it.** From 17:34 UTC on 30 December it has started no job
   for this repository, so every check since is red without having looked at anything.
@@ -99,8 +99,8 @@ These are the ideas that found nearly everything worth fixing.
 
 The S numbers are rows in "Known shortfalls".
 
-1. **What each campsite's file says of its own machine (S42)**: the moss, the puddle, the spare
-   fuse on the handle. It is told there, and it is not there.
+1. **What is told of each machine's habits (S43)**: the door that wants a second push, the run that is a
+   few seconds longer, the one that sounds lazy in the cold. It is told there, and they all do the same.
 2. **Two s'mores at once at a shared fire (S35).** Now each is somebody's, but there is one
    stick, one stump and one machine. It is the largest thing on the list and changes what the
    place is, so ask the owner first.
@@ -135,7 +135,7 @@ Which branches you may push to is theirs to tell you.
 ```bash
 git checkout claude/landmarks-and-coals && npm install
 npm run typecheck && npx tsc -p e2e --noEmit     # a minute
-npx vitest run                                   # two minutes, 7,166 tests
+npx vitest run                                   # two minutes, 7,232 tests
 npm run look:build -- now                        # six seconds
 npm run look -- now sheet "pine_hollow;noon"     # any campsite, hour, weather and place
 npm run look:what -- now "pine_hollow;noon" 0.5,0.8   # what is drawn there
@@ -151,8 +151,8 @@ run the suites it touches, write a line in the plan, commit, push.
 - **GitHub runs everything on every push, and a push cancels the run before it.**
   It is 23 checks and takes 25 to 40 minutes once it starts. Finish the piece and
   then push.
-- **Room to spare.** On the middle setting 87 draw calls of 120 and 50,394
-  triangles of 75,000, both at arrival. On `high` 162 of 200 and 84,630 of 88,000, both
+- **Room to spare.** On the middle setting 88 draw calls of 120 and 50,476
+  triangles of 75,000, both at arrival. On `high` 163 of 200 and 85,048 of 88,000, both
   at Cedar Switchback, which is not much: something has to come out of Cedar before a
   lot more goes in. Three kinds of animal at once are up
   to eleven more draws and 18,000 more triangles, most at Longlight and Foxglove,

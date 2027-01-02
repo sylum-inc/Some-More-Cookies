@@ -158,7 +158,7 @@ export function Landmarks({ standing, astray, settings, water, lake, wind, place
   const burned = standing.some(({ made }) => made.rooms.some(({ of }) => of === 'tree'));
   const [material, inLengths, dry] = useMemo(() => {
     const { map, glow } = landmarkTextures();
-    const make = (holdsSnow = 1, sheen = 1) => createPs1Material({ settings, map, emissiveMap: glow, emissive: 0xffffff, roughness: 1, vertexColors: true, holdsSnow, sheen });
+    const make = (holdsSnow = 1, sheen = 1) => createPs1Material({ settings, map, emissiveMap: glow, emissive: 0xffffff, roughness: 1, vertexColors: true, holdsSnow, flecks: [160, 0.4], sheen });
     return [make(), anyLong ? make() : null, anyInside ? make(0, burned ? 0.3 : 1) : null];
   }, [settings, anyLong, anyInside, burned]);
   const poolMaterial = useMemo(() => createWaterMaterial(settings, 'tarn', 0.72, water), [settings, water]);

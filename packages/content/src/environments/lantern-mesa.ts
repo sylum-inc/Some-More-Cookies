@@ -359,6 +359,9 @@ export const LANTERN_MESA: EnvironmentManifest = {
     stickerHint: 'NIGHT USE PERMITTED, sun-bleached to a ghost of itself.',
     frostNote: 'Frost forms fast and sublimates faster in the dry air — it is gone from the door within thirty seconds, which makes the window worth watching in real time.',
     frost: { spreads: 'ferns', ink: 'white', comes: [[0, 0], [0.28, 1]], stays: 2, goes: 26, to: 'air' },
+    stands: 'dust',
+    weathered: { sun: 0.05, rust: 0.25 },
+    shows: ['bleached'],
   },
   procedural: {
     seedStreams: ['scatter', 'weather', 'wildlife', 'radio', 'sky', 'traces', 'machine'],

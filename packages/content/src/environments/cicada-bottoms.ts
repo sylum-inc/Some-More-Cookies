@@ -363,6 +363,9 @@ export const CICADA_BOTTOMS: EnvironmentManifest = {
     stickerHint: 'THIS UNIT RUNS QUIET, which is a lie in this climate and everybody knows it.',
     frostNote: 'Frost fights the wet air and wins, then loses immediately — the door sheds it in dripping sheets the moment it opens, and the deck steams.',
     frost: { spreads: 'ferns', ink: 'white', heavy: 1.2, comes: [[0, 0], [0.18, 0.36], [0.3, 0.12], [0.5, 0.6], [0.64, 0.34], [1, 0.8], [1.5, 1]], stays: 'shut', goes: 4, to: 'sheets', panels: ['front'] },
+    stands: 'deck',
+    weathered: { sun: 0.25, rust: 1.6 },
+    shows: ['puddle'],
   },
   procedural: {
     seedStreams: ['scatter', 'weather', 'wildlife', 'radio', 'water', 'insects', 'machine'],

@@ -184,6 +184,9 @@ once.
 Operate the machine. Read its panel. Look at its wear, its stickers, its
 serial number. Try a different program on your second run.
 
+- Before you press anything, walk round it and look at what it stands on. What has
+  happened to this one since somebody put it here? Could you tell from the machine
+  alone which campsite you are at?
 - Did you always know what to press next, and could you hit it first time?
 - Does it read as a real appliance, or as a game object?
 - Late-90s industrial refrigeration meets early-Y2K plastic meets restrained

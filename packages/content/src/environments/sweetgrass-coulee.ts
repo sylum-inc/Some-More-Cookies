@@ -381,6 +381,9 @@ export const SWEETGRASS_COULEE: EnvironmentManifest = {
     stickerHint: 'LOT 14, and beneath it a county fair sticker from a year that ends in 99.',
     frostNote: 'The frost picks up the dust as it forms, so the window frosts a very faint gold instead of white.',
     frost: { spreads: 'ferns', ink: 'gold', comes: [[0.05, 0], [0.2, 0.24], [0.45, 0.44], [0.85, 0.64], [1.5, 1]], stays: 'shut', goes: 50, to: 'air' },
+    stands: 'grass',
+    weathered: { sun: 1, rust: 0.5 },
+    shows: ['dusty', 'tally'],
   },
   procedural: {
     seedStreams: ['scatter', 'weather', 'wildlife', 'radio', 'river', 'sky', 'machine'],

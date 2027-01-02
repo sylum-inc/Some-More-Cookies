@@ -114,6 +114,17 @@ describe('somebody who has only heard it', () => {
   });
 });
 
+describe('the fox at Longlight Shore', () => {
+  it('is heard putting down what it has brought, and it is said that that was something', async () => {
+    const { ritual, after } = await evening('longlight_shore', 'shore_fox');
+    const fox = bringIn(ritual.wildlife, 'shore_fox', new Rng(5))!;
+    after(1);
+    const { id: speciesId, label: speciesLabel } = fox.species;
+    ritual.wildlifeEvents.push({ kind: 'brought-object', at: 0, speciesId, speciesLabel, individualId: fox.individual.id, persistent: true, visits: 2, rarity: 0.2, position: { x: 2, y: 0.9, z: -6 }, trace: null, objectId: 'spoon' });
+    expect(after(0.5)).toEqual(['[something small, put down on wood]']);
+  });
+});
+
 describe('the raven at Ashfall', () => {
   it('does the tap when the machine has finished, and at no other time', async () => {
     const { ritual, said, after } = await evening('ashfall_barrens', 'raven');

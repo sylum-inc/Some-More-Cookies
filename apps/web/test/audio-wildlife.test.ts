@@ -354,6 +354,25 @@ describe('wildlife: one-shots', () => {
     expect(renderPeak(audio)).toBeLessThan(0.35);
   });
 
+  it('puts something down on wood with a knock that rocks to a stop, loud enough to look round for', () => {
+    const { ctx, kit } = rig();
+    // As far off as the log is from the fire at Longlight Shore.
+    kit.putDown({ x: 2, y: 0.6, z: -6.5, distanceM: 6.8 }, 0.1);
+    const audio = renderOffline(ctx as never, 1.2);
+    const about = rig();
+    about.kit.move(animal('shore_fox', { x: 2, z: -6.5, distanceM: 6.8, on: 'sand' }), 0.4, 0.1);
+    expect(renderPeak(audio)).toBeGreaterThan(renderPeak(renderOffline(about.ctx as never, 1.2)) * 3);
+    expect(renderPeak(audio)).toBeLessThan(0.35);
+
+    // It is let go of at the one end, comes down at the other, and each knock after that is less of one.
+    const knocks = [0.1, 0.21, 0.27, 0.305].map((at) => renderRms(audio, at, at + 0.03));
+    for (const [i, knock] of knocks.entries()) if (i > 0) expect(knock, `knock ${i + 1}`).toBeLessThan(knocks[i - 1]!);
+    expect(renderRms(audio, 0.18, 0.21), 'quiet between the first two').toBeLessThan(knocks[1]! * 0.6);
+    expect(renderRms(audio, 0.8, 1.2), 'and then it is over').toBeLessThan(knocks[0]! * 0.01);
+    // A telephone has nothing much under that.
+    expect(bandFraction(audio, 0.05, 0.6, 200, 6000)).toBeGreaterThan(0.6);
+  });
+
   it('schedules movement from the tracked animals and stops when they leave', { timeout: 30_000 }, () => {
     const { ctx, kit } = rig();
     const coming = animal('kit_fox', { phase: 'approaching', distanceM: 6, x: 3, z: -4, moving: true });

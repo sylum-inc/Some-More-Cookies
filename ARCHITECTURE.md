@@ -74,6 +74,7 @@ Pure, deterministic, framework-free. Fixed-timestep, explicitly advanced by the 
 | `hearth` | The pit between visits: what banking keeps, what a gap and the weather take, and how a bed is woken |
 | `wildlife` | Which of a campsite's animals come, how near, for how long, and what sends them off |
 | `haunts` | Where each of those lives and how it gets about there: on its own branch, round a tree, along the edge of the water |
+| `gift` | The one of them that brings somebody something: when it makes up its mind to, and how many there are by now |
 | `swarm` | What comes in its hundreds: lights that nearly keep time, a column over a vent, a carpet along the water |
 | `calling` | A pair of hands and a voice: what of it a place sends back and when, how like a wail it was, and whether anybody answers |
 | `familiarity` | What an animal remembers about you, in two layers — a shallow species floor that travels with the player, a deeper individual bond that stays with the campsite |
@@ -1253,6 +1254,14 @@ kind of material before the first picture (§4.1s) and three animals are nothing
   be looked at (4.1am). The way in is worked out from the tree (`intoTheSplit`) and given
   to the simulation with everything else there is to sit on (`Place.inBy`), and nothing
   else sits there. If it has been frightened it goes up into the crown in place of that.
+- **And one of them runs an errand** (`gift.ts`, `Way.errand`). The fox at Longlight Shore that knows
+  somebody from another calm evening gets up, once a night at the most, and works along the wrack
+  with its nose down. It comes back with something in its mouth, goes up the sand on to the big log,
+  puts it down, sits by it for a while and looks at them. Then it goes back the way it came. It does
+  that for somebody who sits still and is a few metres from all of it, and while nothing else is
+  going on. If it is frightened before it has put the thing down, it goes off with it. The log is
+  climbed and is no floor, so the way up it is part of the log's model (`Made.goesUp`) and reaches
+  the simulation as a place does (`Place.upBy`).
 
 `animals.test.ts` asks the same of all of them: feet on the ground, outside on the
 outside, two eyes that are on it, and a triangle allowance. Then it has each one come
@@ -1794,7 +1803,7 @@ make the others, and told `takesPrints`.
 
 ### 4.1am Getting down to a thing
 
-"Crouch and look up: the underside is a hundred summers of initials." Thirty of the
+"Crouch and look up: the underside is a hundred summers of initials." Thirty-one of the
 forty-seven secrets are something small on, in or under something that is there already, and
 they are found by getting down to it and going on looking. What each of them is, is in
 `render/found`, a file to a campsite, and what they are made of (letters that are cut, painted or
@@ -1855,6 +1864,10 @@ model of the thing that it is on (`Made.find`), or for what is up a tree in
 - **What has been carried off is there the next time.** In the split in the snag at Pine Hollow there are
   cones, a cap and the corner of a bag, and from the second visit on the end of a bar of chocolate that
   was on the stump (`When.visit`). So does every model know which visit it is, and how long ago.
+- **There gets to be more of one of them** (`brought`, `FindMaker.nth`). On the log at Longlight Shore
+  there is nothing until the fox has been, and then a spoon, a bottle cap, a key, another cap and another
+  spoon, one for each time that it has. All five are in the model, and those it has not brought have no
+  size. How many there are is kept with the campsite (`CampsiteMemory.brought`).
 - **It is to be had from where somebody stops who was sent there** (`Find.reach`). The button that says
   what a landmark is has to be followed by the one for what there is on it, without their taking a step.
   For three of them that is a little further off than for the rest, and what is in the snag is to be had
@@ -1881,7 +1894,7 @@ card between two planks at Longlight Shore, which is got down to like anything t
 what is written on it and no more. The boot heel leaves nothing, because what was in it belongs in the
 Passport, and that is not drawn yet.
 
-All thirty have a place, one to three to a campsite, and the register in its tin is one of them
+All thirty-one have a place, one to three to a campsite, and the register in its tin is one of them
 (4.1ae). A new one wants an entry in its campsite's file, a name that goes after "look closely at"
 (`called`, where its title is somebody, or what is the matter with it), a `find` in the model it is on, and
 a look at it on a phone both ways and on a laptop, at night, in the rain and at noon: `finds.test.ts` knows
@@ -1982,9 +1995,9 @@ and is it kept by what its file says, and nothing else by anything.
 "The light across the water goes out. Nothing else changes. It comes back on about twenty minutes later and
 nobody is different." Eighteen of the forty-seven secrets are something that happens, and are for somebody who
 is sitting still. They were told that it had, and the light was on. Now that is the other way about: what used
-to have them told has it begin, and they are told when they have had it to see. Two of the eighteen were never
-for that at all. Stars in a hole in the rock and what a squirrel keeps in a snag are things to go and look at,
-so they are (4.1am).
+to have them told has it begin, and they are told when they have had it to see. Three of the eighteen were never
+for that at all. Stars in a hole in the rock, what a squirrel keeps in a snag and what a fox has put on a log are
+things to go and look at, so they are (4.1am).
 
 - **The file says how it goes** (`secrets[].happens`): how long there is of it, when there has been enough of it
   to say what it was, and how much of it they have to have had in sight by then. `packages/sim/src/happening.ts`
@@ -2045,7 +2058,7 @@ The other four are each in the picture of whatever they happen to:
 - **A gust goes over everything that grows** (`GUST_GLSL`, in `render/floraMaterial.ts` as well now): the grass furthest
   off lies down first, and where it is strong all of it lies flat.
 
-`happenings.test.ts` wants something drawn for everything that a file says happens, and has the list of the five
+`happenings.test.ts` wants something drawn for everything that a file says happens, and has the list of the four
 that are still only told. Nothing is ever to go on to that list.
 
 ### 4.2 The fidelity bump
@@ -2243,7 +2256,7 @@ A manifest field that is neither is prose in a file nobody opens. This project a
 - **`character.treeCover`** decides the treeline (`treesForCover`, `apps/web/src/scene/layout.ts`). The renderer used to sum the density of every vegetation kit over 2.5 m, a rule that contradicted the axis wherever the two disagreed: the cedar switchback is authored `canopy` with sky openness 0.08 and was drawn with half the trees of a `moderate` lake shore, and a mesa graded `none` had two. Kits still decide where inside a cover band a campsite sits, so two dense woods are not the same wood.
 - **`character.eeriness`** decides how often, and how unpredictably, a campsite is heard from a long way off (`packages/sim/src/place.ts`). It cannot do more than that: the schema's own calibration rule says the axis "never reaches *threatening*" and "nothing stalks, chases or endangers the player at any value", so a strange place is one that carries sound further and is less sure what it was — never one where something is out there.
 - **`activities[].prominence`** decides what this campsite is *for* (`packages/sim/src/survey.ts`). Every environment marks exactly one activity `signature`. It comes first on the list of what is around them, however far off it is, and whoever has that read out is told that it is what the campsite is for and what to try there.
-- **`secrets[].channels`** decides how a secret is found — and for `notes`, `strange-objects`, `serial-numbers` and `diagnostics`, `defaultConditions` infers `{ kind: 'inspecting', targetId: secret.id }`, and that is all it takes, whatever else it is about. Twenty-nine of the catalogue's forty-seven carry one of those channels (and one more is the sky in something: `mirroredIn`), and until `packages/sim/src/curios.ts` existed **no code anywhere in the product wrote `presence.inspecting`**: the condition was unsatisfiable, so the secrets were authored, validated, shipped and unreachable. The gap was spatial rather than logical. A condition that says *you are inspecting this secret* only means something if the secret is a thing that is somewhere, and a secret has an id, a title and two pieces of prose but no position. For a while each was given one by lot, and one of four plain shapes to go with it. Now each is on, in or under what its file says it is, and is part of the model of that (4.1am). `finds.test.ts` wants one for every secret of this kind, so a new one without a place fails there and does not turn up somewhere out in the clearing. `stepDiscovery` then treats a deliberate secret differently from a witnessed one: five to twelve seconds of a held look and no rarity roll, against twenty-six seconds and a roll for something you have to be there for. Crouching over a thing is not luck.
+- **`secrets[].channels`** decides how a secret is found — and for `notes`, `strange-objects`, `serial-numbers` and `diagnostics`, `defaultConditions` infers `{ kind: 'inspecting', targetId: secret.id }`, and that is all it takes, whatever else it is about. Thirty of the catalogue's forty-seven carry one of those channels (and one more is the sky in something: `mirroredIn`), and until `packages/sim/src/curios.ts` existed **no code anywhere in the product wrote `presence.inspecting`**: the condition was unsatisfiable, so the secrets were authored, validated, shipped and unreachable. The gap was spatial rather than logical. A condition that says *you are inspecting this secret* only means something if the secret is a thing that is somewhere, and a secret has an id, a title and two pieces of prose but no position. For a while each was given one by lot, and one of four plain shapes to go with it. Now each is on, in or under what its file says it is, and is part of the model of that (4.1am). `finds.test.ts` wants one for every secret of this kind, so a new one without a place fails there and does not turn up somewhere out in the clearing. `stepDiscovery` then treats a deliberate secret differently from a witnessed one: five to twelve seconds of a held look and no rarity roll, against twenty-six seconds and a roll for something you have to be there for. Crouching over a thing is not luck.
 
 - **`procedural.variations`** — sixty authored per-visit differences, five per campsite, each with a range, a unit and a note written as an instruction to whoever implemented it ("Drives fog density, star visibility and how the point light reads"). Nothing had ever rolled one, so every visit to a campsite was the identical visit. `packages/sim/src/variation.ts` rolls each on its own named stream — from the campsite's seed **and which visit this is**, because `campsiteSeed` is stored on the device and reused, so rolling from it alone would have produced the same night every night and changed nothing at all; what stays fixed between visits is `invariants`, which is not rolled — and maps the ids onto eleven *roles*; `packages/sim/src/tonight.ts` applies a role by handing a system an adjusted copy of the content it was going to be built from anyway, so no system knows §5.4 exists. Forty-seven of the sixty turn a dial; the other thirteen are recorded in the same table as driving nothing, because the thing they describe — the shape of a restacked cairn, the candle stubs on the shelf — is not modelled. There is deliberately no readout: a variation reaches a player as the thing it changed, never as a line saying what was rolled.
 

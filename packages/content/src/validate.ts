@@ -18,6 +18,7 @@ import {
   QUIRK_POOL,
   WOOD_TYPES,
   type FuelGrade,
+  type GiftKind,
   type SkyEvent,
   type WeatherKind,
   type WildlifeHaunt,
@@ -980,7 +981,25 @@ function validateLater(issues: Issues, path: string, value: unknown, forS: unkno
   });
 }
 
-function validateSecrets(issues: Issues, path: string, value: unknown, activities: unknown, scene: unknown): void {
+const GIFTS = keysOf<GiftKind>({ spoon: true, 'bottle-cap': true, key: true });
+/** As many as there is room for where it puts them. */
+const MOST_BROUGHT = 5;
+
+function validateBrought(issues: Issues, path: string, value: unknown, scene: unknown, wildlife: unknown): void {
+  if (!isRecord(value)) {
+    issues.add(path, 'must be an object');
+    return;
+  }
+  const { by, from, to, things } = value;
+  const one = Array.isArray(wildlife) ? wildlife.find((animal: unknown) => isRecord(animal) && animal['id'] === by) : undefined;
+  if (!isRecord(one)) issues.add(`${path}.by`, 'must be one of the animals here');
+  // One that is somebody else the next evening does not know anybody from the last one.
+  else if (one['canPersist'] !== true || !isRecord(one['haunt']) || one['haunt']['on'] !== 'ground') issues.add(`${path}.by`, 'must be one that goes about on the ground, and is the same one every evening');
+  for (const [name, landmark] of Object.entries({ from, to })) if (!landmarkIds(scene).includes(landmark as string)) issues.add(`${path}.${name}`, 'must be one of the landmarks here');
+  arrayOf(issues, `${path}.things`, things, 1, MOST_BROUGHT)?.forEach((thing, i) => oneOf(issues, `${path}.things[${i}]`, thing, GIFTS));
+}
+
+function validateSecrets(issues: Issues, path: string, value: unknown, activities: unknown, scene: unknown, wildlife: unknown): void {
   // Spec §8: two to four optional discoveries per environment.
   const list = arrayOf(issues, path, value, 2, 4);
   if (!list) return;
@@ -1012,6 +1031,7 @@ function validateSecrets(issues: Issues, path: string, value: unknown, activitie
     if (mirror !== undefined && !landmarkIds(scene, 'water').includes(mirror as string)) {
       issues.add(`${ePath}.mirroredIn`, 'must be one of the landmarks here that is water');
     }
+    if (entry['brought'] !== undefined) validateBrought(issues, `${ePath}.brought`, entry['brought'], scene, wildlife);
     if (entry['happens'] !== undefined) validateHappens(issues, `${ePath}.happens`, entry['happens'], entry['channels'], scene);
 
     // The two rules that are not negotiable (spec §8).
@@ -1209,7 +1229,7 @@ export function validateEnvironment(value: unknown, pathPrefix?: string): readon
   validateAmbience(issues, `${path}.ambience`, value['ambience'], value['scene']);
   validateActivities(issues, `${path}.activities`, value['activities'], value);
   validateRadio(issues, `${path}.radio`, value['radio']);
-  validateSecrets(issues, `${path}.secrets`, value['secrets'], value['activities'], value['scene']);
+  validateSecrets(issues, `${path}.secrets`, value['secrets'], value['activities'], value['scene'], value['wildlife']);
   validateMachine(issues, `${path}.machine`, value['machine']);
   validateProcedural(issues, `${path}.procedural`, value['procedural']);
   validateDiscovery(issues, `${path}.discovery`, value['discovery']);

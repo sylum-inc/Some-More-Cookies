@@ -10,16 +10,21 @@
 
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { ENVIRONMENTS } from '@somemore/content';
+import { ENVIRONMENTS, getEnvironment } from '@somemore/content';
 import {
   Rng,
   WATER_Y,
+  angleDelta,
   animalFooting,
   bringIn,
   createWildlife,
   createWildlifeInput,
   drainWildlifeEvents,
   dryBy,
+  inItsMouth,
+  noseDown,
+  offTheWater,
+  sendFor,
   speciesAppearanceRate,
   stepWildlife,
   terrainHeight,
@@ -288,6 +293,127 @@ describe('where each of them is to be found', () => {
       expect(down).toBeGreaterThan(20);
       expect(down).toBeLessThan(120);
     }
+  });
+});
+
+/* -------------------------------------------------------------------------- */
+
+describe('the fox that brings something', () => {
+  const FOX = 'shore_fox';
+  const SEAT = vec3(-1.5, 0, 0.9);
+  const SITTING = createWildlifeInput({ playerSpeed: 0, noise: 0, startle: 0, playerPosition: SEAT });
+  const apart = (a: Vec3, b: Vec3): number => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
+  const spec = getEnvironment('longlight_shore')!.secrets.find(({ brought }) => brought)!.brought!;
+  /** More of them than anything else is asked about, because how it gets there is another way at each. */
+  const SHORES = [...SEEDS, 'noon', 'place', 'hud'];
+
+  /** One that has been sent for something, and something that lets it get on with it. */
+  function itsErrand(seed: string) {
+    const { country, state } = place('longlight_shore', seed);
+    const rng = new Rng(5);
+    const animal = bringIn(state, FOX, rng)!;
+    const been: (Vec3 & { readonly does: string | undefined; readonly holds: string | null; readonly nose: number; readonly facing: number })[] = [];
+    const until = (is: () => boolean, by = SITTING, most = 120): void => {
+      for (let t = 0; t < most && !is(); t += STEP) {
+        state.animals.splice(0, Infinity, animal);
+        if (!animal.way?.errand) animal.patienceSeconds = Infinity;
+        stepWildlife(state, { ...by, cues: { ...by.cues } }, STEP, rng);
+        been.push({ ...animal.position, does: animal.way?.errand?.does, holds: inItsMouth(animal), nose: noseDown(animal), facing: animal.facing });
+      }
+    };
+    until(() => animal.phase === 'watching' && animal.phaseSeconds > 3);
+    been.length = 0;
+    drainWildlifeEvents(state);
+    const went = sendFor(state, animal, { what: 'spoon', from: spec.from, to: spec.to }, SEAT, rng);
+    const upBy = country.places.find(({ of, upBy: way }) => of === spec.to && way)!.upBy!;
+    return { country, state, animal, been, until, went, upBy };
+  }
+  const groundUnder = ({ world }: WildlifeCountry, { x, z }: Vec3): number => terrainHeight(x, z, world.seed, world.amplitude, world.basin);
+
+  it.each(SHORES)('looks for it along the wrack, goes up on to the log with it, and puts it where the things are (%s)', (seed) => {
+    const { country, state, animal, been, until, went, upBy } = itsErrand(seed);
+    expect(went).toBe(true);
+    until(() => animal.way?.errand?.does === 'sitting');
+    expect(animal.way?.errand?.does).toBe('sitting');
+    expect(drainWildlifeEvents(state)).toContainEqual(expect.objectContaining({ kind: 'brought-object', objectId: 'spoon', speciesId: FOX }));
+    // Three places with its nose down, every one of them on the ground, and nothing in its mouth until the last.
+    const nosed = been.filter(({ does, nose }) => does === 'looking' && nose === 1);
+    expect(nosed.length * STEP).toBeGreaterThan(4);
+    for (const spot of nosed) expect(Math.abs(spot.y - groundUnder(country, spot))).toBeLessThan(0.05);
+    expect(been.every(({ does, holds }) => (holds !== null) === (does === 'bringing'))).toBe(true);
+    // Well up from the water the whole of the way, and never in the sand or in the log.
+    for (const { x, z } of been) expect(offTheWater(country.world, x, z)).toBeGreaterThan(1);
+    for (const spot of been) expect(spot.y - groundUnder(country, spot)).toBeGreaterThan(-0.05);
+    expect(Math.max(...been.slice(1).map((spot, i) => apart(spot, been[i]!) / STEP)), 'it jumped').toBeLessThan(3);
+    // And there it stands, with its nose where the last of them was put down.
+    expect(apart(animal.position, upBy.at(-1)!)).toBeLessThan(0.02);
+    const find = camp('longlight_shore', seed).finds.find(({ id }) => id === 'ls_fox_brings_something')!;
+    const [ahead, down] = [been.at(-1)!, been.filter(({ does, nose }) => does === 'bringing' && nose === 1)];
+    expect(down.length * STEP).toBeGreaterThan(1);
+    const mouth = { x: ahead.x + Math.cos(ahead.facing) * 0.28, z: ahead.z + Math.sin(ahead.facing) * 0.28 };
+    expect(Math.hypot(mouth.x - find.at.x, mouth.z - find.at.z)).toBeLessThan(0.06);
+    expect(Math.abs(ahead.y - find.at.y)).toBeLessThan(0.03);
+  });
+
+  it.each(SHORES)('sits there and looks at whoever it is, and goes the way it came (%s)', (seed) => {
+    const { country, animal, been, until, upBy } = itsErrand(seed);
+    until(() => animal.way?.errand?.does === 'sitting');
+    until(() => animal.way?.errand?.does !== 'sitting');
+    expect(Math.abs(angleDelta(animal.facing, Math.atan2(SEAT.z - animal.position.z, SEAT.x - animal.position.x)))).toBeLessThan(0.6);
+    const from = been.length;
+    until(() => animal.phase === 'gone');
+    expect(animal.phase).toBe('gone');
+    expect(animal.spooked).toBe(false);
+    const off = been.slice(from);
+    const steps = [...upBy].reverse().map((there) => off.findIndex((spot) => apart(spot, there) < 0.05));
+    expect(steps.every((step, i) => step > (steps[i - 1] ?? -1)), steps.join(', ')).toBe(true);
+    for (const spot of off) expect(spot.y - groundUnder(country, spot)).toBeGreaterThan(-0.05);
+    expect(Math.max(...off.slice(1).map((spot, i) => apart(spot, off[i]!) / STEP)), 'it jumped').toBeLessThan(5);
+  });
+
+  it.each(SHORES)('gets down off it again and is away with whatever it has, if somebody frightens it (%s)', (seed) => {
+    const { country, state, animal, been, until } = itsErrand(seed);
+    until(() => animal.way?.errand?.does === 'bringing' && animal.position.y > groundUnder(country, animal.position) + 0.5);
+    const from = been.length;
+    until(() => animal.phase === 'fleeing', { ...SITTING, startle: 1 }, 3);
+    until(() => animal.phase === 'gone');
+    expect(animal.phase).toBe('gone');
+    expect(animal.spooked).toBe(true);
+    expect(drainWildlifeEvents(state).some(({ kind }) => kind === 'brought-object')).toBe(false);
+    const off = been.slice(from);
+    // It has not let go of it, and it has not gone through the log or off through the air.
+    expect(off.at(-2)!.holds).toBe('spoon');
+    for (const spot of off) expect(spot.y - groundUnder(country, spot)).toBeGreaterThan(-0.05);
+    expect(Math.max(...off.slice(1).map((spot, i) => apart(spot, off[i]!) / STEP)), 'it jumped').toBeLessThan(7);
+  });
+
+  it('is drawn with whatever that is in its mouth, and with its nose to the ground where it puts it', () => {
+    const { hide, at, pose } = one(FOX);
+    const spoon = hide.named['spoon']!;
+    const mouth = (): readonly number[] => pose.at(spoon, hide.joints[spoon]!.at);
+    const shown = (name: string): number => {
+      const corners = at({ carries: name, rest: 0, interest: 0 });
+      const mine = Array.from({ length: hide.goesWith.length }, (_, i) => i).filter((i) => hide.goesWith[i] === hide.named[name]);
+      return Math.max(...mine.map((i) => Math.hypot(corners[i * 3]! - mouth()[0]!, corners[i * 3 + 1]! - mouth()[1]!, corners[i * 3 + 2]! - mouth()[2]!)));
+    };
+    // Each of them has a shape of its own, which is nothing at all while it has one of the others.
+    for (const name of new Set(spec.things)) {
+      expect(shown(name), name).toBeGreaterThan(0.02);
+      const other = spec.things.find((thing) => thing !== name)!;
+      at({ carries: other });
+      const corners = at({ carries: other });
+      const mine = Array.from({ length: hide.goesWith.length }, (_, i) => i).filter((i) => hide.goesWith[i] === hide.named[name]);
+      for (const i of mine) expect(Math.hypot(corners[i * 3]! - mouth()[0]!, corners[i * 3 + 1]! - mouth()[1]!)).toBeLessThan(1e-6);
+    }
+    // Standing there with its head up, and then with it down.
+    at({ rest: 0, interest: 0, nose: 0 });
+    expect(mouth()[1]).toBeGreaterThan(0.2);
+    at({ rest: 1, nose: 1 });
+    expect(mouth()[1]).toBeLessThan(0.06);
+    expect(mouth()[1]).toBeGreaterThan(0.01);
+    expect(mouth()[0]).toBeGreaterThan(0.24);
+    // None of it is in the ground, and the spoon is not stuck into it either.
+    expect(Math.min(...heights(at({ rest: 1, nose: 1, carries: 'spoon' })))).toBeGreaterThan(-0.03);
   });
 });
 

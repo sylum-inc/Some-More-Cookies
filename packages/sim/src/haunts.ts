@@ -81,6 +81,8 @@ export interface Place {
   readonly wet?: true;
   /** It is a way into something, and this is how something small gets in by it: from the ground, up the outside of that, and in. */
   readonly inBy?: readonly Vec3[];
+  /** It is up on something that can be walked up, and this is the way: from the ground to here. */
+  readonly upBy?: readonly Vec3[];
 }
 
 /** The campsite, as far as an animal is concerned. */
@@ -122,7 +124,30 @@ export interface Way {
   turn: number;
   /** Somebody called it, and it has come to look at them. */
   called?: boolean;
+  /** It has got up and gone for something. */
+  errand?: Errand;
 }
+
+/** Something it has gone off to do, for reasons of its own, and how far it has got with that. */
+export interface Errand {
+  /** What it is after. */
+  readonly what: string;
+  /** The way up to where it is going to put it, from the ground. */
+  readonly upBy: readonly Vec3[];
+  does: 'looking' | 'bringing' | 'sitting' | 'leaving';
+  /** How long it goes on sitting there, seconds. */
+  sitsS: number;
+}
+
+/** What it has in its mouth, if it has anything. */
+export const inItsMouth = ({ way }: Pick<Goer, 'way'>): string | null => (way?.errand?.does === 'bringing' ? way.errand.what : null);
+
+/** How far down its nose is, nought to one: right down where it stops and looks, and where it puts it, and some of the way on the way from one place to look to the next. */
+export const noseDown = ({ way }: Pick<Goer, 'way'>): number => {
+  const does = way?.errand?.does;
+  if (!way || (does !== 'looking' && does !== 'bringing')) return 0;
+  return way.stopped > 0 ? 1 : does === 'looking' ? 0.45 : 0;
+};
 
 /** What is moved about here, which is any animal there is. */
 export interface Goer {
@@ -164,6 +189,18 @@ const STEEP = 0.8;
 /** How long it is in the way in to where it lives: looking out, before it comes out of that, and half in, before there is none of it to be seen. Seconds, and how far in that is. */
 const LOOKS_OUT_S = 1.3;
 const HALF_IN = { s: 0.7, by: 0.15 } as const;
+/**
+ * On an errand: how long it has its nose down at each place it looks, which are this far apart, and
+ * how long it takes to put down what it has found. Then it sits there and looks at whoever there is.
+ * Seconds, and metres. It does not hang about on the way there.
+ */
+const NOSES_S = [1.1, 1.5, 2.3] as const;
+const NOSES_APART_M = 1.1;
+const PUTS_DOWN_S = 1.3;
+const SITS_S = 6;
+const SETS_OFF = 1.5;
+/** Higher than this is a hop, and not a step. */
+const A_HOP_M = 0.3;
 /** How near is there, for something that has walked up to a thing. */
 const AT_IT_M = 0.4;
 /** How fast it gets up a step, or down one, metres a second. */
@@ -291,7 +328,7 @@ function placesFor({ haunt, comfortM }: Arrival, { places }: WildlifeCountry, of
   const amiss = (place: Place): number => Math.abs(fromFire(place) - off) + (haunt.on === 'perch' ? Math.abs(place.y - (haunt.upM ?? EYE_LEVEL_M)) * 0.6 : 0);
   const wades = haunt.on === 'water' || haunt.on === 'shallows';
   return places
-    .filter((place) => place.of === of && !place.inBy && (place.trunk !== undefined) === (haunt.on === 'trunk') && (place.wet === true) === wades && fromFire(place) >= (haunt.offM ?? 0) - 0.5)
+    .filter((place) => place.of === of && !place.inBy && !place.upBy && (place.trunk !== undefined) === (haunt.on === 'trunk') && (place.wet === true) === wades && fromFire(place) >= (haunt.offM ?? 0) - 0.5)
     .sort((a, b) => amiss(a) - amiss(b));
 }
 
@@ -557,9 +594,9 @@ export function follow(animal: Goer, haunt: WildlifeHaunt, { world }: WildlifeCo
       animal.aloft = 0;
       if (level > 0.15 || Math.abs(to.y - from.y) < 0.05) {
         turnTo(animal, towards(from, to), 9 * dt);
-        // Out along a limb it is on its feet. Up a trunk that leans, it is as steep as that is.
+        // Out along a limb it is on its feet. Up a trunk that leans, it is as steep as that is, and so is anything that walks up a bank.
         const rise = Math.atan2(to.y - from.y, level);
-        animal.steep = approach(animal.steep, Math.abs(rise) > STEEP ? rise : 0, 9, dt);
+        animal.steep = approach(animal.steep, haunt.on === 'ground' || Math.abs(rise) > STEEP ? rise : 0, 9, dt);
       } else {
         // Belly to the bark: head first down it, or up it.
         const up = to.y > from.y;
@@ -604,6 +641,67 @@ function wayTo(animal: Goer, haunt: WildlifeHaunt, { world }: WildlifeCountry, t
   if (apart(to, post) < 0.05 && to.y === post.y) return [{ by: 'feet', to: foot, speed }, { by: 'climbing', to: top, speed: climb }, ...limb];
   const up = p.y > foot.y + 0.3 && apart(p, post) < apart(fork, post) + 0.2;
   return [...(up ? [...(limb.length ? [{ by: 'climbing', to: top, speed: climb } as const] : []), { by: 'climbing', to: foot, speed: climb } as const] : []), { by: 'feet', to, speed }];
+}
+
+/**
+ * Has it get up and go and find something, somewhere between where things are washed up and where it is going
+ * to put it. False if there is no way for it to do that here, and then it stays where it is.
+ */
+export function goFor(animal: Goer, haunt: WildlifeHaunt, country: WildlifeCountry, { what, from, to }: { readonly what: string; readonly from: string; readonly to: string }, rng: Rng): boolean {
+  const { way } = animal;
+  const { world, places } = country;
+  const there = places.find(({ of }) => of === from);
+  const upBy = places.find((place) => place.of === to && place.upBy)?.upBy;
+  const foot = upBy?.[0];
+  if (!way || !there || !foot) return false;
+  // Nose down here, and here, and here, and each of them nearer to where it is going.
+  const on = towards(there, foot);
+  const begins = rng.range(0, Math.max(0, Math.min(2.5, apart(there, foot) - NOSES_APART_M * 3)));
+  const looks = NOSES_S.map((stopsS, i): Stretch => {
+    const along = begins + i * NOSES_APART_M * rng.range(0.85, 1.15);
+    const aside = rng.range(-0.2, 0.2);
+    const spot = { x: there.x + Math.cos(on) * along - Math.sin(on) * aside, z: there.z + Math.sin(on) * along + Math.cos(on) * aside };
+    return { by: 'feet', to: animalFooting(world, haunt, spot), speed: haunt.pace * (i === 0 ? SETS_OFF : 0.8), stopsS };
+  });
+  way.errand = { what, upBy, does: 'looking', sitsS: SITS_S };
+  redirect(animal, looks);
+  return true;
+}
+
+/** Goes on with that. Says when it has put down what it went for, and when there is no more of it to do. */
+export function runErrand(animal: Goer, haunt: WildlifeHaunt, country: WildlifeCountry, player: Spot, dt: number): 'put it down' | 'done' | null {
+  const { way, position: p } = animal;
+  const errand = way?.errand;
+  if (!way || !errand) return 'done';
+  const { upBy } = errand;
+  const top = upBy.length - 1;
+  /** From one of the places on the way up to one that is next to it. */
+  const climbs = (from: number, to: number): Stretch => ({ by: 'climbing', to: upBy[to]!, speed: Math.abs(upBy[to]!.y - upBy[from]!.y) > A_HOP_M ? HOPS_MS : haunt.pace });
+  if (errand.does === 'sitting') {
+    way.clock += dt;
+    errand.sitsS -= dt;
+    animal.steep = approach(animal.steep, 0, 6, dt);
+    // It is you that it is looking at, and it turns as much of itself as that wants.
+    const round = angleDelta(animal.facing, towards(p, player));
+    if (Math.abs(round) > 0.5) turnTo(animal, towards(p, player), 0.9 * dt);
+    if (errand.sitsS > 0) return null;
+    errand.does = 'leaving';
+    redirect(animal, upBy.slice(1).map((_, i) => climbs(top - i, top - i - 1)));
+    return null;
+  }
+  if (!follow(animal, haunt, country, dt)) return null;
+  if (errand.does === 'looking') {
+    errand.does = 'bringing';
+    const up = upBy.slice(1).map((_, i) => climbs(i, i + 1));
+    redirect(animal, [{ by: 'feet', to: upBy[0]!, speed: haunt.pace }, ...up.slice(0, -1), { ...up[top - 1]!, stopsS: PUTS_DOWN_S }]);
+    return null;
+  }
+  if (errand.does === 'bringing') {
+    errand.does = 'sitting';
+    return 'put it down';
+  }
+  delete way.errand;
+  return 'done';
 }
 
 /** Whether it would go that near for anything. */
@@ -774,6 +872,8 @@ export function turnBack(animal: Goer, haunt: WildlifeHaunt, country: WildlifeCo
   const { way, position: p } = animal;
   // Going is all it was ever doing.
   if (!way || (haunt.passes && !haunt.hides)) return;
+  // Whatever it has in its mouth goes with it.
+  if (way.errand?.does !== 'bringing') delete way.errand;
   const { world, places } = country;
   const away = apart(p, player) > 0.5 ? towards(player, p) : Math.atan2(p.z, p.x);
   const ahead = (far: number): Vec3 => vec3(p.x + Math.cos(animal.facing) * far, p.y, p.z + Math.sin(animal.facing) * far);

@@ -2287,6 +2287,7 @@ export function App({ store }: AppProps): React.ReactElement {
   const lastAtWall = useRef<ListeningEvent | null>(null);
   const saidOfWalls = useRef<SaidOfWall>({ hz: 0 });
   const offeringsTold = useRef(0);
+  const giftTold = useRef(false);
   /** Whether daybreak and the fire's decline have already been remarked on. */
   const toldDaybreak = useRef(false);
   const toldFireLow = useRef(false);
@@ -2525,6 +2526,13 @@ export function App({ store }: AppProps): React.ReactElement {
       if (r.offeringTaken && r.offeringsTaken !== offeringsTold.current) {
         offeringsTold.current = r.offeringsTaken;
         store.setNotice(describeOffering(r.offeringTaken));
+      }
+      // And something putting down what it has brought them. Anybody who was looking saw that.
+      if (r.gift?.tonight && !giftTold.current) {
+        giftTold.current = true;
+        const { by, to } = r.gift.spec;
+        const [who, where] = [r.wildlife.roster.find(({ id }) => id === by), r.landmarks.find(({ id }) => id === to)];
+        if (who && where) store.report(seen(`the ${midSentence(who.label)} puts something down on ${midSentence(where.label)}`));
       }
 
       if (r.marshmallow.ignitedThisStep) store.report(seen('the marshmallow catches fire'));

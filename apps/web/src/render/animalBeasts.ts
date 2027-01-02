@@ -2,7 +2,7 @@
  * Everything on four legs, each from its own note in the campsite's file.
  */
 
-import type { AnimalModel, Body, Cells, Hoop } from './animalMaker.js';
+import type { AnimalModel, Body, Cells, Hoop, Size } from './animalMaker.js';
 import { HEAD, quad, type Parts, type Quad } from './animalQuads.js';
 import { counter, ease, plain, type Coat } from './animalSheet.js';
 import { mix, type Ink } from './sheet.js';
@@ -35,6 +35,43 @@ const DOG: Omit<Quad, 'tall' | 'coat' | 'shine'> = {
   eye: { wide: 0.058 },
   goes: 'walks',
   rests: 'sits',
+};
+
+/**
+ * "A bottle cap, a spoon, once a key": whatever it has gone and found. A spoon
+ * it has by the end of the handle, out ahead of it and to one side; the others
+ * hang out of the front of its mouth. They are only ever seen from the fire, so
+ * each of them is rather stouter than it is.
+ */
+const CARRIES = ['spoon', 'bottle-cap', 'key'] as const;
+const IN_ITS_MOUTH: NonNullable<Quad['wears']> = {
+  wants: { spoon: [6, 14], 'bottle-cap': [6, 6], key: [6, 12] },
+  coats: {
+    spoon: (round, along) => mix([226, 228, 222], [136, 138, 136], ease(0.35, 0.9, round) * (along > 0.3 ? 0.5 : 1)),
+    'bottle-cap': (round) => (round < 0.5 ? [206, 78, 44] : [188, 186, 178]),
+    key: (round) => mix([212, 172, 90], [136, 104, 54], ease(0.3, 0.9, round)),
+  },
+  make(body, cells, { nose: [x, y] }) {
+    const mouth: Point = [x - 0.018, y - 0.006, 0];
+    const held = (name: (typeof CARRIES)[number], back: Point, rings: readonly (readonly [at: Point, size: Size])[], sides = 4): void => {
+      body.joint(name, mouth, 'head');
+      body.of(name, () => body.skin(rings.map(([[a, b, c], size]) => ({ at: [mouth[0] + a, mouth[1] + b, mouth[2] + c], size })), cells[name]!, { sides, back }));
+    };
+    const out = (far: number, up = 0): Point => [far * Math.cos(0.62), up, -far * Math.sin(0.62)];
+    held('spoon', [0, 1, 0], [[out(-0.03, -0.002), [0.011, 0.006]], [out(0.02), [0.007, 0.007]], [out(0.084, 0.003), [0.008, 0.008]], [out(0.1), [0.022, 0.009]], [out(0.124, -0.002), [0.027, 0.01]], [out(0.15), [0.008, 0.005]]], 5);
+    held('bottle-cap', [1, 0, 0], [[[0.018, -0.024, 0], [0.02, 0.006]], [[0.018, 0.01, 0], [0.02, 0.006]]]);
+    held('key', [1, 0, 0], [[[0, 0.004, 0], [0.007, 0.006]], [[0.006, -0.03, 0.002], [0.007, 0.006]], [[0.006, -0.034, 0.002], [0.019, 0.006]], [[0.006, -0.062, 0.002], [0.018, 0.006]]]);
+  },
+  move(pose, { carries }) {
+    const { named, joints } = pose.hide;
+    // However far down its head is, what it has by one end stays as it was, or it would be stuck into the ground.
+    let level = 0;
+    for (let joint = named['head']!; joint >= 0; joint = joints[joint]!.parent) level -= pose.turn[joint * 3 + 2]!;
+    for (const name of CARRIES) {
+      pose.size[named[name]!] = carries === name ? 1 : 0;
+      pose.bend(named[name]!, 0, 0, level);
+    }
+  },
 };
 
 const fox = (red: Ink, back: Ink, throat: Ink, sock: Ink, tip: Ink): Quad['coat'] => ({
@@ -387,7 +424,7 @@ export const FOUR_LEGGED: Readonly<Record<string, AnimalModel>> = {
   /* ------------------------------------------------------ The size of a dog */
 
   // "Has a notch in one ear."
-  shore_fox: quad({ ...DOG, tall: 0.38, notch: 0.36, shine: GREEN, coat: fox([176, 94, 46], [138, 72, 38], [222, 212, 196], [44, 34, 32], [226, 218, 204]) }),
+  shore_fox: quad({ ...DOG, tall: 0.38, notch: 0.36, shine: GREEN, coat: fox([176, 94, 46], [138, 72, 38], [222, 212, 196], [44, 34, 32], [226, 218, 204]), wears: IN_ITS_MOUTH }),
   // "Ears far too big for it."
   kit_fox: quad({
     ...DOG,

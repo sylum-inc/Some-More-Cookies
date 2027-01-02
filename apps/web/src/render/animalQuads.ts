@@ -88,6 +88,9 @@ export interface Parts {
   readonly headWide: number;
 }
 
+/** Nose to the ground, for one that has to get down to it: how far its back tips, and its shoulders after that, and its neck, radians. */
+const NOSE_DOWN = { tip: 0.14, flex: 0.22, neck: 0.9 } as const;
+
 /** Where each ring of a head comes on its cell, so that whoever paints a mask knows where the eyes are. */
 export const HEAD = { neck: 0, nape: 0.3, crown: 0.46, brow: 0.62, muzzle: 0.72, nose: 0.94 } as const;
 
@@ -324,7 +327,8 @@ export function quad(q: Quad): AnimalModel {
     return speed / (legLong * far * (0.75 + 0.35 * Math.min(2, hurry)));
   };
 
-  const pose = (p: Pose, { time, own, speed, beat, rest, look: [yaw, pitch], alarm, interest, aloft, slope, lean }: Doing): void => {
+  const pose = (p: Pose, doing: Doing): void => {
+    const { time, own, speed, beat, rest, look: [yaw, pitch], alarm, interest, aloft, slope, lean } = doing;
     const J = p.hide.named;
     p.clear();
     const hurry = speed / Math.sqrt(9.8 * legLong);
@@ -345,8 +349,9 @@ export function quad(q: Quad): AnimalModel {
       up = Math.abs(Math.sin(Math.PI * 2 * beat)) * 0.03 * legLong * going;
     }
 
-    // What it settles into.
-    const seat = still * (1 - alarm);
+    // What it settles into, when it has nothing to put its nose to.
+    const down = (doing.nose ?? 0) * (1 - alarm);
+    const seat = still * (1 - alarm) * (1 - down);
     let arms = 0;
     const hipHigh = hips[1];
     if (q.rests === 'sits') {
@@ -363,6 +368,9 @@ export function quad(q: Quad): AnimalModel {
       tip += (rears ? 1.28 : 0.95) * upright;
       arms = upright;
     }
+    // The ground is further down than its neck is long, so its shoulders go after it.
+    tip -= NOSE_DOWN.tip * down;
+    flex -= NOSE_DOWN.flex * down;
     // Two feet are enough for some.
     if (q.goes === 'hops') tip += 0.42;
     if (q.swims) drop -= q.swims * T;
@@ -394,7 +402,7 @@ export function quad(q: Quad): AnimalModel {
     const level = -(tip + flex + slope);
     // Its nose down to something, and then up again to look about.
     const feeding = q.rests === 'feeds' ? still * Math.max(0, Math.min(1, 0.8 + Math.sin(time * 0.36 + own * 6) * 2)) * (1 - alarm) * 1.15 : 0;
-    const nosing = feeding || (still > 0.6 || interest > 0.7 ? 0 : Math.max(0, glance(time, own, 1.9, 5)) * 0.5 * (1 - alarm));
+    const nosing = Math.max(NOSE_DOWN.neck * down, feeding || (still > 0.6 || interest > 0.7 ? 0 : Math.max(0, glance(time, own, 1.9, 5)) * 0.5 * (1 - alarm)));
     p.bend(J['neck']!, 0, yaw * 0.42, level * 0.55 + pitch * 0.4 - nosing + alarm * 0.12);
     p.bend(J['head']!, glance(time, own, 2.6, 1) * 0.12 * interest, yaw * 0.5, level * 0.4 + pitch * 0.6 - nosing * 0.5);
     for (const [name, side, salt] of [['earR', 1, 7], ['earL', -1, 8]] as const) {
@@ -448,7 +456,7 @@ export function quad(q: Quad): AnimalModel {
         : i === 1 ? lerp(-(tip + flex) * 0.8 + going * 0.1 - alarm * 0.2, q.tail.up - tip - lies, haunches) : glance(time, own, 0.9, 12 + i) * 0.06;
       p.bend(joint, 0, wag * (i === 1 ? 0.8 : 0.6) * (1 - alarm * 0.7) * (swim ? 2 : 1), trail);
     }
-    q.wears?.move?.(p, { time, own, speed, beat, rest, look: [yaw, pitch], alarm, interest, aloft, slope, lean });
+    q.wears?.move?.(p, doing);
     p.settleAll();
   };
 

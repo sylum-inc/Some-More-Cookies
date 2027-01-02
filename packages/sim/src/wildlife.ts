@@ -38,7 +38,7 @@ import {
   rememberPhotograph,
   type Familiarity,
 } from './familiarity.js';
-import { cameAndWent, comeNearer, comeToLook, follow, potter, setOut, turnBack, visit, wouldGoTo, type Goer, type WildlifeCountry, type WildlifeHaunt } from './haunts.js';
+import { cameAndWent, comeNearer, comeToLook, follow, goFor, potter, runErrand, setOut, turnBack, visit, wouldGoTo, type Goer, type WildlifeCountry, type WildlifeHaunt } from './haunts.js';
 import { Rng, hashString, mixSeeds } from './rng.js';
 import { createEvidence, type SignificanceEvidence } from './significance.js';
 import { createSwarm, lotsOf, showing, stepSwarm, type Swarm } from './swarm.js';
@@ -385,6 +385,7 @@ export type WildlifeEventKind =
   | 'settled'
   | 'investigated'
   | 'took-object'
+  | 'brought-object'
   | 'left-trace'
   | 'startled'
   | 'departed';
@@ -410,7 +411,7 @@ export interface WildlifeEvent {
   readonly position: Vec3;
   /** Set on `left-trace`: the mark it left. */
   readonly trace: string | null;
-  /** Set on `investigated` / `took-object`. */
+  /** Set on `investigated` / `took-object`, and on `brought-object`: what it was. */
   readonly objectId: string | null;
 }
 
@@ -784,6 +785,18 @@ export function calledIn(state: WildlifeState): WildlifeAnimal | null {
   return state.animals.find(({ phase, way }) => phase === 'watching' && way?.called && way.stretches.length === 0) ?? null;
 }
 
+/** How far from both ends of it somebody has to be for one to go on an errand. */
+const LEFT_ALONE_M = 3.5;
+
+/** Has one that is sitting there go and find something and put it somewhere, if nobody is in the way of that. */
+export function sendFor(state: WildlifeState, animal: WildlifeAnimal, errand: { readonly what: string; readonly from: string; readonly to: string }, player: Vec3, rng: Rng): boolean {
+  const { country } = state;
+  if (!country) return false;
+  const ends = country.places.filter(({ of }) => of === errand.from || of === errand.to);
+  if (ends.some(({ x, z }) => Math.hypot(x - player.x, z - player.z) < LEFT_ALONE_M)) return false;
+  return goFor(animal, animal.species.haunt ?? ANY_HAUNT, country, errand, rng);
+}
+
 function comeFromSomewhere(state: WildlifeState, country: WildlifeCountry, animal: WildlifeAnimal, rng: Rng): void {
   const { individual, species } = animal;
   const comfortM = comfortOf(effectiveShyness(animal, state.familiarity));
@@ -902,6 +915,15 @@ function goAbout(
       animal.drive = 0.2;
       if (haunt.passes) {
         leave();
+        break;
+      }
+      if (animal.way?.errand) {
+        const { what } = animal.way.errand;
+        // That is no part of how long it was going to sit here.
+        animal.patienceSeconds += dt;
+        const did = runErrand(animal, haunt, country, player, dt);
+        if (did === 'put it down') emit(state, 'brought-object', animal, { objectId: what });
+        else if (did === 'done') leave();
         break;
       }
       potter(animal, haunt, country, player, dt, rng);

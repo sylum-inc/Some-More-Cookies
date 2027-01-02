@@ -88,10 +88,10 @@ These are the ideas that found nearly everything worth fixing.
 
 The S numbers are rows in "Known shortfalls".
 
-1. **What is told and does not happen (S38).** Eleven of the eighteen happen now, and two are there
-   to be looked at. Five are only told (the list is in `happenings.test.ts`): what the fox brings, the
-   cairn that is not there in the fog, and three on the radio. And two belong in the Passport. A
-   campsite's file says how one goes, and the rest is drawing it (ARCHITECTURE 4.1ap).
+1. **What is told and does not happen (S38).** Eleven of the eighteen happen now, and three are there
+   to be looked at. Four are only told (the list is in `happenings.test.ts`): the cairn that is not
+   there in the fog, and three on the radio. And two belong in the Passport. A campsite's file says how
+   one goes, and the rest is drawing it (ARCHITECTURE 4.1ap).
 2. **What is left of the small things (S32).**
 3. **The frost on each campsite's own machine (S34)**, which twelve files describe and nothing
    draws.
@@ -99,7 +99,7 @@ The S numbers are rows in "Known shortfalls".
    stick, one stump and one machine. It is the largest thing on the list and changes what the
    place is, so ask the owner first.
 
-What there is to find (S37) is done, all thirty of them. Another one wants a place in the model of
+What there is to find (S37) is done, all thirty-one of them. Another one wants a place in the model of
 what it is on, and a test fails until it has one (ARCHITECTURE 4.1am). So is where the wood is
 kept (S39), all thirty-nine of them: another wants a picture, and a place in the model of whatever
 keeps it, and a test fails until it has both (4.1ao).

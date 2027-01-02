@@ -2031,6 +2031,7 @@ export function World({
         left={left}
         settings={settings}
         when={whenItIs}
+        many={(id) => (ritual.gift?.secretId === id ? ritual.gift.there : Infinity)}
         seen={seenOf.current}
         looking={() => findAtHand()?.id ?? null}
         torchOn={() => ritual.torch.held && ritual.torch.on}

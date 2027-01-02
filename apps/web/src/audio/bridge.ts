@@ -932,6 +932,10 @@ export class AudioBridge {
         case 'took-object':
           kit.tookObject(it, floor);
           break;
+        case 'brought-object':
+          // What it was is there to be looked at.
+          if (kit.putDown(it) > 0) cue = { kind: 'wildlife', text: '[something small, put down on wood]' };
+          break;
         case 'investigated':
           kit.move(it, 0.45);
           break;

@@ -645,6 +645,26 @@ export class WildlifeKit implements PumpableLayer {
     return end;
   }
 
+  /**
+   * And one putting something down: small, hard, and on to wood. It is let go
+   * of at the one end before the other, and then it rocks. Loud for what it is,
+   * because there is a sea beside it.
+   */
+  putDown({ x, y, z }: Whereabouts, when?: number): number {
+    if (this.disposed) return 0;
+    const slot = this.slotFor();
+    this.place(slot, x, y, z);
+    const t = slot.synth.at(when);
+    let end = t;
+    for (const [after, loud] of [[0, 1], [0.11, 0.62], [0.17, 0.3], [0.205, 0.14]] as const) {
+      // The log has three notes, each of them gone sooner than the one under it, and whatever it is has two that stay longer.
+      for (const [hz, over, peak] of [[230, 0.04, 0.8], [620, 0.03, 0.9], [1130, 0.018, 0.65]] as const) slot.synth.thump(t + after, hz * 1.15, hz, 0.008, over, peak * loud);
+      for (const [hz, peak] of [[2740, 0.26], [4310, 0.16]] as const) end = slot.synth.thump(t + after + 0.001, hz, hz, 0.005, 0.07, peak * loud);
+    }
+    slot.busyUntil = end;
+    return end;
+  }
+
   /* --------------------------------------------------------------- pumping */
 
   pump(now: number): number {

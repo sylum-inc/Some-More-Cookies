@@ -160,6 +160,8 @@ export interface CampsiteMemory {
    * next: see `Tracks.kept`. Only on this device, and only where it shows.
    */
   trodden?: readonly number[];
+  /** How many things an animal has brought here and left: see `Gift`. Only on this device. */
+  brought?: number;
   /**
    * How well the animals that live here know this player.
    *
@@ -579,6 +581,7 @@ export class Store {
           individuals: remembered.bonds ?? {},
         },
         knownSecrets: memory.secrets,
+        ...(remembered.brought ? { brought: remembered.brought } : {}),
         knacks: knacksOf(passport),
         knownConstellations: memory.constellations,
         // Tonight's real date at the campsite's own small hours. The date is
@@ -944,6 +947,7 @@ export class Store {
       hearth: bankHearth(ritual.fire, ritual.hearth),
       ...(ritual.register ? { register: bankRegister(ritual.register) } : {}),
       ...(trodden.length > 0 ? { trodden } : {}),
+      ...(ritual.gift?.there ? { brought: ritual.gift.there } : {}),
       /*
        * And what the animals here learned tonight, merged rather than
        * replaced — this runs on a timer, so an evening must not be worth more

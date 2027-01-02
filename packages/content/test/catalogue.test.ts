@@ -155,6 +155,23 @@ describe('validation', () => {
     for (const no of ['the_cottonwood', 'tree', 7]) expect(wrong(no)).toEqual(['haunt.home']);
   });
 
+  it('wants whatever an animal brings to be brought by one that could, from somewhere here to somewhere here', () => {
+    const base = ENVIRONMENTS.find(({ id }) => id === 'longlight_shore')!;
+    const is = base.secrets.find(({ brought }) => brought)!.brought!;
+    const wrong = (brought: unknown): string[] =>
+      validateEnvironment({ ...base, secrets: base.secrets.map((secret) => (secret.brought ? { ...secret, brought } : secret)) }).map(({ path }) => path.replace(/^.*\]\.(?=brought)/, ''));
+    expect(wrong(is)).toEqual([]);
+    expect(wrong('a spoon')).toEqual(['brought']);
+    // Nobody here, one that lives in the water, and one that is somebody else every evening.
+    for (const by of ['the_raven', 'harbour_seal', 7]) expect(wrong({ ...is, by }), String(by)).toEqual(['brought.by']);
+    expect(wrong({ ...is, from: 'the_pothole' })).toEqual(['brought.from']);
+    expect(wrong({ ...is, to: 'log-seat' })).toEqual(['brought.to']);
+    expect(wrong({ ...is, things: [] })).toEqual(['brought.things']);
+    expect(wrong({ ...is, things: ['spoon', 'fork'] })).toEqual(['brought.things[1]']);
+    // There is no more room than that on top of a log.
+    expect(wrong({ ...is, things: Array.from({ length: 6 }, () => 'spoon') })).toEqual(['brought.things']);
+  });
+
   it('turns away something that happens and would never be told, or is not something that happens', () => {
     const base = ENVIRONMENTS.find(({ id }) => id === 'pine_hollow')!;
     const at = base.secrets.findIndex(({ id }) => id === 'ph_lantern_on_the_road');

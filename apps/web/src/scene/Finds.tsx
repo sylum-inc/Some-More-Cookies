@@ -60,6 +60,8 @@ export interface FindsProps {
   readonly settings: RenderSettings;
   /** What is written on some of them has to do with when this is. */
   readonly when: (id: string) => When;
+  /** How many there are of one that there gets to be more of: none, to begin with. */
+  readonly many: (id: string) => number;
   readonly seen: Seen;
   /** Which of them they are down at, or on their way down to. */
   readonly looking: () => string | null;
@@ -70,7 +72,7 @@ export interface FindsProps {
   readonly onTouch: (id: string) => void;
 }
 
-export function Finds({ finds, left, settings, when, seen, looking, torchOn, daylight, damp, onTouch }: FindsProps): React.ReactElement | null {
+export function Finds({ finds, left, settings, when, many, seen, looking, torchOn, daylight, damp, onTouch }: FindsProps): React.ReactElement | null {
   const [ids, others] = [finds.map(({ id }) => id).join(' '), left.map(({ id }) => id).join(' ')];
   const { made, sheet } = useMemo(() => {
     const among = (models: typeof FINDS, names: string): (readonly [string, FindModel])[] => names.split(' ').flatMap((id) => (models[id] ? [[id, models[id]] as const] : []));
@@ -101,8 +103,10 @@ export function Finds({ finds, left, settings, when, seen, looking, torchOn, day
     for (const find of finds) {
       const mesh = meshes.current.get(find.id);
       if (!mesh) continue;
-      mesh.visible = Math.max(find.wide, find.high) > A_DOT * mesh.position.distanceTo(camera.position);
-      if (mesh.visible) made.get(find.id)?.pose(seen.of(find.id), seconds);
+      const there = many(find.id);
+      mesh.visible = there > 0 && Math.max(find.wide, find.high) > A_DOT * mesh.position.distanceTo(camera.position);
+      // What there is none of yet is not to be pressed, either.
+      if (mesh.visible || there === 0) made.get(find.id)?.pose(seen.of(find.id), seconds, there);
     }
     for (const { id } of left) {
       const mesh = meshes.current.get(id);

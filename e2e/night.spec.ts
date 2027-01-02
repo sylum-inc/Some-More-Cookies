@@ -22,7 +22,7 @@ import { expect, test } from '@playwright/test';
 import { farStorm, stormWay } from '@somemore/sim';
 import { openHeld } from './heldClock.js';
 import { openWorld, waitForCameraStill } from './stages.js';
-import { FULL_MOON, LONG_NIGHT, MOONLESS, act, advanceSeconds, bringOn, capture, holdWeather, pinNight, standBeside, waitForWorld } from './helpers.js';
+import { FULL_MOON, LONG_NIGHT, MOONLESS, act, advanceSeconds, advanceUntil, bringOn, capture, holdWeather, pinNight, standBeside, waitForWorld } from './helpers.js';
 
 /** Mean luminance and the fraction of pixels above the quantisation floor. */
 async function measure(page: import('@playwright/test').Page): Promise<{
@@ -951,6 +951,71 @@ test.describe('what takes place', () => {
     await reach.click();
     await waitForWorld(page, 'r.looking === null', 'them to be up again');
     await expect(reach).toHaveAccessibleName('The pothole');
+  });
+
+  // "It never takes anything of yours. It just seems to have decided this is a place where things get put."
+  test('a fox that knows them brings something and puts it on the log, and it is there on the evening after', async ({ page }) => {
+    await byTheFire(page, 'longlight_shore');
+    const FIND = 'look:ls_fox_brings_something';
+    const reach = page.getByTestId('reach');
+    /** It is there, and is going to stay until it has something better to do. */
+    const foxComes = (): Promise<string> =>
+      page.evaluate(() => {
+        const fox = window.__someMore!.actions.bringIn!('shore_fox') as { patienceSeconds: number; individual: { id: string } };
+        fox.patienceSeconds = 1e6;
+        return fox.individual.id;
+      });
+    const onTheLog = (): Promise<{ shown: boolean; many: number }> =>
+      page.evaluate((find) => {
+        const { three, store } = window.__someMore as unknown as Seen & { store: { state: { ritual: { gift: { there: number } } } } };
+        return { shown: three.scene.getObjectByName(find).visible, many: store.state.ritual.gift.there };
+      }, FIND);
+    const comeBack = async (): Promise<void> => {
+      await page.reload();
+      await page.waitForFunction(() => Boolean(window.__someMore?.three));
+      await page.waitForTimeout(1500);
+      await act(page, 'arrive');
+      await waitForWorld(page, "r.stage === 'at-fire'", 'at the fire again');
+      await holdWeather(page, 'clear', CLEAR);
+    };
+
+    // It has never seen them before. It comes and sits there, and nothing more comes of it than that it has.
+    const fox = await foxComes();
+    await advanceSeconds(page, 240);
+    await standBeside(page, FIND);
+    await page.waitForTimeout(600);
+    expect(await onTheLog()).toEqual({ shown: false, many: 0 });
+    await expect(page.getByRole('button', { name: 'what is on the log' })).toHaveCount(0);
+    await page.evaluate((fox) => {
+      const { store } = window.__someMore!;
+      Object.assign(store.state.ritual.wildlife.familiarity.individuals, { [fox]: 0.3 });
+      store.rememberCampsite();
+    }, fox);
+
+    await comeBack();
+    expect(await foxComes(), 'the same one as before').toBe(fox);
+    await advanceUntil(page, "r.wildlife.animals.some(({ way }) => way?.errand?.does === 'sitting')", 'it to have put that down and to be sitting beside it', 400);
+    await expect(page.getByTestId('seen')).toContainText('puts something down on the big log');
+    const [x, , z] = await page.evaluate((find) => {
+      const { scene } = (window.__someMore as unknown as Seen).three;
+      return scene.getObjectByName(find).matrixWorld.elements.slice(12, 15);
+    }, FIND);
+    // From as far off as it will have somebody.
+    const off = Math.hypot(x!, z!);
+    await lookingFrom(page, [x! * (1 - 4.2 / off), z! * (1 - 4.2 / off)], [x!, 1, z!]);
+    await capture(page, 'night-the-fox-on-the-log');
+
+    await standBeside(page, FIND);
+    await expect(reach).toHaveAccessibleName('Look closely at what is on the log');
+    await reach.click();
+    await expect(page.getByTestId('notice')).toContainText('The fox put that there.');
+    expect(await onTheLog()).toEqual({ shown: true, many: 1 });
+    await capture(page, 'night-what-the-fox-put-there');
+
+    await comeBack();
+    await standBeside(page, FIND);
+    await expect(reach).toHaveAccessibleName('Look closely at what is on the log');
+    expect(await onTheLog()).toEqual({ shown: true, many: 1 });
   });
 
   test('somebody with their back to it is told which way to look, once, and what it was when they have seen it', async ({ page }) => {

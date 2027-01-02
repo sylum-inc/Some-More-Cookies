@@ -2060,7 +2060,7 @@ windmill at Sweetgrass Coulee, lit from inside, and goes by to the north in four
 grass flat, the furthest off first, and has the wire hum a fourth higher. Then it is dead still, and the crickets
 start again.
 
-**And two of the eighteen are there to be looked at** (S38, thirteen of eighteen). Whoever came back to Lantern Mesa
+**And three of the eighteen are there to be looked at** (S38, fourteen of eighteen). Whoever came back to Lantern Mesa
 was told sooner or later that there were stars underneath them, in the rain as well, or with the pothole dry. It is a
 hole in the red rock now that somebody can kneel over, and the Milky Way lies in it. When they have looked down into it
 for a while something falls, and goes by under their hands. With cloud over it, or wind, or no water, there is only a
@@ -2068,6 +2068,12 @@ hole in the rock. And at Pine Hollow the squirrel comes out of a split in the le
 the outside of it head first and off to its own tree, and in time it goes home again. What it has in there can be looked
 at: cones, a bottle cap and the foil corner of a bag of marshmallows, and from the second evening on the end of a bar of
 chocolate that somebody remembers.
+
+At Longlight Shore it was said that the fox had left something on the log. There was a fox and there was a log. Now one
+that has sat there on a calm evening before gets up, goes along the wrack with its nose down and comes back with a spoon.
+It carries that up the sand and on to the log, puts it down, and sits by it and looks at whoever is there. It can be
+heard to be put down, for somebody who was looking the other way. It lies there on every evening after, and in time there
+is a bottle cap by it, and a key. Somebody who gets up half-way through has frightened it, and it takes it with it.
 
 **And the campsite that they come back to is the one that they left.** At Pine Hollow and at Cedar Switchback about half
 the wood stood somewhere else each time, and the leaning snag among it at one camp in three. At Foxglove Fells the cairn
@@ -2386,7 +2392,7 @@ Recorded plainly, because a plan that only lists wins is not a plan.
 | S35 | **At a shared fire one s'more is made at a time.** There is one stick, one stump and one machine, so the second person waits until the first has theirs off the tray, and somebody who has wandered off with the page still open in front of them keeps it. (A page that nobody is looking at lets go after five minutes.) One torch is on the wire, so only one person's light is seen by the others. When a page's world has to be put together again after a lost connection, its own small things begin again: the torch in the hand, the rod, the seat, what the landmarks have said. And a page that is opened again half-way through eating has nothing in its hand; it is in the Passport. | Two to four people are meant to be there, and most of them watch. | More than one needs intents that say which (`hold_component` and `place_component` name nothing), and a ritual that has several. |
 | S36 | ~~There is still too much to read.~~ **Closed** (Session 26). One plate of words at a time, two short rows at the most, nothing said that can be seen, each hint and each remark once ever, and lines of its own in each campsite's file (`says`). | Up to four of them were up at once, over what they were about. | — |
 | S37 | ~~Most of what there is to find is four plain shapes, and in the wrong places.~~ **Closed** (Session 26). All twenty-eight of the things that are found by getting down to them and looking are where their campsite's file says, and are what it says. What somebody finds only once leaves something behind. | They were the last of the stand-ins, and they are looked at from half a metre away. | — |
-| S38 | **Five things are told as if they had just happened, and have not.** The fox leaves a bottle cap on the log, a cairn is not where it was in the fog, somebody in a dance band scrapes a chair back: somebody who sits still for long enough is told so, and sees and hears what they did before. ~~So were thirteen more.~~ (Done, Session 26: eleven happen, and are told after, and two are there to be looked at.) Nor are the two things drawn that belong in the Passport: the permit out of the boot, and the fog's own station. | It is a promise in the game's own voice, as S29 was, and it is the eerie half of what the place is. | A file says how one goes (`secrets[].happens`), and the rest is drawing it (ARCHITECTURE 4.1ap). The list of them is in `happenings.test.ts`. |
+| S38 | **Four things are told as if they had just happened, and have not.** A cairn is not where it was in the fog, somebody in a dance band scrapes a chair back: somebody who sits still for long enough is told so, and sees and hears what they did before. ~~So were fourteen more.~~ (Done, Session 26: eleven happen, and are told after, and three are there to be looked at.) Nor are the two things drawn that belong in the Passport: the permit out of the boot, and the fog's own station. | It is a promise in the game's own voice, as S29 was, and it is the eerie half of what the place is. | A file says how one goes (`secrets[].happens`), and the rest is drawing it (ARCHITECTURE 4.1ap). The list of them is in `happenings.test.ts`. |
 | S39 | ~~The wood is not where the campsite says it is kept.~~ **Closed** (Session 26). All thirty-nine woods are kept by what their campsite's file says, each of them looks like that wood, and there are as many pieces as it says there are. | It is the same as S37, and everybody who feeds the fire sees it. | — |
 | S7 | **Audio is unheard.** Five hundred and forty tests cover its maths, its loudness, its scheduling and whether it does what the campsites' files say it does; no human has listened to it. | The SM-01's mechanical narrative is carried by sound, and so is most of what a night is like. | Someone with speakers. `npm run audio:soundscape` leaves a WAV of each night and each far-off sound in `artifacts/audio`, and `npm run audio:record` takes them down from the game itself. |
 

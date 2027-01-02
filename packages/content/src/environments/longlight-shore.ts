@@ -68,7 +68,7 @@ export const LONGLIGHT_SHORE: EnvironmentManifest = {
       ls_float_with_a_name: 'The date is next year. The paint is very old.',
       ls_light_stutters: 'Forty seconds of real dark, and the fire is all there is.',
       ls_boot_in_the_planks: 'Under it is a permit for a campsite a long way from here. It is stamped, and was never used.',
-      ls_fox_brings_something: 'A bottle cap, a spoon, once a key. It has decided this is where things get put.',
+      ls_fox_brings_something: 'The fox put that there. It has decided this is where things get put.',
     },
     wood: {
       driftwood: 'Off the wrack line. Dry on top, soaked underneath.',
@@ -339,9 +339,12 @@ export const LONGLIGHT_SHORE: EnvironmentManifest = {
     {
       id: 'ls_fox_brings_something',
       title: 'The fox brings something',
+      called: 'What is on the log',
       discovery: 'After enough visits where you sat still and let it work the wrack line, the fox leaves an object on the log.',
       telling: 'A bottle cap, a spoon, once a key. It never takes anything of yours. It just seems to have decided this is a place where things get put.',
-      channels: ['wildlife-behaviour', 'campsite-changes'],
+      channels: ['wildlife-behaviour', 'campsite-changes', 'strange-objects'],
+      // The first of them is a thing that can be seen in its mouth from the fire.
+      brought: { by: 'shore_fox', from: 'wrack_line', to: 'the_big_log', things: ['spoon', 'bottle-cap', 'key', 'bottle-cap', 'spoon'] },
       oneTime: false,
       leavesEvidence: null,
       rarity: 0.15,

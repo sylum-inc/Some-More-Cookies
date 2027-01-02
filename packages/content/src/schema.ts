@@ -19,7 +19,7 @@
  *    something is not expressible, and the validator rejects any attempt.
  */
 
-import type { ActivityWindow, HappeningSpec, SkyEvent, SortsOfWood, WeatherKind, WeatherProfile, WildlifeHaunt } from '@somemore/sim';
+import type { ActivityWindow, GiftSpec, HappeningSpec, SkyEvent, SortsOfWood, WeatherKind, WeatherProfile, WildlifeHaunt } from '@somemore/sim';
 
 /* -------------------------------------------------------------------------- */
 /* Small shared shapes                                                        */
@@ -689,6 +689,13 @@ export interface SecretEntry {
   readonly calledIn?: string;
   /** The landmark that has water in it with the sky in that, where the sky is what there is to look at. It is found by getting down to it, and is only there when there are stars in it: by night, with no cloud over it and no wind on it, and not on a visit when it is dry. */
   readonly mirroredIn?: string;
+  /**
+   * What an animal here brings, one thing at a time, and where it puts that, where what it has put there is
+   * what there is to look at. It does so once in an evening at the most, when it has been here with them on an
+   * evening before this one and they are sitting still. So there is nothing there at first, and after that there
+   * is whatever it has brought so far. Where it puts them has to have a way up for it in its landmark's model.
+   */
+  readonly brought?: GiftSpec;
   /**
    * How it goes, for something that takes place while they are there: a light
    * that crosses, or goes out, or the vents all stopping at once. What it says

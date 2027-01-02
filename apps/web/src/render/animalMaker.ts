@@ -259,6 +259,10 @@ export interface Doing {
   readonly slope: number;
   /** How far it is leaning into a turn, radians, over to its right. */
   readonly lean: number;
+  /** How far down its nose is to something on the ground, 0 to 1. */
+  readonly nose?: number;
+  /** What it has in its mouth. */
+  readonly carries?: string | null;
 }
 
 export type Cells = Readonly<Record<string, Cell>>;

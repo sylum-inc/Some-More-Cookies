@@ -21,7 +21,9 @@ import {
   besideAtTheEdge,
   clamp,
   hashString,
+  inItsMouth,
   moveToward,
+  noseDown,
   offTheWater,
   type Vec3,
   type WildlifeAnimal,
@@ -73,6 +75,8 @@ interface Member {
   lean: number;
   aloft: number;
   rest: number;
+  /** How far down its nose is. */
+  nose: number;
   speed: number;
   beat: number;
   look: [number, number];
@@ -163,6 +167,7 @@ export class Party {
         lean: 0,
         aloft: animal.aloft,
         rest: 0,
+        nose: 0,
         speed: 0,
         beat: haunt.hides && haunt.passes ? 0 : inLine ? 0 : rng.next(),
         look: [0, 0],
@@ -307,6 +312,7 @@ export class Party {
     m.rest = approach(m.rest, m.speed < 0.05 && m.aloft < 0.5 ? 1 : 0, m.speed < 0.05 ? 3 : 14, dt);
     m.facing = now.facing;
     m.steep = now.steep;
+    m.nose = approach(m.nose, first ? noseDown(animal) : 0, 5, dt);
     const banks = m.aloft > 0.5 && dt > 0 ? clamp(Math.atan((m.speed * turning) / dt / 9.8), -1.1, 1.1) : 0;
     m.lean = approach(m.lean, banks, 5, dt);
     m.beat += model.beats(m.speed, m.aloft) * dt;
@@ -326,8 +332,10 @@ export class Party {
     const flat = Math.hypot(viewer.x - m.at.x, viewer.z - m.at.z);
     const round = angleDelta(Math.atan2(viewer.z - m.at.z, viewer.x - m.at.x), this.yaw(m));
     const climbs = m.aloft < 0.3 && Math.abs(m.steep) > 0.6;
-    // It looks at you, and away, and at you. Alarmed, it does not look away.
-    const watches = !climbs && Math.abs(round) < 2.3 && flat < 24 && (animal.alarm > 0.15 || (animal.phase !== 'approaching' && animal.phase !== 'fleeing' && glance(time, m.own, 3.4, 5) > -0.35));
+    // It looks at you, and away, and at you. Alarmed, it does not look away, and nor does it when it has just done something for you to see. Before that it has its mind on what it is doing.
+    const does = animal.way?.errand?.does;
+    const minds = does === 'sitting' || (does === undefined && animal.phase !== 'approaching' && animal.phase !== 'fleeing' && glance(time, m.own, 3.4, 5) > -0.35);
+    const watches = !climbs && Math.abs(round) < 2.3 && flat < 24 && (animal.alarm > 0.15 || minds);
     const to = watches ? [clamp(round, -NECK[0], NECK[0]), clamp(Math.atan2(viewer.y - up, flat), -NECK[1], NECK[1])] : [0, 0];
     m.look = [approach(m.look[0], to[0]!, 8, HELD_S), approach(m.look[1], to[1]!, 8, HELD_S)];
     model.pose(m.pose, {
@@ -340,8 +348,11 @@ export class Party {
       look: m.look,
       alarm: animal.alarm,
       interest: animal.interest,
-      slope: climbs ? 0 : m.steep,
+      // With its feet on something it is all of it that is as steep as that (`stands`).
+      slope: m.aloft < 0.3 ? 0 : m.steep,
       lean: m.lean,
+      nose: m.nose,
+      carries: m.lag === 0 ? inItsMouth(animal) : null,
     });
     m.pose.write(m.held);
     m.hide.eyes.forEach((eye, i) => {

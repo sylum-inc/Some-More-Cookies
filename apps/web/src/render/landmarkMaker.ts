@@ -259,6 +259,8 @@ export class Made extends Solid {
   readonly clears: Round[] = [];
   /** Where an animal would sit. */
   readonly perches: Perch[] = [];
+  /** The way up on to it for something on four legs, if there is one: from the ground to where that goes. */
+  readonly wayUp: Point[] = [];
   /** What there is to find on it, and where anything is that was left behind when it was. */
   readonly finds: Find[] = [];
   readonly kept: { readonly id: string; readonly lies: THREE.Matrix4 }[] = [];
@@ -399,6 +401,11 @@ export class Made extends Solid {
    */
   perch(at: Point, { faces, wet = false }: { faces?: Point; wet?: boolean } = {}): void {
     this.perches.push({ at: this.out(at), wet, ...(faces ? { faces: sub(this.out(add(at, faces)), this.out(at)) } : {}) });
+  }
+
+  /** And how it would get up on it, if it is not one that could fly. */
+  goesUp(from: Point, ...on: readonly Point[]): void {
+    this.wayUp.push(...[from, ...on].map((at) => this.out(at)));
   }
 
   private lies(at: Point, { faces = [0, 0, 1], up = [0, 1, 0] }: Lies): THREE.Matrix4 {
@@ -545,7 +552,8 @@ export class Made extends Solid {
       const [low, high] = [ring(i / pieces), ring((i + 1) / pieces)];
       const slip = Math.floor(this.spot.rng.next() * cell.w);
       for (let q = 0; q < sides; q++) {
-        const on = (r: { at: Point; wide: number }, i: number): Point => add(add(r.at, over, Math.cos((i / sides) * Math.PI * 2) * r.wide), aside, Math.sin((i / sides) * Math.PI * 2) * r.wide);
+        // One of its sides on top, and the corners of them where those of its ends are.
+        const on = (r: { at: Point; wide: number }, i: number): Point => add(add(r.at, over, Math.cos(((i - 0.5) / sides) * Math.PI * 2) * r.wide), aside, Math.sin(((i - 0.5) / sides) * Math.PI * 2) * r.wide);
         const w = Math.min(cell.w, (cell.w * times) / sides);
         const x = cell.x + ((slip + q * w) % (cell.w - w + 0.001));
         const [p0, p1, p2, p3] = [on(low, q), on(low, q + 1), on(high, q + 1), on(high, q)];

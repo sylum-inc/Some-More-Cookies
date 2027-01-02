@@ -35,6 +35,7 @@ import { clamp01, lerp } from './math.js';
 import { Rng, hashString, mixSeeds } from './rng.js';
 import { createEvidence, type SignificanceEvidence } from './significance.js';
 import type { SkyEvent, WeatherKind } from './weather.js';
+import type { GiftSpec } from './gift.js';
 import type { RadioBand } from './radio.js';
 import type { ActivityWindow } from './wildlife.js';
 
@@ -75,6 +76,8 @@ export interface SecretDefinition {
   readonly calledIn?: string;
   /** What there is to look at is the sky, in the water that this landmark has in it: so it is only there by night, when that is clear and still, and with any water to have it in. */
   readonly mirroredIn?: string;
+  /** What there is to look at is what an animal brings, one thing at a time, when it knows them: so there is none of it to begin with (see `gift.ts`). */
+  readonly brought?: GiftSpec;
   /** What takes place, for one that is there to be witnessed. What it says is said when they have had that to see, and not before. */
   readonly happens?: HappeningSpec;
   /** Fires at most once per campsite per player. */
@@ -188,7 +191,7 @@ export interface SecretConditions {
  */
 export function defaultConditions(secret: SecretDefinition): readonly DiscoveryCondition[] {
   if (secret.calledIn !== undefined) return [{ kind: 'called-in', speciesId: secret.calledIn }];
-  if (secret.mirroredIn !== undefined) return [{ kind: 'inspecting', targetId: secret.id }];
+  if (secret.mirroredIn !== undefined || secret.brought !== undefined) return [{ kind: 'inspecting', targetId: secret.id }];
   const conditions: DiscoveryCondition[] = [];
   for (const channel of secret.channels) {
     switch (channel) {

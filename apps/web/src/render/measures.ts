@@ -32,6 +32,14 @@ export const TRANSOM = { wide: 1.3, narrows: 0.1, high: 0.51, across: 82, down: 
 export const LEDGE = { at: [3.7, 2.05, -0.02], thick: 0.145, turned: 1.24, out: 0.215, over: 0.035, high: 1.96, down: 0.42, away: 0.46 } as const;
 export const TUB_BENCH = { aside: -1.61, from: -0.23, to: 1.02, high: 0.465, wide: 0.3 } as const;
 
+/**
+ * Where the fox puts what it brings: on top of the big log, this far along it
+ * from the middle of the root end, metres. How much of the top of that there is
+ * to look at, how far down somebody leaning over it looks, and from how far off.
+ * And where the fox gets up on to it, and then stands.
+ */
+export const PUT_THERE = { along: 2.95, wide: 0.34, high: 0.215, down: 0.72, away: 0.6, up: 3.55, stands: 3.23 } as const;
+
 /** "All three fumaroles stop, together, for about ninety seconds." */
 export const VENTS_STOP_S = 90;
 /** And where there is one more of them after that, in the tub's own frame: how far along its front, and how far out from that. */

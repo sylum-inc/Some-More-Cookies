@@ -55,9 +55,12 @@ export {
   clearAt,
   dryBy,
   edgeOf,
+  inItsMouth,
   inSight,
+  noseDown,
   offShore,
   offTheWater,
+  type Errand,
   type Goer,
   type Place,
   type Stretch,
@@ -67,6 +70,7 @@ export {
 } from './haunts.js';
 export { glow, showing, type Swarm } from './swarm.js';
 export * from './wildlife.js';
+export * from './gift.js';
 export * from './radio.js';
 export * from './discovery.js';
 export { type Happening, type HappeningSpec, type Later, type Onlooker } from './happening.js';

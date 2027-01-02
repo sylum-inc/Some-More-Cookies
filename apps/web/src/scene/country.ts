@@ -96,9 +96,14 @@ export function countryOf({ world, wood, stones, standing }: Campground, landmar
       const [ax, az] = outOf({ x: 0, z: 0, rotation: one.rotation }, [faces[0], faces[2]]);
       places.push({ ...place, along: Math.atan2(az, ax) });
     }
+    const upBy = one.made.wayUp.map(([x, y, z]) => {
+      const [wx, wz] = outOf(one, [x, z]);
+      return { x: wx, y: one.y + y, z: wz };
+    });
+    if (upBy.length > 0) places.push({ of: one.id, ...upBy[upBy.length - 1]!, upBy });
   }
   // Whatever nothing sits on is still something to come out from behind.
-  for (const { id, x, z } of landmarks) if (!places.some((place) => place.of === id && !place.wet)) places.push({ of: id, x, y: ground(x, z), z });
+  for (const { id, x, z } of landmarks) if (!places.some((place) => place.of === id && !place.wet && !place.upBy)) places.push({ of: id, x, y: ground(x, z), z });
 
   if (landmarks.some(({ id }) => id === 'steam_vents')) for (const { x, z } of ventsOf({ landmarks, seed })) places.push({ of: 'vent', x, y: ground(x, z), z });
   const [lx, , lz] = LAYOUT.logSeat;

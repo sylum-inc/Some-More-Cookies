@@ -10,6 +10,7 @@ import { ENVIRONMENTS } from '@somemore/content';
 import { LOCOMOTION, WATER_Y, createPlayer, createRitual, footing, intoFrame, isLookedAt, lerp, offered, outOfFrame, overTo, standingOn, stepPlayer, vec3, wayTo } from '@somemore/sim';
 import { makeFinds, type MadeFind } from '../src/render/findMaker.js';
 import { FINDS, LEFT } from '../src/render/findModels.js';
+import { PUT_DOWN } from '../src/render/found/longlightShore.js';
 import { terrainGridFor } from '../src/render/geometry.js';
 import { GAUGE, LEDGE, TUB_BENCH } from '../src/render/measures.js';
 import { murkOf } from '../src/render/water.js';
@@ -219,7 +220,7 @@ describe('each of them', () => {
   /** Where not all of it is to be looked at: it is a part of something larger, or something that was over it is put to one side. */
   const SOME_OF_IT = new Set([
     ...['ph_carved_initials', 'mf_the_table_carving', 'mf_the_pole_mark', 'lm_survey_marker', 'lm_sixth_cairn', 'ab_thirty_second_stake', 'ff_lintel_date', 'ln_the_rods'],
-    ...['ph_squirrel_hoard', 'ls_boot_in_the_planks', 'cb_coffee_can_tackle', 'cb_gauge_reading', 'cs_cache_logbook', 'ff_turves_that_never_dried', 'ch_the_hut_shelf', 'sg_windmill_plate'],
+    ...['ph_squirrel_hoard', 'ls_boot_in_the_planks', 'ls_fox_brings_something', 'cb_coffee_can_tackle', 'cb_gauge_reading', 'cs_cache_logbook', 'ff_turves_that_never_dried', 'ch_the_hut_shelf', 'sg_windmill_plate'],
   ]);
 
   it.each(PAGES)('can all be seen by the time it has been looked at, with nothing over it and as large as that leaves room for, on %s', (_, page, free) => {
@@ -478,6 +479,70 @@ describe('the hoard in the snag', () => {
     // One flat thing: its top, its sides and its ends.
     expect(on(2) - on(1)).toBeGreaterThan(5);
     expect(on(2) - on(1)).toBeLessThanOrEqual(12);
+  });
+});
+
+describe('what the fox has put on the log', () => {
+  const ID = 'ls_fox_brings_something';
+  const spec = ENVIRONMENTS.flatMap(({ secrets }) => secrets).find(({ id }) => id === ID)!.brought!;
+  const one = makeFinds({ [ID]: FINDS[ID]! }, () => WHEN).made.get(ID)!;
+  const position = one.geometry.getAttribute('position') as THREE.BufferAttribute;
+  /** Where every corner of it is, with so many of them there, and the newest looked at for so long. */
+  const corners = (many: number, open = 0): readonly THREE.Vector3[] => {
+    one.pose(open, 0, many);
+    return Array.from({ length: position.count }, (_, i) => new THREE.Vector3().fromBufferAttribute(position, i));
+  };
+  /** Which corners there is anything to see of. */
+  const there = (many: number): readonly number[] => corners(many).flatMap((at, i) => (at.length() > 1e-6 ? [i] : []));
+
+  it('is what its file says it brings, one more of them each time', () => {
+    expect(PUT_DOWN.map(({ what }) => what)).toEqual(spec.things);
+    const many = [0, ...spec.things.map((_, i) => i + 1)].map((n) => there(n).length);
+    for (let n = 1; n < many.length; n++) expect(many[n]! - many[n - 1]!, `the ${spec.things[n - 1]}`).toBeGreaterThan(60);
+    // The top of the log, which there is always.
+    expect(many[0]).toBeLessThan(60);
+  });
+
+  it('lies on the log, each of them, and none of them on another', () => {
+    const before = new Set(there(0));
+    const lies = spec.things.map((_, i) => {
+      const earlier = new Set(there(i));
+      const now = corners(i + 1);
+      return there(i + 1).filter((at) => !earlier.has(at) && !before.has(at)).map((at) => now[at]!);
+    });
+    for (const [i, points] of lies.entries()) {
+      const low = Math.min(...points.map(({ z }) => z));
+      expect(low, `${spec.things[i]} ${i + 1} is in the log`).toBeGreaterThan(0);
+      expect(low, `${spec.things[i]} ${i + 1} is not on anything`).toBeLessThan(0.006);
+      // And there is log under the whole of it.
+      for (const { x, y } of points) expect(Math.max(Math.abs(x) - 0.24, Math.abs(y) - 0.18)).toBeLessThan(0);
+      for (const [k, others] of lies.entries()) if (k > i) for (const a of points) for (const b of others) expect(Math.hypot(a.x - b.x, a.y - b.y), `${i + 1} and ${k + 1}`).toBeGreaterThan(0.006);
+    }
+  });
+
+  it('has the last of them taken up to be looked at, and the others left where they are', () => {
+    for (let many = 1; many <= spec.things.length; many++) {
+      const older = new Set(there(many - 1));
+      const [lying, held] = [corners(many), corners(many, 1)];
+      lying.forEach((at, i) => {
+        if (at.length() < 1e-6) return;
+        if (older.has(i)) expect(held[i]!.distanceTo(at)).toBeLessThan(1e-6);
+        else expect(held[i]!.z, `${many}`).toBeGreaterThan(0.06);
+      });
+    }
+  });
+
+  it.each(PAGES)('has all of them where nothing is over them, however many there are, on %s', (_, page, free) => {
+    const wood = new Set(there(0));
+    for (const seed of SEEDS) {
+      const find = camp('longlight_shore', seed).finds.find(({ id }) => id === ID)!;
+      for (let many = 1; many <= spec.things.length; many++) {
+        const mine = there(many).filter((i) => !wood.has(i));
+        const held = corners(many, 1);
+        const is = onPage(find, page, free, mine.map((i) => held[i]!.clone().applyMatrix4(find.lies)));
+        for (const [side, gone] of Object.entries({ left: free.left - is.left, right: is.right - free.right, top: free.top - is.top, bottom: is.bottom - free.bottom })) expect(gone, `${many} of them, past the ${side}`).toBeLessThan(0);
+      }
+    }
   });
 });
 

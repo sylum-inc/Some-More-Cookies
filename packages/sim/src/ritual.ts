@@ -82,6 +82,7 @@ import {
   type PlaceConditions,
 } from './place.js';
 import { curiosAmong, curioAt, curiosLeft, isAway, type Curio } from './curios.js';
+import { createGift, isBrought, stepGift, type Gift } from './gift.js';
 import {
   isChangedBy,
   placeLandmarks,
@@ -392,6 +393,8 @@ export interface RitualOptions {
    * Passport, the individual bonds belong to this campsite's memory.
    */
   familiarity?: Familiarity;
+  /** How many things an animal had brought by the time they left, where there is one that does (see `gift.ts`). */
+  brought?: number;
   /** What this player already found here, restored from the Passport. */
   knownSecrets?: readonly DiscoveryRecord[];
   /** Several people have a copy of this night each. */
@@ -945,6 +948,8 @@ export interface RitualState {
   landmarks: PlacedLandmark[];
   /** Things you find by looking at them (see `curios.ts`), and which of them they are down at, or on their way down to. */
   curios: Curio[];
+  /** What an animal here brings them, if there is one that does and this is somebody who can come back to it. */
+  readonly gift: Gift | null;
   looking: string | null;
   /** What only ever happens once and has: whatever that left here, and how many visits ago it was. It is not there to be found again. */
   readonly leftHere: readonly { readonly secretId: string; readonly ago: number }[];
@@ -1106,6 +1111,8 @@ export interface RitualState {
       // Restored input too: what it becomes lives on `wildlife.familiarity`,
       // which grows over the evening, and two copies would disagree by dawn.
       | 'familiarity'
+      // And that is `gift`, which there may be one more of by then.
+      | 'brought'
       // What that changes is when each thing happens tonight. See `discovery`.
       | 'together'
     >
@@ -1319,6 +1326,7 @@ export function createRitual(options: RitualOptions): RitualState {
       ...curiosLeft(world.secrets ?? [], leftHere),
     ],
     looking: null,
+    gift: options.together ? null : createGift(world.secrets ?? [], options.brought ?? 0, options.familiarity),
     leftHere,
     gathering: createGathering({
       sources: world.fuel ?? [],
@@ -2023,6 +2031,7 @@ function stepWorld(ritual: RitualState, dt: number): void {
     }
   }
 
+  if (ritual.gift) stepTheGift(ritual, ritual.gift, dt);
   for (const curio of ritual.curios) if (curio.mirroredIn !== undefined) curio.there = holdsTheSky(ritual, curio.mirroredIn, curio.there);
 
   // --- discovery -----------------------------------------------------------
@@ -2071,6 +2080,16 @@ function holdsTheSky({ landmarks, weather, stargazing }: RitualState, id: string
   const level = landmarks.find((landmark) => landmark.id === id)?.waterLevel ?? 0;
   const which = already ? 1 : 0;
   return standsInTheRock(level) !== null && weather.precipitation < 0.02 && weather.windSpeed < FLAT.windMs[which] && starsShow(stargazing, weather.cloudCover) > FLAT.stars[which];
+}
+
+/** Somebody who is in the middle of something sees nothing of it, so then it does not go. */
+function stepTheGift(ritual: RitualState, gift: Gift, dt: number): void {
+  const { discovery, wildlife, presence, stage } = ritual;
+  const busy = isTakingPlace(discovery) || ritual.looking !== null || !(stage === 'at-fire' || stage === 'eating' || stage === 'after');
+  const rarity = discovery.secrets.find(({ secret }) => secret.id === gift.secretId)!.secret.rarity;
+  stepGift(gift, wildlife, { position: presence.position, stillS: Math.min(wildlife.stillnessSeconds, discovery.elapsed), busy }, rarity, dt, stream(ritual, 'gift'));
+  const curio = curioAt(ritual.curios, gift.secretId);
+  if (curio) curio.there = gift.there > 0;
 }
 
 /** By day a torch is not much to something that lives in the sun. */
@@ -2362,6 +2381,7 @@ function harvestWorldEvents(ritual: RitualState): void {
 
   for (const event of drainWildlifeEvents(ritual.wildlife)) {
     ritual.wildlifeEvents.push(event);
+    if (event.kind === 'brought-object' && ritual.gift) isBrought(ritual.gift);
     if (event.kind !== 'appeared' && event.kind !== 'left-trace') continue;
     ritual.traces.push(
       createTrace(

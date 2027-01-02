@@ -38,7 +38,14 @@ export type Stage = readonly [by: number, at: Point, turn?: Point];
 interface Part {
   readonly stages: readonly Stage[];
   readonly within: number;
+  /** For one of a few that come one at a time: which of them it is, from one. */
+  readonly nth: number;
 }
+
+/** What is there from the beginning. */
+const ALWAYS = 0;
+/** And every one there will ever be of the rest. */
+const ALL = Infinity;
 
 /** Nowhere in particular. What these stand on is in the landmark, and is not theirs. */
 const NOWHERE: Omit<Spot, 'rng'> = {
@@ -61,6 +68,7 @@ export class FindMaker extends Made {
   /** Which part each corner is of. */
   private readonly of: number[] = [];
   private now = LOOSE;
+  private which = ALWAYS;
 
   constructor(rng: Rng, sheet: number) {
     super({ ...NOWHERE, rng }, sheet);
@@ -73,9 +81,21 @@ export class FindMaker extends Made {
    */
   part(stages: readonly Stage[], build: () => void): void {
     const within = this.now;
-    this.now = this.parts.push({ stages, within }) - 1;
+    this.now = this.parts.push({ stages, within, nth: this.which }) - 1;
     build();
     this.now = within;
+  }
+
+  /**
+   * For parts of something there gets to be more of from one evening to
+   * another: these are there once there are so many of it. Only the last that
+   * there is moves; the others have been looked at.
+   */
+  nth(which: number, build: () => void): void {
+    const before = this.which;
+    this.which = which;
+    build();
+    this.which = before;
   }
 
   override triangle(a: Point, b: Point, c: Point, ua: Point, ub: Point, uc: Point, from: Point): void {
@@ -132,6 +152,7 @@ export class MadeFind {
   private readonly matrices: THREE.Matrix4[];
   private open = -1;
   private stirred = -1;
+  private many = -1;
 
   constructor(
     readonly geometry: THREE.BufferGeometry,
@@ -154,16 +175,22 @@ export class MadeFind {
     this.pose(0);
   }
 
-  /** How much of it has been seen, 0 to 1: what is shut is open, what is wedged is out, and what was all over the place is as plain as anything. */
-  pose(open: number, seconds = 0): void {
+  /**
+   * How much of it has been seen, 0 to 1: what is shut is open, what is wedged
+   * is out, and what was all over the place is as plain as anything. And how
+   * many there are, if it is something there gets to be more of.
+   */
+  pose(open: number, seconds = 0, many = ALL): void {
     const stirred = this.wavers && open < 1 ? Math.floor(seconds * STEPS_A_SECOND) : 0;
-    if (open === this.open && stirred === this.stirred) return;
+    if (open === this.open && stirred === this.stirred && many === this.many) return;
     this.open = open;
     this.stirred = stirred;
+    this.many = many;
     if (this.wavers) this.waver(stirred / STEPS_A_SECOND, WAVERS_M * (1 - smoothstep(0.1, 0.95, open)));
     if (this.parts.length === 0) return;
-    this.parts.forEach(({ stages, within }, i) => {
-      const own = stageAt(stages, open, this.matrices[i]!);
+    this.parts.forEach(({ stages, within, nth }, i) => {
+      if (nth > many) return void this.matrices[i]!.makeScale(0, 0, 0);
+      const own = stageAt(stages, nth === ALWAYS || nth === many || many === ALL ? open : 0, this.matrices[i]!);
       // Whatever it is in was made before it was.
       if (within !== LOOSE) own.premultiply(this.matrices[within]!);
     });

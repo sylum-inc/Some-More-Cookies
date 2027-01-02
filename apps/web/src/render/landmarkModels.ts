@@ -14,8 +14,8 @@ import { bundled, crosswise, inRows, onEnd, piled } from './laid.js';
 import { BEDS, CELLS as C } from './landmarkSheet.js';
 import { Made, type Flat, type Lump, type Spot } from './landmarkMaker.js';
 import { PLATFORM, graded, lineYaw } from './line.js';
-import { BRACKET, BUTTON, CACHE, CAN, GAUGE, HOLLOW, HUT, LAST_STAKE, LINTEL, MILL, NEW_VENT, PACK, POLE_PAINTED, RUB, SUNKEN_CAIRN, TABLE_TOP, TRANSOM, TUB_BENCH, TURVES, UNDER_BENCH } from './measures.js';
-import { add, between, cross, length, sub, type Cell, type Point } from './tubes.js';
+import { BRACKET, BUTTON, CACHE, CAN, GAUGE, HOLLOW, HUT, LAST_STAKE, LINTEL, MILL, NEW_VENT, PACK, POLE_PAINTED, PUT_THERE, RUB, SUNKEN_CAIRN, TABLE_TOP, TRANSOM, TUB_BENCH, TURVES, UNDER_BENCH } from './measures.js';
+import { add, between, cross, length, sub, unit, type Cell, type Point } from './tubes.js';
 import { layMill } from './windmill.js';
 
 type Build = (m: Made) => void;
@@ -223,7 +223,13 @@ const bigLog: Build = (m) => {
     const [x, z] = at(from + (to - from) * t);
     return [x, low + (high - low) * ((t * 20 - 3) / 14) + thick(t) * 0.66 + up, z];
   };
-  m.pole(middle(0), middle(1), thick(0), thick(1), C.silver, 9, C.endOld, 4);
+  const SIDES = 9;
+  m.pole(middle(0), middle(1), thick(0), thick(1), C.silver, SIDES, C.endOld, 4);
+  /** On the flat of it, that far along. */
+  const onTop = (along: number): Point => {
+    const t = (along - from) / (to - from);
+    return middle(t, thick(t) * Math.cos(Math.PI / SIDES));
+  };
 
   // The root end of it, torn out of a bank somewhere.
   const heart = middle(0);
@@ -243,7 +249,7 @@ const bigLog: Build = (m) => {
     m.stop(0, 0, 0.85);
   }, { up: heart[1] - m.ground(heart[0], heart[2]) });
 
-  for (const t of [0.16, 0.31, 0.47, 0.62, 0.83]) {
+  for (const t of [0.22, 0.31, 0.47, 0.62, 0.83]) {
     const a = rng.range(0.2, 1.4) * (rng.chance(0.5) ? 1 : -1);
     const foot = middle(t);
     const [ox, oz] = [foot[0] - at(from + (to - from) * t, 2.8)[0], foot[2] - at(from + (to - from) * t, 2.8)[1]];
@@ -252,8 +258,7 @@ const bigLog: Build = (m) => {
   }
 
   // "Sand piled against its seaward side." More of it here and less there, and it runs out to nothing at both ends.
-  m.drift(
-    upTo(17).map((i) => {
+  const sand = upTo(17).map((i) => {
       const t = 0.03 + (i / 16) * 0.97;
       const full = Math.sin(Math.PI * Math.max(0.02, Math.min(0.98, i / 16))) ** 0.45;
       const [heap, r] = [rng.range(0.7, 1.12) * full, thick(t)];
@@ -264,8 +269,28 @@ const bigLog: Build = (m) => {
       };
       const high = middle(t)[1] - m.ground(middle(t)[0], middle(t)[2]) + r * 0.5;
       return [row(r * 0.5, high * heap), row(r + 0.1 * reach, high * 0.72 * heap), row(r + 0.36 * reach, high * 0.36 * heap), row(r + 0.68 * reach, high * 0.11 * heap), row(r + reach, -0.05)];
-    }),
-  );
+    });
+  m.drift(sand);
+  // Up that and on to the top, and a step or two along: that is the way the fox comes.
+  const [, crest, slope, foot, edge] = sand[2]! as [Point, Point, Point, Point, Point];
+  const [cx, cz] = [edge[0] - crest[0], edge[2] - crest[2]];
+  const off = 0.6 / Math.hypot(cx, cz);
+  m.goesUp(m.on(edge[0] + cx * off, edge[2] + cz * off, 0), m.on(edge[0], edge[2], 0), foot, slope, crest, onTop(PUT_THERE.up), onTop(PUT_THERE.stands));
+  // And there it puts them, where somebody can lean over and look.
+  {
+    const there = onTop(PUT_THERE.along);
+    const [nx, nz] = at(PUT_THERE.along, 4.82);
+    const inland: Point = [nx - there[0], 0, nz - there[2]];
+    const lengthways = unit(sub(onTop(PUT_THERE.along + 0.5), onTop(PUT_THERE.along - 0.5)));
+    const upwards = unit(cross(lengthways, inland));
+    m.find('ls_fox_brings_something', there, {
+      ...downAt(there, [inland[0], inland[2]], PUT_THERE.down, PUT_THERE.away, 0.48),
+      faces: upwards[1] < 0 ? [-upwards[0], -upwards[1], -upwards[2]] : upwards,
+      up: [-inland[0], 0, -inland[2]],
+      wide: PUT_THERE.wide,
+      high: PUT_THERE.high,
+    });
+  }
   for (const i of upTo(26)) {
     const t = i / 25;
     const [x, z] = at(from + (to - from) * t);

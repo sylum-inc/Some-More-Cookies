@@ -17,6 +17,7 @@ import { getEnvironment } from '@somemore/content';
 import {
   arrive,
   blowOnGrass,
+  isBrought,
   pagesOf,
   setPresence,
   stepRitual,
@@ -177,6 +178,58 @@ describe('campsite memory', () => {
     const store = new Store({ environmentId: 'pine_hollow', campsiteSeed: 'legacy-1', world: WORLD });
     expect(store.state.passport.sandwichCount).toBe(3);
     expect(store.campsiteMemory().visits).toBe(1);
+  });
+});
+
+describe('what the fox at Longlight Shore has brought', () => {
+  const visit = (seed = 'fox-1', id = 'longlight_shore'): Store => {
+    const environment = getEnvironment(id)!;
+    return new Store({ environmentId: id, campsiteSeed: seed, world: worldContentFor(environment), weatherProfile: environment.weather });
+  };
+  const isThere = (store: Store): boolean => store.state.ritual.curios.find(({ secretId }) => secretId === 'ls_fox_brings_something')!.there;
+  const oneStep = ({ state: { ritual } }: Store): void => {
+    arrive(ritual);
+    stepRitual(ritual, SIM_DT);
+  };
+
+  it('is still on the log the next time, and there is none to begin with', () => {
+    const first = visit();
+    oneStep(first);
+    expect(first.state.ritual.gift).toMatchObject({ there: 0 });
+    expect(isThere(first)).toBe(false);
+    expect(first.rememberCampsite().brought).toBeUndefined();
+
+    isBrought(first.state.ritual.gift!);
+    expect(first.rememberCampsite().brought).toBe(1);
+    const second = visit();
+    expect(second.state.ritual.gift).toMatchObject({ there: 1, tonight: false });
+    oneStep(second);
+    expect(isThere(second)).toBe(true);
+    // Nothing came tonight, and what there was is not gone for that.
+    expect(second.rememberCampsite().brought).toBe(1);
+    isBrought(second.state.ritual.gift!);
+    second.rememberCampsite();
+    expect(visit().state.ritual.gift).toMatchObject({ there: 2, tonight: false });
+    // It is at that campsite, and not at every shore there is.
+    expect(visit('fox-2').state.ritual.gift).toMatchObject({ there: 0 });
+    expect(visit('fox-1b', 'pine_hollow').state.ritual.gift).toBeNull();
+  });
+
+  it('is brought by one that knew them before they came, and that is remembered too', () => {
+    const first = visit();
+    expect([...first.state.ritual.gift!.knew]).toEqual([]);
+    first.state.ritual.wildlife.familiarity = { species: {}, individuals: { shore_fox_3: 0.22 } };
+    first.rememberCampsite();
+    expect([...visit().state.ritual.gift!.knew]).toEqual(['shore_fox_3']);
+  });
+
+  it('is not something the service is told', () => {
+    const store = visit();
+    isBrought(store.state.ritual.gift!);
+    const memory = store.rememberCampsite();
+    expect(memory.brought).toBe(1);
+    const { snapshot } = buildSnapshot({ memory, deviceId: 'this-one', entry: { own: 0, lastKnownTotal: 0 } });
+    expect(JSON.stringify(snapshot)).not.toContain('brought');
   });
 });
 

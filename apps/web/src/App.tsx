@@ -19,6 +19,7 @@ import {
   createPlayer,
   describeArmful,
   describeCatch,
+  describeFrost,
   describeTorch,
   describeWindow,
   dropStone,
@@ -369,6 +370,8 @@ export function App({ store }: AppProps): React.ReactElement {
    * posture should cost.
    */
   const inspectingRef = useRef<string | null>(null);
+  /** The last they were told of the frost on the machine, which is once a run for each thing it does. */
+  const frostSaid = useRef<string | null>(null);
   /** While the tap that has let go of the radio is still going on, so that one on the set itself does not take hold of it again. */
   const leftTheRadio = useRef(false);
   /** And where on the page there is nothing over it. */
@@ -2394,6 +2397,13 @@ export function App({ store }: AppProps): React.ReactElement {
       const events = r.machine.events;
       if (events.length > 0) {
         store.report(describeMachineEvent(events));
+      }
+      // And the frost on it, which is what there is to look at while it works.
+      if (r.machine.stage === 'armed') frostSaid.current = null;
+      const frost = r.stage === 'machine' || r.stage === 'reveal' ? describeFrost(r.machine.outside) : null;
+      if (frost && frost !== frostSaid.current) {
+        frostSaid.current = frost;
+        store.report(seen(frost));
       }
       /*
        * What there is to try with the thing they have just started doing, at a

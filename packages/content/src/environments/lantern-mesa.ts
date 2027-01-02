@@ -358,6 +358,7 @@ export const LANTERN_MESA: EnvironmentManifest = {
       'Sun has taken the top surfaces of this unit down to a chalky near-white while the shaded side is still factory enamel. The compressor works visibly harder against the heat in the rock, and the run takes a few seconds longer than the plate says it should.',
     stickerHint: 'NIGHT USE PERMITTED, sun-bleached to a ghost of itself.',
     frostNote: 'Frost forms fast and sublimates faster in the dry air — it is gone from the door within thirty seconds, which makes the window worth watching in real time.',
+    frost: { spreads: 'ferns', ink: 'white', comes: [[0, 0], [0.28, 1]], stays: 2, goes: 26, to: 'air' },
   },
   procedural: {
     seedStreams: ['scatter', 'weather', 'wildlife', 'radio', 'sky', 'traces', 'machine'],

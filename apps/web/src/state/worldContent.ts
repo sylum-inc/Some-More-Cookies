@@ -161,6 +161,7 @@ export function worldContentFor(environment: EnvironmentManifest): RitualWorldCo
       quirkWeights: environment.machine.quirkWeights,
       stickerHint: environment.machine.stickerHint,
       flavourNote: says.machine,
+      frost: environment.machine.frost,
     },
     // What this campsite is like, in its own words.
     place: {

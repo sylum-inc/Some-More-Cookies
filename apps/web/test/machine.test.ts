@@ -1,12 +1,15 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { PROGRAMS, createMachine, displayText, type MachineProgram, type MachineState } from '@somemore/sim';
+import { ENVIRONMENTS, requireEnvironment } from '@somemore/content';
+import {
+  PROGRAMS, USUAL_FROST, createFrost, createMachine, displayText, stepFrost, type FrostWays, type MachineProgram, type MachineState,
+} from '@somemore/sim';
 import {
   CONFIRM, DESK, DESK_AT, DESK_LEAN, KEY, LAMP, PROGRAM_KEYS, READOUT, createConfirmGeometry, createKeyGeometry,
   createWedgeGeometry, onCabinet,
 } from '../src/render/controlDesk.js';
 import {
-  CHAMBER_SHEET, LINER, ON_THE_TRAY, TRAY, createLinerGeometry, createRimeGeometry, createTrayGeometry, paintChamber,
+  CHAMBER_SHEET, LINER, ON_THE_TRAY, RIME_SHEET, TRAY, createLinerGeometry, createRimeGeometry, createTrayGeometry, paintChamber,
 } from '../src/render/chamber.js';
 import {
   PLATE_SIZE, READOUT_CELLS, READOUT_SIZE, SMALL, createReadoutTexture, paintPlate, paintReadout, smallWidth, stickerWord,
@@ -16,12 +19,13 @@ import {
   buildDoorLeaf, buildEnamelShell, buildLatch, buildLever,
 } from '../src/render/machineShell.js';
 import { QUALITY, internalRenderSize, DEFAULT_RENDER_SETTINGS } from '../src/render/ps1.js';
-import { DOOR_RIME, doorPanes, paintRime, rimeAt } from '../src/render/rime.js';
+import { Rime, Scraps, cabinetRime, doorRime, type RimeSheet } from '../src/render/rime.js';
 import { focusFor, lensFor } from '../src/scene/framing.js';
 import { machineStand, machineToWorld, LAYOUT } from '../src/scene/layout.js';
 import {
   GO_TARGET, LATCH_AT, LATCH_TARGET, LEVER_TARGET, MOUTH_TARGET, PROGRAM_TARGET, nextControl, type PressTarget,
 } from '../src/scene/machineControls.js';
+import { worldContentFor } from '../src/state/worldContent.js';
 import { flaws, look } from './raster.js';
 
 /** Somebody standing where the machine is worked from, looking at it. */
@@ -431,79 +435,252 @@ describe('the inside of it', () => {
 });
 
 describe('the frost', () => {
-  const data = paintRime(64, 48, 'SM01-1998B-34705-5');
-  const frozen = (frost: number, sheet = data): number => {
-    const least = rimeAt(frost) * 255;
-    let n = 0;
-    for (let i = 3; i < sheet.length; i += 4) if (sheet[i]! >= least) n++;
-    return n / (sheet.length / 4);
+  const usual = (own: Partial<FrostWays> = {}): FrostWays => ({ ...USUAL_FROST, ...own });
+  const on = ({ across, down, panes, runs }: RimeSheet, ways: FrostWays, seed = 'SM01-1998B-34705-5'): Rime => new Rime(across, down, ways, seed, panes, runs);
+  /** Whether there is anything at a place, counted from the top left. */
+  const at = (rime: Rime, x: number, y: number): boolean => x >= 0 && y >= 0 && x < rime.across && y < rime.down && rime.painted[((rime.down - 1 - y) * rime.across + x) * 4 + 3]! > 127;
+  const everywhere = (rime: Rime): [number, number][] => Array.from({ length: rime.across * rime.down }, (_, i) => [i % rime.across, Math.floor(i / rime.across)]);
+  const share = (rime: Rime, where: (x: number, y: number) => boolean = () => true): number => {
+    const places = everywhere(rime).filter(([x, y]) => where(x, y));
+    return places.filter(([x, y]) => at(rime, x, y)).length / places.length;
   };
+  const inside = ({ x: x0, y: y0, w, h }: { x: number; y: number; w: number; h: number }) => (x: number, y: number): boolean => x >= x0 && y >= y0 && x < x0 + w && y < y0 + h;
+  const WAYS: readonly Partial<FrostWays>[] = [{}, { size: 1.7 }, { spreads: 'evenly' }, { spreads: 'middle' }, { to: 'runs' }, { to: 'drops' }, { to: 'sheets' }];
 
-  it('is not there, and then is, and only ever grows', () => {
-    expect(frozen(0)).toBe(0);
+  it.each(WAYS)('is not there, and then is, and only ever grows; and then goes, all of it: %o', (own) => {
+    const ways = usual(own);
+    const rime = on(doorRime(ways), ways);
+    rime.show(0);
+    expect(share(rime)).toBe(0);
     let before = 0;
-    for (let frost = 0.05; frost <= 1; frost += 0.05) {
-      const now = frozen(frost);
-      expect(now).toBeGreaterThanOrEqual(before);
-      before = now;
+    for (let come = 0.05; come < 1.001; come += 0.05) {
+      rime.show(come);
+      expect(share(rime)).toBeGreaterThanOrEqual(before);
+      before = share(rime);
     }
-    expect(frozen(0.45)).toBeGreaterThan(0.06);
-    expect(frozen(0.7)).toBeGreaterThan(frozen(0.45) + 0.1);
-    expect(frozen(1)).toBeGreaterThan(0.75);
-  });
-
-  it('never asks for no test at all, which is another shader', () => {
-    for (const frost of [-1, 0, 0.5, 1, 9]) expect(rimeAt(frost)).toBeGreaterThan(0.05);
+    expect(before).toBeGreaterThan(own.spreads === 'middle' ? 0.2 : 0.8);
+    rime.show(1, 0.5, 0.5);
+    expect(share(rime)).toBeLessThan(before);
+    rime.show(1, 1, 1);
+    expect(share(rime)).toBeLessThan(0.02);
   });
 
   it('grows from the edges in, and in branches rather than in specks', () => {
-    const at = (x: number, y: number): boolean => x >= 0 && y >= 0 && x < 64 && y < 48 && data[(y * 64 + x) * 4 + 3]! >= rimeAt(0.55) * 255;
-    let [middle, edge, alone, all] = [0, 0, 0, 0];
-    for (let y = 0; y < 48; y++) {
-      for (let x = 0; x < 64; x++) {
-        if (!at(x, y)) continue;
-        all++;
-        if (Math.min(x, y, 63 - x, 47 - y) < 8) edge++;
-        if (Math.abs(x - 31.5) < 10 && Math.abs(y - 23.5) < 8) middle++;
-        let near = 0;
-        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if ((dx || dy) && at(x + dx, y + dy)) near++;
-        if (near === 0) alone++;
-      }
-    }
-    expect(edge / all).toBeGreaterThan(0.6);
-    expect(middle / all).toBeLessThan(0.05);
+    const ways = usual();
+    const { across, down } = RIME_SHEET;
+    const rime = new Rime(across, down, ways, 'SM01-1998B-34705-5');
+    rime.show(0.4);
+    const there = everywhere(rime).filter(([x, y]) => at(rime, x, y));
+    const edge = there.filter(([x, y]) => Math.min(x, y, across - 1 - x, down - 1 - y) < across / 5).length;
+    const middle = there.filter(([x, y]) => Math.hypot(x - across / 2, y - down / 2) < down / 7).length;
+    const alone = there.filter(([x, y]) => ![-1, 0, 1].some((dy) => [-1, 0, 1].some((dx) => (dx || dy) && at(rime, x + dx, y + dy)))).length;
+    expect(there.length / (across * down)).toBeGreaterThan(0.12);
+    expect(edge / there.length).toBeGreaterThan(0.6);
+    expect(middle / there.length).toBeLessThan(0.05);
     // Specks were what it used to be: a starry night, on dark glass.
-    expect(alone / all).toBeLessThan(0.03);
+    expect(alone / there.length).toBeLessThan(0.01);
   });
 
-  it('comes to the glass before the door it is in, and is in the glass and not beside it', () => {
-    const [door, glass] = doorPanes() as [ReturnType<typeof doorPanes>[number], ReturnType<typeof doorPanes>[number]];
-    const { across, down } = DOOR_RIME;
-    expect([door.x, door.y, door.w, door.h]).toEqual([0, 0, across, down]);
+  it('comes to the glass before the door it is in, and is in front of both', () => {
+    const ways = usual();
+    const sheet = doorRime(ways);
+    const { glass, across, down, geometry } = sheet;
     // Half a texel, over a sheet as wide as the door.
     const near = DOOR.width / across;
     expect(Math.abs((glass.x / across) * DOOR.width - (WINDOW.x - WINDOW.width / 2 - DOOR.x + DOOR.width / 2))).toBeLessThan(near);
     expect(Math.abs((glass.y / down) * DOOR.height - (DOOR.height / 2 - WINDOW.y - WINDOW.height / 2))).toBeLessThan(near);
     expect(Math.abs((glass.w / across) * DOOR.width - WINDOW.width)).toBeLessThan(near);
-
-    const sheet = paintRime(across, down, 'door', doorPanes());
-    const share = (inGlass: boolean, frost: number): number => {
-      let [n, all] = [0, 0];
-      for (let y = 0; y < down; y++) {
-        for (let x = 0; x < across; x++) {
-          const within = x >= glass.x && x < glass.x + glass.w && y >= glass.y && y < glass.y + glass.h;
-          if (within !== inGlass) continue;
-          all++;
-          if (sheet[((down - 1 - y) * across + x) * 4 + 3]! >= rimeAt(frost) * 255) n++;
-        }
-      }
-      return n / all;
-    };
+    const rime = on(sheet, ways);
+    const [window, enamel] = [inside(glass), (x: number, y: number) => !inside(glass)(x, y)];
     // The gentlest programme leaves it on the glass and at the seam round the
     // door, and the coldest goes over the lot.
-    expect(share(true, PROGRAMS['soft-set'].frostTarget)).toBeGreaterThan(0.12);
-    expect(share(false, PROGRAMS['soft-set'].frostTarget)).toBeLessThan(0.05);
-    expect(share(false, PROGRAMS['deep-freeze'].frostTarget)).toBeGreaterThan(0.4);
+    rime.show(PROGRAMS['soft-set'].frostTarget);
+    expect(share(rime, window)).toBeGreaterThan(0.25);
+    expect(share(rime, enamel)).toBeLessThan(0.05);
+    rime.show(PROGRAMS['deep-freeze'].frostTarget);
+    expect(share(rime, enamel)).toBeGreaterThan(0.6);
+
+    // It was behind the glass, where most of it is, and the glass is smoked.
+    const leaf = buildDoorLeaf();
+    leaf.computeBoundingBox();
+    const [position, uv] = [geometry.getAttribute('position'), geometry.getAttribute('uv')];
+    let [onGlass, onEnamel] = [0, 0];
+    for (let i = 0; i < position.count; i += 3) {
+      const [x, y] = [0, 1].map((axis) => ([0, 1, 2].reduce((sum, k) => sum + (axis ? 1 - uv.getY(i + k) : uv.getX(i + k)), 0) / 3) * (axis ? down : across)) as [number, number];
+      const z = [0, 1, 2].map((k) => position.getZ(i + k));
+      if (Math.max(...z) - Math.min(...z) > 1e-6) continue;
+      if (window(x, y)) {
+        onGlass++;
+        expect(z[0]).toBeGreaterThan(0.048);
+      } else {
+        onEnamel++;
+        expect(z[0]).toBeGreaterThan(DOOR.z + DOOR.depth / 2);
+      }
+    }
+    expect([onGlass, onEnamel]).toEqual([2, 8]);
+  });
+
+  it('goes round the door on the front of the cabinet, and over the sides it gets to', () => {
+    const plain = cabinetRime(usual());
+    const both = cabinetRime(usual({ panels: ['left', 'right'] }));
+    const sides = (geometry: THREE.BufferGeometry): { left: boolean; right: boolean; front: boolean } => {
+      const position = geometry.getAttribute('position');
+      const normal = geometry.getAttribute('normal');
+      const found = { left: false, right: false, front: false };
+      for (let i = 0; i < position.count; i++) {
+        const side = normal.getX(i) < -0.9 ? 'left' : normal.getX(i) > 0.9 ? 'right' : 'front';
+        found[side] = true;
+        // In front of what it is on, and not by so much that it hangs in the air.
+        const proud = side === 'front' ? position.getZ(i) - BODY.depth / 2 : Math.abs(position.getX(i)) - BODY.width / 2;
+        expect(proud).toBeGreaterThan(0.0005);
+        expect(proud).toBeLessThan(0.004);
+        // And none of it over the mouth of the chamber, which the door shuts.
+        if (side === 'front') expect(Math.abs(position.getX(i)) < CHAMBER.width / 2 && position.getY(i) > CHAMBER.centreY - CHAMBER.height / 2).toBe(false);
+      }
+      return found;
+    };
+    expect(sides(plain.geometry)).toEqual({ left: false, right: false, front: true });
+    expect(sides(both.geometry)).toEqual({ left: true, right: true, front: true });
+    // A machine with a bad left panel has it there first, whatever campsite it is at.
+    const bad = cabinetRime(usual(), true);
+    expect(sides(bad.geometry)).toEqual({ left: true, right: false, front: true });
+    const [front, left] = bad.panes;
+    expect(left!.comes[0]).toBeLessThan(front!.comes[0]);
+    const rime = on(bad, usual());
+    rime.show(0.3);
+    expect(share(rime, inside(left!))).toBeGreaterThan(0.1);
+    expect(share(rime, inside(front!))).toBe(0);
+  });
+
+  it('runs down where it turns to water, and takes the salt with it there', () => {
+    const ways = usual({ spreads: 'evenly', to: 'runs', on: 'salt' });
+    const sheet = cabinetRime(ways);
+    const rime = on(sheet, ways);
+    expect(rime.marked).toBe(true);
+    const [front] = sheet.panes;
+    const low = (x: number, y: number): boolean => inside(front!)(x, y) && !inside(front!.round!)(x, y) && y > front!.h * 0.75;
+    rime.show(0);
+    const before = everywhere(rime).filter(([x, y]) => low(x, y) && at(rime, x, y));
+    expect(before.length).toBeGreaterThan(400);
+    rime.show(0, 0, 1);
+    const washed = new Set(before.filter(([x, y]) => !at(rime, x, y)).map(([x, y]) => `${x},${y}`));
+    expect(washed.size / before.length).toBeGreaterThan(0.2);
+    expect(washed.size / before.length).toBeLessThan(0.8);
+    // Tracks: where it is clean, it is clean above and below and not to either side.
+    const alike = (dx: number, dy: number): number => before.filter(([x, y]) => washed.has(`${x},${y}`) && washed.has(`${x + dx},${y + dy}`)).length / washed.size;
+    expect(alike(0, 4)).toBeGreaterThan(alike(4, 0) * 1.3);
+  });
+
+  it('comes off in pieces where it slides, and what falls is off the door by then', () => {
+    const ways = usual({ to: 'sheets' });
+    const door = on(doorRime(ways), ways);
+    const falls = new Scraps(door, 'camp');
+    const swings = new THREE.Group();
+    swings.position.set(...DOOR_HINGE.at);
+    const heights = (): number[] => {
+      const position = falls.geometry.getAttribute('position');
+      return Array.from({ length: position.count / 4 }, (_, i) => Math.max(...[0, 1, 2, 3].map((k) => position.getY(i * 4 + k))) - Math.min(...[0, 1, 2, 3].map((k) => position.getY(i * 4 + k))));
+    };
+    // Somebody who comes back to the page when it has all gone sees none of it fall.
+    expect(falls.step(0, swings, 1 / 60)).toBe(false);
+    expect(falls.step(0.9, swings, 1 / 60)).toBe(false);
+    falls.step(0, swings, 1 / 60);
+    let [most, least] = [0, 9];
+    for (let t = 0; t < 4; t += 1 / 60) {
+      swings.rotation.y = -Math.min(1, t) * DOOR_HINGE.swing;
+      if (!falls.step(Math.min(1, t / 3), swings, 1 / 60)) continue;
+      const position = falls.geometry.getAttribute('position');
+      const normal = falls.geometry.getAttribute('normal');
+      const falling = heights().filter((h) => h > 1e-4).length;
+      most = Math.max(most, falling);
+      for (let i = 0; i < position.count; i++) {
+        least = Math.min(least, position.getY(i));
+        expect(Number.isFinite(position.getX(i) + position.getZ(i) + normal.getX(i) + normal.getY(i) + normal.getZ(i))).toBe(true);
+      }
+    }
+    expect(most).toBeGreaterThan(1);
+    expect(least).toBeGreaterThan(0.01);
+    for (let t = 0; t < 2; t += 1 / 60) falls.step(1, swings, 1 / 60);
+    expect(falls.step(1, swings, 1 / 60)).toBe(false);
+  });
+
+  it('has the bloom on the side that the weather comes from, for good, and the chalk where the frost is round it', () => {
+    const bloom = usual({ on: 'bloom', panels: ['front', 'right'] });
+    const door = on(doorRime(bloom), bloom);
+    door.show(0);
+    expect(share(door, (x) => x > door.across * 0.8)).toBeGreaterThan(0.25);
+    expect(share(door, (x) => x < door.across / 2)).toBe(0);
+    const glass = doorRime(bloom).glass;
+    expect(share(door, inside(glass))).toBe(0);
+    door.show(0, 0, 1);
+    expect(share(door, (x) => x > door.across * 0.8)).toBeGreaterThan(0.25);
+
+    const chalk = usual({ on: 'chalk', to: 'drops', panels: ['right'] });
+    const sheet = cabinetRime(chalk);
+    const side = on(sheet, chalk);
+    const light = (x: number, y: number): number => side.painted[((side.down - 1 - y) * side.across + x) * 4 + 1]!;
+    side.show(0);
+    const mark = everywhere(side).filter(([x, y]) => at(side, x, y));
+    expect(mark.length).toBeGreaterThan(120);
+    expect(mark.every(([x, y]) => inside(sheet.panes[1]!)(x, y) && light(x, y) > 180)).toBe(true);
+    // A dark line in the white, and then no line at all.
+    side.show(1);
+    expect(mark.filter(([x, y]) => light(x, y) < 90).length / mark.length).toBeGreaterThan(0.9);
+    side.show(0, 0, 1);
+    expect(share(side)).toBe(0);
+  });
+});
+
+describe("each campsite's own frost", () => {
+  /** What is on the door, the glass and the front at a few moments of the usual programme. */
+  const looks = ENVIRONMENTS.map((environment) => {
+    const world = worldContentFor(environment);
+    const machine = createMachine('camp', environment.id, world.machine);
+    const { ways } = machine.outside;
+    const sheets = [doorRime(ways), cabinetRime(ways)].map(({ across, down, panes, runs }) => new Rime(across, down, ways, 'one and the same', panes, runs));
+    const { freezeSeconds, frostTarget } = PROGRAMS.standard;
+    const frost = createFrost(ways);
+    const moments: Uint8Array[][] = [];
+    for (let step = 0; step < 36 * 60; step++) {
+      stepFrost(frost, { into: step / 60 / freezeSeconds, freezeSeconds, most: frostTarget, shut: true, outsideC: environment.weather.baseTempC }, 1 / 60);
+      if (step % (6 * 60) !== 5 * 60) continue;
+      moments.push(sheets.map((sheet) => {
+        sheet.show(frost.come, frost.gone, frost.washed);
+        return sheet.painted.slice(0, 90 * 74 * 4);
+      }));
+    }
+    return { id: environment.id, ways, moments };
+  });
+
+  it('is the one in its file', () => {
+    for (const { id, ways } of looks) expect(ways, id).toEqual(requireEnvironment(id).machine.frost);
+  });
+
+  it('looks like no other one', () => {
+    for (const one of looks) for (const other of looks) {
+      if (one.id >= other.id) continue;
+      const apart = one.moments.map((sheets, i) => {
+        const [a, b] = [sheets[0]!, other.moments[i]![0]!];
+        let different = 0;
+        for (let k = 0; k < a.length; k += 4) if (a[k + 3] !== b[k + 3] || (a[k + 3] && Math.abs(a[k]! - b[k]!) + Math.abs(a[k + 2]! - b[k + 2]!) > 24)) different++;
+        return different / (a.length / 4);
+      });
+      expect(Math.max(...apart), `${one.id} and ${other.id}`).toBeGreaterThan(0.12);
+    }
+  });
+
+  it('leaves something to watch for the whole of a run, everywhere', () => {
+    for (const { id, moments } of looks) {
+      let still = 0;
+      for (let i = 1; i < moments.length; i++) {
+        const [a, b] = [moments[i - 1]!, moments[i]!].map((sheets) => sheets[0]!) as [Uint8Array, Uint8Array];
+        let moved = 0;
+        for (let k = 0; k < a.length; k += 4) if (a[k] !== b[k] || a[k + 3] !== b[k + 3]) moved++;
+        if (moved / (a.length / 4) < 0.02) still++;
+      }
+      // All of it was there after nine seconds of fifty, once, and then there was nothing.
+      expect(still, id).toBeLessThanOrEqual(1);
+    }
   });
 });
 

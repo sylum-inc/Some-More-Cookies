@@ -896,6 +896,11 @@ test.describe('the machine says what it is doing', () => {
       { timeout: 30_000 },
     );
     await expect(said).toHaveText(/blue/i);
+
+    // And what there is to watch for the rest of a minute, which whoever can see it is not told.
+    const seen = page.getByTestId('seen');
+    await expect(seen).toContainText('frost grows over the window in ferns, grey-blue');
+    expect((await seen.boundingBox())!.width, 'it is written over the picture').toBeLessThan(4);
   });
 
   test('the canvas is not an anonymous rectangle', async ({ page }) => {

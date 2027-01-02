@@ -11,6 +11,7 @@
  * own deterministic way, which is how a player recognises *their* machine.
  */
 
+import { createFrost, stepFrost, type FrostWays, type Frosted } from './frost.js';
 import { approach, clamp, clamp01, lerp, smoothstep } from './math.js';
 import { Rng, hashString, mixSeeds, valueNoise1D } from './rng.js';
 
@@ -172,6 +173,8 @@ export interface MachineFlavourSpec {
   readonly stickerHint?: string;
   /** One line about this site's unit. */
   readonly flavourNote?: string;
+  /** How frost comes and goes on it in this site's air. */
+  readonly frost?: FrostWays;
 }
 
 export function deriveMachineIdentity(
@@ -286,8 +289,10 @@ export interface MachineState {
   amber: number;
   /** Blue indicator brightness, 0..1. */
   blue: number;
-  /** Frost coverage on the shell and window, 0..1. */
+  /** How frosted it is in there, 0..1, which is how frosted what comes out is. */
   frost: number;
+  /** The frost on the outside of it, which is what somebody has to look at meanwhile. */
+  readonly outside: Frosted;
   /** Interior chamber temperature, °C. */
   chamberTempC: number;
   /** Compressor running state, 0..1 (ramps). */
@@ -374,6 +379,7 @@ export function createMachine(
     amber: 0,
     blue: 0,
     frost: 0,
+    outside: createFrost(flavour.frost),
     chamberTempC: RESTING_C,
     compressor: 0,
     fan: 0,
@@ -555,9 +561,27 @@ function forget(machine: MachineState): void {
  * Quirks are applied here as small timing and behaviour offsets — audible and
  * visible, never punishing.
  */
-export function stepMachine(machine: MachineState, dt: number): void {
+export function stepMachine(machine: MachineState, dt: number, outsideC = RESTING_C): void {
   forget(machine);
   if (!isAtRest(machine)) run(machine, dt);
+  // On the outside there may be some left long after the rest of it has come to a stop.
+  const { processSeconds, freezeSeconds, frostTarget } = PROGRAMS[machine.program];
+  const { stage, stageElapsed } = machine;
+  stepFrost(
+    machine.outside,
+    {
+      into:
+        stage === 'processing' ? (stageElapsed - processSeconds) / freezeSeconds
+        : stage === 'freezing' ? stageElapsed / freezeSeconds
+        : stage === 'transforming' ? 1 + stageElapsed / freezeSeconds
+        : null,
+      freezeSeconds,
+      most: frostTarget,
+      shut: stage === 'freezing' || stage === 'transforming' || stage === 'complete' || stage === 'unlatched',
+      outsideC,
+    },
+    dt,
+  );
   machine.heard = machine.events.length;
 }
 

@@ -374,6 +374,7 @@ export const CEDAR_SWITCHBACK: EnvironmentManifest = {
       'Moss has started on the north side of this unit — a genuine green fuzz along the bottom of the panel that somebody scrapes off periodically and that always comes back. The compressor sounds enormous here because the canyon returns it.',
     stickerHint: 'PROPERTY OF SOME MORE, gone soft and slightly furry at the edges from permanent damp.',
     frostNote: 'The window frosts thickly and then immediately begins to bead in the wet air, so the reveal happens through running water rather than through frost.',
+    frost: { spreads: 'ferns', ink: 'white', heavy: 1.3, comes: [[0, 0], [0.5, 1]], stays: 1, goes: 50, to: 'runs', panels: ['front'] },
   },
   procedural: {
     seedStreams: ['scatter', 'weather', 'wildlife', 'radio', 'creek', 'canopy', 'machine'],

@@ -19,6 +19,7 @@ import {
   RADIO_SOUNDS,
   RADIO_VOICES,
   WOOD_TYPES,
+  type FrostWays,
   type FuelGrade,
   type GiftKind,
   type SkyEvent,
@@ -72,6 +73,12 @@ class Issues {
 function keysOf<K extends string>(record: Record<K, true>): readonly K[] {
   return Object.keys(record) as K[];
 }
+
+const FROST_SPREADS = keysOf<FrostWays['spreads']>({ ferns: true, evenly: true, middle: true });
+const FROST_INKS = keysOf<FrostWays['ink']>({ white: true, blue: true, gold: true });
+const FROST_TO = keysOf<FrostWays['to']>({ air: true, drops: true, runs: true, sheets: true });
+const FROST_PANELS = keysOf<NonNullable<FrostWays['panels']>[number]>({ front: true, left: true, right: true });
+const FROST_ON = keysOf<NonNullable<FrostWays['on']>>({ bloom: true, salt: true, chalk: true });
 
 export const WEATHER_KINDS = keysOf<WeatherKind>({
   clear: true,
@@ -1120,9 +1127,47 @@ function validateSecrets(issues: Issues, path: string, value: unknown, activitie
   });
 }
 
+/** When it comes: later and later, from none of it at all. */
+function validateFrostComes(issues: Issues, path: string, value: unknown): void {
+  let before = -Infinity;
+  (arrayOf(issues, path, value, 2, 8) ?? []).forEach((mark, i) => {
+    const [into, come] = arrayOf(issues, `${path}[${i}]`, mark, 2, 2) ?? [];
+    // Before the lever there is nothing to make any, and after a run and a half it is over on every programme.
+    const at = num(issues, `${path}[${i}][0]`, into, -0.8, 1.6);
+    unit(issues, `${path}[${i}][1]`, come);
+    if (i === 0 && come !== 0) issues.add(`${path}[0][1]`, 'must begin with none of it: what is always there is `keeps`');
+    if (at !== null && at <= before) issues.add(`${path}[${i}][0]`, 'must be later than the one before it');
+    before = at ?? before;
+  });
+}
+
+function validateFrost(issues: Issues, path: string, value: unknown): void {
+  if (!isRecord(value)) {
+    issues.add(path, 'must be an object');
+    return;
+  }
+  oneOf(issues, `${path}.spreads`, value['spreads'], FROST_SPREADS);
+  oneOf(issues, `${path}.ink`, value['ink'], FROST_INKS);
+  oneOf(issues, `${path}.to`, value['to'], FROST_TO);
+  if (value['size'] !== undefined) num(issues, `${path}.size`, value['size'], 0.5, 2);
+  if (value['heavy'] !== undefined) num(issues, `${path}.heavy`, value['heavy'], 0.5, 2.5);
+  validateFrostComes(issues, `${path}.comes`, value['comes']);
+  const cold = value['cold'];
+  if (isRecord(cold)) {
+    num(issues, `${path}.cold.belowC`, cold['belowC'], -40, 30);
+    validateFrostComes(issues, `${path}.cold.comes`, cold['comes']);
+  } else if (cold !== undefined) issues.add(`${path}.cold`, 'must be an object');
+  if (value['stays'] !== 'shut') num(issues, `${path}.stays`, value['stays'], 0, 900);
+  num(issues, `${path}.goes`, value['goes'], 1, 900);
+  if (value['keeps'] !== undefined) num(issues, `${path}.keeps`, value['keeps'], 0.05, 0.95);
+  if (value['panels'] !== undefined) stringsFrom(issues, `${path}.panels`, value['panels'], FROST_PANELS, 1);
+  if (value['on'] !== undefined) oneOf(issues, `${path}.on`, value['on'], FROST_ON);
+}
+
 function validateMachine(issues: Issues, path: string, value: unknown): void {
   prose(issues, path, value, ['flavourNote', 'stickerHint', 'frostNote']);
   if (!isRecord(value)) return;
+  validateFrost(issues, `${path}.frost`, value['frost']);
   const weights = value['quirkWeights'];
   if (!isRecord(weights)) {
     issues.add(`${path}.quirkWeights`, 'must be an object');

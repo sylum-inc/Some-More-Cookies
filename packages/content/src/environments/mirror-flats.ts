@@ -347,6 +347,7 @@ export const MIRROR_FLATS: EnvironmentManifest = {
       'Salt has crept up the machine’s feet and left a white tide line thirty centimetres up all four sides. The completion tone here has no reflections to interfere with it, so it is the purest the tone ever sounds — and it carries out over the water for what feels like a kilometre.',
     stickerHint: 'RETURN TO DEPOT IF FOUND, which raises a question nobody answers.',
     frostNote: 'In warm still air the frost forms slowly and evenly and then sweats, and the run-off leaves clean vertical tracks through the salt bloom.',
+    frost: { spreads: 'evenly', ink: 'white', heavy: 1.4, comes: [[0.05, 0], [1, 1]], stays: 2, goes: 34, to: 'runs', panels: ['front'], on: 'salt' },
   },
   procedural: {
     seedStreams: ['scatter', 'weather', 'wildlife', 'radio', 'water', 'sky', 'machine'],

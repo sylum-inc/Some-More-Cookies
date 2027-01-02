@@ -395,6 +395,7 @@ export const MELTWATER_CIRQUE: EnvironmentManifest = {
       'This unit barely has to work. In air this cold the chamber is already halfway there, the compressor loafs, and the whole run sounds noticeably lazier than it does anywhere else — which people who come back notice at once and find oddly touching.',
     stickerHint: 'TESTED · PASSED with a second, older inspection tag underneath showing through the frost.',
     frostNote: 'Frost never leaves. It builds through the run, survives the door opening, and is still on the left panel an hour later.',
+    frost: { spreads: 'ferns', ink: 'white', heavy: 1.2, comes: [[0, 0], [1.5, 1]], stays: 'shut', goes: 400, keeps: 0.5, to: 'air', panels: ['front', 'left'] },
   },
   procedural: {
     seedStreams: ['scatter', 'weather', 'wildlife', 'radio', 'snow', 'tarn', 'machine'],

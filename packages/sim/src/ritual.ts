@@ -1647,7 +1647,7 @@ export function stepRitual(ritual: RitualState, dt: number = SIM_DT): void {
   const { machine } = ritual;
   // Its door opens for what is on its way to it.
   if (ritual.making === 'machine') machine.ajar = true;
-  stepMachine(machine, dt);
+  stepMachine(machine, dt, ritual.weather.temperatureC);
   // The sandwich exists the moment the machine finishes, but the player
   // does not see it until the door opens — the reveal happens in world. And it
   // is there because it was made, not because a door was opened.

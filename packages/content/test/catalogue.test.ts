@@ -968,6 +968,57 @@ describe('SM-01 flavour', () => {
       }
     }
   });
+
+  it('has no two machines that freeze over in the same way', () => {
+    const own = ENVIRONMENTS.map(({ machine: { frost } }) => JSON.stringify(frost));
+    expect(new Set(own).size).toBe(ENVIRONMENTS.length);
+  });
+
+  it('does what the note beside it says the frost does', () => {
+    const { frost: ashfall } = requireEnvironment('ashfall_barrens').machine;
+    expect([ashfall.on, ashfall.panels]).toEqual(['bloom', ['front', 'right']]);
+    expect(requireEnvironment('cedar_switchback').machine.frost.to).toBe('runs');
+    expect(requireEnvironment('cicada_bottoms').machine.frost.to).toBe('sheets');
+    expect(requireEnvironment('copperline_halt').machine.frost.on).toBe('chalk');
+    expect(requireEnvironment('longlight_shore').machine.frost.spreads).toBe('middle');
+    expect(requireEnvironment('mirror_flats').machine.frost).toMatchObject({ spreads: 'evenly', to: 'runs', on: 'salt' });
+    expect(requireEnvironment('pine_hollow').machine.frost.ink).toBe('blue');
+    expect(requireEnvironment('sweetgrass_coulee').machine.frost.ink).toBe('gold');
+    // "Frost never leaves", and only there.
+    expect(ENVIRONMENTS.filter(({ machine }) => machine.frost.keeps !== undefined).map(({ id }) => id)).toEqual(['meltwater_cirque']);
+    // "On the coldest nights the whole windward panel goes white before the blue phase even starts."
+    const { cold } = requireEnvironment('loonwater_narrows').machine.frost;
+    expect(cold!.comes.find(([, come]) => come > 0.8)![0]).toBeLessThan(0);
+    // "The heaviest frost pattern the machine ever produces."
+    const heaviest = [...ENVIRONMENTS].sort((a, b) => (b.machine.frost.heavy ?? 1) - (a.machine.frost.heavy ?? 1))[0]!;
+    expect(heaviest.id).toBe('foxglove_fells');
+    // "It is gone from the door within thirty seconds."
+    const { stays, goes } = requireEnvironment('lantern_mesa').machine.frost;
+    expect((stays as number) + goes).toBeLessThan(30);
+  });
+
+  it('turns away a frost that could not be', () => {
+    const base = requireEnvironment('pine_hollow');
+    const wrongWith = (frost: unknown): string[] =>
+      validateEnvironment({ ...base, machine: { ...base.machine, frost } }).map(({ path }) => path.replace('pine_hollow.machine.', ''));
+    const { frost } = base.machine;
+    expect(wrongWith(frost)).toEqual([]);
+    expect(wrongWith(undefined)).toEqual(['frost']);
+    expect(wrongWith({ ...frost, spreads: 'sideways' })).toEqual(['frost.spreads']);
+    expect(wrongWith({ ...frost, ink: 'green' })).toEqual(['frost.ink']);
+    expect(wrongWith({ ...frost, to: 'dust' })).toEqual(['frost.to']);
+    expect(wrongWith({ ...frost, on: 'moss' })).toEqual(['frost.on']);
+    expect(wrongWith({ ...frost, panels: ['back'] })).toEqual(['frost.panels[0]']);
+    // None of it is there to begin with, it comes later and later, and all of it is 1.
+    expect(wrongWith({ ...frost, comes: [[0, 0.2], [1, 1]] })).toEqual(['frost.comes[0][1]']);
+    expect(wrongWith({ ...frost, comes: [[0.5, 0], [0.2, 1]] })).toEqual(['frost.comes[1][0]']);
+    expect(wrongWith({ ...frost, comes: [[0, 0], [1, 1.4]] })).toEqual(['frost.comes[1][1]']);
+    expect(wrongWith({ ...frost, comes: [[0, 0]] })).toEqual(['frost.comes']);
+    expect(wrongWith({ ...frost, stays: 'open' })).toEqual(['frost.stays']);
+    expect(wrongWith({ ...frost, goes: 0 })).toEqual(['frost.goes']);
+    expect(wrongWith({ ...frost, keeps: 1 })).toEqual(['frost.keeps']);
+    expect(wrongWith({ ...frost, cold: { belowC: 2, comes: [[-0.6, 0.1], [0, 1]] } })).toEqual(['frost.cold.comes[0][1]']);
+  });
 });
 
 describe('performance hints', () => {

@@ -391,6 +391,7 @@ export const COPPERLINE_HALT: EnvironmentManifest = {
       'Standing under a lamp post on a station platform, this unit looks more like railway equipment than catering equipment, and it has been treated as such: there is a chalked mark on the side in the same hand as the sleeper stack, and somebody has wired a spare fuse to the handle with copper wire in case it is ever needed. It never has been.',
     stickerHint: 'LOT 14 and a rail-company property transfer label, both of them older than the unit.',
     frostNote: 'The frost picks out the chalk mark as a dark line and then erases it as it thaws, and the mark is always back next visit.',
+    frost: { spreads: 'ferns', ink: 'white', comes: [[0.03, 0], [0.7, 0.74], [1.4, 1]], stays: 3, goes: 70, to: 'drops', panels: ['right'], on: 'chalk' },
   },
   procedural: {
     seedStreams: ['scatter', 'weather', 'wildlife', 'radio', 'objects', 'traces', 'machine'],

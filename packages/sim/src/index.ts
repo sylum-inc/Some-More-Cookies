@@ -20,6 +20,7 @@ export * from './place.js';
 export * from './heatfield.js';
 export * from './roasting.js';
 export * from './assembly.js';
+export * from './frost.js';
 export * from './machine.js';
 export * from './sandwich.js';
 export * from './weather.js';

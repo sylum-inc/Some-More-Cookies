@@ -193,6 +193,8 @@ serial number. Try a different program on your second run.
   Amber for the hot phase, blue for the cold one. Did the transition land?
 - **Time it.** A standard run is about fifty seconds. Was that too long? Too
   short? At what second did your attention start to wander?
+- Watch the frost on the window from the first of it to the last. Then make one at
+  another campsite. Could you tell from the frost that you were somewhere else?
 - With headphones on: did the compressor, the relays, the latch and the frost
   crackle tell you what was happening without any text? **Nobody has heard
   this.** Anything that sounds wrong, thin, harsh, or like a video game rather

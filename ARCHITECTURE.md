@@ -65,6 +65,7 @@ Pure, deterministic, framework-free. Fixed-timestep, explicitly advanced by the 
 | `roasting` | Per-patch thermal marshmallow model (moisture → browning → char → ignition → melt/sag) |
 | `assembly` | Freeform placement with magnetic assist, alignment/squish/crumb/smear record |
 | `machine` | SM-01 state machine, serialization, wear, quirks, run telemetry |
+| `frost` | The frost on the outside of it: when it comes and what becomes of it, in each campsite's own way. Nothing that comes out of the machine goes by it |
 | `sandwich` | Deterministic derivation of the finished sandwich from roast + assembly + machine |
 | `eating` | Bite geometry state, crumbs, fracture |
 | `weather` | Evolving weather state, transitions, and what there is in the sky on a rare night: how much of it can be seen, and how much a radio hears |
@@ -1046,9 +1047,32 @@ it. `LAYOUT.assemblyTable` is the only place that says where it is.
   nearest sampling keeps whichever half of a letter it lands on.
 - **The inside is a freezer** (`render/chamber.ts`): a pressed liner, the cold
   plate's pipe, rails and a punched tray.
-- **Frost is a drawing of when.** `render/rime.ts` paints ferns growing in from
-  the seams and stores how early each texel freezes. Growing it is one number,
-  `alphaTest`, and nothing has to blend.
+- **Frost is a drawing of when.** `render/rime.ts` works out once, for each place on the
+  window, the door and the cabinet, when it freezes and when it is clear again, and painting
+  it is asking every place in turn. It lies on the front of the glass. It had been behind it,
+  and the glass is smoked.
+- **No two campsites' machines freeze over alike.** `machine.frost` in a campsite's file is the
+  sentence beside it (`frostNote`), done. It says if it grows in ferns from the edges in, comes
+  all over at once like breath or spreads from the middle in an oval; what colour it is; when
+  it comes, and how soon on a very cold night; which sides of the cabinet it gets to; how long it
+  stays; and whether it goes to nothing, to drops, down in runs or off in sheets. It says what is
+  there before any of it as well: a bloom at Ashfall Barrens, a line of salt at Mirror Flats
+  that the water takes along, a chalk mark at Copperline Halt that goes for the evening. A test
+  takes each of them through a run and wants to be able to tell every two of them apart.
+- **It is the outside, and nothing that comes out goes by it.** How frosted a s'more is goes by
+  how cold it got in there (`MachineState.frost`), which is the same everywhere.
+  `packages/sim/src/frost.ts` steps the other (`MachineState.outside`).
+- **Its times are for the programme that most people press.** The freeze begins at 0 and is over at
+  1, and as long as the door is shut a second of it is as long as the programme makes it. So
+  what is on the door when it opens is what the file says, whichever of the three they chose.
+- **There is as much new to see in the last ten seconds as in the first.** A fern has one tip to
+  begin with and a hundred later on. Frost that came at one speed was nothing for ten seconds and
+  then everything.
+- **One sheet of it is painted in a picture, and each has its turn**: the door, the cabinet, the
+  chamber. In the same order every time, a slow machine only ever got to the first of them,
+  and the frost stopped at the edge of the door.
+- **Somebody who is having the picture read to them is told what it does** (`describeFrost`), once
+  when it comes and once when it goes. Nobody else is, because they can see it.
 - **What is on the tray is not what is in the hand.** `ritual.onTray` is the one
   that is waiting, and `ritual.sandwich` is the one they have or had last. Taking it
   is what moves it from the one to the other, and only a machine with nothing on its

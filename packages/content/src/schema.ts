@@ -19,7 +19,7 @@
  *    something is not expressible, and the validator rejects any attempt.
  */
 
-import type { ActivityWindow, ComesIn, GiftSpec, HappeningSpec, OnAir, RadioBlock, SkyEvent, SortsOfWood, WeatherKind, WeatherProfile, WildlifeHaunt } from '@somemore/sim';
+import type { ActivityWindow, ComesIn, FrostWays, GiftSpec, HappeningSpec, OnAir, RadioBlock, SkyEvent, SortsOfWood, WeatherKind, WeatherProfile, WildlifeHaunt } from '@somemore/sim';
 
 /* -------------------------------------------------------------------------- */
 /* Small shared shapes                                                        */
@@ -764,13 +764,10 @@ export interface MachineFlavour {
   readonly flavourNote: string;
   /** The sticker or stamp the local unit tends to carry. */
   readonly stickerHint: string;
-  /**
-   * How frost comes and goes on it in this environment's air.
-   *
-   * Not said to anybody, because it is not to be seen yet: what the machine
-   * frosts over with is the same at all twelve.
-   */
+  /** How frost comes and goes on it in this environment's air. Not said to anybody: `frost` is this, done. */
   readonly frostNote: string;
+  /** And the same as the machine does it: what it looks like, when it comes, when it goes and what to. */
+  readonly frost: FrostWays;
 }
 
 /* -------------------------------------------------------------------------- */

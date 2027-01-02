@@ -2152,6 +2152,15 @@ descending chirp", and people doing that for ten minutes. A stone that is skippe
 touches, and a second and a half later so does the wall. And a creek is as loud as it is high: at Cedar Switchback that
 "drives the entire audio bed", and it had been the same every evening.
 
+**And each machine freezes over in a way of its own** (S34). A run is most of a minute with nothing to do but watch it, at
+every s'more, and it was the same minute at all twelve campsites: white specks, all of them there after nine seconds of
+fifty, and on the window behind the glass, which is smoked. Each campsite's file has a sentence about it, and the machine
+does what that says now. At Sweetgrass Coulee the frost is a faint gold, because of the dust in it. At Longlight Shore it is
+an oval, because it loses at the corners. At Lantern Mesa it is gone before the s'more is done. At Cedar Switchback it runs
+down the door as water, and at Cicada Bottoms it comes off in sheets as the door swings open, and the deck steams. At
+Meltwater Cirque there is some before anybody has pressed anything. Until the door opens there is something new to see every
+few seconds, and somebody who is having the picture read to them is told of it. What comes out is what it always was.
+
 **With less to move, nobody is swung about** (S31). Somebody who had asked for that was spared
 the bob of the walk and the shake, which are the small part of it. They were still carried in
 along the trail, down to the coals, over to the stump, over to the machine and half way round
@@ -2342,8 +2351,8 @@ What turned up on the way:
   comes and goes on the machine there, and the page meant to say so as the door opened. What told
   it that the door had opened was cleared before it looked, so it never had. Once that was mended
   there it was, twenty to thirty words across the one picture that all of this is for, and at most
-  campsites not true either: the frost is the same at all twelve. It is not said, and is a row of
-  its own below (S34).
+  campsites not true either: the frost was the same at all twelve. It is true now (S34), and it is
+  still not said, because it is there to be seen.
 - **The mix that has everything in it had no machine.** The tool that renders the sounds pressed
   the latch before the door had closed, so all it ever did there was shut its door. It is pressed
   when it will have it now, it runs, and the limiter still holds.
@@ -2402,7 +2411,7 @@ method, and what each tool can and cannot prove, is in
 | Retained heap growth | **0.264 B/step over 115,200 steps** (32 simulated minutes) | flat, no leak |
 | ≤ 120 draw calls | **87 peak**, at arrival | 73 % |
 | ≤ 75,000 triangles | 50,394, at arrival | 67 % |
-| ≤ 24 MB textures | 7.18 MB, at the reveal | 30 % |
+| ≤ 24 MB textures | 7.28 MB, at the reveal | 30 % |
 | ≤ 200 draw calls and 88,000 triangles on the `high` setting | 162 and 84,630, both at Cedar Switchback | 81 % and 96 % |
 | ≤ 6 dynamic lights in the world, ≤ 10 in the anchored close-ups | 5, and 10 in reveal/eating | accepted, and the budget rewritten to say so |
 | Audio: no clipping | **0 clipped samples across 25 sounds**, largest DC offset 0.0064 | pass |
@@ -2521,7 +2530,7 @@ Recorded plainly, because a plan that only lists wins is not a plan.
 | S31 | ~~Nobody has looked at some of it.~~ **Closed** (Session 26). The other people at a shared fire were boxes, and everybody there had everybody's s'more in their hand; with reduced motion everybody was still swung about; and the lighthouse was a dot, shining through a cliff. All of that has been looked at since, and put right. | What had not been looked at had something wrong with it every time. | — |
 | S32 | ~~Small things.~~ **Closed** (Session 26). There is deep water, and there are footprints. The oystercatcher stands on a rock of its own. An arm in the water is the colour of the water. And everything that is said can be read, and every button pressed, with the largest letters on the smallest phone. | Each was small, and they were in every visit. | — |
 | S33 | ~~Fifty-two sounds are a caption and nothing else~~, and every animal has a voice made out of the letters of its name. **Closed** (Session 26). All fifty-four are heard, from where they are; each animal says what its own note says it says, or nothing; and the wind, the water, whatever sings and what is underfoot are that campsite's. | Somebody who can hear was told that they had just heard something. | Ears (S7). |
-| S34 | **The frost is the same on all twelve machines.** Each campsite's file says how it comes and goes there (`machine.frostNote`): a very faint gold at Sweetgrass Coulee, because it picks up the dust as it forms; a clean oval at Longlight Shore, where it loses at the corners; thick and gone in running water at Cedar Switchback; still on the panel an hour later at Meltwater Cirque. | It is most of a minute with nothing to do but watch it, at every s'more. | `render/rime.ts` paints when each place on the glass gets some, and `stepMachine` says how fast. What the file says can be said again where it is true, and while the frost is coming rather than over what comes out. |
+| S34 | ~~The frost is the same on all twelve machines.~~ **Closed** (Session 26). It comes, looks and goes the way each campsite's file says, and any two of them can be told apart. | It was most of a minute with nothing to do but watch it, at every s'more. | — |
 | S35 | **At a shared fire one s'more is made at a time.** There is one stick, one stump and one machine, so the second person waits until the first has theirs off the tray, and somebody who has wandered off with the page still open in front of them keeps it. (A page that nobody is looking at lets go after five minutes.) One torch is on the wire, so only one person's light is seen by the others. When a page's world has to be put together again after a lost connection, its own small things begin again: the torch in the hand, the rod, the seat, what the landmarks have said. And a page that is opened again half-way through eating has nothing in its hand; it is in the Passport. | Two to four people are meant to be there, and most of them watch. | More than one needs intents that say which (`hold_component` and `place_component` name nothing), and a ritual that has several. |
 | S36 | ~~There is still too much to read.~~ **Closed** (Session 26). One plate of words at a time, two short rows at the most, nothing said that can be seen, each hint and each remark once ever, and lines of its own in each campsite's file (`says`). | Up to four of them were up at once, over what they were about. | — |
 | S37 | ~~Most of what there is to find is four plain shapes, and in the wrong places.~~ **Closed** (Session 26). All twenty-eight of the things that are found by getting down to them and looking are where their campsite's file says, and are what it says. What somebody finds only once leaves something behind. | They were the last of the stand-ins, and they are looked at from half a metre away. | — |
@@ -2529,6 +2538,7 @@ Recorded plainly, because a plan that only lists wins is not a plan.
 | S39 | ~~The wood is not where the campsite says it is kept.~~ **Closed** (Session 26). All thirty-nine woods are kept by what their campsite's file says, each of them looks like that wood, and there are as many pieces as it says there are. | It is the same as S37, and everybody who feeds the fire sees it. | — |
 | S40 | ~~There are stars in the fog.~~ **Closed** (Session 26). It has the sky in it, and everything that is further off than the campsite's file says, and the fire and the torch light it. | Nine campsites have it, and at Foxglove Fells it is the weather that the place is for. | — |
 | S41 | ~~What a radio station plays is not what its note says it plays, and two bands out of three cannot be tuned by hand.~~ **Closed** (Session 26). All fifty-four play what is written down for them and come and go as it says, whoever talks is saying words, and a hand can find every one of them. | Somebody puts a hand on the radio in most evenings. | Ears (S7). |
+| S42 | **What is said of a campsite's own machine is not on it.** "Somebody scrapes the moss off, and it always comes back", and there is none at Cedar Switchback. At Cicada Bottoms there is no puddle under one foot, and no stain in the shape of the machine. At Copperline Halt no spare fuse is wired to the handle, at Pine Hollow it does not stand on a pad, and at Lantern Mesa the top of it is not bleached. The salt has not been at it at Longlight Shore, there is no dust on it at Sweetgrass Coulee nor a tally inside its panel, and at Foxglove Fells and Loonwater Narrows it stands on the ground like any other. What is told of its habits is not so either: the door shuts the first time at Pine Hollow and wants no second push at Foxglove Fells, a run at Lantern Mesa is as long as anywhere, and it sounds no lazier at Meltwater Cirque. | It is told at each of them, and there is nothing that somebody looks at for longer. | `render/textures.ts` paints one cabinet for all twelve. What the frost comes over is there already (`machine.frost.on`): the bloom at Ashfall Barrens, the salt line at Mirror Flats and the chalk mark at Copperline Halt. |
 | S7 | **Audio is unheard.** Seven hundred tests cover its maths, its loudness, its scheduling and whether it does what the campsites' files say it does; no human has listened to it. | The SM-01's mechanical narrative is carried by sound, and so is most of what a night is like. | Someone with speakers. `npm run audio:soundscape` leaves a WAV of each night and each far-off sound in `artifacts/audio`, and `npm run audio:record` takes them down from the game itself. |
 
 ---

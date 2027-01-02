@@ -19,7 +19,7 @@
  */
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useFrame } from '@react-three/fiber';
+import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import {
   canPerform,
@@ -74,7 +74,7 @@ import {
   buildSlabFrame,
 } from '../render/machineShell.js';
 import { createPlateTexture, createReadoutTexture, paintReadout } from '../render/machinePrint.js';
-import { DOOR_RIME, createRimeTexture, doorPanes, rimeAt } from '../render/rime.js';
+import { Rime, Scraps, cabinetRime, createGlow, doorRime, type RimeSheet } from '../render/rime.js';
 import {
   MACHINE_ATLAS_SIZE,
   MACHINE_DOOR_ATLAS_SIZE,
@@ -177,6 +177,27 @@ function spill(geometry: THREE.BufferGeometry, t: number, strength: number, day:
   breadth.needsUpdate = true;
 }
 
+/** And what comes up off a warm deck where the frost has come down on it. */
+const OFF_THE_DECK = 16;
+
+function steamOff(geometry: THREE.BufferGeometry, t: number, wet: number, day: number): void {
+  const position = geometry.getAttribute('position') as THREE.BufferAttribute;
+  const color = geometry.getAttribute('color') as THREE.BufferAttribute;
+  const breadth = geometry.getAttribute('breadth') as THREE.BufferAttribute;
+  for (let i = 0; i < OFF_THE_DECK; i++) {
+    const up = (t * 0.17 + i / OFF_THE_DECK) % 1;
+    const [side, own] = [((i * 0.618034) % 1) * 2 - 1, (i * 0.754878) % 1];
+    const at = BREATHS + i;
+    position.setXYZ(at, -0.12 + side * 0.5 + Math.sin(up * 4 + i) * 0.05, 0.06 + up * (0.42 + own * 0.2), 0.42 + own * 0.45 + up * 0.08);
+    const lit = 0.55 + 0.4 * day - up * 0.15;
+    color.setXYZW(at, 0.94 * lit, 0.96 * lit, lit, wet * 0.34 * Math.min(1, up / 0.15) * (1 - up) ** 1.4);
+    breadth.setX(at, 0.8 + up * 1.3 + own * 0.3);
+  }
+  position.needsUpdate = true;
+  color.needsUpdate = true;
+  breadth.needsUpdate = true;
+}
+
 export function Machine({
   machine,
   settings,
@@ -194,7 +215,11 @@ export function Machine({
   const chamberLightRef = useRef<THREE.PointLight>(null);
   const coldLightRef = useRef<THREE.PointLight>(null);
   const doorRimeRef = useRef<THREE.Mesh>(null);
-  const rimeRef = useRef<THREE.Mesh>(null);
+  const cabinetRimeRef = useRef<THREE.Mesh>(null);
+  const chamberRimeRef = useRef<THREE.Mesh>(null);
+  const scrapsRef = useRef<THREE.Mesh>(null);
+  /** Which sheet of frost is painted next. */
+  const turn = useRef(0);
   const vapourRef = useRef<THREE.Points>(null);
   const [hovered, setHovered] = useState<string | null>(null);
 
@@ -332,28 +357,60 @@ export function Machine({
    * swings and because each machine freezes its own way.
    */
   const rime = useMemo(() => {
-    const grown = (map: THREE.DataTexture): THREE.MeshStandardMaterial => {
-      const material = createPs1Material({ tier: 'ps1Plus', settings, map, roughness: 0.55 });
-      material.alphaTest = rimeAt(0);
-      return material;
+    const { serial, quirks } = machine.identity;
+    const { ways } = machine.outside;
+    const on = (sheet: Rime, geometry: THREE.BufferGeometry, lit: THREE.Texture = sheet.texture) => {
+      const material = createPs1Material({
+        tier: 'ps1Plus', settings, map: sheet.texture, roughness: 0.7,
+        emissive: 0x000000, emissiveMap: lit,
+      });
+      material.alphaTest = 0.5;
+      return { sheet, geometry, material, shown: '' };
     };
-    const { serial } = machine.identity;
+    const laid = (name: string, { across, down, panes, runs, geometry }: RimeSheet, lit?: THREE.Texture) =>
+      on(new Rime(across, down, ways, `${serial}-${name}`, panes, runs), geometry, lit);
+    const layout = doorRime(ways);
+    const glow = createGlow(layout.glass);
+    const door = laid('door', layout, glow);
+    const falls = ways.to === 'sheets' ? new Scraps(door.sheet, serial) : null;
+    const scraps = falls && { falls, material: createPs1Material({ tier: 'ps1Plus', settings, map: falls.texture, roughness: 0.7, emissive: 0x000000, emissiveMap: falls.texture, side: THREE.DoubleSide }) };
+    if (scraps) scraps.material.alphaTest = 0.5;
     return {
-      door: grown(createRimeTexture(DOOR_RIME.across, DOOR_RIME.down, `${serial}-door`, doorPanes())),
-      chamber: grown(createRimeTexture(RIME_SHEET.across, RIME_SHEET.down, serial)),
+      // What is on the glass has the chamber's lamp behind it.
+      door,
+      scraps,
+      cabinet: laid('cabinet', cabinetRime(ways, quirks.some(({ id }) => id === 'early-frost'))),
+      // In there it is the machine's own cold and nobody's weather.
+      chamber: on(new Rime(RIME_SHEET.across, RIME_SHEET.down, { ...ways, spreads: 'ferns', to: 'air', on: undefined }, serial), createRimeGeometry()),
+      glow,
     };
-  }, [machine.identity, settings]);
+  }, [machine.identity, machine.outside, settings]);
   useEffect(
     () => () => {
-      for (const material of [rime.door, rime.chamber]) {
-        material.map?.dispose();
+      for (const { sheet, geometry, material } of [rime.door, rime.cabinet, rime.chamber]) {
+        sheet.texture.dispose();
+        geometry.dispose();
         material.dispose();
       }
+      rime.glow.dispose();
+      rime.scraps?.falls.texture.dispose();
+      rime.scraps?.falls.geometry.dispose();
+      rime.scraps?.material.dispose();
     },
     [rime],
   );
+  const { gl, camera, scene } = useThree();
+  useEffect(() => {
+    // Before anybody could have got as far as the lever, so that nothing sticks when the first of it comes.
+    const later = window.setTimeout(() => {
+      for (const { geometry, material } of [rime.door, ...(rime.scraps ? [{ geometry: rime.scraps.falls.geometry, material: rime.scraps.material }] : [])]) {
+        void gl.compileAsync(new THREE.Mesh(geometry, material), camera, scene).catch(() => undefined);
+      }
+    }, 3000);
+    return () => window.clearTimeout(later);
+  }, [rime, gl, camera, scene]);
   const inside = useMemo(
-    () => ({ liner: createLinerGeometry(), tray: createTrayGeometry(), rime: createRimeGeometry() }),
+    () => ({ liner: createLinerGeometry(), tray: createTrayGeometry() }),
     [],
   );
   useEffect(() => () => Object.values(inside).forEach((geometry) => geometry.dispose()), [inside]);
@@ -459,9 +516,10 @@ export function Machine({
   // Cold air that spills out when the door opens.
   const vapourGeometry = useMemo(() => {
     const geometry = new THREE.BufferGeometry();
-    geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(BREATHS * 3), 3));
-    geometry.setAttribute('color', new THREE.BufferAttribute(new Float32Array(BREATHS * 4), 4));
-    geometry.setAttribute('breadth', new THREE.BufferAttribute(new Float32Array(BREATHS), 1));
+    const many = BREATHS + OFF_THE_DECK;
+    geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(many * 3), 3));
+    geometry.setAttribute('color', new THREE.BufferAttribute(new Float32Array(many * 4), 4));
+    geometry.setAttribute('breadth', new THREE.BufferAttribute(new Float32Array(many), 1));
     return geometry;
   }, []);
   const vapourMaterial = useMemo(() => {
@@ -588,20 +646,45 @@ export function Machine({
     }
 
     // --- Frost ------------------------------------------------------------
-    rime.door.alphaTest = rimeAt(machine.frost);
-    // Less of it in there, so that there is somewhere for the s'more to be.
-    rime.chamber.alphaTest = rimeAt(machine.frost * 0.72);
-    if (doorRimeRef.current) doorRimeRef.current.visible = machine.frost > 0.01;
-    if (rimeRef.current) rimeRef.current.visible = machine.frost > 0.01;
+    const { come, gone, washed } = machine.outside;
+    const sheets = [
+      { on: rime.door, mesh: doorRimeRef.current, much: come, less: gone },
+      // Less of it in there, so that there is somewhere for the s'more to be.
+      { on: rime.chamber, mesh: chamberRimeRef.current, much: machine.frost * 0.72, less: 0 },
+      { on: rime.cabinet, mesh: cabinetRimeRef.current, much: come, less: gone },
+    ];
+    let painted = false;
+    sheets.forEach((_, i) => {
+      // One of them at a time, and every one of them in its turn.
+      const which = (turn.current + i) % sheets.length;
+      const { on, mesh, much, less } = sheets[which]!;
+      const any = much > 0.005 || on.sheet.marked;
+      if (mesh) mesh.visible = any && (mesh.visible || !painted || on.shown !== '');
+      // And only when there is anything new to see, which is not every frame.
+      const now = [much, less, washed].map((part) => Math.round(part * 200)).join();
+      if (!any || now === on.shown || painted) return;
+      painted = true;
+      turn.current = which + 1;
+      on.shown = now;
+      on.sheet.show(much, less, washed);
+      if (mesh) mesh.visible = true;
+    });
+    if (rime.scraps && scrapsRef.current && door) scrapsRef.current.visible = rime.scraps.falls.step(settings.reducedMotion ? 1 : come > 0 ? gone : 1, door, delta);
+    rime.door.material.emissive.copy(enamel.emissive).multiplyScalar(level * 0.8 * settings.fireBrightness * shimmer * (1 - machine.door));
 
     // --- Cold air -----------------------------------------------------------
     const vapour = vapourRef.current;
     if (vapour) {
-      vapour.visible = machine.vapour > 0.01;
+      const { wet } = machine.outside;
+      const spills = machine.vapour > 0.01;
+      vapour.visible = spills || wet > 0.01;
       if (vapour.visible) {
         vapourMaterial.size = pointSize(BREATH_M, state.camera);
         vapourMaterial.opacity = seenThroughIt(vapour.getWorldPosition(OUT_OF_IT).distanceTo(state.camera.position));
-        spill(vapourGeometry, settings.reducedMotion ? 0 : t, machine.vapour, 1 - night);
+        const still = settings.reducedMotion ? 0 : t;
+        if (spills) spill(vapourGeometry, still, machine.vapour, 1 - night);
+        if (wet > 0.01) steamOff(vapourGeometry, still, wet, 1 - night);
+        vapourGeometry.setDrawRange(spills ? 0 : BREATHS, (spills ? BREATHS : 0) + (wet > 0.01 ? OFF_THE_DECK : 0));
       }
     }
 
@@ -693,7 +776,9 @@ export function Machine({
 
       {/* --- Chamber and door ------------------------------------------- */}
       <mesh material={steel} geometry={inside.liner} />
-      <mesh ref={rimeRef} material={rime.chamber} geometry={inside.rime} visible={false} />
+      <mesh ref={chamberRimeRef} name="chamber-rime" material={rime.chamber.material} geometry={rime.chamber.geometry} visible={false} />
+      <mesh ref={cabinetRimeRef} name="cabinet-rime" material={rime.cabinet.material} geometry={rime.cabinet.geometry} visible={false} />
+      {rime.scraps && <mesh ref={scrapsRef} name="fallen-rime" material={rime.scraps.material} geometry={rime.scraps.falls.geometry} visible={false} frustumCulled={false} />}
 
       <mesh name="tray" material={steel} geometry={inside.tray} receiveShadow />
 
@@ -771,14 +856,7 @@ export function Machine({
         {/* Frost, on the glass and then on the enamel round it. A sheet over
             the whole cabinet washed it out to a white slab, and it is the door
             that somebody is looking at. */}
-        <mesh
-          ref={doorRimeRef}
-          material={rime.door}
-          position={[DOOR.x, DOOR.y, DOOR.z + DOOR.depth / 2 + 0.0015]}
-          visible={false}
-        >
-          <planeGeometry args={[DOOR.width, DOOR.height]} />
-        </mesh>
+        <mesh ref={doorRimeRef} name="door-rime" material={rime.door.material} geometry={rime.door.geometry} visible={false} />
         {/* Door gasket, a rubber frame with the same hole in it */}
         <mesh material={rubber} geometry={doorGasket} />
         {/* Handle */}

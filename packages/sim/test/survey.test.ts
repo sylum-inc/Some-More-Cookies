@@ -107,6 +107,22 @@ describe('surveying the campsite', () => {
     expect(spoken).not.toMatch(/water-edge|some-place-nobody-named/);
   });
 
+  it('says what is coming down and what is overhead, as it is now', () => {
+    const ritual = ritualAt();
+    const asked = (kind: (typeof ritual.weather)['kind'], over: Partial<typeof ritual.weather> = {}, dark = 1): string => {
+      Object.assign(ritual.weather, { kind, precipitation: 0, fog: 0.04, cloudCover: 0.05, windSpeed: 0.6, ...over });
+      Object.assign(ritual.stargazing.sky, { dark });
+      return surveySurroundings(ritual, createPlayer(vec3(4, 0, 0)), world()).join(' ');
+    };
+    expect(asked('rain', { precipitation: 0.7, cloudCover: 1 })).toContain('raining hard');
+    // Snow was rain, to anybody who could not see it.
+    for (const precipitation of [0.2, 0.5]) expect(asked('snow', { precipitation, cloudCover: 0.95, fog: 0.45 })).toMatch(/snow(?!.*rain)/);
+    // And a night that nobody could see six metres in was "still".
+    expect(asked('fog', { precipitation: 0.02, fog: 0.9, cloudCover: 0.7, windSpeed: 0.35 })).toMatch(/thick fog(?!.*stars)/);
+    expect(asked('clear')).toContain('the stars are out');
+    expect(asked('clear', {}, 0), 'while the sun is going down').not.toContain('the stars are out');
+  });
+
   it('always says something, even standing in an empty part of the campsite', () => {
     const player = createPlayer(vec3(12, 0, 12));
     const lines = surveySurroundings(ritualAt(), player, createWorld({ radius: 14, seed: 7 }));

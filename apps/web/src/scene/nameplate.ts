@@ -12,6 +12,7 @@
 
 import * as THREE from 'three';
 import { CELL_HEIGHT, blitText, integerTextScale, measureText } from '../render/bitmapFont.js';
+import { seenThroughIt } from '../render/mist.js';
 
 /** Painted a texel to a dot, with a dark edge all the way round every letter so that it can be read against the flames and against snow. */
 export function paintName(name: string): { texels: Uint8Array; w: number; h: number } {
@@ -83,11 +84,13 @@ export class Nameplate {
    * across and down, and says what part of the picture that is. Nothing, if
    * nobody could see it.
    */
-  put(at: Readonly<THREE.Vector3>, camera: THREE.PerspectiveCamera, [across, down]: readonly [number, number], opacity: number, textScale: number, others: readonly Patch[]): Patch | null {
+  put(at: Readonly<THREE.Vector3>, camera: THREE.PerspectiveCamera, [across, down]: readonly [number, number], much: number, textScale: number, others: readonly Patch[]): Patch | null {
     const { mesh } = this;
-    mesh.material.opacity = opacity;
     EYE.copy(at).applyMatrix4(camera.matrixWorldInverse);
     const depth = -EYE.z;
+    // Nobody is called anything whom the fog has in it.
+    const opacity = much * seenThroughIt(EYE.length());
+    mesh.material.opacity = opacity;
     mesh.visible = opacity > 0.03 && depth > 0.3;
     if (!mesh.visible) return null;
     /** How many metres a dot is, that far away: high, and wide, which is not quite the same where the picture is not a whole number of them. */

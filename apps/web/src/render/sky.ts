@@ -10,6 +10,8 @@
 import * as THREE from 'three';
 import { DOME_ALOFT, DOME_BAND, SUNWARD } from './daylight.js';
 import { MOON_GLSL } from './moon.js';
+import { MIST, MIST_GLSL } from './mist.js';
+import { DEFAULT_RENDER_SETTINGS, QUANTISE_GLSL, followDither, type RenderSettings } from './ps1.js';
 import { LIGHTS, SKY_LIGHTS_GLSL } from './skyLights.js';
 
 /**
@@ -90,6 +92,7 @@ export const SKY = {
   /** Full-frame lightning, 0..1. Zero whenever motion is reduced. */
   uFlash: { value: 0 } as THREE.IUniform<number>,
   ...LIGHTS,
+  ...MIST,
 };
 
 /**
@@ -132,6 +135,7 @@ uniform vec2 uWisps;
 uniform vec3 uWispsLit;
 uniform float uSkyTime;
 uniform float uFlash;
+${MIST_GLSL}
 ${MOON_GLSL}
 /* 1 facing that way, 0 with your back to it. The same curve the fog uses. */
 float skyToward(vec3 dir, vec3 way) {
@@ -271,9 +275,9 @@ vec3 skyColour(vec3 dir) {
  * light in an sRGB buffer, at half the value asked for, through two rounds of
  * art direction tuned against it.
  */
-export function createDomeMaterial(): THREE.ShaderMaterial {
-  return new THREE.ShaderMaterial({
-    uniforms: SKY,
+export function createDomeMaterial(settings: RenderSettings = DEFAULT_RENDER_SETTINGS): THREE.ShaderMaterial {
+  const material = new THREE.ShaderMaterial({
+    uniforms: { ...SKY },
     vertexShader: /* glsl */ `
       varying vec3 vDirection;
       void main() {
@@ -282,11 +286,20 @@ export function createDomeMaterial(): THREE.ShaderMaterial {
       }
     `,
     fragmentShader: /* glsl */ `
+      ${QUANTISE_GLSL}
       ${SKY_GLSL}
       varying vec3 vDirection;
       void main() {
-        gl_FragColor = vec4(skyColour(normalize(vDirection)), 1.0);
+        vec3 dir = normalize(vDirection);
+        gl_FragColor = vec4(uMist.x < 1.0 ? skyColour(dir) : vec3(0.0), 1.0);
         #include <colorspace_fragment>
+        /* What is going out of sight in it has to come to this, to the dot. */
+        if (uMist.x > 0.0) {
+          vec3 mist = mix(gl_FragColor.rgb, mistColour(dir), uMist.x);
+          mist = mix(mist, mistFire(mist, dir, MIST_ENDS, 1.0), uMist.x);
+          if (uMistBeam.w > 0.0) mist = mistBeam(mist, dir, MIST_ENDS);
+          gl_FragColor.rgb = mix(mist, ps1Quantise(mist, gl_FragCoord.xy), uMist.x);
+        }
       }
     `,
     side: THREE.BackSide,
@@ -295,4 +308,6 @@ export function createDomeMaterial(): THREE.ShaderMaterial {
     fog: false,
     toneMapped: false,
   });
+  followDither(material, settings);
+  return material;
 }

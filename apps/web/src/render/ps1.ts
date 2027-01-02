@@ -21,6 +21,7 @@
 
 import * as THREE from 'three';
 import { SUNWARD } from './daylight.js';
+import { MIST, MIST_GLSL } from './mist.js';
 
 /** Material fidelity tiers (ARCHITECTURE §4.2). */
 export type MaterialTier = 'ps1' | 'ps1Plus' | 'hero';
@@ -178,13 +179,15 @@ vec4 ps1Snap(vec4 clipPosition) {
  * so with one fog a tree in the west faded to the orange of the east.
  */
 export const AIR_GLSL = /* glsl */ `
+${MIST_GLSL}
 uniform vec2 uAirSun;
 uniform vec3 uAirToward;
 uniform vec3 uAirAway;
 uniform vec4 uAirHaze;
 vec3 airToward(vec3 dir) {
   float across = dot(dir.xz, uAirSun) / max(length(dir.xz), 1e-4);
-  return mix(uAirAway, uAirToward, smoothstep(${SUNWARD.from.toFixed(3)}, ${SUNWARD.to.toFixed(3)}, across));
+  vec3 air = mix(uAirAway, uAirToward, smoothstep(${SUNWARD.from.toFixed(3)}, ${SUNWARD.to.toFixed(3)}, across));
+  return uMist.x > 0.0 ? mix(air, mistColour(dir), uMist.x) : air;
 }
 /* How much of it there is over this many metres, with this much of the way in the ground mist. */
 float airBetween(float away, float inMist) {
@@ -246,8 +249,18 @@ varying float vAffineW;
 varying float vViewDepth;
 ${QUANTISE_GLSL}
 ${AIR_GLSL}
-vec3 ps1Air(vec3 viewPosition) {
-  return airToward((vec4(-viewPosition, 0.0) * viewMatrix).xyz);
+vec3 ps1Way(vec3 viewPosition) {
+  return normalize((vec4(-viewPosition, 0.0) * viewMatrix).xyz);
+}
+vec3 ps1Air(vec3 viewPosition, float haze) {
+  vec3 dir = ps1Way(viewPosition);
+  vec3 air = airToward(dir);
+  return uMist.x > 0.0 ? mix(air, mistFire(air, dir, length(viewPosition), haze), uMist.x) : air;
+}
+/* As far off as it looks: thick fog goes by in banks, and there is more of it that way or less. */
+float ps1Off(vec3 viewPosition) {
+  float off = length(viewPosition);
+  return uMist.x > 0.0 ? off * (1.0 + 0.3 * uMist.x * mistBanks(ps1Way(viewPosition))) : off;
 }
 
 vec2 ps1Uv(vec2 perspectiveUv) {
@@ -264,13 +277,18 @@ vec2 ps1Uv(vec2 perspectiveUv) {
  * your head does not change it.
  */
 export const PS1_HAZE = /* glsl */ `max(
-    smoothstep(fogNear, fogFar, min(length(vViewPosition), ${CLEARING.toFixed(1)})),
+    smoothstep(fogNear, fogFar, min(ps1Off(vViewPosition), ${CLEARING.toFixed(1)})),
     airBetween(length(vViewPosition), 1.0)
   )`;
 
+/** And the torch in it, when it is thick enough for a beam. */
+export const PS1_BEAM = /* glsl */ `if (uMistBeam.w > 0.0) gl_FragColor.rgb = mistBeam(gl_FragColor.rgb, ps1Way(vViewPosition), length(vViewPosition));`;
+
 /** In place of three's own fog. Exported because what grows patches it again. */
 export const PS1_FOG = /* glsl */ `#ifdef USE_FOG
-  gl_FragColor.rgb = mix(gl_FragColor.rgb, ps1Air(vViewPosition), ${PS1_HAZE});
+  float haze = ${PS1_HAZE};
+  gl_FragColor.rgb = mix(gl_FragColor.rgb, ps1Air(vViewPosition, haze), haze);
+  ${PS1_BEAM}
 #endif`;
 
 /**
@@ -389,6 +407,7 @@ export const AIR = {
    * it are already standing in.
    */
   uAirHaze: { value: new THREE.Vector4(0, 0, 10, 0) } as THREE.IUniform<THREE.Vector4>,
+  ...MIST,
 };
 
 /** Sets the air for this frame. Every material reads it. */

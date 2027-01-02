@@ -12,6 +12,7 @@ import { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import type { BiteState, FireState, MarshmallowState, SandwichRecord } from '@somemore/sim';
+import { seenThroughIt } from '../render/mist.js';
 import { createPs1Material, type RenderSettings } from '../render/ps1.js';
 import { createIceCreamTexture, getTexture } from '../render/textures.js';
 import { buildSandwichGeometry, sandwichShell, smoreTexture } from '../render/smore.js';
@@ -177,6 +178,7 @@ export function RoastingStick({
     if (tongues) {
       tongues.visible = burning > 0.005;
       if (tongues.visible) {
+        flameMaterial.opacity = seenThroughIt(tongues.getWorldPosition(dummy.position).distanceTo(state.camera.position));
         for (let i = 0; i < TONGUES; i++) {
           const life = still ? 0.35 : (seconds * (1.1 + (i % 3) * 0.17) + i * 0.377) % 1;
           // Off the top half of it, from one end to the other.

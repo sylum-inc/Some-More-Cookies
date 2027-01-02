@@ -129,6 +129,7 @@ export const FOXGLOVE_FELLS: EnvironmentManifest = {
     skyEventChance: 0.14,
     skyEvents: ['moonbow', 'aurora', 'meteor-shower'],
     auroraHigh: 0.35,
+    fogClosesToM: 6,
     transitionSeconds: 120,
   },
   weatherCharacter: {

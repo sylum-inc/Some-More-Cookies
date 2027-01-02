@@ -544,6 +544,17 @@ describe('weather profiles', () => {
     expect(validateEnvironment(nowhere).map((issue) => issue.path)).toEqual([expect.stringContaining('weather.lightningBehind')]);
   });
 
+  it('says how near the fog comes where its file does, and nowhere that somebody could not see their own hand', () => {
+    const fells = ENVIRONMENTS.find(({ id }) => id === 'foxglove_fells')!;
+    // "On a bad one it closes to six metres and the fold becomes the entire world."
+    expect(fells.scene.fog.note).toContain('it closes to six metres');
+    expect(fells.weather.fogClosesToM).toBe(6);
+    for (const metres of [1, 400, Number.NaN]) {
+      const wrong = { ...fells, weather: { ...fells.weather, fogClosesToM: metres } };
+      expect(validateEnvironment(wrong).map((issue) => issue.path)).toEqual([expect.stringContaining('weather.fogClosesToM')]);
+    }
+  });
+
   it('keeps exposure, sky-event chance and transition times sane', () => {
     for (const environment of ENVIRONMENTS) {
       expect(environment.weather.exposure).toBeGreaterThanOrEqual(0);

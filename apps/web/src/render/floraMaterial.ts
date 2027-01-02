@@ -30,7 +30,7 @@ import {
   type LeafKind,
 } from './floraAtlas.js';
 import { GUST, GUST_GLSL } from './gust.js';
-import { PS1_FOG, PS1_HAZE, createPs1Material, type RenderSettings } from './ps1.js';
+import { PS1_FOG, PS1_BEAM, PS1_HAZE, createPs1Material, type RenderSettings } from './ps1.js';
 
 /** As hard as it blows, metres a second. What is over that does nothing more to a tree. */
 export const FULL_WIND_MS = 9;
@@ -303,8 +303,10 @@ if ( uFloraSnow > 0.0 ) {
 const FLORA_FOG = /* glsl */ `
 #ifdef USE_FOG
   float floraRise = clamp( normalize( vAirRay ).y, 0.0, 1.0 );
-  vec3 floraAir = mix( ps1Air( vViewPosition ), uFloraAloft, smoothstep( ${DOME_ALOFT.from.toFixed(3)}, ${DOME_ALOFT.to.toFixed(3)}, floraRise ) );
-  gl_FragColor.rgb = mix( gl_FragColor.rgb, floraAir, ${PS1_HAZE} );
+  float haze = ${PS1_HAZE};
+  vec3 floraAir = mix( ps1Air( vViewPosition, haze ), uFloraAloft, smoothstep( ${DOME_ALOFT.from.toFixed(3)}, ${DOME_ALOFT.to.toFixed(3)}, floraRise ) * ( 1.0 - uMist.x ) );
+  gl_FragColor.rgb = mix( gl_FragColor.rgb, floraAir, haze );
+  ${PS1_BEAM}
 #endif
 `;
 

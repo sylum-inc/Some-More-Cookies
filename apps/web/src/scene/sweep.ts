@@ -48,9 +48,11 @@ export const glowsTo = (spread: number, on: number): number => spread * (1 + 1.1
 /**
  * What of it is in the fog between you and it, which is most of what there is
  * to see in one: how big that is, radians, how bright, and how far off it is
- * to be hung, metres, so that the sea is behind it as well as the headland.
+ * to be hung, metres, so that the sea is behind it as well as the headland. In
+ * the thickest of it that is nearer than anything that has gone out of sight,
+ * and the middle of it is that far along the beam.
  */
-export const IN_THE_FOG = { spread: 0.3, hungM: 26 } as const;
+export const IN_THE_FOG = { spread: 0.3, hungM: 26, nearM: 9, swingsM: 190 } as const;
 export const inTheFog = (air: number, on: number): number => smoothstep(1.5, 8, air) * (0.22 + 0.78 * on);
 
 /* --- The beam ------------------------------------------------------------- */

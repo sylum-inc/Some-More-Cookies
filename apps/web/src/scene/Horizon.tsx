@@ -10,6 +10,7 @@ import { useEffect, useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { hasDiscovered, sinceBegan, sinceHeard, smoothstep, type DiscoveryState, type PlaceState, type SkyState, type WeatherState } from '@somemore/sim';
+import { inTheMist } from '../render/mist.js';
 import { AIR, QUANTISE_GLSL, followDither, releasePs1Material, type RenderSettings } from '../render/ps1.js';
 import { aroundTheEye } from '../render/sky.js';
 import {
@@ -145,6 +146,8 @@ export function Horizon({ skyline, settings, sky, weather, fire, place, discover
 const towards = (x: number, up: number, z: number, out: THREE.Vector3): THREE.Vector3 =>
   out.set(x, up, z).sub(EYE_AT).normalize();
 
+/** And kept, while that is somewhere else. */
+const WAY_TO_IT = new THREE.Vector3();
 const HERE = new THREE.Vector3();
 const ALONG = new THREE.Vector3();
 const ACROSS = new THREE.Vector3();
@@ -324,6 +327,7 @@ function FarLights({
     const at = geometry.getAttribute('aAt') as THREE.BufferAttribute;
     const colour = geometry.getAttribute('aColour') as THREE.BufferAttribute;
     const haze = AIR.uAirHaze.value;
+    const inIt = inTheMist(weather.fog);
 
     /** One that faces the eye, that way off and that far: a glow, and the lamp itself in the middle of it or not. */
     const square = (first: number, size: number, far: number, bright: number, lamp: boolean, behindM = 0): void => {
@@ -378,13 +382,23 @@ function FarLights({
         const seen = level;
         glow = glowsTo(light.spread, on) * small;
         level *= 0.16 + 1.5 * on;
-        square(lights.length * 4, IN_THE_FOG.spread, IN_THE_FOG.hungM, seen * inTheFog(air, on), false);
+        /*
+         * In the thickest of it there is no lamp to see and no edge to the beam,
+         * but a great soft piece of the fog that is brighter than the rest and
+         * goes round with it. And it is all on this side of what has gone in it.
+         */
+        level *= 1 - inIt;
+        WAY_TO_IT.copy(HERE);
+        ALONG.set(light.x + dx * IN_THE_FOG.swingsM, light.up - EYE, light.z + dz * IN_THE_FOG.swingsM).normalize();
+        HERE.lerp(ALONG, inIt).normalize();
+        square(lights.length * 4, IN_THE_FOG.spread * (1 + 0.8 * inIt), THREE.MathUtils.lerp(IN_THE_FOG.hungM, IN_THE_FOG.nearM, inIt), seen * inTheFog(air, on) * (1 + 0.7 * inIt), false);
+        HERE.copy(WAY_TO_IT);
         for (let part = 0; part <= BEAM_PARTS; part++) {
           const along = partAt(beam, part);
           // That far along it, from the eye; and across it, for somebody looking from here, so that it is never seen on its edge.
           ALONG.set(light.x + dx * along, light.up - EYE, light.z + dz * along);
           const off = ALONG.length();
-          const bright = seen * brightAt(beam, along, -(ALONG.x * dx + ALONG.z * dz) / off);
+          const bright = seen * brightAt(beam, along, -(ALONG.x * dx + ALONG.z * dz) / off) * (1 - inIt);
           ACROSS.set(dx, 0, dz).cross(ALONG).normalize().multiplyScalar(halfAt(beam, along));
           for (const side of [-1, 1] as const) {
             const corner = (lights.length + 1) * 4 + part * 2 + (side + 1) / 2;

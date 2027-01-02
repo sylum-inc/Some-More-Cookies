@@ -38,6 +38,7 @@ import {
   createWeedGeometry,
   kitTexture,
 } from '../render/kit.js';
+import { fadesInTheMist } from '../render/mist.js';
 import { createPs1Material, type RenderSettings } from '../render/ps1.js';
 import type { HeldSwing } from './cameraMotion.js';
 import { LitInTheHand, type HandRig } from './HandLights.js';
@@ -94,7 +95,7 @@ function useRod(): RodParts {
     run.setAttribute('position', new THREE.BufferAttribute(new Float32Array(CORNERS * 3), 3));
     // As bright as the sky behind it and a little over, or it is a white
     // thread hanging in the dark. The fog is the sky's colour already.
-    const thread = new THREE.LineBasicMaterial({ transparent: true, opacity: 0.55, toneMapped: false, fog: false });
+    const thread = fadesInTheMist(new THREE.LineBasicMaterial({ transparent: true, opacity: 0.55, toneMapped: false, fog: false }));
     const line = new THREE.Line(run, thread);
     line.name = 'fishing-line';
     line.frustumCulled = false;

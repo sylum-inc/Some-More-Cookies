@@ -654,6 +654,7 @@ vec4 landSeen(vec3 dir) {
    */
   vec3 behind = airToward(dir);
   float aloft = smoothstep(0.0, 0.06, dir.y);
+  aloft *= 1.0 - uMist.x;
   if (aloft > 0.0) behind = mix(behind, linearToOutputTexel(vec4(skyBehind(dir, vec3(0.0)), 1.0)).rgb, aloft);
   return vec4(mix(seen, behind, air), 1.0);
 }
@@ -708,6 +709,8 @@ export function createSkylineMaterial(settings: RenderSettings): THREE.ShaderMat
          */
         if (land.a < 0.5 && dir.y < 0.0) land = landSeen(vec3(dir.x, -dir.y, dir.z));
         if (land.a < 0.5) discard;
+        if (uMist.x > 0.0) land.rgb = mix(land.rgb, mistFire(land.rgb, dir, MIST_ENDS, 1.0), uMist.x);
+        if (uMistBeam.w > 0.0) land.rgb = mistBeam(land.rgb, dir, MIST_ENDS);
         gl_FragColor = vec4(ps1Quantise(land.rgb, gl_FragCoord.xy), 1.0);
       }
     `,

@@ -198,7 +198,7 @@ Browning follows a temperature-gated sigmoid rate; char begins above a higher th
 | Affine texture instability | UVs passed with `noperspective`-equivalent behaviour: multiply UV by `w` in the vertex shader, divide by an interpolated `w` in the fragment shader, blended by a per-material `affineness` factor. No corner counts as nearer than 1.5 m (`AFFINE_NEAR`): one behind the eye has a `w` below nothing, and the picture ran off its own cell into the next one on the sheet |
 | Pixelated textures | All procedural textures use `NearestFilter`, no mipmaps by default, small power-of-two sizes |
 | Dithering | Ordered 4×4 / 8×8 Bayer matrix applied in screen space during the post pass, with quantisation to a reduced colour depth (5:5:5 by default) |
-| Fog | Exponential vertex fog with a short, per-environment draw distance |
+| Fog | Per dot, into the colour of the sky behind it (4.1e), by how far each campsite's air lets somebody see. Thick fog is a thing of its own (4.1e-ii) |
 | Crunchy shadows | Low-resolution shadow maps with hard PCF-off comparison, plus baked-feel blob shadows for small props |
 | Restrained animation | Animation sampled at a reduced rate (10–15 Hz) and held, rather than smoothly interpolated |
 
@@ -611,6 +611,36 @@ Nobody has yet looked at the frame that praise was about. Where the arrived
 colour was black nobody can have approved it, so the authored intent stands;
 where it was a real colour on a real screen, somebody looked at it and said yes,
 and the authored name is not evidence of what they wanted.
+
+### 4.1e-ii Being in a cloud
+
+"On a bad one it closes to six metres and the fold becomes the entire world." Thick fog was the
+distance of any other evening, and nearer. So overhead it was as clear as ever, with stars and the
+edges of clouds, a tree that should have been going out of sight stood up dark against all of that,
+and neither the fire nor the torch lit any of it. `render/mist.ts` is what it is now. Everything that
+fades with distance, and everything that has the sky in it, asks there.
+
+- **Past a certain thickness it takes over** (`inTheMist`): the weather called fog is all of it, a
+  squall of snow is most of it, and rain and storms are none. The air, the dome, the water and the
+  painted country come to one colour there, to the dot, so what has gone has gone. The sun or the moon is
+  a place where it is a little paler.
+- **How near it comes is for the campsite's file to say** (`weather.fogClosesToM`): six metres at Foxglove
+  Fells on the worst night there is, by `cloud_base`, and thirteen (`FOG_CLOSES_TO_M`) where the file does
+  not say. It is the same on every setting. "Fog stays at full quality at every tier."
+- **What it does not let through, it is lit by.** The light of the fire is added up along the way from the
+  eye as far as whatever is there (`mistFire`), for which there is a sum, so nothing is taken in steps. What
+  is near has none in front of it, and whoever stands before the fire is a dark shape in a glow. What has
+  itself gone in the fog keeps none of that light back, or it would stand there in outline.
+- **The torch has a beam in it** (`mistBeam`): "a solid cone that ends". There is one place where a line of
+  sight and the beam pass each other, and how near they pass there is all there is to know. In clear air
+  there is no beam to be seen (4.1w).
+- **It goes by, in banks, with the wind.** That is by the direction somebody looks in and not by the place,
+  because what goes by is between them and whatever is there. For somebody who has asked for less motion it
+  stands still.
+- **Whatever is drawn with `fog: false` has to ask for itself**: `seenThroughIt` for a number each frame, and
+  `fadesInTheMist` or `shadeInTheMist` for a material. Flames, sparks, steam, eyes, names, lamps and wires
+  all do, and `mist.test.ts` goes through the source for one that does not. A soft shadow goes toward white,
+  which is no shadow: while it stayed there were dark places in the fog with nothing over them.
 
 ### 4.1f Near-plane geometry has to be looked at through the lens it is seen through
 
@@ -1214,7 +1244,9 @@ Both are placed from the camera, like everything else that is held (4.1m), and
 both are made in `render/kit.ts`. `scene/Rod.tsx` bends the rod towards the float
 by how hard the line is pulling and turns the reel as they wind, and backwards
 when the fish takes line, so how it is going is seen before it is read.
-`scene/Torch.tsx` starts the beam at the torch's own glass.
+`scene/Torch.tsx` starts the beam at the torch's own glass. In clear air it is only what
+it falls on that can be seen. One that could be seen itself was always looked at from
+behind, and was a disc on a stalk. In thick fog there is one (4.1e-ii).
 
 The head twists wide, then narrow. At the one campsite whose file says its
 flashlight has an ultraviolet setting and that nobody tells you so
@@ -1773,7 +1805,9 @@ sea are each told.
 - **It is never out.** An eye in the dark goes by how many times brighter one thing is
   than another, so fog that hides the headland takes half off the light on it
   (`comesThrough`). In fog there is less of a beam and more of everything else: a cone
-  that turns, and a glow that comes up as it passes.
+  that turns, and a glow that comes up as it passes. In the thickest of it (4.1e-ii) there
+  is no lamp and no edge to anything, only a great soft piece of the fog that is brighter
+  than the rest and goes round.
 - **What is in the air throws light on the way it was going.** So the beam blazes as it
   comes round to you and is next to nothing going away (`brightAt`).
 - **The sea has it too**, as it has any one lamp that never goes out (`WATER.uLamp`): the

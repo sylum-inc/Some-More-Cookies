@@ -7,12 +7,13 @@
  * not lit stayed on the log, because the only thing that moved it was the
  * light being on.
  *
- * There is deliberately no volumetric beam. One was written and screenshotted,
- * and because the beam is always aimed where the camera is looking it was
- * always seen end-on: a bright disc in the middle of the frame with a stalk
- * under it, which read as a floating object rather than as light. §12's "no
- * information through a single channel" is met by the HUD line and the
- * subtitle (`describeTorch`), which say what the torch is doing in words.
+ * In clear air there is deliberately no beam to be seen. One was drawn once, as
+ * a thing of its own, and because it always points where the camera is looking
+ * it was always seen end-on: a bright disc in the middle of the frame with a
+ * stalk under it. In thick fog there is one, and then it is no thing at all but
+ * what the fog looks like along it (`mist.ts`). §12's "no information through a
+ * single channel" is met by what is said of the torch to somebody who cannot
+ * see it (`describeTorch`).
  *
  * The beam is one `SpotLight`, and it is there for the whole visit, at nothing
  * until the torch is lit. It used to be hidden instead, which reads as the
@@ -31,6 +32,7 @@ import * as THREE from 'three';
 import { eyePosition, vec3, type PlayerState, type StoodTorch, type TorchState } from '@somemore/sim';
 import { createTorchGripGeometry } from '../render/hand.js';
 import { TORCH_HEAD_M, TORCH_LENS_M, TORCH_RADIUS, createLensGeometry, createTorchGeometry } from '../render/kit.js';
+import { beamInTheMist } from '../render/mist.js';
 import type { RenderSettings } from '../render/ps1.js';
 import type { HeldSwing } from './cameraMotion.js';
 import { LitInTheHand, type HandRig } from './HandLights.js';
@@ -97,6 +99,10 @@ const AIMS_AT_M = 7;
 const LEANING_AIMS_AT_M = 0.9;
 /** How bright it is on something small that somebody is holding it up to, however near that is. */
 const UP_CLOSE = 1.5;
+/** What a beam of it gives to fog, where there is any (`render/mist.ts`). */
+const BEAM = 0.7;
+const UP = { x: 0, y: 1, z: 0 } as const;
+const TINT = new THREE.Color(LAMP.light);
 const eyeScratch = vec3();
 
 export function Torch({
@@ -125,7 +131,9 @@ export function Torch({
   }, []);
 
   useFrame(() => {
-    if (!((torch.held || torch.stood) && torch.on) && lightRef.current) lightRef.current.intensity = 0;
+    if ((torch.held || torch.stood) && torch.on) return;
+    if (lightRef.current) lightRef.current.intensity = 0;
+    beamInTheMist(null, UP, 0, TINT, 0);
   });
 
   return (
@@ -211,6 +219,7 @@ function TorchStanding({ stood, settings, ground, body, material, lightRef, targ
     light.penumbra = STOOD.penumbra;
     light.distance = STOOD.reachM;
     light.intensity = STOOD.strength * settings.fireBrightness;
+    beamInTheMist(light.position, { x: way[0], y: way[1], z: way[2] }, light.angle, light.color, BEAM * 0.5 * settings.fireBrightness);
   });
   return (
     <group name="torch-standing" position={[x, y, z]} rotation={new THREE.Euler(-pitch, Math.PI / 2 - yaw, 0, 'YXZ')}>
@@ -367,6 +376,7 @@ function TorchInTheHand({
      * that is what focusing a torch does.
      */
     light.penumbra = THREE.MathUtils.lerp(0.92 - torch.focus * 0.24, 1, close ? lean.w : 0);
+    beamInTheMist(light.position, { x: dirX, y: dirY, z: dirZ }, light.angle, light.color, torch.ultraviolet ? 0 : BEAM * (1 + torch.focus) * settings.fireBrightness * (1 - 0.75 * lean.w));
   });
 
   return (

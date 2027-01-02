@@ -301,6 +301,8 @@ vec3 inTheWater(vec3 at, vec3 way) {
     float flame = step(0.0, up) * step(up, 1.0) * (1.0 - smoothstep(0.55, 1.0, aside / max(1.0 - up, 0.05)));
     seen = mix(seen, mix(vec3(1.0, 0.80, 0.36), vec3(1.0, 0.38, 0.09), clamp(up * 1.2 + aside * 0.4, 0.0, 1.0)), flame * uFlame.w);
   }
+  /* In thick fog it has that in it, and nothing else. */
+  if (uMist.x > 0.0) seen = mix(seen, mistColour(way), uMist.x);
   return seen;
 }
 

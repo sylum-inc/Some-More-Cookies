@@ -53,9 +53,14 @@ export interface WeatherProfile {
   readonly auroraHigh?: number;
   /** The landmark a far storm is behind, seen from the fire. Over the water where none is named. */
   readonly lightningBehind?: string;
+  /** How near thick fog comes, metres: what is further off than that is all but gone. `FOG_CLOSES_TO_M` where it does not say. */
+  readonly fogClosesToM?: number;
   /** Mean seconds between weather transitions. */
   readonly transitionSeconds: number;
 }
+
+/** How near it comes at a campsite that is not known for it, metres. */
+export const FOG_CLOSES_TO_M = 13;
 
 export const DEFAULT_WEATHER_PROFILE: WeatherProfile = {
   id: 'temperate',

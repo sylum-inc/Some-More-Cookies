@@ -20,7 +20,7 @@ import { clamp, clamp01, lerp } from './math.js';
 import type { RadioProfileSpec } from './radio.js';
 import { NO_VARIATIONS, scale, type VariationSet } from './variation.js';
 import type { WaterFeatureSpec } from './water.js';
-import type { WeatherKind, WeatherProfile } from './weather.js';
+import { FOG_CLOSES_TO_M, type WeatherKind, type WeatherProfile } from './weather.js';
 import type { WildlifeSpecies } from './wildlife.js';
 
 /**
@@ -61,6 +61,8 @@ export function varyWeatherProfile(profile: WeatherProfile, set: VariationSet): 
   return {
     ...profile,
     weights,
+    // And a bad night of it is as bad as the file says. On any other it stands further off.
+    ...(haze === null || profile.fogClosesToM === undefined ? {} : { fogClosesToM: lerp(FOG_CLOSES_TO_M, profile.fogClosesToM, haze) }),
     ...(sky === null ? {} : { skyEventChance: clamp01(profile.skyEventChance * lerp(0.5, 1.9, sky)) }),
     ...(storm === null
       ? {}

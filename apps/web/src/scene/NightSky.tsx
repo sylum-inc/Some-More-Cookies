@@ -34,6 +34,7 @@ import {
   skyTargets,
   type RitualState,
 } from '@somemore/sim';
+import { inTheMist } from '../render/mist.js';
 import { MOON_APPARENT_RADIUS } from '../render/moon.js';
 import { aroundTheEye, hangMoon, skyDirection } from '../render/sky.js';
 import { LIGHTS, behindTheStorm } from '../render/skyLights.js';
@@ -671,7 +672,7 @@ export function NightSky({ ritual, still = false, flicker = 1 }: NightSkyProps):
        * the halo is the moon's own light scattered in the air.
        */
       const above = Math.max(0, MOONWARD.y);
-      const level = moon.illumination * (0.35 + above * 0.65) * (1 - cloud * 0.6) * clamp01(above * 12) * (1 - (behind?.(MOONWARD.x, MOONWARD.y, MOONWARD.z) ?? 0));
+      const level = moon.illumination * (0.35 + above * 0.65) * (1 - cloud * 0.6) * (1 - inTheMist(ritual.weather.fog)) * clamp01(above * 12) * (1 - (behind?.(MOONWARD.x, MOONWARD.y, MOONWARD.z) ?? 0));
       haloRef.current.visible = level > 0.02;
       haloRef.current.position.copy(MOONWARD).multiplyScalar(HALO_DISTANCE);
       // Flat, and turned to face the eye, which is always at the middle.
@@ -687,7 +688,7 @@ export function NightSky({ ritual, still = false, flicker = 1 }: NightSkyProps):
      * found are the same sky. Binoculars gather more of it.
      */
     const visibility = clamp01(
-      stargazing.sky.starVisibility * (1 - cloud * 0.95) * stargazing.skyOpenness * (stargazing.binoculars ? 1.5 : 1),
+      stargazing.sky.starVisibility * (1 - cloud * 0.95) * (1 - inTheMist(ritual.weather.fog)) * stargazing.skyOpenness * (stargazing.binoculars ? 1.5 : 1),
     );
     const time = still ? null : clock.elapsedTime;
     const moonward = moon.altitude > -MOON_APPARENT_RADIUS ? MOONWARD : null;
@@ -740,7 +741,7 @@ export function NightSky({ ritual, still = false, flicker = 1 }: NightSkyProps):
     for (const meteor of stargazing.meteors.slice(0, METEOR_SEGMENTS)) {
       // The streak is where it has been, not where it is: a meteor is a line.
       const tail = alongMeteor(meteor, -meteor.speed * Math.min(meteor.age, STREAK_S));
-      const bright = meteor.brightness * Math.max(0, 1 - (meteor.age / meteor.lifeSeconds) ** 2);
+      const bright = meteor.brightness * Math.max(0, 1 - (meteor.age / meteor.lifeSeconds) ** 2) * (1 - inTheMist(ritual.weather.fog));
       FROM.set(...skyDirection(meteor.azimuth, meteor.altitude));
       TO.set(...skyDirection(tail.azimuth, tail.altitude));
       // The tail fades to nothing, which is what makes it read as motion.

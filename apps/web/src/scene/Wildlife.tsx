@@ -21,6 +21,7 @@ import * as THREE from 'three';
 import { clamp01, hashString, illumination, type PlacedLandmark, type RitualState, type WildlifeCountry } from '@somemore/sim';
 import { ANIMALS } from '../render/animalModels.js';
 import { AnimalSheet } from '../render/animalSheet.js';
+import { seenThroughIt } from '../render/mist.js';
 import { createPs1Material, pointSize, releasePs1Material, type RenderSettings } from '../render/ps1.js';
 import type { Campground } from './campground.js';
 import { countryOf } from './country.js';
@@ -199,7 +200,8 @@ export function Wildlife({ ritual, settings, campground, plantings, tracks, most
     const glare = (gx: number, gy: number, gz: number, ink: readonly number[], bright: number): void => {
       if (count >= EYES) return;
       position.setXYZ(count, gx, gy, gz);
-      color.setXYZW(count, ...(ink.map((v) => (v / 255) ** 2.2) as [number, number, number]), bright);
+      const through = seenThroughIt(Math.hypot(gx - camera.position.x, gy - camera.position.y, gz - camera.position.z));
+      color.setXYZW(count, ...(ink.map((v) => (v / 255) ** 2.2) as [number, number, number]), bright * through);
       count++;
     };
 

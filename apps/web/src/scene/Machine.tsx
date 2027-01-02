@@ -50,6 +50,7 @@ import {
   createLensGeometry,
   keyTexture,
 } from '../render/controlDesk.js';
+import { seenThroughIt } from '../render/mist.js';
 import { createPs1Material, pointSize, type RenderSettings } from '../render/ps1.js';
 import {
   BODY,
@@ -138,6 +139,7 @@ const OPEN_DOOR = new THREE.Color(0xfff4e2);
 /** How much air comes out of it at a time, and how big a breath is. */
 const BREATHS = 44;
 const BREATH_M = 0.17;
+const OUT_OF_IT = new THREE.Vector3();
 
 /**
  * Where each breath of the cold has got to: standing in the chamber, out over
@@ -598,6 +600,7 @@ export function Machine({
       vapour.visible = machine.vapour > 0.01;
       if (vapour.visible) {
         vapourMaterial.size = pointSize(BREATH_M, state.camera);
+        vapourMaterial.opacity = seenThroughIt(vapour.getWorldPosition(OUT_OF_IT).distanceTo(state.camera.position));
         spill(vapourGeometry, settings.reducedMotion ? 0 : t, machine.vapour, 1 - night);
       }
     }

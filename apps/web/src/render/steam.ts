@@ -11,6 +11,7 @@ import * as THREE from 'three';
 import { puffTexture } from './chamber.js';
 import { GUST, GUST_GLSL } from './gust.js';
 import { VENTS_STOP_S } from './measures.js';
+import { MIST } from './mist.js';
 import type { Point } from './tubes.js';
 
 export const STEAM = {
@@ -70,9 +71,9 @@ export function createSteamGeometry(from: readonly { readonly at: Point; readonl
 export function createSteamMaterial(much: THREE.IUniform<number> = { value: 1 }): THREE.MeshBasicMaterial {
   const material = new THREE.MeshBasicMaterial({ map: puffTexture(), transparent: true, depthWrite: false, fog: false, toneMapped: false });
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, STEAM, GUST, { uSteamMuch: much });
+    Object.assign(shader.uniforms, STEAM, GUST, { uSteamMuch: much, uMist: MIST.uMist, uMistReach: MIST.uMistReach });
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', `#include <common>\nattribute vec4 aPuff;\nuniform float uSteamTime;\nuniform vec2 uSteamWind;\nuniform vec2 uSteamStops;\nuniform vec4 uSteamFire;\nuniform float uSteamMuch;\nvarying float vThin;\nvarying vec2 vTorn;\nvarying vec4 vFire;\n${GUST_GLSL}`)
+      .replace('#include <common>', `#include <common>\nattribute vec4 aPuff;\nuniform float uSteamTime;\nuniform vec2 uSteamWind;\nuniform vec2 uSteamStops;\nuniform vec4 uSteamFire;\nuniform float uSteamMuch;\nvarying float vThin;\nvarying vec2 vTorn;\nvarying vec4 vFire;\nuniform vec3 uMist;\nuniform vec2 uMistReach;\n${GUST_GLSL}`)
       .replace(
         '#include <project_vertex>',
         `float pace = 0.13 + 0.05 * aPuff.y;
@@ -94,6 +95,8 @@ export function createSteamMaterial(much: THREE.IUniform<number> = { value: 1 })
         mvPosition.xy += (uv - 0.5) * 2.0 * wide * vec2(0.85, 1.6);
         gl_Position = mix(projectionMatrix * mvPosition, vec4(0.0, 0.0, 2.0, 1.0), none);
         vThin = (1.0 - none) * smoothstep(0.0, 0.3, life) * pow(1.0 - life, 1.2) * smoothstep(0.35, 1.1, -mvPosition.z) * uSteamMuch;
+        /* And in thick fog it is one white thing in another. */
+        vThin *= 1.0 - uMist.x * smoothstep(uMistReach.x, uMistReach.y, length(mvPosition.xyz));
         /* Which way the fire is from this one, and how much of it gets here. */
         vec3 lit = uSteamFire.xyz - mouth;
         float range = length(lit);

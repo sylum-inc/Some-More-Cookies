@@ -32,6 +32,7 @@ import { createPs1Material, noNearer, pointSize, releasePs1Material } from '../r
 import { createCoalsGeometry, createCoalsTextures, dust, turnOver } from '../render/coals.js';
 import { crackTexture, createFuelGeometry, layWood, woodTexture } from '../render/firewood.js';
 import { FIRELIGHT, LOOKING_IN, reachOf, shadowsAgainst, shadowsSeenFrom } from '../render/firelight.js';
+import { fireInTheMist, seenThroughIt } from '../render/mist.js';
 import { WOODS } from '../render/woodMap.js';
 import type { RenderSettings } from '../render/ps1.js';
 
@@ -40,6 +41,8 @@ const SPARK_COUNT = 30;
 /** How big a spark is, and how many dots of the picture that may be from up close. */
 const SPARK_M = 0.015;
 const SPARK_DOTS = 2;
+/** What a fire at full flame gives to thick fog round it (`render/mist.ts`). */
+const IN_THE_MIST = 0.44;
 /** One that the wind blows at you is drawn no nearer than this much of the way to the fire, or it is an orange square on the sky. */
 const SPARK_NO_NEARER = 0.8;
 const SPARK_AT = new THREE.Vector3();
@@ -699,6 +702,8 @@ export function Fire({
     const intensity = fire.flame;
     /** Reduced motion damps every drift and wobble in here, not just the camera. */
     const motion = settings.reducedMotion ? 0.22 : 1;
+    /** A flame is not drawn in the air that is between, so it is told how much of it gets through thick fog. */
+    const through = seenThroughIt(state.camera.position.length());
     /*
      * How close the player's face is, 0 at arm's length and 1 in the fire.
      *
@@ -840,7 +845,7 @@ export function Fire({
          */
         const core = 1 - Math.min(1, p.radius / 0.15);
         const heat =
-          Math.pow(1 - life, 1.15) * intensity * brightness * density * (0.78 + core * 0.42);
+          Math.pow(1 - life, 1.15) * intensity * brightness * density * (0.78 + core * 0.42) * through;
         color.copy(glowTint).multiplyScalar(heat);
         flames.setColorAt(i, color);
       }
@@ -890,7 +895,7 @@ export function Fire({
       // one is still a dot: they were tan squares there, five dots across, that
       // could be seen through.
       sparkGeometry.setDrawRange(0, Math.round(sparkCount * Math.min(1, intensity)));
-      sparkMaterial.opacity = Math.min(1, 0.9 * brightness);
+      sparkMaterial.opacity = Math.min(1, 0.9 * brightness) * through;
       sparkMaterial.size = Math.min(
         pointSize(SPARK_M, state.camera),
         (SPARK_DOTS * 2 * state.camera.position.length()) / state.gl.domElement.height,
@@ -947,6 +952,7 @@ export function Fire({
       FIRELIGHT.uFireAt.value.copy(light.position);
       FIRELIGHT.uFireFalls.value = light.decay;
       FIRELIGHT.uFireEnds.value = light.distance;
+      fireInTheMist(light.position, light.color, IN_THE_MIST * Math.min(1.5, (base * jitter) / 11) * (1 - 0.8 * (daylight?.() ?? 0)));
     }
     const emberLight = emberLightRef.current;
     if (emberLight) {
@@ -1028,7 +1034,7 @@ export function Fire({
              */
             const nearFade = 1 - near * 0.55;
             const fade =
-              Math.min(1, 0.3 + log.steam * 0.7) * Math.pow(1 - life, 0.75) * nearFade * brightness;
+              Math.min(1, 0.3 + log.steam * 0.7) * Math.pow(1 - life, 0.75) * nearFade * brightness * through;
             color.setRGB(fade, fade * 0.82, fade * 0.63);
             steamRef.current?.setColorAt(steamIndex, color);
             steamIndex++;

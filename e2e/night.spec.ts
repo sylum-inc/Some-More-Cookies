@@ -635,9 +635,9 @@ test.describe('what takes place', () => {
     };
     player: { position: { x: number; z: number }; facing: number; pitch: number; moveTarget: unknown };
   };
-  /** How many dots of the picture are that much redder for there being such a thing in it. */
-  const dotsOf = (page: import('@playwright/test').Page, name: string, least: number): Promise<number> =>
-    page.evaluate(([name, least]) => {
+  /** How many dots of the picture are that much redder for there being such a thing in it. Or less red than that, for something that may be darker than what is behind it. */
+  const dotsOf = (page: import('@playwright/test').Page, name: string, least: number, darker = false): Promise<number> =>
+    page.evaluate(([name, least, darker]) => {
       const { gl, scene, camera } = (window.__someMore as unknown as Seen).three;
       const far = scene.getObjectByName(name);
       const { width, height } = gl.domElement;
@@ -654,9 +654,12 @@ test.describe('what takes place', () => {
       });
       far.visible = shown;
       let dots = 0;
-      for (let i = 0; i < on!.length; i += 4) if (on![i]! - off![i]! > least) dots += 1;
+      for (let i = 0; i < on!.length; i += 4) {
+        const by = on![i]! - off![i]!;
+        if ((darker ? Math.abs(by) : by) > least) dots += 1;
+      }
       return dots;
-    }, [name, least] as const);
+    }, [name, least, darker] as const);
   /** And for a light a long way off. */
   const dotsFarOff = (page: import('@playwright/test').Page): Promise<number> => dotsOf(page, 'far-lights', 60);
   /** There, and looking at that, or so far round from it. */
@@ -805,6 +808,53 @@ test.describe('what takes place', () => {
         return sum / (data.length / 4) / 3;
       });
     }, places);
+
+  /*
+   * For as long as there was a fog it was what distance faded to, and nothing else.
+   * There were clouds in the sky over it with all their edges, and the cairn that
+   * is built to be walked to in it could be seen from twice as far as that.
+   */
+  test('a fog comes down, and has the sky in it and all that is further off than a few metres, and is lit by the fire and the torch', async ({ page }) => {
+    await byTheFire(page, 'foxglove_fells');
+    const cairn = await page.evaluate(() => {
+      const { x, z } = window.__someMore!.store.state.ritual.landmarks.find(({ id }) => id === 'the_cairn')!;
+      return { x, z };
+    });
+    const out = Math.hypot(cairn.x, cairn.z);
+    const way = Math.atan2(cairn.z, cairn.x);
+    const from = (metres: number): readonly [number, number] => [cairn.x * (1 - metres / out), cairn.z * (1 - metres / out)];
+    const upToIt = (metres: number): Promise<void> => lookingFrom(page, from(metres), [cairn.x, 1.3, cairn.z]);
+    const ofIt = (): Promise<number> => dotsOf(page, 'the_cairn', 8, true);
+
+    await upToIt(11);
+    expect(await ofIt(), 'dots of the cairn on a clear evening, from eleven metres').toBeGreaterThan(250);
+    await holdWeather(page, 'fog', { precipitation: 0.02, fog: 0.9, cloudCover: 0.7, windSpeed: 0.35 });
+    await expect.poll(ofIt, { message: 'dots of it in the fog, from there' }).toBeLessThan(5);
+    await upToIt(4);
+    expect(await ofIt(), 'and from four').toBeGreaterThan(1500);
+    await capture(page, 'night-the-cairn-in-the-fog');
+
+    // Nothing to be seen overhead, with its back to the fire.
+    await lookingFrom(page, from(10), [cairn.x, 1.58 + 10 * Math.tan(0.5), cairn.z]);
+    const sky = await lightAt(page, [-0.5, -0.25, 0, 0.25, 0.5].flatMap((by) => [0.4, 0.5, 0.6].map((up) => [way + by, up] as const)));
+    expect(Math.max(...sky) / Math.min(...sky), 'the lightest of what is overhead, by the darkest of it').toBeLessThan(1.25);
+
+    // From as far off as that the fire is no more than a light in it.
+    await lookingFrom(page, [Math.cos(0.9) * 12, Math.sin(0.9) * 12], [0, 1.5, 0]);
+    const [toward, left, right] = await lightAt(page, [[0.9 + Math.PI, 0.04], [0.4 + Math.PI, 0.04], [1.4 + Math.PI, 0.04]]);
+    expect(toward! / Math.max(left!, right!), 'how much lighter it is where the fire is').toBeGreaterThan(1.2);
+    await capture(page, 'night-the-fire-in-the-fog');
+
+    // "In fog the beam is a solid cone that ends."
+    await lookingFrom(page, [Math.cos(0.9) * 8, Math.sin(0.9) * 8], [Math.cos(0.9) * 30, 1.58, Math.sin(0.9) * 30]);
+    const beam = async (): Promise<number> => (await lightAt(page, [[0.9 - 0.22, -0.21]]))[0]!;
+    const without = await beam();
+    await page.keyboard.press('f');
+    await expect.poll(async () => (await beam()) / without, { message: 'how much lighter it is in front of the torch' }).toBeGreaterThan(2);
+    await capture(page, 'night-the-torch-in-the-fog');
+    await page.keyboard.press('f');
+    await expect.poll(async () => (await beam()) / without, { message: 'and when that is put out' }).toBeLessThan(1.1);
+  });
 
   test('the middle snowfield lets go, and is another shape on every evening after', async ({ page }) => {
     await byTheFire(page, 'meltwater_cirque');

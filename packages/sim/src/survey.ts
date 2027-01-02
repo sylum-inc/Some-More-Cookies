@@ -323,14 +323,16 @@ export function surveySurroundings(
   return lines;
 }
 
-function weatherLine(ritual: RitualState): string {
-  const w = ritual.weather;
-  if (w.precipitation > 0.45) return 'It is raining hard enough to hear it on the fire.';
-  if (w.precipitation > 0.08) return 'It is spitting with rain.';
+/** What is coming down and what is overhead: only what somebody would see who looked up now. */
+function weatherLine({ weather: w, stargazing }: RitualState): string {
+  const isSnow = w.kind === 'snow' || w.kind === 'snow-squall';
+  if (w.precipitation > 0.45) return isSnow ? 'It is snowing hard.' : 'It is raining hard enough to hear it on the fire.';
+  if (w.precipitation > 0.08) return isSnow ? 'There is a little snow coming down.' : 'It is spitting with rain.';
+  if (w.fog > 0.6) return 'There is thick fog. Anything more than a few paces away has gone.';
   if (w.windSpeed > 6) return 'The wind is up, and the fire is leaning with it.';
   if (w.cloudCover > 0.7) return 'The sky is covered over. No stars tonight.';
-  if (w.cloudCover < 0.25) return 'The sky is clear, and the stars are out.';
-  return 'The night is still.';
+  if (w.cloudCover < 0.25) return stargazing.sky.dark > 0.5 ? 'The sky is clear, and the stars are out.' : 'The sky is clear. It is too light for stars.';
+  return w.windSpeed > 2.5 ? 'There is some cloud, and some wind.' : 'There is some cloud, and hardly any wind.';
 }
 
 /** What something is called, once a sentence has begun. What else is in capitals is painted on it that way. */

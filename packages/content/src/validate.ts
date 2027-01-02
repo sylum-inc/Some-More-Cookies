@@ -545,6 +545,7 @@ function validateWeather(issues: Issues, path: string, value: unknown, scene: un
   // Where in the sky to look for the two that are somewhere. Neither has to be
   // said: a live event can bring an aurora to a campsite that never had one.
   if (value['auroraHigh'] !== undefined) unit(issues, `${path}.auroraHigh`, value['auroraHigh']);
+  if (value['fogClosesToM'] !== undefined) num(issues, `${path}.fogClosesToM`, value['fogClosesToM'], 4, 40);
   const behind = value['lightningBehind'];
   const known = landmarkIds(scene);
   if (behind !== undefined && !known.includes(behind as string)) {

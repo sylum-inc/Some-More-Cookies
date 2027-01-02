@@ -8,6 +8,7 @@
  */
 
 import * as THREE from 'three';
+import { fadesInTheMist } from './mist.js';
 
 /** How far behind the first each one is, how wide, and how much of it there is. */
 const CRESTS = [
@@ -71,8 +72,7 @@ export function createRingsMaterial(): THREE.MeshBasicMaterial {
         #endif`,
       );
   };
-  material.customProgramCacheKey = () => 'rings';
-  return material;
+  return fadesInTheMist(material, 'rings');
 }
 
 /** What there is of the sky to see in the side of a small one, by night and by day. */

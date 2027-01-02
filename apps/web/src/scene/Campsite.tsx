@@ -20,6 +20,7 @@ import {
   terrainHeight,
   indoorsAt,
   sinceBegan,
+  FOG_CLOSES_TO_M,
   type DiscoveryState,
   type FuelPatch,
   type PlaceState,
@@ -59,7 +60,8 @@ import { TheLine, topBeside } from './Line.js';
 import { HALT, LINE, cutUnder, dugOut, dustAt, levelOf, outAlong } from './line.js';
 import { growAlong, plantUndergrowth, type BrushKit, type Planting } from './undergrowth.js';
 
-import { AIR, CLEARING, LYING, createPs1Material, setAir, setSheen, type RenderSettings } from '../render/ps1.js';
+import { inTheMist, settleMist, shadeInTheMist } from '../render/mist.js';
+import { AIR, CLEARING, LYING, createPs1Material, releasePs1Material, setAir, setSheen, type RenderSettings } from '../render/ps1.js';
 import { shadowsSeenFrom } from '../render/firelight.js';
 import { LAND, LAND_EXPOSURE, lightLand } from '../render/skyline.js';
 import { showsBeside } from '../render/water.js';
@@ -215,6 +217,8 @@ const TMP_COLOR = new THREE.Color();
 /** A second one: the hour now moves four albedos, not one. */
 const TMP_COLOR_B = new THREE.Color();
 const TMP_VECTOR = new THREE.Vector3();
+/** What a cloud that somebody is in looks like: toward the sun, away from it, and round where the sun or the moon is behind it. */
+const MIST_COLOUR = [new THREE.Color(), new THREE.Color(), new THREE.Color()] as const;
 /**
  * Where the palette goes as the weather closes in.
  *
@@ -393,8 +397,14 @@ export function Campsite({
    * writes all worked; they were simply landing on an object nothing renders
    * from.
    */
-  const domeMaterial = useMemo(() => createDomeMaterial(), []);
-  useEffect(() => () => domeMaterial.dispose(), [domeMaterial]);
+  const domeMaterial = useMemo(() => createDomeMaterial(settings), [settings]);
+  useEffect(
+    () => () => {
+      releasePs1Material(domeMaterial);
+      domeMaterial.dispose();
+    },
+    [domeMaterial],
+  );
   const sceneFog = useMemo(() => new THREE.Fog(0x0b1016, 2.5, 30), []);
   const sceneBackground = useMemo(() => new THREE.Color(0x070a0f), []);
   const rainRef = useRef<THREE.LineSegments>(null);
@@ -1332,9 +1342,11 @@ export function Campsite({
     SKY.uCover.value = weather.cloudCover * (1 - surfaces.wisps);
     SKY.uWisps.value.x = surfaces.wisps;
     SKY.uSkyTime.value = settings.reducedMotion ? 0 : state.clock.elapsedTime;
-    SKY.uSunDisc.value.lerp(TMP_COLOR.setHex(look.sunColor).multiplyScalar(look.sunDisc), k);
+    // In a cloud there is no disc to see of either of them, but a place where it is paler (`settleMist`).
+    const mist = inTheMist(weather.fog);
+    SKY.uSunDisc.value.lerp(TMP_COLOR.setHex(look.sunColor).multiplyScalar(look.sunDisc * (1 - mist)), k);
     // `NightSky.tsx` hangs it. This is only how much sky there is in front of it.
-    SKY.uMoonLight.value += (look.moonDisc - SKY.uMoonLight.value) * k;
+    SKY.uMoonLight.value += (look.moonDisc * (1 - mist) - SKY.uMoonLight.value) * k;
     /*
      * The bolt, computed once and used by everything that reacts to it.
      *
@@ -1462,6 +1474,10 @@ export function Campsite({
     const reach = drawDistance * ((clearDistance * (1 + 0.4 * burntOff)) / drawDistance) ** open;
     sceneFog.near = Math.max(1.2, reach * 0.32 * (1 - reduction * 0.85));
     sceneFog.far = Math.max(6, reach * (1.35 + 0.25 * open) * (1 - reduction * 0.72));
+    // And in a cloud it is as far as its file says, whatever is doing the drawing.
+    const sees = weather.profile.fogClosesToM ?? FOG_CLOSES_TO_M;
+    sceneFog.near = THREE.MathUtils.lerp(sceneFog.near, sees * 0.22, mist);
+    sceneFog.far = THREE.MathUtils.lerp(sceneFog.far, sees * 1.3, mist);
     /*
      * Past the clearing it is the country's air. Thick weather shuts it down
      * within a few hundred metres, and a real fog within a few.
@@ -1477,10 +1493,26 @@ export function Campsite({
     // (`setAir`). Rain and sparks have one colour each, so they get the side you
     // are facing.
     setAir(sunWay.x, sunWay.z, ease.fog, ease.fogAway);
+    const byMoon = byNight > byDay;
+    settleMist({
+      much: mist,
+      toward: MIST_COLOUR[0].copy(ease.fog).lerp(SKY.uCloud.value, 0.5),
+      away: MIST_COLOUR[1].copy(ease.fogAway).lerp(SKY.uCloud.value, 0.5),
+      sun: sunWay,
+      orb: byMoon ? SKY.uMoonWay.value : sunWay,
+      orbColour: MIST_COLOUR[2].setHex(byMoon ? 0x8fa2bd : look.sunColor),
+      orbMuch: byMoon ? 0.2 * byNight : 0.1 * byDay,
+      nearM: sceneFog.near,
+      farM: sceneFog.far,
+      wind: settings.reducedMotion ? 0 : weather.windSpeed,
+      windWay: weather.windDirection,
+      dt: delta,
+    });
     state.camera.getWorldDirection(TMP_VECTOR);
     const level = Math.hypot(TMP_VECTOR.x, TMP_VECTOR.z) * Math.hypot(sunWay.x, sunWay.z);
     const facingSun = (TMP_VECTOR.x * sunWay.x + TMP_VECTOR.z * sunWay.z) / Math.max(level, 1e-4);
     sceneFog.color.lerpColors(ease.fogAway, ease.fog, sunwardness(facingSun));
+    if (mist > 0) sceneFog.color.lerp(TMP_COLOR.lerpColors(MIST_COLOUR[1], MIST_COLOUR[0], sunwardness(facingSun)), mist);
 
     /*
      * The key light changes hands.
@@ -2287,7 +2319,7 @@ function ContactPools({
   }, []);
   const material = useMemo(
     () =>
-      new THREE.MeshBasicMaterial({
+      shadeInTheMist(new THREE.MeshBasicMaterial({
         map: texture,
         /*
          * Multiplied into the ground rather than drawn over it, so the floor
@@ -2320,10 +2352,11 @@ function ContactPools({
          * that turns a distant shadow into something that *lightens* the
          * ground it lands on. It is the same defect as the stars and the rain
          * painting the fog colour, which is rule one of `e2e/invariants.spec.ts`
-         * and which would have caught this had it been left on.
+         * and which would have caught this had it been left on. In thick fog it
+         * goes toward white, which is no shadow (`shadeInTheMist`).
          */
         fog: false,
-      }),
+      })),
     [texture],
   );
   useEffect(() => () => { geometry.dispose(); material.dispose(); }, [geometry, material]);

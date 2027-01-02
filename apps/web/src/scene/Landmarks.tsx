@@ -14,6 +14,7 @@ import * as THREE from 'three';
 import { sinceHeard, smoothstep, type PlaceState, type WindLine } from '@somemore/sim';
 import { setGust } from '../render/gust.js';
 import { landmarkTextures } from '../render/landmarkSheet.js';
+import { fadesInTheMist } from '../render/mist.js';
 import { createPs1Material, releasePs1Material, setWarp, type RenderSettings } from '../render/ps1.js';
 import { createRailLight } from '../render/railLight.js';
 import { STEAM, createSteamGeometry, createSteamMaterial, stopTheVents } from '../render/steam.js';
@@ -156,7 +157,7 @@ export function Landmarks({ standing, settings, water, lake, wind, place, weathe
   }, [settings, anyLong, anyInside, burned]);
   const poolMaterial = useMemo(() => createWaterMaterial(settings, 'tarn', 0.72, water), [settings, water]);
   // Nothing shows through it. It is drawn the way the fishing line is, and the two are got ready once.
-  const wireMaterial = useMemo(() => new THREE.LineBasicMaterial({ color: 0x8a8f90, transparent: true, fog: false, toneMapped: false }), []);
+  const wireMaterial = useMemo(() => fadesInTheMist(new THREE.LineBasicMaterial({ color: 0x8a8f90, transparent: true, fog: false, toneMapped: false })), []);
   const steamMaterial = useMemo(() => createSteamMaterial(), []);
   /** What is made of iron and looked at from a long way off goes into the air between as a thing does, and not as a wire does. */
   const ironwork = useMemo(() => (standing.some(({ far, made }) => far?.bars || made.bars) ? createRailLight(settings, 0, 0).material : null), [standing, settings]);

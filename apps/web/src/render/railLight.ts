@@ -109,7 +109,12 @@ export function createRailLight(settings: RenderSettings, bearing: number, polis
           lit = toneMapping(lit);
         #endif
         vec3 seen = linearToOutputTexel(vec4(lit, 1.0)).rgb;
-        gl_FragColor = vec4(ps1Quantise(mix(seen, airToward(-toEye), airBetween(away, 1.0)), gl_FragCoord.xy), 1.0);
+        vec3 behind = airToward(-toEye);
+        float haze = max(airBetween(away, 1.0), uMist.x * smoothstep(uMistReach.x, uMistReach.y, away));
+        if (uMist.x > 0.0) behind = mix(behind, mistFire(behind, -toEye, away, haze), uMist.x);
+        seen = mix(seen, behind, haze);
+        if (uMistBeam.w > 0.0) seen = mistBeam(seen, -toEye, away);
+        gl_FragColor = vec4(ps1Quantise(seen, gl_FragCoord.xy), 1.0);
       }
     `,
     fog: false,

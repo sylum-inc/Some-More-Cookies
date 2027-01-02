@@ -10,6 +10,7 @@
 
 import * as THREE from 'three';
 import { clamp } from '@somemore/sim';
+import { seenThroughIt } from '../render/mist.js';
 
 /** A bulb behind a slightly yellow glass, and the flash of a camera. */
 const LAMP = [1, 0.8, 0.52] as const;
@@ -73,7 +74,8 @@ export class LampLights {
     const far = Math.hypot(eye.x - at.x, eye.y - at.y, eye.z - at.z) || 1;
     const towards = ((eye.x - at.x) * way.x + (eye.y - at.y) * way.y + (eye.z - at.z) * way.z) / far;
     // From behind it there is only what the glass spills.
-    const bright = (0.12 + 0.88 * clamp((towards - 0.1) / 0.8, 0, 1) ** 2) * dark;
+    const through = seenThroughIt(far);
+    const bright = (0.12 + 0.88 * clamp((towards - 0.1) / 0.8, 0, 1) ** 2) * dark * through;
     this.glare(at, clamp(far * GLARE.each, GLARE.least, GLARE.most) * (0.5 + 0.5 * bright), LAMP, bright);
 
     // Where it comes down.
@@ -92,7 +94,7 @@ export class LampLights {
       for (let j = 0; j < squares; j++) {
         for (const [u, v] of CORNERS) {
           const [across, along] = [((i + (u + 1) / 2) / squares) * 2 - 1, ((j + (v + 1) / 2) / squares) * 2 - 1];
-          this.put(corner(across, along), 0.75 + across * 0.25, 0.5 + along * 0.5, LAMP, PATCH.bright * dark);
+          this.put(corner(across, along), 0.75 + across * 0.25, 0.5 + along * 0.5, LAMP, PATCH.bright * dark * through);
         }
       }
     }

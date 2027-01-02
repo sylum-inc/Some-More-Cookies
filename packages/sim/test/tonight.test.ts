@@ -20,7 +20,7 @@ import {
   varyWeatherProfile,
 } from '../src/tonight.js';
 import { NO_VARIATIONS, rollVariations, type SeededVariationSpec } from '../src/variation.js';
-import { DEFAULT_WEATHER_PROFILE, type WeatherProfile } from '../src/weather.js';
+import { DEFAULT_WEATHER_PROFILE, FOG_CLOSES_TO_M, type WeatherProfile } from '../src/weather.js';
 import type { RadioProfileSpec } from '../src/radio.js';
 import { basinFor, type WaterFeatureSpec } from '../src/water.js';
 import type { WildlifeSpecies } from '../src/wildlife.js';
@@ -71,6 +71,15 @@ describe('the weather a campsite gets tonight', () => {
     const bright = varyWeatherProfile(DEFAULT_WEATHER_PROFILE, low);
     expect(foggy.weights.fog!).toBeGreaterThan(bright.weights.fog!);
     expect(bright.weights.clear!).toBeGreaterThan(foggy.weights.clear!);
+  });
+
+  it('has the fog come as near as the file says on a bad night, and no nearer than anywhere else on a good one', () => {
+    const { low, high } = seedsFor(HAZE, 'air-haze');
+    const fells: WeatherProfile = { ...DEFAULT_WEATHER_PROFILE, fogClosesToM: 6 };
+    expect(varyWeatherProfile(fells, high).fogClosesToM!).toBeCloseTo(6, 0);
+    expect(varyWeatherProfile(fells, low).fogClosesToM!).toBeCloseTo(FOG_CLOSES_TO_M, 0);
+    // One that does not say is left not saying.
+    expect(varyWeatherProfile(DEFAULT_WEATHER_PROFILE, high).fogClosesToM).toBeUndefined();
   });
 
   /*

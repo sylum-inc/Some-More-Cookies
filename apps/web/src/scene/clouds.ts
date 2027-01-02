@@ -11,6 +11,7 @@
 import * as THREE from 'three';
 import { TAU, WATER_Y, animalFooting, clamp01, dryBy, glow, lerp, offShore, showing, smoothstep, terrainHeight, type Rng, type Swarm, type Vec3, type WildlifeCountry } from '@somemore/sim';
 import { VENTS_STOP_S } from '../render/measures.js';
+import { seenThroughIt } from '../render/mist.js';
 import { waterMirror } from '../render/water.js';
 import { WATERLINE } from './layout.js';
 
@@ -83,6 +84,8 @@ export class Cloud {
   readonly halo: THREE.Points<THREE.BufferGeometry, THREE.PointsMaterial> | null;
   readonly acrossM: number;
   private readonly homes: Float32Array;
+  /** Where they are being looked at from. */
+  private eye: Vec3 = { x: 0, y: 0, z: 0 };
   /** How far each has got out of somebody's way. */
   private readonly aside: Float32Array;
   private readonly count: number;
@@ -147,6 +150,7 @@ export class Cloud {
   }
 
   follow(look: Lookout): void {
+    this.eye = look.eye;
     const some = this.count > 0 && showing(this.swarm) > 0.004;
     const drawn = some ? { lights: this.shine, column: this.dance, carpet: this.crawl }[this.swarm.haunt.swarms!].call(this, look) : 0;
     for (const each of [this.points, this.halo]) if (each) each.visible = drawn > 0;
@@ -158,7 +162,8 @@ export class Cloud {
   private put(k: number, x: number, y: number, z: number, [r, g, b]: readonly [number, number, number], much: number): void {
     const { position, color } = this.points.geometry.attributes as Record<'position' | 'color', THREE.BufferAttribute>;
     position.setXYZ(k, x, y, z);
-    color.setXYZW(k, r, g, b, much);
+    const { eye } = this;
+    color.setXYZW(k, r, g, b, much * seenThroughIt(Math.hypot(x - eye.x, y - eye.y, z - eye.z)));
   }
 
   /** Whether this one of them is among those that are out: 0..1, because it comes on and does not appear. */

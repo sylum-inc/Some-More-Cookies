@@ -2088,6 +2088,17 @@ animals that came on a later visit 253 were within a second of the first one, an
 weather. It is one in three hundred now, and two in a hundred and ninety. The fox is the same fox, and the machine has
 the same tricks. What they do tonight is not known.
 
+**And in a fog there is nothing but fog** (S40). At Foxglove Fells it "closes to six metres and the fold becomes the
+entire world", and eight more campsites have it too. There were stars in it. Clouds went by overhead with all their
+edges, the far wood stood up dark against a sky that was paler than it was, and the cairn, which is built to be seen in
+fog, was plain to see from eleven metres away. The fire was a few bright dots in the middle and lit none of it. Now what
+is further off than that has gone, and so has the sky. The fire is a warm room with the rest of the night outside it, and
+from twelve metres it is a light and no more. Whoever stands in front of it is a dark shape with a glow all round. A
+torch is "a solid cone that ends", and can be swept about inside the fold. At Longlight Shore the light on the point has
+no lamp and no beam any more, only a part of the fog that is brighter than the rest and comes round every nine seconds.
+It goes by in banks when there is a wind, and comes as near as the file says on a bad night, and not as near on a good
+one.
+
 **With less to move, nobody is swung about** (S31). Somebody who had asked for that was spared
 the bob of the walk and the shake, which are the small part of it. They were still carried in
 along the trail, down to the coals, over to the stump, over to the machine and half way round
@@ -2122,6 +2133,14 @@ looks at every picture for two of them.
 
 What turned up on the way:
 
+- **A gate nineteen metres off stood in the glow of the fire, in a fog that closes at six.** What the fog has in it was
+  the colour of the fog, and had none of the fire's light behind it, and so it was there in outline. It was on the tall
+  picture of a phone and hardly to be seen on the wide one.
+- **Dark places hung in the fog over nothing at all.** They were the soft shadows under things. Every one of them was
+  there to its full strength with what it belonged to gone.
+- **Snow was rain, to anybody who could not see it.** What is read out to whoever asks what is around them said so in a
+  snowfall. It said that the stars were out while the sun was still going down, and of a fog that nobody could see six
+  metres in it said "The night is still."
 - **The fox came at 22.9 minutes on twelve visits running.** That is how it was found that every evening was the first one
   over again. It had always been so, and nobody had put two evenings side by side.
 - **The first s'more of every evening went by the same name**, which is made out of the campsite and how many there had
@@ -2406,6 +2425,7 @@ Recorded plainly, because a plan that only lists wins is not a plan.
 | S37 | ~~Most of what there is to find is four plain shapes, and in the wrong places.~~ **Closed** (Session 26). All twenty-eight of the things that are found by getting down to them and looking are where their campsite's file says, and are what it says. What somebody finds only once leaves something behind. | They were the last of the stand-ins, and they are looked at from half a metre away. | — |
 | S38 | **Four things are told as if they had just happened, and have not.** A cairn is not where it was in the fog, somebody in a dance band scrapes a chair back: somebody who sits still for long enough is told so, and sees and hears what they did before. ~~So were fourteen more.~~ (Done, Session 26: eleven happen, and are told after, and three are there to be looked at.) Nor are the two things drawn that belong in the Passport: the permit out of the boot, and the fog's own station. | It is a promise in the game's own voice, as S29 was, and it is the eerie half of what the place is. | A file says how one goes (`secrets[].happens`), and the rest is drawing it (ARCHITECTURE 4.1ap). The list of them is in `happenings.test.ts`. |
 | S39 | ~~The wood is not where the campsite says it is kept.~~ **Closed** (Session 26). All thirty-nine woods are kept by what their campsite's file says, each of them looks like that wood, and there are as many pieces as it says there are. | It is the same as S37, and everybody who feeds the fire sees it. | — |
+| S40 | ~~There are stars in the fog.~~ **Closed** (Session 26). It has the sky in it, and everything that is further off than the campsite's file says, and the fire and the torch light it. | Nine campsites have it, and at Foxglove Fells it is the weather that the place is for. | — |
 | S7 | **Audio is unheard.** Five hundred and forty tests cover its maths, its loudness, its scheduling and whether it does what the campsites' files say it does; no human has listened to it. | The SM-01's mechanical narrative is carried by sound, and so is most of what a night is like. | Someone with speakers. `npm run audio:soundscape` leaves a WAV of each night and each far-off sound in `artifacts/audio`, and `npm run audio:record` takes them down from the game itself. |
 
 ---

@@ -280,12 +280,46 @@ export const COPPERLINE_HALT: EnvironmentManifest = {
   ],
   radio: {
     stations: [
-      { id: 'kchl_1073', dial: 107.3, band: 'fm', name: 'KCHL — The Long Night', character: 'lofi', reception: 0.74, note: 'Six hours of slow instrumentals with no adverts and no idents except a single spoken station name at the top of each hour, by someone who sounds like they are enjoying themselves.', plays: [{ sounds: 'slow-trio', forS: [142, 168], said: 'piano, bass and brushes' }, { sounds: 'between-records', forS: [4, 7] }, { sounds: 'slow-trio', forS: [142, 168], said: 'another slow one' }, { sounds: 'station-name', forS: [8, 10], said: 'its own name, once' }] },
-      { id: 'dispatch_1608', dial: 1608, band: 'am', name: 'Rail dispatch, archived', character: 'environmental', reception: 0.66, note: 'Track warrants, mileposts, and crew names, in the clipped rhythm of the job — and every so often the milepost for this halt, read out for a train that is not coming.' },
-      { id: 'sw_9330', dial: 9330, band: 'shortwave', name: '9330 kHz', character: 'strange', reception: 0.46, note: 'A very loud station in an unidentifiable language, brass instruments, and a man who laughs once at something. Present every night at exactly the same time.' },
-      { id: 'kwea_1625', dial: 162.4, band: 'fm', name: 'Regional forecast', character: 'weather-service', reception: 0.7, note: 'Zone forecasts for counties in a line, in order, which happens to be the order the railway goes.' },
+      { id: 'kchl_1073', dial: 107.3, band: 'fm', name: 'KCHL — The Long Night', character: 'lofi', reception: 0.74, note: 'Six hours of slow instrumentals with no adverts and no idents except a single spoken station name at the top of each hour, by someone who sounds like they are enjoying themselves.', plays: [{ sounds: 'slow-trio', forS: [142, 168], said: 'piano, bass and brushes' }, { sounds: 'between-records', forS: [4, 7] }, { sounds: 'slow-trio', forS: [142, 168], said: 'another slow one' }, { sounds: 'talk', forS: [6, 8], said: 'its own name, once', says: [['pleased', 'KCHL. The Long Night.']] }] },
+      {
+        id: 'dispatch_1608', dial: 1608, band: 'am', name: 'Rail dispatch, archived', character: 'environmental', reception: 0.66, note: 'Track warrants, mileposts, and crew names, in the clipped rhythm of the job — and every so often the milepost for this halt, read out for a train that is not coming.',
+        plays: [
+          { sounds: 'talk', forS: [17, 19], said: 'a track warrant', over: 'two-way', says: [['clipped', 'Track warrant {1..9} {0..9} {0..9}.', 0.9], ['clipped', 'Work between milepost {120..168} and milepost {231..290}.', 0.9], ['clipped', 'Crew. {Novak and Reed.|Moreno and Price.|Hall and Novak.}', 0.9], ['clipped', '{Okay|Copied} at {1..4}:{10..59}.']] },
+          { sounds: 'nobody-on', forS: [12, 30], said: 'nobody' },
+          { sounds: 'talk', forS: [17, 19], said: 'a track warrant', over: 'two-way', says: [['clipped', 'Track warrant {1..9} {0..9} {0..9}.', 0.9], ['clipped', 'Proceed from milepost {231..290} to milepost {120..168}.', 0.9], ['clipped', 'Crew. {Hall and Price.|Moreno and Reed.|Novak and Price.}', 0.9], ['clipped', '{Okay|Copied} at {1..4}:{10..59}.']] },
+          { sounds: 'nobody-on', forS: [12, 30], said: 'nobody' },
+          { sounds: 'talk', forS: [9, 11], said: 'the milepost for here', over: 'two-way', says: [['clipped', 'Copperline Halt. Milepost 214.', 1.5], ['clipped', '{On time.|Proceed.|Nobody to get on.}']] },
+          { sounds: 'nobody-on', forS: [14, 36], said: 'nobody' },
+        ],
+      },
+      {
+        id: 'sw_9330', dial: 9330, band: 'shortwave', name: '9330 kHz', character: 'strange', reception: 0.46, note: 'A very loud station in an unidentifiable language, brass instruments, and a man who laughs once at something. Present every night at exactly the same time.',
+        plays: [
+          { sounds: 'brass-march', forS: [90, 130], said: 'brass' },
+          { sounds: 'another-tongue', forS: [24, 40], said: 'a man, in no language you know', by: 'ballpark' },
+          { sounds: 'brass-march', forS: [90, 130], said: 'brass' },
+          { sounds: 'laughs-once', forS: [5, 7], said: 'a man who laughs, once' },
+        ],
+      },
+      {
+        id: 'kwea_1625', dial: 162.4, band: 'fm', name: 'Regional forecast', character: 'weather-service', reception: 0.7, note: 'Zone forecasts for counties in a line, in order, which happens to be the order the railway goes.',
+        plays: [
+          { sounds: 'talk', forS: [67, 69], said: 'county by county, up the line', tonights: true, says: [['announcer', 'Zone forecast, from west to east.', 1], ['announcer', 'Weller county. {Clear.|Fair.|Some cloud.} Low, {34..48}. Wind, {west|south|southwest}, {5|10|15}.', 0.9], ['announcer', 'Grant county. {Clear.|Fair.|Some cloud.} Low, {34..48}. Wind, {west|south|southwest}, {5|10|15}.', 0.9], ['announcer', 'Copper county. {Clear.|Fair.|Some cloud.} Low, {34..48}. Wind, {west|south|southwest}, {5|10|15}.', 0.9], ['announcer', 'Juniper county. {Clear.|Fair.|Some cloud.} Low, {34..48}. Wind, {west|south|southwest}, {5|10|15}.', 0.9], ['announcer', 'Lincoln county. {Clear.|Fair.|Some cloud.} Low, {34..48}. Wind, {west|south|southwest}, {5|10|15}.', 0.9], ['announcer', 'Harlan county. {Clear.|Fair.|Some cloud.} Low, {34..48}. Wind, {west|south|southwest}, {5|10|15}.', 0.9], ['announcer', 'Stone county. {Clear.|Fair.|Some cloud.} Low, {34..48}. Wind, {west|south|southwest}, {5|10|15}.', 0.9]] },
+          { sounds: 'between-records', forS: [6, 10] },
+        ],
+      },
       { id: 'the_halt_carrier', dial: 1440, band: 'am', name: 'The carrier that hums', character: 'strange', reception: 0.52, note: 'A carrier with a 50 Hz hum and, underneath, a room tone. Occasionally a chair. Occasionally, faintly, a radio playing KCHL — a few seconds behind yours.', plays: [{ sounds: 'hum-in-a-room', forS: [150, 300], said: 'a hum, and a room behind it' }] },
-      { id: 'kgrs_945', dial: 94.5, band: 'fm', name: 'Automated country', character: 'community', reception: 0.6, note: 'From a town seventy kilometres up the line. Adverts for a feed store, a tyre place, and a fair that was three months ago.' },
+      {
+        id: 'kgrs_945', dial: 94.5, band: 'fm', name: 'Automated country', character: 'community', reception: 0.6, note: 'From a town seventy kilometres up the line. Adverts for a feed store, a tyre place, and a fair that was three months ago.',
+        plays: [
+          { sounds: 'two-step', forS: [120, 160], said: 'country' },
+          { sounds: 'talk', forS: [10, 12], said: 'an advert for a feed store', says: [['seller', 'Hanson Feed and Seed.', 0.5], ['seller', 'Hay. Oats. Salt. Boots.', 0.6], ['seller', 'Open at six. Ask for Dale.']] },
+          { sounds: 'steel-guitar', forS: [120, 160], said: 'country, and slow' },
+          { sounds: 'talk', forS: [7, 9], said: 'an advert for tyres', says: [['seller', 'Do you need a tire?', 0.6], ['seller', 'Big Bill has a tire.', 0.6], ['seller', 'Big Bill. On Main.']] },
+          { sounds: 'two-step', forS: [120, 160], said: 'country' },
+          { sounds: 'talk', forS: [10, 12], said: 'a fair, three months ago', says: [['seller', 'This weekend only. The county fair.', 0.5], ['seller', 'Pie, pigs, and a parade.', 0.5], ['seller', '{Do not miss it.|Bring the whole family.|If it rains, come anyway.}']] },
+        ],
+      },
     ],
     baseReception: 0.82,
     receptionNote:

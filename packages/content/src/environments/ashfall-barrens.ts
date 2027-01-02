@@ -258,11 +258,43 @@ export const ASHFALL_BARRENS: EnvironmentManifest = {
   ],
   radio: {
     stations: [
-      { id: 'kfla_1029', dial: 102.9, band: 'fm', name: 'Coastal FM, relayed', character: 'ambient', reception: 0.5, note: 'A relay of a station on the coast, two hundred kilometres away, playing whatever a small station plays at two in the morning.' },
-      { id: 'geo_obs', dial: 4625, band: 'shortwave', name: 'Geophysical observatory', character: 'environmental', reception: 0.55, note: 'K-index, magnetometer readings, a station name, and a long pause. Read by someone who is also awake at this hour.' },
-      { id: 'aurora_static', dial: 27185, band: 'shortwave', name: 'The band when the aurora is up', character: 'strange', reception: 0.25, note: 'Not a station. A whistling descending tone — a real atmospheric phenomenon — that arrives at random and cannot be tuned to, only caught.' },
-      { id: 'harbour_relay', dial: 1503, band: 'am', name: 'Harbour and road report', character: 'weather-service', reception: 0.62, note: 'The pass is closed. The pass has been closed for a while. Nobody sounds worried about it.' },
-      { id: 'kbex_913', dial: 91.3, band: 'fm', name: 'KBEX — Night Kitchen', character: 'lofi', reception: 0.38, note: 'A three-hour block of warm tape loops that fades out entirely when the wind rises and comes back when it drops.' },
+      {
+        id: 'kfla_1029', dial: 102.9, band: 'fm', name: 'Coastal FM, relayed', character: 'ambient', reception: 0.5, note: 'A relay of a station on the coast, two hundred kilometres away, playing whatever a small station plays at two in the morning.',
+        plays: [
+          { sounds: 'soft-band', forS: [150, 200], said: 'a slow one' },
+          { sounds: 'talk', forS: [8, 10], said: 'somebody, hardly awake', says: [['drowsy', 'This is Coastal FM. {It is two in the morning.|Nobody has called.|It is still raining on the coast.}']] },
+          { sounds: 'night-piano', forS: [140, 190], said: 'a piano' },
+          { sounds: 'between-records', forS: [5, 9] },
+          { sounds: 'quiet-guitar', forS: [130, 170], said: 'a guitar' },
+        ],
+      },
+      {
+        id: 'geo_obs', dial: 4625, band: 'shortwave', name: 'Geophysical observatory', character: 'environmental', reception: 0.55, note: 'K-index, magnetometer readings, a station name, and a long pause. Read by someone who is also awake at this hour.',
+        plays: [
+          { sounds: 'talk', forS: [16, 18], said: 'numbers', tonights: true, says: [['night', 'K index. {2..5}.', 1.4], ['night', 'Magnetometer. {1..9} {0..9}. {0..9} {0..9}. {0..9} {0..9}.', 1.5], ['night', 'Ashfall observatory.']] },
+          { sounds: 'between-records', forS: [24, 44], said: 'a long pause' },
+        ],
+      },
+      {
+        id: 'aurora_static', dial: 27185, band: 'shortwave', name: 'The band when the aurora is up', character: 'strange', reception: 0.25, note: 'Not a station. A whistling descending tone — a real atmospheric phenomenon — that arrives at random and cannot be tuned to, only caught.',
+        plays: [{ sounds: 'whistlers', forS: [240, 420], said: 'something, falling' }],
+        comesIn: { sky: 'aurora' },
+      },
+      {
+        id: 'harbour_relay', dial: 1503, band: 'am', name: 'Harbour and road report', character: 'weather-service', reception: 0.62, note: 'The pass is closed. The pass has been closed for a while. Nobody sounds worried about it.',
+        plays: [
+          { sounds: 'talk', forS: [21, 23], said: 'the pass is closed', tonights: true, says: [['old-hand', 'Harbour and road report.', 0.9], ['old-hand', 'The harbour is open. Wind {west|southwest}, {8..14} knots.', 0.9], ['old-hand', 'The coast road is open.', 0.9], ['old-hand', 'The pass is closed.', 2.4], ['old-hand', '{It has been closed for a while.|It will open when it opens.|We will let you know.}']] },
+          { sounds: 'between-records', forS: [18, 36], said: 'a pause' },
+        ],
+      },
+      {
+        id: 'kbex_913', dial: 91.3, band: 'fm', name: 'KBEX — Night Kitchen', character: 'lofi', reception: 0.38, note: 'A three-hour block of warm tape loops that fades out entirely when the wind rises and comes back when it drops.',
+        plays: [
+          { sounds: 'tape-loop', forS: [280, 400], said: 'a warm loop' },
+          { sounds: 'talk', forS: [4, 6], said: 'its name', says: [['low', '{This is the|} Night Kitchen.']] },
+        ],
+        comesIn: { wind: [5.6, 3.4] },
+      },
     ],
     baseReception: 0.48,
     receptionNote: 'Flat ground and no obstruction, but the geomagnetic latitude is high and the band goes strange without warning. When the aurora shows, the radio hears it first.',

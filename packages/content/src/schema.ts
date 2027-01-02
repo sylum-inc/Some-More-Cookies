@@ -658,6 +658,12 @@ export interface RadioProfile {
   readonly betweenStations: string;
   /** Another set here, that somebody left on: which of the stations it is on, and which landmark it is in, whose model has to have somewhere for it to stand. */
   readonly leftOn?: { readonly station: string; readonly at: string };
+  /**
+   * Where here the set hears everything best: how near to which landmark, or to
+   * 'the-trail', which is where the way in comes to the edge of the campsite;
+   * and how much of it there is anywhere else, 0..1.
+   */
+  readonly bestAt?: { readonly what: string; readonly m: readonly [none: number, all: number]; readonly elsewhere: number };
 }
 
 /* -------------------------------------------------------------------------- */

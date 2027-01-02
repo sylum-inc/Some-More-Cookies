@@ -11,14 +11,19 @@ import { clamp } from './math.js';
 import { safeDisconnect, safeStop } from './context.js';
 import type { LayerDeps } from './layer.js';
 import { PLAYERS, isMade, nearestNote, noteOf, type Player } from './players.js';
-import type { Played, Score } from './stations.js';
+import { hashSeed, createRng } from './rng.js';
+import { Speaking } from './saying.js';
+import type { Played, Score, Spoken } from './score.js';
 
 interface Playing {
   readonly score: Score;
   /** When its beginning was or would have been, by the audio's own clock. */
   readonly began: number;
-  /** Which note is the next. */
+  /** Which note is the next, and which words. */
   next: number;
+  nextWords: number;
+  /** What they are going to say next, as far as that has been worked out. */
+  saying: { readonly spoken: Spoken; readonly speaking: Speaking } | null;
   readonly bus: GainNode;
   /** Every note that there is still something of. Each of them takes itself away when it is over. */
   readonly sounding: Set<AudioBufferSourceNode>;
@@ -29,6 +34,16 @@ const COMES_S = 0.07;
 const GOES_S = 0.07;
 /** What was struck longer ago than this is not struck now. */
 const TOO_LATE_S = 0.06;
+/**
+ * How long before anybody says something they begin to think of it, and how much
+ * of it is worked out at a time, seconds. All of a sentence at once would take
+ * as long as a picture or two. When they ought to have been saying it already,
+ * it is more at a time.
+ */
+const THINKS_S = 2.4;
+const AT_A_TIME_S = 0.3;
+/** All that a small loudspeaker would make of it anyway. */
+const SAYS_AT = 16000;
 
 export class Bandstand {
   private playing: Playing | null = null;
@@ -56,7 +71,7 @@ export class Bandstand {
     bus.gain.value = 0;
     bus.gain.setTargetAtTime(1, now, into > TOO_LATE_S ? COMES_S : 0.004);
     bus.connect(this.destination);
-    this.playing = { score, began: now - into, next: 0, bus, sounding: new Set() };
+    this.playing = { score, began: now - into, next: 0, nextWords: 0, saying: null, bus, sounding: new Set() };
   }
 
   private leave(): void {
@@ -85,7 +100,53 @@ export class Bandstand {
       many += 1;
       madeOne ||= isNew;
     }
+    if (!madeOne) this.talk(playing, now);
     return many;
+  }
+
+  /** What they are about to say, a little of it at a time, and out with it once there is all of it. */
+  private talk(playing: Playing, now: number): void {
+    const { score: { says = [] }, began } = playing;
+    if (!playing.saying) {
+      while (playing.nextWords < says.length && began + says[playing.nextWords]!.at + says[playing.nextWords]!.lasts < now + 0.1) playing.nextWords += 1;
+      const spoken = says[playing.nextWords];
+      if (!spoken || began + spoken.at > now + THINKS_S) return;
+      playing.nextWords += 1;
+      playing.saying = { spoken, speaking: new Speaking(SAYS_AT, createRng(hashSeed(`says:${spoken.at}`)), spoken.phrase, spoken.who) };
+    }
+    const { spoken, speaking } = playing.saying;
+    const due = began + spoken.at;
+    if (!speaking.goOn(due < now + 0.3 ? AT_A_TIME_S * 2 : AT_A_TIME_S)) return;
+    playing.saying = null;
+    const late = Math.max(0, now + 0.02 - due);
+    if (late >= spoken.lasts) return;
+    const { ctx } = this.deps;
+    const buffer = ctx.createBuffer(1, speaking.samples.length, SAYS_AT);
+    buffer.copyToChannel(speaking.samples as Float32Array<ArrayBuffer>, 0);
+    const source = ctx.createBufferSource();
+    source.buffer = buffer;
+    const gain = ctx.createGain();
+    const when = due + late;
+    gain.gain.value = spoken.loud;
+    if (late > 0) {
+      // They were in the middle of it.
+      gain.gain.setValueAtTime(0, when);
+      gain.gain.linearRampToValueAtTime(spoken.loud, when + 0.03);
+    }
+    source.connect(gain);
+    gain.connect(playing.bus);
+    source.start(when, late);
+    this.keep(playing, source, gain);
+  }
+
+  private keep(playing: Playing, source: AudioBufferSourceNode, gain: GainNode): void {
+    playing.sounding.add(source);
+    source.onended = () => {
+      playing.sounding.delete(source);
+      safeDisconnect(source);
+      safeDisconnect(gain);
+      if (playing !== this.playing && playing.sounding.size === 0) safeDisconnect(playing.bus);
+    };
   }
 
   private strike(playing: Playing, one: Played, now: number): boolean {
@@ -119,26 +180,20 @@ export class Bandstand {
     gain.connect(playing.bus);
     source.start(when, player.holds ? (late * rate) % player.notes[which]!.seconds : 0);
     source.stop(ends + player.dies * 2.4);
-    playing.sounding.add(source);
-    source.onended = () => {
-      playing.sounding.delete(source);
-      safeDisconnect(source);
-      safeDisconnect(gain);
-      if (playing !== this.playing && playing.sounding.size === 0) safeDisconnect(playing.bus);
-    };
+    this.keep(playing, source, gain);
     return true;
   }
 
   /** How high it is, all the way along: come up to, for one that is, and taken up and down by a record that is not pressed quite in the middle. */
-  private pitch(param: AudioParam, { at, by, from = 0 }: Played, wavers: Score['wavers'], rate: number, when: number, late: number, lasts: number): void {
+  private pitch(param: AudioParam, { at, by, from = 0, slides = 0.07 }: Played, wavers: Score['wavers'], rate: number, when: number, late: number, lasts: number): void {
     const off = (t: number): number =>
-      (wavers && by !== 'groove' ? wavers.cents * Math.sin((2 * Math.PI * (at + t)) / wavers.everyS) : 0) - from * clamp(1 - t / 0.07, 0, 1);
+      (wavers && by !== 'groove' ? wavers.cents * Math.sin((2 * Math.PI * (at + t)) / wavers.everyS) : 0) - from * clamp(1 - t / slides, 0, 1);
     const high = (t: number): number => rate * 2 ** (off(late + t) / 1200);
     param.value = high(0);
     if (!from && !(wavers && by !== 'groove' && lasts > 0.2)) return;
     param.setValueAtTime(high(0), when);
-    if (from) param.linearRampToValueAtTime(high(0.07), when + 0.07);
-    if (wavers) for (let t = from ? 0.07 + wavers.everyS / 7 : wavers.everyS / 7; t < lasts; t += wavers.everyS / 7) param.linearRampToValueAtTime(high(t), when + t);
+    if (from) param.linearRampToValueAtTime(high(slides), when + slides);
+    if (wavers) for (let t = from ? slides + wavers.everyS / 7 : wavers.everyS / 7; t < lasts; t += wavers.everyS / 7) param.linearRampToValueAtTime(high(t), when + t);
   }
 
   dispose(): void {

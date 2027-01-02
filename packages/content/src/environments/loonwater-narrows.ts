@@ -77,6 +77,7 @@ export const LOONWATER_NARROWS: EnvironmentManifest = {
     tips: {
       'loon-answering': 'Cup your hands and try the wail.',
       flashlight: 'Sweep the shoreline, and the lichen lights up pale green.',
+      radio: 'Out on the point you get twice as much.',
     },
   },
   scene: {
@@ -283,14 +284,55 @@ export const LOONWATER_NARROWS: EnvironmentManifest = {
   ],
   radio: {
     stations: [
-      { id: 'cbn_990', dial: 990, band: 'am', name: 'Northern service, overnight', character: 'community', reception: 0.72, note: 'A national overnight programme relayed to a very small number of people. Long documentary segments about things nobody would commission for daytime. Perfect.' },
-      { id: 'klak_1013', dial: 101.3, band: 'fm', name: 'Lakes FM', character: 'lofi', reception: 0.55, note: 'Automated, warm, and occasionally repeating a track it played forty minutes ago. Ice-out dates and fishing reports at the top of the hour, out of season.' },
-      { id: 'marine_ch16', dial: 156.8, band: 'fm', name: 'Channel 16', character: 'environmental', reception: 0.6, note: 'Silence, and then somebody a long way away calling somebody else, and then silence again.' },
-      { id: 'aurora_hiss', dial: 4625, band: 'shortwave', name: 'The buzzer', character: 'strange', reception: 0.34, note: 'A repeating buzz that has been on this frequency for decades. Occasionally, without warning, a voice reads a short list of words and numbers and goes away again.' },
-      { id: 'weather_north', dial: 162.475, band: 'fm', name: 'Lake forecast', character: 'weather-service', reception: 0.68, note: 'Wave heights on named lakes, and a small-craft advisory for water you can see from here.' },
+      {
+        id: 'cbn_990', dial: 990, band: 'am', name: 'Northern service, overnight', character: 'community', reception: 0.72, note: 'A national overnight programme relayed to a very small number of people. Long documentary segments about things nobody would commission for daytime. Perfect.',
+        plays: [
+          { sounds: 'talk', forS: [29, 31], said: 'lakes that have no name', says: [['announcer', 'There are more lakes in this province than anyone has counted.', 1], ['announcer', 'Most of them have no name.', 1.2], ['announcer', 'For thirty one years, giving them one was the work of a single man.', 1], ['announcer', 'He had a desk, a map, and a window that looked at a wall.', 1.1], ['announcer', 'He began with his daughters.', 1.2], ['announcer', 'There were three of them. It did not take long.']] },
+          { sounds: 'night-piano', forS: [31, 38], said: 'a little piano' },
+          { sounds: 'talk', forS: [26, 28], said: 'a lake called Biscuit', says: [['announcer', 'After his daughters, he used his neighbours.', 1], ['announcer', 'After his neighbours, their dogs.', 1.2], ['announcer', 'There is a lake called Biscuit. It is nine miles long.', 1.2], ['announcer', 'In the fourth winter he ran out of dogs, and began to use the weather.', 1.1], ['announcer', 'Slow Rain. Second Snow. Almost Thursday.']] },
+          { sounds: 'night-piano', forS: [31, 38], said: 'a little piano' },
+          { sounds: 'talk', forS: [22, 24], said: 'a letter from a lake', says: [['announcer', 'Some of the lakes wrote back.', 1.1], ['announcer', 'That is, the people who lived on them did.', 1.1], ['announcer', 'One letter said only this.', 1.2], ['announcer', 'It already had a name. You could have asked.', 2], ['announcer', 'He kept that letter on his desk for the rest of his life.']] },
+          { sounds: 'night-piano', forS: [31, 38], said: 'a little piano' },
+          { sounds: 'talk', forS: [20, 22], said: 'the ones he missed', says: [['announcer', 'He never saw any of them.', 1.2], ['announcer', 'When he was old, they asked him which one he would like to visit.', 1.2], ['announcer', 'He said, the ones I missed.', 2.4], ['announcer', 'That was, Lakes With No Name. Next, moss.']] },
+          { sounds: 'night-piano', forS: [60, 90], said: 'a piano' },
+        ],
+      },
+      {
+        id: 'klak_1013', dial: 101.3, band: 'fm', name: 'Lakes FM', character: 'lofi', reception: 0.55, note: 'Automated, warm, and occasionally repeating a track it played forty minutes ago. Ice-out dates and fishing reports at the top of the hour, out of season.',
+        plays: [
+          { sounds: 'soft-band', forS: [150, 200], said: 'something warm' },
+          { sounds: 'quiet-guitar', forS: [130, 170], said: 'a guitar' },
+          { sounds: 'between-records', forS: [2, 4] },
+          { sounds: 'soft-band', forS: [150, 200], said: 'the one from before', again: 3 },
+          { sounds: 'talk', forS: [18, 20], said: 'ice, and the fishing', tonights: true, says: [['recorded', 'Lakes FM. Ice out.', 0.8], ['recorded', 'Long Lake, April {20..29}. Loon Lake, May {2..6}. The Narrows, May {7..11}.', 1], ['recorded', 'Pike are {slow|deep}. Trout are {deep|slow|somewhere else}.']] },
+        ],
+      },
+      {
+        id: 'marine_ch16', dial: 156.8, band: 'fm', name: 'Channel 16', character: 'environmental', reception: 0.6, note: 'Silence, and then somebody a long way away calling somebody else, and then silence again.',
+        plays: [
+          { sounds: 'nobody-on', forS: [60, 130], said: 'nobody' },
+          { sounds: 'talk', forS: [17, 19], said: 'somebody, calling somebody', over: 'two-way', says: [['skipper', '{Mary Ann, Mary Ann|Little Sister, Little Sister}. This is {North Star|Blue Heron}. Over.', 6], ['skipper', '{Nothing heard.|I will try again later.} Out.']] },
+        ],
+      },
+      {
+        id: 'aurora_hiss', dial: 4625, band: 'shortwave', name: 'The buzzer', character: 'strange', reception: 0.34, note: 'A repeating buzz that has been on this frequency for decades. Occasionally, without warning, a voice reads a short list of words and numbers and goes away again.',
+        plays: [
+          { sounds: 'buzzer', forS: [180, 300], said: 'a buzz, and again' },
+          { sounds: 'talk', forS: [7, 9], said: 'a voice, and a short list', says: [['clipped', '{Pine|Anchor|Lantern}. {0..9} {0..9}. {Winter|Copper|River}. {0..9} {0..9} {0..9}. {Bridge|Salt|Willow}.']] },
+          { sounds: 'buzzer', forS: [240, 420], said: 'a buzz, and again' },
+        ],
+      },
+      {
+        id: 'weather_north', dial: 162.475, band: 'fm', name: 'Lake forecast', character: 'weather-service', reception: 0.68, note: 'Wave heights on named lakes, and a small-craft advisory for water you can see from here.',
+        plays: [
+          { sounds: 'talk', forS: [29, 31], said: 'waves, lake by lake', tonights: true, says: [['machine', 'Lake forecast. Wind, {northwest|west|southwest}, {10|15|20} knots.', 1], ['machine', 'Long Lake. Waves, 1 foot.', 0.9], ['machine', 'Big Trout Lake. Waves, {2..4} feet.', 0.9], ['machine', 'Stone Lake. Waves, {2..3} feet.', 0.9], ['machine', 'Loon Lake. Calm.', 0.9], ['machine', 'The Narrows. Waves, {2..4} feet. Small craft advisory.']] },
+          { sounds: 'between-records', forS: [5, 9] },
+        ],
+      },
     ],
     baseReception: 0.6,
     receptionNote: 'Excellent across the water and blocked hard by the ridge behind. Stand on the point for the dial; step back into the birch and it halves.',
+    bestAt: { what: 'the_point', m: [12, 3], elsewhere: 0.5 },
     betweenStations: 'Clean cold static with slow swells, and audible crackling when the aurora is active.',
   },
   secrets: [

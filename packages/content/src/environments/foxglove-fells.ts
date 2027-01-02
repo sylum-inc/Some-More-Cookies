@@ -261,9 +261,35 @@ export const FOXGLOVE_FELLS: EnvironmentManifest = {
   ],
   radio: {
     stations: [
-      { id: 'lw_198', dial: 198, band: 'am', name: 'Long wave, national', character: 'community', reception: 0.86, note: 'Shipping forecast at the top of the hour: sea areas, wind, sea state, visibility, read in a level voice. Nothing else on the dial comes close.' },
-      { id: 'kfel_1027', dial: 102.7, band: 'fm', name: 'Dales FM overnight', character: 'lofi', reception: 0.44, note: 'Automated overnight from a transmitter on the next fell. Fades entirely when the cloud comes down, which it does.' },
-      { id: 'moor_repeater', dial: 145.6, band: 'fm', name: 'Hill repeater', character: 'environmental', reception: 0.58, note: 'A courtesy beep and long silences. Two people who cannot see each other, checking they still can.' },
+      {
+        id: 'lw_198', dial: 198, band: 'am', name: 'Long wave, national', character: 'community', reception: 0.86, note: 'Shipping forecast at the top of the hour: sea areas, wind, sea state, visibility, read in a level voice. Nothing else on the dial comes close.',
+        plays: [
+          { sounds: 'six-pips', forS: [9, 9], said: 'six pips' },
+          { sounds: 'talk', forS: [64, 66], said: 'the shipping forecast', tonights: true, says: [['level', 'Here is the shipping forecast.', 1.6], ['level', 'Viking. Forties. {Northwest, {4 or 5|5 or 6}|West, {4 or 5|5 or 6}}. {Rain later.|Showers.|Fair.|Rain at times.} {Good.|Moderate or good.|Good, occasionally poor.}', 1.4], ['level', 'Dogger. Fisher. {West, {4 or 5|5 or 6}|Southwest, {3 or 4|4 or 5}}. {Rain later.|Showers.|Fair.|Rain at times.} {Good.|Moderate or good.|Good, occasionally poor.}', 1.4], ['level', 'Humber. Thames. {Southwest, {3 or 4|4 or 5}|Variable, 3 or less}. {Rain later.|Showers.|Fair.|Rain at times.} {Good.|Moderate or good.|Good, occasionally poor.}', 1.4], ['level', 'Wight. Lundy. {South, {3 or 4|4 or 5}|Southwest, {4 or 5|5 or 6}}. {Rain later.|Showers.|Fair.|Rain at times.} {Good.|Moderate or good.|Good, occasionally poor.}', 1.4], ['level', 'Fastnet. Malin. {West, {5 or 6|6 or 7}|Southwest, {5 or 6|6 or 7}}. {Rain later.|Showers.|Fair.|Rain at times.} {Good.|Moderate or good.|Good, occasionally poor.}', 1.4], ['level', 'Hebrides. Fair Isle. {Northwest, {5 or 6|6 or 7, later 8}|North, {5 or 6|7 or 8}}. {Rain later.|Showers.|Fair.|Rain at times.} {Good.|Moderate or good.|Good, occasionally poor.}', 1.4]] },
+          { sounds: 'late-waltz', forS: [130, 170], said: 'a waltz' },
+        ],
+      },
+      {
+        id: 'kfel_1027', dial: 102.7, band: 'fm', name: 'Dales FM overnight', character: 'lofi', reception: 0.44, note: 'Automated overnight from a transmitter on the next fell. Fades entirely when the cloud comes down, which it does.',
+        plays: [
+          { sounds: 'soft-band', forS: [150, 200], said: 'something soft' },
+          { sounds: 'jingle', forS: [4, 5] },
+          { sounds: 'talk', forS: [5, 7], said: 'its name', says: [['recorded', 'Dales FM. All through the night.']] },
+          { sounds: 'quiet-guitar', forS: [130, 170], said: 'a guitar' },
+          { sounds: 'between-records', forS: [2, 4] },
+          { sounds: 'soft-band', forS: [150, 200], said: 'something soft' },
+        ],
+        comesIn: { fog: [0.5, 0.2] },
+      },
+      {
+        id: 'moor_repeater', dial: 145.6, band: 'fm', name: 'Hill repeater', character: 'environmental', reception: 0.58, note: 'A courtesy beep and long silences. Two people who cannot see each other, checking they still can.',
+        plays: [
+          { sounds: 'nobody-on', forS: [40, 90], said: 'nobody' },
+          { sounds: 'talk', forS: [17, 19], said: 'somebody, checking', over: 'repeater', says: [['north', 'Are you there?', 1.7], ['south', 'Still here.', 2], ['north', 'Can you see anything?', 1.8], ['south', '{Nothing.|Only cloud.|Not a thing.}', 2], ['north', 'Right.']] },
+          { sounds: 'nobody-on', forS: [40, 90], said: 'nobody' },
+          { sounds: 'talk', forS: [12, 14], said: 'somebody, checking', over: 'repeater', says: [['south', 'Are you still up there?', 1.8], ['north', '{Yes.|Where would I go?}', 2.4], ['south', '{Just checking.|Good.}']] },
+        ],
+      },
       { id: 'fog_station', dial: 1278, band: 'am', name: 'Only there in fog', character: 'strange', reception: 0.3, note: 'A dance band recording with a lot of surface noise, and once, faintly, someone in the room where it is playing moving a chair. Gone the moment the fog lifts. This is a propagation effect. It is also not.', plays: [{ sounds: 'dance-band', forS: [160, 180], said: 'a dance band, on a worn record' }, { sounds: 'run-out', forS: [13, 16] }], comesIn: { fog: [0.5, 0.8] } },
     ],
     baseReception: 0.52,

@@ -48,14 +48,15 @@
  */
 
 import type { RadioSound } from '@somemore/sim';
-import { clamp, clamp01, lerp, mapExp, midiToHz } from './math.js';
+import { clamp, clamp01, lerp, mapExp, midiToHz, smoothstep } from './math.js';
 import { safeFrequency } from './envelopes.js';
 import { safeDisconnect, safeStop } from './context.js';
 import type { LayerDeps, PumpableLayer } from './layer.js';
 import type { Rng } from './rng.js';
 import { Bandstand } from './bandstand.js';
 import { createRng } from './rng.js';
-import { SCORES, type Score } from './stations.js';
+import type { Particulars, Score } from './score.js';
+import { SCORES } from './stations.js';
 import { Synth } from './synth.js';
 import { LookaheadWindow } from './voices.js';
 
@@ -130,6 +131,8 @@ export interface RadioProgramme {
   durationSeconds: number;
   /** What exactly it is playing, for a station that says so (`stations.ts`). Left out, it is something of that kind. */
   sounds?: RadioSound | null;
+  /** And what its own file has to say about that: whose words, or which letters, and which of its blocks it is. */
+  what?: Particulars;
   /** How far into it the station has got, seconds. */
   into?: number;
 }
@@ -336,6 +339,10 @@ const FORMANT_GAIN: readonly [number, number, number] = [1, 0.5, 0.22];
 /** What is to be heard may be so far ahead of what is going on, or behind it, before it is put right, seconds: a page that stood still for a moment. */
 export const OUT_OF_STEP_S = 1;
 
+/** How much static there is where nobody has the button down, 0..1: nearly as much as between two stations. And how fast it shuts once somebody has, seconds to most of the way. */
+const NOBODY_THERE = 0.72;
+const KEYED_S = 0.03;
+
 interface ProgrammeVoiceOptions {
   /** Sustained pad voices. The bleeding station gets fewer; nobody can tell. */
   padVoices: number;
@@ -399,6 +406,8 @@ class ProgrammeVoice {
   private readonly sources: AudioBufferSourceNode[] = [];
 
   private segment: RadioProgramme | null = null;
+  /** What of that is written down, for one that says what it plays. */
+  private score: Score | null = null;
   private rng: Rng = createRng(1);
   private started = false;
   private disposed = false;
@@ -616,7 +625,8 @@ class ProgrammeVoice {
     const fade = 0.3;
     const sounds = segment?.sounds ?? null;
     const kind = sounds ? null : (segment?.kind ?? null);
-    this.stand.play(segment && sounds ? SCORES[sounds](segment.seed >>> 0, segment.durationSeconds) : null, segment?.into ?? 0);
+    this.score = segment && sounds ? SCORES[sounds](segment.seed >>> 0, segment.durationSeconds, { ...segment.what, station: segment.stationSeed }) : null;
+    this.stand.play(this.score, segment?.into ?? 0);
 
     this.gate(this.padBus, kind === 'music-bed' ? this.padLevel(segment) : 0, fade);
     this.gate(this.leadBus, kind === 'music-bed' ? 0.6 : kind === 'ident' ? 0.9 : 0, fade);
@@ -677,6 +687,23 @@ class ProgrammeVoice {
   /** How far into that it has got, by the sound of it, or nothing where there is no saying. */
   get into(): number | null {
     return this.stand.into;
+  }
+
+  /** Whether there is anybody there only now and then. */
+  get comesAndGoes(): boolean {
+    return this.score?.onAir !== undefined;
+  }
+
+  /** How much static there is with that on, of as much as how well it comes in would leave. */
+  staticUnder(hiss: number, clarity: number): number {
+    const { score } = this;
+    if (!score) return hiss;
+    if (score.onAir) {
+      const t = this.stand.into ?? 0;
+      for (const [from, to] of score.onAir) if (t >= from && t < to) return hiss;
+      return Math.max(hiss, NOBODY_THERE);
+    }
+    return hiss * (1 - (score.quiets ?? 0) * smoothstep(0.1, 0.45, clarity));
   }
 
   /** What else there is to hear from there. The same as before goes on as it was. */
@@ -952,6 +979,8 @@ export const DEFAULT_RADIO_OPTIONS: Readonly<RadioKitOptions> = Object.freeze({
 export class RadioKit implements PumpableLayer {
   private readonly options: RadioKitOptions;
   private readonly stateValue: RadioAudioState = { ...DEFAULT_RADIO_STATE };
+  /** The same, but for as much of the static as whoever is on lets through. */
+  private readonly heardValue: RadioAudioState = { ...DEFAULT_RADIO_STATE };
   private readonly paramsValue: RadioVoiceParams = createRadioVoiceParams();
 
   private readonly output: GainNode;
@@ -1190,13 +1219,18 @@ export class RadioKit implements PumpableLayer {
     const ctx = this.deps.ctx;
     const now = ctx.currentTime;
     const tc = this.options.smoothingSeconds;
-    const params = mapRadioState(this.stateValue, this.paramsValue);
+    // The static is what is left over by whatever is on.
+    Object.assign(this.heardValue, this.stateValue);
+    this.heardValue.hiss = this.primary.staticUnder(this.stateValue.hiss, this.stateValue.clarity);
+    const params = mapRadioState(this.heardValue, this.paramsValue);
     const shaping = this.deps.mixer.shaping;
     const scale = shaping.peakScale;
 
-    this.hissGain.gain.setTargetAtTime(params.hissGain * scale, now, tc);
-    this.hissLow.frequency.setTargetAtTime(params.hissCutoffHz, now, tc);
-    this.hissHigh.frequency.setTargetAtTime(params.hissBassHz, now, tc);
+    // Somebody who lets go of a button does it all at once.
+    const shuts = this.primary.comesAndGoes ? KEYED_S : tc;
+    this.hissGain.gain.setTargetAtTime(params.hissGain * scale, now, shuts);
+    this.hissLow.frequency.setTargetAtTime(params.hissCutoffHz, now, shuts);
+    this.hissHigh.frequency.setTargetAtTime(params.hissBassHz, now, shuts);
 
     // The whistle glides. Sweeping the dial has to sound like one continuous
     // swoop; stepping the oscillator would be the zipper noise itself.
@@ -1226,6 +1260,8 @@ export class RadioKit implements PumpableLayer {
     const when = Math.max(this.deps.ctx.currentTime, 0);
     const voice = slot === 'primary' ? this.primary : this.bleed;
     voice.play(segment, when);
+    // How much static there is goes by what is on.
+    if (voice === this.primary) this.applyReception();
   }
 
   /** What else there is to hear where the station is that they are tuned to, or nothing. */
@@ -1245,6 +1281,7 @@ export class RadioKit implements PumpableLayer {
 
   pump(now: number): number {
     if (this.disposed || !this.started || !this.poweredValue) return 0;
+    if (this.primary.comesAndGoes) this.applyReception();
     return this.primary.pump(now) + this.bleed.pump(now);
   }
 

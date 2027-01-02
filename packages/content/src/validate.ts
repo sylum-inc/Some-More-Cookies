@@ -17,6 +17,7 @@ import {
   HAUNTS_ANYWHERE,
   QUIRK_POOL,
   RADIO_SOUNDS,
+  RADIO_VOICES,
   WOOD_TYPES,
   type FuelGrade,
   type GiftKind,
@@ -910,14 +911,16 @@ function validateRadio(issues: Issues, path: string, value: unknown, scene: unkn
   str(issues, `${path}.betweenStations`, value['betweenStations']);
 
   validateStationList(issues, `${path}.stations`, value['stations'], 1, 12, landmarkIds(scene));
-  const left = value['leftOn'];
-  if (left === undefined) return;
-  if (!isRecord(left)) {
-    issues.add(`${path}.leftOn`, 'must be an object');
-    return;
-  }
-  oneOf(issues, `${path}.leftOn.station`, left['station'], stationIds(value));
-  oneOf(issues, `${path}.leftOn.at`, left['at'], landmarkIds(scene));
+  const { leftOn: left, bestAt: best } = value;
+  if (isRecord(left)) {
+    oneOf(issues, `${path}.leftOn.station`, left['station'], stationIds(value));
+    oneOf(issues, `${path}.leftOn.at`, left['at'], landmarkIds(scene));
+  } else if (left !== undefined) issues.add(`${path}.leftOn`, 'must be an object');
+  if (isRecord(best)) {
+    oneOf(issues, `${path}.bestAt.what`, best['what'], ['the-trail', ...landmarkIds(scene)]);
+    fromTo(issues, `${path}.bestAt.m`, best['m'], 0, 60, 'down');
+    unit(issues, `${path}.bestAt.elsewhere`, best['elsewhere']);
+  } else if (best !== undefined) issues.add(`${path}.bestAt`, 'must be an object');
 }
 
 const stationIds = (radio: unknown): readonly string[] =>
@@ -1432,9 +1435,34 @@ function validatePlays(issues: Issues, path: string, value: unknown): void {
       issues.add(bPath, 'must be an object');
       return;
     }
-    oneOf(issues, `${bPath}.sounds`, block['sounds'], Object.keys(RADIO_SOUNDS));
+    const { sounds, says, by, over, sends, again, tonights } = block;
+    oneOf(issues, `${bPath}.sounds`, sounds, Object.keys(RADIO_SOUNDS));
     fromTo(issues, `${bPath}.forS`, block['forS'], 2, 1200, 'up');
     if (block['said'] !== undefined) str(issues, `${bPath}.said`, block['said'], 40);
+    if ((says !== undefined) !== (sounds === 'talk')) issues.add(`${bPath}.says`, 'is for somebody who talks, and who is nobody without it');
+    if (says !== undefined) validateSaying(issues, `${bPath}.says`, says);
+    if ((by !== undefined) !== (sounds === 'another-tongue')) issues.add(`${bPath}.by`, 'is whoever it is that nobody understands, and nobody else');
+    if (by !== undefined) oneOf(issues, `${bPath}.by`, by, RADIO_VOICES);
+    if (tonights !== undefined && (tonights !== true || says === undefined)) issues.add(`${bPath}.tonights`, 'is only ever true, and of something that is said');
+    if (over !== undefined) oneOf(issues, `${bPath}.over`, over, ['two-way', 'repeater']);
+    if ((sends !== undefined) !== (sounds === 'morse')) issues.add(`${bPath}.sends`, 'is what there is in Morse, and nothing else');
+    if (sends !== undefined && !/^[A-Z0-9]{1,8}$/.test(String(sends))) issues.add(`${bPath}.sends`, 'must be capitals and figures, eight of them at the most');
+    if (again !== undefined) {
+      const back = num(issues, `${bPath}.again`, again, 1, 11);
+      if (back !== null && (!Number.isInteger(back) || back > i)) issues.add(`${bPath}.again`, 'must be one that there has been by then');
+    }
+  });
+}
+
+/** Who says what. Whether everybody can say all of it is for the audio to know, which has the dictionary. */
+function validateSaying(issues: Issues, path: string, value: unknown): void {
+  arrayOf(issues, path, value, 1, 32)?.forEach((line, i) => {
+    const lPath = `${path}[${i}]`;
+    const [who, words, restS] = arrayOf(issues, lPath, line, 2, 3) ?? [];
+    oneOf(issues, `${lPath}[0]`, who, RADIO_VOICES);
+    const text = str(issues, `${lPath}[1]`, words, 400);
+    if (text !== null && !/^[^{}]*$/.test(text.replace(/\{[^{}]*\}/g, '').replace(/\{[^{}]*\}/g, ''))) issues.add(`${lPath}[1]`, 'has a brace in it that is not shut, or not opened');
+    if (restS !== undefined) num(issues, `${lPath}[2]`, restS, 0, 60);
   });
 }
 
@@ -1444,16 +1472,25 @@ function validateComesIn(issues: Issues, path: string, value: unknown, landmarks
     issues.add(path, 'must say where or when');
     return;
   }
-  const { near, fog } = value;
+  const { near, fog, wind, fire, pastMidnight, sky, fades } = value;
   if (near !== undefined) {
     if (isRecord(near)) {
-      if (landmarks) oneOf(issues, `${path}.near.what`, near['what'], landmarks);
+      if (landmarks) oneOf(issues, `${path}.near.what`, near['what'], ['the-trail', ...landmarks]);
       else str(issues, `${path}.near.what`, near['what'], 64);
       if (near['overM'] !== undefined) num(issues, `${path}.near.overM`, near['overM'], 0, 40);
       fromTo(issues, `${path}.near.m`, near['m'], 0, 60, 'down');
     } else issues.add(`${path}.near`, 'must be an object');
   }
   if (fog !== undefined) fromTo(issues, `${path}.fog`, fog, 0, 1);
+  if (wind !== undefined) fromTo(issues, `${path}.wind`, wind, 0, 20);
+  if (fire !== undefined) fromTo(issues, `${path}.fire`, fire, -4, 1);
+  if (pastMidnight !== undefined) fromTo(issues, `${path}.pastMidnight`, pastMidnight, -12, 12);
+  if (sky !== undefined) oneOf(issues, `${path}.sky`, sky, ['aurora', 'meteor-shower', 'heat-lightning']);
+  if (fades !== undefined) {
+    const [least, overS] = arrayOf(issues, `${path}.fades`, fades, 2, 2) ?? [];
+    num(issues, `${path}.fades[0]`, least, 0, 0.95);
+    num(issues, `${path}.fades[1]`, overS, 5, 600);
+  }
 }
 
 /** Two numbers, and which of them is the greater where that matters. */

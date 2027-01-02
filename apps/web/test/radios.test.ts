@@ -16,6 +16,7 @@ import {
   createPlayer,
   footing,
   indoorsAt,
+  isAlwaysThere,
   offTheWater,
   offered,
   placeForRadio,
@@ -202,12 +203,73 @@ describe('a station that is only there somewhere', () => {
     }
   });
 
+  it('is where its file says that the radio is best, and there is half as much of everybody by the fire', () => {
+    const where = ENVIRONMENTS.flatMap(({ id, radio }) => (radio.bestAt ? [[id, radio.bestAt.what, radio.stations[0]!.id] as const] : []));
+    expect(where.map(([id, what]) => [id, what])).toEqual(expect.arrayContaining([['loonwater_narrows', 'the_point'], ['meltwater_cirque', 'the-trail']]));
+    for (const [id, what, station] of where) {
+      for (const seed of SEEDS) {
+        const { ritual, landmarks, world } = camp(id, `${seed}, with the radio`);
+        // The way in is no landmark, and it is where "the trail out" is to walk to.
+        const there = what === 'the-trail' ? world.interactables.find((one) => one.id === 'trailhead')! : landmarks.find((one) => one.id === what)!;
+        arrive(ritual);
+        toggleRadio(ritual, true);
+        tuneToStation(ritual.radio, station);
+        takeRadio(ritual);
+        const strengthAt = (x: number, z: number): number => {
+          go(ritual, 5, () => setPresence(ritual, { position: vec3(x, 0.2, z) }));
+          return ritual.radio.reception.strength;
+        };
+        const all = strengthAt(there.x, there.z);
+        expect(ritual.radio.reception.stationId, `${id} ${seed}`).toBe(station);
+        const byTheFire = strengthAt(-1.5, 0.9);
+        // On the other side of the fire from there is as far off as anybody gets.
+        const away = strengthAt(-there.x * 0.9, -there.z * 0.9);
+        expect(away / all, `${id} ${seed}`).toBeCloseTo(0.5, 1);
+        expect(byTheFire, `${id} ${seed}`).toBeLessThan(all * 0.85);
+        expect(byTheFire, `${id} ${seed}`).toBeGreaterThanOrEqual(away - 1e-6);
+      }
+    }
+  });
+
+  it('is in the hours after midnight at Longlight, by the clock that the stars go by', () => {
+    const { ritual } = camp('longlight_shore', 'sitting up late');
+    arrive(ritual);
+    toggleRadio(ritual, true);
+    tuneToStation(ritual.radio, 'skip_760');
+    // Midnight by the sun, as far west as that is.
+    const midnight = Date.UTC(2026, 8, 12) + (-ritual.stargazing.longitudeDeg / 15) * 3.6e6;
+    const clarityAt = (hours: number): number => {
+      Object.assign(ritual.stargazing, { epochMs: midnight + hours * 3.6e6, elapsed: 0, secondsUntilSkyRefresh: 0 });
+      go(ritual, 5);
+      return ritual.radio.reception.clarity;
+    };
+    expect(clarityAt(-3.5)).toBe(0);
+    const coming = clarityAt(-0.6);
+    expect(coming).toBeGreaterThan(0.1);
+    expect(clarityAt(1)).toBeGreaterThan(Math.max(coming, 0.4));
+    expect(clarityAt(-5)).toBeLessThan(0.05);
+  });
+
+  it('is clearer by a high fire at Pine Hollow, which is almost certainly coincidence', () => {
+    const { ritual } = camp('pine_hollow', 'a big fire');
+    arrive(ritual);
+    toggleRadio(ritual, true);
+    tuneToStation(ritual.radio, 'gap_signal');
+    const clarityBy = (flame: number): number => {
+      go(ritual, 5, () => void (ritual.fire.flame = flame));
+      return ritual.radio.reception.clarity;
+    };
+    const low = clarityBy(0.1);
+    expect(low).toBeGreaterThan(0.25);
+    expect(clarityBy(0.95)).toBeGreaterThan(low + 0.03);
+  });
+
   it('is not marked on the glass, because there would be nobody at the mark', () => {
     for (const { id, radio } of ENVIRONMENTS) {
       const { ritual } = camp(id, SEEDS[0]!);
       for (const band of Object.keys(ritual.radio.bands) as (keyof typeof ritual.radio.bands)[]) {
         const marks = (stations: typeof radio.stations): readonly number[] => marksOn(ritual.radio.bands[band], 130, stations).stations;
-        expect(marks(radio.stations), `${id} ${band}`).toEqual(marks(radio.stations.filter(({ comesIn }) => !comesIn)));
+        expect(marks(radio.stations), `${id} ${band}`).toEqual(marks(radio.stations.filter(isAlwaysThere)));
       }
     }
   });

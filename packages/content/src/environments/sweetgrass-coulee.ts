@@ -276,11 +276,43 @@ export const SWEETGRASS_COULEE: EnvironmentManifest = {
   ],
   radio: {
     stations: [
-      { id: 'kcou_1055', dial: 105.5, band: 'fm', name: 'KCOU — All Night Country', character: 'lofi', reception: 0.78, note: 'Steel guitar and long silences between records. The DJ reads the temperature in a town of four hundred people every half hour.' },
-      { id: 'skip_1120', dial: 1120, band: 'am', name: 'Skip — 1120 kHz', character: 'community', reception: 0.62, note: 'Different station every hour as the ionosphere moves. Sports, then preaching, then a phone-in about a dog.' },
-      { id: 'ag_weather', dial: 1610, band: 'am', name: 'Agricultural weather', character: 'weather-service', reception: 0.7, note: 'Soil temperatures, dew point, spray conditions, and a hail warning for a county with an unpronounceable name.' },
-      { id: 'time_signal', dial: 5000, band: 'shortwave', name: 'Time signal', character: 'environmental', reception: 0.68, note: 'A tick every second, a tone every minute, and a voice reading Coordinated Universal Time forever. Falling asleep to it is a real thing people will do.' },
-      { id: 'grain_elevator', dial: 92.9, band: 'fm', name: 'Unmodulated carrier', character: 'strange', reception: 0.3, note: 'Dead air with a heartbeat under it, exactly 42 beats a minute. It is almost certainly a grain-dryer motor inducting into a transmitter. Almost.' },
+      {
+        id: 'kcou_1055', dial: 105.5, band: 'fm', name: 'KCOU — All Night Country', character: 'lofi', reception: 0.78, note: 'Steel guitar and long silences between records. The DJ reads the temperature in a town of four hundred people every half hour.',
+        plays: [
+          { sounds: 'steel-guitar', forS: [150, 200], said: 'steel guitar' },
+          { sounds: 'between-records', forS: [9, 17], said: 'nothing, between records' },
+          { sounds: 'steel-guitar', forS: [150, 200], said: 'steel guitar' },
+          { sounds: 'talk', forS: [9, 11], said: 'the temperature, in a small town', says: [['dj', 'It is {44..63} degrees in Harlan.', 1.6], ['dj', '{It was {44..63} before.|That is all I have.|Here is another one.}']] },
+          { sounds: 'between-records', forS: [7, 13], said: 'nothing, between records' },
+        ],
+      },
+      {
+        id: 'skip_1120', dial: 1120, band: 'am', name: 'Skip — 1120 kHz', character: 'community', reception: 0.62, note: 'Different station every hour as the ionosphere moves. Sports, then preaching, then a phone-in about a dog.',
+        plays: [
+          { sounds: 'talk', forS: [22, 24], said: 'a ball game', says: [['ballpark', 'Two out. A man on second.', 1.3], ['ballpark', 'Here is the pitch.', 1.5], ['ballpark', '{Swing, and a miss.|Foul, back to the screen.|Ball three. Low.}', 1.8], ['ballpark', 'He steps out. He looks at the sky.', 2], ['ballpark', 'Ground ball, to short. Over to first. And he is out.']] },
+          { sounds: 'between-records', forS: [5, 10] },
+          { sounds: 'talk', forS: [18, 20], said: 'a sermon', says: [['preacher', 'Who told the river where to go?', 1.6], ['preacher', 'Nobody told the river.', 1.6], ['preacher', 'And does the river worry?', 1.8], ['preacher', 'It does not worry.', 1.6], ['preacher', 'It gets there.']] },
+          { sounds: 'between-records', forS: [5, 10] },
+          { sounds: 'talk', forS: [19, 21], said: 'a phone-in, about a dog', says: [['host', 'You are on the air.', 0.8], ['caller', 'It is about my dog.', 1.1], ['host', 'What did he do?', 1.1], ['caller', 'Nothing. He is looking at the field.', 1.4], ['host', 'What is in the field?', 1.6], ['caller', 'That is why I am calling.']] },
+          { sounds: 'between-records', forS: [5, 10] },
+        ],
+        comesIn: { fades: [0.4, 40] },
+      },
+      {
+        id: 'ag_weather', dial: 1610, band: 'am', name: 'Agricultural weather', character: 'weather-service', reception: 0.7, note: 'Soil temperatures, dew point, spray conditions, and a hail warning for a county with an unpronounceable name.',
+        plays: [
+          { sounds: 'talk', forS: [24, 26], said: 'soil, dew and hail', tonights: true, says: [['clerk', 'Agricultural weather.', 0.9], ['clerk', 'Soil temperature, at four inches, {48..61}.', 0.9], ['clerk', 'Dew point, {38..52}.', 0.9], ['clerk', 'Spray conditions, {poor|fair|good}.', 0.9], ['clerk', 'Hail warning, for.', 1.3], ['clerk', 'Quithpt county.', 1.5], ['clerk', 'I am sorry. That is how it is spelled.']] },
+          { sounds: 'between-records', forS: [8, 14] },
+        ],
+      },
+      {
+        id: 'time_signal', dial: 5000, band: 'shortwave', name: 'Time signal', character: 'environmental', reception: 0.68, note: 'A tick every second, a tone every minute, and a voice reading Coordinated Universal Time forever. Falling asleep to it is a real thing people will do.',
+        plays: [{ sounds: 'time-signal', forS: [60, 60], said: 'the time, to the second' }],
+      },
+      {
+        id: 'grain_elevator', dial: 92.9, band: 'fm', name: 'Unmodulated carrier', character: 'strange', reception: 0.3, note: 'Dead air with a heartbeat under it, exactly 42 beats a minute. It is almost certainly a grain-dryer motor inducting into a transmitter. Almost.',
+        plays: [{ sounds: 'heartbeat', forS: [900, 1200], said: 'dead air, with a heartbeat in it' }],
+      },
     ],
     baseReception: 0.75,
     receptionNote: 'No terrain in any direction. Everything gets in, including things that should not be able to.',

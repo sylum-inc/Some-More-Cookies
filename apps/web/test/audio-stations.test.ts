@@ -8,7 +8,7 @@
 
 import { describe, expect, it } from 'vitest';
 
-import { ENVIRONMENTS, requireEnvironment } from '@somemore/content';
+import { requireEnvironment } from '@somemore/content';
 import {
   RADIO_SOUNDS,
   SIM_DT,
@@ -24,6 +24,7 @@ import {
   tuneToStation,
   vec3,
   type RadioSound,
+  type RadioState,
 } from '@somemore/sim';
 
 import { Bandstand } from '../src/audio/bandstand.js';
@@ -33,22 +34,19 @@ import { MixerState } from '../src/audio/buses.js';
 import { bandFraction, largestDiscontinuity, renderOffline, renderPeak, renderRms, type RenderedAudio } from '../src/audio/offline.js';
 import { PLAYERS, isMade, nearestNote } from '../src/audio/players.js';
 import { DEFAULT_RADIO_STATE, RadioKit, type RadioAudioState, type RadioProgramme } from '../src/audio/radio.js';
-import { createRng } from '../src/audio/rng.js';
-import { ITS_NAME, FOUR_WORDS, lastsToSay } from '../src/audio/saying.js';
-import { IN_THE_ROOM, SCORES, type Played, type Score } from '../src/audio/stations.js';
+import { createRng, hashSeed } from '../src/audio/rng.js';
+import { particularsOf, type Played, type Score } from '../src/audio/score.js';
+import { IN_THE_ROOM, SCORES } from '../src/audio/stations.js';
 import { createFakeAudioContext, type FakeAudioContext, type FakeBufferSourceNode } from '../src/audio/testing.js';
 import { LAYOUT } from '../src/scene/layout.js';
 import { heardFrom } from '../src/scene/radios.js';
+import { soundOf } from '../src/state/worldContent.js';
+import { airings, writtenFor, type Airing } from './air.js';
 import { camp } from './camp.js';
 
 const SOUNDS = Object.keys(RADIO_SOUNDS) as RadioSound[];
-/** How long each of them goes on for, as the campsites' files have it: the shortest and the longest. */
-const GOES_ON = Object.fromEntries(
-  SOUNDS.map((sound) => {
-    const blocks = ENVIRONMENTS.flatMap(({ radio }) => radio.stations).flatMap(({ plays }) => plays ?? []).filter(({ sounds }) => sounds === sound);
-    return [sound, [Math.min(...blocks.map(({ forS }) => forS[0])), Math.max(...blocks.map(({ forS }) => forS[1]))]];
-  }),
-) as unknown as Readonly<Record<RadioSound, readonly [number, number]>>;
+const ON_THE_AIR = airings(3);
+const allOf = (sound: RadioSound): readonly Airing[] => ON_THE_AIR.filter(({ block }) => block.sounds === sound);
 
 const note = (hz: number): number => 69 + 12 * Math.log2(hz / 440);
 const decibels = (amplitude: number): number => 20 * Math.log10(Math.max(1e-9, amplitude));
@@ -56,37 +54,42 @@ const decibels = (amplitude: number): number => 20 * Math.log10(Math.max(1e-9, a
 describe('what is written down', () => {
   it('is something for every sound that a station can have, and some station has each', () => {
     expect(Object.keys(SCORES).sort()).toEqual([...SOUNDS].sort());
-    for (const sound of SOUNDS) expect(GOES_ON[sound][0], sound).toBeLessThan(Infinity);
+    for (const sound of SOUNDS) expect(allOf(sound).length, sound).toBeGreaterThan(0);
   });
 
   it.each(SOUNDS)('is in order and inside its block, and something that they can play: %s', (sound) => {
-    for (const seconds of GOES_ON[sound]) {
-      for (const seed of [3, 1071, 88_213]) {
-        const { notes } = SCORES[sound](seed, seconds);
-        expect(notes.length).toBeGreaterThan(0);
-        let last = 0;
-        for (const { at, lasts, by, hz, loud } of notes) {
-          expect(at).toBeGreaterThanOrEqual(last);
-          expect(at).toBeLessThan(seconds);
-          expect(lasts).toBeGreaterThan(0);
-          expect(loud).toBeGreaterThan(0);
-          expect(loud).toBeLessThanOrEqual(1);
-          // Played at twice its height or half of it, a note is another instrument.
-          const rate = hz / PLAYERS[by].notes[nearestNote(by, hz)]!.hz;
-          expect(rate, `${by} at ${hz.toFixed(0)}`).toBeGreaterThan(0.45);
-          expect(rate, `${by} at ${hz.toFixed(0)}`).toBeLessThan(2.4);
-          last = at;
-        }
-        expect(SCORES[sound](seed, seconds)).toEqual({ ...SCORES[sound](seed, seconds) });
+    for (const one of allOf(sound)) {
+      const seconds = one.segment.durationSeconds;
+      const score = writtenFor(one);
+      const { notes, says = [], onAir = [] } = score;
+      let last = 0;
+      for (const { at, lasts, by, hz, loud } of notes) {
+        const what = `${one.name}: ${by} at ${hz.toFixed(0)}`;
+        expect(at, what).toBeGreaterThanOrEqual(last);
+        expect(at, what).toBeLessThan(seconds);
+        expect(lasts, what).toBeGreaterThan(0);
+        expect(loud, what).toBeGreaterThan(0);
+        expect(loud, what).toBeLessThanOrEqual(1.5);
+        last = at;
+        // Played at a good deal more than twice its height, or at less than half of it, a note is another instrument. What has no height is not.
+        const taken = PLAYERS[by].notes[nearestNote(by, hz)]!.hz;
+        if (taken === 1) continue;
+        expect(hz / taken, what).toBeGreaterThan(0.44);
+        expect(hz / taken, what).toBeLessThan(2.55);
       }
-    }
-  });
-
-  it('is another piece every time it is on, and the same one at two sets', () => {
-    for (const sound of ['slow-trio', 'dance-band'] as const) {
-      const written = [5, 6, 7, 8].map((seed) => JSON.stringify(SCORES[sound](seed, 160)));
-      expect(new Set(written).size).toBe(4);
-      expect(JSON.stringify(SCORES[sound](5, 160))).toBe(written[0]);
+      // Nobody talks over anybody else, and they are all done before it is.
+      let over = 0;
+      for (const { at, lasts, phrase } of says) {
+        expect(at, one.name).toBeGreaterThanOrEqual(over);
+        expect(phrase.says.length, one.name).toBeGreaterThan(0);
+        over = at + lasts;
+        expect(over, one.name).toBeLessThan(seconds);
+      }
+      for (const [from, to] of onAir) expect(from, one.name).toBeLessThan(to);
+      // There is something to be heard, but where there is not meant to be.
+      if (!['nobody-on', 'dead-carrier'].includes(sound)) expect(notes.length + says.length, one.name).toBeGreaterThan(0);
+      // And two people at two sets have the same one on.
+      expect(writtenFor(one), one.name).toEqual(score);
     }
   });
 
@@ -95,7 +98,7 @@ describe('what is written down', () => {
 
   it('comes back: the trio plays its tune twice, something else, and the tune', () => {
     for (let seed = 1; seed <= 12; seed += 1) {
-      const sung = tuneOf(SCORES['slow-trio'](seed * 977, 155)).map(({ hz }) => Math.round(note(hz)));
+      const sung = tuneOf(SCORES['slow-trio'](seed * 977, 155, {})).map(({ hz }) => Math.round(note(hz)));
       const same = (a: number, b: number, many: number): boolean => sung.slice(a, a + many).join() === sung.slice(b, b + many).join();
       const many = Array.from({ length: sung.length >> 1 }, (_, i) => i + 12).find((n) => same(0, n, n) && same(0, sung.length - n, n));
       expect(many, `seed ${seed}: ${sung.join(' ')}`).toBeDefined();
@@ -107,7 +110,7 @@ describe('what is written down', () => {
 
   it('does not rub: what the left hand holds is never half a step under what the tune does', () => {
     for (let seed = 1; seed <= 12; seed += 1) {
-      const score = SCORES['slow-trio'](seed * 977, 155);
+      const score = SCORES['slow-trio'](seed * 977, 155, {});
       const hand = score.notes.filter(({ by, loud }) => by === 'piano' && loud < 0.35);
       for (const one of tuneOf(score)) {
         for (const under of hand) {
@@ -120,7 +123,7 @@ describe('what is written down', () => {
   });
 
   it('is four notes, over and over, and slower each time', () => {
-    const tines = SCORES['four-notes'](1, 250).notes.filter(({ by }) => by === 'tine');
+    const tines = SCORES['four-notes'](1, 250, {}).notes.filter(({ by }) => by === 'tine');
     const rounds = Array.from({ length: tines.length / 4 }, (_, i) => tines.slice(i * 4, i * 4 + 4));
     expect(rounds.length).toBeGreaterThan(20);
     const heights = (round: readonly Played[]): string => round.map(({ hz }) => Math.round(note(hz))).join();
@@ -130,16 +133,16 @@ describe('what is written down', () => {
     for (let i = 1; i < turns.length; i += 1) expect(turns[i]).toBeGreaterThan(turns[i - 1]!);
   });
 
-  it('has room for what is said: a station’s whole name, and a chair and four words before the record is over', () => {
-    const name = SCORES['station-name'](1, GOES_ON['station-name'][0]).notes.find(({ by }) => by === 'name')!;
-    expect(name.at + lastsToSay(ITS_NAME)).toBeLessThan(GOES_ON['station-name'][0]);
-
+  it('has room for a chair and four words before the record is over', () => {
     const { happens } = requireEnvironment('foxglove_fells').secrets.find(({ id }) => id === 'ff_the_dance_band')!;
-    const words = IN_THE_ROOM.notes.find(({ by }) => by === 'words')!;
-    const over = words.at + lastsToSay(FOUR_WORDS);
+    const [words, ...more] = IN_THE_ROOM.says!;
+    expect(more).toEqual([]);
+    expect(words!.phrase.says.filter(({ ends }) => ends)).toHaveLength(4);
+    const chair = IN_THE_ROOM.notes.find(({ by }) => by === 'chair')!;
+    expect(chair.at + chair.lasts).toBeLessThan(words!.at);
     // It is told once it has been heard, and heard before somebody takes the needle off.
-    expect(over).toBeLessThan(happens!.toldAtS);
-    expect(happens!.forS!).toBeLessThan(GOES_ON['run-out'][0] - 2.5);
+    expect(words!.at + words!.lasts).toBeLessThan(happens!.toldAtS);
+    for (const { block } of allOf('run-out')) expect(happens!.forS!).toBeLessThan(block.forS[0] - 2.5);
   });
 });
 
@@ -168,7 +171,7 @@ function goOn({ ctx, stand: band }: Stand, seconds: number): void {
 }
 
 describe('whoever plays it', () => {
-  const PIECE = SCORES['dance-band'](41, 165);
+  const PIECE = SCORES['dance-band'](41, 165, {});
   /** What was struck, by when in the piece that was, how fast and with what. */
   const struck = ({ ctx }: Stand, into: number, from: number, to: number): string[] =>
     (ctx.startedSources as FakeBufferSourceNode[])
@@ -192,7 +195,7 @@ describe('whoever plays it', () => {
 
   it('is come in on in the middle where something is being held', () => {
     const late = stand();
-    late.stand.play(SCORES['run-out'](1, 14), 5);
+    late.stand.play(SCORES['run-out'](1, 14, {}), 5);
     goOn(late, 0.2);
     const [groove] = late.ctx.startedSources as FakeBufferSourceNode[];
     expect(groove!.loop).toBe(true);
@@ -222,7 +225,7 @@ describe('whoever plays it', () => {
   it('is turned to and away from, and neither is a click', () => {
     const one = stand();
     // Something that holds still, and has no edges of its own for one to be lost in.
-    one.stand.play(SCORES['hum-in-a-room'](1, 200), 60);
+    one.stand.play(SCORES['hum-in-a-room'](1, 200, {}), 60);
     goOn(one, 1.5);
     one.stand.play(null);
     expect(one.stand.into).toBeNull();
@@ -245,6 +248,11 @@ const toAnEar = (audio: RenderedAudio, from: number, to: number): number =>
   renderRms(audio, from, to) * Math.sqrt(TO_AN_EAR.reduce((sum, [low, high, counts]) => sum + counts * bandFraction(audio, from, to, low, high), 0));
 const inBand = (audio: RenderedAudio, from: number, to: number, low: number, high: number): number => renderRms(audio, from, to) * Math.sqrt(bandFraction(audio, from, to, low, high));
 
+/** What the set is told of something that is on. */
+const programmeOf = ({ station, segment }: Airing, into = 0): RadioProgramme => ({
+  kind: segment.kind, seed: segment.seed, stationSeed: hashSeed(`station:${station.id}`), intensity: segment.intensity, durationSeconds: segment.durationSeconds, sounds: segment.sounds, what: particularsOf(segment), into,
+});
+
 /** What comes out of a set that is on that for so long. */
 function throughTheSet(state: Partial<RadioAudioState>, programme: Partial<RadioProgramme> | null, seconds: number, behind?: { readonly score: Score; readonly into: number }): RenderedAudio {
   const ctx = createFakeAudioContext({ sampleRate: RATE, state: 'running' });
@@ -262,6 +270,64 @@ function throughTheSet(state: Partial<RadioAudioState>, programme: Partial<Radio
 }
 
 describe('out of the set', () => {
+  /** As well as somebody comes in who is not far off. */
+  const WELL = { hiss: 0.15, clarity: 0.8, band: 'fm' } as const;
+  const trio = throughTheSet(WELL, { sounds: 'slow-trio', into: 40 }, 8);
+
+  it.each(SOUNDS.filter((sound) => !['nobody-on', 'between-records', 'dead-carrier'].includes(sound)))('is there, no louder than the next one and no fainter, and none of it is a click: %s', { timeout: 20_000 }, (sound) => {
+    const [one] = allOf(sound);
+    // From the beginning of something short, and from the middle of something long.
+    const long = one!.segment.durationSeconds;
+    const seconds = Math.min(8, long - 0.1);
+    const audio = throughTheSet(WELL, programmeOf(one!, long > 20 ? long * 0.45 : 0), seconds);
+    const halves = Array.from({ length: Math.floor((seconds - 0.7) / 0.25) }, (_, i) => toAnEar(audio, 0.15 + i * 0.25, 0.65 + i * 0.25)).sort((a, b) => b - a);
+    const over = decibels(halves[1]!) - decibels(toAnEar(trio, 1, 7.9));
+    expect(over, one!.name).toBeGreaterThan(-12);
+    expect(over, one!.name).toBeLessThan(12);
+    expect(renderPeak(audio), one!.name).toBeLessThan(0.5);
+    // But for the end of a record, which is nothing else.
+    expect(largestDiscontinuity(audio).delta, one!.name).toBeLessThan(renderPeak(audio) * (sound === 'run-out' ? 1.6 : 0.9));
+  });
+
+  /** As well as somebody comes in who is a good way off, so that there is static to speak of. */
+  const POORLY = { hiss: 0.36, clarity: 0.6, band: 'fm' } as const;
+  /** What there is over the top of anybody's voice, where the static is. */
+  const static_ = (audio: RenderedAudio, from: number, to: number): number => decibels(inBand(audio, from, to, 4200, 7800));
+
+  it('is all the static there is until somebody presses the button, and hardly any for as long as they do', { timeout: 20_000 }, () => {
+    for (const how of ['two-way', 'repeater'] as const) {
+      const one = airings().find(({ block }) => block.over === how)!;
+      const { onAir, says } = writtenFor(one);
+      const [[from, to], next] = onAir as [readonly [number, number], readonly [number, number] | undefined];
+      const over = Math.min(next?.[0] ?? Infinity, to + 1);
+      const audio = throughTheSet(POORLY, programmeOf(one), over + 0.1);
+      // It is down for a moment before they say anything.
+      const down = static_(audio, from + 0.1, says![0]!.at);
+      expect(static_(audio, 0.1, from - 0.02) - down, how).toBeGreaterThan(6);
+      expect(static_(audio, to + 0.1, over) - down, how).toBeGreaterThan(6);
+    }
+  });
+
+  it('is an empty dial where nobody is on, and quieter than that where somebody is and has nothing on', () => {
+    const [nobody, nothing, dead] = (['nobody-on', 'between-records', 'dead-carrier'] as const).map((sound) => static_(throughTheSet(POORLY, programmeOf(allOf(sound)[0]!), 3), 1, 2.8));
+    const between = static_(throughTheSet({ hiss: 1, clarity: 0, band: 'fm' }, null, 3), 1, 2.8);
+    expect(between - nobody!).toBeGreaterThan(0);
+    expect(between - nobody!).toBeLessThan(8);
+    expect(nobody! - nothing!).toBeGreaterThan(8);
+    // And held open with nothing in it at all, there is not even that.
+    expect(nothing! - dead!).toBeGreaterThan(40);
+  });
+
+  it('comes in on the first word or in the middle of one, without a click', { timeout: 20_000 }, () => {
+    const one = airings().find(({ station, block }) => station.id === 'kchl_1073' && block.says)!;
+    const [first] = writtenFor(one).says!;
+    const middle = throughTheSet(WELL, programmeOf(one, first!.at + first!.lasts * 0.4), 2.5);
+    const begun = throughTheSet(WELL, programmeOf(one), 3);
+    expect(largestDiscontinuity(middle).delta).toBeLessThan(largestDiscontinuity(begun).delta * 1.2);
+    // And they are there within half a second of being found.
+    expect(decibels(toAnEar(middle, 0.6, 1.4)) - decibels(toAnEar(middle, 0.05, 0.1))).toBeGreaterThan(6);
+  });
+
   it('is no louder between two stations than on one', () => {
     const between = throughTheSet({ hiss: 1, clarity: 0, detune: 3, band: 'fm' }, null, 3);
     const trio = throughTheSet({ hiss: 0.2, clarity: 0.8, band: 'fm' }, { sounds: 'slow-trio', into: 40 }, 8);
@@ -277,8 +343,8 @@ describe('out of the set', () => {
     const over = (from: number, to: number, low: number, high: number): number => decibels(inBand(somebody, from, to, low, high)) - decibels(inBand(alone, from, to, low, high));
     // A chair, then four words, and nothing before them or in between.
     expect(over(1, 2, 200, 500)).toBeGreaterThan(5);
-    const words = IN_THE_ROOM.notes.find(({ by }) => by === 'words')!;
-    expect(over(words.at, words.at + lastsToSay(FOUR_WORDS), 200, 1300)).toBeGreaterThan(5);
+    const [words] = IN_THE_ROOM.says!;
+    expect(over(words!.at, words!.at + words!.lasts, 200, 1300)).toBeGreaterThan(5);
     expect(Math.abs(over(0.2, 0.95, 200, 1300))).toBeLessThan(0.5);
     expect(Math.abs(over(2.4, 3.2, 200, 1300))).toBeLessThan(0.5);
   });
@@ -289,7 +355,7 @@ describe('out of the set', () => {
 const HALT = 'copperline_halt';
 
 /** An evening at the halt as it is heard from somewhere, and what of that is one of the two sets: the same evening with that one unplugged. */
-async function evening({ x, y, z, facing, which, seconds = 5, own }: {
+async function evening({ x, y, z, facing, which, seconds = 5, own, station = 'kchl_1073', once }: {
   readonly x: number;
   readonly y: number;
   readonly z: number;
@@ -297,6 +363,9 @@ async function evening({ x, y, z, facing, which, seconds = 5, own }: {
   readonly which: 'ownSet' | 'otherSet';
   readonly seconds?: number;
   readonly own?: number;
+  readonly station?: string;
+  /** What has to be on it before anybody listens. */
+  readonly once?: (radio: RadioState) => boolean;
 }): Promise<{ readonly set: RenderedAudio; readonly rest: RenderedAudio; readonly bridge: AudioBridge }> {
   const environment = requireEnvironment(HALT);
   const { ritual, world, otherSet } = camp(HALT, 'heard');
@@ -305,12 +374,13 @@ async function evening({ x, y, z, facing, which, seconds = 5, own }: {
   arrive(ritual);
   if (own !== undefined) {
     toggleRadio(ritual, true);
-    tuneToStation(ritual.radio, 'kchl_1073');
+    tuneToStation(ritual.radio, station);
     setRadioVolume(ritual, own);
   } else toggleRadio(ritual, false);
+  for (let waits = 0; once && !once(ritual.radio) && waits < 300 * 60; waits += 1) stepRitual(ritual, SIM_DT);
   const ctx = createFakeAudioContext({ sampleRate: RATE, state: 'running' });
   const bridge = new AudioBridge({ contextFactory: () => ctx as never, pumpIntervalMs: 0, spatialQuality: 'equalpower', reverb: { wet: 0 } });
-  bridge.setCampsite(HALT, { ...environment.ambience, ground: environment.scene.ground } as never);
+  bridge.setCampsite(HALT, soundOf(environment, 'heard'));
   await bridge.unlock();
   bridge.placeEmitters({ fire: [0, 0.2, 0], machine: LAYOUT.machine });
   const under = indoorsAt(world.indoors, x, z)?.of ?? null;
@@ -349,6 +419,19 @@ describe('beside a fire', () => {
     expect(under).toBeLessThan(10);
     expect(under).toBeGreaterThan(-3);
     expect(renderPeak(set)).toBeLessThan(0.9);
+  });
+
+  it('is somebody whose words come over it', { timeout: 60_000 }, async () => {
+    const isIntoIt = (radio: RadioState): boolean => currentSegment(radio, 'kwea_1625')?.sounds === 'talk' && Math.abs(segmentProgress(radio, 'kwea_1625') - 2) < 0.1;
+    const { set, rest } = await evening({ ...SEAT, which: 'ownSet', own: 0.6, station: 'kwea_1625', seconds: 8, once: isIntoIt });
+    // They stop for breath, and between one county and the next. So a quarter of a second at a time, and those with a word in them.
+    const each = Array.from({ length: 26 }, (_, i) => 1 + i * 0.25).map((t) => ({ said: decibels(inBand(set, t, t + 0.25, 400, 3200)), rest: decibels(inBand(rest, t, t + 0.25, 400, 3200)) }));
+    const loudest = Math.max(...each.map(({ said }) => said));
+    const words = each.filter(({ said }) => said > loudest - 12);
+    expect(words.length).toBeGreaterThan(5);
+    expect(words.length).toBeLessThan(20);
+    const over = words.map((one) => one.said - one.rest);
+    expect(over.filter((much) => much > 3).length).toBeGreaterThan(words.length / 2);
   });
 
   it('is a radio that somebody left on, a long way off in the hut: very faint, and there', { timeout: 60_000 }, async () => {

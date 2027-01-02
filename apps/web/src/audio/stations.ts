@@ -2,169 +2,28 @@
  * What is on.
  *
  * Every kind of thing that a station can be playing (`RADIO_SOUNDS` in
- * `@somemore/sim`) is written down here as a score: who plays what, when, how
- * high and how loud. That is all it is, a list, and so it can be looked at and
- * tested without a sound being made. `bandstand.ts` plays it, from wherever it
- * has got to when somebody finds the station.
+ * `@somemore/sim`) is written down as a score: who plays what, when, how high and
+ * how loud, and who says what. That is all it is, a list, and so it can be looked
+ * at and tested without a sound being made. `bandstand.ts` plays it, from
+ * wherever it has got to when somebody finds the station.
  *
  * A piece is made up from the seed of its airing. Two people at two sets are
  * hearing the same one, and there is another after it.
+ *
+ * Here are the two that somebody is told about, and the list of all of them. The
+ * other records are in `records.ts`, what nobody plays is in `signals.ts`, and who
+ * is talking is in `talk.ts`.
  */
 
 import type { RadioSound } from '@somemore/sim';
 import { midiToHz } from './math.js';
 import type { PlayerId } from './players.js';
-import type { Rng } from './rng.js';
+import * as records from './records.js';
 import { createRng } from './rng.js';
-
-export interface Played {
-  /** How far into it, seconds, and for how long. */
-  readonly at: number;
-  readonly lasts: number;
-  readonly by: PlayerId;
-  readonly hz: number;
-  /** Next to everything else that they play, which is about 1 for whoever has the tune. */
-  readonly loud: number;
-  /** It is come up to from so far below, cents. */
-  readonly from?: number;
-}
-
-export interface Score {
-  readonly notes: readonly Played[];
-  /** The hole in the record is not quite in the middle: how far off the note that takes it, cents, and once in how many seconds. */
-  readonly wavers?: { readonly cents: number; readonly everyS: number };
-}
-
-/* -------------------------------------------------------------------- tunes */
-
-/** What is in a chord, in semitones over what it stands on. */
-const KINDS = {
-  M7: [0, 4, 7, 11],
-  6: [0, 4, 7, 9],
-  7: [0, 4, 7, 10],
-  m7: [0, 3, 7, 10],
-  m6: [0, 3, 7, 9],
-  o: [0, 3, 6, 9],
-} as const;
-
-interface Chord {
-  /** What it stands on, in semitones over what the piece is in. */
-  readonly root: number;
-  readonly of: readonly number[];
-}
-
-const STEPS = ['I', 'bII', 'II', 'bIII', 'III', 'IV', '#IV', 'V', 'bVI', 'VI', 'bVII', 'VII'];
-
-/** 'ii7', 'bIIIo', 'IV6': the way it is pencilled over the music. Small letters are minor. */
-function chordOf(name: string): Chord {
-  const [, step = 'I', kind = '7'] = /^([b#]?[IViv]+)(M7|[67o]?)$/.exec(name) ?? [];
-  const minor = /[iv]$/.test(step) && kind !== 'o';
-  return { root: STEPS.indexOf(step.replace(/[iv]+/, (small) => small.toUpperCase())), of: KINDS[`${minor ? 'm' : ''}${kind || '7'}` as keyof typeof KINDS] };
-}
-
-/** Eight bars, and in each of them one chord or two. */
-type Changes = readonly (readonly Chord[])[];
-const changes = (written: string): Changes => written.split('|').map((bar) => bar.trim().split(/\s+/).map(chordOf));
-
-/** What there is under a beat, counted from the first of them. */
-const under = (bars: Changes, beat: number): Chord => {
-  const bar = bars[Math.min(bars.length - 1, Math.floor(beat / 4))]!;
-  return bar[bar.length > 1 && beat % 4 >= 2 ? 1 : 0]!;
-};
-
-/** Two bars of a tune: on which beat, for how many, and how many steps of the scale over where it starts from. */
-type Figure = readonly (readonly [beat: number, beats: number, step: number])[];
-
-const MAJOR = [0, 2, 4, 5, 7, 9, 11];
-/** So many steps up the scale, in semitones. */
-const up = (step: number): number => MAJOR[((step % 7) + 7) % 7]! + 12 * Math.floor(step / 7);
-
-interface Sung {
-  readonly beat: number;
-  readonly beats: number;
-  /** Semitones over what the piece is in. */
-  readonly note: number;
-  readonly chord: Chord;
-}
-
-const isIn = (chord: Chord, note: number): boolean => chord.of.some((over) => (note - chord.root - over) % 12 === 0);
-
-/**
- * A figure put over some chords. What is long, or on the beat that counts, is in
- * the chord that is under it; what is on its way from one such to the next is in
- * the scale, unless that is only just beside something in the chord.
- */
-function over(bars: Changes, begins: number, figure: Figure, from: number): Sung[] {
-  let last = NaN;
-  return figure.map(([beat, beats, step]) => {
-    const chord = under(bars, begins + beat);
-    let note = up(from + step);
-    if (beats >= 1.5 || beat % 2 === 0) {
-      // What is nearest, if that is not what has just been played.
-      const far = (by: number): number => Math.abs(by) + (note + by === last ? 2.5 : 0);
-      note += [0, -1, 1, -2, 2, -3, 3].filter((by) => isIn(chord, note + by)).reduce((best, by) => (far(by) < far(best) ? by : best));
-    } else if (!isIn(chord, note)) {
-      const beside = [-1, 1].find((by) => isIn(chord, note + by) && !MAJOR.includes((((note + by) % 12) + 12) % 12));
-      note += beside ?? 0;
-    }
-    last = note;
-    return { beat: begins + beat, beats, note, chord };
-  });
-}
-
-interface Tune {
-  /** What comes back, and what comes once in between. */
-  readonly a: { readonly bars: Changes; readonly sung: readonly Sung[] };
-  readonly b: { readonly bars: Changes; readonly sung: readonly Sung[] };
-}
-
-interface Style {
-  readonly a: readonly Changes[];
-  readonly b: readonly Changes[];
-  /** How a phrase begins, what answers that, and how it comes home. */
-  readonly asks: readonly Figure[];
-  readonly answers: readonly Figure[];
-  readonly ends: readonly Figure[];
-}
-
-/**
- * Eight bars are two bars, something that answers them, the same two again
- * from another step, and home. That is how you know one when it comes back.
- */
-function tuneIn({ a, b, asks, answers, ends }: Style, rng: Rng): Tune {
-  const eight = (bars: Changes, [first, second]: readonly [Figure, Figure], last: Figure, from: readonly [number, number, number, number]) => ({
-    bars,
-    sung: [first, second, first, last].flatMap((figure, i) => over(bars, i * 8, figure, from[i]!)),
-  });
-  const pick = <T>(list: readonly T[]): T => rng.pick(list, list[0]!);
-  const ask = pick(asks);
-  const starts = rng.pick([2, 4, 5], 4);
-  const goesTo = starts + rng.pick([-1, 1, 2], 1);
-  const other = pick(asks.filter((figure) => figure !== ask));
-  // Home is the one that is nearer.
-  const home = goesTo > 4 ? 7 : 0;
-  const high = rng.pick([6, 7], 7);
-  return {
-    a: eight(pick(a), [ask, pick(answers)], pick(ends), [starts, starts - 1, goesTo, home]),
-    b: eight(pick(b), [other, pick(answers)], pick(answers), [high, high - 2, high - 1, 4]),
-  };
-}
-
-/** Where a tune goes best with everything else, in whole octaves: with the middle of it about there. */
-function octaveFor({ a, b }: Tune, tonic: number, middle: number): number {
-  const heights = [...a.sung, ...b.sung].map(({ note }) => note).sort((x, y) => x - y);
-  return 12 * Math.round((middle - tonic - heights[heights.length >> 1]!) / 12);
-}
-
-/** What is in a chord, from some height on up. */
-function climb(chord: Chord, from: number, many: number): number[] {
-  const found: number[] = [];
-  for (let note = from; found.length < many; note += 1) if (isIn(chord, note)) found.push(note);
-  return found;
-}
-
-/** Between two beats comes late. */
-const swung = (beat: number, by: number): number => Math.floor(beat) + (beat % 1 === 0.5 ? by : beat % 1);
+import { ONCE_ROUND_S, all, inOrder, type Played, type Score, type Writes } from './score.js';
+import * as signals from './signals.js';
+import { anotherTongue, laughsOnce, overheard, talk } from './talk.js';
+import { MAJOR, about, changes, chordOf, climb, closeTo, isIn, octaveFor, over, swung, tuneIn, under, type Chord, type Figure, type Style, type Sung, type Tune } from './tunes.js';
 
 /* ------------------------------------------------------------ the long night */
 
@@ -197,16 +56,6 @@ const SLOW: Style = {
     [[0, 2, 4], [2, 1, 2], [3, 1, 1], [4, 3.5, 0]],
   ],
 };
-
-/** The chord without what it stands on, because somebody else has that: each part of it as near as it can be to `middle`, from the bottom up. */
-const closeTo = (chord: Chord, tonic: number, middle: number, parts: readonly number[]): number[] =>
-  parts
-    .map((part) => tonic + chord.root + chord.of[part]!)
-    .map((note) => note + 12 * Math.round((middle - note) / 12))
-    .sort((a, b) => a - b);
-
-/** Everybody in their own time, by the hair that makes it somebody. */
-const about = (rng: Rng, seconds: number): number => (rng.next() + rng.next() - 1) * seconds;
 
 /** Four bars to begin with, the tune twice, something else, the tune, and two more until it has stopped ringing. */
 const BARS = { before: 4, after: 2 };
@@ -342,9 +191,6 @@ const DANCE: Style = {
   ],
 };
 
-/** A record goes round seventy-eight times a minute. */
-const ONCE_ROUND_S = 60 / 78;
-
 /**
  * A dance band in a hotel, a long time ago, and the needle in it. The saxophones
  * have the tune, then a trumpet with a mute in it, and whoever does not have it
@@ -429,57 +275,60 @@ function danceBand(seed: number, seconds: number): Score {
   return { notes: inOrder(notes, seconds), wavers: { cents: 7, everyS: ONCE_ROUND_S } };
 }
 
-/* -------------------------------------------------------------- and the rest */
+/* ------------------------------------------------------------- all of them */
 
-/** What goes on for as long as it does. */
-const all = (by: PlayerId, seconds: number, loud: number): Played => ({ at: 0, lasts: seconds, by, hz: 1, loud });
+/** A transmitter that is on and has nothing to say is not one that is off. */
+const nobodyYet: Writes = (_, seconds) => ({ notes: [all('room', seconds, 0.05)] });
+/** The last of it goes round and round with nothing in it, until somebody gets up. */
+const runOut: Writes = (_, seconds) => ({
+  notes: [all('groove', seconds - 0.6, 1), { at: seconds - 0.62, lasts: 0.2, by: 'tap', hz: 0.6, loud: 0.8 }],
+  wavers: { cents: 7, everyS: ONCE_ROUND_S },
+});
 
-/** Two times down, and a fourth each time. It could go on for ever, and does. */
-const FOUR = [86, 81, 84, 79];
+export const SCORES: Readonly<Record<RadioSound, Writes>> = {
+  talk,
+  'another-tongue': anotherTongue,
+  'laughs-once': laughsOnce,
 
-/**
- * A music box, and the creek that it is standing beside. It is wound up at the
- * beginning, and by the end it is nearly run down.
- */
-function fourNotes(_seed: number, seconds: number): Score {
-  const notes: Played[] = [all('creek', seconds, 1)];
-  let round = 1.2;
-  while (round < seconds - 7) {
-    const slow = 1 + 0.34 * (round / seconds) ** 2;
-    FOUR.forEach((note, i) => notes.push({ at: round + i * 0.98 * slow, lasts: 2.6, by: 'tine', hz: midiToHz(note), loud: [1, 0.86, 0.94, 0.8][i]! }));
-    round += 7.4 * slow;
-  }
-  return { notes: inOrder(notes, seconds) };
-}
-
-/** What is on every wire out there, and behind it a room with somebody in it, who moves their chair. */
-function humInARoom(seed: number, seconds: number): Score {
-  const rng = createRng(seed);
-  const notes: Played[] = [all('hum', seconds, 1), all('room', seconds, 0.7)];
-  for (let at = rng.range(20, 50); at < seconds - 5; at += rng.range(50, 110)) notes.push({ at, lasts: 0.95, by: 'chair', hz: rng.range(0.8, 0.95), loud: 0.22 });
-  return { notes: inOrder(notes, seconds) };
-}
-
-function inOrder(notes: readonly Played[], seconds: number): readonly Played[] {
-  return notes.filter(({ at }) => at >= 0 && at < seconds).sort((a, b) => a.at - b.at);
-}
-
-export const SCORES: Readonly<Record<RadioSound, (seed: number, seconds: number) => Score>> = {
   'slow-trio': slowTrio,
-  // A transmitter that is on and has nothing to say is not one that is off.
-  'between-records': (_, seconds) => ({ notes: [all('room', seconds, 0.05)] }),
-  'station-name': (_, seconds) => ({ notes: [all('room', seconds, 0.07), { at: 1.1, lasts: 4, by: 'name', hz: 1, loud: 1 }] }),
   'dance-band': danceBand,
-  // The last of it goes round and round with nothing in it, until somebody gets up.
-  'run-out': (_, seconds) => ({ notes: [all('groove', seconds - 0.6, 1), { at: seconds - 0.62, lasts: 0.2, by: 'tap', hz: 0.6, loud: 0.8 }], wavers: { cents: 7, everyS: ONCE_ROUND_S } }),
-  'hum-in-a-room': humInARoom,
-  'four-notes': fourNotes,
+  'tape-loop': records.tapeLoop,
+  'quiet-guitar': records.quietGuitar,
+  'slow-soul': records.slowSoul,
+  congregation: records.congregation,
+  'soft-band': records.softBand,
+  'night-piano': records.nightPiano,
+  'late-waltz': records.lateWaltz,
+  'dusty-guitar': records.dustyGuitar,
+  'drowned-guitar': records.drownedGuitar,
+  'steel-guitar': records.steelGuitar,
+  'two-step': records.twoStep,
+  'brass-march': records.brassMarch,
+  'brass-waltz': records.brassWaltz,
+  jingle: records.jingle,
+
+  'four-notes': signals.fourNotes,
+  'nine-notes': signals.nineNotes,
+  'music-box': signals.musicBox,
+  morse: signals.morse,
+  'time-signal': signals.timeSignal,
+  'six-pips': signals.sixPips,
+  buzzer: signals.buzzer,
+  whistlers: signals.whistlers,
+  'dead-carrier': signals.deadCarrier,
+  'hum-in-a-room': signals.humInARoom,
+  'note-in-a-room': signals.noteInARoom,
+  'slow-tick': signals.slowTick,
+  heartbeat: signals.heartbeat,
+
+  'between-records': nobodyYet,
+  'run-out': runOut,
+  // Nobody has the button down, and what there is then is the set's own.
+  'nobody-on': () => ({ notes: [], onAir: [] }),
 };
 
 /** What is to be heard once of the room that record is playing in. */
 export const IN_THE_ROOM: Score = {
-  notes: [
-    { at: 1, lasts: 0.95, by: 'chair', hz: 1, loud: 1.4 },
-    { at: 3.3, lasts: 4, by: 'words', hz: 1, loud: 1.2 },
-  ],
+  notes: [{ at: 1, lasts: 0.95, by: 'chair', hz: 1, loud: 1.4 }],
+  says: overheard('old-hand', 'Put it on again.', 3.3, 1.2),
 };

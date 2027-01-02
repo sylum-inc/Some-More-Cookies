@@ -299,8 +299,19 @@ band it has.
 - Is the hiss between stations pleasant enough to leave on?
 - Would you leave it playing while you did something else? That is the bar.
 
-Nobody has heard any of the next three. Each is at its own campsite (`?env=` and its name,
+Nobody has heard any of the rest. Each is at its own campsite (`?env=` and its name,
 see "Useful URLs").
+
+- **Can you make out what they say?** Nothing was recorded. Every word is made by sums, and no
+  measurement can tell whether it is one. Write down what you hear, before you look at anything.
+  `pine_hollow`, AM 1490: what is for sale? `loonwater_narrows`, AM 990: what was his work?
+  `foxglove_fells`, AM 198: which parts of the sea? `sweetgrass_coulee`, AM 1120: what did the dog do?
+- **Is the music any good?** `pine_hollow`, FM 88.7, `sweetgrass_coulee`, FM 105.5,
+  `cicada_bottoms`, FM 105.3, `mirror_flats`, AM 1570. Each has a tune that nobody wrote. Did one
+  of them go wrong anywhere? Did you leave one on?
+- **`meltwater_cirque`, FM 112.2.** Three letters, for ever. If you read Morse, which are they?
+- **`mirror_flats`, FM 98.1.** There is nobody there, and it should be a different nothing from the
+  radio being off.
 
 - **`copperline_halt`, FM 107.3.** Is that a piano, a bass and brushes, and are they any
   good? Somebody else has left a radio on, in the hut by the line. How near do you have to

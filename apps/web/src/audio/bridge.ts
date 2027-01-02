@@ -52,7 +52,8 @@ import { AudioEngine, type AudioEngineOptions, type Under } from './engine.js';
 import { ambienceFromCampsite, type CampsiteAmbienceSpec } from './ambience.js';
 import { hashSeed } from './rng.js';
 import { OUT_OF_STEP_S, type Behind, type RadioKit } from './radio.js';
-import { IN_THE_ROOM, SCORES, type Score } from './stations.js';
+import { particularsOf, type Score } from './score.js';
+import { IN_THE_ROOM, SCORES } from './stations.js';
 import type { GoesOn, WildlifeAnimalAudio } from './wildlife.js';
 import { GANTRY } from '../scene/line.js';
 import { LEFT_ON } from '../scene/radios.js';
@@ -879,6 +880,7 @@ export class AudioBridge {
       intensity: segment.intensity,
       durationSeconds: segment.durationSeconds,
       sounds: segment.sounds,
+      what: particularsOf(segment),
       into,
     });
     has.station = stationId;
@@ -895,7 +897,7 @@ export class AudioBridge {
       const then = segmentAgo(ritual.radio, one.onAir.besides, SECONDS_LATE);
       if (!then?.segment.sounds) continue;
       const { segment, into } = then;
-      if (this.late?.index !== segment.index) this.late = { index: segment.index, score: SCORES[segment.sounds!](segment.seed >>> 0, segment.durationSeconds) };
+      if (this.late?.index !== segment.index) this.late = { index: segment.index, score: SCORES[segment.sounds!](segment.seed >>> 0, segment.durationSeconds, { ...particularsOf(segment), station: hashSeed(`station:${one.onAir.besides}`) }) };
       return { score: this.late.score, into, loud: 0.8, upToHz: 1900 };
     }
     return null;

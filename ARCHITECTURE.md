@@ -1766,13 +1766,22 @@ what is under somebody's boots.
 - **Whatever goes on is worked out once and goes round.** One turn of anything periodic is a table
   (`turnOf`), and the rest is read out of it. A night's worth of loops was up to half a second on
   the thread that draws, and is a tenth of one at the most.
-- **What a station plays is written down, and then somebody plays it.** `audio/stations.ts` has the scores: a trio that
-  plays its tune twice, something else, and the tune; a dance band on a record that is not quite round; four notes and a
-  creek. `audio/players.ts` is who plays. There is one note of each of them, or two or three, worked out sample by sample
-  the first time anybody has that station on, and it is played higher and lower. `audio/bandstand.ts` keeps the time.
-  Somebody who comes upon the station in the middle of a piece is in the middle of it, and the same station on two sets is
-  on the same note. `audio/saying.ts` is a voice. It has the station's name to say, once an hour, and four words that are
-  "not clear" and "unmistakably warm".
+- **What a station plays is written down, and then somebody plays it.** `audio/stations.ts` has a score for each thing that
+  a campsite's file can ask for. A record is a way of playing, and the tune on it comes out of the seed of its airing: it
+  asks something, answers it, and comes home (`records.ts`, `tunes.ts`). What goes by a rule goes by that rule: three
+  letters in Morse, a tone on the minute, a buzz (`signals.ts`). `audio/players.ts` is who plays. There is one note of each
+  of them, or two or three, worked out sample by sample the first time anybody has that station on, and it is played higher
+  and lower. `audio/bandstand.ts` keeps the time. Somebody who comes upon the station in the middle of a piece is in the
+  middle of it, and the same station on two sets is on the same note.
+- **Whoever talks on it is saying words.** They were a voice that made the noise of talking, because there was nothing to
+  be said. What they say is in the campsite's file now, a line at a time with who says it. `saying.ts` is a mouth: what
+  opens and shuts in a throat, the three hollows that it has to come out through, and whatever gets in the way. Each word
+  that there is in any of it is written down by hand by its sounds (`words.ts`), 566 of them, since nothing here is a
+  recording. A word that is not in there is left out and nothing says so, so a test goes through everything that anybody
+  could say. Twenty-eight people have a voice of their own (`speakers.ts`), and some of them are on a telephone.
+- **A station can be nobody, too.** On a channel that two people share there is static until one of them presses the button,
+  and again when they let go (`onAir`). A carrier with nothing on it holds the static down, and is "silent in a way that is
+  different from being off" (`quiets`). That belongs to the set and not to the score, because it is the set that hisses.
 - **How loud a thing is gets asked of the whole night, and not of the thing.** A radio by the fire was twenty-four decibels
   under the fire, and turned right up it was still twenty under. By itself it had sounded well for as long as there had
   been one. `audio-stations.test.ts` has an evening with a set in it and the same evening with that one set unplugged, and
@@ -1782,8 +1791,11 @@ what is under somebody's boots.
   there is to hear.
 - **Nobody has listened to it.** What is tested is the sentences: that the foghorn is two notes and
   low, that the hinge goes twice and then stops, that the lake never becomes a rhythm until a boat has
-  gone by, and that there is no place in anything that goes round where it can be heard to. Whether
-  it is any good is for somebody with ears.
+  gone by, and that there is no place in anything that goes round where it can be heard to. The Morse at
+  Meltwater Cirque is taken down at the page's own loudspeaker and read back. A program that writes down what it
+  hears was given what the stations say, and told which words there are. It had a little under half of them wrong, and
+  as many wrong when another program that speaks had said them. So whether anybody can be understood, and whether any
+  of it is any good, is for somebody with ears.
 
 ### 4.1aj Somebody else at the fire
 
@@ -2231,12 +2243,20 @@ the log that it stands on.
   their feet. Where there is no room for it they are told so, and have it still. Whoever reaches for it asks where it is
   (`toReach`), so nothing has to be put together again when it has moved. And the plan of a campsite has it on the log
   for ever, or every tree would stand somewhere else for it.
-- **Somebody can be there only somewhere, or sometimes** (`comesIn`): near one of the landmarks, or in so much fog. They
-  come up and go down again as the radio is carried there or the fog comes in. The glass has no mark for one of those,
-  because it was printed where the set was made.
-- **What one of them plays can be written down in the file** (`plays`): what comes after what, for how long, and what is
-  said of it when it begins. It goes round. Each part of it is the name of a score (`RADIO_SOUNDS`), and what that sounds
-  like is nothing to the rules. Whoever has nothing written down has one of the six recipes, by what kind of a station it is.
+- **Somebody can be there only somewhere, or sometimes** (`comesIn`): near one of the landmarks, in so much fog or in none,
+  while the wind is down, when the fire is high, after midnight, or for as long as there is an aurora. They come up and go
+  down again as the radio is carried there or the fog comes in, and a few drift all evening by themselves (`fades`). The
+  glass has no mark for whoever is not always there, because it was printed where the set was made.
+- **There can be a best place for all of it** (`bestAt`). "Stand on the lip and the dial fills up; sit by the fire and half
+  of it goes away", it says at Meltwater Cirque, and the point at Loonwater Narrows is another. Everybody can still be
+  had from the log.
+- **What each of them plays is written down in the file** (`plays`): what comes after what, for how long, what is said of it
+  when it begins, and what anybody says in it. It goes round. Each part of it is the name of a score (`RADIO_SOUNDS`),
+  and what that sounds like is nothing to the rules. All fifty-four have it. Whoever the service sends may not, and has one
+  of the six recipes, by what kind of a station it is.
+- **What is not the same every time is drawn by lot** in the line itself: `{10|15|20} knots`, or `{0..9}` for a figure. It goes
+  by the airing, or by the evening where it says `tonights`, so that a forecast is the same each time it comes round and
+  another one tomorrow. A talk is as long as the longest way that it can be said, and is not cut off.
 - **Somebody left one on** (`radio.leftOn`), over the fireplace in the hut at Copperline Halt. It has one station, and is
   at the same note of it as theirs would be. It can be switched off, and on again.
 - **The one on the log is the same set** (`render/radioSet.ts`). Both of them are given the same seven things (`SetNow`)

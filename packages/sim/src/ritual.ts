@@ -211,6 +211,7 @@ import {
   aimSky as aimSkyAction,
   createStargazing,
   drainStargazingEvents,
+  hoursPastMidnight,
   meteorAcross,
   setBinoculars as setBinocularsAction,
   setPosture,
@@ -1390,6 +1391,7 @@ export function createRitual(options: RitualOptions): RitualState {
     }),
     radio: createRadio(varyRadioProfile(world.radio ?? SILENT_DIAL, variations), {
       campsiteSeed: seed,
+      night,
       // The stations were on the air before anyone arrived.
       startOffsetSeconds: tonight.split('radio-clock').range(0, 3600),
       ...(world.radioStands ? { stands: world.radioStands } : {}),
@@ -1978,7 +1980,9 @@ function stepWorld(ritual: RitualState, dt: number): void {
   // --- radio ---------------------------------------------------------------
   radioScratch.weather = ritual.weather;
   radioScratch.machineNoise = machineNoise(ritual.machine);
-  radioScratch.awayFrom = (landmarkId, overM) => toTheSet(ritual, ritual.landmarks.find(({ id }) => id === landmarkId), overM);
+  radioScratch.fire = clamp01(ritual.fire.flame);
+  radioScratch.pastMidnight = hoursPastMidnight(ritual.stargazing);
+  radioScratch.awayFrom = (what, overM) => toTheSet(ritual, what === 'the-trail' ? whereTheWayIsIn(ritual) : ritual.landmarks.find(({ id }) => id === what), overM);
   stepRadio(ritual.radio, dt, radioScratch);
 
   // --- wildlife ------------------------------------------------------------
@@ -3435,8 +3439,14 @@ export function touchWater(ritual: RitualState, x: number, z: number, strength =
 /** How far off somebody still hears what it is playing, metres, and how far up it has to be for that, 0..1. */
 const SET_CARRIES = { toM: 8, turnedUp: 0.1 } as const;
 
+/** Where the way in comes to the edge of the campsite: `the trail out`, in the client's `campground.ts`. */
+function whereTheWayIsIn({ options: { walkableRadiusM, world } }: RitualState): Pick<PlacedLandmark, 'x' | 'z' | 'rotation'> {
+  const [bearing, outM] = [world.trailBearing ?? 0.69, walkableRadiusM - 1.4];
+  return { x: Math.cos(bearing) * outM, z: Math.sin(bearing) * outM, rotation: bearing };
+}
+
 /** How far it is to the set, which they may have with them, from the nearest there is of a landmark between its front and so far behind that, metres. */
-function toTheSet({ radio, presence }: RitualState, from: PlacedLandmark | undefined, overM: number): number {
+function toTheSet({ radio, presence }: RitualState, from: Pick<PlacedLandmark, 'x' | 'z' | 'rotation'> | undefined, overM: number): number {
   if (!from) return Infinity;
   const { x, z } = radio.stands ?? presence.position;
   const [cos, sin] = [Math.cos(from.rotation), Math.sin(from.rotation)];

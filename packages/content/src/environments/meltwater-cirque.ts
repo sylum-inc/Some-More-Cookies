@@ -80,6 +80,7 @@ export const MELTWATER_CIRQUE: EnvironmentManifest = {
     tips: {
       'stone-skipping': 'The headwall says every skip back to you.',
       flashlight: 'It reaches right across the tarn.',
+      radio: 'Take it back to where you came in, and the dial fills up.',
     },
   },
   scene: {
@@ -298,13 +299,38 @@ export const MELTWATER_CIRQUE: EnvironmentManifest = {
   ],
   radio: {
     stations: [
-      { id: 'kalp_895', dial: 89.5, band: 'fm', name: 'KALP — Valley Public', character: 'ambient', reception: 0.66, note: 'Overnight classical with the volume too low and the announcer half asleep. Arrives over the ridge from a town you can almost see.' },
-      { id: 'noaa_alpine', dial: 162.475, band: 'fm', name: 'Mountain Forecast', character: 'weather-service', reception: 0.8, note: 'Ridge-top winds, freezing levels, and avalanche notes for a season that is not now. Reads like poetry when you are cold.' },
-      { id: 'repeater_ghost', dial: 146.52, band: 'fm', name: 'The calling frequency', character: 'strange', reception: 0.3, note: 'Empty most of the time. Once in a while somebody says a callsign and a single word, and then it is empty again.' },
-      { id: 'kicy_1122', dial: 112.2, band: 'fm', name: 'Aeronautical beacon', character: 'environmental', reception: 0.72, note: 'A three-letter identifier in Morse, forever, from an airfield ninety kilometres away. Weirdly companionable.' },
+      {
+        id: 'kalp_895', dial: 89.5, band: 'fm', name: 'KALP — Valley Public', character: 'ambient', reception: 0.66, note: 'Overnight classical with the volume too low and the announcer half asleep. Arrives over the ridge from a town you can almost see.',
+        plays: [
+          { sounds: 'night-piano', forS: [190, 260], said: 'a piano, too quiet' },
+          { sounds: 'talk', forS: [10, 12], said: 'somebody, half asleep', says: [['drowsy', 'That was number {9..48}, in {A|D|E|F|G} {minor|major}.', 1.6], ['drowsy', '{I think.|It usually is.|This is KALP.|Here is another one.}']] },
+          { sounds: 'night-piano', forS: [190, 260], said: 'another, as quiet as that' },
+          { sounds: 'between-records', forS: [8, 16] },
+        ],
+      },
+      {
+        id: 'noaa_alpine', dial: 162.475, band: 'fm', name: 'Mountain Forecast', character: 'weather-service', reception: 0.8, note: 'Ridge-top winds, freezing levels, and avalanche notes for a season that is not now. Reads like poetry when you are cold.',
+        plays: [
+          { sounds: 'talk', forS: [30, 32], said: 'ridges, and freezing levels', tonights: true, says: [['reader', 'Ridge top winds. West, {25..44}. Gusting, {50..70}.', 1.1], ['reader', 'Freezing level, {7|8|9} thousand feet, and falling.', 1.1], ['reader', 'Below the trees, calm.', 1.2], ['reader', 'Avalanche danger, {low|moderate}.', 1.1], ['reader', 'Old snow on north slopes. New snow, none.', 1.2], ['reader', 'Nothing is moving tonight.']] },
+          { sounds: 'between-records', forS: [6, 12] },
+        ],
+      },
+      {
+        id: 'repeater_ghost', dial: 146.52, band: 'fm', name: 'The calling frequency', character: 'strange', reception: 0.3, note: 'Empty most of the time. Once in a while somebody says a callsign and a single word, and then it is empty again.',
+        plays: [
+          { sounds: 'nobody-on', forS: [60, 150], said: 'nobody' },
+          { sounds: 'talk', forS: [7, 9], said: 'a callsign, and one word', over: 'repeater', says: [['day', '{Whiskey 7 Alpha Lima.|Kilo 7 Delta Tango.|November 6 Echo Mike.} {Listening.|Clear.|Cold.|Anyone.}']] },
+        ],
+        comesIn: { wind: [4.6, 2.4] },
+      },
+      {
+        id: 'kicy_1122', dial: 112.2, band: 'fm', name: 'Aeronautical beacon', character: 'environmental', reception: 0.72, note: 'A three-letter identifier in Morse, forever, from an airfield ninety kilometres away. Weirdly companionable.',
+        plays: [{ sounds: 'morse', forS: [400, 600], said: 'three letters in Morse', sends: 'KCY' }],
+      },
     ],
     baseReception: 0.55,
     receptionNote: 'Everything arrives across the top of the bowl. Stand on the lip and the dial fills up; sit by the fire and half of it goes away.',
+    bestAt: { what: 'the-trail', m: [30, 15], elsewhere: 0.5 },
     betweenStations: 'Cold, clean hiss with almost no crackle — there is no weather between you and the transmitter, just air.',
   },
   secrets: [

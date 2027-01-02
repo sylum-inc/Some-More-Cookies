@@ -252,10 +252,48 @@ export const LANTERN_MESA: EnvironmentManifest = {
   ],
   radio: {
     stations: [
-      { id: 'kmsa_1017', dial: 101.7, band: 'fm', name: 'KMSA — Overnight', character: 'lofi', reception: 0.35, note: 'Drifts in and out with the temperature inversion. Slow dusty instrumentals and a station ident that has not been re-recorded since the nineties.' },
-      { id: 'clear_channel_1030', dial: 1030, band: 'am', name: 'A 50 kW clear channel', character: 'community', reception: 0.88, note: 'Arrives from a thousand miles away like it is next door. Overnight call-in show about nothing at all. The most companionable sound on the dial.' },
-      { id: 'obs_net', dial: 162.4, band: 'fm', name: 'Observatory net', character: 'environmental', reception: 0.6, note: 'Seeing conditions, humidity, a dome closing. Two people who work nights, talking the way people do at 3am.' },
-      { id: 'sw_5915', dial: 5915, band: 'shortwave', name: '5915 kHz', character: 'strange', reception: 0.42, note: 'An interval signal — nine notes on something like a xylophone — repeating for eleven minutes and then stopping without ever announcing anything.' },
+      {
+        id: 'kmsa_1017', dial: 101.7, band: 'fm', name: 'KMSA — Overnight', character: 'lofi', reception: 0.35, note: 'Drifts in and out with the temperature inversion. Slow dusty instrumentals and a station ident that has not been re-recorded since the nineties.',
+        plays: [
+          { sounds: 'dusty-guitar', forS: [150, 200], said: 'slow, and dusty' },
+          { sounds: 'between-records', forS: [5, 9] },
+          { sounds: 'dusty-guitar', forS: [150, 200], said: 'slower' },
+          { sounds: 'jingle', forS: [4, 5] },
+          { sounds: 'talk', forS: [7, 9], said: 'its name, from the nineties', says: [['recorded', 'KMSA. One oh one point seven. The Mesa.']] },
+        ],
+        comesIn: { fades: [0.5, 60] },
+      },
+      {
+        id: 'clear_channel_1030', dial: 1030, band: 'am', name: 'A 50 kW clear channel', character: 'community', reception: 0.88, note: 'Arrives from a thousand miles away like it is next door. Overnight call-in show about nothing at all. The most companionable sound on the dial.',
+        plays: [
+          { sounds: 'talk', forS: [19, 21], said: 'somebody who is driving', says: [['host', 'You are on the air.', 0.8], ['caller', 'Hi. I am just driving.', 1], ['host', 'Where to?', 1.3], ['caller', 'I have not decided.', 1.4], ['host', 'Well. Tell us when you get there.', 1.2], ['caller', 'Okay. Good night.']] },
+          { sounds: 'between-records', forS: [3, 6] },
+          { sounds: 'talk', forS: [17, 19], said: 'somebody who can see a town', says: [['host', 'Who is this?', 0.9], ['another-caller', 'I can see the lights of a town from here.', 1.2], ['host', 'Which town?', 1.4], ['another-caller', 'I do not know. I have never asked.', 1.5], ['host', 'Leave it that way.']] },
+          { sounds: 'between-records', forS: [3, 6] },
+          { sounds: 'talk', forS: [17, 19], said: 'somebody with a cat', says: [['host', 'Go ahead.', 0.8], ['caller', 'My cat is asleep on the radio.', 1.1], ['host', 'On top of it?', 1.1], ['caller', 'It is warm. I think she likes your voice.', 1.6], ['host', 'Turn it down a little, then.']] },
+          { sounds: 'between-records', forS: [3, 6] },
+          { sounds: 'talk', forS: [20, 22], said: 'somebody with nothing to say', says: [['host', 'You are on the air.', 0.8], ['another-caller', 'I do not have anything to say.', 1.2], ['host', 'That is fine. Take your time.', 4], ['another-caller', 'It is snowing here.', 1.8], ['host', 'Thank you for calling.']] },
+          { sounds: 'between-records', forS: [3, 6] },
+        ],
+      },
+      {
+        id: 'obs_net', dial: 162.4, band: 'fm', name: 'Observatory net', character: 'environmental', reception: 0.6, note: 'Seeing conditions, humidity, a dome closing. Two people who work nights, talking the way people do at 3am.',
+        plays: [
+          { sounds: 'talk', forS: [16, 18], said: 'the seeing, and the wind', over: 'two-way', says: [['night', 'Seeing, {0.8|1.1|1.4}.', 1.3], ['day', 'Humidity, {18..40}.', 1.4], ['night', 'The wind is down. I am staying open.', 1.6], ['day', '{Good.|Lucky.}']] },
+          { sounds: 'nobody-on', forS: [40, 90], said: 'nobody' },
+          { sounds: 'talk', forS: [15, 17], said: 'somebody who has not eaten', over: 'two-way', says: [['day', 'Did you eat?', 1.5], ['night', 'I had a sandwich at nine.', 1.6], ['day', 'That was {five|six} hours ago.', 1.7], ['night', 'Then I am hungry.']] },
+          { sounds: 'nobody-on', forS: [40, 90], said: 'nobody' },
+          { sounds: 'talk', forS: [13, 15], said: 'a dome, closing', over: 'two-way', says: [['night', 'Closing the dome.', 1.5], ['day', 'Cloud?', 1.5], ['night', '{Cloud.|No. The moon.}', 1.8], ['day', 'Good night, then.']] },
+          { sounds: 'nobody-on', forS: [40, 90], said: 'nobody' },
+        ],
+      },
+      {
+        id: 'sw_5915', dial: 5915, band: 'shortwave', name: '5915 kHz', character: 'strange', reception: 0.42, note: 'An interval signal — nine notes on something like a xylophone — repeating for eleven minutes and then stopping without ever announcing anything.',
+        plays: [
+          { sounds: 'nine-notes', forS: [660, 660], said: 'nine notes, and again' },
+          { sounds: 'nobody-on', forS: [200, 360], said: 'nothing' },
+        ],
+      },
     ],
     baseReception: 0.5,
     receptionNote: 'Line of sight to nothing and skywave to everywhere. FM is a desert; AM after midnight is a party.',

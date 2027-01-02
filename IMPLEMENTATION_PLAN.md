@@ -2125,7 +2125,17 @@ words. And at Copperline Halt "the radio somebody left on is still going", which
 the hut over the fireplace with its dial lit, and has a slow trio on. The station that hums has the same trio in it four
 seconds late, and when the one in the hut is switched off, that one goes on. All of this is written down and then played, by
 a piano, a bass, brushes, saxophones, a trumpet with a mute in it, and whoever comes upon it in the middle of a tune is in the
-middle of that tune. The other fifty stations are still to be written (S41).
+middle of that tune.
+
+**And everybody else on it is who their note says they are** (S41). There are fifty-four stations, each with a note of what it
+plays, and four of them played that. The other fifty were one of six recipes, and whoever talked on one of them only made the
+noise of it. Somebody at Pine Hollow is "still selling a canoe" now, and can be heard to. At Loonwater Narrows there is a
+programme, at night and for very few people, about a man who gave names to lakes. The beacon at Meltwater Cirque is three
+letters in Morse, and they can be read. At Longlight Shore the sea is read out for eight minutes and then again, and further
+up a woman has figures for somebody who is not them. Some of it is only there when the wind drops, or after midnight, or as
+long as there is an aurora, and there is twice as much of all of it out on the point at Loonwater. None of it was recorded.
+Each word is written down by its sounds, and comes out of a mouth that is worked out. Each record is a way of playing, with
+a tune on it that nobody wrote. Nobody has listened to any of it either (S7).
 
 **And what is brought back is in the Passport** (S38, the last of it). Under the heel of a boot at Longlight Shore there is a
 permit for Foxglove Fells, and the file has it "turn up pressed in the Passport with sand still in the fold". Nothing did. It
@@ -2180,6 +2190,11 @@ What turned up on the way:
   goes on. In the woods it was three decibels over the fire, in a canyon ten. The one tool that measures the sound took a
   reverb for silence, and wrote that under every number it gave.
 - **A stone that is skipped went up the scale.** It is slower each time it touches, and each time it made a higher note.
+- **In the middle of the night the night stands still.** How far through it is goes by how low the sun is, and from four
+  minutes into most evenings until forty that is one number. So nothing could be had "after midnight" by it. Whatever is,
+  asks the clock now (`hoursPastMidnight`).
+- **The one station that is the aurora could not be heard for the aurora.** What the sky does to a band was on top of it as
+  well. It takes nothing from whoever is the sky.
 - **What a campsite sounds like was put together three times over**, by the page, by the tools and by the tests. Something
   new was in two of them and everything passed, and in the game there was none of it. A browser test that listens at the
   page's own loudspeaker found that, on the first day that there was one.
@@ -2499,8 +2514,8 @@ Recorded plainly, because a plan that only lists wins is not a plan.
 | S38 | ~~Eighteen things are told as if they had just happened, and have not.~~ **Closed** (Session 26). Fifteen happen, and are told after, and three are there to be looked at. What two of them are said to leave in the Passport is in it. | It was a promise in the game's own voice, as S29 was, and it is the eerie half of what the place is. | — |
 | S39 | ~~The wood is not where the campsite says it is kept.~~ **Closed** (Session 26). All thirty-nine woods are kept by what their campsite's file says, each of them looks like that wood, and there are as many pieces as it says there are. | It is the same as S37, and everybody who feeds the fire sees it. | — |
 | S40 | ~~There are stars in the fog.~~ **Closed** (Session 26). It has the sky in it, and everything that is further off than the campsite's file says, and the fire and the torch light it. | Nine campsites have it, and at Foxglove Fells it is the weather that the place is for. | — |
-| S41 | **What a radio station plays is not what its note says it plays.** ~~And two bands out of three could not be tuned by hand.~~ (Done, Session 26.) Each of the fifty-four is written down: steel guitar with long silences between the records, the height of a river at fourteen named places, nine notes on something like a xylophone for eleven minutes, dead air with a heartbeat under it. What comes out of fifty of them is one of six recipes, by what kind of a station it is, and two stations of a kind could be one and the same. Nor do those come and go as their notes say, with the wind or the aurora, or after midnight. ~~Four of them play what they should, and one of those is only there in fog and one only out on the bridge.~~ (Done, Session 26.) | It is most of what there is to hear at a campsite besides the night, and finding out who is there is what the dial is for. | A station's file says what comes after what (`plays`) and when it is there at all (`comesIn`), and `audio/stations.ts` has a score for each thing that can be in that (ARCHITECTURE 4.1aq). |
-| S7 | **Audio is unheard.** Five hundred and forty tests cover its maths, its loudness, its scheduling and whether it does what the campsites' files say it does; no human has listened to it. | The SM-01's mechanical narrative is carried by sound, and so is most of what a night is like. | Someone with speakers. `npm run audio:soundscape` leaves a WAV of each night and each far-off sound in `artifacts/audio`, and `npm run audio:record` takes them down from the game itself. |
+| S41 | ~~What a radio station plays is not what its note says it plays, and two bands out of three cannot be tuned by hand.~~ **Closed** (Session 26). All fifty-four play what is written down for them and come and go as it says, whoever talks is saying words, and a hand can find every one of them. | Somebody puts a hand on the radio in most evenings. | Ears (S7). |
+| S7 | **Audio is unheard.** Seven hundred tests cover its maths, its loudness, its scheduling and whether it does what the campsites' files say it does; no human has listened to it. | The SM-01's mechanical narrative is carried by sound, and so is most of what a night is like. | Someone with speakers. `npm run audio:soundscape` leaves a WAV of each night and each far-off sound in `artifacts/audio`, and `npm run audio:record` takes them down from the game itself. |
 
 ---
 

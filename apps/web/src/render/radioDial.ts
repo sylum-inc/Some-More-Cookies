@@ -10,7 +10,7 @@
  * when there is a hand on it, so that they are the same set.
  */
 
-import { placeOnDial, type BandPlan, type RadioBand, type RadioProfileSpec, type RadioState } from '@somemore/sim';
+import { isAlwaysThere, placeOnDial, type BandPlan, type RadioBand, type RadioProfileSpec, type RadioState } from '@somemore/sim';
 import { measureText } from './bitmapFont.js';
 
 /** In dots from the left end of the glass, like all of this. */
@@ -97,7 +97,7 @@ export function marksOn(plan: BandPlan, dots: number, stations: RadioProfileSpec
     lines,
     seams: parts.slice(1).map(({ left }) => Math.round(left * dots)),
     // And not one that is only there sometimes, or somewhere else: that would be a mark with nobody at it.
-    stations: stations.filter((station) => station.band === band && station.reception >= IS_MARKED && !station.comesIn).map(({ dial }) => Math.floor(at(dial))),
+    stations: stations.filter((station) => station.band === band && station.reception >= IS_MARKED && isAlwaysThere(station)).map(({ dial }) => Math.floor(at(dial))),
   };
 }
 

@@ -177,6 +177,12 @@ export interface StargazingState {
  */
 const CURATED_EPOCH = Date.UTC(2024, 7, 12, 3, 0, 0);
 
+/** How long it is past the middle of the night here, by the sun, hours: before it is less than nothing. */
+export function hoursPastMidnight({ epochMs, elapsed, timeScale, longitudeDeg }: StargazingState): number {
+  const hour = (epochMs + elapsed * 1000 * timeScale) / 3.6e6 + longitudeDeg / 15;
+  return ((((hour + 12) % 24) + 24) % 24) - 12;
+}
+
 export function createStargazing(config: StargazingConfig): StargazingState {
   const epochMs = config.epochMs > 0 ? config.epochMs : CURATED_EPOCH;
   const latitudeDeg = config.latitudeDeg ?? 44;

@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
   SIM_DT,
   createRitual,
+  createStargazing,
+  hoursPastMidnight,
   isNight,
   isRising,
   nightProgressFromSun,
@@ -56,6 +58,31 @@ describe('which way the sun is going', () => {
       ).toBe(next.altitude > now.altitude);
     }
     expect(checked, 'the sweep checked nothing').toBeGreaterThan(30);
+  });
+
+  it('has the middle of the night when it is as low as it gets, and counts the hours to it and from it', () => {
+    // A few nights all through a year, and somewhere else altogether.
+    for (const [month, longitudeDeg] of [[0, LON], [5, LON], [9, LON], [2, 18]] as const) {
+      const sky = createStargazing({ epochMs: Date.UTC(2026, month, 14, 12), latitudeDeg: LAT, longitudeDeg, timeScale: 10 } as never);
+      const sun = (): number => sunState(new Date(sky.epochMs + sky.elapsed * 1000 * sky.timeScale), LAT, longitudeDeg).altitude;
+      let lowest = { altitude: Infinity, hours: NaN };
+      let before = hoursPastMidnight(sky);
+      let turns = 0;
+      for (let minutes = 0; minutes < 24 * 60; minutes += 5) {
+        // The sky goes ten times as fast as they do.
+        sky.elapsed = (minutes * 60) / sky.timeScale;
+        const hours = hoursPastMidnight(sky);
+        expect(hours).toBeGreaterThanOrEqual(-12);
+        expect(hours).toBeLessThan(12);
+        if (hours < before) turns += 1;
+        else if (minutes > 0) expect(hours - before).toBeCloseTo(5 / 60, 6);
+        before = hours;
+        if (sun() < lowest.altitude) lowest = { altitude: sun(), hours };
+      }
+      // It is round once in a day, and midnight by the sun is no more than a quarter of an hour or so off midnight by the clock.
+      expect(turns).toBeLessThanOrEqual(1);
+      expect(Math.abs(lowest.hours), `month ${month}`).toBeLessThan(0.35);
+    }
   });
 });
 

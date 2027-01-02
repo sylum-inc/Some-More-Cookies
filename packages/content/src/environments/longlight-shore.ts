@@ -79,6 +79,7 @@ export const LONGLIGHT_SHORE: EnvironmentManifest = {
     radio: 'Static that breathes in time with the surf.',
     tips: {
       'stone-skipping': 'Two skips here is a triumph.',
+      radio: 'After midnight, AM opens up.',
     },
   },
   scene: {
@@ -287,11 +288,54 @@ export const LONGLIGHT_SHORE: EnvironmentManifest = {
   ],
   radio: {
     stations: [
-      { id: 'coast_wx', dial: 162.55, band: 'fm', name: 'Continuous Marine Forecast', character: 'weather-service', reception: 0.94, note: 'A synthesised voice giving wave heights for waters you cannot name. Loops every eight minutes. Deeply soothing.' },
-      { id: 'kdrf_1013', dial: 101.3, band: 'fm', name: 'KDRF — Driftwood', character: 'lofi', reception: 0.71, note: 'Reverb-drowned guitar and tape hiss, recorded in a room with a hard floor. The only station that ever plays anything twice.' },
-      { id: 'skip_760', dial: 760, band: 'am', name: 'A station from far inland', character: 'community', reception: 0.35, note: 'Arrives on a sea path after midnight, fully clear, talking about traffic on roads that are seven hundred miles away.' },
-      { id: 'numbers_6840', dial: 6840, band: 'shortwave', name: '6840 kHz', character: 'strange', reception: 0.28, note: 'A woman reading five-digit groups in a level voice, then a music box, then carrier, then nothing. Not addressed to you.' },
-      { id: 'harbour_chat', dial: 1610, band: 'am', name: 'Harbour information', character: 'environmental', reception: 0.55, note: 'Tide tables and a note about the ramp being closed, read by someone who has read it many times.' },
+      {
+        id: 'coast_wx', dial: 162.55, band: 'fm', name: 'Continuous Marine Forecast', character: 'weather-service', reception: 0.94, note: 'A synthesised voice giving wave heights for waters you cannot name. Loops every eight minutes. Deeply soothing.',
+        plays: [
+          { sounds: 'talk', forS: [86, 86], said: 'waves, for waters with no name', tonights: true, says: [['machine', 'Marine forecast. Outer waters.', 1.1], ['machine', 'From the point to the cape. Wind, {north|northwest}, {10|15|20|25} knots. Waves, {4..11} feet, at {8..16} seconds.', 1], ['machine', 'From the cape to the bar. Wind, {northwest|west}, {10|15|20|25} knots. Waves, {4..11} feet, at {8..16} seconds.', 1], ['machine', 'From the bar to North Head. Wind, {west|northwest}, {10|15|20|25} knots. Waves, {4..11} feet, at {8..16} seconds.', 1], ['machine', 'From North Head to Gull Rock. Wind, {west|southwest}, {10|15|20|25} knots. Waves, {4..11} feet, at {8..16} seconds.', 1], ['machine', 'From Gull Rock to the ledges. Wind, {west|southwest}, {10|15|20|25} knots. Waves, {4..11} feet, at {8..16} seconds.', 1], ['machine', 'From the ledges to Long Sands. Wind, {southwest|south}, {10|15|20|25} knots. Waves, {4..11} feet, at {8..16} seconds.', 1], ['machine', 'From Long Sands to the light. Wind, {south|southwest}, {10|15|20|25} knots. Waves, {4..11} feet, at {8..16} seconds.', 1]] },
+          { sounds: 'talk', forS: [84, 84], said: 'waves, in waters closer in', tonights: true, says: [['machine', 'Inner waters.', 1.1], ['machine', 'From the light to the ferry. Wind, {south|southeast}, {10|15|20|25} knots. Waves, {4..11} feet, at {8..16} seconds.', 1], ['machine', 'From the ferry to Salt Creek. Wind, {southeast|east}, {10|15|20|25} knots. Waves, {4..11} feet, at {8..16} seconds.', 1], ['machine', 'From Salt Creek to the narrows. Wind, {east|northeast}, {10|15|20|25} knots. Waves, {4..11} feet, at {8..16} seconds.', 1], ['machine', 'From the narrows to the island. Wind, {northeast|north}, {10|15|20|25} knots. Waves, {4..11} feet, at {8..16} seconds.', 1], ['machine', 'From the island to Gull Rock. Wind, {north|northwest}, {10|15|20|25} knots. Waves, {4..11} feet, at {8..16} seconds.', 1], ['machine', 'From Gull Rock to the bar. Wind, {northwest|west}, {10|15|20|25} knots. Waves, {4..11} feet, at {8..16} seconds.', 1], ['machine', 'From the bar to the point. Wind, {west|northwest}, {10|15|20|25} knots. Waves, {4..11} feet, at {8..16} seconds.', 1]] },
+          { sounds: 'talk', forS: [72, 72], said: 'how far one can see out there', tonights: true, says: [['machine', 'Visibility, and the temperature of the sea.', 1.1], ['machine', 'From the point to the cape, {8..14} miles. {46..52} degrees.', 1], ['machine', 'From the cape to the bar, {8..14} miles. {46..52} degrees.', 1], ['machine', 'From the bar to North Head, {8..14} miles. {46..52} degrees.', 1], ['machine', 'From North Head to Gull Rock, {6..12} miles. {46..52} degrees.', 1], ['machine', 'From Gull Rock to the ledges, {3..8} miles. {46..52} degrees.', 1], ['machine', 'From the ledges to Long Sands, {3..8} miles. {46..52} degrees.', 1], ['machine', 'From Long Sands to the light, {3..8} miles. {46..52} degrees.', 1], ['machine', 'From the light to the ferry, {2..5} miles. {46..52} degrees.', 1], ['machine', 'From the ferry to Salt Creek, 1 mile. {44..48} degrees.', 1], ['machine', 'Salt Creek. Fog.', 1]] },
+          { sounds: 'talk', forS: [84, 84], said: 'tomorrow, and after that', tonights: true, says: [['machine', 'The outlook.', 1.1], ['machine', 'Tomorrow. Outer waters. Wind, {west|northwest}, {10|15|20} knots. Waves, {4..9} feet. Going down.', 1], ['machine', 'Inner waters. Wind, {south|southwest}, {5|10|15} knots. Waves, {2..5} feet.', 1.2], ['machine', 'Tomorrow night. Outer waters. Wind, {north|northwest}, {10|15} knots. Waves, {3..7} feet, at {9..16} seconds.', 1], ['machine', 'Inner waters. Calm. Fog before morning.', 1.2], ['machine', 'The day after. Outer waters. Wind, {west|southwest}, {15|20|25} knots. Waves, {6..11} feet. Coming up.', 1], ['machine', 'Inner waters. Wind, {southwest|south}, {10|15|20} knots. Waves, {3..6} feet. Rain.', 1.2], ['machine', 'The night after that. Outer waters. Wind, {southwest|west}, {20|25} knots. Waves, {7..12} feet, at {7..12} seconds.', 1], ['machine', 'Inner waters. Rain, and then clear.', 1.2], ['machine', 'After that, there is no forecast.', 1]] },
+          { sounds: 'talk', forS: [80, 80], said: 'buoys, one after another', tonights: true, says: [['machine', 'Buoys reporting.', 1.1], ['machine', 'Buoy 1, the cape. {West|Northwest}, {8..22} knots. {5..11} feet, at {9..16} seconds.', 1], ['machine', 'Buoy 2, the bar. {West|Northwest}, {8..22} knots. {5..11} feet, at {9..16} seconds.', 1], ['machine', 'Buoy 4, North Head. {West|Southwest}, {8..22} knots. {4..10} feet, at {9..16} seconds.', 1], ['machine', 'Buoy 7, Gull Rock. Not reporting.', 1], ['machine', 'Buoy 9, the ledges. {Southwest|West}, {8..20} knots. {4..10} feet, at {8..15} seconds.', 1], ['machine', 'Buoy 12, Long Sands. {South|Southwest}, {6..18} knots. {3..8} feet, at {8..15} seconds.', 1], ['machine', 'Buoy 15, the ferry. Calm. Fog.', 1], ['machine', 'Buoy 18, the island. {East|Northeast}, {4..12} knots. {2..4} feet.', 1], ['machine', 'Buoy 21, the narrows. {North|Northeast}, {4..12} knots. {2..4} feet.', 1]] },
+          { sounds: 'talk', forS: [70, 70], said: 'lights, and one that is out', tonights: true, says: [['machine', 'Lights.', 1.1], ['machine', 'The cape. Two, every 15 seconds. On.', 1], ['machine', 'The bar. One, every 5 seconds. On.', 1], ['machine', 'North Head. Three, every 20 seconds. On.', 1], ['machine', 'Gull Rock. One, every 10 seconds. Out, since April.', 1.1], ['machine', 'The ledges. No light. A horn, two notes, in fog.', 1], ['machine', 'Long Sands. One, every 6 seconds. On.', 1], ['machine', 'The point. One, every 9 seconds. On.', 1.1], ['machine', 'The ferry landing. Red, and steady. On.', 1], ['machine', 'The narrows. Green, and steady. On.', 1], ['machine', 'Salt Creek. A lantern.', 1], ['machine', 'The island. Not known.', 1], ['machine', 'The forecast begins again.', 2]] },
+          { sounds: 'between-records', forS: [4, 4] },
+        ],
+      },
+      {
+        id: 'kdrf_1013', dial: 101.3, band: 'fm', name: 'KDRF — Driftwood', character: 'lofi', reception: 0.71, note: 'Reverb-drowned guitar and tape hiss, recorded in a room with a hard floor. The only station that ever plays anything twice.',
+        plays: [
+          { sounds: 'drowned-guitar', forS: [170, 230], said: 'a guitar, a long way down a hall' },
+          { sounds: 'between-records', forS: [6, 11] },
+          { sounds: 'drowned-guitar', forS: [170, 230], said: 'a guitar, further down it' },
+          { sounds: 'between-records', forS: [6, 11] },
+          { sounds: 'drowned-guitar', forS: [170, 230], said: 'that one again', again: 4 },
+          { sounds: 'between-records', forS: [6, 11] },
+        ],
+      },
+      {
+        id: 'skip_760', dial: 760, band: 'am', name: 'A station from far inland', character: 'community', reception: 0.35, note: 'Arrives on a sea path after midnight, fully clear, talking about traffic on roads that are seven hundred miles away.',
+        plays: [
+          { sounds: 'talk', forS: [17, 19], said: 'traffic, on roads far from here', says: [['seller', 'On the expressway, all lanes are moving.', 0.7], ['seller', 'Northbound, slow from the bridge to the airport.', 0.7], ['seller', 'There is a {truck|ladder|sofa} in the left lane at {Lincoln|Union|Fourth} street.', 0.7], ['seller', 'Everywhere else, {nine|eleven|fourteen} minutes.', 0.8], ['seller', 'Drive safely.']] },
+          { sounds: 'jingle', forS: [4, 5] },
+          { sounds: 'soft-band', forS: [90, 120], said: 'something, for people who drive' },
+        ],
+        comesIn: { pastMidnight: [-1.5, 0.5] },
+      },
+      {
+        id: 'numbers_6840', dial: 6840, band: 'shortwave', name: '6840 kHz', character: 'strange', reception: 0.28, note: 'A woman reading five-digit groups in a level voice, then a music box, then carrier, then nothing. Not addressed to you.',
+        plays: [
+          { sounds: 'talk', forS: [48, 50], said: 'figures, five at a time', says: [['reader', '{0..9} {0..9} {0..9} {0..9} {0..9}.', 1.1], ['reader', '{0..9} {0..9} {0..9} {0..9} {0..9}.', 1.1], ['reader', '{0..9} {0..9} {0..9} {0..9} {0..9}.', 1.1], ['reader', '{0..9} {0..9} {0..9} {0..9} {0..9}.', 1.1], ['reader', '{0..9} {0..9} {0..9} {0..9} {0..9}.', 1.1], ['reader', '{0..9} {0..9} {0..9} {0..9} {0..9}.', 1.1], ['reader', '{0..9} {0..9} {0..9} {0..9} {0..9}.', 1.1], ['reader', '{0..9} {0..9} {0..9} {0..9} {0..9}.', 1.1], ['reader', '{0..9} {0..9} {0..9} {0..9} {0..9}.', 1.1], ['reader', '{0..9} {0..9} {0..9} {0..9} {0..9}.', 1.1], ['reader', '{0..9} {0..9} {0..9} {0..9} {0..9}.', 1.1], ['reader', '{0..9} {0..9} {0..9} {0..9} {0..9}.', 1.1], ['reader', '{0..9} {0..9} {0..9} {0..9} {0..9}.', 1.1], ['reader', '{0..9} {0..9} {0..9} {0..9} {0..9}.', 1.1]] },
+          { sounds: 'music-box', forS: [34, 50], said: 'a music box' },
+          { sounds: 'dead-carrier', forS: [30, 60], said: 'a carrier' },
+          { sounds: 'nobody-on', forS: [50, 120], said: 'nothing' },
+        ],
+      },
+      {
+        id: 'harbour_chat', dial: 1610, band: 'am', name: 'Harbour information', character: 'environmental', reception: 0.55, note: 'Tide tables and a note about the ramp being closed, read by someone who has read it many times.',
+        plays: [
+          { sounds: 'talk', forS: [20, 22], said: 'the tides, and the ramp', tonights: true, says: [['old-hand', 'Harbour information.', 1], ['old-hand', 'High water, at {1..6}:{10..59}.', 1], ['old-hand', 'Low water, at {7..12}:{10..59}.', 1.2], ['old-hand', 'The ramp is closed.', 2], ['old-hand', '{Please do not ask about the ramp.|There is a sign.|It is the same reason.}']] },
+          { sounds: 'between-records', forS: [14, 30], said: 'a pause' },
+        ],
+      },
     ],
     baseReception: 0.62,
     receptionNote: 'Everything seaward comes in strong and everything landward is blocked by the headland. After midnight the AM band opens up absurdly.',

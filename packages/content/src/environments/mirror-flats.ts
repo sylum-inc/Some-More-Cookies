@@ -251,10 +251,34 @@ export const MIRROR_FLATS: EnvironmentManifest = {
   ],
   radio: {
     stations: [
-      { id: 'ksal_1078', dial: 107.8, band: 'fm', name: 'KSAL — Automated', character: 'ambient', reception: 0.68, note: 'An unattended transmitter playing a four-hour playlist that has been on shuffle since before you were born. Station ident every twenty minutes, in a voice recorded once.' },
-      { id: 'border_blaster', dial: 1570, band: 'am', name: 'Something huge, to the south', character: 'community', reception: 0.8, note: 'Enormous signal, in another language, playing brass band music and then a man talking for a very long time, warmly.' },
-      { id: 'the_beacon_310', dial: 310, band: 'am', name: 'NDB — three letters', character: 'environmental', reception: 0.85, note: 'A non-directional beacon repeating three letters in Morse forever. It is the loudest, clearest and least informative signal on the dial.' },
-      { id: 'empty_band', dial: 98.1, band: 'fm', name: 'A carrier with nothing on it', character: 'strange', reception: 0.4, note: 'A dead-flat carrier that suppresses the static entirely. You tune to it and the radio goes silent in a way that is different from being off.' },
+      {
+        id: 'ksal_1078', dial: 107.8, band: 'fm', name: 'KSAL — Automated', character: 'ambient', reception: 0.68, note: 'An unattended transmitter playing a four-hour playlist that has been on shuffle since before you were born. Station ident every twenty minutes, in a voice recorded once.',
+        plays: [
+          { sounds: 'soft-band', forS: [150, 200], said: 'something' },
+          { sounds: 'tape-loop', forS: [160, 220], said: 'something else' },
+          { sounds: 'talk', forS: [3, 5], said: 'its name', says: [['recorded', 'KSAL.']] },
+          { sounds: 'dusty-guitar', forS: [150, 200], said: 'something with a guitar' },
+          { sounds: 'night-piano', forS: [150, 200], said: 'something with a piano' },
+          { sounds: 'between-records', forS: [2, 4] },
+          { sounds: 'slow-trio', forS: [142, 168], said: 'something slow' },
+          { sounds: 'talk', forS: [3, 5], said: 'its name', says: [['recorded', 'KSAL.']] },
+        ],
+      },
+      {
+        id: 'border_blaster', dial: 1570, band: 'am', name: 'Something huge, to the south', character: 'community', reception: 0.8, note: 'Enormous signal, in another language, playing brass band music and then a man talking for a very long time, warmly.',
+        plays: [
+          { sounds: 'brass-waltz', forS: [110, 150], said: 'a brass band' },
+          { sounds: 'another-tongue', forS: [170, 260], said: 'a man, talking warmly', by: 'warm' },
+        ],
+      },
+      {
+        id: 'the_beacon_310', dial: 310, band: 'am', name: 'NDB — three letters', character: 'environmental', reception: 0.85, note: 'A non-directional beacon repeating three letters in Morse forever. It is the loudest, clearest and least informative signal on the dial.',
+        plays: [{ sounds: 'morse', forS: [600, 900], said: 'three letters in Morse', sends: 'MRF' }],
+      },
+      {
+        id: 'empty_band', dial: 98.1, band: 'fm', name: 'A carrier with nothing on it', character: 'strange', reception: 0.4, note: 'A dead-flat carrier that suppresses the static entirely. You tune to it and the radio goes silent in a way that is different from being off.',
+        plays: [{ sounds: 'dead-carrier', forS: [900, 1200], said: 'nothing, held open' }],
+      },
     ],
     baseReception: 0.72,
     receptionNote: 'A conductive salt plain is a genuinely excellent ground plane. AM is spectacular. There is simply nothing on it.',

@@ -13,6 +13,7 @@ import {
   availableBands,
   createRadio,
   dialAt,
+  isAlwaysThere,
   placeOnDial,
   planBands,
   setBand,
@@ -67,11 +68,13 @@ const A_CLEAR_NIGHT: RadioConditions & { readonly weather: RadioWeather } = {
 const wait = (radio: RadioState, seconds: number, on: RadioConditions = A_CLEAR_NIGHT): void => {
   for (let i = 0; i < seconds * 60; i++) stepRadio(radio, 1 / 60, on);
 };
-/** A night with a fog, for one that is only there in that, and the set where it has to be for another. */
-const goodFor = ({ comesIn }: RadioStationSpec): RadioConditions => ({
+/** A night that has all that one of them wants, and the set where it has to be for it. */
+const goodFor = ({ comesIn: { fog, wind, sky, fire, pastMidnight } = {} }: RadioStationSpec): RadioConditions => ({
   ...A_CLEAR_NIGHT,
-  weather: { ...A_CLEAR_NIGHT.weather, fog: comesIn?.fog?.[1] ?? 0 },
+  weather: { ...A_CLEAR_NIGHT.weather, fog: fog?.[1] ?? 0, windSpeed: wind?.[1] ?? 1, ...(sky ? { skyEvent: sky, skyNoise: 0.6 } : {}) },
   awayFrom: () => 0,
+  fire: fire?.[1] ?? 0,
+  pastMidnight: pastMidnight?.[1] ?? 0,
 });
 
 describe('what is printed on the glass', () => {
@@ -117,9 +120,13 @@ describe('what is printed on the glass', () => {
       const plans = planBands(radio);
       for (const band of availableBands(radio)) {
         const marked = marksOn(plans[band], 162, radio.stations).stations.length;
-        expect(marked, `${id} ${band}`).toBe(radio.stations.filter((one) => one.band === band && one.reception >= IS_MARKED && !one.comesIn).length);
+        expect(marked, `${id} ${band}`).toBe(radio.stations.filter((one) => one.band === band && one.reception >= IS_MARKED && isAlwaysThere(one)).length);
       }
     }
+    // Whoever it is there comes a long way and is not always as loud, but there is always somebody.
+    const { skip_1120: fromFarOff } = Object.fromEntries(SITES.flatMap(([, radio]) => radio.stations).map((one) => [one.id, one]));
+    expect(fromFarOff!.comesIn).toEqual({ fades: expect.any(Array) });
+    expect(isAlwaysThere(fromFarOff!)).toBe(true);
   });
 });
 

@@ -277,9 +277,35 @@ export const CEDAR_SWITCHBACK: EnvironmentManifest = {
   ],
   radio: {
     stations: [
-      { id: 'kcdr_889', dial: 88.9, band: 'fm', name: 'KCDR — Community', character: 'lofi', reception: 0.3, note: 'A volunteer overnight show from a town down the valley. Somebody’s carefully sequenced two hours of quiet records, on a signal that keeps almost going away.' },
-      { id: 'marine_wx_cedar', dial: 162.55, band: 'fm', name: 'Coastal forecast', character: 'weather-service', reception: 0.4, note: 'Inland waters, small craft advisory, and a list of buoys reporting. Comes in only from the bridge, where the slot opens west.' },
-      { id: 'cb_19', dial: 27185, band: 'shortwave', name: 'Channel 19', character: 'community', reception: 0.5, note: 'Trucks on the highway over the pass, in fragments, mid-conversation, gone.' },
+      {
+        id: 'kcdr_889', dial: 88.9, band: 'fm', name: 'KCDR — Community', character: 'lofi', reception: 0.3, note: 'A volunteer overnight show from a town down the valley. Somebody’s carefully sequenced two hours of quiet records, on a signal that keeps almost going away.',
+        plays: [
+          { sounds: 'quiet-guitar', forS: [130, 170], said: 'a quiet record' },
+          { sounds: 'between-records', forS: [4, 7] },
+          { sounds: 'night-piano', forS: [140, 180], said: 'another, as quiet as that' },
+          { sounds: 'talk', forS: [8, 10], said: 'somebody, close to the microphone', says: [['volunteer', '{I put those two together on purpose.|I like the end of that one.|That was for anybody who is still up.}', 1.2], ['volunteer', 'This is KCDR.']] },
+        ],
+        comesIn: { fades: [0.55, 50] },
+      },
+      {
+        id: 'marine_wx_cedar', dial: 162.55, band: 'fm', name: 'Coastal forecast', character: 'weather-service', reception: 0.4, note: 'Inland waters, small craft advisory, and a list of buoys reporting. Comes in only from the bridge, where the slot opens west.',
+        plays: [
+          { sounds: 'talk', forS: [38, 40], said: 'small craft, and a list of buoys', tonights: true, says: [['clerk', 'Inland waters. Small craft advisory in effect.', 0.9], ['clerk', 'Wind {west|southwest|northwest}, {15|20|25} knots. Waves, {3..5} feet.', 1.1], ['clerk', 'Buoys reporting.', 0.9], ['clerk', 'Buoy 3. West, {10..18}. {2..4} feet.', 0.8], ['clerk', 'Buoy 7. Northwest, {10..19}. {2..4} feet.', 0.8], ['clerk', 'Buoy 12. Not reporting.', 0.8], ['clerk', 'Buoy 14. Southwest, {8..16}. {2..3} feet.', 0.8], ['clerk', 'Buoy 22. Calm. Fog.']] },
+          { sounds: 'between-records', forS: [8, 14] },
+        ],
+        comesIn: { near: { what: 'plank_bridge', overM: 6.7, m: [6, 1.5] } },
+      },
+      {
+        id: 'cb_19', dial: 27185, band: 'shortwave', name: 'Channel 19', character: 'community', reception: 0.5, note: 'Trucks on the highway over the pass, in fragments, mid-conversation, gone.',
+        plays: [
+          { sounds: 'nobody-on', forS: [14, 40], said: 'nobody' },
+          { sounds: 'talk', forS: [14, 16], said: 'trucks, on the pass', over: 'two-way', says: [['trucker', 'northbound, have you got a copy?', 1.3], ['another-trucker', 'go ahead.', 1.2], ['trucker', 'snow on the top. Take it slow.', 1.3], ['another-trucker', 'ten four.']] },
+          { sounds: 'nobody-on', forS: [14, 40], said: 'nobody' },
+          { sounds: 'talk', forS: [11, 13], said: 'trucks, in the middle of something', over: 'two-way', says: [['another-trucker', 'so I told him no.', 2], ['trucker', 'what did he say?', 1.5], ['another-trucker', 'he said that is what his mother said.']] },
+          { sounds: 'nobody-on', forS: [14, 40], said: 'nobody' },
+          { sounds: 'talk', forS: [9, 11], said: 'trucks, going home', over: 'two-way', says: [['trucker', 'where are you headed?', 1.6], ['another-trucker', 'home.', 2.4], ['trucker', '{lucky.|me too.}']] },
+        ],
+      },
       { id: 'the_slot_signal', dial: 1710, band: 'am', name: 'Something in the slot', character: 'strange', reception: 0.45, note: 'Only receivable standing on the plank bridge. A slow repeated four-note figure on something like a music box, with the creek audible in the background of the transmission — which would mean it is being transmitted from here.', plays: [{ sounds: 'four-notes', forS: [180, 320], said: 'four notes, over and over' }], comesIn: { near: { what: 'plank_bridge', overM: 6.7, m: [6, 1.5] } } },
     ],
     baseReception: 0.28,

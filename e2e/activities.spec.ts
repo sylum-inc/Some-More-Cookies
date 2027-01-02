@@ -4,7 +4,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 import { BEGINS } from '../apps/web/src/scene/register.js';
 import { TRAIL_BEARING } from '../apps/web/src/scene/wood.js';
-import { comesAgain, putAnEarTo } from './ear.js';
+import { comesAgain, ofThatNote, putAnEarTo, takenDown, type Heard } from './ear.js';
 import { LONG_NIGHT, act, advanceSeconds, capture, holdWeather, pinNight, standBeside, waitForWorld } from './helpers.js';
 import { openWorld, waitForCameraStill } from './stages.js';
 import { besideTheFold } from './fold.js';
@@ -524,22 +524,37 @@ test.describe('sitting, stargazing and the rod', () => {
 });
 
 test.describe('the camp radio', () => {
-  test('is switched on, tuned and left by keys, and what is said meanwhile is not under it', async ({ page }) => {
-    const errors: string[] = [];
-    page.on('pageerror', (error) => errors.push(error.message));
-    await openWorld(page, 'camp-activities', 'copperline_halt');
+  const besideIt = async (page: Page, campsite: string): Promise<void> => {
+    await openWorld(page, 'camp-activities', campsite);
     await act(page, 'arrive');
     await waitForWorld(page, "r.stage === 'at-fire'", 'at the fire', 40_000);
     await holdWeather(page, 'clear', { precipitation: 0, fog: 0.05, cloudCover: 0.05, windSpeed: 1 });
     await standBeside(page, 'radio', 0.9);
     await waitForCameraStill(page);
+  };
+  const comesIn = (page: Page) =>
+    page.evaluate(() => {
+      const { on, band, dial, volume, reception } = window.__someMore!.store.state.ritual.radio;
+      return { on, band, dial, volume, id: reception.stationId, clarity: reception.clarity };
+    });
+  /** As somebody does it: on until there is someone, and then a moment to hear who that is. */
+  const turnUntil = async (page: Page, key: string, id: string, most: number): Promise<number> => {
+    for (let pressed = 1; pressed <= most; pressed++) {
+      await page.keyboard.press(key);
+      if ((await comesIn(page)).id !== id) continue;
+      await expect.poll(async () => (await comesIn(page)).clarity, { message: `${id} is to be made out` }).toBeGreaterThan(0.4);
+      return pressed;
+    }
+    throw new Error(`${id} was never there, in ${most} presses of ${key}: ${JSON.stringify(await comesIn(page))}`);
+  };
+
+  test('is switched on, tuned and left by keys, and what is said meanwhile is not under it', async ({ page }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    await besideIt(page, 'copperline_halt');
 
     const set = page.getByTestId('radio');
-    const hears = () =>
-      page.evaluate(() => {
-        const { on, band, dial, volume, reception } = window.__someMore!.store.state.ritual.radio;
-        return { on, band, dial, volume, id: reception.stationId, clarity: reception.clarity };
-      });
+    const hears = () => comesIn(page);
     // Until somebody puts a hand on it there is nothing of it over the campsite.
     await expect(set).toHaveCount(0);
     await page.keyboard.press('e');
@@ -548,18 +563,8 @@ test.describe('the camp radio', () => {
     await expect(page.getByTestId('radio-scale'), 'the keys are on the dial').toBeFocused();
     await expect(page.getByTestId('guidance')).toHaveText(/left and right turn the dial, E leave it$/);
 
-    /** As somebody does it: on until there is someone, and then a moment to hear who that is. */
-    const turnUntil = async (key: string, id: string, most: number): Promise<number> => {
-      for (let pressed = 1; pressed <= most; pressed++) {
-        await page.keyboard.press(key);
-        if ((await hears()).id !== id) continue;
-        await expect.poll(async () => (await hears()).clarity, { message: `${id} is to be made out` }).toBeGreaterThan(0.4);
-        return pressed;
-      }
-      throw new Error(`${id} was never there, in ${most} presses of ${key}: ${JSON.stringify(await hears())}`);
-    };
     await page.keyboard.press('Home');
-    await turnUntil('ArrowRight', 'kgrs_945', 60);
+    await turnUntil(page, 'ArrowRight', 'kgrs_945', 60);
     await expect(page.getByTestId('radio-scale')).toHaveAttribute('aria-valuetext', /^94\.5 megahertz, Automated country/);
     await capture(page, 'act-radio-keys');
 
@@ -573,7 +578,7 @@ test.describe('the camp radio', () => {
       await page.keyboard.press('Enter');
       expect(await hears()).toMatchObject({ on: true, band });
       await page.keyboard.press(from);
-      await turnUntil(towards, id, 160);
+      await turnUntil(page, towards, id, 160);
     }
 
     // What the campsite has to say while they are at it is over the set, all of it, and not behind it.
@@ -616,6 +621,31 @@ test.describe('the camp radio', () => {
     await expect(set).toHaveCount(0);
     await expect(along).toHaveCount(0);
     expect((await hears()).on).toBe(true);
+    expect(errors).toEqual([]);
+  });
+
+  // "A three-letter identifier in Morse, forever, from an airfield ninety kilometres away. Weirdly companionable."
+  test('has on it who its file says is there: three letters in Morse, and they can be read', async ({ page }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    const listen = await putAnEarTo(page);
+    await besideIt(page, 'meltwater_cirque');
+    await page.keyboard.press('e');
+    await expect(page.getByTestId('radio')).toBeVisible();
+    await page.keyboard.press('End');
+    await turnUntil(page, 'ArrowLeft', 'kicy_1122', 40);
+    await expect(page.getByTestId('subtitle')).toContainText('three letters in Morse');
+
+    // Once round is under ten seconds, so there is at least one of them that is heard from its beginning to its end.
+    const on = await listen(18);
+    expect(new Set(takenDown(on, 1020, 0.15))).toEqual(new Set(['KCY']));
+
+    // And it is the set that they are heard from.
+    await page.keyboard.press(' ');
+    expect((await comesIn(page)).on).toBe(false);
+    await page.waitForTimeout(600);
+    const loudest = (heard: Heard): number => Math.max(...ofThatNote(heard, 1020, 0.05, 0.1));
+    expect(loudest(await listen(4))).toBeLessThan(loudest(on) / 6);
     expect(errors).toEqual([]);
   });
 });

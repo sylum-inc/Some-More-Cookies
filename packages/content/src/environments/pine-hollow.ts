@@ -76,6 +76,7 @@ export const PINE_HOLLOW: EnvironmentManifest = {
     tips: {
       flashlight: 'The reflector on the site post answers from anywhere.',
       fishing: 'Small trout, behind the stones.',
+      radio: 'One of them gets clearer when the fire is high. It is almost certainly coincidence.',
     },
   },
   scene: {
@@ -321,10 +322,38 @@ export const PINE_HOLLOW: EnvironmentManifest = {
   ],
   radio: {
     stations: [
-      { id: 'khol_887', dial: 88.7, band: 'fm', name: 'KHOL — Night Service', character: 'lofi', reception: 0.82, note: 'Tape-saturated instrumentals with the hiss left in. The host says almost nothing and never gives the time.' },
-      { id: 'forest_net', dial: 91.3, band: 'fm', name: 'Forest Net Repeater', character: 'environmental', reception: 0.64, note: 'Fire weather, road status, a long silence, then the same three items again.' },
-      { id: 'wcrk_1490', dial: 1490, band: 'am', name: 'WCRK 1490', character: 'community', reception: 0.4, note: 'A swap-and-shop for a town that is definitely nearby. Someone is still selling a canoe.' },
-      { id: 'gap_signal', dial: 104.1, band: 'fm', name: 'Unlabelled carrier', character: 'strange', reception: 0.22, note: 'A carrier tone with a slow tick under it. It gets clearer when the fire is high, which is almost certainly coincidence.' },
+      {
+        id: 'khol_887', dial: 88.7, band: 'fm', name: 'KHOL — Night Service', character: 'lofi', reception: 0.82, note: 'Tape-saturated instrumentals with the hiss left in. The host says almost nothing and never gives the time.',
+        plays: [
+          { sounds: 'tape-loop', forS: [200, 280], said: 'a tape, with the hiss left in' },
+          { sounds: 'talk', forS: [3, 5], said: 'somebody, saying almost nothing', says: [['low', '{Still here.|That one is old.|Another one.|Well.|Good.}']] },
+          { sounds: 'quiet-guitar', forS: [140, 190], said: 'a guitar, with the hiss left in' },
+          { sounds: 'between-records', forS: [6, 11] },
+          { sounds: 'tape-loop', forS: [200, 280], said: 'another tape' },
+          { sounds: 'between-records', forS: [6, 11] },
+        ],
+      },
+      {
+        id: 'forest_net', dial: 91.3, band: 'fm', name: 'Forest Net Repeater', character: 'environmental', reception: 0.64, note: 'Fire weather, road status, a long silence, then the same three items again.',
+        plays: [
+          { sounds: 'talk', forS: [15, 17], said: 'fire weather, and the roads', tonights: true, over: 'repeater', says: [['ranger', 'Fire weather. {Low.|Moderate.}', 1.2], ['ranger', 'Creek road, open. Ridge road, closed at the gate.', 1.2], ['ranger', 'One {bear|tree down}, at the lower camp.']] },
+          { sounds: 'nobody-on', forS: [50, 90], said: 'a long silence' },
+        ],
+      },
+      {
+        id: 'wcrk_1490', dial: 1490, band: 'am', name: 'WCRK 1490', character: 'community', reception: 0.4, note: 'A swap-and-shop for a town that is definitely nearby. Someone is still selling a canoe.',
+        plays: [
+          { sounds: 'talk', forS: [17, 19], said: 'swap and shop', says: [['pleased', 'Swap and shop. For sale.', 0.8], ['pleased', 'One {chain saw|snow blower|storm door}. {It runs.|Hardly used.|As it is.}', 1], ['pleased', 'Two {chairs|goats|boat seats}. They go together.', 1], ['pleased', 'Wanted. A left boot. Size nine.']] },
+          { sounds: 'jingle', forS: [4, 5] },
+          { sounds: 'talk', forS: [13, 15], said: 'somebody with a canoe', says: [['caller', 'Hi. I am still selling the canoe.', 1.1], ['pleased', 'The green one?', 1.1], ['caller', 'It comes with a paddle now.', 1.5], ['pleased', 'There you are, then.']] },
+          { sounds: 'soft-band', forS: [90, 130], said: 'something, until somebody calls' },
+        ],
+      },
+      {
+        id: 'gap_signal', dial: 104.1, band: 'fm', name: 'Unlabelled carrier', character: 'strange', reception: 0.22, note: 'A carrier tone with a slow tick under it. It gets clearer when the fire is high, which is almost certainly coincidence.',
+        plays: [{ sounds: 'slow-tick', forS: [600, 900], said: 'a tone, and a slow tick' }],
+        comesIn: { fire: [-0.9, 0.75] },
+      },
     ],
     baseReception: 0.7,
     receptionNote: 'The ridge blocks the west. Everything comes in from the gap where the creek leaves the bowl.',

@@ -6,6 +6,7 @@ import {
   VARIATION_ROLES,
   WOOD_TYPES,
   createRadio,
+  isAlwaysThere,
   isLookedAt,
   programmeSegment,
   receptionAt,
@@ -17,6 +18,7 @@ import {
   turnDial,
   type RadioConditions,
   type RadioProfileSpec,
+  type RadioState,
 } from '@somemore/sim';
 import {
   DEFAULT_ENVIRONMENT_ID,
@@ -668,11 +670,27 @@ describe('audio', () => {
 
 describe('the dial of each campsite', () => {
   const calm = { weather: { precipitation: 0, windSpeed: 0.8, fog: 0.04, cloudCover: 0.1 } };
-  /** And a night that has what that one wants, with the set where it has to be. */
-  const goodFor = ({ comesIn }: RadioProfileSpec['stations'][number]): RadioConditions => ({
-    weather: { ...calm.weather, ...(comesIn?.fog ? { fog: comesIn.fog[1] } : {}) },
-    awayFrom: (landmark) => (landmark === comesIn?.near?.what ? comesIn.near.m[1] : 99),
-  });
+  type Station = RadioProfileSpec['stations'][number];
+  /** A night that has all of what that one wants, or none of it, and the set where it has to be for it or nowhere near. */
+  const nightWith =
+    (which: 0 | 1) =>
+    ({ comesIn: { near, fog, wind, sky, fire, pastMidnight } = {} }: Station): RadioConditions => ({
+      weather: { ...calm.weather, ...(fog ? { fog: fog[which] } : {}), ...(wind ? { windSpeed: wind[which] } : {}), ...(sky && which ? { skyEvent: sky, skyNoise: 0.6 } : {}) },
+      // And as good as it gets anywhere here, for what is no worse for that.
+      awayFrom: (what) => (near?.what === what ? near.m[which] : 0),
+      ...(fire ? { fire: Math.max(0, fire[which]) } : {}),
+      ...(pastMidnight ? { pastMidnight: pastMidnight[which] } : {}),
+    });
+  const [badFor, goodFor] = [nightWith(0), nightWith(1)];
+  /** How well it ever comes in, in as long as it takes the slowest of them to come up and to swell. */
+  const atItsBest = (state: RadioState, station: Station, conditions: RadioConditions): number => {
+    let best = 0;
+    for (let t = 0; t < (station.comesIn?.fades ? station.comesIn.fades[1] * 3 : 6); t += SIM_DT) {
+      stepRadio(state, SIM_DT, conditions);
+      if (state.reception.stationId === station.id) best = Math.max(best, state.reception.clarity);
+    }
+    return best;
+  };
   const set = (radio: RadioProfileSpec, seed = 1) => {
     const state = createRadio(radio, { campsiteSeed: seed });
     setRadioPower(state, true);
@@ -696,11 +714,21 @@ describe('the dial of each campsite', () => {
         // The baseline is a third less on a bad night: `varyRadioProfile`.
         const state = set({ ...radio, baseReception: radio.baseReception * 0.68 });
         tuneToStation(state, station.id);
-        for (let t = 0; t < 6; t += SIM_DT) stepRadio(state, SIM_DT, goodFor(station));
-        const got = receptionAt(state, goodFor(station));
-        expect(got.stationId, `${station.id} at ${id}`).toBe(station.id);
         // What the three that have something to tell wait for.
-        expect(got.clarity, `${station.id} at ${id}`).toBeGreaterThan(0.4);
+        expect(atItsBest(state, station, goodFor(station)), `${station.id} at ${id}`).toBeGreaterThan(0.4);
+        // And in all that time it has not been lost to the one next to it.
+        expect(state.reception.stationId, `${station.id} at ${id}`).toBe(station.id);
+      }
+    }
+  });
+
+  it('has somebody on it to be heard from the log, where the radio stands, whatever it is like in the best place', () => {
+    for (const { id, radio } of ENVIRONMENTS) {
+      if (!radio.bestAt) continue;
+      for (const station of radio.stations) {
+        const state = set(radio);
+        tuneToStation(state, station.id);
+        expect(atItsBest(state, station, { ...goodFor(station), awayFrom: () => 99 }), `${station.id} at ${id}`).toBeGreaterThan(0.3);
       }
     }
   });
@@ -733,14 +761,62 @@ describe('the dial of each campsite', () => {
   });
 
   it('has the ones that are only there somewhere, or sometimes, there and then and not otherwise', () => {
-    const some = ENVIRONMENTS.flatMap(({ id, radio }) => radio.stations.filter(({ comesIn }) => comesIn).map((station) => ({ id, radio, station })));
-    expect(some.map(({ station }) => station.id)).toEqual(expect.arrayContaining(['the_slot_signal', 'fog_station']));
+    const some = ENVIRONMENTS.flatMap(({ id, radio }) => radio.stations.filter((station) => !isAlwaysThere(station)).map((station) => ({ id, radio, station })));
+    // "Comes in only from the bridge", "fades out entirely when the wind rises", "only there when the wind drops", "after midnight", "fades entirely when the cloud comes down", "gone the moment the fog lifts".
+    const gone = ['marine_wx_cedar', 'the_slot_signal', 'kbex_913', 'repeater_ghost', 'skip_760', 'kfel_1027', 'fog_station', 'aurora_static'];
+    expect(some.map(({ station }) => station.id).sort()).toEqual([...gone, 'gap_signal'].sort());
     for (const { id, radio, station } of some) {
       const state = set(radio);
       tuneToStation(state, station.id);
-      for (let t = 0; t < 6; t += SIM_DT) stepRadio(state, SIM_DT, calm);
-      expect(state.reception.clarity, `${station.id} at ${id}`).toBeLessThan(0.05);
+      for (let t = 0; t < 6; t += SIM_DT) stepRadio(state, SIM_DT, badFor(station));
+      // "It gets clearer when the fire is high": with none at all there is less of that one, and not nothing.
+      if (gone.includes(station.id)) expect(state.reception.clarity, `${station.id} at ${id}`).toBeLessThan(0.05);
+      else expect(state.reception.clarity, `${station.id} at ${id}`).toBeGreaterThan(0.25);
+      expect(atItsBest(state, station, goodFor(station)), `${station.id} at ${id}`).toBeGreaterThan(state.reception.stationId === station.id ? 0.4 : 1);
     }
+  });
+
+  it('waits for no more wind or fire than there is, and for no later than anybody stays', () => {
+    for (const { weather, radio } of ENVIRONMENTS) {
+      for (const { id, comesIn } of radio.stations) {
+        // There is more wind than that on some nights and less on others, or it would always be there or never.
+        if (comesIn?.wind) expect([Math.max(...comesIn.wind) < weather.baseWind * 2.2, Math.min(...comesIn.wind) > weather.baseWind * 0.5], id).toEqual([true, true]);
+        if (comesIn?.fire) expect(Math.max(...comesIn.fire), id).toBeLessThan(0.9);
+        // They come three and a half hours before that, and it gets light five after it.
+        if (comesIn?.pastMidnight) expect([comesIn.pastMidnight[0] > -3.5, comesIn.pastMidnight[1] < 2], id).toEqual([true, true]);
+      }
+    }
+  });
+
+  it('has something of its own on every station, in so many words', () => {
+    const said = new Map<string, string>();
+    for (const { id, radio } of ENVIRONMENTS) {
+      for (const station of radio.stations) {
+        const plays = station.plays ?? [];
+        expect(plays.length, `${station.id} at ${id}`).toBeGreaterThan(0);
+        // Somebody who cannot hear it is told what it is, but for what is over before they have read that.
+        for (const { sounds, forS, said: label } of plays) if (forS[1] > 35) expect(label, `${sounds} on ${station.id}`).toBeTruthy();
+        for (const [, words] of plays.flatMap(({ says = [] }) => says)) {
+          expect(isOfTheGame(words), `${station.id}: ${words}`).toBe(false);
+          // "You are on the air." is what anybody would say. What is longer than that is not said on two stations.
+          if (words.split(/\s+/).length < 6) continue;
+          expect(said.get(words) ?? station.id, words).toBe(station.id);
+          said.set(words, station.id);
+        }
+      }
+    }
+    expect(said.size).toBeGreaterThan(140);
+  });
+
+  it('loops every eight minutes at Longlight, as it says', () => {
+    const { plays } = requireEnvironment('longlight_shore').radio.stations.find(({ id }) => id === 'coast_wx')!;
+    for (const turn of [0, 1, 7]) {
+      const loop = plays!.map((_, n) => programmeSegment(requireEnvironment('longlight_shore').radio.stations[0]!, 5, turn * plays!.length + n));
+      expect(loop.reduce((sum, { durationSeconds }) => sum + durationSeconds, 0)).toBeCloseTo(480, 6);
+    }
+    // And it is the same forecast, all evening.
+    const loops = [0, 4].map((turn) => plays!.map((_, n) => programmeSegment(requireEnvironment('longlight_shore').radio.stations[0]!, 5, turn * plays!.length + n, [], 9).says));
+    expect(loops[1]).toEqual(loops[0]);
   });
 
   it('only plays what there is a way of making the sound of, and is in the places there are', () => {
@@ -763,6 +839,52 @@ describe('the dial of each campsite', () => {
     expect(wrong({ comesIn: { near: { ...near, overM: 6 } } })).toEqual([]);
     expect(wrong({ comesIn: { near: { ...near, overM: -1 } } })).toEqual(['comesIn.near.overM']);
     expect(wrong({ comesIn: { fog: [0.5, 0.5] } })).toEqual(['comesIn.fog']);
+    expect(wrong({ comesIn: { near: { ...near, what: 'the-trail' }, wind: [6, 3], fire: [-0.9, 0.75], pastMidnight: [-1.5, 0.5], sky: 'aurora', fades: [0.4, 40] } })).toEqual([]);
+    expect(wrong({ comesIn: { wind: [6, 60] } })).toEqual(['comesIn.wind[1]']);
+    expect(wrong({ comesIn: { fire: [0, 2] } })).toEqual(['comesIn.fire[1]']);
+    expect(wrong({ comesIn: { pastMidnight: [-1, 23] } })).toEqual(['comesIn.pastMidnight[1]']);
+    expect(wrong({ comesIn: { sky: 'a rainbow' } })).toEqual(['comesIn.sky']);
+    expect(wrong({ comesIn: { fades: [1.2, 1] } })).toEqual(['comesIn.fades[0]', 'comesIn.fades[1]']);
+    expect(wrong({ comesIn: { fades: [0.4] } })).toContain('comesIn.fades');
+  });
+
+  it('has somebody to say whatever is said, and says nothing else where it ought not to', () => {
+    const cedar = requireEnvironment('cedar_switchback');
+    const wrong = (...plays: Record<string, unknown>[]): string[] =>
+      validateEnvironment({ ...cedar, radio: { ...cedar.radio, stations: [{ ...cedar.radio.stations[0]!, plays }, ...cedar.radio.stations.slice(1)] } }).map(({ path }) => path.replace(/^.*stations\[0\]\.plays/, ''));
+    const talk = { sounds: 'talk', forS: [5, 9], said: 'somebody', says: [['ranger', 'Road {open|shut}. Snow, {2..9} {inches|feet}.', 1]] };
+    const record = { sounds: 'night-piano', forS: [100, 160], said: 'a piano' };
+    expect(wrong(talk, record, { ...record, again: 1 }, { ...talk, over: 'repeater', tonights: true }, { sounds: 'another-tongue', forS: [40, 60], by: 'warm' }, { sounds: 'morse', forS: [9, 9], sends: 'ABC' })).toEqual([]);
+    expect(wrong({ ...talk, says: undefined })).toEqual(['[0].says']);
+    expect(wrong({ ...record, says: talk.says })).toEqual(['[0].says']);
+    expect(wrong({ ...talk, says: [['the moon', 'Good evening.']] })).toEqual(['[0].says[0][0]']);
+    expect(wrong({ ...talk, says: [['ranger', 'Road {open|shut.']] })).toEqual(['[0].says[0][1]']);
+    expect(wrong({ ...talk, says: [['ranger', 'Road {open|{shut}|closed}.']] })).toEqual([]);
+    expect(wrong({ ...talk, says: [['ranger', 'Road open.', -2]] })).toEqual(['[0].says[0][2]']);
+    expect(wrong({ ...talk, over: 'telephone' })).toEqual(['[0].over']);
+    expect(wrong({ ...talk, tonights: false })).toEqual(['[0].tonights']);
+    expect(wrong({ ...record, tonights: true })).toEqual(['[0].tonights']);
+    expect(wrong({ sounds: 'another-tongue', forS: [40, 60] })).toEqual(['[0].by']);
+    expect(wrong({ ...talk, by: 'warm' })).toEqual(['[0].by']);
+    expect(wrong({ sounds: 'morse', forS: [9, 9] })).toEqual(['[0].sends']);
+    expect(wrong({ sounds: 'morse', forS: [9, 9], sends: 'abc' })).toEqual(['[0].sends']);
+    // There has not been one yet.
+    expect(wrong({ ...record, again: 1 })).toEqual(['[0].again']);
+    expect(wrong(talk, { ...record, again: 2 })).toEqual(['[1].again']);
+    expect(wrong(talk, { ...record, again: 0.5 })).toContain('[1].again');
+  });
+
+  it('is best somewhere that there is', () => {
+    const narrows = requireEnvironment('loonwater_narrows');
+    const wrong = (bestAt: unknown): string[] => validateEnvironment({ ...narrows, radio: { ...narrows.radio, bestAt } }).map(({ path }) => path.replace(/^.*radio\./, ''));
+    const { bestAt } = narrows.radio;
+    expect(wrong(bestAt)).toEqual([]);
+    expect(wrong(undefined)).toEqual([]);
+    expect(wrong({ ...bestAt, what: 'the-trail' })).toEqual([]);
+    expect(wrong({ ...bestAt, what: 'the_ferry' })).toEqual(['bestAt.what']);
+    expect(wrong({ ...bestAt, m: [3, 12] })).toEqual(['bestAt.m']);
+    expect(wrong({ ...bestAt, elsewhere: 2 })).toEqual(['bestAt.elsewhere']);
+    expect(wrong('the_point')).toEqual(['bestAt']);
   });
 
   it('has what is on the radio on one of the stations there, and the other set on one of them too', () => {

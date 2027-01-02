@@ -66,6 +66,59 @@ export async function putAnEarTo(page: Page): Promise<(seconds: number, meanwhil
   };
 }
 
+/** How much there is of one note in it, every so often: amplitudes, one for each `everyS`. */
+export function ofThatNote({ air, rate }: Heard, hz: number, everyS = 0.02, overS = 0.04): number[] {
+  const [hop, long] = [Math.round(everyS * rate), Math.round(overS * rate)];
+  const turn = (2 * Math.PI * hz) / rate;
+  const out: number[] = [];
+  for (let from = 0; from + long <= air.length; from += hop) {
+    let [re, im] = [0, 0];
+    for (let i = 0; i < long; i += 1) {
+      const value = air[from + i]! * (0.5 - 0.5 * Math.cos((2 * Math.PI * i) / long));
+      re += value * Math.cos(turn * i);
+      im += value * Math.sin(turn * i);
+    }
+    out.push((4 * Math.hypot(re, im)) / long);
+  }
+  return out;
+}
+
+const MORSE: Readonly<Record<string, string>> = {
+  '.-': 'A', '-...': 'B', '-.-.': 'C', '-..': 'D', '.': 'E', '..-.': 'F', '--.': 'G', '....': 'H', '..': 'I', '.---': 'J', '-.-': 'K', '.-..': 'L', '--': 'M', '-.': 'N', '---': 'O', '.--.': 'P',
+  '--.-': 'Q', '.-.': 'R', '...': 'S', '-': 'T', '..-': 'U', '...-': 'V', '.--': 'W', '-..-': 'X', '-.--': 'Y', '--..': 'Z',
+};
+
+/** The letters in it, as somebody would write them down who knows how long a short one is. What is cut off at either end is left out. */
+export function takenDown(heard: Heard, hz: number, shortS: number): string[] {
+  const everyS = 0.02;
+  const levels = ofThatNote(heard, hz, everyS);
+  const half = [...levels].sort((a, b) => a - b)[Math.floor(levels.length * 0.95)]! / 2;
+  const runs: { on: boolean; lasts: number }[] = [];
+  for (const level of levels) {
+    const on = level > half;
+    const last = runs[runs.length - 1];
+    if (last?.on === on) last.lasts += everyS;
+    else runs.push({ on, lasts: everyS });
+  }
+  const words: string[] = [];
+  let [word, letter] = ['', ''];
+  // Nobody knows what came before the first long silence, or what would have been after the last one.
+  let began = false;
+  for (const { on, lasts } of runs) {
+    const shorts = lasts / shortS;
+    if (on) letter += shorts < 2 ? '.' : '-';
+    else if (shorts > 2) {
+      word += MORSE[letter] ?? (letter ? '?' : '');
+      letter = '';
+      if (shorts > 6) {
+        if (began && word) words.push(word);
+        [word, began] = ['', true];
+      }
+    }
+  }
+  return words;
+}
+
 /** What there is of it about that note, and little of anything else. */
 function about(air: Float32Array, rate: number, hz: number, q: number): Float32Array {
   const turn = (2 * Math.PI * hz) / rate;

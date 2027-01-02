@@ -164,16 +164,24 @@ of its own: it already has a diegetic volume knob (`RadioState.volume`), and one
 more fader in the settings screen would be a knob to explain rather than a knob
 anyone wants.
 
-### `stations.ts`, `players.ts`, `bandstand.ts` and `saying.ts`
-What a station plays, where its campsite's file says what that is.
-`SCORES[sound](seed, seconds)` is a `Score`: who plays what, when, for how long and how loud, in
-order, and the same one from the same seed. `PLAYERS` is who there is: a note or two of each, made
-sample by sample (`noteOf(bank, by, which)`) and played at the speed that makes it the height it is
-wanted at. `Bandstand` plays a score from wherever it has got to (`play(score | null, into)`, `into`,
-`pump(now)`). It takes what is coming up half a second ahead and makes no more than one instrument in
-one go, because a picture is drawn meanwhile. `say(out, rate, rng, words)` is somebody saying
-`ITS_NAME` or `FOUR_WORDS`: the shapes a mouth makes one after another, how long it is in each, and
-how high the voice is there. It is meant to be heard through static.
+### `stations.ts`, and what it is put together from
+What a station plays, as its campsite's file has it (`plays`).
+`SCORES[sound](seed, seconds, particulars)` is a `Score`: who plays what, when, for how long and how
+loud, and who says what in between, in order, and the same one from the same seed. It is a list, so
+it can be tested without a sound being made.
+
+| File | What is in it |
+| --- | --- |
+| `score.ts` | What is written down: `Played`, `Spoken`, and for the set itself when there is anybody there (`onAir`) and how much of the static they hold down (`quiets`). `Sheet` is for writing on. `laidOut`, `paced` and `goesEven` have a piece come home when its time is up, and not before. |
+| `tunes.ts` | Chords as they are pencilled over the music, and a tune over them that asks something, answers it, asks again and comes home. |
+| `records.ts` | Fourteen ways of playing, from a tape going round to a brass band. |
+| `signals.ts` | What goes by a rule: Morse, the minute, six pips, a buzz, a music box, a carrier. |
+| `talk.ts` | Whoever is talking, given their time: a breath at a comma, a longer one at a full stop, and the button of a set that somebody is holding. |
+| `words.ts` | How each word sounds, written down by hand. **A word that is not in there is not said.** |
+| `speakers.ts` | Twenty-eight people. What makes one of them nobody else is how high they speak and how far up and down that goes, how far it is from there to their lips, how much of it is breath, and how long they take. |
+| `saying.ts` | The mouth. `Speaking` works out a phrase a few words at a time. |
+| `instruments.ts`, `players.ts` | One note of each, sample by sample (`noteOf(bank, by, which)`), and how it is played. It is played at the speed that makes it the height it is wanted at. |
+| `bandstand.ts` | Plays a score from wherever it has got to (`play(score \| null, into)`, `into`, `pump(now)`). It takes what is coming up half a second ahead, thinks of what is said two seconds before it is, and makes no more than one note in one go, because a picture is drawn meanwhile. |
 
 ### `creatures.ts` and `wildlife.ts`: `WildlifeKit`
 `CREATURES` is what each of the animals says, out of what its own campsite's file says it
@@ -405,7 +413,7 @@ RNG.
 | `code` | Slow seeded tones in groups. Atmosphere only: the pitches carry nothing and nothing anywhere requires having heard one (spec §8). |
 | `interference` | Band-passed noise with an LFO wandering the centre frequency, plus occasional bursts of something else beating against the carrier. |
 | `silence` / `carrier` | Dead air and an unmodulated carrier: both nearly silent, both quieter than programme, and *different from each other* — a transmitter that is on but saying nothing is not the same sound as one that is off. |
-| any of them that says what it `sounds` like | None of these. It is a score, out of `stations.ts`, and it is come in on where it is. |
+| any of them that says what it `sounds` like | None of these. It is a score, out of `stations.ts`, and it is come in on where it is. Every station of a campsite's own says so. The others are for whoever the service sends. |
 
 **It is as loud as a radio.** What comes out of `RadioKit` was set against itself and sounded
 well, and beside the fire it was twenty-four decibels under everything else. `SET_IS_LOUD` in
@@ -606,6 +614,8 @@ npx vitest run apps/web/test/whence.test.ts          # where that is, and what c
 npx vitest run apps/web/test/audio-animals.test.ts apps/web/test/audio-wildlife.test.ts
 npx vitest run apps/web/test/audio-world.test.ts     # the bridge, and the whole mix
 npx vitest run apps/web/test/audio-echo.test.ts      # what each campsite hands back
+npx vitest run apps/web/test/audio-stations.test.ts  # every part of every station, through the set
+npx vitest run apps/web/test/audio-talk.test.ts apps/web/test/audio-records.test.ts apps/web/test/audio-signals.test.ts
 ```
 
 and one for each of the kits (`audio-calling`, `audio-rail`, `audio-soak`, …).

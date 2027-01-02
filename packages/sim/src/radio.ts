@@ -47,16 +47,67 @@ export type StationCharacter =
  * making (`audio/stations.ts`), and which of the seven kinds of thing that is.
  */
 export const RADIO_SOUNDS = {
+  // Somebody who says what it says in `says`, somebody in a language that nobody here knows, and somebody who has thought of something.
+  talk: 'spoken',
+  'another-tongue': 'spoken',
+  'laughs-once': 'spoken',
+
   'slow-trio': 'music-bed',
-  'between-records': 'silence',
-  'station-name': 'ident',
   'dance-band': 'music-bed',
-  'run-out': 'silence',
-  'hum-in-a-room': 'carrier',
+  'tape-loop': 'music-bed',
+  'quiet-guitar': 'music-bed',
+  'slow-soul': 'music-bed',
+  congregation: 'music-bed',
+  'soft-band': 'music-bed',
+  'night-piano': 'music-bed',
+  'late-waltz': 'music-bed',
+  'dusty-guitar': 'music-bed',
+  'drowned-guitar': 'music-bed',
+  'steel-guitar': 'music-bed',
+  'two-step': 'music-bed',
+  'brass-march': 'music-bed',
+  'brass-waltz': 'music-bed',
+
   'four-notes': 'music-bed',
+  'nine-notes': 'music-bed',
+  'music-box': 'music-bed',
+  jingle: 'ident',
+  morse: 'ident',
+  'time-signal': 'ident',
+  'six-pips': 'ident',
+
+  // A transmitter that is on and has nothing to say, one that nobody is holding the key of, and one that hums.
+  'between-records': 'silence',
+  'run-out': 'silence',
+  'nobody-on': 'silence',
+  'dead-carrier': 'carrier',
+  'hum-in-a-room': 'carrier',
+  'note-in-a-room': 'carrier',
+  'slow-tick': 'carrier',
+  heartbeat: 'carrier',
+  buzzer: 'interference',
+  whistlers: 'interference',
 } as const satisfies Record<string, SegmentKind>;
 
 export type RadioSound = keyof typeof RADIO_SOUNDS;
+
+/** Whoever there is to say something on the radio. What each of them sounds like is the audio's (`audio/speakers.ts`). */
+export const RADIO_VOICES = [
+  'announcer', 'level', 'machine', 'clerk', 'clipped', 'reader',
+  'host', 'low', 'dj', 'volunteer', 'drowsy', 'pleased', 'seller', 'recorded',
+  'old-hand', 'ranger', 'skipper', 'north', 'south', 'day', 'night',
+  'caller', 'another-caller', 'trucker', 'another-trucker', 'preacher', 'ballpark', 'warm',
+] as const;
+export type RadioVoice = (typeof RADIO_VOICES)[number];
+
+/**
+ * Who says what, and how long it is then before anybody says anything else,
+ * seconds.
+ *
+ * `{6..14}` is one of those numbers, and `{rain|showers|nothing much}` one of
+ * those, drawn by lot each time.
+ */
+export type RadioLine = readonly [who: RadioVoice, words: string, restS?: number];
 
 /** One thing after another is what a station plays, and then it begins again. */
 export interface RadioBlock {
@@ -65,14 +116,40 @@ export interface RadioBlock {
   readonly forS: readonly [number, number];
   /** What somebody who cannot hear it is told it is. Left out, for what is only a pause. */
   readonly said?: string;
+  /** For `talk`. */
+  readonly says?: readonly RadioLine[];
+  /** For `another-tongue`, in which it is not written down. */
+  readonly by?: RadioVoice;
+  /** What is drawn by lot in it is drawn once for the whole evening: a report is the same each time it comes round. */
+  readonly tonights?: true;
+  /** They have a key to press before anybody hears them, and it says so itself when they let go. */
+  readonly over?: 'two-way' | 'repeater';
+  /** For `morse`: the letters. */
+  readonly sends?: string;
+  /** It is the one that was on so many blocks ago, and not another of its kind. */
+  readonly again?: number;
 }
 
 /** What a station needs to come in at all. Each goes from where there is nothing of it to where there is all of it. */
 export interface ComesIn {
-  /** How near to one of the landmarks the set has to be, metres; or to any part of it, where it goes on for so far behind its front. */
+  /**
+   * How near the set has to be to one of the landmarks, metres; or to any part
+   * of it, where it goes on for so far behind its front. 'the-trail' is where
+   * the way in comes to the edge of the campsite.
+   */
   readonly near?: { readonly what: string; readonly overM?: number; readonly m: readonly [none: number, all: number] };
-  /** How much fog there has to be, 0..1. */
+  /** How much fog there has to be, 0..1; or how little. */
   readonly fog?: readonly [none: number, all: number];
+  /** How much wind, metres a second. */
+  readonly wind?: readonly [none: number, all: number];
+  /** How high the fire has to be, 0..1. Where there is some of it without one, `none` is less than nothing. */
+  readonly fire?: readonly [none: number, all: number];
+  /** How long past the middle of the night it has to be, hours: before it is less than nothing. */
+  readonly pastMidnight?: readonly [none: number, all: number];
+  /** There is only anything of it while that is in the sky. */
+  readonly sky?: 'aurora' | 'meteor-shower' | 'heat-lightning';
+  /** It comes a long way, and swells and sinks: how little of it there ever is, 0..1, and about how long it takes to go down to that and come back, seconds. */
+  readonly fades?: readonly [least: number, overS: number];
 }
 
 /** One station on the dial. Mirrors the content schema exactly. */
@@ -102,6 +179,8 @@ export interface RadioProfileSpec {
   readonly betweenStations: string;
   /** Another set, that somebody left on here: which station it is on, and which of the landmarks it is in. */
   readonly leftOn?: { readonly station: string; readonly at: string };
+  /** Where here everything comes in best (one of the landmarks, or 'the-trail'), and how much of it there is anywhere else, 0..1. */
+  readonly bestAt?: { readonly what: string; readonly m: readonly [none: number, all: number]; readonly elsewhere: number };
 }
 
 /**
@@ -261,6 +340,11 @@ export interface ProgrammeSegment {
   readonly kind: SegmentKind;
   /** What exactly, for a station that says what it plays. */
   readonly sounds: RadioSound | null;
+  /** And what is said in it, with everything in that drawn that is drawn by lot. */
+  readonly says?: readonly RadioLine[];
+  readonly by?: RadioVoice;
+  readonly over?: RadioBlock['over'];
+  readonly sends?: string;
   readonly durationSeconds: number;
   /** A short label for subtitles and the Passport. Never a quest hint. */
   readonly label: string;
@@ -363,6 +447,22 @@ const LABELS: Record<SegmentKind, readonly string[]> = {
   carrier: ['an unmodulated carrier', 'a carrier and a room tone'],
 };
 
+/** What is in braces, and has nothing in braces in it. */
+const DRAWN = /\{([^{}]*)\}/;
+const FROM_TO = /^(-?\d+)\.\.(-?\d+)$/;
+
+/** With one number out of each `{6..14}` in it, and one of the things in each `{this|that}`. */
+export function drawnByLot(text: string, rng: Rng): string {
+  let said = text;
+  // From the innermost out, so that there can be the one in the other.
+  for (let next = DRAWN.exec(said); next; next = DRAWN.exec(said)) {
+    const numbers = FROM_TO.exec(next[1]!);
+    const one = numbers ? String(rng.int(Number(numbers[1]), Number(numbers[2]))) : (rng.pick(next[1]!.split('|')) ?? '');
+    said = said.slice(0, next.index) + one + said.slice(next.index + next[0].length);
+  }
+  return said;
+}
+
 /** The station's own seed — stable per campsite, per station. */
 function stationSeed(campsiteSeed: number, stationId: string): number {
   return mixSeeds(campsiteSeed, hashString(`radio:${stationId}`));
@@ -380,14 +480,24 @@ export function programmeSegment(
   seed: number,
   index: number,
   codes: readonly RadioCode[] = [],
+  /** What goes by the evening and not by the station. */
+  night = seed,
 ): ProgrammeSegment {
   const rng = new Rng(mixSeeds(seed, index * 0x9e37 + 1));
-  const block = station.plays?.[index % station.plays.length];
+  const turn = station.plays ? index % station.plays.length : 0;
+  const block = station.plays?.[turn];
   if (block) {
+    // Once more what there was: nothing of it is made up again, not even how long it is.
+    if (block.again && index >= block.again) return { ...programmeSegment(station, seed, index - block.again, codes, night), index };
+    const lots = block.tonights ? new Rng(mixSeeds(mixSeeds(night, seed), turn)) : rng.split('says');
     return {
       index,
       kind: RADIO_SOUNDS[block.sounds],
       sounds: block.sounds,
+      ...(block.says ? { says: block.says.map(([who, words, restS]): RadioLine => [who, drawnByLot(words, lots), restS]) } : {}),
+      ...(block.by ? { by: block.by } : {}),
+      ...(block.over ? { over: block.over } : {}),
+      ...(block.sends ? { sends: block.sends } : {}),
       durationSeconds: rng.range(...block.forS),
       label: block.said ?? '',
       seed: mixSeeds(seed, index),
@@ -468,6 +578,7 @@ export function programmeSegment(
 export interface StationRuntime {
   readonly spec: RadioStationSpec;
   readonly seed: number;
+  readonly night: number;
   readonly codes: readonly RadioCode[];
   /** Seconds since this station started broadcasting for this session. */
   clock: number;
@@ -506,6 +617,8 @@ export interface RadioEvent {
 
 export interface RadioOptions {
   readonly campsiteSeed: number | string;
+  /** This evening's. Left out, it is the only one there is. */
+  readonly night?: number;
   /** Optional clues, keyed by station id. Absent means the station has none. */
   readonly codes?: Readonly<Record<string, readonly RadioCode[]>>;
   readonly band?: RadioBand;
@@ -562,6 +675,8 @@ export interface RadioState {
   readonly home: RadioPlace;
   /** Where it is standing, and nothing while somebody has it with them. */
   stands: RadioPlace | null;
+  /** 0..1, how near that is to where everything comes in best. All the way, where it makes no difference. */
+  wellPlaced: number;
   elapsed: number;
   /** Analogue thermal drift, in dial units. Small, slow, never annoying. */
   drift: number;
@@ -610,6 +725,7 @@ export function createRadio(profile: RadioProfileSpec, options: RadioOptions): R
     typeof options.campsiteSeed === 'string' ? hashString(options.campsiteSeed) : options.campsiteSeed >>> 0;
   const bands = planBands(profile);
   const offset = options.startOffsetSeconds ?? 0;
+  const night = options.night ?? seed;
 
   const stations: StationRuntime[] = profile.stations.map((spec) => {
     const stationOwnSeed = stationSeed(seed, spec.id);
@@ -617,10 +733,11 @@ export function createRadio(profile: RadioProfileSpec, options: RadioOptions): R
     const runtime: StationRuntime = {
       spec,
       seed: stationOwnSeed,
+      night,
       codes,
       clock: 0,
       segmentElapsed: 0,
-      segment: programmeSegment(spec, stationOwnSeed, 0, codes),
+      segment: programmeSegment(spec, stationOwnSeed, 0, codes, night),
       there: spec.comesIn ? 0 : 1,
     };
     // Stations were on the air before the player arrived.
@@ -642,6 +759,7 @@ export function createRadio(profile: RadioProfileSpec, options: RadioOptions): R
     lockThreshold: options.lockThreshold ?? 0.34,
     home,
     stands: home,
+    wellPlaced: profile.bestAt ? 0 : 1,
     elapsed: 0,
     drift: 0,
     untouchedS: 0,
@@ -660,7 +778,7 @@ function advanceStation(runtime: StationRuntime, dt: number): void {
   let guard = 0;
   while (runtime.segmentElapsed >= runtime.segment.durationSeconds && guard++ < 4096) {
     runtime.segmentElapsed -= runtime.segment.durationSeconds;
-    runtime.segment = programmeSegment(runtime.spec, runtime.seed, runtime.segment.index + 1, runtime.codes);
+    runtime.segment = programmeSegment(runtime.spec, runtime.seed, runtime.segment.index + 1, runtime.codes, runtime.night);
   }
 }
 
@@ -743,16 +861,32 @@ export interface RadioConditions {
   readonly machineNoise?: number;
   /** 0..1 extra site attenuation — standing behind a ridge, say. */
   readonly occlusion?: number;
-  /** How far the set is from one of the landmarks here, or from any of so much of it behind its front, metres. */
-  readonly awayFrom?: (landmarkId: string, overM: number) => number;
+  /** How far the set is from one of the landmarks here, or from any of so much of it behind its front, metres; or from 'the-trail'. */
+  readonly awayFrom?: (what: string, overM: number) => number;
+  /** How high the fire is, 0..1. */
+  readonly fire?: number;
+  /** How long it is past the middle of the night, hours: before it is less than nothing. */
+  readonly pastMidnight?: number;
 }
 
+/** How much of that there is at some value of it. */
+const much = (value: number, [none, all]: readonly [number, number]): number => inverseLerp(none, all, value);
+
 /** How much of one there is to be had, where the set is and as the night is. */
-function comesIn({ comesIn: when }: RadioStationSpec, { weather, awayFrom }: RadioConditions): number {
+function comesIn({ id, comesIn: when }: RadioStationSpec, { weather, awayFrom, fire, pastMidnight }: RadioConditions, elapsed: number): number {
   if (!when) return 1;
-  const much = (value: number, [none, all]: readonly [number, number]): number => inverseLerp(none, all, value);
-  return (when.near ? much(awayFrom?.(when.near.what, when.near.overM ?? 0) ?? Infinity, when.near.m) : 1) * (when.fog ? much(weather?.fog ?? 0, when.fog) : 1);
+  let there = when.near ? much(awayFrom?.(when.near.what, when.near.overM ?? 0) ?? Infinity, when.near.m) : 1;
+  if (when.fog) there *= much(weather?.fog ?? 0, when.fog);
+  if (when.wind) there *= much(weather?.windSpeed ?? 0, when.wind);
+  if (when.fire) there *= much(fire ?? 0, when.fire);
+  if (when.pastMidnight) there *= much(pastMidnight ?? -12, when.pastMidnight);
+  if (when.sky) there *= weather?.skyEvent === when.sky ? clamp01((weather.skyNoise ?? 0) * 2) : 0;
+  if (when.fades) there *= lerp(when.fades[0], 1, smoothstep(0.36, 0.6, fbm1D(hashString(id), elapsed / when.fades[1], 2)));
+  return there;
 }
+
+/** Whether it is there wherever the set is and all night long, if not always as loud. */
+export const isAlwaysThere = ({ comesIn: when = {} }: RadioStationSpec): boolean => Object.keys(when).every((what) => what === 'fades');
 
 /** And how fast that gets through to it, a second: somebody who walks with a set in their hand hears it come up, and not jump. */
 const COMES_UP = 1.4;
@@ -762,7 +896,7 @@ export function stationSignals(state: RadioState, conditions: RadioConditions = 
   const plan = state.bands[state.band];
   const tuned = state.dial + state.drift;
   const weatherFactor = weatherReception(state.band, conditions.weather);
-  const occlusion = 1 - clamp01(conditions.occlusion ?? 0) * 0.8;
+  const occlusion = (1 - clamp01(conditions.occlusion ?? 0) * 0.8) * lerp(state.profile.bestAt?.elsewhere ?? 1, 1, state.wellPlaced);
   const signals: StationSignal[] = [];
   for (const runtime of state.stations) {
     if (runtime.spec.band !== state.band) continue;
@@ -816,7 +950,9 @@ export function receptionAt(state: RadioState, conditions: RadioConditions = {})
   // `catalogue.test.ts` holds it to that. It said so here while seven of the
   // stations could not be had at all, with the dial exactly on them.
   const capture = best.strength / (best.strength + interference * 0.7 + 0.05);
-  const clarity = clamp01(capture * (0.5 + 0.5 * best.strength) * (1 - crash * 0.7) * (1 - lift * 0.45));
+  // What the sky does to a band takes nothing from the one that is the sky.
+  const covers = best.station.comesIn?.sky ? 0 : lift * 0.45;
+  const clarity = clamp01(capture * (0.5 + 0.5 * best.strength) * (1 - crash * 0.7) * (1 - covers));
   const hiss = clamp01((1 - best.strength) * plan.noiseFloor * (1 - clarity * 0.55) + crash * 0.6 + lift * 0.4);
 
   const runtime = state.stations.find((candidate) => candidate.spec.id === best.station.id) ?? null;
@@ -880,8 +1016,10 @@ export function stepRadio(state: RadioState, dt: number, conditions: RadioCondit
 
   for (const runtime of state.stations) {
     advanceStation(runtime, dt);
-    if (runtime.spec.comesIn) runtime.there = approach(runtime.there, comesIn(runtime.spec, conditions), COMES_UP, dt);
+    if (runtime.spec.comesIn) runtime.there = approach(runtime.there, comesIn(runtime.spec, conditions, state.elapsed), COMES_UP, dt);
   }
+  const { bestAt } = state.profile;
+  if (bestAt) state.wellPlaced = approach(state.wellPlaced, much(conditions.awayFrom?.(bestAt.what, 0) ?? Infinity, bestAt.m), COMES_UP, dt);
 
   if (!state.on) {
     state.reception = emptyReadout();
@@ -1066,7 +1204,7 @@ export function segmentAgo(state: RadioState, stationId: string, seconds: number
   let { segment } = runtime;
   let into = runtime.segmentElapsed - seconds;
   while (into < 0 && segment.index > 0) {
-    segment = programmeSegment(runtime.spec, runtime.seed, segment.index - 1, runtime.codes);
+    segment = programmeSegment(runtime.spec, runtime.seed, segment.index - 1, runtime.codes, runtime.night);
     into += segment.durationSeconds;
   }
   return { segment, into: Math.max(0, into) };
@@ -1084,7 +1222,7 @@ export function upcomingSegments(state: RadioState, stationId: string, count = 3
   if (!runtime) return [];
   const segments: ProgrammeSegment[] = [];
   for (let i = 1; i <= count; i++) {
-    segments.push(programmeSegment(runtime.spec, runtime.seed, runtime.segment.index + i, runtime.codes));
+    segments.push(programmeSegment(runtime.spec, runtime.seed, runtime.segment.index + i, runtime.codes, runtime.night));
   }
   return segments;
 }

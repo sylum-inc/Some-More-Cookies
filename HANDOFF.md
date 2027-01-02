@@ -21,7 +21,7 @@ to 26 are this stretch of work, and "Known shortfalls" is the list),
   itself once #4's branch is gone. The public site changes only when the Pages
   workflow is run by hand after that, and that is the owner's too.
 - Nothing is half done and nothing is uncommitted. On 2 January the types, the
-  6,908 unit tests and all twenty-one browser suites passed in the container this was
+  7,096 unit tests and all twenty-one browser suites passed in the container this was
   written in.
 - **GitHub has run none of it.** From 17:34 UTC on 30 December it has started no job
   for this repository, so every check since is red without having looked at anything.
@@ -98,15 +98,10 @@ These are the ideas that found nearly everything worth fixing.
 
 The S numbers are rows in "Known shortfalls".
 
-1. **What each radio station plays (S41).** There are fifty-four, each with a note of what it plays. Four
-   of them play that. What comes out of the other fifty is one of six recipes. A station's file says what
-   comes after what (`plays`) and when it is there at all (`comesIn`), and `audio/stations.ts` has a
-   score for each thing that can be in that, played by whoever there is in `audio/players.ts`
-   (ARCHITECTURE 4.1aq).
-2. **What is left of the small things (S32).**
-3. **The frost on each campsite's own machine (S34)**, which twelve files describe and nothing
+1. **What is left of the small things (S32).**
+2. **The frost on each campsite's own machine (S34)**, which twelve files describe and nothing
    draws.
-4. **Two s'mores at once at a shared fire (S35).** Now each is somebody's, but there is one
+3. **Two s'mores at once at a shared fire (S35).** Now each is somebody's, but there is one
    stick, one stump and one machine. It is the largest thing on the list and changes what the
    place is, so ask the owner first.
 
@@ -114,7 +109,9 @@ What is told at a campsite happens (S38), all eighteen of them, and the two thin
 back from one are in the Passport. What there is to find (S37) is done, all thirty-one of them. Another one wants a place in the model of
 what it is on, and a test fails until it has one (ARCHITECTURE 4.1am). So is where the wood is
 kept (S39), all thirty-nine of them: another wants a picture, and a place in the model of whatever
-keeps it, and a test fails until it has both (4.1ao).
+keeps it, and a test fails until it has both (4.1ao). And so is what is on the radio (S41), all
+fifty-four stations: another wants to have written down what it plays and what is said on it, and each
+word of that wants to be in `audio/words.ts` (4.1aq).
 
 What the campsites are for (S29) is done, all twelve of them. If there is ever another:
 each is something that is done with the hands and answered, by a key as well as a finger.
@@ -138,7 +135,7 @@ Which branches you may push to is theirs to tell you.
 ```bash
 git checkout claude/landmarks-and-coals && npm install
 npm run typecheck && npx tsc -p e2e --noEmit     # a minute
-npx vitest run                                   # two minutes, 6,908 tests
+npx vitest run                                   # two minutes, 7,096 tests
 npm run look:build -- now                        # six seconds
 npm run look -- now sheet "pine_hollow;noon"     # any campsite, hour, weather and place
 npm run look:what -- now "pine_hollow;noon" 0.5,0.8   # what is drawn there
@@ -225,6 +222,8 @@ run the suites it touches, write a line in the plan, commit, push.
 - **`artifacts/look` is thrown away with the machine.** A build called `before` has
   to be made again in a new session, from the commit you want to compare with.
 
+- **How far through the night it is stands still in the middle of it** (`nightProgressFromSun`), from four
+  minutes into most evenings until forty. What happens at a time of night asks `hoursPastMidnight`.
 - **What is left to chance goes by the evening or by the place**, `ritual.night` or `ritual.seed`
   (ARCHITECTURE 3.1b). On a first visit they are one number, so whoever takes the wrong one sees it on
   the second.

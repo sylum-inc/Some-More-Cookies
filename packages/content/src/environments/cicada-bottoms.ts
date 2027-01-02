@@ -268,10 +268,33 @@ export const CICADA_BOTTOMS: EnvironmentManifest = {
   ],
   radio: {
     stations: [
-      { id: 'wblk_1053', dial: 105.3, band: 'fm', name: 'WBLK — Late Line', character: 'lofi', reception: 0.55, note: 'Slow soul and dusty organ, hosted by a voice that sounds like it is in the same humidity you are.' },
-      { id: 'gospel_1290', dial: 1290, band: 'am', name: 'Sunday all week', character: 'community', reception: 0.44, note: 'A small congregation recorded in a room with a lot of reverb, playing at three in the morning on a Tuesday.' },
-      { id: 'river_gauge', dial: 162.525, band: 'fm', name: 'River stage report', character: 'weather-service', reception: 0.6, note: 'Gauge heights at fourteen named places, read in order, forever. One of them is the board nailed to your piling.' },
-      { id: 'the_hum_899', dial: 89.9, band: 'fm', name: 'A tone and a room', character: 'strange', reception: 0.34, note: 'A held organ note and, very faintly under it, a room with people moving around in it. No announcement in forty minutes.' },
+      {
+        id: 'wblk_1053', dial: 105.3, band: 'fm', name: 'WBLK — Late Line', character: 'lofi', reception: 0.55, note: 'Slow soul and dusty organ, hosted by a voice that sounds like it is in the same humidity you are.',
+        plays: [
+          { sounds: 'slow-soul', forS: [170, 230], said: 'slow soul' },
+          { sounds: 'talk', forS: [9, 11], said: 'somebody, in the same heat', says: [['low', '{WBLK. The Late Line.|This is the Late Line.}', 1.3], ['low', '{It is still warm out there.|You are not the only one up.|Nobody is asleep.|Do not get up.}']] },
+          { sounds: 'slow-soul', forS: [170, 230], said: 'an organ, and dust' },
+          { sounds: 'between-records', forS: [5, 9] },
+        ],
+      },
+      {
+        id: 'gospel_1290', dial: 1290, band: 'am', name: 'Sunday all week', character: 'community', reception: 0.44, note: 'A small congregation recorded in a room with a lot of reverb, playing at three in the morning on a Tuesday.',
+        plays: [
+          { sounds: 'congregation', forS: [150, 210], said: 'a small congregation' },
+          { sounds: 'between-records', forS: [8, 14], said: 'pages being turned' },
+        ],
+      },
+      {
+        id: 'river_gauge', dial: 162.525, band: 'fm', name: 'River stage report', character: 'weather-service', reception: 0.6, note: 'Gauge heights at fourteen named places, read in order, forever. One of them is the board nailed to your piling.',
+        plays: [
+          { sounds: 'talk', forS: [72, 74], said: 'fourteen places, in order', tonights: true, says: [['machine', 'River stages, in feet.', 0.8], ['machine', 'Three Rivers. {9..16}.{0..9}. {Rising.|Falling.|Steady.|Steady.}', 0.6], ['machine', 'Pine Bluff. {9..14}.{0..9}. {Rising.|Falling.|Steady.|Steady.}', 0.6], ['machine', 'Old Ferry. {8..13}.{0..9}. {Rising.|Falling.|Steady.|Steady.}', 0.6], ['machine', 'Turtle Bend. {7..12}.{0..9}. {Rising.|Falling.|Steady.|Steady.}', 0.6], ['machine', 'Cotton Bridge. {7..11}.{0..9}. {Rising.|Falling.|Steady.|Steady.}', 0.6], ['machine', 'Church Landing. {6..11}.{0..9}. {Rising.|Falling.|Steady.|Steady.}', 0.6], ['machine', 'Heron Point. {5..9}.{0..9}. {Rising.|Falling.|Steady.|Steady.}', 0.6], ['machine', 'Mud Lake. {4..8}.{0..9}. {Rising.|Falling.|Steady.|Steady.}', 0.6], ['machine', 'Long Reach. {4..8}.{0..9}. {Rising.|Falling.|Steady.|Steady.}', 0.6], ['machine', 'Bird Island. {3..7}.{0..9}. {Rising.|Falling.|Steady.|Steady.}', 0.6], ['machine', 'Cypress Landing. {3..6}.{0..9}. {Rising.|Falling.|Steady.|Steady.}', 0.6], ['machine', 'Cicada Bottoms. {2..5}.{0..9}. {Rising.|Falling.|Steady.|Steady.}', 0.6], ['machine', 'Black Water. {2..4}.{0..9}. {Rising.|Falling.|Steady.|Steady.}', 0.6], ['machine', 'Salt Creek. {1..3}.{0..9}. {Rising.|Falling.|Steady.|Steady.}', 0.6]] },
+          { sounds: 'between-records', forS: [3, 5] },
+        ],
+      },
+      {
+        id: 'the_hum_899', dial: 89.9, band: 'fm', name: 'A tone and a room', character: 'strange', reception: 0.34, note: 'A held organ note and, very faintly under it, a room with people moving around in it. No announcement in forty minutes.',
+        plays: [{ sounds: 'note-in-a-room', forS: [900, 1200], said: 'one note, and a room' }],
+      },
     ],
     baseReception: 0.42,
     receptionNote: 'Wet air, dense canopy, and no elevation. Everything is weak, and the weakness is part of the atmosphere rather than a frustration.',

@@ -234,6 +234,7 @@ export const MELTWATER_CIRQUE: EnvironmentManifest = {
     waterPresence: 0.4,
     reverb: 'canyon',
     reverbNote: 'The headwall returns everything, once, with about a second and a half of delay and a slightly darker tone. Stone skipping across the tarn comes back as a descending chirp.',
+    echoes: [{ afterS: 1.5, level: 0.42, darker: 0.3, off: 'headwall' }],
     distantEvents: [
       { id: 'rockfall_headwall', label: 'Rockfall on the headwall', weight: 4, minGapSeconds: 260, from: 'the-water', note: 'A clatter high up, then the sound of it arriving somewhere you cannot see.' },
       { id: 'ice_groan', label: 'The snowfield settles', weight: 3, minGapSeconds: 400, from: 'snow_patches', note: 'A low compressed groan, felt more than heard. Nothing moves.' },

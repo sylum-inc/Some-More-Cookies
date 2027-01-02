@@ -2133,6 +2133,15 @@ is between the pages now, creased in four and stamped, with the sand in the crea
 fog, with where it is on the dial in their own hand and a sprig of heather under a slip of paper. Each is there from the
 moment that it is found, and until then nothing in the book says that there could be anything.
 
+**And what comes back is an echo.** At Cedar Switchback, Lantern Mesa and Meltwater Cirque the fire came back out of the
+rock ten decibels louder than it was. All evening there was a roar from no side in particular, and everything that anybody
+did was under it. It is a fire in a gorge now, with the gorge behind it, and what somebody makes there can be heard to come
+back. A clap at the slot is said twice, "a hard one and then a dull one". It had been said that it was before as well, in so
+many words, and nobody could have heard it. At Meltwater Cirque the file has the stones come back off the headwall "as a
+descending chirp", and people doing that for ten minutes. A stone that is skipped there goes down a note each time it
+touches, and a second and a half later so does the wall. And a creek is as loud as it is high: at Cedar Switchback that
+"drives the entire audio bed", and it had been the same every evening.
+
 **With less to move, nobody is swung about** (S31). Somebody who had asked for that was spared
 the bob of the walk and the shake, which are the small part of it. They were still carried in
 along the trail, down to the coals, over to the stump, over to the machine and half way round
@@ -2167,6 +2176,13 @@ looks at every picture for two of them.
 
 What turned up on the way:
 
+- **The fire came back louder than it was.** How loud an echo is had been set by the loudest single moment of it, and a fire
+  goes on. In the woods it was three decibels over the fire, in a canyon ten. The one tool that measures the sound took a
+  reverb for silence, and wrote that under every number it gave.
+- **A stone that is skipped went up the scale.** It is slower each time it touches, and each time it made a higher note.
+- **What a campsite sounds like was put together three times over**, by the page, by the tools and by the tests. Something
+  new was in two of them and everything passed, and in the game there was none of it. A browser test that listens at the
+  page's own loudspeaker found that, on the first day that there was one.
 - **The Passport filled up with the same few names.** Whoever had been seen tonight was put in front of "Seen here" again
   every half minute. So the forty places there are in it were this evening's three or four animals over and over, and
   everybody from the evenings before had gone out at the other end. Each kind is in it once now, whoever came last first.

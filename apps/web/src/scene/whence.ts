@@ -161,7 +161,7 @@ export function whence({ id, from = 'anywhere' }: Pick<DistantSoundSpec, 'id' | 
  * that the rules know about: where the other two are is the picture's, and that
  * goes by what the campsite is called.
  */
-export function waterHere({ water, landmarks, leftHere }: RitualState, presence: number, campsiteSeed = ''): WaterThere | null {
+export function waterHere({ water, landmarks, leftHere, variations }: RitualState, presence: number, campsiteSeed = ''): WaterThere | null {
   if (!water) return null;
   const { spec, shore } = water;
   const vents = landmarks.some(({ id }) => id === 'steam_vents') ? ventsOf({ landmarks, seed: hashSeed(campsiteSeed) }) : [];
@@ -174,6 +174,7 @@ export function waterHere({ water, landmarks, leftHere }: RitualState, presence:
     distanceM: shore.distanceM,
     widthM: spec.widthM,
     presence,
+    ...(spec.kind === 'creek' ? { high: variations.roleOr('water-level', 0.5) } : {}),
     ...(vents.length > 0 ? { vents: vents.map(({ x, z }) => [x, 0.1, z] as const) } : {}),
     ...(crack ? { newVent: [crack.x, 0.05, crack.z] as const } : {}),
   };

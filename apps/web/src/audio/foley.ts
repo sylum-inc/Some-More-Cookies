@@ -519,6 +519,21 @@ export class FoleyKit implements PumpableLayer {
     return end;
   }
 
+  /**
+   * A stone coming down flat on the water and going on, `fast` 0..1: a slap, and the
+   * note of it. The faster the higher, so a throw goes down a step at a time, and is
+   * over in the one thing that goes in. "Each skip returning as a separate note."
+   * On water that is `ruffled` it is more of a slap.
+   */
+  skip(fast = 0.6, loud = 1, ruffled = 0, when?: number): number {
+    const synth = this.carried;
+    const t = synth.at(when);
+    const f = clamp01(fast);
+    const note = (620 + 980 * f) * this.deps.rng.range(0.985, 1.015);
+    synth.noiseBurst(t, 2400 + 2600 * f, 0.7, 0.0008, 0.01 + 0.012 * f, (0.11 + 0.24 * f) * lerp(1, 1.6, ruffled) * loud, 'bandpass', 1500);
+    return synth.thump(t + 0.002, note, note * 1.16, 0.016, 0.05, (0.34 + 0.16 * f) * lerp(1, 0.4, ruffled) * loud);
+  }
+
   /** What runs off the end of a finger that has just come out of the water: quickly, and then not. */
   drips(when?: number): number {
     const synth = this.carried;

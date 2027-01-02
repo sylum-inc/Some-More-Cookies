@@ -77,6 +77,8 @@ export interface RoomToneCharacter {
 export interface ReverbCharacter {
   space: SpaceType;
   wet: number;
+  /** How much of what is a long way off goes round the place before it gets here, next to what comes straight here. */
+  afar: number;
 }
 
 export interface AmbienceProfile {
@@ -90,7 +92,7 @@ export const DEFAULT_AMBIENCE_PROFILE: Readonly<AmbienceProfile> = Object.freeze
   id: 'default',
   wind: { level: 0.32, usualMs: 1.5, gustiness: 0.5, gustRateHz: 0.08, cutoffHz: 480, bandwidth: 0.35, moves: [{ hz: 2600, q: 0.6, much: 0.4 }], finds: [] },
   roomTone: { level: 0.05, cutoffHz: 260 },
-  reverb: { space: 'openForest', wet: 0.35 },
+  reverb: { space: 'openForest', wet: 0.35, afar: 1 },
 });
 
 export interface AmbienceProfileInput {
@@ -127,7 +129,7 @@ export function resolveAmbienceProfile(
       finds: wind.finds.map(safely),
     },
     roomTone: { level: clamp01(roomTone.level), cutoffHz: safeFrequency(roomTone.cutoffHz) },
-    reverb: { space: reverb.space, wet: clamp01(reverb.wet) },
+    reverb: { space: reverb.space, wet: clamp01(reverb.wet), afar: clamp01(reverb.afar) },
   };
 }
 
@@ -150,6 +152,8 @@ export interface CampsiteAmbienceSpec {
   /** How much of what there is to hear is water, 0..1. */
   readonly waterPresence: number;
   readonly reverb: string;
+  /** What comes back whole, and the landmark it comes back off. */
+  readonly echoes?: readonly { readonly afterS: number; readonly level: number; readonly darker: number; readonly changed?: number; readonly off?: string }[];
   /** Approximate dBFS of the quiet floor. Silence is used deliberately (§2.3). */
   readonly nightFloorDb: number;
   /** What there is to walk about on. */
@@ -215,17 +219,18 @@ export function inTheWind(material: string): Pick<WindCharacter, 'moves' | 'find
   return { moves: there.flatMap(({ moves }, i) => (moves ? [{ ...moves, much: moves.much * (i === 0 ? 1 : AS_WELL) }] : [])), finds };
 }
 
-/** Reverb wetness per space. A snowfield eats sound; a canyon hands it back. */
-const REVERB_WET: Record<string, number> = {
-  openForest: 0.35,
-  clearing: 0.3,
-  canyon: 0.52,
-  snowfield: 0.18,
-  indoorSmall: 0.44,
+/** How much of it there is, per space. A snowfield eats sound; a canyon hands it back. */
+const RINGS: Record<string, Omit<ReverbCharacter, 'space'>> = {
+  openForest: { wet: 0.35, afar: 1 },
+  clearing: { wet: 0.3, afar: 1 },
+  canyon: { wet: 0.52, afar: 0.7 },
+  snowfield: { wet: 0.18, afar: 1 },
+  // As if it were indoors, and it is not: not quite half of what there is in the hut (`IN_A` in `engine.ts`).
+  indoorSmall: { wet: 0.2, afar: 0.25 },
 };
 
 function isSpaceType(value: string): value is SpaceType {
-  return value in REVERB_WET;
+  return value in RINGS;
 }
 
 /**
@@ -253,7 +258,7 @@ export function ambienceFromCampsite(id: string, { wind, reverb, nightFloorDb }:
       ...inTheWind(wind.material),
     },
     roomTone: { level: floor },
-    ...(isSpaceType(reverb) ? { reverb: { space: reverb, wet: REVERB_WET[reverb]! } } : {}),
+    ...(isSpaceType(reverb) ? { reverb: { space: reverb, ...RINGS[reverb]! } } : {}),
   });
 }
 

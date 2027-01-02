@@ -251,8 +251,8 @@ export const CEDAR_SWITCHBACK: EnvironmentManifest = {
     reverbNote:
       'The best space in the product. The slot returns a hard first reflection at about 0.4 seconds and the far canyon wall gives a second at 1.6, so a shout comes back twice, distinctly. The two cedars add a close wooden warmth on top.',
     echoes: [
-      { afterS: 0.4, level: 0.62, darker: 0.08, off: 'the_slot' },
-      { afterS: 1.6, level: 0.36, darker: 0.62, voice: 'it comes back twice, hard, and then low off the far wall', clap: 'two claps back, a hard one and then a dull one' },
+      { afterS: 0.4, level: 0.8, darker: 0.08, off: 'the_slot' },
+      { afterS: 1.6, level: 0.75, darker: 0.55, voice: 'it comes back twice, hard, and then low off the far wall', clap: 'two claps back, a hard one and then a dull one' },
     ],
     distantEvents: [
       { id: 'canopy_drop', label: 'A canopy drop lands', weight: 6, minGapSeconds: 40, from: 'anywhere', note: 'One very large drop hitting a fern from sixty metres up. It is not raining. It is never entirely not raining.' },

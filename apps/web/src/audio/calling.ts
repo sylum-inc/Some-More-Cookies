@@ -35,6 +35,8 @@ export interface HeardEcho {
 
 /** As loud wherever it is: how much is left of it is already in the number. */
 const NO_FURTHER_AWAY = { rolloffFactor: 0, refDistance: 1, maxDistance: 1000 } as const;
+/** What comes from one side is in both ears half of what it would be from everywhere, and the number is next to what went out. */
+const FROM_ONE_SIDE = Math.SQRT2;
 
 export class Echoes {
   /** Whatever carries goes in here as well as where it was going. */
@@ -66,10 +68,10 @@ export class Echoes {
       far.Q.value = 0.5;
       const thin = ctx.createBiquadFilter();
       thin.type = 'highpass';
-      thin.frequency.value = 170;
+      thin.frequency.value = 120;
       thin.Q.value = 0.5;
       const left = ctx.createGain();
-      left.gain.value = clamp01(level);
+      left.gain.value = clamp01(level) * FROM_ONE_SIDE;
       const emitter = new SpatialEmitter(ctx, this.destination, { panningModel: this.panningModel, ...NO_FURTHER_AWAY });
       emitter.setPosition(...from, 0.001);
       this.input.connect(line).connect(far).connect(thin).connect(left).connect(emitter.input);
@@ -156,10 +158,13 @@ export class CallingKit {
     const t = synth.at(when);
     const rng = this.deps.rng;
     const note = rng.range(0.94, 1.06);
-    // Two palms with a hollow between them, and not at quite the same moment.
-    synth.noiseBurst(t, 1280 * note, 0.9, 0.0006, 0.016, 0.62, 'bandpass', 820);
-    synth.noiseBurst(t + 0.006, 2300 * note, 1.3, 0.0005, 0.009, 0.3);
-    return synth.thump(t, 330 * note, 190, 0.018, 0.034, 0.3);
+    // Two palms with a hollow between them, and not at quite the same moment. Most
+    // of it is the hollow: the edge is what it is over a fire, and what is left of
+    // it when it has been to the far wall and back over a creek is this.
+    synth.noiseBurst(t, 620 * note, 1.1, 0.0008, 0.036, 1, 'bandpass', 540);
+    synth.noiseBurst(t, 1280 * note, 0.9, 0.0006, 0.022, 0.95, 'bandpass', 820);
+    synth.noiseBurst(t + 0.006, 2300 * note, 1.3, 0.0005, 0.012, 0.5);
+    return synth.thump(t, 330 * note, 190, 0.018, 0.05, 0.62);
   }
 
   /** Whether there is a voice at the moment. */
@@ -196,7 +201,7 @@ export class CallingKit {
     hollow.Q.value = 0.8;
     const out = ctx.createGain();
     out.gain.setValueAtTime(0, now);
-    out.gain.linearRampToValueAtTime(Math.min(0.3 * shaping.peakScale, shaping.ceiling), now + 0.07 * shaping.attackScale);
+    out.gain.linearRampToValueAtTime(Math.min(0.42 * shaping.peakScale, shaping.ceiling), now + 0.07 * shaping.attackScale);
     hollow.connect(out).connect(this.output);
 
     // Nobody holds one quite steady, and less so the longer it goes on.

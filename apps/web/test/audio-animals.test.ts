@@ -17,7 +17,7 @@ import type { WildlifeAnimalAudio } from '../src/audio/wildlife.js';
 import { countryOf } from '../src/scene/country.js';
 import { LINE } from '../src/scene/line.js';
 import { creaksUnder, underfoot } from '../src/scene/underfoot.js';
-import { campsiteRadiusM, worldContentFor } from '../src/state/worldContent.js';
+import { campsiteRadiusM, soundOf, worldContentFor } from '../src/state/worldContent.js';
 import { SEEDS, camp, undergrowth } from './camp.js';
 
 interface Evening {
@@ -40,7 +40,7 @@ async function evening(environmentId: string, who: string): Promise<Evening> {
   ritual.wildlife.animals.length = 0;
   const ctx = createFakeAudioContext({ sampleRate: 16000, state: 'running' });
   const bridge = new AudioBridge({ contextFactory: () => ctx as never, pumpIntervalMs: 0, spatialQuality: 'equalpower', reverb: { wet: 0 } });
-  bridge.setCampsite(environmentId, { ...environment.ambience, ground: environment.scene.ground });
+  bridge.setCampsite(environmentId, soundOf(environment, 'hollow'));
   await bridge.unlock();
   const said: Evening['said'] = [];
   const moved: WildlifeAnimalAudio[] = [];

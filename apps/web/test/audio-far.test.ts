@@ -23,7 +23,7 @@ import { createRng } from '../src/audio/rng.js';
 import { createFakeAudioContext } from '../src/audio/testing.js';
 import { gateSwung } from '../src/scene/Landmarks.js';
 import { PLANE, ROUND_FROM_THE_WATER, stormNow, whence } from '../src/scene/whence.js';
-import { campsiteRadiusM, worldContentFor } from '../src/state/worldContent.js';
+import { campsiteRadiusM, soundOf, worldContentFor } from '../src/state/worldContent.js';
 
 const EVERY = ENVIRONMENTS.flatMap((environment) => environment.ambience.distantEvents.map((heard) => [heard.id, environment.id, heard as DistantSoundSpec] as const));
 /** The ones that go on for minutes. There is nothing in any of them over two kilohertz. */
@@ -84,7 +84,7 @@ async function evening(environmentId: string): Promise<{ ritual: RitualState; as
   const environment = getEnvironment(environmentId)!;
   const ctx = createFakeAudioContext({ sampleRate: 16000, state: 'running' });
   const bridge = new AudioBridge({ contextFactory: () => ctx as never, pumpIntervalMs: 0, spatialQuality: 'equalpower', reverb: { wet: 0 }, noiseBank: { loopSeconds: 1 } });
-  bridge.setCampsite(environmentId, { ...environment.ambience, wind: { ...environment.ambience.wind, usualMs: environment.weather.baseWind }, ground: environment.scene.ground });
+  bridge.setCampsite(environmentId, soundOf(environment, 'camp-night'));
   await bridge.unlock();
   const ritual = createRitual({ campsiteSeed: 'camp-night', environmentId, weatherProfile: environment.weather, world: worldContentFor(environment), walkableRadiusM: campsiteRadiusM(environment) });
   arrive(ritual);

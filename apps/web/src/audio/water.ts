@@ -42,6 +42,8 @@ export interface WaterThere {
   readonly widthM: number;
   /** 0..1: how much of what there is to hear is this. */
   readonly presence: number;
+  /** How high a creek is tonight, 0..1. As it mostly is when left out. */
+  readonly high?: number;
   /** Where steam comes out of the ground, where any does. The first of them is the one that changes its note. */
   readonly vents?: readonly Place[];
   /** And where a thin one of them has opened since. */
@@ -157,26 +159,37 @@ const TUMBLE: Bubbles = { aSecond: 170, lowHz: 130, highHz: 760 };
 /** One lap of a lake on a rock. */
 const LAP: Bubbles = { aSecond: 26, lowHz: 165, highHz: 540 };
 
+/**
+ * How loud it is tonight, all along it and where it goes over something. "Governs
+ * how loud the water is, whether the small falls are audible": with little in it
+ * there is nothing that falls.
+ */
+function tonights({ presence, high = 0.5 }: WaterThere): { readonly much: number; readonly falls: number } {
+  return { much: presence * lerp(0.62, 1.34, high), falls: presence * lerp(0.2, 1.64, high) };
+}
+
 function running(making: Making): Going {
   const { there } = making;
-  const [much, mid] = [there.presence, there.widthM / 2];
+  const { much, falls } = tonights(there);
+  const mid = there.widthM / 2;
   const body = making.from(making.along(0, mid));
   // "Not water exactly, more a steady sheet of white noise that you mistake for wind."
   making.noise(body, 'pink', [['bandpass', 900, 0.4]], 0.42 * much, true);
   making.noise(body, 'white', [['bandpass', 3400, 0.5]], 0.07 * much, true);
-  making.bubbling(making.from(making.along(3.2, mid), 3).input, 'chatter', 5.3, CHATTER, 0.6 * much);
-  making.bubbling(making.from(making.along(-6.4, mid), 3).input, 'gurgle', 4.1, GURGLE, 0.7 * much, 0.94);
+  making.bubbling(making.from(making.along(3.2, mid), 3).input, 'chatter', 5.3, CHATTER, 0.6 * falls);
+  making.bubbling(making.from(making.along(-6.4, mid), 3).input, 'gurgle', 4.1, GURGLE, 0.7 * falls, 0.94);
   return making.going({ moved: (x, z) => body.setPosition(...making.along(making.abreast(x, z), mid)) });
 }
 
 function rushing(making: Making): Going {
   const { there } = making;
-  const [much, mid] = [there.presence, there.widthM / 2];
+  const { much, falls } = tonights(there);
+  const mid = there.widthM / 2;
   const body = making.from(making.along(0, mid));
   making.noise(body, 'pink', [['bandpass', 520, 0.35]], 0.72 * much, true);
   making.noise(body, 'white', [['bandpass', 2500, 0.45]], 0.124 * much, true);
-  making.bubbling(making.from(making.along(4.2, mid), 3).input, 'tumble', 4.7, TUMBLE, 1.2 * much);
-  making.bubbling(making.from(making.along(-5.5, mid), 3).input, 'chatter', 5.3, CHATTER, 0.68 * much, 0.82);
+  making.bubbling(making.from(making.along(4.2, mid), 3).input, 'tumble', 4.7, TUMBLE, 1.2 * falls);
+  making.bubbling(making.from(making.along(-5.5, mid), 3).input, 'chatter', 5.3, CHATTER, 0.68 * falls, 0.82);
   // "And then the creek again from a completely different direction, because the canyon is throwing it back at you."
   const wall = making.from(making.along(-9, -2 * there.distanceM - 26, 6), 30);
   making.noise(wall, 'pink', [['bandpass', 430, 0.5]], 0.34 * much, true);

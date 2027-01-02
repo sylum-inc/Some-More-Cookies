@@ -25,7 +25,7 @@ import { createRng } from '../src/audio/rng.js';
 import { FakeBufferSourceNode, createFakeAudioContext, type FakeAudioContext } from '../src/audio/testing.js';
 import { WaterBed, type WaterThere } from '../src/audio/water.js';
 import { waterHere } from '../src/scene/whence.js';
-import { campsiteRadiusM, worldContentFor } from '../src/state/worldContent.js';
+import { campsiteRadiusM, soundOf, worldContentFor } from '../src/state/worldContent.js';
 
 const RATE = 16000;
 const depsOf = (ctx: FakeAudioContext, seed = 0x77) => ({ ctx, destination: ctx.destination, bank: new NoiseBank(ctx as never, { loopSeconds: 2, seed: 0x51 }), rng: createRng(seed), mixer: new MixerState() }) as never;
@@ -37,10 +37,7 @@ function middle(audio: RenderedAudio, from: number, to: number): number {
   while (sum < all / 2) sum += magnitudes[i++]! ** 2;
   return i * binHz;
 }
-const profileOf = (id: string): AmbienceProfile => {
-  const { ambience, weather, scene } = getEnvironment(id)!;
-  return ambienceFromCampsite(id, { ...ambience, wind: { ...ambience.wind, usualMs: weather.baseWind }, ground: scene.ground });
-};
+const profileOf = (id: string): AmbienceProfile => ambienceFromCampsite(id, soundOf(getEnvironment(id)!, 'camp-night'));
 
 /* --- The wind -------------------------------------------------------------- */
 
@@ -169,9 +166,9 @@ const onceOnly = (ctx: FakeAudioContext): number[] =>
   ctx.startedSources.filter((source): source is FakeBufferSourceNode => source instanceof FakeBufferSourceNode && !source.loop).map((source) => source.startedAt!).sort((a, b) => a - b);
 
 /** The water at a campsite, as the bridge finds it there. */
-function waterAt(id: string): WaterThere | null {
+function waterAt(id: string, visitIndex = 1): WaterThere | null {
   const environment = getEnvironment(id)!;
-  const ritual = createRitual({ campsiteSeed: 'camp-night', environmentId: id, weatherProfile: environment.weather, world: worldContentFor(environment), walkableRadiusM: campsiteRadiusM(environment) });
+  const ritual = createRitual({ campsiteSeed: 'camp-night', environmentId: id, weatherProfile: environment.weather, world: worldContentFor(environment), walkableRadiusM: campsiteRadiusM(environment), visitIndex });
   return waterHere(ritual, environment.ambience.waterPresence);
 }
 
@@ -205,6 +202,26 @@ describe('the water', () => {
     const far = bed({ ...CREEK, distanceM: 24 });
     far.run(3);
     expect(renderRms(far.audio(), 1, 3)).toBeLessThan(renderRms(there, 1, 3) * 0.5);
+  });
+
+  it('is as loud as it is high, where it is a creek, and with little in it there is nothing that falls', () => {
+    /** All of it, and how much of that is the falls: what goes over something has a great deal of low in it, and the sheet of it has not. */
+    const heard = (id: string, high: number): { readonly loud: number; readonly falls: number } => {
+      const { run, audio } = bed({ ...waterAt(id)!, high });
+      run(5);
+      const all = audio();
+      return { loud: renderRms(all, 1, 5), falls: bandFraction(all, 1, 5, 200, 420) };
+    };
+    for (const id of ['pine_hollow', 'foxglove_fells', 'cedar_switchback']) {
+      const [low, usual, high] = [0, 0.5, 1].map((level) => heard(id, level));
+      expect(usual!.loud / low!.loud, id).toBeGreaterThan(1.6);
+      expect(high!.loud / usual!.loud, id).toBeGreaterThan(1.35);
+      expect(high!.falls, id).toBeGreaterThan(low!.falls * 1.15);
+    }
+    // It is the one evening's and not the next one's, and the sea and the lake have no such thing.
+    const evenings = Array.from({ length: 6 }, (_, i) => waterAt('foxglove_fells', i + 1)!.high!);
+    expect(Math.max(...evenings) - Math.min(...evenings)).toBeGreaterThan(0.3);
+    for (const id of ['longlight_shore', 'loonwater_narrows', 'sweetgrass_coulee', 'ashfall_barrens']) expect(waterAt(id), id).not.toHaveProperty('high');
   });
 
   it('is beside whoever walks along it', () => {
@@ -645,7 +662,7 @@ async function night(id: string): Promise<Night> {
   const environment = getEnvironment(id)!;
   const ctx = createFakeAudioContext({ sampleRate: RATE, state: 'running' });
   const bridge = new AudioBridge({ contextFactory: () => ctx as never, pumpIntervalMs: 0, spatialQuality: 'equalpower', reverb: { wet: 0 }, noiseBank: { loopSeconds: 1 } });
-  bridge.setCampsite(id, { ...environment.ambience, wind: { ...environment.ambience.wind, usualMs: environment.weather.baseWind }, ground: environment.scene.ground });
+  bridge.setCampsite(id, soundOf(environment, 'camp-night'));
   await bridge.unlock();
   const ritual = createRitual({ campsiteSeed: 'camp-night', environmentId: id, startWindow: 'deep-night', weatherProfile: { ...environment.weather, weights: { clear: 1 }, transitionSeconds: 99999 }, world: { ...worldContentFor(environment), wildlife: [] }, walkableRadiusM: campsiteRadiusM(environment) });
   arrive(ritual);

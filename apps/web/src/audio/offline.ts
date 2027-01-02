@@ -33,17 +33,16 @@
  *     `GainNode`, `OscillatorNode`, `AudioBufferSourceNode` (offset, duration,
  *     looping, playback rate), `StereoPannerNode`, `DelayNode`, and
  *     `PannerNode` azimuth + distance gain following the spec's algorithm.
+ *   - `ConvolverNode`, all of it, in partitions of one block each so that none
+ *     of it comes late. A canyon's three and a half seconds cost about a tenth of
+ *     the time they last; whoever does not want to pay for that builds the engine
+ *     with `reverb: { wet: 0 }`, and then it is not worked out at all.
  *
  * What it approximates, and why that is stated rather than hidden
  *   - **Oscillators are naive**, not band-limited: a square or sawtooth aliases
  *     here where a browser's would not. Every level, envelope and panning
  *     measurement is unaffected; a spectral assertion above the fundamental of
  *     a non-sine oscillator would not be trustworthy.
- *   - **`ConvolverNode` renders silence.** A real IR convolution is far too
- *     expensive for a unit test. Anything measured through this renderer is
- *     therefore the *dry* mix; tests that care about total level either build
- *     the engine with `reverb: { wet: 0 }` or say plainly that they measure the
- *     dry path.
  *   - **HRTF is rendered as equal-power panning.** Direction is preserved, the
  *     spectral colouring of a real HRTF is not.
  *   - **Filter coefficients are recomputed per block**, not per sample, so a
@@ -59,6 +58,7 @@ import {
   FakeAudioParam,
   FakeBiquadFilterNode,
   FakeBufferSourceNode,
+  FakeConvolverNode,
   FakeDelayNode,
   FakeDynamicsCompressorNode,
   FakeGainNode,
@@ -298,6 +298,111 @@ function updateBiquad(
 }
 
 /* -------------------------------------------------------------------------- */
+/* Convolution                                                                 */
+/* -------------------------------------------------------------------------- */
+
+/** One block of sound, or of what it is convolved with, as what there is of each pitch in it: both channels, half of the turn each. */
+interface Partition {
+  readonly re: readonly [Float64Array, Float64Array];
+  readonly im: readonly [Float64Array, Float64Array];
+}
+
+/**
+ * What comes back from a place, a block at a time and none of it late.
+ *
+ * The impulse response is cut into pieces as long as a block, and each of them
+ * answers the block that came in so many blocks ago. Two real channels go
+ * through one transform as the two halves of a complex one.
+ */
+class Convolution {
+  private readonly size: number;
+  private readonly answers: readonly Partition[];
+  /** What came in, the newest at `at`, and nothing where there was nothing. */
+  private readonly came: (Partition | null)[];
+  private at = 0;
+  private readonly last: readonly [Float32Array, Float32Array];
+  private readonly re: Float64Array;
+  private readonly im: Float64Array;
+
+  constructor(impulse: readonly [Float32Array, Float32Array], private readonly block: number) {
+    this.size = 2;
+    while (this.size < block * 2) this.size *= 2;
+    this.re = new Float64Array(this.size);
+    this.im = new Float64Array(this.size);
+    this.last = [new Float32Array(this.size), new Float32Array(this.size)];
+    this.answers = Array.from({ length: Math.ceil(impulse[0].length / block) }, (_, n) => this.transformed(impulse, n * block, (n + 1) * block));
+    this.came = this.answers.map(() => null);
+  }
+
+  private transformed([l, r]: readonly [Float32Array, Float32Array], from: number, to: number): Partition {
+    const { re, im, size } = this;
+    re.fill(0);
+    im.fill(0);
+    for (let i = from; i < to; i += 1) {
+      re[i - from] = l[i] ?? 0;
+      im[i - from] = r[i] ?? 0;
+    }
+    fft(re, im);
+    const half = size / 2 + 1;
+    const out: Partition = { re: [new Float64Array(half), new Float64Array(half)], im: [new Float64Array(half), new Float64Array(half)] };
+    for (let k = 0; k < half; k += 1) {
+      const other = (size - k) % size;
+      out.re[0][k] = (re[k]! + re[other]!) / 2;
+      out.im[0][k] = (im[k]! - im[other]!) / 2;
+      out.re[1][k] = (im[k]! + im[other]!) / 2;
+      out.im[1][k] = (re[other]! - re[k]!) / 2;
+    }
+    return out;
+  }
+
+  /** Puts what comes back in the place of what goes in. False when that is nothing at all. */
+  pass(left: Float32Array, right: Float32Array, count: number): boolean {
+    const { block, size, last, came, answers, re, im } = this;
+    let isQuiet = true;
+    for (const [c, data] of [left, right].entries()) {
+      const line = last[c]!;
+      line.copyWithin(0, block);
+      for (let i = 0; i < block; i += 1) line[size - block + i] = i < count ? data[i]! : 0;
+      isQuiet &&= line.every((value) => value === 0);
+    }
+    this.at = (this.at + came.length - 1) % came.length;
+    came[this.at] = isQuiet ? null : this.transformed(last, 0, size);
+    left.fill(0, 0, count);
+    right.fill(0, 0, count);
+    if (came.every((one) => one === null)) return false;
+
+    const half = size / 2 + 1;
+    const sum: Partition = { re: [new Float64Array(half), new Float64Array(half)], im: [new Float64Array(half), new Float64Array(half)] };
+    for (let n = 0; n < answers.length; n += 1) {
+      const one = came[(this.at + n) % came.length];
+      if (!one) continue;
+      for (let c = 0; c < 2; c += 1) {
+        const [aR, aI, bR, bI, sR, sI] = [one.re[c]!, one.im[c]!, answers[n]!.re[c]!, answers[n]!.im[c]!, sum.re[c]!, sum.im[c]!];
+        for (let k = 0; k < half; k += 1) {
+          sR[k]! += aR[k]! * bR[k]! - aI[k]! * bI[k]!;
+          sI[k]! += aR[k]! * bI[k]! + aI[k]! * bR[k]!;
+        }
+      }
+    }
+    // Back again: with the two of them swapped, a turn forward is a turn back.
+    const [[lR, rR], [lI, rI]] = [sum.re, sum.im];
+    for (let k = 0; k < half; k += 1) {
+      const other = (size - k) % size;
+      im[k] = lR[k]! - rI[k]!;
+      re[k] = lI[k]! + rR[k]!;
+      im[other] = lR[k]! + rI[k]!;
+      re[other] = rR[k]! - lI[k]!;
+    }
+    fft(re, im);
+    for (let i = 0; i < count; i += 1) {
+      left[i] = im[size - block + i]! / size;
+      right[i] = re[size - block + i]! / size;
+    }
+    return true;
+  }
+}
+
+/* -------------------------------------------------------------------------- */
 /* Node state                                                                  */
 /* -------------------------------------------------------------------------- */
 
@@ -312,10 +417,11 @@ interface NodeState {
   delayWrite: number;
   /** Compressor gain reduction in dB, smoothed. */
   reductionDb: number;
+  convolution: Convolution | null;
 }
 
 function createNodeState(): NodeState {
-  return { phase: 0, position: null, biquad: null, delay: null, delayWrite: 0, reductionDb: 0 };
+  return { phase: 0, position: null, biquad: null, delay: null, delayWrite: 0, reductionDb: 0, convolution: null };
 }
 
 function waveform(type: OscillatorType, phase: number): number {
@@ -412,6 +518,9 @@ export function renderOffline(
   };
   for (const [node, from] of inputs) inputs.set(node, from.filter(speaks));
   for (const [param, from] of paramInputs) paramInputs.set(param, from.filter(speaks));
+  // And so is what goes into something that is shut and stays shut.
+  const isShut = ({ assignedValue, events }: FakeAudioParam): boolean => assignedValue === 0 && events.every((event) => event.type === 'cancel' || event.value === 0);
+  for (const node of inputs.keys()) if (node instanceof FakeGainNode && !paramInputs.get(node.gain)?.length && isShut(node.gain)) inputs.set(node, []);
 
   const states = new Map<FakeAudioNode, NodeState>();
   const cursors = new Map<FakeAudioParam, ParamCursor>();
@@ -810,10 +919,16 @@ export function renderOffline(
       return;
     }
 
-    if (node.kind === 'convolver') {
-      // Documented at the top of this file: the reverb return is not modelled.
-      outL.fill(0, 0, count);
-      outR.fill(0, 0, count);
+    if (node instanceof FakeConvolverNode) {
+      const { buffer, normalize } = node;
+      if (!buffer) {
+        silent.add(node);
+        return;
+      }
+      if (normalize) throw new Error('nothing here asks for a convolver that normalises by itself, so this does not know how');
+      const state = stateOf(node);
+      state.convolution ??= new Convolution([buffer.getChannelData(0), buffer.getChannelData(buffer.numberOfChannels > 1 ? 1 : 0)], blockSize);
+      if (!state.convolution.pass(outL, outR, count)) silent.add(node);
       return;
     }
 

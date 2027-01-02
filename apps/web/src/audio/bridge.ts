@@ -223,7 +223,7 @@ export class AudioBridge {
   // --- calling out ---------------------------------------------------------
   private readonly callingEvents = new EventLogReader<CallingEvent>();
   private readonly callingScratch: CallingEvent[] = [];
-  /** Whose echoes are up. */
+  /** Whose evening what comes back whole is up for. */
   private echoesOf: RitualState | null = null;
 
   // --- the box at Ashfall --------------------------------------------------
@@ -304,6 +304,7 @@ export class AudioBridge {
 
   setCampsite(id: string, spec: CampsiteAmbienceSpec): void {
     this.campsite = { id, spec };
+    this.echoesOf = null;
     // Already running: swap the bed rather than waiting for the next session.
     const engine = this.engineValue;
     if (engine) engine.setAmbienceProfile(ambienceFromCampsite(id, spec));
@@ -461,6 +462,7 @@ export class AudioBridge {
     const radioCue = this.updateRadio(ritual);
     if (radioCue) cue = radioCue;
 
+    this.updateEchoes(ritual);
     this.updateCalling(ritual);
     this.updateSoak(ritual);
     this.updateMothSheet(ritual);
@@ -574,21 +576,25 @@ export class AudioBridge {
     }
   }
 
-  /** Your own voice, what it comes back as, and whatever says something to it. */
+  /** What this place hands back whole: a stone, the SM-01, a voice where there is somewhere to call from. Nothing of the last place comes along. */
+  private updateEchoes(ritual: RitualState): void {
+    const echoes = this.engine?.echoes;
+    if (!echoes || this.echoesOf === ritual) return;
+    this.echoesOf = ritual;
+    echoes.set(
+      (this.campsite?.spec.echoes ?? []).map(({ off, ...echo }) => {
+        const { x = 0, z = -1 } = ritual.landmarks.find(({ id }) => id === off) ?? {};
+        return { ...echo, from: [x * 8, 0, z * 8] };
+      }),
+    );
+  }
+
+  /** Your own voice, and whatever says something to it. */
   private updateCalling(ritual: RitualState): void {
     const engine = this.engine;
     const kit = engine?.calling;
     const { place, bend } = ritual.calling;
     if (!engine || !kit || !place) return;
-    if (this.echoesOf !== ritual) {
-      this.echoesOf = ritual;
-      engine.echoes?.set(
-        place.echoes.map(({ off, ...echo }) => {
-          const { x = 0, z = -1 } = ritual.landmarks.find(({ id }) => id === off) ?? {};
-          return { ...echo, from: [x * 8, 0, z * 8] };
-        }),
-      );
-    }
     kit.voice(isCalling(ritual) ? bend : null);
     const { x, y, z } = ritual.presence.position;
     for (const event of this.callingEvents.take(ritual.callingEvents, this.callingScratch)) {
@@ -1083,6 +1089,13 @@ export class AudioBridge {
   /** Something going into the water, `size` 0..1, so many metres away. */
   playPlop(size: number, metres = 0): void {
     this.engine?.foley?.plop(size, 1 / (1 + metres / 9));
+  }
+
+  /** A stone out over the water, so many metres away: it has touched it at that speed and gone on, or it has gone in. There is nothing in the way of it. */
+  playStone(went: 'on' | 'in', speedMs: number, metres: number, ruffled = 0): void {
+    const loud = 1 / (1 + metres / 16);
+    if (went === 'on') this.engine?.foley?.skip((speedMs - 3) / 13, loud, ruffled);
+    else this.engine?.foley?.plop(0.55, 1.6 * loud);
   }
 
   playFoley(sound: FoleySound): void {

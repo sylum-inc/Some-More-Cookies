@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { getEnvironment } from '@somemore/content';
 
 import { NoiseBank } from '../src/audio/buffers.js';
-import { MixerState } from '../src/audio/buses.js';
+import { DEFAULT_BUS_VOLUMES, MixerState, volumeToGain } from '../src/audio/buses.js';
 import { CallingKit, Echoes, voiceHz, type HeardEcho } from '../src/audio/calling.js';
 import { FoleyKit } from '../src/audio/foley.js';
 import { MachineKit } from '../src/audio/machine.js';
@@ -64,8 +64,10 @@ describe('a clap', () => {
     kit.clap(0.1);
     const audio = hear(1.5);
     expect(starts(audio, 0.004)).toHaveLength(1);
-    expect(renderPeak(audio)).toBeGreaterThan(0.1);
-    expect(renderPeak(audio)).toBeLessThan(0.95);
+    // As loud as it goes out, and that is with everything else at its loudest still to come.
+    const out = renderPeak(audio) * volumeToGain(DEFAULT_BUS_VOLUMES.foley);
+    expect(out).toBeGreaterThan(0.1);
+    expect(out).toBeLessThan(0.7);
     expect(renderRms(audio, 0.35, 1.5)).toBeLessThan(1e-3);
   });
 
@@ -187,6 +189,7 @@ describe('what else they say comes back', () => {
   });
 
   it('is a stone going across the water', () => {
+    expect(back('loonwater_narrows', (deps) => new FoleyKit(deps).skip(0.7, 1, 0, 0.1), [2.55, 2.9])).toBeGreaterThan(3);
     expect(back('loonwater_narrows', (deps) => new FoleyKit(deps).plop(0.7, 1, 0.1), [2.55, 2.9])).toBeGreaterThan(3);
   });
 });

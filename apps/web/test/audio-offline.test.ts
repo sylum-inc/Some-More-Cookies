@@ -21,6 +21,7 @@ import {
   renderPeak,
   renderRms,
 } from '../src/audio/offline.js';
+import { createRng } from '../src/audio/rng.js';
 import { createFakeAudioContext, type FakeAudioContext } from '../src/audio/testing.js';
 
 function context(sampleRate = 24000): FakeAudioContext {
@@ -273,6 +274,72 @@ describe('offline renderer — filters and panning', () => {
     // Distance attenuates on the inverse curve: 1 / (1 + (d - ref)).
     const far = pannerGains({ x: 0, y: 0, z: -11 }, listener, forward, up, options);
     expect(far.gainL / ahead.gainL).toBeCloseTo(1 / 11, 3);
+  });
+});
+
+describe('offline renderer — what comes back from a place', () => {
+  const RATE = 8000;
+  /** Something with no shape at all to it, which is what there is most to get wrong in. */
+  const noise = (seed: number, length: number): Float32Array => {
+    const rng = createRng(seed);
+    return Float32Array.from({ length }, () => rng.range(-1, 1));
+  };
+  /** A sound of both ears, sent through a place and played. */
+  function sent(sound: readonly [Float32Array, Float32Array], answers: readonly [Float32Array, Float32Array], seconds: number, { blockSize, level = 1 }: { readonly blockSize?: number; readonly level?: number } = {}): Float32Array[] {
+    const ctx = context(RATE);
+    const load = (channels: readonly [Float32Array, Float32Array]): AudioBuffer => {
+      const buffer = ctx.createBuffer(2, channels[0].length, RATE);
+      channels.forEach((channel, i) => buffer.copyToChannel(channel, i));
+      return buffer as never;
+    };
+    const source = ctx.createBufferSource();
+    source.buffer = load(sound) as never;
+    const convolver = ctx.createConvolver();
+    convolver.normalize = false;
+    convolver.buffer = load(answers) as never;
+    const gain = ctx.createGain();
+    gain.gain.value = level;
+    source.connect(convolver as never);
+    convolver.connect(gain as never);
+    gain.connect(ctx.destination as never);
+    source.start(0);
+    return [...renderOffline(ctx as never, seconds, blockSize ? { blockSize } : {}).channels];
+  }
+
+  it('is every sample of it where it belongs, whatever the length of a block', () => {
+    const [sound, answers] = [[noise(1, 700), noise(2, 700)] as const, [noise(3, 1000), noise(4, 1000)] as const];
+    for (const blockSize of [128, 100, 64]) {
+      const back = sent(sound, answers, 0.25, { blockSize });
+      back.forEach((channel, c) => {
+        for (const at of [0, 1, 63, 127, 128, 600, 699, 700, 1500, 1690, 1900]) {
+          let wanted = 0;
+          // The last sample of a buffer is where the player stops.
+          for (let i = Math.max(0, at - 999); i <= Math.min(at, 698); i += 1) wanted += sound[c]![i]! * answers[c]![at - i]!;
+          expect(channel[at], `block ${blockSize}, channel ${c}, sample ${at}`).toBeCloseTo(wanted, 3);
+        }
+      });
+    }
+  });
+
+  it('is nothing before there is anything to come back, and nothing once it has', () => {
+    const answers = noise(5, 400).fill(0, 0, 200);
+    const [left] = sent([Float32Array.of(1, 0, 0), Float32Array.of(0, 0, 0)], [answers, answers], 0.3);
+    expect(left!.slice(0, 200).every((value) => Math.abs(value) < 1e-6)).toBe(true);
+    expect(left![250]).toBeCloseTo(answers[250]!, 5);
+    expect(left!.slice(400).every((value) => Math.abs(value) < 1e-6)).toBe(true);
+    // A block or two later it is not worked out any more.
+    expect(left!.slice(700).every((value) => value === 0)).toBe(true);
+  });
+
+  it('is not worked out for nobody', () => {
+    const [long] = [noise(6, RATE * 4)];
+    const cost = (level: number): number => {
+      const began = performance.now();
+      sent([noise(7, RATE * 2), noise(8, RATE * 2)], [long, long], 2, { level });
+      return performance.now() - began;
+    };
+    cost(1);
+    expect(cost(0)).toBeLessThan(cost(1) / 2);
   });
 });
 

@@ -18,7 +18,7 @@
  */
 
 import type { Indoors } from '@somemore/sim';
-import type { AmbienceProfile } from './ambience.js';
+import type { AmbienceProfile, ReverbCharacter } from './ambience.js';
 import { DEFAULT_AMBIENCE_PROFILE, NightAmbience } from './ambience.js';
 import { FarKit } from './far.js';
 import { InsectChorus } from './insects.js';
@@ -136,6 +136,8 @@ export class AudioEngine {
   private doors: Partial<Record<BusName, BiquadFilterNode>> = {};
   private under: Under | null = null;
   private reverbBus: ReverbBus | null = null;
+  /** What goes straight into that of whatever is a long way off. */
+  private fromAfar: GainNode | null = null;
   private fireLayer: FireBed | null = null;
   private ambienceLayer: NightAmbience | null = null;
   private waterLayer: WaterBed | null = null;
@@ -433,6 +435,7 @@ export class AudioEngine {
     this.fireEmitterValue = null;
     this.machineEmitterValue = null;
     this.reverbBus = null;
+    this.fromAfar = null;
     this.busGains = {};
     this.doors = {};
     this.masterGain = null;
@@ -512,6 +515,14 @@ export class AudioEngine {
 
     const ambienceBus = this.busGains.ambience;
     if (ambienceBus) this.echoesValue = new Echoes(ctx, ambienceBus, this.options.spatialQuality ?? 'auto');
+    /*
+     * However far off something is, it goes round the place as much as it ever
+     * did, and it is only what comes straight here that there is less of.
+     */
+    const away = ctx.createGain();
+    if (ambienceBus) away.connect(ambienceBus);
+    this.fromAfar = this.reverbBus.createSend('ambience', away, 1);
+    if (this.fromAfar) this.fromAfar.gain.value = this.afar;
     const deps = (destination: AudioNode): LayerDeps => ({
       ctx,
       destination,
@@ -530,7 +541,7 @@ export class AudioEngine {
       this.ambienceLayer = new NightAmbience(deps(ambienceBus), this.ambienceProfileValue);
       this.waterLayer = new WaterBed(deps(ambienceBus));
       this.insectLayer = new InsectChorus(deps(ambienceBus));
-      this.farLayer = new FarKit(deps(ambienceBus), this.options.spatialQuality ?? 'auto');
+      this.farLayer = new FarKit(deps(away), this.options.spatialQuality ?? 'auto');
       this.pumpables.push(this.waterLayer, this.insectLayer);
     }
     if (machineDestination) {
@@ -542,8 +553,8 @@ export class AudioEngine {
       this.foleyLayer = new FoleyKit(deps(foleyBus), this.options.foley);
       this.pumpables.push(this.foleyLayer);
       if (ambienceBus) {
-        this.callingLayer = new CallingKit(deps(foleyBus), ambienceBus, { panningModel: this.options.spatialQuality ?? 'auto' });
-        this.whistleLayer = new WhistleKit(deps(foleyBus), ambienceBus, this.options.spatialQuality ?? 'auto');
+        this.callingLayer = new CallingKit(deps(foleyBus), away, { panningModel: this.options.spatialQuality ?? 'auto' });
+        this.whistleLayer = new WhistleKit(deps(foleyBus), away, this.options.spatialQuality ?? 'auto');
         this.railLayer = new RailKit(deps(foleyBus), ambienceBus, this.options.spatialQuality ?? 'auto');
       }
     }
@@ -553,13 +564,13 @@ export class AudioEngine {
 
       // Wildlife owns its own emitters — every animal is somewhere different —
       // so it is handed the bus directly.
-      this.wildlifeLayer = new WildlifeKit(deps(ambienceBus), {
+      this.wildlifeLayer = new WildlifeKit(deps(away), {
         panningModel: this.options.spatialQuality ?? 'auto',
         ...this.options.wildlife,
       });
       this.pumpables.push(this.wildlifeLayer);
 
-      this.shadowPlayLayer = new ShadowPlayKit(deps(ambienceBus), this.options.spatialQuality ?? 'auto');
+      this.shadowPlayLayer = new ShadowPlayKit(deps(away), this.options.spatialQuality ?? 'auto');
       this.listeningLayer = new ListeningKit(deps(ambienceBus), this.options.spatialQuality ?? 'auto');
 
       this.fallingLayer = new FallingBed(deps(ambienceBus), foleyBus);
@@ -635,9 +646,11 @@ export class AudioEngine {
       for (const bus of BUS_NAMES) {
         this.busGains[bus]?.gain.setTargetAtTime(this.mixer.busGain(bus), now, 0.02);
       }
+      this.fromAfar?.gain.setTargetAtTime(this.afar, now, 0.02);
       return;
     }
     this.busGains[change]?.gain.setTargetAtTime(this.mixer.busGain(change), now, 0.02);
+    if (change === 'ambience') this.fromAfar?.gain.setTargetAtTime(this.afar, now, 0.02);
   }
 
   private applyLimiterSettings(): void {
@@ -725,15 +738,21 @@ export class AudioEngine {
   }
 
   /** What is round them, and how much of it there is to be heard. */
-  private get ring(): { readonly space: SpaceType; readonly wet: number } {
-    const { space, wet } = this.ambienceProfileValue.reverb;
-    return this.under ? { space: 'indoorSmall', wet: IN_A[this.under].wet } : { space, wet };
+  private get ring(): Readonly<ReverbCharacter> {
+    // What is a long way off rings out there, and in here it comes in by the door with everything else.
+    return this.under ? { space: 'indoorSmall', wet: IN_A[this.under].wet, afar: 0 } : this.ambienceProfileValue.reverb;
+  }
+
+  /** As loud as the rest of what is out there has been turned up. */
+  private get afar(): number {
+    return this.ring.afar * this.mixer.busGain('ambience');
   }
 
   private rings(): void {
     const { space, wet } = this.ring;
     this.reverbBus?.setSpace(space);
     this.reverbBus?.setWet(wet);
+    this.fromAfar?.gain.setTargetAtTime(this.afar, this.ctx?.currentTime ?? 0, 0.1);
   }
 
   setSpace(space: SpaceType, wet?: number): void {

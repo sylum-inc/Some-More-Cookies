@@ -19,6 +19,7 @@
 
 import type { EnvironmentManifest } from '@somemore/content';
 import { WHISTLING, type RitualWorldContent } from '@somemore/sim';
+import type { CampsiteAmbienceSpec } from '../audio/ambience.js';
 import { LAYOUT, ON_THE_LOG, campFurniture } from '../scene/layout.js';
 import { LINE } from '../scene/line.js';
 
@@ -54,6 +55,17 @@ export const RADIUS_CAP_M = 34;
 
 export function campsiteRadiusM(environment: EnvironmentManifest | undefined): number {
   return Math.max(8, Math.min(RADIUS_CAP_M, environment?.scene.walkableRadiusM ?? 13));
+}
+
+/**
+ * The same campsite as the sound is told of it, and one builder for that as well.
+ *
+ * The page had a list of its own of what it handed over, name by name, and
+ * whatever measures the sound handed over all of it. So what was added to a
+ * campsite's file and not to that list was in every measurement and in no game.
+ */
+export function soundOf({ ambience, weather, scene }: EnvironmentManifest, campsiteSeed: string): CampsiteAmbienceSpec {
+  return { ...ambience, wind: { ...ambience.wind, usualMs: weather.baseWind }, ground: scene.ground, campsiteSeed };
 }
 
 /** Where you can call out from here, and what says something to it. */

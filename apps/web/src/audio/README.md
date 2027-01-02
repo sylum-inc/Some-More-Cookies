@@ -93,7 +93,9 @@ squared fader curve (a 0.5 slider lands near −12 dB).
 
 ### `ambience.ts`: `NightAmbience`
 The air: the wind, what it is in, and how quiet it is when there is none.
-`AmbienceProfile` and its parts (`WindCharacter`, `RoomToneCharacter`, `ReverbCharacter`),
+`AmbienceProfile` and its parts (`WindCharacter`, `RoomToneCharacter`, `ReverbCharacter`:
+what sort of a place it is, how much of anything goes round it, and how much of what is a long
+way off does),
 `DEFAULT_AMBIENCE_PROFILE`, `resolveAmbienceProfile(input, base?)`,
 `ambienceFromCampsite(id, spec)`, which reads a campsite's own file, `inTheWind(material)`,
 which reads the one sentence in it about what the wind is in, and the pure curves
@@ -103,7 +105,8 @@ which reads the one sentence in it about what the wind is in, and the pure curve
 
 ### `water.ts`: `WaterBed`
 The water, by what it does, from where it is: `running`, `rushing`, `tidal`, `lapping`,
-`slow`, under the stones, and steam out of the ground. A tarn is still, and has nothing.
+`slow`, under the stones, and steam out of the ground. A tarn is still, and has nothing. A
+creek is as loud as it is `high` tonight, and with little in it there is nothing that falls.
 `WaterBed`: `place(there | null)`, `setState(x, z, chop)`, `turn(semitones, forS?)`,
 `hurry(forS)`, `hold(forS)`, `heard`, `pump`, `dispose`.
 
@@ -189,8 +192,8 @@ animal is somewhere different.
 ### `falling.ts`, `calling.ts`, `soak.ts`, `mothsheet.ts`, `shadowplay.ts`, `register.ts`, `listening.ts`, `whistle.ts`, `rail.ts`
 One kit each, on the **`ambience`** bus, and each file starts with a list of what is
 in it. `falling.ts` is rain, snow and thunder. `calling.ts` is a clap, a voice, the
-loon, and what the narrows, the slot and the wash send back, which anything loud asks
-for by also playing into `carries`. `soak.ts` is the hot tub at Ashfall: the pipe, the
+loon, and what the narrows, the slot, the wash and the headwall send back (`Echoes`), which
+anything loud asks for by also playing into `carries`. `soak.ts` is the hot tub at Ashfall: the pipe, the
 note of the box as it fills, and the hole. `mothsheet.ts` is the sheet at Pine Hollow
 and whoever is on it. `shadowplay.ts` is what answers a shadow at Lantern Mesa: coyotes
 several ridges over, who start as one, become six and stop in the middle of a note, and
@@ -226,7 +229,9 @@ which rings, and a `ring` in its spec says for how long.
 Methods: `startSizzle`, `stopSizzle`, `setSizzleState`, `pump`,
 `ignitionWhoosh(scale?)`, `blowOut(strength?)`, `grahamSnap()`,
 `chocolateFracture()`, `squish(strength?)`, `stickHandling(action)`,
-`footstep(material, intensity?)`, `creak(intensity?)` for a board that is loose, `dispose`.
+`footstep(material, intensity?)`, `creak(intensity?)` for a board that is loose,
+`plop(size?, loud?)` for anything that goes into the water, `skip(fast?, loud?, ruffled?)` for
+a stone that touches it and goes on (the faster, the higher), `dispose`.
 
 ### `spatial.ts`
 `SpatialEmitter` (`input`, `panner`, `setPosition`, `setOrientation`, `setGain`,
@@ -244,6 +249,9 @@ Methods: `startSizzle`, `stopSizzle`, `setSizzleState`, `pump`,
 `space`, `wet`, `dispose`) and `DEFAULT_REVERB_SENDS`. `setSpace` puts the new space
 beside the old one and hands over to it in 0.15 s. What was sent to the old one rings
 on there until its tail is over, and then `tidy` takes it down.
+`ImpulseSpec.gain` is how loud the tail of something that goes on is next to what was sent
+in, and the gain of an early reflection is how loud that one is. So 1 is as loud as the
+thing itself, whatever the tail's length and the sample rate are.
 
 ### `noise.ts` / `buffers.ts`
 `fillWhiteNoise`, `fillPinkNoise`, `fillBrownNoise`, `fillBlueNoise`,
@@ -280,11 +288,13 @@ on call counts — level, pitch, stereo placement, spectral balance, envelope
 shape, sample-exact determinism. It models param automation (including
 `setTargetAtTime` starting from wherever the param genuinely is, and signals
 connected into a param), RBJ biquads, oscillators, buffer sources with looping
-and playback rate, both panners, delay and the compressor. It does **not** model
-convolution — the reverb return renders as silence, so anything measured through
-it is the dry mix — and it renders HRTF as equal-power panning. It works out nothing that is silent, which
-is most of a long sound most of the time, so what it says is the same and it says it up to ten times sooner. Those caveats are
-listed at the top of the file and repeated wherever a test relies on them.
+and playback rate, both panners, delay, convolution and the compressor. It renders HRTF as
+equal-power panning. Next to that, a browser has what comes from somewhere about four
+decibels louder below 400 Hz, and duller on top. It works out nothing that is silent, which
+is most of a long sound most of the time, so what it says is the same and it says it up to
+ten times sooner. A test that has no use for the echo says `reverb: { wet: 0 }`, and then it
+costs nothing either. Those caveats are listed at the top of the file and repeated wherever a
+test relies on them.
 Measurement helpers: `renderPeak`, `renderRms`, `renderChannelRms`,
 `largestDiscontinuity`, `largestEnvelopeStep`, `dominantFrequency`,
 `spectrumOf`, `bandFraction`, `pannerGains`.
@@ -450,9 +460,18 @@ Each space is data (`ImpulseSpec`) rendered to a stereo IR: pre-delay silence,
 a diffuse tail of damped, optionally sparse noise under an exponential envelope,
 energy building linearly over the **mixing time** so early reflections are
 audible as distinct events, then discrete reflections stamped on top with a
-per-channel time jitter for width. IRs are peak-normalised as a pair (preserving
-the stereo image), scaled to the preset gain, and cached per space + sample rate
-+ seed.
+per-channel time jitter for width. The tail is made as loud as its gain says for
+something that goes on (each ear divided by the root of its own energy), and each is
+cached per space + sample rate + seed.
+
+They used to be as high as the gain at their loudest sample. Whatever goes on is the sum
+of all of the tail, so the longer that was the louder it came back: the fire at the three
+canyons ten decibels louder than the fire.
+
+What is a long way off goes round the place before it gets here. So it is sent in
+separately, and by more (`ReverbCharacter.afar`): an owl rings, and a fire at somebody's
+feet hardly does. What comes back *whole*, a moment later, is not this. That is `Echoes`,
+in `calling.ts`.
 
 ---
 
@@ -586,6 +605,7 @@ npx vitest run apps/web/test/audio-far.test.ts       # everything from a long wa
 npx vitest run apps/web/test/whence.test.ts          # where that is, and what can be seen of it
 npx vitest run apps/web/test/audio-animals.test.ts apps/web/test/audio-wildlife.test.ts
 npx vitest run apps/web/test/audio-world.test.ts     # the bridge, and the whole mix
+npx vitest run apps/web/test/audio-echo.test.ts      # what each campsite hands back
 ```
 
 and one for each of the kits (`audio-calling`, `audio-rail`, `audio-soak`, …).
@@ -623,12 +643,16 @@ are asked for:
 npm run audio:soundscape -- --only night-cicada_bottoms,far-foghorn
 ```
 
-`npm run audio:record` takes the same things down from the game itself in a browser, reverb and
-all, and as long as they last. [`tools/README.md`](../../../../tools/README.md) has both.
+`npm run audio:record` takes the same things down from the game itself in a browser, and it
+takes as long as they last. [`tools/README.md`](../../../../tools/README.md) has both. A browser
+test can do the same: `putAnEarTo(page)` in `e2e/ear.ts` writes down what comes out of the page.
 
 The first of them also measures each bus by itself, because a sound that is made and never
 reaches the output looks just like one nobody wrote. That is how it was found out that footsteps
 were never played, that the slider for pages and buttons moved nothing, and that there was no
-rain. All three have been put right since, and so has the largest one, which it could not find,
-because it had never been stood at a real campsite: fifty-two of the fifty-four things that these
-campsites say can be heard a long way off were a caption, and made no sound at all.
+rain. All three have been put right since, and so have the two largest, which it could not find.
+It had never been stood at a real campsite: fifty-two of the fifty-four things that these
+campsites say can be heard a long way off were a caption, and made no sound at all. And it took
+the echo for silence, and said so under every number, so nobody knew that at three campsites the
+echo was most of what there was to hear. What an instrument says it cannot do is where to look
+next.

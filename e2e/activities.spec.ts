@@ -4,6 +4,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 import { BEGINS } from '../apps/web/src/scene/register.js';
 import { TRAIL_BEARING } from '../apps/web/src/scene/wood.js';
+import { comesAgain, putAnEarTo } from './ear.js';
 import { LONG_NIGHT, act, advanceSeconds, capture, holdWeather, pinNight, standBeside, waitForWorld } from './helpers.js';
 import { openWorld, waitForCameraStill } from './stages.js';
 import { besideTheFold } from './fold.js';
@@ -282,6 +283,21 @@ test.describe('skipping stones', () => {
     await expect.poll(async () => (await readActivities(page)).holdingStone, { message: 'or put down where they are', timeout: 10_000 }).toBe(false);
 
     expect(errors, `page errors: ${errors.join(' | ')}`).toEqual([]);
+  });
+
+  test('has every hop said back, where there is a wall to do it', async ({ page }) => {
+    const listen = await putAnEarTo(page);
+    await openWorld(page, 'activities', 'meltwater_cirque');
+    await act(page, 'arrive');
+    await waitForWorld(page, "r.stage === 'at-fire'", 'at the fire', 40_000);
+    await holdWeather(page, 'clear', { precipitation: 0, fog: 0.04, cloudCover: 0.05, windSpeed: 0.5 });
+    await standAtTheWater(page);
+    await page.keyboard.press('Shift');
+    await listen(0.5);
+    await act(page, 'takeStone');
+    const heard = await listen(4.5, () => act(page, 'skipStone', 0.92, 0.06, 0.32, 0.9));
+    expect((await readActivities(page)).skips).toBeGreaterThan(2);
+    expect(comesAgain(heard)).toBeCloseTo(getEnvironment('meltwater_cirque')!.ambience.echoes![0]!.afterS, 1);
   });
 
   test('offers nothing to throw at a campsite with no water', async ({ page }) => {
@@ -606,6 +622,7 @@ test.describe('the camp radio', () => {
 
 test.describe('calling out', () => {
   test('is a key as well: pressed it is a clap, and held it is a voice that the arrows push up', async ({ page }) => {
+    const listen = await putAnEarTo(page);
     await openWorld(page, 'activities', 'loonwater_narrows');
     await act(page, 'arrive');
     await waitForWorld(page, "r.stage === 'at-fire'", 'at the fire', 40_000);
@@ -613,9 +630,15 @@ test.describe('calling out', () => {
     await expect(page.getByTestId('act-call')).toBeVisible({ timeout: 15_000 });
     const looking = (): Promise<number[]> => page.evaluate(() => [window.__someMore!.player!.facing, window.__someMore!.player!.pitch]);
     const from = await looking();
+    // The sound begins with the first key of all, and takes as long over that as it takes to hold a note.
+    await page.keyboard.press('Shift');
+    await listen(0.5);
 
     await page.keyboard.press('h');
     await waitForWorld(page, "r.callingEvents.some((e) => e.kind === 'returned' && e.clap)", 'a clap, back', 40_000);
+    // And that is not only what the rules say: it is in the air, once more, as long after as the far island is away.
+    const heard = await listen(4, () => page.keyboard.press('h'));
+    expect(comesAgain(heard)).toBeCloseTo(getEnvironment('loonwater_narrows')!.ambience.echoes![0]!.afterS, 1);
     await page.keyboard.down('h');
     await waitForWorld(page, 'r.calling.heldS > 0.6', 'a note going out', 20_000);
     await page.keyboard.down('ArrowUp');

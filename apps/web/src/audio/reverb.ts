@@ -82,7 +82,7 @@ export class ReverbBus {
     const impulse = this.cache.get(space, this.ctx.sampleRate);
     const gate = this.ctx.createGain();
     const convolver = this.ctx.createConvolver();
-    convolver.normalize = false; // our IRs are already peak-normalised
+    convolver.normalize = false; // each says for itself how loud it is
     convolver.buffer = toAudioBuffer(this.ctx, impulse.channels, impulse.sampleRate);
     this.input.connect(gate);
     gate.connect(convolver);

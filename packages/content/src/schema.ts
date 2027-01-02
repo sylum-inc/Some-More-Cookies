@@ -490,7 +490,9 @@ export interface Echo {
   readonly off?: string;
   /**
    * What somebody would say had come back, of a voice and of a pair of hands.
-   * Left out where it runs into the one after it and there is one thing to say.
+   * Left out where it runs into the one after it and there is one thing to say,
+   * and where there is nowhere to call from: what comes back then is a stone, or
+   * the machine, and they can hear that.
    */
   readonly voice?: string;
   readonly clap?: string;

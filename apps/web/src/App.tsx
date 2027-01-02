@@ -190,7 +190,7 @@ import { KeyboardMovement, MovementController, marchToGround } from './interacti
 import { UntilClick } from './interaction/untilClick.js';
 import { since } from './state/log.js';
 import { getEnvironment, inTurns } from '@somemore/content';
-import { campsiteRadiusM, worldContentFor } from './state/worldContent.js';
+import { campsiteRadiusM, soundOf, worldContentFor } from './state/worldContent.js';
 import { nextCampsite, rootSeed, settleAt } from './state/journey.js';
 import { Hud, changesByItself } from './ui/Hud.js';
 import { Passport } from './ui/Passport.js';
@@ -468,15 +468,7 @@ export function App({ store }: AppProps): React.ReactElement {
    */
   useEffect(() => {
     const environment = getEnvironment(state.environmentId);
-    if (!environment) return;
-    audioRef.current?.setCampsite(environment.id, {
-      wind: { ...environment.ambience.wind, usualMs: environment.weather.baseWind },
-      waterPresence: environment.ambience.waterPresence,
-      reverb: environment.ambience.reverb,
-      nightFloorDb: environment.ambience.nightFloorDb,
-      ground: environment.scene.ground,
-      campsiteSeed: state.campsiteSeed,
-    });
+    if (environment) audioRef.current?.setCampsite(environment.id, soundOf(environment, state.campsiteSeed));
   }, [state.environmentId, state.campsiteSeed]);
 
   // --- Sync ----------------------------------------------------------------
@@ -2653,9 +2645,8 @@ export function App({ store }: AppProps): React.ReactElement {
        * both were built, and nothing read either: a stone crossed the lake in
        * silence, and a fish was hooked, lost or landed without a word.
        */
-      for (const event of since(r.skipEvents, lastSkip)) {
-        const big = event.kind === 'sunk' ? 0.55 : clamp01(event.speedMs / 40);
-        if (event.kind === 'sunk' || event.kind === 'skip') bridge?.playPlop(big, event.distanceM);
+      for (const { kind, speedMs, distanceM } of since(r.skipEvents, lastSkip)) {
+        if (kind === 'skip' || kind === 'sunk') bridge?.playStone(kind === 'skip' ? 'on' : 'in', speedMs, distanceM, r.water?.chop);
       }
       const { fishing } = r;
       if (fishing.phase === 'playing') playLine(r, winding.current === null ? 0 : 1);

@@ -14,11 +14,11 @@
  * below came to be a scene that renders silence.
  *
  * The renderer is `apps/web/src/audio/offline.ts`, in Node, with no browser.
- * Its two documented gaps matter to every number downstream and are repeated
- * on every artefact: `ConvolverNode` renders silence, so the reverb return is
- * switched off and these are honestly the *dry* mix; and HRTF is rendered as
- * equal-power panning, so direction survives and a real HRTF's spectral
- * colouring does not.
+ * What it leaves out matters to every number downstream and is repeated on every
+ * artefact: HRTF is rendered as equal-power panning, so direction survives and a
+ * real HRTF's spectral colouring does not. What a place hands back is in here. It
+ * was not for a long time, and this said so, and nobody asked how loud it was: in
+ * the canyons it was ten decibels louder than the fire it was the echo of.
  */
 
 import { ENVIRONMENTS, getEnvironment } from '@somemore/content';
@@ -57,7 +57,7 @@ import {
   stepCameraMotion,
   type CameraMotion,
 } from '../../apps/web/src/scene/cameraMotion.js';
-import { campsiteRadiusM, worldContentFor } from '../../apps/web/src/state/worldContent.js';
+import { campsiteRadiusM, soundOf, worldContentFor } from '../../apps/web/src/state/worldContent.js';
 
 /**
  * 24 kHz, not 48.
@@ -312,18 +312,8 @@ async function makeRig(campsite: string): Promise<Rig> {
     // The offline renderer models HRTF as equal-power panning; asking for it
     // explicitly makes that a stated choice rather than a silent fallback.
     spatialQuality: 'equalpower',
-    // `ConvolverNode` renders silence offline, so the wet return would only
-    // remove level without adding a tail. Every measurement is the dry mix.
-    reverb: { wet: 0 },
   });
-  // As `App.tsx` does it: what is written in the campsite's file, and how hard it usually blows there.
-  const environment = getEnvironment(campsite)!;
-  bridge.setCampsite(campsite, {
-    ...environment.ambience,
-    wind: { ...environment.ambience.wind, usualMs: environment.weather.baseWind },
-    ground: environment.scene.ground,
-    campsiteSeed: 'soundscape',
-  });
+  bridge.setCampsite(campsite, soundOf(getEnvironment(campsite)!, 'soundscape'));
   const ok = await bridge.unlock();
   if (!ok) throw new Error('the engine did not start');
   const engine = bridge.engine;

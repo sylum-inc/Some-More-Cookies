@@ -472,9 +472,7 @@ dependency here for the same reason `tools/sprites/canvas.mjs` has none.
   floor every claim about structure has to clear.
 
 **Cannot answer.** The same list as `audio:analyse`, minus the mix caveat, which
-this closes, and plus one it adds: `ConvolverNode` renders silence in the
-simulator, so the reverb return is switched off and every level here is the
-**dry** mix. HRTF is equal-power panning, so direction survives and a real
+this closes. HRTF is equal-power panning, so direction survives and a real
 HRTF's colouring does not. And it still cannot listen.
 
 ### `npm run audio:record` — the same, from the game itself
@@ -487,8 +485,8 @@ npm run audio:record -- now longlight_shore all --no-fire        # all it has, w
 ```
 
 The game in a browser, by a fire at half past ten, with something listening between
-it and the speakers. So it has the reverb in it, and the way a browser puts a thing
-behind you, and whatever else the simulator leaves out; and if a browser will not
+it and the speakers. So it has the way a browser puts a thing behind you in it, and
+whatever else the simulator leaves out; and if a browser will not
 have something that the simulator let by, this is where it says so. It takes as long
 as it lasts, so it is for making sure, and `audio:soundscape` is for finding out.
 Each goes to `artifacts/audio/real-<name>.wav`.

@@ -311,6 +311,21 @@ see "Useful URLs").
 
 ---
 
+## 10b. What comes back (optional, 5 minutes)
+
+Nobody has heard any of this either. Use headphones if you have them, and turn it up.
+
+- **`cedar_switchback`.** Sit by the fire for a minute first. Is that a fire in a gorge, or is the gorge louder
+  than the fire? Then go down to the slot, press the hand (or H) and let go at once, and wait. It should be said back
+  twice, hard and then dull. Hold it, and it is a voice.
+- **`loonwater_narrows`.** The same from the water's edge. Two and a half seconds is a long time. Did you think that
+  nothing was coming?
+- **`meltwater_cirque`.** Pick up a flat stone by the water and throw it low and hard. Each time it touches is a
+  note, and then the wall says all of them. Would you do that for ten minutes? The campsite's file says that
+  people will.
+
+---
+
 ## 11. Put the mouse down (5 minutes)
 
 Do a whole s'more without touching the pointer, trackpad or touchscreen once —

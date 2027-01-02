@@ -42,10 +42,9 @@
  * engine actually built — it answers the one question a browser render would
  * also answer: does this sound reach the output bus at all.
  *
- * Its two documented approximations are restated on every artefact it writes:
- * `ConvolverNode` renders silence (so the reverb return is off and every level
- * is the dry mix), and HRTF is equal-power panning (direction survives,
- * spectral colouring does not).
+ * What it approximates is restated on every artefact it writes: HRTF is
+ * equal-power panning (direction survives, spectral colouring does not). What a
+ * place hands back is in every level, as it is in the game.
  */
 
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -342,7 +341,6 @@ function measure(rendered, offline) {
     },
     caveats: [
       'Rendered by apps/web/src/audio/offline.ts, a WebAudio simulator, not a browser.',
-      'ConvolverNode renders silence, so the reverb return is off: this is the dry mix.',
       'HRTF is equal-power panning; direction is preserved, spectral colouring is not.',
       'Rendered at 24 kHz, so nothing above 12 kHz is measured.',
       'Nobody has heard this. Every number here is a measurement, not a judgement.',
@@ -462,7 +460,7 @@ const CANNOT_ANSWER = [
   'Whether any of it sounds good. Timbre, taste, and the line between "eerie" and "unpleasant" are human judgements.',
   'Whether the fire is cozy. A measurement can say the crackle has structure; only a listener can say it is comforting.',
   'Whether the SM-01\'s pacing works. The gaps between its events carry the machine\'s narrative and only ears read gaps.',
-  'How the reverb sounds. ConvolverNode renders silence offline, so no measurement here has been through a reverb at all.',
+  'Whether the echo sounds like that place. How loud it is next to what it is the echo of is measured, and held by a test; what it is like to stand there is not.',
   'How the spatialisation sounds. HRTF is rendered as equal-power panning, so the whole point of HRTF is absent.',
   'How it sounds on a phone speaker, which reproduces almost none of the low end — the largest gap between this and the shipped experience.',
   'Whether it is comfortable across a two-hour session. Fatigue and harshness vary by listener and by playback system.',

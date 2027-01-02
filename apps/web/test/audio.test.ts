@@ -78,6 +78,7 @@ import {
   zeroCrossingRate,
   audioMath,
 } from '../src/audio/index.js';
+import { DEFAULT_REVERB_SENDS } from '../src/audio/reverb.js';
 
 import { AudioEngine } from '../src/audio/engine.js';
 import {
@@ -493,13 +494,25 @@ describe('procedural impulse responses', () => {
     expect(SPACE_PRESETS.snowfield.damping).toBeGreaterThan(SPACE_PRESETS.canyon.damping);
   });
 
-  it('normalises to the preset gain and stays inside it', () => {
+  it('is as loud as it says, for something that goes on, at any sample rate and on both sides', () => {
+    const all = (tail: Float32Array): number => Math.sqrt(tail.reduce((sum, value) => sum + value * value, 0));
+    for (const space of SPACE_TYPES) {
+      const spec = { ...SPACE_PRESETS[space], earlyReflections: [] };
+      for (const rate of [24000, 44100, 48000]) {
+        for (const channel of generateImpulseResponse(spec, rate, 6).channels) expect(all(channel), `${space} at ${rate}`).toBeCloseTo(spec.gain, 4);
+      }
+    }
+  });
+
+  it('hands nothing back louder than it was, but in a small room', () => {
     for (const space of SPACE_TYPES) {
       const spec = SPACE_PRESETS[space];
-      const ir = generateImpulseResponse(spec, sampleRate, 6);
-      const peak = Math.max(peakOf(ir.channels[0]), peakOf(ir.channels[1]));
-      expect(peak).toBeLessThanOrEqual(spec.gain + 1e-6);
-      expect(peak).toBeGreaterThan(0);
+      const reflections = Math.sqrt(spec.earlyReflections.reduce((sum, { gain }) => sum + gain * gain, 0));
+      // Of the part that is sent in, and that is never more than all of it.
+      const comesBack = Math.hypot(spec.gain, reflections) * Math.max(...Object.values(DEFAULT_REVERB_SENDS));
+      if (space === 'indoorSmall') expect(comesBack).toBeGreaterThan(1);
+      else expect(comesBack, space).toBeLessThan(0.7);
+      for (const { gain } of spec.earlyReflections) expect(Math.abs(gain), space).toBeLessThan(0.6);
     }
   });
 

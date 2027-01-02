@@ -8,10 +8,10 @@
  *   npm run audio:record -- now copperline_halt freight_train --seconds 200
  *
  * `soundscape.mjs` works the sound out, so it can be asked a hundred things in a
- * minute, and what it leaves out is the reverb and most of what puts something
- * behind you. This is the game itself in a browser, by a fire at half past ten,
- * and it takes as long as it lasts. Each goes into `artifacts/audio/` as a WAV,
- * and how loud it was is said here.
+ * minute, and what it leaves out is most of what puts something behind you. This
+ * is the game itself in a browser, by a fire at half past ten, and it takes as long
+ * as it lasts. Each goes into `artifacts/audio/` as a WAV, and how loud it was is
+ * said here.
  *
  * It is also where a browser gets to refuse something that the simulator let by.
  */

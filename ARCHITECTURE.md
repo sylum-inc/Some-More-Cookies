@@ -753,13 +753,19 @@ two layers fighting for the same octave — those are plainly visible. Whether t
 campsite *sounds* cozy is not, and a report that implied otherwise would be the
 same category of lie as a screenshot captioned with the wrong weather.
 
-Two limits are structural and apply to every figure: the simulator renders
-`ConvolverNode` as silence, so **nothing measured has been through a reverb**,
-and it renders HRTF as equal-power panning. Rendered at 24 kHz, so nothing above
-12 kHz is measured at all. `tools/audio/record.mjs` (`npm run audio:record`) has
-none of the three: it is the game in a browser, with something listening between it
-and the speakers. It takes as long as it lasts, so it is for making sure of a few
-things and not for asking a hundred.
+Two limits are structural and apply to every figure. HRTF is rendered as equal-power
+panning, and next to that a browser has whatever comes from somewhere about four
+decibels louder below 400 Hz, and duller on top. And it is rendered at 24 kHz, so
+nothing above 12 kHz is measured at all. `tools/audio/record.mjs`
+(`npm run audio:record`) has neither: it is the game in a browser, with something
+listening between it and the speakers. It takes as long as it lasts, so it is for
+making sure of a few things and not for asking a hundred.
+
+There was a third, and the worst fault the sound ever had was behind it. A
+`ConvolverNode` came out of it as silence, and it said so under every number: nothing
+measured had been through a reverb. So nobody knew that at three campsites the fire
+came back out of the rock ten decibels louder than it was. It is worked out like any
+other node now. **What an instrument says it cannot do is where to look next.**
 
 One methodological result is worth more than any single measurement. The loop
 detector scored **0.95 on a single non-looping noise buffer** — a stationary
@@ -1410,7 +1416,17 @@ nothing else.
 - **An echo is what was really made, later.** It is a delay line on the sound itself
   with the top taken off it, and not a sound of its own, so a stone going in and the
   SM-01 finishing come back out of the slot too. Anything loud asks for it by also
-  playing into `carries`.
+  playing into `carries`. It is there whether or not there is a button to call with:
+  the headwall at Meltwater Cirque has one for the stones.
+- **A stone goes down the scale.** Each time it touches the water it is slower than the time
+  before, so each is a lower note, and where the water is ruffled it is more of a slap than a
+  note (`FoleyKit.skip`). "A descending chirp", it says of Meltwater, and then the chirp
+  comes back.
+- **What the page says comes back has to be heard coming back.** It wrote that a clap had
+  come back at Cedar Switchback, twice, and the first of the two was seven decibels under
+  everything else and the second nearly fourteen. `audio-echo.test.ts` calls and throws by
+  the rules and then listens for what returns in the middle of everything else, and
+  `activities` listens at the page's own loudspeaker (`e2e/ear.ts`).
 - **When one of them answers, everything else stops**, and starts again slowly.
 - **A loon can be called in**, after several good ones on a still night by a low
   fire. It comes up a few metres off the rock and lies side on to look, because end
@@ -1722,7 +1738,8 @@ what is under somebody's boots.
   one side to the other, and the foghorn is not where the light is. `windMs` is how much wind one
   of them takes. A dead tree does not creak on a still night.
 - **How far off it is, is in how it sounds**, and not in how much of it is left. Air takes the top
-  off first, and a place that gives anything back gives these back as well.
+  off first. And what has come that far has been round the place before it gets here, so where a
+  place gives anything back there is more of it in these than there is in the fire (`afar`).
 - **Some of them are something happening to a sound that was there already**
   (`DOES_TO_THE_BEDS`). The stream drops a note and stays there. The hiss goes down a fifth and
   comes back. Everything that sings stops.
@@ -1738,8 +1755,8 @@ what is under somebody's boots.
 - **Everybody who sings is somebody, and is somewhere.** One cricket at forty metres and one that
   answers it from two hundred; a very loud one under the platform; at three campsites, once it is
   dark, nobody. When something frightens them they stop at the same moment, and nobody wants to be
-  the first to start again. A creek is a great many bubbles and comes from where the creek is, the
-  sea breathes, a lake laps and never quite in time, and what is still makes no noise at all.
+  the first to start again. A creek is a great many bubbles, comes from where the creek is and is as loud
+  as it is high that evening, the sea breathes, a lake laps and never quite in time, and what is still makes no noise at all.
 - **An animal says what its own note says it says**, and a good many are silent in theirs. Those are
   heard getting about, in whatever it is they are getting about in, or they are not heard. It is
   only put in brackets if there was something to hear.
@@ -2253,7 +2270,11 @@ The generators are behind a `MaterialSource` interface; a glTF/texture-atlas sou
 
 ## 5. Audio (`apps/web/src/audio`)
 
-Fully synthesised WebAudio (ADR-0002). Buses: `ambience`, `fire`, `machine`, `foley`, `ui`, `voice`, each independently attenuable for accessibility, and each with something on the end of it. The fire, the wind, the water and whatever sings go on for as long as anybody is there and are driven by simulation state; machine and foley are event-triggered voices, and so are the animals and what is a long way off (§4.1ai). What falls is a layer of its own on the ambience bus (`falling.ts`: rain in the trees and rain close by, snow on a sleeve, and thunder), and `pages.ts` is the paper and the keys of the interface. The flash and the thunder are one strike: `daylight.ts` decides when, and the engine is told how long after it to sound. Reverb uses procedurally generated impulse responses per space type. Spatialisation goes through `PannerNode`s so multiplayer voice can attach to the same path.
+Fully synthesised WebAudio (ADR-0002). Buses: `ambience`, `fire`, `machine`, `foley`, `ui`, `voice`, each independently attenuable for accessibility, and each with something on the end of it. The fire, the wind, the water and whatever sings go on for as long as anybody is there and are driven by simulation state; machine and foley are event-triggered voices, and so are the animals and what is a long way off (§4.1ai). What falls is a layer of its own on the ambience bus (`falling.ts`: rain in the trees and rain close by, snow on a sleeve, and thunder), and `pages.ts` is the paper and the keys of the interface. The flash and the thunder are one strike: `daylight.ts` decides when, and the engine is told how long after it to sound. Spatialisation goes through `PannerNode`s so multiplayer voice can attach to the same path.
+
+**What a place gives back is how loud it says it is** (`impulse.ts`). Each kind of space is an impulse response made by code, and its `gain` is how loud that is for something that goes on, next to what went in. It used to be how loud its loudest moment was. A fire never stops, so all of its echo was there at once, and the longer the space the louder: in a canyon that was ten decibels over the fire itself, and in a wood three. Now it is about twelve under the fire in a canyon and seventeen in a wood, and at Ashfall Barrens, where "there is nothing to reflect off", there is next to none. What comes back by itself, late and once, is not part of that (§4.1aa).
+
+**What a campsite sounds like is put together in one place** (`soundOf` in `state/worldContent.ts`), for the page, for the tools and for the tests. The page had a list of its own of what it handed over, name by name. Something new was in every measurement and every test, and in the game there was none of it.
 
 **A page may be heard once somebody has pressed something**, and a browser is particular about which part of that it was: a mouse button going down, a finger being lifted, or any key but Escape. Asked at the wrong one it keeps quiet, and nothing says so. So it is asked at all four of them until there is a sound (`App.tsx`). It was only asked when something was pressed down, and whoever had the keys and nothing else heard nothing all evening, and was shown none of the lines that go with what is heard. On a phone the whole way in was silent. No test could have noticed, because looking into a page with Playwright counts as a press: the one that holds this asks nothing of the page until it has pressed (`access`, "the sound").
 

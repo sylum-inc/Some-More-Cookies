@@ -711,8 +711,7 @@ function validateEchoes(issues: Issues, path: string, value: unknown, landmarks:
     unit(issues, `${ePath}.darker`, echo['darker']);
     if (echo['changed'] !== undefined) unit(issues, `${ePath}.changed`, echo['changed']);
     if (echo['off'] !== undefined && !landmarks.includes(echo['off'] as string)) issues.add(`${ePath}.off`, 'must be a landmark here');
-    const last = i === list.length - 1;
-    for (const said of ['voice', 'clap']) if (last || echo[said] !== undefined) str(issues, `${ePath}.${said}`, echo[said]);
+    for (const said of ['voice', 'clap']) if (echo[said] !== undefined) str(issues, `${ePath}.${said}`, echo[said]);
   });
 }
 
@@ -854,8 +853,12 @@ function validateActivities(issues: Issues, path: string, value: unknown, { scen
     if (at !== undefined && !(at === 'water-edge' ? water : landmarkIds(scene).includes(at as string))) {
       issues.add(`${ePath}.at`, 'must be a landmark here, or water-edge where there is water');
     }
-    if (CALLING.includes(id) && (at === undefined || !isRecord(ambience) || ambience['echoes'] === undefined)) {
-      issues.add(ePath, 'must say where it is done from, and the ambience must say what comes back');
+    if (CALLING.includes(id)) {
+      const echoes = isRecord(ambience) ? ambience['echoes'] : undefined;
+      if (at === undefined || echoes === undefined) issues.add(ePath, 'must say where it is done from, and the ambience must say what comes back');
+      // Whoever has called is told what came back. Where nobody can, there is nothing to say: a stone comes back, and that is heard.
+      const last = Array.isArray(echoes) ? echoes[echoes.length - 1] : undefined;
+      if (isRecord(last)) for (const said of ['voice', 'clap']) if (last[said] === undefined) issues.add(`${ePath}.at`, `the last of what comes back there must have a \`${said}\``);
     }
     const pools = id === 'tide-pooling';
     if (pools) {

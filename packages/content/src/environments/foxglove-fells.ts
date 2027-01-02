@@ -229,7 +229,7 @@ export const FOXGLOVE_FELLS: EnvironmentManifest = {
     insectDensity: 0.3,
     insectNote: 'Midges in still damp air, which is often, and nothing else. You hear them as a fine high shimmer near the ears, and they hate smoke, which is worth knowing.',
     waterPresence: 0.45,
-    reverb: 'openForest',
+    reverb: 'snowfield',
     reverbNote:
       'Outside the wall, nothing at all — open moor absorbs everything. Inside the fold there is a tight little stone slap-back, and crossing the gap in the wall audibly changes the room. You can hear yourself walk into shelter.',
     distantEvents: [

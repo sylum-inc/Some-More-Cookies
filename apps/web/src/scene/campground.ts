@@ -23,13 +23,16 @@ import {
   mixSeeds,
   outOfFrame,
   terrainHeight,
+  type DiscoveryState,
   type Interactable,
   type MothSheetState,
   type Obstacle,
+  type PlacedLandmark,
   type RitualState,
   type WalkableWorld,
 } from '@somemore/sim';
 import { campsiteRadiusM } from '../state/worldContent.js';
+import { furtherOn, isAstray, whatStrays, type Astray } from './astray.js';
 import { layTrunks, trunksInTheWay, type Trunk } from './fallen.js';
 import { landmarksCover, landmarksInTheWay, landmarksIndoors, landmarksKeepClear, landmarksUnderfoot, standLandmarks, type StandingLandmark } from './landmarks.js';
 import { findsOn, type PlacedFind } from './finds.js';
@@ -65,6 +68,8 @@ export interface Campground {
   readonly fuel: readonly FuelPlace[];
   /** Everything standing or reachable here, and the room each needs. */
   readonly keepOut: readonly { readonly x: number; readonly z: number; readonly radius: number }[];
+  /** The one of them that is further on in a fog, where there is one. */
+  readonly astray: Astray | null;
 }
 
 /**
@@ -96,7 +101,7 @@ function lookedAt({ id, label, at, eye, stand, rungs, reach = HAD_FROM_M }: Plac
 export function buildCampground(
   environmentId: string,
   campsiteSeed: string,
-  ritual: Pick<RitualState, 'gathering' | 'landmarks' | 'curios' | 'water' | 'tidepools' | 'soak' | 'mothSheet' | 'shadowPlay' | 'listening' | 'rail' | 'leftHere' | 'options'>,
+  ritual: Pick<RitualState, 'gathering' | 'landmarks' | 'curios' | 'water' | 'tidepools' | 'soak' | 'mothSheet' | 'shadowPlay' | 'listening' | 'rail' | 'leftHere' | 'options' | 'discovery'>,
 ): Campground {
   const environment = getEnvironment(environmentId);
   const seed = hashSeed(campsiteSeed);
@@ -122,7 +127,8 @@ export function buildCampground(
 
   const ground = (x: number, z: number): number => terrainHeight(x, z, seed, 0.7, basin ?? undefined);
   // What was built here, or fell here with a name, was here before the wood was.
-  const standing = standLandmarks({ environmentId, seed, radius, basin: basin ?? undefined, ground, landmarks: ritual.landmarks, leftHere: ritual.leftHere, planOnly: true });
+  const plan = (landmarks: readonly PlacedLandmark[]): StandingLandmark[] => standLandmarks({ environmentId, seed, radius, basin: basin ?? undefined, ground, landmarks, leftHere: ritual.leftHere, planOnly: true });
+  const standing = plan(ritual.landmarks);
   const finds = findsOn(standing, ritual.curios);
   /** And everything there ever is to find on them. */
   const ever = findsOn(standing, standing.flatMap(({ made }) => made.finds.map(({ id }) => ({ secretId: id, label: '' }))));
@@ -312,7 +318,40 @@ export function buildCampground(
   });
   const world = createWorld({ seed, radius, ...(basin ? { basin } : {}), obstacles, interactables: [...interactables, ...toGather(offTrees), ...onTrees.map(lookedAt)], decks: landmarksUnderfoot(standing), indoors: landmarksIndoors(standing), ...(ritual.rail ? { line: { ...WAY_OUT, topAt: (along: number, aside: number) => walkedAt(ground, along, aside) } } : {}) });
 
-  return { wood, stones, fallen, standing, fuel, finds: [...finds, ...onTrees], keepOut, world: ritual.mothSheet ? withSheet(world, ritual.mothSheet, sheetId(ritual)!) : world };
+
+  /*
+   * And where the cairn is in a fog, which is wherever there is room for it once
+   * everything else here is down. Nothing has to keep off the place for it: it
+   * is not there on any other evening.
+   */
+  const strays = whatStrays(ritual.discovery.secrets.map(({ secret }) => secret));
+  const own = strays && ritual.landmarks.find(({ id }) => id === strays.what);
+  const placed = own ? furtherOn(own, strays.onM, (x, z, roomM) => Math.hypot(x, z) + roomM < radius - 1 && free(x, z, roomM) && obstacles.every((thing) => Math.hypot(thing.x - x, thing.z - z) > thing.radius + roomM)) : null;
+  const then = placed && plan([placed])[0];
+  const astray = then ? { secretId: strays!.secretId, own: standing.find(({ id }) => id === placed.id)!, then, placed } : null;
+
+  return {
+    wood, stones, fallen, standing, fuel, finds: [...finds, ...onTrees], keepOut, astray,
+    world: ritual.mothSheet ? withSheet(world, ritual.mothSheet, sheetId(ritual)!) : astray ? withAstray(world, astray, ritual.discovery) : world,
+  };
+}
+
+/** The cairn is in the way, and to be walked up to, where it is now. Two lists again, and never one of them changed. */
+function withAstray(world: WalkableWorld, astray: Astray, discovery: DiscoveryState): WalkableWorld {
+  const { own, then } = astray;
+  const [stays, goes] = [new Set(landmarksInTheWay([own]).map(({ id }) => id)), landmarksInTheWay([then])];
+  const obstacles = [...world.obstacles.filter(({ id }) => id === undefined || !stays.has(id)), ...goes];
+  const interactables = world.interactables.map((thing) => (thing.id === own.id ? { ...thing, x: then.x, z: then.z } : thing));
+  const isNow = (): boolean => isAstray(astray, discovery);
+  return {
+    ...world,
+    get obstacles() {
+      return isNow() ? obstacles : world.obstacles;
+    },
+    get interactables() {
+      return isNow() ? interactables : world.interactables;
+    },
+  };
 }
 
 /**

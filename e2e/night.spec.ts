@@ -698,6 +698,16 @@ test.describe('what takes place', () => {
     await holdWeather(page, 'clear', CLEAR);
   };
 
+  /** And on another evening, with everything that they had with them on this one. */
+  const comeBackOnAnother = async (page: import('@playwright/test').Page): Promise<void> => {
+    await page.reload();
+    await page.waitForFunction(() => Boolean(window.__someMore?.three));
+    await page.waitForTimeout(1500);
+    await act(page, 'arrive');
+    await waitForWorld(page, "r.stage === 'at-fire'", 'at the fire again');
+    await holdWeather(page, 'clear', CLEAR);
+  };
+
   test('a light goes out while somebody is looking at it, and then they are told', async ({ page }) => {
     await byTheFire(page, 'cicada_bottoms');
     const notice = page.getByTestId('notice');
@@ -776,11 +786,7 @@ test.describe('what takes place', () => {
     await capture(page, 'night-the-lamp-is-lit');
 
     // "The lantern stays on the bracket afterwards, unlit, and the glass is clean on every visit."
-    await page.reload();
-    await page.waitForFunction(() => Boolean(window.__someMore?.three));
-    await page.waitForTimeout(1500);
-    await act(page, 'arrive');
-    await waitForWorld(page, "r.stage === 'at-fire'", 'at the fire again');
+    await comeBackOnAnother(page);
     expect(await page.evaluate(() => window.__someMore!.store.state.ritual.options.visitIndex)).toBe(2);
     expect(await lantern()).toMatchObject({ there: true, lit: false });
     await goUpTo(page, 'lamp_post');
@@ -856,6 +862,69 @@ test.describe('what takes place', () => {
     await expect.poll(async () => (await beam()) / without, { message: 'and when that is put out' }).toBeLessThan(1.1);
   });
 
+  // "You walk up to the rise in thick fog and the waymark cairn is not on it. Ten metres further on, it is."
+  test('the cairn is not where it always is, in a fog, and then there it is, and it is back before anybody can see that far', async ({ page }) => {
+    await byTheFire(page, 'foxglove_fells');
+    await comeBackOnAnother(page);
+    const cairn = await page.evaluate(() => {
+      const { x, z } = window.__someMore!.store.state.ritual.landmarks.find(({ id }) => id === 'the_cairn')!;
+      return { x, z };
+    });
+    const out = Math.hypot(cairn.x, cairn.z);
+    /** So many metres out from the fire on the way to it, looking on. */
+    const along = async (metres: number, by = 0): Promise<void> => {
+      const at = (far: number): readonly [number, number] => [(cairn.x * far) / out, (cairn.z * far) / out];
+      const [x, z] = at(metres + 10);
+      await lookingFrom(page, at(metres), [x, 1.58, z], by);
+    };
+    /** And on from there on foot, until that is so. */
+    const walkOn = async (until: string): Promise<void> => {
+      await page.keyboard.down('w');
+      await page.waitForFunction(`(() => { const { store, player } = window.__someMore; const out = Math.hypot(player.position.x, player.position.z); return ${until}; })()`, null, { timeout: 60_000 });
+      await page.keyboard.up('w');
+      await page.waitForTimeout(400);
+    };
+    const ofIt = (): Promise<number> => dotsOf(page, 'the_cairn', 8, true);
+    const HAS_IT = "r.discovery.happenings.some(({ secretId, waits }) => secretId === 'ff_the_fog_takes_the_cairn' && !waits)";
+    const [reach, notice] = [page.getByTestId('reach'), page.getByTestId('notice')];
+
+    await along(out - 6);
+    expect(await ofIt(), 'dots of it on a clear evening, from six metres').toBeGreaterThan(1000);
+
+    await along(3);
+    // As thick as it gets up there.
+    await page.evaluate(() => {
+      const { weather } = window.__someMore!.store.state.ritual;
+      weather.profile = { ...weather.profile, fogClosesToM: 6 };
+    });
+    await holdWeather(page, 'fog', { precipitation: 0.02, fog: 0.9, cloudCover: 0.7, windSpeed: 0.35 });
+    await page.waitForTimeout(600);
+    await advanceUntil(page, HAS_IT, 'the fog to have it', 400);
+    // Nobody is told that anything has happened, because as far as they know nothing has.
+    await along(out - 4);
+    expect(await ofIt(), 'dots of it in the fog, from four metres short of where it is').toBeLessThan(5);
+    await walkOn(`out > ${String(out + 0.6)}`);
+    expect(await ofIt(), 'and from the very middle of that').toBeLessThan(5);
+    await expect(reach).toHaveCount(0);
+    await expect(notice.filter({ hasText: 'there it is' })).toHaveCount(0);
+
+    await walkOn("store.state.ritual.discovery.happenings[0]?.told === true");
+    await expect(notice).toContainText('Ten metres further on, there it is.');
+    expect(await ofIt(), 'dots of it when they are told').toBeGreaterThan(400);
+    await capture(page, 'night-ten-metres-further-on');
+    await walkOn(`out > ${String(out + 9)}`);
+    await expect(reach).toHaveAccessibleName('Look at the waymark cairn');
+
+    // It does not go back while they are beside it, however well they can see.
+    await holdWeather(page, 'clear', CLEAR);
+    await page.waitForTimeout(3000);
+    await expect(reach).toHaveAccessibleName('Look at the waymark cairn');
+    await along(3, Math.PI);
+    await waitForWorld(page, `!${HAS_IT}`, 'it to be back');
+    await along(out - 6);
+    expect(await ofIt(), 'dots of it where it always is').toBeGreaterThan(1000);
+  });
+
   test('the middle snowfield lets go, and is another shape on every evening after', async ({ page }) => {
     await byTheFire(page, 'meltwater_cirque');
     const { bearing, distanceM } = await page.evaluate(() => window.__someMore!.store.state.ritual.water!.shore!);
@@ -895,12 +964,7 @@ test.describe('what takes place', () => {
     expect(after.fan, 'what is under it now').toBeGreaterThan(before.fan * 1.15);
 
     // "The debris fan is permanent, and the middle snowfield keeps its new shape on every future visit."
-    await page.reload();
-    await page.waitForFunction(() => Boolean(window.__someMore?.three));
-    await page.waitForTimeout(1500);
-    await act(page, 'arrive');
-    await waitForWorld(page, "r.stage === 'at-fire'", 'at the fire again');
-    await holdWeather(page, 'clear', CLEAR);
+    await comeBackOnAnother(page);
     await page.waitForTimeout(600);
     const again = await wall();
     for (const what of ['field', 'fan'] as const) expect(Math.abs(again[what] / after[what] - 1), what).toBeLessThan(0.12);
@@ -1020,14 +1084,7 @@ test.describe('what takes place', () => {
         const { three, store } = window.__someMore as unknown as Seen & { store: { state: { ritual: { gift: { there: number } } } } };
         return { shown: three.scene.getObjectByName(find).visible, many: store.state.ritual.gift.there };
       }, FIND);
-    const comeBack = async (): Promise<void> => {
-      await page.reload();
-      await page.waitForFunction(() => Boolean(window.__someMore?.three));
-      await page.waitForTimeout(1500);
-      await act(page, 'arrive');
-      await waitForWorld(page, "r.stage === 'at-fire'", 'at the fire again');
-      await holdWeather(page, 'clear', CLEAR);
-    };
+    const comeBack = (): Promise<void> => comeBackOnAnother(page);
 
     // It has never seen them before. It comes and sits there, and nothing more comes of it than that it has.
     const fox = await foxComes();

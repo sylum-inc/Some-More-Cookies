@@ -16,7 +16,7 @@ import { EVERY_CAMP, camp, growUndergrowth, type Camp } from './camp.js';
 const at = ({ x, z }: { readonly x: number; readonly z: number }): string => `${x.toFixed(3)}, ${z.toFixed(3)}`;
 
 /** Everything there that nobody has put there since, and that no tide goes over. */
-const standsIn = ({ landmarks, standing: all, wood, stones, fallen }: Camp, standing = all.filter((one) => one.id !== 'tide_pools')): Record<string, string[]> => ({
+const standsIn = ({ landmarks, standing: all, wood, stones, fallen, astray }: Camp, standing = all.filter((one) => one.id !== 'tide_pools')): Record<string, string[]> => ({
   landmarks: landmarks.map((one) => `${one.id} at ${at(one)}, turned ${one.rotation.toFixed(3)}`),
   trees: wood!.trees.map((tree) => `${tree.species} ${tree.variant} at ${at(tree)}, ${tree.scale.toFixed(3)} and turned ${tree.rotation.toFixed(3)}`),
   stones: stones.map((stone) => `${stone.shape} at ${at(stone)}`),
@@ -24,6 +24,8 @@ const standsIn = ({ landmarks, standing: all, wood, stones, fallen }: Camp, stan
   // What can be walked on and into, which for a bridge is the whole of it.
   underfoot: standing.flatMap(({ id, made }) => made.treads.map(({ from, to, wide }) => `${id} from ${from[0].toFixed(2)}, ${from[2].toFixed(2)} to ${to[0].toFixed(2)}, ${to[2].toFixed(2)}, ${wide.toFixed(2)} wide`)),
   inTheWay: standing.flatMap(({ id, made }) => made.stops.map((stop) => `${id} at ${stop.x.toFixed(2)}, ${stop.z.toFixed(2)}`)),
+  // And where one of them is in a fog, which is the same place in every one.
+  furtherOn: astray ? [`${astray.then.id} at ${at(astray.then)}`] : [],
 });
 
 describe.each(EVERY_CAMP)('%s (%s), on another evening', (id, seed) => {

@@ -1053,6 +1053,11 @@ export function focused(player: PlayerState, world: WalkableWorld, which: (one: 
   return best.interactable;
 }
 
+/** Where something with a name is now, which is where it is walked up to: there is one that is further on in a fog than it is. */
+export function nowAt<T extends { readonly id: string; readonly x: number; readonly z: number }>({ interactables }: Pick<WalkableWorld, 'interactables'>, thing: T): Interactable | T {
+  return interactables.find(({ id }) => id === thing.id) ?? thing;
+}
+
 /** Room left between a shoulder and whatever is being walked round. */
 const ROOM_M = 0.05;
 

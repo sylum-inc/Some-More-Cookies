@@ -191,6 +191,19 @@ describe('validation', () => {
     expect(wrong({ toldAtS: 5, stopsFor: 'nobody' })).toEqual(['happens.stopsFor']);
     expect(wrong({ toldAtS: 5, inWeather: ['drizzle'] })[0]).toContain('happens.inWeather');
     expect(wrong('a light goes by')).toEqual(['happens']);
+    // What ends with the weather has to say which, and does not end by itself.
+    const gone = { toldAtS: 1, begins: 'unseen', ends: 'unseen', inWeather: ['fog'] };
+    expect(wrong(gone)).toEqual([]);
+    expect(wrong({ ...gone, ends: 'at-dawn' })).toEqual(['happens.ends']);
+    expect(wrong({ ...gone, inWeather: undefined })).toEqual(['happens.inWeather']);
+    expect(wrong({ ...gone, forS: 60 })).toEqual(['happens.forS']);
+    // And what goes ten metres further on is something here, and nobody sees it go.
+    const strays = { what: 'bear_box', onM: 10 };
+    expect(wrong({ ...gone, strays })).toEqual([]);
+    expect(wrong({ ...gone, strays: { ...strays, what: 'the_cairn' } })).toEqual(['happens.strays.what']);
+    expect(wrong({ ...gone, strays: { ...strays, onM: 40 } })).toEqual(['happens.strays.onM']);
+    expect(wrong({ ...gone, strays: 'the bear box' })).toEqual(['happens.strays']);
+    expect(wrong({ toldAtS: 1, begins: 'in-sight', forS: 60, strays })).toEqual(['happens.strays']);
     // And what there is to look at is there already.
     expect(wrong({ toldAtS: 5 }, { channels: ['notes'] })).toEqual(['happens']);
   });

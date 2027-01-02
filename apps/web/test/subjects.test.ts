@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { createRitual, type RitualState, type WildlifeAnimal, type PlacedLandmark } from '@somemore/sim';
 import { subjectsInFrame } from '../src/interaction/subjects.js';
+import { inAFog } from './fog.js';
 
 /**
  * A camera at eye height looking down -Z, which is three's own default
@@ -98,6 +99,29 @@ describe('what a photograph is of', () => {
     const camera = cameraLookingForward();
     const ritual = ritualWith((r) => r.landmarks.push(landmarkAt('the_snag', 0, -9)));
     expect(subjectsInFrame(camera, ritual)).toEqual(['the_snag']);
+  });
+
+  it('has nothing in it that the fog has all of', () => {
+    const camera = cameraLookingForward();
+    const ritual = ritualWith((r) => {
+      r.landmarks.push(landmarkAt('the_snag', 0, -9));
+      r.wildlife.animals.push(animalAt('red_fox', 1, -4));
+    });
+    inAFog(6, () => expect(subjectsInFrame(camera, ritual)).toEqual(['red_fox']));
+    expect(subjectsInFrame(camera, ritual)).toEqual(['red_fox', 'the_snag']);
+  });
+
+  it('goes by where a thing is tonight, and not by where it is on other nights', () => {
+    const camera = cameraLookingForward();
+    const ritual = ritualWith((r) => r.landmarks.push(landmarkAt('the_cairn', 0, -3)));
+    const furtherOn = { interactables: [{ id: 'the_cairn', x: 0, z: -13, reach: 1.5 }] };
+    inAFog(6, () => {
+      expect(subjectsInFrame(camera, ritual)).toEqual(['the_cairn']);
+      expect(subjectsInFrame(camera, ritual, furtherOn)).toEqual([]);
+      camera.position.z = -9;
+      camera.updateMatrixWorld();
+      expect(subjectsInFrame(camera, ritual, furtherOn)).toEqual(['the_cairn']);
+    });
   });
 
   it('names the sky event only when the camera is actually aimed up at it', () => {

@@ -303,6 +303,7 @@ export const FOXGLOVE_FELLS: EnvironmentManifest = {
       channels: ['campsite-changes'],
       oneTime: false,
       leavesEvidence: null,
+      happens: { inWeather: ['fog'], begins: 'unseen', ends: 'unseen', toldAtS: 1.5, seenS: 1.5, strays: { what: 'the_cairn', onM: 10 } },
       rarity: 0.3,
       optional: true,
       gatesNothing: true,

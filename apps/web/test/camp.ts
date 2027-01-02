@@ -14,9 +14,9 @@ import { SPECIES_SPEC, trunkOf } from '../src/render/floraSpecies.js';
 import { WOODS, type SortOfWood } from '../src/render/woods.js';
 import { buildCampground, type Campground } from '../src/scene/campground.js';
 import { heapOf, type FuelPlace, type Heap } from '../src/scene/heaps.js';
-import { earthOver, standLandmarks, type StandingLandmark } from '../src/scene/landmarks.js';
+import { earthOver, landmarksCover, standLandmarks, type StandingLandmark } from '../src/scene/landmarks.js';
 import { HALT } from '../src/scene/line.js';
-import { plantUndergrowth, type Planting } from '../src/scene/undergrowth.js';
+import { plantUndergrowth, type Planting, type UndergrowthOptions } from '../src/scene/undergrowth.js';
 import type { Said } from '../src/scene/said.js';
 import { isPlantedAsWood, treeStands, type WoodTree } from '../src/scene/wood.js';
 import { campsiteRadiusM, worldContentFor } from '../src/state/worldContent.js';
@@ -72,9 +72,12 @@ export function undergrowth(id: string, seed: string): Planting[] {
 }
 
 /** The same, planted again rather than remembered, or as it is on that visit if there is as much of it. */
-export function growUndergrowth(id: string, seed: string, visitIndex = 1): Planting[] {
-  const { world, wood, keepOut, landmarks } = camp(id, seed, [], visitIndex);
-  return plantUndergrowth({
+export const growUndergrowth = (id: string, seed: string, visitIndex = 1): Planting[] => plantUndergrowth(gardenOf(id, seed, visitIndex));
+
+/** What whoever plants it is told. */
+export function gardenOf(id: string, seed: string, visitIndex = 1): UndergrowthOptions {
+  const { world, wood, keepOut, landmarks, astray } = camp(id, seed, [], visitIndex);
+  return {
     seed: world.seed,
     radius: world.radius,
     kits: getEnvironment(id)!
@@ -84,9 +87,10 @@ export function growUndergrowth(id: string, seed: string, visitIndex = 1): Plant
     ...(world.basin ? { basin: world.basin } : {}),
     trees: standing(id, seed),
     keepOut,
+    ...(astray ? { bare: landmarksCover([astray.then]) } : {}),
     landmarks,
     line: id === HALT,
-  });
+  };
 }
 
 const made = new Map<string, StandingLandmark[]>();

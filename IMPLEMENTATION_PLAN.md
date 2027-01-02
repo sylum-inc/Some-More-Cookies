@@ -2099,6 +2099,13 @@ no lamp and no beam any more, only a part of the fog that is brighter than the r
 It goes by in banks when there is a wind, and comes as near as the file says on a bad night, and not as near on a good
 one.
 
+**And in that fog the cairn is not there** (S38, fifteen of eighteen). "You walk up to the rise in thick fog and the
+waymark cairn is not on it. Ten metres further on, it is." That was told to whoever had been here for long enough on a
+second visit, by the fire and on a clear night as well, with the cairn where it always is. Now somebody who walks up there
+in a fog that is thick enough comes to a gap in the heather with nothing in it, and ten metres further on there it is, and
+then they are told what that was. Nobody ever sees it go or come back. Nothing says that there is anything going on, no tree
+or stone has been moved to make room for it, and it is where it belongs again before anybody can see that far.
+
 **With less to move, nobody is swung about** (S31). Somebody who had asked for that was spared
 the bob of the walk and the shake, which are the small part of it. They were still carried in
 along the trail, down to the coals, over to the stump, over to the machine and half way round
@@ -2133,6 +2140,8 @@ looks at every picture for two of them.
 
 What turned up on the way:
 
+- **A photograph of nothing but fog was one of everything in it.** The cairn counted as taken, and so did a fox that nobody
+  could have made out, which then knew them a little better for it.
 - **A gate nineteen metres off stood in the glow of the fire, in a fog that closes at six.** What the fog has in it was
   the colour of the fog, and had none of the fire's light behind it, and so it was there in outline. It was on the tall
   picture of a phone and hardly to be seen on the wide one.
@@ -2423,7 +2432,7 @@ Recorded plainly, because a plan that only lists wins is not a plan.
 | S35 | **At a shared fire one s'more is made at a time.** There is one stick, one stump and one machine, so the second person waits until the first has theirs off the tray, and somebody who has wandered off with the page still open in front of them keeps it. (A page that nobody is looking at lets go after five minutes.) One torch is on the wire, so only one person's light is seen by the others. When a page's world has to be put together again after a lost connection, its own small things begin again: the torch in the hand, the rod, the seat, what the landmarks have said. And a page that is opened again half-way through eating has nothing in its hand; it is in the Passport. | Two to four people are meant to be there, and most of them watch. | More than one needs intents that say which (`hold_component` and `place_component` name nothing), and a ritual that has several. |
 | S36 | ~~There is still too much to read.~~ **Closed** (Session 26). One plate of words at a time, two short rows at the most, nothing said that can be seen, each hint and each remark once ever, and lines of its own in each campsite's file (`says`). | Up to four of them were up at once, over what they were about. | — |
 | S37 | ~~Most of what there is to find is four plain shapes, and in the wrong places.~~ **Closed** (Session 26). All twenty-eight of the things that are found by getting down to them and looking are where their campsite's file says, and are what it says. What somebody finds only once leaves something behind. | They were the last of the stand-ins, and they are looked at from half a metre away. | — |
-| S38 | **Four things are told as if they had just happened, and have not.** A cairn is not where it was in the fog, somebody in a dance band scrapes a chair back: somebody who sits still for long enough is told so, and sees and hears what they did before. ~~So were fourteen more.~~ (Done, Session 26: eleven happen, and are told after, and three are there to be looked at.) Nor are the two things drawn that belong in the Passport: the permit out of the boot, and the fog's own station. | It is a promise in the game's own voice, as S29 was, and it is the eerie half of what the place is. | A file says how one goes (`secrets[].happens`), and the rest is drawing it (ARCHITECTURE 4.1ap). The list of them is in `happenings.test.ts`. |
+| S38 | **Three things are told as if they had just happened, and have not.** All three are on the radio. Somebody in a dance band scrapes a chair back, four notes of a music box come out of a creek, a hum has another set playing in it four seconds late: whoever stays tuned for long enough is told so, and hears what they did before. ~~So were fifteen more.~~ (Done, Session 26: twelve happen, and are told after, and three are there to be looked at.) Nor are the two things drawn that belong in the Passport: the permit out of the boot, and the fog's own station. | It is a promise in the game's own voice, as S29 was, and it is the eerie half of what the place is. | A file says how one goes (`secrets[].happens`), and the rest is drawing it (ARCHITECTURE 4.1ap). The list of them is in `happenings.test.ts`. |
 | S39 | ~~The wood is not where the campsite says it is kept.~~ **Closed** (Session 26). All thirty-nine woods are kept by what their campsite's file says, each of them looks like that wood, and there are as many pieces as it says there are. | It is the same as S37, and everybody who feeds the fire sees it. | — |
 | S40 | ~~There are stars in the fog.~~ **Closed** (Session 26). It has the sky in it, and everything that is further off than the campsite's file says, and the fire and the torch light it. | Nine campsites have it, and at Foxglove Fells it is the weather that the place is for. | — |
 | S7 | **Audio is unheard.** Five hundred and forty tests cover its maths, its loudness, its scheduling and whether it does what the campsites' files say it does; no human has listened to it. | The SM-01's mechanical narrative is carried by sound, and so is most of what a night is like. | Someone with speakers. `npm run audio:soundscape` leaves a WAV of each night and each far-off sound in `artifacts/audio`, and `npm run audio:record` takes them down from the game itself. |

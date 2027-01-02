@@ -83,7 +83,8 @@ import {
 import { createWholeLogGeometry, woodTexture } from '../render/firewood.js';
 import { Landmarks, touch } from './Landmarks.js';
 import { PostLamp } from './PostLamp.js';
-import { asDrawn, earthOver, highWaterBy, landmarksDrifts, landmarksIndoors, standLandmarks } from './landmarks.js';
+import { isAstray, type Astray } from './astray.js';
+import { asDrawn, earthOver, highWaterBy, landmarksCover, landmarksDrifts, landmarksIndoors, standLandmarks } from './landmarks.js';
 import { Fuel, PileAtCamp } from './Fuel.js';
 import type { FuelPlace } from './heaps.js';
 
@@ -117,6 +118,8 @@ export interface CampsiteProps {
   landmarks?: readonly PlacedLandmark[];
   /** What happened here once, for good, on an evening before this one: some of it has left its mark on them. */
   leftHere?: readonly { readonly secretId: string }[];
+  /** And the one of them that is further on in a fog. */
+  astray?: Astray | null;
   /** Walking up to one. */
   onVisitLandmark?: (id: string) => void;
   /** And where in one that has an inside. */
@@ -346,6 +349,7 @@ export function Campsite({
   onGather,
   landmarks,
   leftHere = NOTHING,
+  astray = null,
   onVisitLandmark,
   onGoIn,
   onGrown,
@@ -910,6 +914,12 @@ export function Campsite({
     () => standLandmarks({ environmentId: environmentId ?? '', seed, radius: walkableRadius, basin, ...asDrawn(terrainGrid), ...(hasLine ? { trees: seenFromAfar(wood) } : {}), landmarks: landmarks ?? [], leftHere }),
     [environmentId, seed, walkableRadius, basin, hasLine, terrainGrid, wood, landmarks, leftHere],
   );
+  /** And the one that is further on in a fog, over there. */
+  const strays = useMemo(() => {
+    if (!astray || !discovery) return null;
+    const [one] = standLandmarks({ environmentId: environmentId ?? '', seed, radius: walkableRadius, basin, ...asDrawn(terrainGrid), landmarks: [astray.placed], leftHere });
+    return one ? { one, isNow: () => isAstray(astray, discovery) } : null;
+  }, [environmentId, seed, walkableRadius, basin, terrainGrid, astray, discovery, leftHere]);
 
   /** Where no rain gets to, and nothing blows through. */
   const roofs = useMemo(() => landmarksIndoors(standing), [standing]);
@@ -946,11 +956,12 @@ export function Campsite({
         crown: SPECIES_SPEC[tree.species].crownM * tree.scale,
       })),
       keepOut,
+      ...(astray ? { bare: landmarksCover([astray.then]) } : {}),
       landmarks: landmarks ?? [],
       line: hasLine,
     });
     return hasLine ? growAlong(grown, { seed, kits: understorey, farM: LINE.halfM, height: (along, aside) => topBeside(terrainGrid, along, aside) }) : grown;
-  }, [seed, walkableRadius, understorey, standing, groundAt, terrainGrid, basin, wood, keepOut, landmarks, hasLine]);
+  }, [seed, walkableRadius, understorey, standing, groundAt, terrainGrid, basin, wood, keepOut, astray, landmarks, hasLine]);
   useEffect(() => onGrown?.(plantings), [onGrown, plantings]);
   const brushScene = useBrush(plantings, {
     seed,
@@ -2054,6 +2065,7 @@ export function Campsite({
       */}
       <Landmarks
         standing={standing}
+        astray={strays}
         settings={settings}
         water={palette.water ?? '#16242c'}
         lake={basin !== undefined && basin !== null}

@@ -59,6 +59,8 @@ export interface UndergrowthOptions {
   /** What stands over the ground: where, how thick, and how far its crown goes. */
   readonly trees?: readonly { readonly x: number; readonly z: number; readonly trunk: number; readonly crown: number }[];
   readonly keepOut?: readonly { readonly x: number; readonly z: number; readonly radius: number }[];
+  /** And where there is none of it either, though everything else grows where it would have with something there. */
+  readonly bare?: readonly { readonly x: number; readonly z: number; readonly radius: number }[];
   readonly landmarks?: readonly { readonly id: string; readonly x: number; readonly z: number }[];
   /** There is a line of rails through it. */
   readonly line?: boolean;
@@ -71,6 +73,8 @@ const BEYOND_FENCE_M = 5;
 export const TRODDEN_M = 3.4;
 /** Half the width of the path in. */
 const PATH_HALF_M = 1.15;
+/** And of one of the smaller plants. */
+const HALF_A_PLANT_M = 0.2;
 /** Which way the wind has been blowing for the last few hundred years. */
 const PREVAILING = 0.9;
 
@@ -230,6 +234,7 @@ export function plantUndergrowth(options: UndergrowthOptions): Planting[] {
   const spate = basin && inSpate(basin);
   const reach = options.radius + BEYOND_FENCE_M;
   const keepOut = options.keepOut ?? [];
+  const bare = options.bare ?? [];
   const trees = options.trees ?? [];
   const fringe = fringeOf(trees, reach);
   const trunks = bins(trees, reach);
@@ -291,7 +296,7 @@ export function plantUndergrowth(options: UndergrowthOptions): Planting[] {
       const height = kit.minHeight + (kit.maxHeight - kit.minHeight) * rng.range(Math.max(age.low, o.from ?? 0), Math.max(age.high, o.from ?? 0));
       // A mat lies along the slope under it. Everything else grows up.
       const slope = o.lies ? slopeAt(ground, x, z) : [rng.range(-0.07, 0.07), rng.range(-0.07, 0.07)];
-      plants.push({
+      const plant: Plant = {
         x,
         // Proud of the surface by more than the ripples on still water.
         y: habit?.floats ? (options.surfaceY ?? WATERLINE) + 0.035 : floor + (o.lies ? 0.012 : -0.015),
@@ -302,7 +307,8 @@ export function plantUndergrowth(options: UndergrowthOptions): Planting[] {
         leanZ: slope[1] as number,
         variant: rng.int(0, BRUSH_VARIANTS - 1),
         tone: rng.next(),
-      });
+      };
+      if (!bare.some((place) => Math.hypot(place.x - x, place.z - z) < place.radius + HALF_A_PLANT_M)) plants.push(plant);
       return true;
     };
 

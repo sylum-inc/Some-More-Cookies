@@ -114,7 +114,7 @@ describe('the storm that goes by', () => {
   ): void {
     const spec = getEnvironment('sweetgrass_coulee')!.secrets.find(({ id }) => id === GOES_BY)!.happens!;
     withSky('sweetgrass_coulee', seed, { skyEvent, skyShow: 1 }, (ritual) => {
-      const one = { secretId: GOES_BY, spec, waits: false, waitedS: 0, seconds: 0, staysS: Infinity, seenS: 0, told: false, came: 0 };
+      const one = { secretId: GOES_BY, spec, waits: false, waitedS: 0, seconds: 0, staysS: Infinity, seenS: 0, told: false, came: 0, unseenS: 0 };
       ritual.discovery.happenings.push(one);
       for (const since of seconds) {
         one.seconds = ritual.weather.elapsed = since;

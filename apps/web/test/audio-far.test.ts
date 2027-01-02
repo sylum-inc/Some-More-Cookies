@@ -160,7 +160,7 @@ describe('something a long way off', () => {
       const { ritual, asked, hear } = await evening(id);
       // Waiting for somebody to look that way, who does not.
       setPresence(ritual, { inSight: [] });
-      const going = (secretId: string) => ({ secretId, spec: { ...happens!, begins: 'in-sight' as const }, waits: true, waitedS: 0, seconds, staysS: Infinity, seenS: 0, told: false, came: 0 });
+      const going = (secretId: string) => ({ secretId, spec: { ...happens!, begins: 'in-sight' as const }, waits: true, waitedS: 0, seconds, staysS: Infinity, seenS: 0, told: false, came: 0, unseenS: 0 });
       // And something else has been going on since before that, all night, which does nothing to any of it.
       ritual.discovery.happenings.push({ ...going('the_lamp'), waits: false });
       const one = going(secretId);
@@ -182,7 +182,7 @@ describe('something a long way off', () => {
     const { happens } = getEnvironment('meltwater_cirque')!.secrets.find(({ id }) => id === 'mc_the_thaw')!;
     for (const seconds of [0, 20]) {
       const { ritual, asked, hear } = await evening('meltwater_cirque');
-      ritual.discovery.happenings.push({ secretId: 'mc_the_thaw', spec: happens!, waits: false, waitedS: 0, seconds, staysS: Infinity, seenS: 0, told: false, came: 0 });
+      ritual.discovery.happenings.push({ secretId: 'mc_the_thaw', spec: happens!, waits: false, waitedS: 0, seconds, staysS: Infinity, seenS: 0, told: false, came: 0, unseenS: 0 });
       for (let i = 0; i < 30; i++) hear(null as never);
       expect(asked.map(({ what, with: [id] }) => `${what} ${id}`)).toEqual(seconds === 0 ? ['far.play mc_the_thaw'] : []);
       if (seconds > 0) continue;
@@ -197,7 +197,7 @@ describe('something a long way off', () => {
     const { happens } = getEnvironment('sweetgrass_coulee')!.secrets.find(({ id }) => id === 'sg_storm_that_misses')!;
     const later = happens!.later!;
     const { ritual, asked, hear } = await evening('sweetgrass_coulee');
-    const storm = { secretId: 'sg_storm_that_misses', spec: happens!, waits: false, waitedS: 0, seconds: 0, staysS: Infinity, seenS: 0, told: false, came: 0 };
+    const storm = { secretId: 'sg_storm_that_misses', spec: happens!, waits: false, waitedS: 0, seconds: 0, staysS: Infinity, seenS: 0, told: false, came: 0, unseenS: 0 };
     ritual.discovery.happenings.push(storm);
     hear(null as never);
     asked.length = 0;

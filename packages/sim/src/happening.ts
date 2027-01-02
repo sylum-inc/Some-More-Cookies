@@ -42,6 +42,10 @@ export interface HappeningSpec {
    * never in front of anybody, however long they look: nobody was there.
    */
   readonly begins?: 'in-sight' | 'out-of-sight' | 'unseen';
+  /** It is over as soon as the weather it is in begins to go and nobody would see that. Left out, it goes by `forS`. */
+  readonly ends?: 'unseen';
+  /** For as long as there is any of it, one of the named things here is not where it is but so much further on, metres, for somebody who comes from the fire. */
+  readonly strays?: { readonly what: string; readonly onM: number };
   /** It gets this far, seconds, and stays there until they have seen that much of it: a light that is on when they look up, and goes out while they are looking. */
   readonly staysAtS?: number;
   /** It goes no further for as long as a torch is on it. */
@@ -72,14 +76,21 @@ export interface Happening {
   told: boolean;
   /** How much of what comes of it later has come. */
   came: number;
+  /** For how long its weather has been on the way out, and nobody would have seen it end, seconds. Only of what ends like that. */
+  unseenS: number;
 }
 
 /** What whoever draws the place has to say about somebody who is looking at it. */
 export interface Onlooker {
   /** Which of what is taking place they have in sight. Null where nobody draws it, and then there is nothing to wait for. */
   readonly inSight: readonly string[] | null;
+  /** And which of it would come or go in front of them, whether or not they know what they are looking at. */
+  readonly watched: readonly string[];
   /** And which of it their torch is on. */
   readonly lit: readonly string[];
+  /** What the weather is, and what it is on its way to, if it is on its way to anything. */
+  readonly weatherKind: WeatherKind;
+  readonly weatherNext: WeatherKind | null;
 }
 
 /** They have been looking that way, or not, for this long before it begins, seconds: it does not go out the moment they turn round to it. */
@@ -100,6 +111,7 @@ export const begin = (secretId: string, spec: HappeningSpec): Happening => ({
   seenS: 0,
   told: false,
   came: 0,
+  unseenS: 0,
 });
 
 /**
@@ -111,15 +123,27 @@ export function begunAgo(secretId: string, spec: HappeningSpec, since: number): 
   const stayed = spec.staysAtS === undefined ? 0 : Math.min(STAYS_S, Math.max(0, since - spec.staysAtS));
   const seconds = since - stayed;
   const came = spec.later?.filter(({ atS }) => atS < seconds).length ?? 0;
-  return { secretId, spec, waits: false, waitedS: 0, seconds, staysS: STAYS_S - stayed, seenS: 0, told: false, came };
+  return { secretId, spec, waits: false, waitedS: 0, seconds, staysS: STAYS_S - stayed, seenS: 0, told: false, came, unseenS: 0 };
 }
 
+/** The weather that it is in is here, and is not on its way out. */
+const isInItsWeather = ({ inWeather }: HappeningSpec, { weatherKind, weatherNext }: Onlooker): boolean =>
+  inWeather === undefined || (inWeather.includes(weatherKind) && (weatherNext === null || inWeather.includes(weatherNext)));
+
 /** A step later. */
-export function stepHappening(one: Happening, { inSight, lit }: Onlooker, dt: number): void {
+export function stepHappening(one: Happening, onlooker: Onlooker, dt: number): void {
   const { secretId, spec } = one;
+  const { inSight, watched, lit } = onlooker;
   const sees = inSight === null || inSight.includes(secretId);
+  const wouldNotice = inSight !== null && (sees || watched.includes(secretId));
+  if (spec.ends === 'unseen') {
+    const goesOn = isInItsWeather(spec, onlooker);
+    one.unseenS = goesOn || (wouldNotice && !one.waits) ? 0 : one.unseenS + dt;
+    // And it does not begin in what is left of it.
+    if (one.waits && !goesOn) return;
+  }
   if (one.waits) {
-    const ready = inSight === null || sees === (spec.begins === 'in-sight');
+    const ready = inSight === null || (spec.begins === 'in-sight' ? sees : !wouldNotice);
     one.seenS = ready ? one.seenS + dt : 0;
     one.waitedS += dt;
     const tired = spec.begins === 'out-of-sight' && one.waitedS >= PATIENCE_S;
@@ -152,4 +176,4 @@ export function comesOf(one: Happening): Later | null {
 export const canBeTold = ({ spec, seconds, seenS, waits }: Happening): boolean => !waits && seconds >= spec.toldAtS && seenS >= (spec.seenS ?? 0);
 
 /** There is no more of it. */
-export const isOver = ({ spec, seconds }: Happening): boolean => spec.forS !== undefined && seconds >= spec.forS;
+export const isOver = ({ spec, seconds, unseenS }: Happening): boolean => (spec.forS !== undefined && seconds >= spec.forS) || (spec.ends === 'unseen' && unseenS >= READY_S);

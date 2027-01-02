@@ -237,6 +237,8 @@ export interface DiscoveryObservation {
   /** Seconds of genuine stillness — `WildlifeState.stillnessSeconds` fits. */
   stillnessSeconds: number;
   weatherKind: WeatherKind;
+  /** What the weather is on its way to, if it is on its way to anything. */
+  weatherNext: WeatherKind | null;
   skyEvent: SkyEvent;
   /** What the radio is receiving, or null when it is off. */
   radio: { stationId: string | null; dial: number; band: RadioBand; clarity: number } | null;
@@ -253,6 +255,8 @@ export interface DiscoveryObservation {
   fireIntensity: number;
   /** Which of what is taking place they have in sight. Null where nobody is drawing it, and then it waits for nobody. */
   inSight: readonly string[] | null;
+  /** And which of it would come or go in front of them, whether or not they know what they are looking at. */
+  watched: readonly string[];
   /** And which of it their torch is on. */
   lit: readonly string[];
   /** Seconds since the night began, which at a shared fire is the one thing that is the same for everybody. */
@@ -264,6 +268,7 @@ export function createObservation(overrides: Partial<DiscoveryObservation> = {})
     places: [],
     stillnessSeconds: 0,
     weatherKind: 'clear',
+    weatherNext: null,
     skyEvent: 'none',
     radio: null,
     photographed: [],
@@ -273,6 +278,7 @@ export function createObservation(overrides: Partial<DiscoveryObservation> = {})
     window: 'early-night',
     fireIntensity: 0.5,
     inSight: null,
+    watched: [],
     lit: [],
     clock: 0,
     ...overrides,
@@ -575,7 +581,7 @@ function goOn(state: DiscoveryState, observation: DiscoveryObservation, dt: numb
   }
   const over = state.happenings.filter(isOver);
   if (over.length === 0) return;
-  state.quietUntil = state.elapsed + REST_S;
+  if (over.some(({ waits }) => !waits)) state.quietUntil = state.elapsed + REST_S;
   state.happenings = state.happenings.filter((one) => !isOver(one));
   for (const { secretId, told } of over) {
     // It happened, and nobody was looking. So there is nothing to say about it, and it may happen again.
@@ -590,6 +596,12 @@ const hasAnEnd = ({ waits, spec }: Happening): boolean => !waits && spec.forS !=
 
 /** Something is taking place now, and it will be over. Whatever else there is to say about the night can wait for that. */
 export const isTakingPlace = ({ happenings }: DiscoveryState): boolean => happenings.some(hasAnEnd);
+
+/** What is so wherever they are and whatever they do. */
+const BY_ITSELF: readonly DiscoveryCondition['kind'][] = ['visits', 'weather', 'time-of-night', 'sky-event'];
+
+/** It is staying where they are that brings it on, or a part of what does. */
+const comesOfStaying = ({ conditions }: SecretRuntime): boolean => conditions.some(({ kind }) => !BY_ITSELF.includes(kind));
 
 /**
  * Whether the evening has enough in it for now. One that has an end has the
@@ -647,8 +659,8 @@ export function stepDiscovery(
     runtime.heldSeconds += dt;
     if (!runtime.noticing && runtime.heldSeconds >= runtime.requiredSeconds * 0.6) {
       runtime.noticing = true;
-      // The world leans in slightly. Sound design, not a marker. Somebody who has seen it happen knows what staying does.
-      if (!happens || !runtime.before) state.events.push(buildEvent('noticing', runtime, state));
+      // The world leans in slightly. Sound design, not a marker. Somebody who has seen it happen knows what staying does, and for some of them it does nothing.
+      if ((!happens || !runtime.before) && comesOfStaying(runtime)) state.events.push(buildEvent('noticing', runtime, state));
     }
     if (runtime.heldSeconds < runtime.requiredSeconds) continue;
 

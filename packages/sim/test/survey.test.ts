@@ -300,6 +300,20 @@ describe('the ways there are from here', () => {
     expect(relativeBearing(player, 6, 0)).toBe('behind you');
   });
 
+  it('has the way to where a thing always is, until they have got there and it is further on', () => {
+    const ritual = camp([place('cairn', 9, 0)]);
+    const to = (x: number, now: number): [number, number | null] => {
+      const { eighth, paces } = waysFrom(ritual, createPlayer(vec3(x, 0, 0)), by(now, 0, 'cairn')).find(({ id }) => id === 'cairn')!;
+      return [eighth, paces];
+    };
+    expect(to(0, 9)).toEqual(to(0, 19));
+    expect(to(7, 9)).toEqual([0, 3]);
+    expect(to(7, 19)).toEqual([0, 16]);
+    // And once it is behind them that is where it is.
+    expect(to(16, 19)).toEqual([0, 4]);
+    expect(to(16, 9)).toEqual([4, 9]);
+  });
+
   it('has no number on what nobody walks to, and has that last', () => {
     const ritual = camp([place('island', 5, 0, { afar: true }), place('post', 9, 0)]);
     expect(waysFrom(ritual, createPlayer(vec3(0, 0, 0)), dry).map(({ id, paces }) => [id, paces])).toEqual([['post', 12], ['island', null]]);

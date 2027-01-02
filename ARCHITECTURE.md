@@ -641,6 +641,8 @@ fades with distance, and everything that has the sky in it, asks there.
   `fadesInTheMist` or `shadeInTheMist` for a material. Flames, sparks, steam, eyes, names, lamps and wires
   all do, and `mist.test.ts` goes through the source for one that does not. A soft shadow goes toward white,
   which is no shadow: while it stayed there were dark places in the fog with nothing over them.
+- **What it has taken is not in a photograph** (`interaction/subjects.ts`). A picture of fog was one of every animal that
+  was somewhere in it.
 
 ### 4.1f Near-plane geometry has to be looked at through the lens it is seen through
 
@@ -2082,7 +2084,7 @@ things to go and look at, so they are (4.1am).
   small new vent beside the tub, a fan of grey stones under a snowfield of another shape. What it happened to has
   something else to say for itself from then on (`says.since`).
 - **At a shared fire it goes by the clock**, which is the one thing that everybody there has in common
-  (`together`). Only what wants nothing but quiet and the right weather comes there, which is three of the eleven.
+  (`together`). Only what wants nothing but quiet and the right weather comes there, which is three of the twelve.
   What they have in sight, and what they have a torch on, is each person's own, so the light on the ridge stops
   for whoever has theirs on it and for nobody else.
 - **What it does to what can be heard** is in `DOES_TO_THE_BEDS`, beside what the far-off sounds do: whatever
@@ -2094,7 +2096,7 @@ along is on the ground there, or on top of the land as it is painted (`topOfLand
 painted tree is nearer than it is (`awayAt`), as well as behind the real ones. Through the binoculars every far lamp
 is larger by the root of what everything else is, or a porch two hundred metres off is a disc.
 
-The other four are each in the picture of whatever they happen to:
+The other five are each in the picture of whatever they happen to:
 
 - **The vents stop in the steam's own shader** (`STEAM.uSteamStops`, from when until when). What is in the air already
   goes on up, and nothing comes after it. The hiss of all three goes through one valve, and the midges that dance over
@@ -2112,8 +2114,16 @@ The other four are each in the picture of whatever they happen to:
   and not in it, so they have to be told where it is (`behindTheStorm`).
 - **A gust goes over everything that grows** (`GUST_GLSL`, in `render/floraMaterial.ts` as well now): the grass furthest
   off lies down first, and where it is strong all of it lies flat.
+- **The cairn is ten metres further on than it is** (`strays`, in `scene/astray.ts`), in a fog so thick that it could not
+  be made out from where it ought to be. This one is not for somebody who sits still but for somebody who walks up there.
+  All there is of it to see, to walk into and to walk up to is over there, and where it ought to be there is a gap in the
+  heather. It goes by its weather and not by a clock (`ends: 'unseen'`), and it neither goes nor comes back while anybody
+  could see that: whoever draws the place says which of what takes place would come or go in front of them
+  (`PresenceInput.watched`), as far as the fog lets it be seen. `ritual.landmarks` still has it where it always is, since
+  they have only misjudged it, and whoever wants to know where a thing is now asks `nowAt`. It is told to somebody who has
+  been to where it ought to be and then has it in front of them. Somebody who comes on it another way has come to a cairn.
 
-`happenings.test.ts` wants something drawn for everything that a file says happens, and has the list of the four
+`happenings.test.ts` wants something drawn for everything that a file says happens, and has the list of the three
 that are still only told. Nothing is ever to go on to that list.
 
 ### 4.2 The fidelity bump

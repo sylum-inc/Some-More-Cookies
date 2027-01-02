@@ -33,11 +33,13 @@ const HAPPENS = WITNESSED.filter(([, , { happens }]) => happens !== undefined);
 const specOf = (secretId: string): HappeningSpec => HAPPENS.find(([id]) => id === secretId)![2].happens!;
 
 /** What there is still only a sentence of. Each of these is to come off this list, and nothing is ever to go on to it. */
-const ONLY_TOLD = ['ff_the_fog_takes_the_cairn', 'ff_the_dance_band', 'cs_bridge_signal', 'ch_the_carrier_delay'];
+const ONLY_TOLD = ['ff_the_dance_band', 'cs_bridge_signal', 'ch_the_carrier_delay'];
 /** And what goes on all round them, and is no light a long way off. */
 const ALL_ROUND = ['ab_the_ground_breathes', 'mc_the_thaw'];
 /** And what is not in the country but in the sky, which `skyShow.test.ts` asks about. */
 const IN_THE_SKY = ['sg_storm_that_misses'];
+/** And what is one of the named things, and not where it is, which `astray.test.ts` asks about. */
+const FURTHER_ON = HAPPENS.filter(([, , { happens }]) => happens!.strays).map(([id]) => id);
 
 const horizons = new Map<string, Skyline>();
 function horizonOf(id: string, seed = SEEDS[0]!): Skyline {
@@ -68,7 +70,7 @@ const turn = (from: number, to: number): number => Math.atan2(Math.sin(to - from
 
 describe('what a campsite’s file says happens', () => {
   it('does, somewhere that there is to look', () => {
-    for (const [secretId, id] of HAPPENS) if (![...ALL_ROUND, ...IN_THE_SKY].includes(secretId)) expect(lightOf(secretId), `${id}: nothing draws ${secretId}`).toBeDefined();
+    for (const [secretId, id] of HAPPENS) if (![...ALL_ROUND, ...IN_THE_SKY, ...FURTHER_ON].includes(secretId)) expect(lightOf(secretId), `${id}: nothing draws ${secretId}`).toBeDefined();
     for (const secretId of ALL_ROUND) expect(specOf(secretId).seenS, `${secretId} is not to be missed by looking the other way`).toBeUndefined();
     for (const secretId of IN_THE_SKY) expect(specOf(secretId).seenS, `${secretId} can be missed by looking the other way`).toBeGreaterThan(0);
   });
@@ -88,7 +90,11 @@ describe('what a campsite’s file says happens', () => {
   });
 
   it('has words for somebody who cannot see it', () => {
-    for (const [secretId, , { happens }] of HAPPENS) if (happens!.seenS !== undefined) expect(happens!.shows, secretId).toBeTruthy();
+    for (const [secretId, , { happens }] of HAPPENS) {
+      // But nobody is ever told that something has gone that they were not to see go.
+      if (FURTHER_ON.includes(secretId)) expect([happens!.shows, happens!.heard], secretId).toEqual([undefined, undefined]);
+      else if (happens!.seenS !== undefined) expect(happens!.shows, secretId).toBeTruthy();
+    }
   });
 });
 

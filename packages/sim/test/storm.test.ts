@@ -18,6 +18,8 @@ import { LINE_LASTS, bringTheWind, createWeather, stepWeather, windAt, type Weat
 const NORTH = -Math.PI / 2;
 const EVERY_WAY = Array.from({ length: 24 }, (_, i) => -Math.PI + (i * Math.PI) / 12 + 0.05);
 const ALL_OF_IT = Array.from({ length: STORM_S + 1 }, (_, i) => i);
+/** Where nobody draws it, and for somebody who has their back to it. */
+const [NOBODY, LOOKING_AWAY] = [createObservation(), createObservation({ inSight: [] })];
 
 describe('a storm that goes by', () => {
   it('goes north from wherever it came up, and not past it', () => {
@@ -147,7 +149,7 @@ describe('what comes of something later on', () => {
     const one = begin('the_storm', STORM);
     const came: [number, Later][] = [];
     for (let i = 0; i < 60 / SIM_DT; i++) {
-      stepHappening(one, { inSight: null, lit: [] }, SIM_DT);
+      stepHappening(one, NOBODY, SIM_DT);
       for (let later = comesOf(one); later; later = comesOf(one)) came.push([one.seconds, later]);
     }
     expect(came.map(([, later]) => later)).toEqual(LATER);
@@ -157,12 +159,12 @@ describe('what comes of something later on', () => {
   it('does not come of what has not begun, or to somebody who came after it', () => {
     const waits = begin('the_storm', { ...STORM, begins: 'in-sight' });
     for (let i = 0; i < 100 / SIM_DT; i++) {
-      stepHappening(waits, { inSight: [], lit: [] }, SIM_DT);
+      stepHappening(waits, LOOKING_AWAY, SIM_DT);
       expect(comesOf(waits)).toBeNull();
     }
     const late = begunAgo('the_storm', STORM, 22);
     expect(comesOf(late)).toBeNull();
-    for (let i = 0; i < 5 / SIM_DT; i++) stepHappening(late, { inSight: null, lit: [] }, SIM_DT);
+    for (let i = 0; i < 5 / SIM_DT; i++) stepHappening(late, NOBODY, SIM_DT);
     expect(comesOf(late)).toEqual(LATER[2]);
     expect(comesOf(late)).toBeNull();
   });

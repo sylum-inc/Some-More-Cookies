@@ -611,6 +611,8 @@ export interface PresenceInput {
   onLadder: boolean;
   /** Which of what is taking place they have in sight: the ids of secrets. Null where nobody is drawing any of it. */
   inSight: readonly string[] | null;
+  /** Which of it would come or go in front of them, whether or not they know what they are looking at. */
+  watched: readonly string[];
   /** And which of it their torch is on. */
   lit: readonly string[];
 }
@@ -633,6 +635,7 @@ function createPresence(): PresenceInput {
     seatId: null,
     onLadder: false,
     inSight: null,
+    watched: [],
     lit: [],
   };
 }
@@ -2061,6 +2064,7 @@ function stepWorld(ritual: RitualState, dt: number): void {
   // Nobody has been sitting still for longer than they have been here.
   observation.stillnessSeconds = Math.min(ritual.wildlife.stillnessSeconds, ritual.discovery.elapsed);
   observation.weatherKind = ritual.weather.kind;
+  observation.weatherNext = ritual.weather.transition < 1 ? ritual.weather.nextKind : null;
   observation.skyEvent = skyEventSeen(ritual.weather);
   observation.radio = ritual.radio.on
     ? {
@@ -2081,6 +2085,7 @@ function stepWorld(ritual: RitualState, dt: number): void {
   observation.window = ritual.window;
   observation.fireIntensity = clamp01(ritual.fire.flame);
   observation.inSight = presence.inSight;
+  observation.watched = presence.watched;
   observation.lit = presence.lit;
   observation.clock = ritual.elapsed;
   // And nobody finds anything before they are: a page left open at its title is not somebody who sat and listened.
@@ -3053,6 +3058,7 @@ export function setPresence(ritual: RitualState, update: Partial<PresenceInput>)
   if (update.seatId !== undefined) presence.seatId = update.seatId;
   if (update.onLadder !== undefined) presence.onLadder = update.onLadder;
   if (update.inSight !== undefined) presence.inSight = update.inSight;
+  if (update.watched) presence.watched = update.watched;
   if (update.lit) presence.lit = update.lit;
   if (update.photographed) presence.photographed = [...presence.photographed, ...update.photographed];
 }

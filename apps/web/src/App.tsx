@@ -2819,7 +2819,7 @@ export function App({ store }: AppProps): React.ReactElement {
      * made from the same camera that produced the pixels, so what the sim is
      * told matches what the photograph actually shows.
      */
-    const subjects = subjectsInFrame(renderer.camera, ritual);
+    const subjects = subjectsInFrame(renderer.camera, ritual, walkable);
     if (subjects.length > 0) photograph(ritual, subjects);
 
     if (photo) {
@@ -2831,7 +2831,7 @@ export function App({ store }: AppProps): React.ReactElement {
       // survives a reload if it does not happen tonight.
       syncRef.current?.enqueuePhoto(photo, campsiteIdRef.current);
     }
-  }, [state.environmentId, ritual, store]);
+  }, [state.environmentId, ritual, walkable, store]);
 
   /*
    * What the fire is asking for, if anything.

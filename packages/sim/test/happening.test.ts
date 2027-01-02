@@ -7,7 +7,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { createDiscovery, createObservation, drainDiscoveryEvents, hasDiscovered, sinceBegan, stepDiscovery, type DiscoveryConfig, type DiscoveryEvent, type DiscoveryObservation, type DiscoveryState, type SecretDefinition } from '../src/discovery.js';
+import { createDiscovery, createObservation, drainDiscoveryEvents, hasDiscovered, isTakingPlace, sinceBegan, stepDiscovery, type DiscoveryConfig, type DiscoveryEvent, type DiscoveryObservation, type DiscoveryState, type SecretDefinition } from '../src/discovery.js';
 import type { HappeningSpec } from '../src/happening.js';
 import { createRitual, setPresence, stepRitual } from '../src/ritual.js';
 import { Rng } from '../src/rng.js';
@@ -112,6 +112,89 @@ describe('what takes place', () => {
     // They look round at something, and look back.
     expect(kinds(go(lamp, 3, sitting([])))).toEqual(['began']);
     expect(kinds(go(lamp, 4, sitting([LANTERN])))).toEqual(['discovered']);
+  });
+
+  describe('in a fog, and for as long as there is one', () => {
+    const CAIRN: HappeningSpec = { inWeather: ['fog'], begins: 'unseen', ends: 'unseen', toldAtS: 1.5, seenS: 1.5, strays: { what: 'the_cairn', onM: 10 } };
+    const cairn = (): DiscoveryState => made(CAIRN, { channels: ['campsite-changes'] });
+    const fog = (more: Partial<DiscoveryObservation> = {}): DiscoveryObservation => sitting([], { weatherKind: 'fog', stillnessSeconds: 0, ...more });
+    const lifting = (more: Partial<DiscoveryObservation> = {}): DiscoveryObservation => fog({ weatherNext: 'overcast', ...more });
+    const clear = (more: Partial<DiscoveryObservation> = {}): DiscoveryObservation => fog({ weatherKind: 'overcast', ...more });
+    /** One that has begun. */
+    const gone = (): DiscoveryState => {
+      const state = cairn();
+      expect(kinds(go(state, 60, fog()))).toEqual(['began']);
+      return state;
+    };
+
+    it('begins, whatever they are doing, and nobody is told that staying does anything', () => {
+      const walking = cairn();
+      expect(kinds(go(walking, 300, clear()))).toEqual([]);
+      expect(kinds(go(walking, 60, fog()))).toEqual(['began']);
+      // And it does not count as something that is going on, which other things wait for.
+      expect(isTakingPlace(walking)).toBe(false);
+    });
+
+    it('does not begin in front of anybody, though they would not know what it was', () => {
+      const stood = cairn();
+      expect(kinds(go(stood, 400, fog({ watched: [LANTERN] })))).toEqual([]);
+      expect(kinds(go(stood, 3, fog()))).toEqual(['began']);
+    });
+
+    it('nor in what is left of the fog', () => {
+      const late = cairn();
+      go(late, 400, fog({ watched: [LANTERN] }));
+      expect(late.happenings).toHaveLength(1);
+      expect(kinds(go(late, 30, lifting()))).toEqual([]);
+      expect(late.happenings).toHaveLength(0);
+      // Nothing has happened, so there is nothing to have a rest from either.
+      expect(kinds(go(late, 60, fog()))).toEqual(['began']);
+    });
+
+    it('is told when they have it in front of them, and goes on', () => {
+      const there = gone();
+      expect(kinds(go(there, 400, fog({ watched: [LANTERN] })))).toEqual([]);
+      expect(kinds(go(there, 4, fog({ inSight: [LANTERN], watched: [LANTERN] })))).toEqual(['discovered']);
+      go(there, 900, fog());
+      expect(sinceBegan(there, LANTERN)).toBeGreaterThan(1200);
+    });
+
+    it('is over as soon as the fog begins to go, if nobody would see that', () => {
+      const away = gone();
+      go(away, 3, lifting());
+      expect(sinceBegan(away, LANTERN)).toBeNull();
+      expect(hasDiscovered(away, LANTERN)).toBe(false);
+      // In the next one it may be gone again, and not for a while.
+      const next = go(away, 400, fog());
+      expect(kinds(next)).toEqual(['began']);
+      expect(next.events[0]!.at - 63).toBeGreaterThan(100);
+    });
+
+    it('and if they would, as soon as they have gone or look away', () => {
+      for (const sees of [{ watched: [LANTERN] }, { inSight: [LANTERN] }]) {
+        const beside = gone();
+        go(beside, 60, lifting(sees));
+        go(beside, 500, clear(sees));
+        expect(sinceBegan(beside, LANTERN), JSON.stringify(sees)).toBeGreaterThan(500);
+        // A glance round is not long enough.
+        go(beside, 1, clear());
+        go(beside, 1, clear(sees));
+        expect(sinceBegan(beside, LANTERN)).not.toBeNull();
+        go(beside, 2, clear());
+        expect(sinceBegan(beside, LANTERN)).toBeNull();
+      }
+    });
+
+    it('can still be told while the fog is going, to somebody who did not find it in there', () => {
+      const beside = gone();
+      expect(kinds(go(beside, 4, lifting({ inSight: [LANTERN], watched: [LANTERN] })))).toEqual(['discovered']);
+    });
+
+    it('is not for a first evening, or for a fire with other people at it', () => {
+      for (const config of [{ visitIndex: 1 }, { visitIndex: 1, together: true }]) {
+        expect(kinds(go(made(CAIRN, { channels: ['campsite-changes'] }, config), 1500, fog({ clock: 900 })))).toEqual([]);
+      }
+    });
   });
 
   it('holds nothing else up while it is only waiting to be looked at, and keeps out of its way', () => {

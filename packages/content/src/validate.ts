@@ -938,8 +938,20 @@ function validateHappens(issues: Issues, path: string, value: unknown, channels:
   }
   if (Array.isArray(channels) && channels.some((channel) => LOOKED_AT.includes(channel as string))) issues.add(path, 'is for what takes place, and this is something to look at');
   const told = num(issues, `${path}.toldAtS`, value['toldAtS'], 0, 1200);
-  const { inWeather, forS, seenS, staysAtS, begins, stopsFor, later, heard, shows } = value;
+  const { inWeather, forS, seenS, staysAtS, begins, ends, strays, stopsFor, later, heard, shows } = value;
   if (inWeather !== undefined) stringsFrom(issues, `${path}.inWeather`, inWeather, WEATHER_KINDS, 1);
+  if (ends !== undefined) {
+    oneOf(issues, `${path}.ends`, ends, ['unseen']);
+    if (inWeather === undefined) issues.add(`${path}.inWeather`, 'must say what weather it is over with, if it ends with that');
+    if (forS !== undefined) issues.add(`${path}.forS`, 'is for what ends by itself, and this ends with the weather');
+  }
+  if (strays !== undefined) {
+    if (isRecord(strays)) {
+      oneOf(issues, `${path}.strays.what`, strays['what'], landmarkIds(scene));
+      num(issues, `${path}.strays.onM`, strays['onM'], 4, 12);
+    } else issues.add(`${path}.strays`, 'must be an object');
+    if (begins !== 'unseen' || ends !== 'unseen') issues.add(`${path}.strays`, 'is never to be seen going, so it must begin and end unseen');
+  }
   if (forS !== undefined) {
     const long = num(issues, `${path}.forS`, forS, 1, 1200);
     if (long !== null && told !== null && told > long) issues.add(`${path}.toldAtS`, 'must not be after the end of it');

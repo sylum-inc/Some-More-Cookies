@@ -28,6 +28,7 @@ import {
   gatherFuel,
   LOCOMOTION,
   lookInto,
+  nowAt,
   offered,
   overTo,
   pointedAt,
@@ -109,6 +110,7 @@ import { Campsite } from './Campsite.js';
 import { Fire } from './Fire.js';
 import { Machine } from './Machine.js';
 import { Bench } from './Bench.js';
+import { LooksForIt } from './astray.js';
 import { benchEyeInWorld, overBench } from './bench.js';
 import { Carried } from './Carried.js';
 import { LAST_LOOK_S } from './carry.js';
@@ -325,6 +327,7 @@ const LONGEST_WALK = 15 / SIM_DT;
 const presenceScratch: Partial<PresenceInput> = {};
 const placesScratch: string[] = [];
 const inSightScratch: string[] = [];
+const watchedScratch: string[] = [];
 const litScratch: string[] = [];
 const NOTHING: readonly string[] = [];
 
@@ -513,7 +516,7 @@ export function World({
   const ritual = state.ritual;
   const settings = state.render;
   const qualitySettings = QUALITY[quality];
-  const { world: walkable, wood, keepOut, stones, fallen } = campground;
+  const { world: walkable, wood, keepOut, stones, fallen, astray } = campground;
   const [plantings, setPlantings] = useState<readonly Planting[]>([]);
 
   const targetRef = useRef(new THREE.Vector3(0, 0.32, 0));
@@ -665,6 +668,8 @@ export function World({
   const fold = useMemo(() => foldAt(ritual), [ritual]);
   /** How much has been seen of each of the small things there are to find. */
   const seenOf = useRef(new Seen());
+  /** And what they have seen of the one that is further on than it is. */
+  const looksForIt = useRef(new LooksForIt());
   /** Which of them they are down at. */
   const findBefore = (): PlacedFind | null => finds.find(({ id }) => id === (inspectingRef?.current ?? null)) ?? null;
   /** The ladder they are on, if what they are on is a ladder. */
@@ -1360,7 +1365,13 @@ export function World({
     if (there) putThere(moveBody);
     // What of all that is going on they can see, in the picture that is in front of them. It is not told to somebody who has a page over it.
     const isBehind = (way: THREE.Vector3): boolean => isBehindATrunk(wood?.obstacles ?? [], camera.position, way);
-    presenceScratch.inSight = store.state.overlay === 'none' ? seenBy(camera as THREE.PerspectiveCamera, isBehind, inSightScratch) : NOTHING;
+    const aPageIsUp = store.state.overlay !== 'none';
+    seenBy(camera as THREE.PerspectiveCamera, isBehind, inSightScratch);
+    if (aPageIsUp) inSightScratch.length = 0;
+    watchedScratch.length = 0;
+    if (astray) looksForIt.current.ask(astray, ritual.discovery, player, camera, aPageIsUp, inSightScratch, watchedScratch);
+    presenceScratch.inSight = inSightScratch;
+    presenceScratch.watched = watchedScratch;
     presenceScratch.lit = ritual.torch.held && ritual.torch.on && !ritual.torch.ultraviolet ? litBy(ritual.torch, litScratch) : NOTHING;
 
     advance(clock, delta, (dt) => {
@@ -1884,6 +1895,7 @@ export function World({
         fuelPlaces={campground.fuel}
         landmarks={ritual.landmarks}
         leftHere={ritual.leftHere}
+        astray={astray}
         onGrown={setPlantings}
         onVisitLandmark={(id) => {
           // Reachable only from where you are standing, for the same reason
@@ -1901,7 +1913,8 @@ export function World({
             return;
           }
           const reach = landmark.kind === 'natural' ? 2 : 1.5;
-          const inReach = Math.hypot(player.position.x - landmark.x, player.position.z - landmark.z) <= reach;
+          const now = nowAt(walkable, landmark);
+          const inReach = Math.hypot(player.position.x - now.x, player.position.z - now.z) <= reach;
           footwork(id, inReach);
           if (!inReach) return;
           const met = visitLandmark(ritual, id);

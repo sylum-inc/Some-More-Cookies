@@ -31,6 +31,8 @@ const WARP_IN_LENGTHS = 0.25;
 
 export interface LandmarksProps {
   readonly standing: readonly StandingLandmark[];
+  /** One of them, built at the other place where it sometimes is, and whether that is now. */
+  readonly astray?: { readonly one: StandingLandmark; readonly isNow: () => boolean } | null;
   readonly settings: RenderSettings;
   /** The campsite's water by night, which is the colour of the water in a trough here too. */
   readonly water: string;
@@ -133,8 +135,12 @@ export function gateSwung(seconds: number): number {
   return (open + (shut - open) * falls) * rests;
 }
 
-export function Landmarks({ standing, settings, water, lake, wind, place, weathered, fire, stopped, lending, onVisit, onGoIn }: LandmarksProps): React.ReactElement {
+export function Landmarks({ standing, astray, settings, water, lake, wind, place, weathered, fire, stopped, lending, onVisit, onGoIn }: LandmarksProps): React.ReactElement {
   const drawn = useMemo(() => standing.map(draw), [standing]);
+  /** The same one again, for the ground that it is on over there. */
+  const elsewhere = useMemo(() => (astray ? draw(astray.one) : null), [astray?.one]);
+  useEffect(() => () => elsewhere?.geometry.dispose(), [elsewhere]);
+  const strayRef = useRef<THREE.Group>(null);
   const steam = useMemo(() => steamOf(standing), [standing]);
   useEffect(() => () => steam?.dispose(), [steam]);
   useEffect(
@@ -198,6 +204,12 @@ export function Landmarks({ standing, settings, water, lake, wind, place, weathe
       group.children[0]!.visible = away < bars;
       group.visible = away >= past;
     }
+    if (strayRef.current && elsewhere) {
+      const { one, geometry } = astray!.isNow() ? elsewhere : drawn.find((here) => here.one.id === elsewhere.one.id)!;
+      strayRef.current.position.set(one.x, one.y, one.z);
+      strayRef.current.rotation.y = Math.PI / 2 - one.rotation;
+      (strayRef.current.children[0] as THREE.Mesh).geometry = geometry;
+    }
     const { wet: damp } = weathered;
     // Darker and shinier in the rain, by as much as the rocks are, where it gets to them.
     for (const own of [material, inLengths]) {
@@ -245,6 +257,7 @@ export function Landmarks({ standing, settings, water, lake, wind, place, weathe
         <group
           key={one.id}
           ref={(group) => {
+            if (one.id === elsewhere?.one.id) strayRef.current = group;
             if (!one.far) return;
             if (group) farRefs.current.set(one.id, group);
             else farRefs.current.delete(one.id);

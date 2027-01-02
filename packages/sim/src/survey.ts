@@ -27,7 +27,8 @@
 
 import { isEmberBed } from './fire.js';
 import { surveyPlace } from './place.js';
-import { focused, reachable, type PlayerState, type WalkableWorld } from './locomotion.js';
+import type { PlacedLandmark } from './landmarks.js';
+import { focused, nowAt, reachable, type PlayerState, type WalkableWorld } from './locomotion.js';
 import { wrapAngle } from './math.js';
 import { offLine, onLine } from './rail.js';
 import { animalsPresent, type RitualState } from './ritual.js';
@@ -142,6 +143,8 @@ const MOST_PLACES = 6;
 const NEAR_BY_M = 25;
 /** How far along the shore something can be and still be where the water is. */
 const AT_THE_WATER_M = 5;
+/** And from this near to where something ought to be, in a fog, it is there or it is not. */
+const COME_TO_IT_M = 6;
 
 /**
  * The ways there are from here: to the fire, to what this campsite is for, and
@@ -165,9 +168,14 @@ export function waysFrom(ritual: RitualState, player: PlayerState, world: Walkab
     eighth: eighthOf(player, at.x, at.z),
     paces: onFoot ? stepsIn(farTo(at)) : null,
   });
+  // In a fog one of them is further on than it is. It is where it always was, for whoever asks the way to it, until they have come to either of the two.
+  const whereIs = (place: PlacedLandmark): Spot => {
+    const now = nowAt(world, place);
+    return Math.min(farTo(now), farTo(place)) < COME_TO_IT_M ? now : place;
+  };
   const { activities = [] } = ritual.options.world;
   const doneAt = (id: string): (typeof activities)[number] | undefined => activities.find(({ id: what, at }) => at === id && what !== SHADOWS);
-  const places = ritual.landmarks.map((place) => way(place.id, doneAt(place.id)?.label ?? place.label, place, !place.afar));
+  const places = ritual.landmarks.map((place) => way(place.id, doneAt(place.id)?.label ?? place.label, whereIs(place), !place.afar));
   const water = world.interactables.find(({ id }) => id === 'water-edge');
   // A beck is the water, and so is a tarn.
   if (water && !ritual.landmarks.some((place) => place.kind === 'water' && Math.hypot(place.x - water.x, place.z - water.z) < AT_THE_WATER_M)) {

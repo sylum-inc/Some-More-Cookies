@@ -17,10 +17,11 @@
  * no styling in it at all.
  */
 
-import { getEnvironment } from '@somemore/content';
+import { ENVIRONMENTS, getEnvironment } from '@somemore/content';
 import type { PassportEntry, PassportState } from '../state/store.js';
 import { PixelPanel } from './PixelPanel.js';
-import { ANY_SMORE, type PanelBlock, type PhotoPixels, type SmoreMark } from './pixel/index.js';
+import { ANY_SMORE, type PanelBlock, type PhotoPixels, type PressedMark, type SmoreMark } from './pixel/index.js';
+import { LETTERS } from './radioFace.js';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
 export interface PassportProps {
@@ -192,6 +193,17 @@ export function passportPage(
   }
 
   /*
+   * What they came away with. There is no empty place for any of it: it would
+   * be a list of what there is to find.
+   */
+  const pressed = pressedIn(passport.campsites);
+  if (pressed.length > 0) {
+    blocks.push({ kind: 'heading', id: 'pressed-label', level: 2, text: 'Between the pages' });
+    testIds['pressed'] = 'passport-pressed';
+    blocks.push({ kind: 'pressed', id: 'pressed', things: pressed });
+  }
+
+  /*
    * This campsite.
    *
    * The one page that is *about a place* rather than about the player. It
@@ -209,7 +221,7 @@ export function passportPage(
         kind: 'body',
         id: 'site-sightings',
         tone: 'soft',
-        text: `Seen here: ${here.sightings.slice(0, MAX_SIGHTINGS).join(', ')}.`,
+        text: `Seen here: ${here.sightings.slice(0, MAX_SIGHTINGS).map((line) => line.replace(/\.$/, '')).join(' · ')}`,
       });
     }
     // What they came upon, by its name. What there was to be told about it they were told there.
@@ -249,6 +261,23 @@ export function passportPage(
   }
 
   return { blocks, testIds };
+}
+
+/** What of all that they came upon is in here, wherever that was. */
+export function pressedIn(campsites: PassportState['campsites']): PressedMark[] {
+  const found = new Set(Object.values(campsites).flatMap(({ secrets }) => secrets.map(({ secretId }) => secretId)));
+  return ENVIRONMENTS.flatMap(({ radio, secrets }) =>
+    secrets.flatMap(({ id, pressed, onAir }): PressedMark[] => {
+      if (pressed === undefined || !found.has(id)) return [];
+      const said = pressed.reads;
+      if (pressed.of === 'permit') {
+        const to = getEnvironment(pressed.to);
+        return to === undefined ? [] : [{ id, thing: { of: 'permit', to: to.name }, said }];
+      }
+      const station = radio.stations.find((one) => one.id === onAir?.station);
+      return station === undefined ? [] : [{ id, thing: { of: 'station', called: station.name, dial: `${LETTERS[station.band]} ${station.dial}` }, said }];
+    }),
+  );
 }
 
 /** One of theirs, as it is drawn, and as it is told to somebody who cannot see it. */

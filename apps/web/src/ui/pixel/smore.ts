@@ -36,8 +36,8 @@ const TO_A_METRE = 600;
 /** One that has slid further than this has come apart, and nobody would have put it in the machine. */
 const MOST_SLID = 7;
 
-/** Always the same numbers for the same s'more. */
-function chanceOf(seed: number): () => number {
+/** Always the same numbers for the same s'more, or for whatever else is drawn with them. */
+export function chanceOf(seed: number): () => number {
   let state = seed >>> 0 || 1;
   return () => {
     state = (state + 0x6d2b79f5) >>> 0;

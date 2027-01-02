@@ -1018,6 +1018,34 @@ test.describe('the things you find by looking', () => {
     expect(away, 'it is not on the top of the table with the initials under it').toBeLessThan(1);
   });
 
+  test('are in the Passport as soon as they have them, those that somebody takes along', async ({ page }) => {
+    await page.goto('/?camp=curio-camp&env=longlight_shore');
+    await walkIn(page);
+    /** What is between its pages, as it is read out. */
+    const book = async (): Promise<string[]> => {
+      await page.getByRole('button', { name: 'Passport', exact: true }).click();
+      const open = page.getByRole('dialog', { name: 'Campfire Passport' });
+      await expect(open).toContainText('Record of sandwiches');
+      const pressed = await open.getByTestId('passport-pressed').locator('li').allTextContents();
+      await page.getByRole('button', { name: 'Close passport' }).click();
+      await expect(open).toHaveCount(0);
+      return pressed;
+    };
+    expect(await book(), 'it says that there is something to be had').toEqual([]);
+
+    await besideFind(page, 'ls_boot_in_the_planks');
+    await page.getByRole('button', { name: 'Look closely at the boot in the planks' }).click();
+    await page.waitForFunction(() => window.__someMore!.store.state.ritual.discovery.records.some((one) => one.secretId === 'ls_boot_in_the_planks'), null, { timeout: 40_000 });
+    const permit = ['A permit for Foxglove Fells, one night, stamped and never used. There is still sand in the fold.'];
+    expect(await book()).toEqual(permit);
+
+    // And on any evening after it, when the gap in the planks is empty.
+    await page.reload();
+    await walkIn(page);
+    expect(await page.evaluate(() => window.__someMore!.finds!.map(({ id }) => id))).not.toContain('ls_boot_in_the_planks');
+    expect(await book()).toEqual(permit);
+  });
+
   for (const [env, id] of [['copperline_halt', 'ch_the_hut_shelf'], ['cedar_switchback', 'cs_hollow_cedar']] as const) test(`are indoors, some of them, and somebody who taps on one from outside goes in at the door: ${id}`, async ({ page }) => {
     await page.goto(`/?camp=curio-camp&env=${env}`);
     await walkIn(page);

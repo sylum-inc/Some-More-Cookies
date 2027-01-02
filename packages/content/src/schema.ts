@@ -681,6 +681,17 @@ export type MysteryChannel =
  * reward (§8). A one-time discovery must name the evidence it leaves behind,
  * so a player who was elsewhere still finds the story.
  */
+/**
+ * What of it is between two pages of their Passport from then on. A permit is
+ * for a night at another campsite, and has lain in the sand. A station is the
+ * one that `onAir` names, listed with where it is on the dial as they wrote that
+ * down, and a sprig of heather is laid in beside it. What `reads` says is for
+ * somebody who cannot see that.
+ */
+export type PressedEntry =
+  | { readonly of: 'permit'; readonly to: string; readonly reads: string }
+  | { readonly of: 'station'; readonly reads: string };
+
 export interface SecretEntry {
   readonly id: string;
   readonly title: string;
@@ -721,6 +732,8 @@ export interface SecretEntry {
   readonly leavesEvidence: string | null;
   /** When that is something to get down to and read: what it is called, and what is on it, for somebody who cannot see that. */
   readonly leaves?: { readonly called: string; readonly reads: string };
+  /** When that is in their Passport. */
+  readonly pressed?: PressedEntry;
   /** 0..1 how often it surfaces at all. */
   readonly rarity: number;
   readonly optional: true;

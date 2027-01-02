@@ -8,8 +8,8 @@
 import type { Rng } from '@somemore/sim';
 import { blitText } from './bitmapFont.js';
 import type { FindMaker } from './findMaker.js';
+import { widthOf, write } from './handwriting.js';
 import type { Flat } from './landmarkMaker.js';
-import { widthOf, write } from './register.js';
 import { blotches, fillCell, mix, type Ink, type Put } from './sheet.js';
 import type { Cell, Point } from './tubes.js';
 

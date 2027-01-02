@@ -332,6 +332,7 @@ export const LONGLIGHT_SHORE: EnvironmentManifest = {
       channels: ['notes', 'strange-objects'],
       oneTime: true,
       leavesEvidence: 'The gap stays empty afterward, and the permit turns up pressed in the Passport with sand still in the fold.',
+      pressed: { of: 'permit', to: 'foxglove_fells', reads: 'A permit for Foxglove Fells, one night, stamped and never used. There is still sand in the fold.' },
       rarity: 0.28,
       optional: true,
       gatesNothing: true,

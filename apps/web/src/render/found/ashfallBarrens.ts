@@ -2,9 +2,9 @@
 
 import type { FindMaker, FindModel } from '../findMaker.js';
 import { card, flat, lookingDown, paper, plume } from '../findParts.js';
+import { write } from '../handwriting.js';
 import { wood } from '../landmarkSheet.js';
 import { LAST_STAKE, LEDGE, UNDER_BENCH } from '../measures.js';
-import { write } from '../register.js';
 import { blotches, fillCell, mix } from '../sheet.js';
 import { add, cross, sub, unit, type Cell, type Point } from '../tubes.js';
 

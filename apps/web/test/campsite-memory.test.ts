@@ -28,6 +28,7 @@ import {
   vec3,
   WHISTLING,
   writeInRegister,
+  type WildlifeEvent,
   type WildlifeSpecies,
 } from '@somemore/sim';
 import { buildSnapshot } from '../src/net/memory.js';
@@ -138,6 +139,33 @@ describe('campsite memory', () => {
     expect(thrice.traces).toHaveLength(once.traces.length);
     expect(thrice.sightings).toHaveLength(once.sightings.length);
     expect(thrice.visits).toBe(once.visits);
+  });
+
+  it('has everybody who came in it once, and whoever came last first, however often the evening is written down', () => {
+    const visit = (): Store => new Store({ environmentId: 'pine_hollow', campsiteSeed: 'seen-1', world: WORLD });
+    const comes = (store: Store, speciesLabel: string, visits = 1): void => {
+      store.state.ritual.wildlifeEvents.push({ kind: 'appeared', speciesLabel, persistent: true, visits } as WildlifeEvent);
+      // The clock does it every half minute, whether anybody has come or not.
+      for (let n = 0; n < 3; n += 1) store.rememberCampsite();
+    };
+    const first = visit();
+    for (const label of ['Saw-whet owl', 'Flying squirrel', 'Saw-whet owl']) comes(first, label);
+    expect(first.campsiteMemory().sightings).toEqual(['Saw-whet owl', 'Flying squirrel']);
+    const second = visit();
+    comes(second, 'Red fox');
+    comes(second, 'Flying squirrel', 2);
+    // Who was here the night before is still in it, and is not pushed out by who is here every night.
+    expect(second.campsiteMemory().sightings).toEqual(['Flying squirrel, again.', 'Red fox', 'Saw-whet owl']);
+  });
+
+  it('puts right one in which they were written down over and over', () => {
+    const store = new Store({ environmentId: 'pine_hollow', campsiteSeed: 'seen-2', world: WORLD });
+    const passport = JSON.parse(localStorage.getItem('some-more/passport/v1') ?? '{}') as PassportState;
+    passport.campsites['seen-2']!.sightings = Array.from({ length: 40 }, (_, n) => ['Gar', 'Bullfrogs', 'Gar, again.'][n % 3]!);
+    localStorage.setItem('some-more/passport/v1', JSON.stringify(passport));
+    const next = new Store({ environmentId: 'pine_hollow', campsiteSeed: 'seen-2', world: WORLD });
+    expect(next.rememberCampsite().sightings).toEqual(['Gar, again.', 'Bullfrogs']);
+    expect(store.campsiteMemory().sightings).toEqual([]);
   });
 
   it('never stores a significance score', () => {

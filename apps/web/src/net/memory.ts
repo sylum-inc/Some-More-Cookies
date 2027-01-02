@@ -48,7 +48,7 @@
  * as they were.
  */
 
-import type { Trace, TraceDisposition, TraceKind } from '@somemore/sim';
+import { eachOnce, type Trace, type TraceDisposition, type TraceKind } from '@somemore/sim';
 import {
   CampsiteMemorySnapshotSchema,
   TRACE_LIFETIME_SECONDS,
@@ -205,10 +205,7 @@ export function applyRemoteMemory(input: {
     residents[individualId] = Math.max(residents[individualId] ?? 0, seen);
   }
 
-  const sightings: string[] = [];
-  for (const line of [...input.remote.sightings, ...input.local.sightings]) {
-    if (!sightings.includes(line)) sightings.push(line);
-  }
+  const sightings = eachOnce([...input.remote.sightings, ...input.local.sightings]);
   const constellations = [...input.remote.constellations];
   for (const id of input.local.constellations) {
     if (!constellations.includes(id)) constellations.push(id);

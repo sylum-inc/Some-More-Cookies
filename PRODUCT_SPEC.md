@@ -334,6 +334,8 @@ Four consequences are binding, not incidental:
 
 **What has not happened yet is drawn as the room left for it.** A dotted ring where a stamp goes, four mounts for a photograph, the outline of a ticket, a line to write on. A new booklet does not say four times over that it is empty.
 
+**What somebody brought back is between the pages.** A permit for somewhere else, with the sand still in its fold. A radio station that is only there in fog, with where it is on the dial in their own hand. There is no room left for either until it is there, and nothing that says so.
+
 **The conversion is complete.** It shipped in two parts, and the second part matters because a half-converted set of overlays is the same defect as none of them: the Passport, Settings and the spoken survey moved first, and the code reader (§14), the order terminal (§11) and the fireside panel (§9) followed. Every overlay in the product is now drawn in the same eleven colours and the same 5x9 face, and the CSS that used to make them — `.sm-overlay`, `.sm-panel`, the frame-and-scroll-region pair, the mark at the cut, the repainted range input — is deleted rather than left shipped.
 
 Three things the second part had to add, each recorded here because each is a decision rather than a translation:

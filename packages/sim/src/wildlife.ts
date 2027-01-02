@@ -1307,9 +1307,18 @@ export function wildlifeEvidence(
  */
 export function describeSighting(event: WildlifeEvent): string {
   if (event.persistent && event.visits > 1) {
-    return `${event.speciesLabel}, again.`;
+    return `${event.speciesLabel}${AGAIN}`;
   }
   return event.speciesLabel;
+}
+
+/** What is said of one that has been here before. */
+const AGAIN = ', again.';
+
+/** Such lines with nobody in them twice, in the order they came in. Whoever was known again in one of them still is. */
+export function eachOnce(lines: readonly string[]): string[] {
+  const bare = (line: string): string => (line.endsWith(AGAIN) ? line.slice(0, -AGAIN.length) : line);
+  return [...new Set(lines.map(bare))].map((name) => (lines.includes(name + AGAIN) ? name + AGAIN : name));
 }
 
 /** The recognisable detail of a resident, for the same purpose. */

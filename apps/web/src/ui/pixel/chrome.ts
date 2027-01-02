@@ -26,7 +26,7 @@
 import type { PanelInk } from './palette.js';
 import { bayer4x4, halftone } from './dither.js';
 import type { PanelSurface, Rect } from './surface.js';
-import { bottom, drawText, fillRect, frameRect, hLine, insetRect, pixel, right, vLine } from './surface.js';
+import { PanelBuffer, bottom, drawText, fillRect, frameRect, hLine, insetRect, pixel, putDown, right, vLine } from './surface.js';
 import { CELL_HEIGHT, measureText, wrapText } from '../../render/bitmapFont.js';
 
 /* -------------------------------------------------------------------------- */
@@ -303,6 +303,9 @@ function noise(x: number, y: number, seed: number): number {
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 }
 
+/** How many dots of its own a stamp is from side to side. */
+export const DIE = 48;
+
 export interface StampOptions {
   /** Short, uppercased on the way in. Two or three words at most. */
   readonly label: string;
@@ -333,12 +336,22 @@ export interface StampOptions {
  *
  * Two rings, an outer and an inner, because a die has two edges and a single
  * stroke reads as a hoop.
+ *
+ * In large type it is the same die with larger dots. Its words used to stay as
+ * small as they are in any type, in the middle of two thin rings that did not.
  */
 export function drawStamp(surface: PanelSurface, area: Rect, options: StampOptions): void {
   const ink = options.ink ?? 'stamp';
   const seed = options.seed >>> 0;
   const size = Math.min(area.width, area.height);
   if (size < 12) return;
+  const scale = Math.floor(size / DIE);
+  if (scale > 1) {
+    const on = new PanelBuffer(size / scale, size / scale);
+    drawStamp(on, { x: 0, y: 0, width: on.width, height: on.height }, options);
+    putDown(surface, area, on, scale);
+    return;
+  }
   const cx = area.x + area.width / 2 - 0.5;
   const cy = area.y + area.height / 2 - 0.5;
   const outer = size / 2 - 2;

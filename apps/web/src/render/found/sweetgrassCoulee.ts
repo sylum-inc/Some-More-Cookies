@@ -4,9 +4,9 @@ import type { Rng } from '@somemore/sim';
 import { blitText } from '../bitmapFont.js';
 import type { FindModel, Stage } from '../findMaker.js';
 import { crayons, facing, flag, letters, lookingDown, paper, round, scratched, type Stroke } from '../findParts.js';
+import { write } from '../handwriting.js';
 import { metal } from '../landmarkSheet.js';
 import { MAKERS_PLATE, RUB } from '../measures.js';
-import { write } from '../register.js';
 import { blotches, fillCell, mix, type Ink, type Put } from '../sheet.js';
 import { add, type Cell, type Point } from '../tubes.js';
 

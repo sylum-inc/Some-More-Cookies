@@ -2127,6 +2127,12 @@ seconds late, and when the one in the hut is switched off, that one goes on. All
 a piano, a bass, brushes, saxophones, a trumpet with a mute in it, and whoever comes upon it in the middle of a tune is in the
 middle of that tune. The other fifty stations are still to be written (S41).
 
+**And what is brought back is in the Passport** (S38, the last of it). Under the heel of a boot at Longlight Shore there is a
+permit for Foxglove Fells, and the file has it "turn up pressed in the Passport with sand still in the fold". Nothing did. It
+is between the pages now, creased in four and stamped, with the sand in the crease. So is the station that is only there in
+fog, with where it is on the dial in their own hand and a sprig of heather under a slip of paper. Each is there from the
+moment that it is found, and until then nothing in the book says that there could be anything.
+
 **With less to move, nobody is swung about** (S31). Somebody who had asked for that was spared
 the bob of the walk and the shake, which are the small part of it. They were still carried in
 along the trail, down to the coals, over to the stump, over to the machine and half way round
@@ -2161,6 +2167,13 @@ looks at every picture for two of them.
 
 What turned up on the way:
 
+- **The Passport filled up with the same few names.** Whoever had been seen tonight was put in front of "Seen here" again
+  every half minute. So the forty places there are in it were this evening's three or four animals over and over, and
+  everybody from the evenings before had gone out at the other end. Each kind is in it once now, whoever came last first.
+- **A page of the Passport could be empty.** On a phone held sideways, with the type large, a photograph was taller than the
+  page, and what does not fit is not drawn. Nobody had turned all the pages at all the sizes. Now a test does, and it found
+  headings left at the foot of a page with their pictures on the next one, letters that drifted apart as they grew, and
+  stamps whose ring got larger round words that did not.
 - **Whoever plays with the keys and nothing else heard nothing at all.** A page may be heard once somebody has pressed
   something, and it was only asked when a finger or a mouse button went down. Nor were they shown the lines that go with
   what is heard. Of a finger it is the lifting that counts, and so on a phone the whole way in was silent and the sound came
@@ -2467,7 +2480,7 @@ Recorded plainly, because a plan that only lists wins is not a plan.
 | S35 | **At a shared fire one s'more is made at a time.** There is one stick, one stump and one machine, so the second person waits until the first has theirs off the tray, and somebody who has wandered off with the page still open in front of them keeps it. (A page that nobody is looking at lets go after five minutes.) One torch is on the wire, so only one person's light is seen by the others. When a page's world has to be put together again after a lost connection, its own small things begin again: the torch in the hand, the rod, the seat, what the landmarks have said. And a page that is opened again half-way through eating has nothing in its hand; it is in the Passport. | Two to four people are meant to be there, and most of them watch. | More than one needs intents that say which (`hold_component` and `place_component` name nothing), and a ritual that has several. |
 | S36 | ~~There is still too much to read.~~ **Closed** (Session 26). One plate of words at a time, two short rows at the most, nothing said that can be seen, each hint and each remark once ever, and lines of its own in each campsite's file (`says`). | Up to four of them were up at once, over what they were about. | — |
 | S37 | ~~Most of what there is to find is four plain shapes, and in the wrong places.~~ **Closed** (Session 26). All twenty-eight of the things that are found by getting down to them and looking are where their campsite's file says, and are what it says. What somebody finds only once leaves something behind. | They were the last of the stand-ins, and they are looked at from half a metre away. | — |
-| S38 | **Two things are said to be in the Passport, and are not.** The permit out of the boot at Longlight Shore, "with sand still in the fold". And the fog's own station at Foxglove Fells, with where it is on the dial "written in by hand" and a sprig of heather. ~~And eighteen things were told as if they had just happened, and had not.~~ (Done, Session 26: fifteen happen, and are told after, and three are there to be looked at.) | It is a promise in the game's own voice, as S29 was, and each of these is had only once. | `leavesEvidence` in each file says what it is. The Passport is drawn by `ui/pixel`. |
+| S38 | ~~Eighteen things are told as if they had just happened, and have not.~~ **Closed** (Session 26). Fifteen happen, and are told after, and three are there to be looked at. What two of them are said to leave in the Passport is in it. | It was a promise in the game's own voice, as S29 was, and it is the eerie half of what the place is. | — |
 | S39 | ~~The wood is not where the campsite says it is kept.~~ **Closed** (Session 26). All thirty-nine woods are kept by what their campsite's file says, each of them looks like that wood, and there are as many pieces as it says there are. | It is the same as S37, and everybody who feeds the fire sees it. | — |
 | S40 | ~~There are stars in the fog.~~ **Closed** (Session 26). It has the sky in it, and everything that is further off than the campsite's file says, and the fire and the torch light it. | Nine campsites have it, and at Foxglove Fells it is the weather that the place is for. | — |
 | S41 | **What a radio station plays is not what its note says it plays.** ~~And two bands out of three could not be tuned by hand.~~ (Done, Session 26.) Each of the fifty-four is written down: steel guitar with long silences between the records, the height of a river at fourteen named places, nine notes on something like a xylophone for eleven minutes, dead air with a heartbeat under it. What comes out of fifty of them is one of six recipes, by what kind of a station it is, and two stations of a kind could be one and the same. Nor do those come and go as their notes say, with the wind or the aurora, or after midnight. ~~Four of them play what they should, and one of those is only there in fog and one only out on the bridge.~~ (Done, Session 26.) | It is most of what there is to hear at a campsite besides the night, and finding out who is there is what the dial is for. | A station's file says what comes after what (`plays`) and when it is there at all (`comesIn`), and `audio/stations.ts` has a score for each thing that can be in that (ARCHITECTURE 4.1aq). |

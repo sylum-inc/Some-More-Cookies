@@ -41,7 +41,8 @@ import {
 } from '@somemore/sim';
 import { CAPSTONE } from '../src/render/landmarkModels.js';
 import { internalRenderSize, QUALITY } from '../src/render/ps1.js';
-import { DRAWN, OpenBook, Pages, REGISTER_SHEET, SLOTS, draw, linesOf, paintPage, pencilIn, viewOf, widthOf, type View } from '../src/render/register.js';
+import { linesOf, widthOf } from '../src/render/handwriting.js';
+import { DRAWN, OpenBook, Pages, REGISTER_SHEET, SLOTS, draw, paintPage, pencilIn, viewOf, type View } from '../src/render/register.js';
 import { paintStrip } from '../src/render/skyline.js';
 import { whoHasThem, type HandRig, type Lit } from '../src/scene/HandLights.js';
 import {

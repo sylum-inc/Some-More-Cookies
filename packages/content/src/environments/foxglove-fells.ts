@@ -322,6 +322,7 @@ export const FOXGLOVE_FELLS: EnvironmentManifest = {
       happens: { forS: 9, toldAtS: 7.5, seenS: 6.5, heard: 'A chair scrapes, and then four words' },
       oneTime: true,
       leavesEvidence: 'The station is afterwards listed in the Passport with the dial position written in by hand, and the entry has a small pressed sprig of heather in it.',
+      pressed: { of: 'station', reads: 'Only there in fog. AM 1278, written in by hand. There is a sprig of heather pressed beside it.' },
       rarity: 0.14,
       optional: true,
       gatesNothing: true,

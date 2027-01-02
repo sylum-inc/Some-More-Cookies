@@ -340,7 +340,7 @@ elements that have to agree about their own thickness.
 The pages (Passport, Settings, the terminal, the code reader, the fireside) are
 drawn by `ui/pixel/`. `layoutPanel(spec)` is pure and says where every line and
 control goes; `drawPanel` paints that; and `PixelPanel` lays a real DOM control
-over each drawn one, inside a real scroller. Three things in it are easy to
+over each drawn one, inside a real scroller. Some things in it are easy to
 undo by accident:
 
 - `restAt` stops a scrolled page on a row the layout names, so nothing is cut
@@ -354,10 +354,19 @@ undo by accident:
 
 - The way out is a tab on the corner of the page and not in it (`closeRect`).
   Inside, it covered the end of whatever line had been scrolled up beside it.
+- A heading is on the same page as the first of what is under it, wherever a page
+  has room for the two. What is taller than a page is not drawn at all, so a
+  photograph or a stamp is made small enough to go under its heading.
+  `overlay-panels.test.ts` turns every page of every panel, on nine sizes of
+  screen and at three sizes of type, and wants something on each.
+- What gets larger with the type does it by whole numbers, and all of it does. A
+  stamp's ring grew and its words did not.
 
 What a page has no use for words for is drawn: the keys as keys, and the places
 where stamps, photographs and tickets will go (`ui/pixel/places.ts`). Each has a
-sentence in the DOM for somebody who is having the page read to them.
+sentence in the DOM for somebody who is having the page read to them. What somebody
+brought back from a campsite is between the pages (`ui/pixel/pressed.ts`), and there is
+no place kept for it: that would be a list of what there is to find.
 
 Every HUD channel draws on **one shared plate** (`ui/styles.ts`): warm-black,
 square-cornered, with a stamped rule down its leading edge. Before that each
@@ -1964,8 +1973,13 @@ many visits ago that was, `LEFT` is what each is now, and the model of what it i
 lies (`Made.keeps`) unless that is where it was. Nobody can get down to it, and nothing is said about
 it. The one that is there to be read is the exception (`leaves` in the campsite's file, `Curio.reads`): a
 card between two planks at Longlight Shore, which is got down to like anything there is to find, and says
-what is written on it and no more. The boot heel leaves nothing, because what was in it belongs in the
-Passport, and that is not drawn yet.
+what is written on it and no more.
+
+**Two of them are in the Passport** (`pressed` in the campsite's file), from the moment they are found. The
+boot heel leaves nothing where it was, because what was under it is a permit for Foxglove Fells, and that is
+between the pages with the sand still in its fold. And whoever heard the chair in the recording has that
+station in there, with where it is on the dial in their own hand (`render/handwriting.ts`, which the register
+is written in as well) and a sprig of heather beside it.
 
 All thirty-one have a place, one to three to a campsite, and the register in its tin is one of them
 (4.1ae). A new one wants an entry in its campsite's file, a name that goes after "look closely at"

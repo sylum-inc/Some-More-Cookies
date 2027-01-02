@@ -2890,6 +2890,12 @@ export function App({ store }: AppProps): React.ReactElement {
     hadMore.current = state.noticeMore;
   }, [state.notice, state.noticeMore]);
 
+  /** What they have just come upon is in there already, and not from the next time the evening is written down. */
+  const openPassport = useCallback(() => {
+    store.rememberCampsite();
+    store.setOverlay('passport');
+  }, [store]);
+
   const handlePhoto = useCallback(() => {
     const renderer = rendererRef.current;
     if (!renderer) return;
@@ -2915,14 +2921,14 @@ export function App({ store }: AppProps): React.ReactElement {
 
     if (photo) {
       store.addPhoto(photo);
-      store.setOverlay('passport');
+      openPassport();
       // The photograph is already in the Passport as a data URL, which is what
       // the player is looking at. Whether it also reaches object storage is a
       // background fact they are never asked to care about, and the queue
       // survives a reload if it does not happen tonight.
       syncRef.current?.enqueuePhoto(photo, campsiteIdRef.current);
     }
-  }, [state.environmentId, ritual, walkable, store]);
+  }, [state.environmentId, ritual, walkable, store, openPassport]);
 
   /*
    * What the fire is asking for, if anything.
@@ -3260,7 +3266,7 @@ export function App({ store }: AppProps): React.ReactElement {
               ),
             }
           : {})}
-        onOpenPassport={() => store.setOverlay('passport')}
+        onOpenPassport={openPassport}
         onOpenSettings={() => store.setOverlay('settings')}
         onFinishRoasting={handleFinishRoasting}
         onTakeSandwich={handleTakeSandwich}

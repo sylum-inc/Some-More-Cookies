@@ -73,6 +73,7 @@ import { Scan, scanPage } from '../src/ui/Scan.js';
 import { Terminal, terminalPage } from '../src/ui/Terminal.js';
 import { CampfirePanel, campfirePage } from '../src/ui/Campfire.js';
 import { waysPage } from '../src/ui/Hud.js';
+import { bezelInset } from '../src/ui/Frame.js';
 import { closeRect, overlayPage, overlayView } from '../src/ui/PixelPanel.js';
 import { GLOBAL_CSS, TOKENS } from '../src/ui/styles.js';
 import { hasGlyph } from '../src/render/bitmapFont.js';
@@ -93,6 +94,7 @@ import {
   toScreen,
   type PanelBlock,
   type PanelLayout,
+  type PressedMark,
 } from '../src/ui/pixel/index.js';
 import { DEFAULT_ACCESSIBILITY, DEFAULT_AUDIO, type PassportState } from '../src/state/store.js';
 import { DEFAULT_RENDER_SETTINGS } from '../src/render/ps1.js';
@@ -111,6 +113,18 @@ const PASSPORT: PassportState = {
   linkedProvider: 'none',
   redeemedCodes: [],
 };
+
+/** Somebody who has come upon one thing at each of a few campsites. */
+function foundAt(at: Readonly<Record<string, readonly [environmentId: string, secretId: string]>>, visits = 2): PassportState {
+  const campsites = Object.entries(at).map(([seed, [environmentId, secretId]]) => [
+    seed,
+    { campsiteSeed: seed, environmentId, visits, lastVisitAt: 0, secrets: [{ secretId, at: 1, visitIndex: 1, oneTime: true, evidence: '' }], residents: {}, traces: [], sightings: [], constellations: [] },
+  ]);
+  return { ...PASSPORT, campsites: Object.fromEntries(campsites) as PassportState['campsites'] };
+}
+
+/** In which order the files are. */
+const order = (secretId: string): number => ENVIRONMENTS.flatMap(({ secrets }) => secrets).findIndex(({ id }) => id === secretId);
 
 function settingsMarkup(scale = 1): string {
   return renderToStaticMarkup(
@@ -173,6 +187,14 @@ function makeSandwich(): SandwichRecord {
 }
 
 const SANDWICH = makeSandwich();
+
+/** A booklet with something in every part of it. */
+const FULL: PassportState = {
+  ...foundAt({ shore: ['longlight_shore', 'ls_boot_in_the_planks'], fells: ['foxglove_fells', 'ff_the_dance_band'] }),
+  stamps: ['stamp-golden', 'stamp-first-night'],
+  photos: ['The fire', 'Something moved by the water, at Longlight Shore', 'The pines'].map((caption, n) => ({ id: `p${n}`, dataUrl: '', caption, takenAt: 0, environmentId: 'longlight_shore', stage: 'at-fire' })) as unknown as PassportState['photos'],
+  entries: Array.from({ length: 3 }, (_, n) => ({ id: SANDWICH.id, sandwich: { ...SANDWICH, seed: n + 1 }, savedAt: Date.UTC(2026, 4, 12 + n, 22) })),
+};
 
 const SCAN_STATE: ScanState = {
   stage: 'idle',
@@ -433,8 +455,8 @@ const PAGES: readonly (readonly [string, readonly PanelBlock[]])[] = [
 /** As it is drawn, by how many eighths of a turn to the right it is. */
 const ARROW_OF = ['↑', '↗', '→', '↘', '↓', '↙', '←', '↖'];
 
-function laidOut(blocks: readonly PanelBlock[], [width, height]: readonly [number, number], text: number) {
-  const { view, spec } = overlayPage(width, height, 10, blocks, text);
+function laidOut(blocks: readonly PanelBlock[], [width, height]: readonly [number, number], text: number, inset = 10) {
+  const { view, spec } = overlayPage(width, height, inset, blocks, text);
   return { view, spec, layout: layoutPanel(spec) };
 }
 
@@ -650,6 +672,26 @@ describe('getting to all of a page', () => {
     }
   });
 
+  it('has something on every page, and no heading by itself at the foot of one', () => {
+    for (const [name, blocks] of [...PAGES, ['a full booklet', passportPage(FULL, FULL.campsites['shore'], true).blocks] as const]) {
+      // And the smallest phones there are, which are the lowest pages there are.
+      for (const size of [...WINDOWS, [667, 375], [568, 320], [320, 568]] as const) {
+        for (const text of [1, 1.45, 1.8]) {
+          const { spec, layout } = laidOut(blocks, size, text, bezelInset(size[0], true));
+          for (const { top } of layout.scroll.rows) {
+            const shown = layoutPanel({ ...spec, scrollTop: top });
+            const last = shown.blocks.filter((block) => block.visible).pop();
+            const where = `${last?.id} at ${top}: ${name} at ${size.join('x')}, text ${text}`;
+            expect(last, where).toBeDefined();
+            if (shown.cut === null || last!.kind !== 'heading') continue;
+            // The largest type on the lowest page of all: a print small enough to go under that would be a stamp.
+            expect([size.join('x'), text, last!.id], where).toEqual(['568x320', 1.8, 'photos-label']);
+          }
+        }
+      }
+    }
+  });
+
   it('keeps the reader on the same line when the window changes or somebody leaves', () => {
     const topBlock = (layout: PanelLayout): string =>
       layout.blocks.find((block) => block.rect.y + block.rect.height > layout.content.y)!.id;
@@ -667,7 +709,9 @@ describe('getting to all of a page', () => {
     const before = layoutPanel({ ...wide.spec, scrollTop: second.rect.y - wide.layout.content.y });
     const alone = laidOut(fire.filter((block) => !block.id.endsWith('acct-0')), [1280, 720], 1);
     const after = layoutPanel({ ...alone.spec, scrollTop: keepPlace(before, alone.layout, null) });
-    expect([topBlock(before), topBlock(after)]).toEqual(['who-acct-1', 'who-acct-1']);
+    expect(topBlock(before)).toBe('who-acct-1');
+    // Who was second is first now, and the name of the list has come down to them.
+    expect(after.blocks.filter((block) => block.visible).slice(0, 2).map(({ id }) => id)).toEqual(['roster-label', 'who-acct-1']);
   });
 
   it('keeps the line somebody is writing in the picture while the others talk', () => {
@@ -868,6 +912,39 @@ describe('what the Passport prints', () => {
       for (const { title } of secrets) expect(printed, id).toContain(title);
       expect(printed, id).not.toMatch(/_|leaves behind/);
     }
+  });
+
+  it('says once who has been seen there', () => {
+    const here = { environmentId: 'longlight_shore', visits: 2, lastVisitAt: 0, secrets: [], residents: {}, traces: [], sightings: ['Beach fox, again.', 'Sand crabs', 'Sanderlings'], constellations: [] } as unknown as PassportState['campsites'][string];
+    const { blocks } = passportPage(PASSPORT, here, true);
+    expect(blocks.find(({ id }) => id === 'site-sightings')).toMatchObject({ text: 'Seen here: Beach fox, again · Sand crabs · Sanderlings' });
+  });
+
+  it('has nothing between its pages, nor room for it, until they have come upon it', () => {
+    const between = (passport: PassportState, here?: PassportState['campsites'][string]): readonly PressedMark[] | undefined => {
+      const { blocks, testIds } = passportPage(passport, here, true);
+      const at = blocks.findIndex(({ kind }) => kind === 'pressed');
+      expect(blocks.some((block) => block.kind === 'heading' && block.text === 'Between the pages')).toBe(at > 0);
+      expect('pressed' in testIds).toBe(at > 0);
+      const block = blocks[at];
+      return block?.kind === 'pressed' ? block.things : undefined;
+    };
+    expect(between(PASSPORT)).toBeUndefined();
+    // There is a good deal else to come upon, and none of that is in here.
+    expect(between(foundAt({ shore: ['longlight_shore', 'ls_light_stutters'], grove: ['pine_hollow', 'ph_lantern_on_the_road'] }))).toBeUndefined();
+    const shore = foundAt({ shore: ['longlight_shore', 'ls_boot_in_the_planks'] });
+    const permit = { id: 'ls_boot_in_the_planks', thing: { of: 'permit', to: 'Foxglove Fells' } };
+    expect(between(shore)).toMatchObject([permit]);
+    // It goes where they go, and is there from the first evening on.
+    const fells = foundAt({ shore: ['longlight_shore', 'ls_boot_in_the_planks'], fells: ['foxglove_fells', 'ff_the_dance_band'] }, 1);
+    const { radio } = ENVIRONMENTS.find(({ id }) => id === 'foxglove_fells')!;
+    const { name, dial } = radio.stations.find(({ id }) => id === 'fog_station')!;
+    for (const here of [undefined, fells.campsites['fells'], fells.campsites['shore']]) {
+      expect(between(fells, here)).toMatchObject([permit, { id: 'ff_the_dance_band', thing: { of: 'station', called: name, dial: `AM ${dial}` } }].sort((a, b) => order(a.id) - order(b.id)));
+    }
+    // And is told to whoever cannot see it.
+    const html = passportMarkup(1, fells);
+    for (const words of ['data-testid="passport-pressed"', 'A permit for Foxglove Fells, one night, stamped and never used.', 'AM 1278, written in by hand.']) expect(html).toContain(words);
   });
 
   it('keeps the stub a reader can find', () => {

@@ -4,6 +4,7 @@ import {
   createWildlifeInput,
   drainWildlifeEvents,
   describeSighting,
+  eachOnce,
   presentAnimals,
   residents,
   speciesAppearanceRate,
@@ -366,6 +367,12 @@ describe('persistent individuals', () => {
     expect(event).not.toBeNull();
     expect((event as WildlifeEvent).visits).toBeGreaterThan(4);
     expect(describeSighting(event as WildlifeEvent)).toBe('Pine squirrel, again.');
+  });
+
+  it('names nobody twice, and still knows whom it has met before', () => {
+    expect(eachOnce([])).toEqual([]);
+    expect(eachOnce(['Gar', 'Raccoon', 'Gar', 'Raccoon, again.', 'Barred owl', 'Gar'])).toEqual(['Gar', 'Raccoon, again.', 'Barred owl']);
+    expect(eachOnce(['Raccoon, again.', 'Raccoon'])).toEqual(['Raccoon, again.']);
   });
 });
 

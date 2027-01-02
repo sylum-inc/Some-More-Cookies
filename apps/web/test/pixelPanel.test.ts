@@ -160,6 +160,15 @@ function page(): PanelBlock[] {
       // More than there is room for in a row on any page in this file, and the longest name there is.
       smores: ['Immaculate', 'Golden', 'Snowdrift', 'Lopsided', 'Midnight', 'Ember'].map((name, n) => ({ id: `${name}-${n}`, look: { ...ANY_SMORE, crumbs: 1, smear: 1, frost: n / 5, seed: n + 1 }, name, when: '28 Sept 2026', said: `${name}, 28 Sept 2026.` })),
     },
+    { kind: 'heading', id: 'pressed-label', level: 2, text: 'Between the pages' },
+    {
+      kind: 'pressed',
+      id: 'pressed',
+      things: [
+        { id: 'permit', thing: { of: 'permit', to: 'Foxglove Fells' }, said: 'A permit.' },
+        { id: 'station', thing: { of: 'station', called: 'Only there in fog', dial: 'AM 1278' }, said: 'A station.' },
+      ],
+    },
   ];
 }
 
@@ -411,6 +420,27 @@ describe('the cut at the bottom of a scroll region', () => {
     }
   });
 
+  it('never comes between a heading and the first row of what is under it', () => {
+    const leftAlone = (rect: Rect): string[] => {
+      const blocks = page();
+      const { scroll } = layoutPanel({ rect, blocks });
+      const alone = new Set<string>();
+      for (const { top } of scroll.rows) {
+        const shown = layoutPanel({ rect, blocks, scrollTop: top });
+        const seen = shown.blocks.filter((block) => block.visible);
+        const [first, last] = [seen[0]!, seen[seen.length - 1]!];
+        // By itself at the foot of one, or still on the page before while this one begins with what it is the name of.
+        if (shown.cut !== null && last.kind === 'heading') alone.add(last.id);
+        const before = shown.blocks[shown.blocks.indexOf(first) - 1];
+        if (before?.kind === 'heading' && first.rect.y === shown.content.y) alone.add(before.id);
+      }
+      return [...alone];
+    };
+    for (const rect of [SHORT, TALL]) expect(leftAlone(rect)).toEqual([]);
+    // Where a page is too low for the two of them they are two, and it can still be got past.
+    expect(leftAlone({ ...SHORT, height: 80 })).toEqual(['pressed-label']);
+  });
+
   it('reserves its mark below the last line rather than screening the type', () => {
     /*
      * `styles.ts`: "every scroll region adds it to its own bottom padding so
@@ -623,6 +653,24 @@ describe('what actually gets drawn', () => {
       }
     }
     expect(differences).toBeGreaterThan(0);
+  });
+
+  it('makes a stamp larger and not only the ring round it', () => {
+    const die = (size: number): PanelBuffer => {
+      const buffer = new PanelBuffer(size, size);
+      drawStamp(buffer, { x: 0, y: 0, width: size, height: size }, { label: 'first night', seed: 7 });
+      return buffer;
+    };
+    const [small, large] = [die(48), die(144)];
+    for (let y = 0; y < 144; y += 1) for (let x = 0; x < 144; x += 1) expect(large.get(x, y)).toBe(small.get(Math.floor(x / 3), Math.floor(y / 3)));
+  });
+
+  it('sets a heading no wider apart in large type than in small', () => {
+    const wide = (scale: number): number => {
+      const layout = layoutPanel({ rect: { x: 0, y: 0, width: 4000, height: 400 }, scale, blocks: page() });
+      return layout.blocks.find(({ id }) => id === 'pressed-label')!.lines[0]!.rect.width / scale;
+    };
+    for (const scale of [2, 3, 4]) expect(wide(scale)).toBe(wide(1));
   });
 
   it('keeps a stamp inside its own die', () => {

@@ -934,6 +934,19 @@ function validateOnAir(issues: Issues, path: string, value: unknown, radio: unkn
   if (besides !== undefined) oneOf(issues, `${path}.besides`, besides, isRecord(radio['leftOn']) ? [radio['leftOn']['station'] as string] : []);
 }
 
+/** What of it goes into the Passport, and what is on that. To be listed as a station it has to be on the radio. */
+function validatePressed(issues: Issues, path: string, value: unknown, onAir: unknown): void {
+  if (!isRecord(value)) {
+    issues.add(path, 'must be an object');
+    return;
+  }
+  const { of } = value;
+  oneOf(issues, `${path}.of`, of, ['permit', 'station']);
+  if (of === 'permit') str(issues, `${path}.to`, value['to'], 64);
+  if (of === 'station' && onAir === undefined) issues.add(`${path}.of`, 'must be a permit, or be on the radio');
+  str(issues, `${path}.reads`, value['reads'], 100);
+}
+
 /** How they are found that there is something to look at, and nothing that has to happen first. */
 const LOOKED_AT: readonly string[] = ['notes', 'strange-objects', 'serial-numbers', 'diagnostics'];
 
@@ -1085,6 +1098,10 @@ function validateSecrets(issues: Issues, path: string, value: unknown, activitie
       }
     } else if (evidence !== null) {
       issues.add(`${ePath}.leavesEvidence`, 'must be null for a repeatable discovery');
+    }
+    if (entry['pressed'] !== undefined) {
+      if (!oneTime) issues.add(`${ePath}.pressed`, 'must be what is left of a one-time discovery');
+      validatePressed(issues, `${ePath}.pressed`, entry['pressed'], entry['onAir']);
     }
     const leaves = entry['leaves'];
     if (leaves === undefined) return;

@@ -468,6 +468,14 @@ function semanticsFor(
           ))}
         </ul>
       );
+    case 'pressed':
+      return (
+        <ul {...attrs}>
+          {source.things.map(({ id, said }) => (
+            <li key={id}>{said}</li>
+          ))}
+        </ul>
+      );
     case 'places':
       return <p {...attrs}>{source.said}</p>;
     case 'keys':

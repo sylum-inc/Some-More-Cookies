@@ -3,10 +3,10 @@
 import type { Handwriting, Rng } from '@somemore/sim';
 import type { FindModel } from '../findMaker.js';
 import { flag, flat, letters, lookingDown, paper, rim } from '../findParts.js';
+import { linesOf, write } from '../handwriting.js';
 import type { Flat } from '../landmarkMaker.js';
 import { wood } from '../landmarkSheet.js';
 import { CACHE, HOLLOW } from '../measures.js';
-import { linesOf, write } from '../register.js';
 import { blotches, fillCell, mix, type Ink, type Put } from '../sheet.js';
 import type { Cell, Point } from '../tubes.js';
 

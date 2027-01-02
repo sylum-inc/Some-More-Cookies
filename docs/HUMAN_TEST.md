@@ -238,6 +238,8 @@ Open it.
 - Is there anything in it that looks like a score, a percentage, a completion
   meter, or an "X of Y"? **There must not be.** If you can find one, that is a
   defect regardless of how it got there.
+- There is a boot in the planks at `longlight_shore`. Once you have found it, is there
+  something in here that was not before, and can you tell what it is?
 
 ---
 

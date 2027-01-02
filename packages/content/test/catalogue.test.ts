@@ -189,6 +189,40 @@ describe('validation', () => {
     expect(wrong({ ...is, things: Array.from({ length: 6 }, () => 'spoon') })).toEqual(['brought.things']);
   });
 
+  it('puts into the Passport what the files say is in there from then on, and nothing else', () => {
+    for (const { radio, secrets } of ENVIRONMENTS) {
+      for (const { id, leavesEvidence, onAir, pressed } of secrets) {
+        expect(pressed !== undefined, id).toBe(/\bPassport\b/.test(leavesEvidence ?? ''));
+        if (pressed === undefined) continue;
+        // Whoever cannot see it is told what it is in the words that are on it.
+        if (pressed.of === 'permit') {
+          expect(pressed.reads, id).toContain(ENVIRONMENTS.find((one) => one.id === pressed.to)!.name);
+        } else {
+          const station = radio.stations.find((one) => one.id === onAir!.station)!;
+          for (const words of [station.name, String(station.dial)]) expect(pressed.reads, id).toContain(words);
+        }
+      }
+    }
+  });
+
+  it('turns away what nobody could put between two pages', () => {
+    const wrong = (campsite: string, pressed: unknown, more: Record<string, unknown> = {}): string[] => {
+      const base = ENVIRONMENTS.find(({ id }) => id === campsite)!;
+      return validateEnvironment({ ...base, secrets: base.secrets.map((secret) => (secret.pressed ? { ...secret, ...more, pressed } : secret)) }).map(({ path }) => path.replace(/^.*\]\./, ''));
+    };
+    const permit = { of: 'permit', to: 'pine_hollow', reads: 'A permit for Pine Hollow.' };
+    expect(wrong('longlight_shore', permit)).toEqual([]);
+    expect(wrong('longlight_shore', { ...permit, to: undefined })).toEqual(['pressed.to']);
+    expect(wrong('longlight_shore', { ...permit, reads: '' })).toEqual(['pressed.reads']);
+    expect(wrong('longlight_shore', 'a permit')).toEqual(['pressed']);
+    expect(wrong('longlight_shore', { ...permit, of: 'feather' })).toEqual(['pressed.of']);
+    // A station is one that they have heard.
+    expect(wrong('longlight_shore', { of: 'station', reads: 'A station.' })).toEqual(['pressed.of']);
+    expect(wrong('foxglove_fells', { of: 'station', reads: 'A station.' })).toEqual([]);
+    // What can be come upon again any night is nothing to keep.
+    expect(wrong('longlight_shore', permit, { oneTime: false, leavesEvidence: null, leaves: undefined })).toEqual(['pressed']);
+  });
+
   it('turns away something that happens and would never be told, or is not something that happens', () => {
     const base = ENVIRONMENTS.find(({ id }) => id === 'pine_hollow')!;
     const at = base.secrets.findIndex(({ id }) => id === 'ph_lantern_on_the_road');

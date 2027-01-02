@@ -13,6 +13,7 @@ import {
   createRitual,
   nightEpoch,
   describeSighting,
+  eachOnce,
   discoveredSecrets,
   residents,
   type DiscoveryRecord,
@@ -920,13 +921,9 @@ export class Store {
       traces.push(trace);
     }
 
-    const sightings = [...previous.sightings];
-    for (const event of ritual.wildlifeEvents) {
-      if (event.kind !== 'appeared') continue;
-      const line = describeSighting(event);
-      if (sightings[0] === line) continue;
-      sightings.unshift(line);
-    }
+    // Whoever came last is the first of them. All of tonight's are gone through each time, so all but the new ones are in there already.
+    const came = ritual.wildlifeEvents.filter(({ kind }) => kind === 'appeared').map(describeSighting).reverse();
+    const sightings = eachOnce([...came, ...previous.sightings]);
 
     // Anything picked out of the sky tonight, folded in without duplicates.
     const constellations = [...(previous.constellations ?? [])];

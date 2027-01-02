@@ -880,7 +880,7 @@ function goAbout(
     setPhase(state, animal, 'fleeing');
     const bolts = animal.alarm > 0.4;
     // As fast as it can, which for a newt is not much of a difference.
-    turnBack(animal, haunt, country, player, awayM, bolts ? clamp(haunt.pace * 3.2, haunt.pace, lerp(7, 9, shy)) : haunt.pace, rng);
+    turnBack(animal, haunt, country, player, awayM, bolts ? clamp(haunt.pace * 3.2, haunt.pace, lerp(7, 9, shy)) : haunt.pace, rng, bolts);
   };
 
   switch (animal.phase) {

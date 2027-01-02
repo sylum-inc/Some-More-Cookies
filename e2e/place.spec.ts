@@ -809,10 +809,12 @@ test.describe('the things you find by looking', () => {
   const onPage = (page: import('@playwright/test').Page, id: string): Promise<{ over: string[]; share: number }> =>
     page.evaluate((id) => {
       const { finds, three } = window.__someMore!;
-      const { wide, high } = finds!.find((one) => one.id === id)!;
+      const { at: middle, lies, wide, high } = finds!.find((one) => one.id === id)!;
       const { camera, scene } = three!;
-      // Where it is drawn, and the corners of it square to the line from their eyes.
-      const at = scene.getObjectByName(`look:${id}`)!.position;
+      // The middle of it, by as much higher or lower as it is drawn, and the corners of it square to the line from their eyes.
+      const at = scene.getObjectByName(`look:${id}`)!.position.clone();
+      const { elements: plan } = lies;
+      at.set(at.x + middle.x - plan[12]!, at.y + middle.y - plan[13]!, at.z + middle.z - plan[14]!);
       const look = at.clone().sub(camera.position).normalize();
       const right = look.clone().cross(camera.up).normalize();
       const up = right.clone().cross(look);
@@ -851,7 +853,7 @@ test.describe('the things you find by looking', () => {
     }
   });
 
-  for (const id of ['ph_carved_initials', 'ph_creek_tin']) {
+  for (const id of ['ph_carved_initials', 'ph_creek_tin', 'ph_squirrel_hoard']) {
     test(`are got down to, and looked at from nearer and nearer with nothing over them, on any shape of page: ${id}`, async ({ page }) => {
       const { label } = await besideFind(page, id);
       await page.getByRole('button', { name: `Look closely at ${label.toLowerCase()}` }).click();
@@ -968,6 +970,13 @@ test.describe('the things you find by looking', () => {
     });
     await page.waitForFunction(() => window.__someMore!.store.state.ritual.discovery.records.some((one) => one.secretId === 'ph_creek_tin'), null, { timeout: 20_000 });
 
+    /** How much there is in the hoard: a cone, or a cap, is so many triangles. */
+    const hoarded = (): Promise<number> =>
+      page.evaluate(() => {
+        let corners = 0;
+        window.__someMore!.three!.scene.getObjectByName('look:ph_squirrel_hoard')!.traverse((one) => void (corners += (one as unknown as { geometry?: { getAttribute(name: string): { count: number } } }).geometry?.getAttribute('position').count ?? 0));
+        return corners / 3;
+      });
     /** Everything there is to find, and what there is of what was. */
     const there = (): Promise<{ visit: number; finds: string[]; offered: string[]; drawn: string[] }> =>
       page.evaluate(() => {
@@ -983,20 +992,23 @@ test.describe('the things you find by looking', () => {
       });
     expect(await there()).toEqual({
       visit: 1,
-      finds: ['ph_carved_initials', 'ph_creek_tin'],
-      offered: ['look:ph_carved_initials', 'look:ph_creek_tin'],
-      drawn: ['look:ph_carved_initials', 'look:ph_creek_tin'],
+      finds: ['ph_carved_initials', 'ph_creek_tin', 'ph_squirrel_hoard'],
+      offered: ['look:ph_carved_initials', 'look:ph_creek_tin', 'look:ph_squirrel_hoard'],
+      drawn: ['look:ph_carved_initials', 'look:ph_creek_tin', 'look:ph_squirrel_hoard'],
     });
+    const before = await hoarded();
 
     // Another evening. It is not in the creek any more. It is on the table, shut.
     await page.reload();
     await walkIn(page);
     expect(await there()).toEqual({
       visit: 2,
-      finds: ['ph_carved_initials'],
-      offered: ['look:ph_carved_initials'],
-      drawn: ['left:ph_creek_tin', 'look:ph_carved_initials'],
+      finds: ['ph_carved_initials', 'ph_squirrel_hoard'],
+      offered: ['look:ph_carved_initials', 'look:ph_squirrel_hoard'],
+      drawn: ['left:ph_creek_tin', 'look:ph_carved_initials', 'look:ph_squirrel_hoard'],
     });
+    // And the squirrel has been on the stump since.
+    expect(await hoarded(), 'there is nothing of theirs in the hoard').toBeGreaterThan(before);
     const away = await page.evaluate(() => {
       const { finds, three } = window.__someMore!;
       const tin = three!.scene.getObjectByName('left:ph_creek_tin')!;

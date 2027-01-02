@@ -19,9 +19,9 @@
 
 import * as THREE from 'three';
 import { Rng } from '@somemore/sim';
-import { ATLAS_SIZE, BARK_WIDTH, cellRect, type CellRect, type FloraCell } from './floraAtlas.js';
-import { BOWED_PINE, HOLLOW_CEDAR, LONE_BIRCH, SPECIES, SPECIES_SPEC, type SpeciesId, type SpeciesSpec, type Tone } from './floraSpecies.js';
-import { HOLLOW, LEDGE } from './measures.js';
+import { ATLAS_SIZE, BARE_FROM, BARK_WIDTH, cellRect, type CellRect, type FloraCell } from './floraAtlas.js';
+import { BOWED_PINE, HOLLOW_CEDAR, LONE_BIRCH, SPECIES, SPECIES_SPEC, SPLIT_PINE, type SpeciesId, type SpeciesSpec, type Tone } from './floraSpecies.js';
+import { HOLLOW, LEDGE, SNAG } from './measures.js';
 
 export type V3 = readonly [number, number, number];
 
@@ -67,8 +67,10 @@ interface TubeOptions {
   tone?: (along: number, bearing: number) => Tone;
   /** Extra movement at the far end, for limbs. */
   whip?: number;
-  /** What it bends round, for one that starts upright and does not finish that way. */
+  /** What it bends round, for one that starts upright and does not finish that way; or what a corner of it is a quarter turn from, for one that has to face some way. */
   bends?: V3;
+  /** Which column of the bark it begins at. */
+  column?: number;
   /** Leaves that piece of it out, for whoever says so to put what there is of it there: `at` is a corner so far across and so far up it, 0..1. */
   open?: (side: number, ring: number, at: (across: number, up: number, shade?: number) => number) => boolean;
 }
@@ -147,7 +149,8 @@ export class FloraSurfaces {
     const baseRadius = Math.max(...radii);
     // Whole texels per side, so no side samples a sliver of its neighbour.
     const texels = Math.max(2, Math.min(32, Math.round(((baseRadius * Math.PI * 2) / sides) * BARK_DENSITY)));
-    const run = Math.max(1, Math.floor(BARK_WIDTH / texels));
+    const column = options.column ?? 0;
+    const run = Math.max(1, Math.floor((BARK_WIDTH - column) / texels));
     const offset = rng.next();
     const inset = 0.04;
 
@@ -170,8 +173,8 @@ export class FloraSurfaces {
     });
 
     for (let i = 0; i < sides; i++) {
-      const u0 = ((i % run) * texels + inset) / ATLAS_SIZE;
-      const u1 = (((i % run) + 1) * texels - inset) / ATLAS_SIZE;
+      const u0 = (column + (i % run) * texels + inset) / ATLAS_SIZE;
+      const u1 = (column + ((i % run) + 1) * texels - inset) / ATLAS_SIZE;
       let last: [number, number] | null = null;
       for (let j = 0; j < path.length; j++) {
         const t = (lengths[j] as number) / total;
@@ -618,15 +621,69 @@ function wayIntoTheCedar(s: FloraSurfaces, k: number): NonNullable<TubeOptions['
   };
 }
 
+/** Off the floor, the left, the top and the right of something that is open at the front, towards the middle of it. */
+const INWARDS: readonly V3[] = [[0, 1, 0], [1, 0, 0], [0, -1, 0], [-1, 0, 0]];
+
+/**
+ * "A dead pine caught in the crotch of a living one": the dead one, which has been
+ * dead for so long that it is bare, and grey, and most of what it had is off it. One
+ * side of it is open where it has split, and it is as dark in there as it is in any
+ * tree. What the opening looks like from in front of it, and what is in it, is made
+ * in `found/pineHollow.ts`, and goes over this.
+ */
+function splitPine(s: FloraSurfaces, rng: Rng, nominalM: number): void {
+  const k = nominalM / SNAG.tallM;
+  const path = SNAG.rings.map(([up]): V3 => [0, up * k, 0]);
+  const top = path[path.length - 1]![1];
+  s.tube(path, SNAG.rings.map(([, out]) => out * k), {
+    sides: 6,
+    column: BARE_FROM,
+    // So that one of the six is to the fire, which is −Z.
+    bends: heading(Math.PI / 6),
+    tone: (t) => {
+      const k = lerp(0.42, 0.7, Math.min(1, t * 9));
+      return [k, k * 1.01, k * 1.03];
+    },
+    open: (side, ring, at) => {
+      if (side !== 0 || ring !== 2) return false;
+      // A little in from the corners of it, so that none of the dark shows round the edge of what goes over it.
+      const rim = ([[0, 0], [1, 0], [1, 1], [0, 1]] as const).map(([across, up]): V3 => {
+        const [x, y, z] = s.placed(at(across, up));
+        return [x * 0.9, y, z + 0.012];
+      });
+      const back = rim.map(([x, y, z]): V3 => [x * 0.95, y, z + 0.28 * k]);
+      const shut = (corners: readonly V3[], n: V3, near: number): void => {
+        const ids = corners.map((p, i) => s.vertex(p, n, (BARE_FROM + 2) / ATLAS_SIZE, 0.1, [1.15, 0.94, 0.76], i < 2 ? near : 0.014, 0, 0, 0)) as [number, number, number, number];
+        s.index.push(ids[0], ids[1], ids[2], ids[0], ids[2], ids[3]);
+      };
+      rim.forEach((p, i) => {
+        const next = (i + 1) % 4;
+        shut([p, rim[next]!, back[next]!, back[i]!], INWARDS[i]!, 0.09);
+      });
+      shut(back, [0, 0, -1], 0.014);
+      return true;
+    },
+  }, rng);
+  // Stubs, for the most part, broken off short. The lowest stick out to the sides, where they are seen from the fire.
+  for (let i = 0; i < 13; i++) {
+    const up = lerp(0.2, 0.96, (i + rng.next() * 0.7) / 13);
+    const at: V3 = [0, top * up, 0];
+    const bearing = up < 0.5 ? (i % 2) * Math.PI + rng.range(-0.5, 0.5) : rng.range(0, 6.28);
+    if (i % 4 === 3) twig(s, at, heading(bearing, rng.range(-0.1, 0.35)), rng.range(0.9, 1.6), SILVER);
+    else s.tube([at, add(at, heading(bearing, rng.range(0, 0.55)), rng.range(0.34, 0.8))], [0.042, 0.016], { sides: 3, column: BARE_FROM, tone: () => [0.62, 0.63, 0.64] }, rng);
+  }
+}
+
 const BUILDERS: Record<SpeciesId, Builder> = {
   /**
    * "Straight, branchless for the first four metres. Reads as columns, which
-   * is what makes the site feel like a room." The last shape is a dead one,
-   * still standing; how often it is planted is up to `wood.ts`.
+   * is what makes the site feel like a room." The last shape but one is dead,
+   * and still standing; how often that is planted is up to `wood.ts`.
    */
   lodgepole: (s, rng, spec, variant) => {
+    if (variant === SPLIT_PINE) return splitPine(s, rng, spec.nominalM);
     const h = spec.nominalM;
-    const dead = variant === spec.variants - 1;
+    const dead = variant === SPLIT_PINE - 1;
     const path = stem(rng, dead ? h * 0.82 : h, 4, 0.012, 0.015);
     const r = rng.range(0.155, 0.205);
     s.tube(path, [r * 1.22, r * 0.86, r * 0.58, dead ? r * 0.34 : r * 0.12], {

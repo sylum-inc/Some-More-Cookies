@@ -1832,7 +1832,7 @@ export function World({
 
   /** What year it is, which is written on some of what there is to find, and how long the rest has been there. */
   const whenItIs = useCallback(
-    (id: string) => ({ year: new Date(ritual.stargazing.epochMs).getUTCFullYear(), ago: ritual.leftHere.find(({ secretId }) => secretId === id)?.ago ?? 0 }),
+    (id: string) => ({ year: new Date(ritual.stargazing.epochMs).getUTCFullYear(), ago: ritual.leftHere.find(({ secretId }) => secretId === id)?.ago ?? 0, visit: ritual.options.visitIndex ?? 1 }),
     [ritual],
   );
   const inHand = useRef([]) as HandLit;

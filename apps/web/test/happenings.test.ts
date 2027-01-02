@@ -33,10 +33,7 @@ const HAPPENS = WITNESSED.filter(([, , { happens }]) => happens !== undefined);
 const specOf = (secretId: string): HappeningSpec => HAPPENS.find(([id]) => id === secretId)![2].happens!;
 
 /** What there is still only a sentence of. Each of these is to come off this list, and nothing is ever to go on to it. */
-const ONLY_TOLD = [
-  'ph_squirrel_hoard', 'ls_fox_brings_something',
-  'ff_the_fog_takes_the_cairn', 'ff_the_dance_band', 'cs_bridge_signal', 'ch_the_carrier_delay',
-];
+const ONLY_TOLD = ['ls_fox_brings_something', 'ff_the_fog_takes_the_cairn', 'ff_the_dance_band', 'cs_bridge_signal', 'ch_the_carrier_delay'];
 /** And what goes on all round them, and is no light a long way off. */
 const ALL_ROUND = ['ab_the_ground_breathes', 'mc_the_thaw'];
 /** And what is not in the country but in the sky, which `skyShow.test.ts` asks about. */

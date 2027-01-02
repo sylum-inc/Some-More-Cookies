@@ -84,6 +84,21 @@ export const HOLLOW = {
   shelf: { high: 1.17, wide: 0.77, tall: 0.27, deep: 0.17, off: [0.1, 0.075], over: 0.1, down: 0.24, away: 1.03 },
 } as const;
 
+/**
+ * The dead one of the two pines that are the leaning snag at Pine Hollow, metres:
+ * how far it is to the right of the live one for somebody by the fire, how far over
+ * it leans to get to that, radians, and how tall it is made. The trunk of it ring by
+ * ring, how far up it and how far out from its middle, which has six sides, and one
+ * of them is to the fire. That side is split from the second ring to the third. How
+ * far up it the middle of the split is, how far under that the middle of what there
+ * is in it, how far down somebody looks at that and from how far off.
+ */
+export const SNAG = {
+  aside: 2.5, leans: 0.262, tallM: 13.5,
+  rings: [[0, 0.243], [1.16, 0.23], [1.9, 0.221], [4.6, 0.18], [8.3, 0.126], [11.1, 0.09]],
+  split: { up: 1.42, under: 0.05, down: 0.3, away: 0.62 },
+} as const;
+
 /** What is standing at the bottom of the tarn: where, from the front of the rock that goes down into it, how high off the bed the middle of it is, how far round from square to that it is turned, and how high off the last of the rock somebody's eyes are for it. */
 export const PACK = { at: [-0.72, -5.7], up: 0.37, turned: 0.42, eye: 0.84 } as const;
 

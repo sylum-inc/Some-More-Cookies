@@ -57,6 +57,8 @@ export interface WildlifeHaunt {
   readonly hides?: boolean;
   /** Lives here and is never anywhere else: there before you, and there again soon if you frighten it. */
   readonly always?: boolean;
+  /** The landmark that it lives in, if that is one with a way in: where it comes from, and where it goes when it has had enough. */
+  readonly home?: string;
 }
 
 /** The things an animal can be by that are not a landmark. */
@@ -77,6 +79,8 @@ export interface Place {
   readonly fork?: { readonly x: number; readonly z: number };
   /** It is in some water, and `y` is the top of the water. */
   readonly wet?: true;
+  /** It is a way into something, and this is how something small gets in by it: from the ground, up the outside of that, and in. */
+  readonly inBy?: readonly Vec3[];
 }
 
 /** The campsite, as far as an animal is concerned. */
@@ -93,6 +97,8 @@ export interface Stretch {
   readonly to: Vec3;
   /** Metres a second. */
   readonly speed: number;
+  /** How long it stops there before it goes on, seconds, if it does. */
+  readonly stopsS?: number;
 }
 
 /** Where an animal has come to, and what it is in the middle of. */
@@ -106,6 +112,8 @@ export interface Way {
   /** Where the stretch it is on began, and how far along it has got. */
   readonly from: Vec3;
   gone: number;
+  /** And how long it has been at the end of that, seconds. */
+  stopped: number;
   /** Seconds until it moves again of its own accord. */
   wait: number;
   /** Seconds it has been about. */
@@ -150,6 +158,12 @@ const OVER_THE_TREES_M = 8;
 const INTO_THE_CROWN_M = 6;
 /** Slower than this and it was never going to walk in from the trees. */
 const CRAWL_MS = 0.3;
+/** As slowly as anything goes up a tree, and how steep a thing has to be to be gone up and not along, radians. */
+const CLIMBS_MS = 1.3;
+const STEEP = 0.8;
+/** How long it is in the way in to where it lives: looking out, before it comes out of that, and half in, before there is none of it to be seen. Seconds, and how far in that is. */
+const LOOKS_OUT_S = 1.3;
+const HALF_IN = { s: 0.7, by: 0.15 } as const;
 /** How near is there, for something that has walked up to a thing. */
 const AT_IT_M = 0.4;
 /** How fast it gets up a step, or down one, metres a second. */
@@ -277,7 +291,7 @@ function placesFor({ haunt, comfortM }: Arrival, { places }: WildlifeCountry, of
   const amiss = (place: Place): number => Math.abs(fromFire(place) - off) + (haunt.on === 'perch' ? Math.abs(place.y - (haunt.upM ?? EYE_LEVEL_M)) * 0.6 : 0);
   const wades = haunt.on === 'water' || haunt.on === 'shallows';
   return places
-    .filter((place) => place.of === of && (place.trunk !== undefined) === (haunt.on === 'trunk') && (place.wet === true) === wades && fromFire(place) >= (haunt.offM ?? 0) - 0.5)
+    .filter((place) => place.of === of && !place.inBy && (place.trunk !== undefined) === (haunt.on === 'trunk') && (place.wet === true) === wades && fromFire(place) >= (haunt.offM ?? 0) - 0.5)
     .sort((a, b) => amiss(a) - amiss(b));
 }
 
@@ -382,6 +396,10 @@ function awayOnFoot(from: Vec3, bearing: number, awayM: number, haunt: WildlifeH
   return out(bearing + Math.PI, off);
 }
 
+/** The way in to where it lives, from the ground, if there is such a thing here. */
+const wayHome = ({ home }: WildlifeHaunt, { places }: WildlifeCountry): readonly Vec3[] | undefined =>
+  home === undefined ? undefined : places.find(({ of, inBy }) => of === home && inBy)?.inBy;
+
 /* -------------------------------------------------------------------------- */
 /* Coming                                                                     */
 /* -------------------------------------------------------------------------- */
@@ -392,7 +410,7 @@ export function setOut(animal: Goer, arrival: Arrival, country: WildlifeCountry,
   const { world, places } = country;
   const where = postFor(arrival, country, rng);
   const { post, postFacing, fork } = where;
-  const way: Way = { ...where, stretches: [], from: vec3(), gone: 0, wait: rng.range(2.5, 6), clock: 0, turn: 0 };
+  const way: Way = { ...where, stretches: [], from: vec3(), gone: 0, stopped: 0, wait: rng.range(2.5, 6), clock: 0, turn: 0 };
   const { pace } = haunt;
   animal.way = way;
   animal.aloft = 0;
@@ -429,6 +447,15 @@ export function setOut(animal: Goer, arrival: Arrival, country: WildlifeCountry,
   } else if (haunt.flies && pace < CRAWL_MS) {
     // A cloud of something. There is one, and then there was one all along.
     start(post, 'wheeling', 0);
+  } else if (fork && !haunt.flies && wayHome(haunt, country)) {
+    // Out of where it lives, with a look round first, head first down the outside of that, and up into the tree.
+    const [inside, mouth, ...down] = [...wayHome(haunt, country)!].reverse() as [Vec3, Vec3, ...Vec3[]];
+    Object.assign(animal.position, inside);
+    Object.assign(way.from, inside);
+    animal.facing = towards(inside, mouth);
+    const speed = Math.max(pace, CLIMBS_MS);
+    way.stretches.push({ by: 'climbing', to: mouth, speed, stopsS: LOOKS_OUT_S }, ...down.map((to): Stretch => ({ by: 'climbing', to, speed })));
+    way.stretches.push(...wayTo(animal, haunt, country, post, pace));
   } else if (fork && (haunt.on === 'trunk' || !haunt.flies)) {
     // Out of the top of the tree.
     start(vec3(fork.x, post.y + INTO_THE_CROWN_M - 1, fork.z), 'climbing', postFacing ?? towards(post, FIRE));
@@ -528,9 +555,11 @@ export function follow(animal: Goer, haunt: WildlifeHaunt, { world }: WildlifeCo
       animal.aloft = approach(animal.aloft, t < 1 ? 1 : 0, 10, dt);
     } else if (by === 'climbing') {
       animal.aloft = 0;
-      if (level > 0.15) {
+      if (level > 0.15 || Math.abs(to.y - from.y) < 0.05) {
         turnTo(animal, towards(from, to), 9 * dt);
-        animal.steep = approach(animal.steep, 0, 9, dt);
+        // Out along a limb it is on its feet. Up a trunk that leans, it is as steep as that is.
+        const rise = Math.atan2(to.y - from.y, level);
+        animal.steep = approach(animal.steep, Math.abs(rise) > STEEP ? rise : 0, 9, dt);
       } else {
         // Belly to the bark: head first down it, or up it.
         const up = to.y > from.y;
@@ -544,9 +573,9 @@ export function follow(animal: Goer, haunt: WildlifeHaunt, { world }: WildlifeCo
     there = t >= 1;
   }
 
-  if (!there) return false;
+  if (!there || (stretch.stopsS !== undefined && (way.stopped += dt) < stretch.stopsS)) return false;
   way.stretches.shift();
-  way.gone = 0;
+  way.gone = way.stopped = 0;
   Object.assign(way.from, p);
   return way.stretches.length === 0;
 }
@@ -556,7 +585,7 @@ function redirect(animal: Goer, stretches: readonly Stretch[]): void {
   const { way } = animal;
   if (!way) return;
   way.stretches.splice(0, way.stretches.length, ...stretches);
-  way.gone = 0;
+  way.gone = way.stopped = 0;
   Object.assign(way.from, animal.position);
 }
 
@@ -570,7 +599,7 @@ function wayTo(animal: Goer, haunt: WildlifeHaunt, { world }: WildlifeCountry, t
   const { fork, post } = way;
   const top = vec3(fork.x, post.y, fork.z);
   const foot = animalFooting(world, haunt, fork);
-  const climb = Math.max(speed, 1.3);
+  const climb = Math.max(speed, CLIMBS_MS);
   const limb: Stretch[] = apart(fork, post) > 0.1 ? [{ by: 'climbing', to: post, speed: climb }] : [];
   if (apart(to, post) < 0.05 && to.y === post.y) return [{ by: 'feet', to: foot, speed }, { by: 'climbing', to: top, speed: climb }, ...limb];
   const up = p.y > foot.y + 0.3 && apart(p, post) < apart(fork, post) + 0.2;
@@ -740,8 +769,8 @@ export function comeToLook(animal: Goer, haunt: WildlifeHaunt, country: Wildlife
   redirect(animal, [{ by: 'feet', to: post, speed: haunt.pace }]);
 }
 
-/** Turns it for home, or for wherever it goes instead. */
-export function turnBack(animal: Goer, haunt: WildlifeHaunt, country: WildlifeCountry, player: Spot, awayM: number, speed: number, rng: Rng): void {
+/** Turns it for home, or for wherever it goes instead: what has been given a fright goes whichever way is away. */
+export function turnBack(animal: Goer, haunt: WildlifeHaunt, country: WildlifeCountry, player: Spot, awayM: number, speed: number, rng: Rng, frightened = false): void {
   const { way, position: p } = animal;
   // Going is all it was ever doing.
   if (!way || (haunt.passes && !haunt.hides)) return;
@@ -749,7 +778,14 @@ export function turnBack(animal: Goer, haunt: WildlifeHaunt, country: WildlifeCo
   const away = apart(p, player) > 0.5 ? towards(player, p) : Math.atan2(p.z, p.x);
   const ahead = (far: number): Vec3 => vec3(p.x + Math.cos(animal.facing) * far, p.y, p.z + Math.sin(animal.facing) * far);
 
-  if (haunt.on === 'unseen') {
+  const home = frightened ? undefined : wayHome(haunt, country);
+  if (home) {
+    const [foot, ...up] = home as [Vec3, ...Vec3[]];
+    const [mouth, inside] = up.slice(-2) as [Vec3, Vec3];
+    const upIt = (to: Vec3, stopsS?: number): Stretch => ({ by: 'climbing', to, speed: Math.max(speed, CLIMBS_MS), ...(stopsS === undefined ? {} : { stopsS }) });
+    const halfIn = vec3(lerp(mouth.x, inside.x, HALF_IN.by), lerp(mouth.y, inside.y, HALF_IN.by), lerp(mouth.z, inside.z, HALF_IN.by));
+    redirect(animal, [...wayTo(animal, haunt, country, foot, speed), ...up.slice(0, -1).map((to) => upIt(to)), upIt(halfIn, HALF_IN.s), upIt(inside)]);
+  } else if (haunt.on === 'unseen') {
     redirect(animal, []);
   } else if (haunt.hides) {
     redirect(animal, [haunt.passes ? { by: 'swimming', to: ahead(haunt.pace * 2.6), speed: haunt.pace } : { by: 'sinking', to: vec3(p.x, p.y - UNDER_M, p.z), speed: 0.8 }]);

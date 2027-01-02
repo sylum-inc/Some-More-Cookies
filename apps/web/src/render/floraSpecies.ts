@@ -60,15 +60,19 @@ export const LONE_BIRCH = 2;
 export const BOWED_PINE = 3;
 /** And which of the cedars somebody can walk into. */
 export const HOLLOW_CEDAR = 2;
+/** And which of the lodgepoles has come down on another, and has been dead for so long that there is no bark on it. */
+export const SPLIT_PINE = 4;
 /** The shapes of a species that may turn up anywhere it grows. */
-export const commonShapes = (species: SpeciesId): number => (species === 'survivor_pine' ? BOWED_PINE : species === 'redcedar' ? HOLLOW_CEDAR : SPECIES_SPEC[species].variants);
+const COMMON: Partial<Record<SpeciesId, number>> = { survivor_pine: BOWED_PINE, redcedar: HOLLOW_CEDAR, lodgepole: SPLIT_PINE };
+export const commonShapes = (species: SpeciesId): number => COMMON[species] ?? SPECIES_SPEC[species].variants;
 
 /** Whether it goes off to one side of where it stands, and is not much the same all the way round it. */
 export const goesAlong = (tree: { readonly species: SpeciesId; readonly variant: number }): boolean => tree.species === 'survivor_pine' && tree.variant === BOWED_PINE;
 
 /** How big round this one is where a person walks into it. */
 export function trunkOf(tree: { readonly species: SpeciesId; readonly variant: number; readonly scale: number }): number {
-  const byItself = (tree.species === 'paper_birch' && tree.variant === LONE_BIRCH && 0.17) || (tree.species === 'survivor_pine' && tree.variant === BOWED_PINE && 0.3);
+  const byItself =
+    (tree.species === 'paper_birch' && tree.variant === LONE_BIRCH && 0.17) || (tree.species === 'survivor_pine' && tree.variant === BOWED_PINE && 0.3) || (tree.species === 'lodgepole' && tree.variant === SPLIT_PINE && 0.26);
   const trunkM = byItself || SPECIES_SPEC[tree.species].trunkM;
   return trunkM * tree.scale;
 }
@@ -98,7 +102,7 @@ export const KITS_WITHIN_TREES: ReadonlySet<string> = new Set(['kit_moss_veil'])
 const DARK_CONIFER: Tone = [0.86, 0.94, 0.98];
 
 export const SPECIES_SPEC: Readonly<Record<SpeciesId, SpeciesSpec>> = {
-  lodgepole: { nominalM: 15, variants: 4, bark: 'plated', leaf: 'tuft', leafTint: [1.05, 1.02, 0.82], barkTint: [1, 1, 1], trunkM: 0.2, crownM: 1.5, quake: 0 },
+  lodgepole: { nominalM: 15, variants: 5, bark: 'plated', leaf: 'tuft', leafTint: [1.05, 1.02, 0.82], barkTint: [1, 1, 1], trunkM: 0.2, crownM: 1.5, quake: 0 },
   young_fir: { nominalM: 2.2, variants: 2, bark: 'flaky', leaf: 'spray', leafTint: [1.02, 1.12, 0.92], barkTint: [1, 1, 1], trunkM: 0, crownM: 0.85, quake: 0 },
   hemlock: { nominalM: 20, variants: 3, bark: 'flaky', leaf: 'spray', leafTint: [0.9, 1, 0.94], barkTint: [1, 0.94, 0.88], trunkM: 0.34, crownM: 3.4, quake: 0 },
   redcedar: { nominalM: 46, variants: 3, bark: 'fibrous', leaf: 'fringe', leafTint: [1, 1.06, 0.84], barkTint: [1, 1, 1], trunkM: 2.6, crownM: 6.5, quake: 0 },

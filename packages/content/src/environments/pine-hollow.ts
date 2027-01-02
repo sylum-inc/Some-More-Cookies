@@ -240,7 +240,7 @@ export const PINE_HOLLOW: EnvironmentManifest = {
       investigatesObjects: true,
       traces: ['a stripped cone on the picnic table', 'scattered cone scales', 'a moved marshmallow bag'],
       note: 'Loud out of all proportion. Scolds you from a branch for a full minute, then forgets why.',
-      haunt: { on: 'perch', by: 'tree', darts: true, pace: 1.6 },
+      haunt: { on: 'perch', by: 'tree', home: 'leaning_snag', darts: true, pace: 1.6 },
     },
     {
       id: 'flying_squirrel',
@@ -378,7 +378,8 @@ export const PINE_HOLLOW: EnvironmentManifest = {
       discovery: 'Follow the squirrel long enough and it goes into a split in the leaning snag.',
       telling:
         'Cones, a bottle cap, a foil marshmallow-bag corner, and — if you have camped here before — a small object you know you left out one previous night.',
-      channels: ['wildlife-behaviour', 'campsite-changes'],
+      called: 'The split in the snag',
+      channels: ['wildlife-behaviour', 'campsite-changes', 'strange-objects'],
       oneTime: false,
       leavesEvidence: null,
       rarity: 0.35,

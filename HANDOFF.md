@@ -1,4 +1,4 @@
-# Handoff — 1 January 2027
+# Handoff — 2 January 2027
 
 For whoever picks this up next. It says where the work stands, what it is trying
 to be, what to do next and what will trip you up. It is a note and not a
@@ -20,8 +20,8 @@ to 26 are this stretch of work, and "Known shortfalls" is the list),
 - Merging is the owner's to do: #4, then #5, which GitHub points at `main` by
   itself once #4's branch is gone. The public site changes only when the Pages
   workflow is run by hand after that, and that is the owner's too.
-- Nothing is half done and nothing is uncommitted. On 1 January the types, the
-  6,534 unit tests and all twenty-one browser suites passed in the container this was
+- Nothing is half done and nothing is uncommitted. On 2 January the types, the
+  6,688 unit tests and all twenty-one browser suites passed in the container this was
   written in.
 - **GitHub has run none of it.** From 17:34 UTC on 30 December it has started no job
   for this repository, so every check since is red without having looked at anything.
@@ -88,10 +88,10 @@ These are the ideas that found nearly everything worth fixing.
 
 The S numbers are rows in "Known shortfalls".
 
-1. **What is told and does not happen (S38).** Eleven of the eighteen happen now. Seven do not (the
-   list is in `happenings.test.ts`): four that somebody would see and three on the radio. And two
-   belong in the Passport. A campsite's file says how one goes, and the rest is drawing it
-   (ARCHITECTURE 4.1ap).
+1. **What is told and does not happen (S38).** Eleven of the eighteen happen now, and two are there
+   to be looked at. Five are only told (the list is in `happenings.test.ts`): what the fox brings, the
+   cairn that is not there in the fog, and three on the radio. And two belong in the Passport. A
+   campsite's file says how one goes, and the rest is drawing it (ARCHITECTURE 4.1ap).
 2. **What is left of the small things (S32).**
 3. **The frost on each campsite's own machine (S34)**, which twelve files describe and nothing
    draws.
@@ -99,7 +99,7 @@ The S numbers are rows in "Known shortfalls".
    stick, one stump and one machine. It is the largest thing on the list and changes what the
    place is, so ask the owner first.
 
-What there is to find (S37) is done, all twenty-eight. Another one wants a place in the model of
+What there is to find (S37) is done, all thirty of them. Another one wants a place in the model of
 what it is on, and a test fails until it has one (ARCHITECTURE 4.1am). So is where the wood is
 kept (S39), all thirty-nine of them: another wants a picture, and a place in the model of whatever
 keeps it, and a test fails until it has both (4.1ao).
@@ -126,7 +126,7 @@ Which branches you may push to is theirs to tell you.
 ```bash
 git checkout claude/landmarks-and-coals && npm install
 npm run typecheck && npx tsc -p e2e --noEmit     # a minute
-npx vitest run                                   # two minutes, 6,534 tests
+npx vitest run                                   # two minutes, 6,688 tests
 npm run look:build -- now                        # six seconds
 npm run look -- now sheet "pine_hollow;noon"     # any campsite, hour, weather and place
 npm run look:what -- now "pine_hollow;noon" 0.5,0.8   # what is drawn there
@@ -142,9 +142,9 @@ run the suites it touches, write a line in the plan, commit, push.
 - **GitHub runs everything on every push, and a push cancels the run before it.**
   It is 23 checks and takes 25 to 40 minutes once it starts. Finish the piece and
   then push.
-- **Room to spare.** On the middle setting 89 draw calls of 120 and 51,286
-  triangles of 75,000, both at arrival. On `high` 167 of 200, at Loonwater Narrows,
-  and 84,658 of 88,000, at Cedar Switchback, which is not much: something has to come
+- **Room to spare.** On the middle setting 90 draw calls of 120 and 50,384
+  triangles of 75,000, both at arrival. On `high` 166 of 200, at Loonwater Narrows,
+  and 84,536 of 88,000, at Cedar Switchback, which is not much: something has to come
   out of Cedar before a lot more goes in. Three kinds of animal at once are up
   to eleven more draws and 18,000 more triangles, most at Longlight and Foxglove,
   which have the room. Three other people are seven more and 3,000 more on the middle
@@ -204,6 +204,11 @@ run the suites it touches, write a line in the plan, commit, push.
   (`git checkout -- artifacts/ground-profile.png`) unless the ground has changed.
 - **`artifacts/look` is thrown away with the machine.** A build called `before` has
   to be made again in a new session, from the commit you want to compare with.
+
+- **What is at a campsite every evening may not go by anything that is only so tonight**: how wide the
+  creek is, how much firewood there is, what has been found already. One thing put clear of that and
+  every tree after it stands somewhere else. `campground.test.ts` is what says so, and `inSpate` is the
+  creek to ask.
 
 ## Looked into, and not faults
 

@@ -8,12 +8,13 @@
  */
 
 import { describe, expect, it } from 'vitest';
+import * as THREE from 'three';
 import { ENVIRONMENTS, getEnvironment } from '@somemore/content';
 import { LOCOMOTION, createRitual, terrainHeight } from '@somemore/sim';
-import { BOWED_PINE, HOLLOW_CEDAR, KIT_SPECIES, SPECIES_SPEC, commonShapes, goesAlong, trunkOf } from '../src/render/floraSpecies.js';
+import { BOWED_PINE, HOLLOW_CEDAR, KIT_SPECIES, SPECIES_SPEC, SPLIT_PINE, commonShapes, goesAlong, trunkOf } from '../src/render/floraSpecies.js';
 import { buildCampground } from '../src/scene/campground.js';
 import { LAYOUT, isWater } from '../src/scene/layout.js';
-import { CLEARING_M, TRAIL_BEARING, TREE_LANDMARKS, isPlantedAsWood } from '../src/scene/wood.js';
+import { CLEARING_M, TRAIL_BEARING, TREE_LANDMARKS, isPlantedAsWood, treeStands, type WoodTree } from '../src/scene/wood.js';
 import { worldContentFor } from '../src/state/worldContent.js';
 import { EVERY_CAMP, SEEDS, camp } from './camp.js';
 
@@ -42,6 +43,21 @@ describe('the wood a campsite is described as having', () => {
       const height = tree.scale * SPECIES_SPEC[tree.species].nominalM;
       expect(height).toBeGreaterThanOrEqual(kit!.heightRange.min * 0.99);
       expect(height).toBeLessThanOrEqual(kit!.heightRange.max * 1.05);
+    }
+  });
+
+  it('has the one pine with a split in it, which is the dead one of the two that are the leaning snag', () => {
+    expect(commonShapes('lodgepole')).toBe(SPLIT_PINE);
+    const isSplit = ({ species, variant }: WoodTree): boolean => species === 'lodgepole' && variant === SPLIT_PINE;
+    for (const [id, seed] of EVERY_CAMP) {
+      const split = trees(id, seed).filter(isSplit);
+      expect(split.map(({ landmarkId }) => landmarkId), `${id} (${seed})`).toEqual(id === 'pine_hollow' ? ['leaning_snag'] : []);
+      if (!split[0]) continue;
+      // And it has come to rest on the live one, which is what holds it up.
+      const [live] = trees(id, seed).filter((tree) => tree.landmarkId === 'leaning_snag' && !isSplit(tree));
+      const [dead, up] = [new THREE.Vector3().setFromMatrixPosition(treeStands(split[0])), new THREE.Vector3().setFromMatrixColumn(treeStands(split[0]), 1).normalize()];
+      const near = Math.min(...Array.from({ length: 120 }, (_, i) => dead.clone().addScaledVector(up, 1 + i * 0.1)).map(({ x, z }) => Math.hypot(x - live!.x, z - live!.z)));
+      expect(near, seed).toBeLessThan(0.3);
     }
   });
 

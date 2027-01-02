@@ -13,6 +13,7 @@ import { BRUSH_SPEC } from '../render/brush.js';
 import { limbsOf } from '../render/flora.js';
 import { trunkOf } from '../render/floraSpecies.js';
 import type { Campground } from './campground.js';
+import { intoTheSplit } from './findsInTheWood.js';
 import { outOf } from './landmarks.js';
 import { LAYOUT } from './layout.js';
 import { STONE_RADIUS_M } from './stones.js';
@@ -77,6 +78,8 @@ export function countryOf({ world, wood, stones, standing }: Campground, landmar
   const places: Place[] = [];
 
   for (const tree of wood?.trees ?? []) places.push(...inTree(tree, seed, 'tree'), ...(tree.landmarkId ? inTree(tree, seed, tree.landmarkId) : []));
+  const inBy = intoTheSplit(wood?.trees ?? [], ground);
+  if (inBy) places.push({ of: 'leaning_snag', ...inBy[0]!, inBy });
   for (const { x, y, z, scale } of stones) {
     const top = y + STONE_RADIUS_M * 0.7 * scale * STONE_TOP;
     if (top - ground(x, z) > A_STONE_M) places.push({ of: 'rock', x, y: top, z });

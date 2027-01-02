@@ -17,8 +17,8 @@
 import * as THREE from 'three';
 import { Rng, mixSeeds, outOfFrame, terrainHeight, type Obstacle, type WaterBasin } from '@somemore/sim';
 import { CANOE_REST_M } from '../render/landmarkModels.js';
-import { BOWED_PINE, HOLLOW_CEDAR, KITS_WITHIN_TREES, KIT_SPECIES, LONE_BIRCH, SPECIES_SPEC, commonShapes, trunkOf, type SpeciesId } from '../render/floraSpecies.js';
-import { GAUGE, HOLLOW, LEDGE } from '../render/measures.js';
+import { BOWED_PINE, HOLLOW_CEDAR, KITS_WITHIN_TREES, KIT_SPECIES, LONE_BIRCH, SPECIES_SPEC, SPLIT_PINE, commonShapes, trunkOf, type SpeciesId } from '../render/floraSpecies.js';
+import { GAUGE, HOLLOW, LEDGE, SNAG } from '../render/measures.js';
 import { LAYOUT, floods, treesForCover, type TreeCover } from './layout.js';
 
 /** One of the manifest's vegetation kits, as much of it as planting needs. */
@@ -398,8 +398,9 @@ export function plantWood(options: WoodOptions): Wood {
       const x = Math.cos(bearing) * at;
       const z = Math.sin(bearing) * at;
       if (!fits('lodgepole', x, z, { trunk: 0.25, spacing: 1.7 })) return false;
-      // The last shape is the standing dead one. One tree in nine.
-      const variant = rng.chance(0.11) ? SPECIES_SPEC.lodgepole.variants - 1 : rng.int(0, SPECIES_SPEC.lodgepole.variants - 2);
+      // The last shape of them is the standing dead one. One tree in nine.
+      const dead = commonShapes('lodgepole') - 1;
+      const variant = rng.chance(0.11) ? dead : rng.int(0, dead - 1);
       stand('lodgepole', x, z, heightIn(lodgepole), { variant });
       return true;
     });
@@ -621,12 +622,13 @@ function plantLandmark(
       // "A dead pine caught in the crotch of a living one, at maybe fifteen
       // degrees. It creaks in wind and never falls."
       const across = landmark.rotation + Math.PI / 2;
+      const from = outOfFrame(landmark, SNAG.aside, 0);
       stand('lodgepole', x, z, 17, { variant: 0, landmarkId: id });
-      stand('lodgepole', x - Math.cos(across) * 2.5, z - Math.sin(across) * 2.5, 13.5, {
-        variant: SPECIES_SPEC.lodgepole.variants - 1,
+      stand('lodgepole', from.x, from.z, SNAG.tallM, {
+        variant: SPLIT_PINE,
         rotation: -across,
         // Tipping +X down, toward the tree that caught it.
-        tilt: -0.262,
+        tilt: -SNAG.leans,
         landmarkId: id,
       });
       return;

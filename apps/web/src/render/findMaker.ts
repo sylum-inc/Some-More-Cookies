@@ -18,6 +18,8 @@ export interface When {
   readonly year: number;
   /** For something left behind: how many visits ago it was. */
   readonly ago: number;
+  /** Which of their visits this is, from one. */
+  readonly visit: number;
 }
 
 type Paint = (put: Put, cell: Cell, rng: Rng, when: When) => void;
@@ -25,7 +27,7 @@ type Paint = (put: Put, cell: Cell, rng: Rng, when: When) => void;
 export interface FindModel {
   /** What it is cut from: how many dots across and down, and how those are painted. */
   readonly cells: Readonly<Record<string, readonly [w: number, h: number, paint: Paint]>>;
-  readonly build: (f: FindMaker, cells: Readonly<Record<string, Cell>>) => void;
+  readonly build: (f: FindMaker, cells: Readonly<Record<string, Cell>>, when: When) => void;
   /** It is under water, and does not keep still to be looked at until somebody has been at it for a while. */
   readonly wavers?: true;
 }
@@ -215,7 +217,7 @@ export function makeFinds(models: Readonly<Record<string, FindModel>>, when: (id
   const made = new Map<string, MadeFind>();
   for (const [id, model] of Object.entries(models)) {
     const maker = new FindMaker(new Rng(hashString(id)), size);
-    model.build(maker, Object.fromEntries(Object.keys(model.cells).map((name) => [name, cells[`${id} ${name}`]!])));
+    model.build(maker, Object.fromEntries(Object.keys(model.cells).map((name) => [name, cells[`${id} ${name}`]!])), when(id));
     made.set(id, maker.made(model.wavers));
   }
   return { made, sheet };

@@ -57,7 +57,7 @@ function onPage(find: PlacedFind, page: { readonly width: number; readonly heigh
   return { left: Math.min(...x), right: Math.max(...x), top: Math.min(...y), bottom: Math.max(...y) };
 }
 
-const WHEN = { year: 2026, ago: 1 };
+const WHEN = { year: 2026, ago: 1, visit: 2 };
 /** All of them, each off the sheet that its own campsite has. */
 const every = (models: typeof FINDS): ReadonlyMap<string, MadeFind> =>
   new Map(ENVIRONMENTS.flatMap(({ secrets }) => [...makeFinds(Object.fromEntries(Object.entries(models).filter(([id]) => secrets.some((secret) => secret.id === id.split('/')[0]))), () => WHEN).made]));
@@ -219,7 +219,7 @@ describe('each of them', () => {
   /** Where not all of it is to be looked at: it is a part of something larger, or something that was over it is put to one side. */
   const SOME_OF_IT = new Set([
     ...['ph_carved_initials', 'mf_the_table_carving', 'mf_the_pole_mark', 'lm_survey_marker', 'lm_sixth_cairn', 'ab_thirty_second_stake', 'ff_lintel_date', 'ln_the_rods'],
-    ...['ls_boot_in_the_planks', 'cb_coffee_can_tackle', 'cb_gauge_reading', 'cs_cache_logbook', 'ff_turves_that_never_dried', 'ch_the_hut_shelf', 'sg_windmill_plate'],
+    ...['ph_squirrel_hoard', 'ls_boot_in_the_planks', 'cb_coffee_can_tackle', 'cb_gauge_reading', 'cs_cache_logbook', 'ff_turves_that_never_dried', 'ch_the_hut_shelf', 'sg_windmill_plate'],
   ]);
 
   it.each(PAGES)('can all be seen by the time it has been looked at, with nothing over it and as large as that leaves room for, on %s', (_, page, free) => {
@@ -471,12 +471,23 @@ describe('the ledge in the bent pine at Ashfall', () => {
   });
 });
 
+describe('the hoard in the snag', () => {
+  it('has something in it that was on the stump, for whoever has been here before', () => {
+    const on = (visit: number): number => makeFinds({ ph_squirrel_hoard: FINDS.ph_squirrel_hoard! }, () => ({ ...WHEN, visit })).made.get('ph_squirrel_hoard')!.geometry.getAttribute('position').count / 3;
+    expect(on(2)).toBe(on(3));
+    // One flat thing: its top, its sides and its ends.
+    expect(on(2) - on(1)).toBeGreaterThan(5);
+    expect(on(2) - on(1)).toBeLessThanOrEqual(12);
+  });
+});
+
 describe('going up to what one of them is on', () => {
   // Two of these were a hand's breadth out of reach from there, or were not, by how the last step of the way came out.
   it.each([
     ['lantern_mesa', 'pothole', 'lm_pothole_sky'],
     ['sweetgrass_coulee', 'buffalo_rub', 'sg_the_rub_stone'],
     ['cedar_switchback', 'the_cache_box', 'cs_cache_logbook'],
+    ['pine_hollow', 'leaning_snag', 'ph_squirrel_hoard'],
   ] as const)('has it there to be looked at as soon as that has said what it is: at %s, %s', (id, landmark, secret) => {
     for (const seed of SEEDS) {
       const { world, ritual, landmarks } = camp(id, seed);

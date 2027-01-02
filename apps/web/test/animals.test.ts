@@ -24,6 +24,7 @@ import {
   stepWildlife,
   terrainHeight,
   vec3,
+  type Vec3,
   type WildlifeAnimal,
   type WildlifeCountry,
   type WildlifeSpecies,
@@ -32,9 +33,11 @@ import {
 import { ANIMALS } from '../src/render/animalModels.js';
 import { Body, Pose, type AnimalModel, type Doing } from '../src/render/animalMaker.js';
 import { AnimalSheet } from '../src/render/animalSheet.js';
+import { SPLIT_PINE } from '../src/render/floraSpecies.js';
 import { WET } from '../src/render/geometry.js';
 import { countryOf } from '../src/scene/country.js';
 import { Party, largerThanLife } from '../src/scene/party.js';
+import { treeStands } from '../src/scene/wood.js';
 import { EVERY_CAMP, SEEDS, camp, undergrowth } from './camp.js';
 
 const KINDS = ENVIRONMENTS.flatMap(({ id, wildlife }) => wildlife.map((species) => [species.id, species as WildlifeSpecies, id] as const));
@@ -284,6 +287,101 @@ describe('where each of them is to be found', () => {
       // Frightened, it goes under, and is not gone for long.
       expect(down).toBeGreaterThan(20);
       expect(down).toBeLessThan(120);
+    }
+  });
+});
+
+/* -------------------------------------------------------------------------- */
+
+describe('the squirrel with a hoard in the snag', () => {
+  const SQUIRREL = 'douglas_squirrel';
+  const apart = (a: Vec3, b: Vec3): number => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
+
+  /** One that has just come, where it lives, and something that lets it get on with things until it has gone somewhere or that long is up. */
+  function itsWay(seed: string) {
+    const { country, state } = place('pine_hollow', seed);
+    const [foot, beside, mouth, inside] = country.places.find(({ inBy }) => inBy)!.inBy as [Vec3, Vec3, Vec3, Vec3];
+    const rng = new Rng(5);
+    const animal = bringIn(state, SQUIRREL, rng)!;
+    animal.patienceSeconds = Infinity;
+    const been: (Vec3 & { readonly facing: number; readonly steep: number })[] = [{ ...animal.position, facing: animal.facing, steep: animal.steep }];
+    const until = (is: () => boolean, by = NOBODY, most = 120): void => {
+      for (let t = 0; t < most && !is(); t += STEP) {
+        state.animals.splice(0, Infinity, animal);
+        stepWildlife(state, { ...by, cues: { ...by.cues } }, STEP, rng);
+        been.push({ ...animal.position, facing: animal.facing, steep: animal.steep });
+      }
+    };
+    return { country, state, animal, been, until, foot, beside, mouth, inside };
+  }
+  /** How long it was as near as that to there, seconds. */
+  const at = (been: readonly Vec3[], there: Vec3, near = 0.06): number => been.filter((spot) => apart(spot, there) < near).length * STEP;
+
+  it.each(SEEDS)('comes out of the split in it, with a look round first, and goes up another tree (%s)', (seed) => {
+    const { animal, been, until, foot, beside, mouth, inside } = itsWay(seed);
+    expect(apart(been[0]!, inside)).toBeLessThan(1e-6);
+    until(() => animal.phase === 'watching');
+    expect(animal.phase).toBe('watching');
+    expect(at(been, mouth)).toBeGreaterThan(1);
+    // Looking out, and not back in.
+    const looksOut = been.filter((spot) => apart(spot, mouth) < 0.01)[10]!;
+    expect(Math.cos(looksOut.facing - Math.atan2(mouth.z - inside.z, mouth.x - inside.x))).toBeGreaterThan(0.95);
+    // Down the outside of that, head first, and not through it or through the air.
+    const [out, down] = [been.findIndex((spot) => apart(spot, beside) < 0.02), been.findIndex((spot) => apart(spot, foot) < 0.02)];
+    expect(out).toBeGreaterThan(0);
+    expect(down).toBeGreaterThan(out);
+    expect(Math.min(...been.slice(out, down).map(({ steep }) => steep))).toBeLessThan(-1);
+    // And what it goes to is a good way off, and not the one it lives in.
+    expect(apart(animal.position, mouth)).toBeGreaterThan(4);
+  });
+
+  it.each(SEEDS)('goes home over the ground when it has had enough, and is not gone until there is none of it to be seen (%s)', (seed) => {
+    const { country, animal, been, until, foot, beside, mouth, inside } = itsWay(seed);
+    until(() => animal.phase === 'watching');
+    const [from, high] = [been.length, animal.position.y];
+    animal.patienceSeconds = 0;
+    until(() => animal.phase === 'gone');
+    expect(animal.phase).toBe('gone');
+    expect(apart(animal.position, inside)).toBeLessThan(1e-6);
+    const home = been.slice(from);
+    // Down its tree, over the ground, up the snag, half in at the split, and in.
+    const steps = [home.findIndex(({ x, y, z }) => y < high - 0.4 && y < animalFooting(country.world, animal.species.haunt!, { x, z }).y + 0.05), ...[foot, beside, mouth, inside].map((there) => home.findIndex((spot) => apart(spot, there) < 0.03))];
+    expect(steps.every((step, i) => step > (steps[i - 1] ?? -1)), steps.join(', ')).toBe(true);
+    expect(at(home, mouth, 0.08)).toBeGreaterThan(0.5);
+    expect(Math.max(...home.slice(1).map((spot, i) => apart(spot, home[i]!) / STEP)), 'it jumped').toBeLessThan(7);
+    // Head first: the last that there is to be seen of it is its tail.
+    const last = home[home.length - 1]!;
+    expect(Math.cos(last.facing - Math.atan2(inside.z - mouth.z, inside.x - mouth.x))).toBeGreaterThan(0.95);
+    // And what it is drawn as is in the trunk by then, which is a quarter of a metre from the middle of it to the bark.
+    const snag = treeStands(camp('pine_hollow', seed).wood!.trees.find(({ variant, species }) => species === 'lodgepole' && variant === SPLIT_PINE)!);
+    const [root, up] = [new THREE.Vector3().setFromMatrixPosition(snag), new THREE.Vector3().setFromMatrixColumn(snag, 1).normalize()];
+    const party = new Party(animal, SQUIRREL, ANIMALS[SQUIRREL]!, new AnimalSheet(1), new Map(), country);
+    party.follow(STEP, { x: 0, y: 1.6, z: 0 });
+    const corner = new THREE.Vector3();
+    const corners = party.geometry.getAttribute('position');
+    for (let i = 0; i < corners.count; i++) expect(corner.fromBufferAttribute(corners, i).sub(root).cross(up).length()).toBeLessThan(0.25);
+  });
+
+  it.each(SEEDS)('goes up into the crown in place of that when somebody has frightened it (%s)', (seed) => {
+    const { animal, been, until, mouth } = itsWay(seed);
+    until(() => animal.phase === 'watching');
+    const [from, high] = [been.length, animal.position.y];
+    until(() => animal.phase === 'gone', { ...NOBODY, startle: 1 });
+    expect(animal.phase).toBe('gone');
+    expect(animal.spooked).toBe(true);
+    expect(animal.position.y).toBeGreaterThan(high + 2);
+    expect(Math.min(...been.slice(from).map((spot) => apart(spot, mouth)))).toBeGreaterThan(3);
+  });
+
+  it('has that to itself: the owl sits on the limbs', () => {
+    for (const seed of SEEDS) {
+      const { country, state } = place('pine_hollow', seed);
+      const { inBy } = country.places.find((spot) => spot.inBy)!;
+      for (let k = 0; k < 20; k++) {
+        state.animals.length = 0;
+        const { way } = bringIn(state, 'saw_whet_owl', new Rng(k))!;
+        for (const there of inBy!) expect(apart(way!.post, there)).toBeGreaterThan(0.5);
+      }
     }
   });
 });

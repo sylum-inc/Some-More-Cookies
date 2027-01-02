@@ -8,9 +8,10 @@
  */
 
 import * as THREE from 'three';
-import { angleDelta, bankDistance, vec3, type Curio, type Obstacle, type WaterBasin } from '@somemore/sim';
+import { angleDelta, bankDistance, outOfFrame, vec3, type Curio, type Obstacle, type Vec3, type WaterBasin } from '@somemore/sim';
 import { trunkAt } from '../render/flora.js';
-import { LEDGE } from '../render/measures.js';
+import { SPLIT_PINE } from '../render/floraSpecies.js';
+import { LEDGE, SNAG } from '../render/measures.js';
 import type { PlacedFind } from './finds.js';
 import { TRAIL_BEARING, treeStands, type WoodTree } from './wood.js';
 
@@ -100,9 +101,73 @@ function overTheBench({ trees }: Grown): Where | null {
   };
 }
 
+/** How far out from the middle of the dead one the side of it is that has split, at the split. */
+const SPLIT_OUT_M = (SNAG.rings[1][1] + (SNAG.rings[2][1] - SNAG.rings[1][1]) * ((SNAG.split.up - SNAG.rings[1][0]) / (SNAG.rings[2][0] - SNAG.rings[1][0]))) * Math.cos(Math.PI / 6);
+/** How far off it a person is who is looking in, and how far off the snag's name is said from, which is from in front of the other tree. */
+const LOOKS_IN_M = 0.66;
+const FROM_THE_OTHER_M = 2.8;
+
+interface Split {
+  /** The middle of it, which way it faces and which way up the trunk is. */
+  readonly at: THREE.Vector3;
+  readonly out: THREE.Vector3;
+  readonly up: THREE.Vector3;
+  /** Something so far up the trunk, so far towards the other tree from the middle of that, and so far out to the front. */
+  readonly on: (up: number, over: number, out: number) => THREE.Vector3;
+}
+
+/** "A split in the leaning snag": on the side of the dead one of the two that the fire is on, and leaning with it. */
+function splitIn(trees: readonly WoodTree[]): Split | null {
+  const snag = trees.find(({ species, variant }) => species === 'lodgepole' && variant === SPLIT_PINE);
+  if (!snag) return null;
+  const stands = treeStands(snag);
+  const [over, up, back] = [0, 1, 2].map((i) => new THREE.Vector3().setFromMatrixColumn(stands, i).normalize()) as [THREE.Vector3, THREE.Vector3, THREE.Vector3];
+  const out = back.negate();
+  const foot = new THREE.Vector3().setFromMatrixPosition(stands);
+  const on: Split['on'] = (high, aside, front) => foot.clone().addScaledVector(up, high).addScaledVector(over, aside).addScaledVector(out, front);
+  return { at: on(SNAG.split.up, 0, SPLIT_OUT_M), out, up, on };
+}
+
+/**
+ * The way into that for something with four feet: from the ground on the upper side
+ * of it, up that, round to the front and in, until there is none of it to be seen.
+ */
+export function intoTheSplit(trees: readonly WoodTree[], ground: (x: number, z: number) => number): readonly Vec3[] | null {
+  const split = splitIn(trees);
+  if (!split) return null;
+  const { up, down } = { up: SNAG.split.up + 0.03, down: SNAG.rings[0][1] + 0.03 };
+  const [foot, beside, mouth, inside] = [split.on(0, -down * 0.87, down * 0.5), split.on(up, -0.21, 0.12), split.on(up, 0, SPLIT_OUT_M + 0.01), split.on(up, 0, SPLIT_OUT_M - 0.27)].map(({ x, y, z }) => vec3(x, y, z)) as [Vec3, Vec3, Vec3, Vec3];
+  foot.y = ground(foot.x, foot.z);
+  return [foot, beside, mouth, inside];
+}
+
+/** What a squirrel has in there. */
+function inTheSplit({ trees }: Grown): Where | null {
+  const split = splitIn(trees);
+  if (!split) return null;
+  const { out, up } = split;
+  const { down, away, under } = SNAG.split;
+  const at = split.on(SNAG.split.up - under, 0, SPLIT_OUT_M);
+  const eye = at.clone().addScaledVector(out, away * Math.cos(down)).setY(at.y + away * Math.sin(down));
+  return {
+    at: vec3(at.x, at.y, at.z),
+    eye: vec3(eye.x, eye.y, eye.z),
+    stand: { x: at.x + out.x * LOOKS_IN_M, z: at.z + out.z * LOOKS_IN_M },
+    wide: 0.16,
+    high: 0.22,
+    reach: FROM_THE_OTHER_M,
+    lies: new THREE.Matrix4().makeBasis(up.clone().cross(out), up, out).setPosition(split.at),
+  };
+}
+
+/** Where somebody is going to stand for one of these, as far as that is known before there is a tree: nothing is to grow there. */
+export const roomBeforeTrees = (landmarks: readonly { readonly id: string; readonly x: number; readonly z: number; readonly rotation: number }[]): { readonly x: number; readonly z: number; readonly radius: number }[] =>
+  landmarks.filter(({ id }) => id === 'leaning_snag').map((snag) => ({ ...outOfFrame(snag, SNAG.aside - Math.sin(SNAG.leans) * SNAG.split.up, SPLIT_OUT_M + LOOKS_IN_M), radius: 0.6 }));
+
 const ON_A_TREE: Readonly<Record<string, (grown: Grown) => Where | null>> = {
   cs_missing_arrow: prisedOff,
   ab_ravens_shelf: overTheBench,
+  ph_squirrel_hoard: inTheSplit,
 };
 
 export const isOnATree = (secretId: string): boolean => secretId in ON_A_TREE;

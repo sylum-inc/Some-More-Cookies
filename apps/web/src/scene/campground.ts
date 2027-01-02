@@ -33,7 +33,7 @@ import { campsiteRadiusM } from '../state/worldContent.js';
 import { layTrunks, trunksInTheWay, type Trunk } from './fallen.js';
 import { landmarksCover, landmarksInTheWay, landmarksIndoors, landmarksKeepClear, landmarksUnderfoot, standLandmarks, type StandingLandmark } from './landmarks.js';
 import { findsOn, type PlacedFind } from './finds.js';
-import { ON_TREES, findsInTheWood } from './findsInTheWood.js';
+import { ON_TREES, findsInTheWood, roomBeforeTrees } from './findsInTheWood.js';
 import { placedBefore, placedUnderTrees, type FuelPlace } from './heaps.js';
 import { BAG_AT, LAYOUT, benchToWorld, campFurniture, hashSeed } from './layout.js';
 import { foldAt, troddenBeside } from './listening.js';
@@ -261,7 +261,7 @@ export function buildCampground(
     ...ever.map(lookedAt),
   ].map(({ x, z }) => ({ x, z, radius: 0.9 }));
   const inTheWay = landmarksInTheWay(standing);
-  const clear = [...reachables, ...landmarksKeepClear(standing)];
+  const clear = [...reachables, ...landmarksKeepClear(standing), ...roomBeforeTrees(ritual.landmarks)];
   const wood = environment
     ? plantWood({
         seed,

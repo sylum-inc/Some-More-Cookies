@@ -328,15 +328,17 @@ const SPLIT: Ink = [48, 36, 27];
 const RIND: Ink = [66, 50, 38];
 const BAKED: Ink = [200, 140, 74];
 const BAKED_DARK: Ink = [152, 96, 46];
-const COCOA: Ink = [74, 42, 25];
+export const COCOA: Ink = [74, 42, 25];
 const TIN_WHITE: Ink = [222, 220, 208];
 const COBALT: Ink = [36, 54, 98];
 const GREEN: Ink = [52, 84, 68];
 const METAL: Ink = [148, 150, 148];
-const CREAM: Ink = [226, 208, 172];
-const OXBLOOD: Ink = [98, 40, 32];
+export const CREAM: Ink = [226, 208, 172];
+export const OXBLOOD: Ink = [98, 40, 32];
+/** What the marshmallows come in has a band of this round it. */
+export const BAG_BLUE: Ink = [54, 98, 152];
 /** Lettering nobody was meant to be able to read said something worse. */
-const COCOA_LABEL = [
+export const COCOA_LABEL = [
   '### ### ### ### ###',
   '#   # # #   # # # #',
   '#   # # #   # # ###',
@@ -448,7 +450,6 @@ export function paintBag(): Uint8Array {
   return paintSheet(BAG_SHEET, (put) => {
     const rng = new Rng('bag sheet');
     const mottle = (by: number) => (): number => 1 - by / 2 + rng.next() * by;
-    const SKY: Ink = [54, 98, 152];
     // Marshmallows through clear film: pale rounds with the gaps in shadow.
     const lumps = Array.from({ length: 40 }, (_, i) => [
       (i % 10) * 6.4 + 3 + rng.range(-1.2, 1.2) + (Math.floor(i / 10) % 2) * 3.2,
@@ -468,7 +469,7 @@ export function paintBag(): Uint8Array {
         const round = Math.abs(y - 24) <= 4 && half <= 5 && !(Math.abs(y - 24) === 4 && half === 5);
         const shade = round && (y > 26 || x % 64 === 37 || x % 64 === 5);
         const letters = !round && half > 7 && half < 14 && y > 20 && y < 28 && (half * 3 + y) % 4 < 2;
-        put(FILM.x + x, FILM.y + y, edge || letters ? CREAM : round ? (shade ? [206, 196, 190] : SWEET) : SKY, 0.95 + rng.next() * 0.1);
+        put(FILM.x + x, FILM.y + y, edge || letters ? CREAM : round ? (shade ? [206, 196, 190] : SWEET) : BAG_BLUE, 0.95 + rng.next() * 0.1);
       }
     }
     fillCell(put, NECK, (x, y) => {

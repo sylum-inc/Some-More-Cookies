@@ -78,8 +78,8 @@ const surveyMarker: FindModel = {
       fillCell(put, cell, (x, y) => mix([214, 158, 112], [178, 120, 82], 0.5 + 0.5 * Math.sin(y * 1.5 + drift(x, y) * 7)), () => 0.92 + rng.next() * 0.16);
     }],
   },
-  build: (f, { dust, ...rest }) => {
-    setInTheRock(f, rest);
+  build: (f, { dust, ...rest }, when) => {
+    setInTheRock(f, rest, when);
     // A year of wind over it, which goes a piece at a time.
     for (const [x, y, size, from] of [[-0.024, 0.02, 1, 0.05], [0.026, -0.004, 1.1, 0.2], [-0.016, -0.03, 0.8, 0.36]] as const) {
       const [side, high] = [Math.sign(x), 0.0125 + from * 0.006];

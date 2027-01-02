@@ -147,6 +147,14 @@ describe('validation', () => {
     for (const no of ['the_butte', 'the_tarn', 7]) expect(wrong(no)).toEqual(['mirroredIn']);
   });
 
+  it('wants something that has a home here to live in something that is here', () => {
+    const base = ENVIRONMENTS.find(({ id }) => id === 'pine_hollow')!;
+    const wrong = (home: unknown): string[] =>
+      validateEnvironment({ ...base, wildlife: base.wildlife.map((one) => (one.id === 'douglas_squirrel' ? { ...one, haunt: { ...one.haunt, home } } : one)) }).map(({ path }) => path.replace(/^.*\]\./, ''));
+    expect(wrong('leaning_snag')).toEqual([]);
+    for (const no of ['the_cottonwood', 'tree', 7]) expect(wrong(no)).toEqual(['haunt.home']);
+  });
+
   it('turns away something that happens and would never be told, or is not something that happens', () => {
     const base = ENVIRONMENTS.find(({ id }) => id === 'pine_hollow')!;
     const at = base.secrets.findIndex(({ id }) => id === 'ph_lantern_on_the_road');

@@ -644,6 +644,7 @@ function validateHaunt(issues: Issues, path: string, value: unknown, scene: unkn
   for (const name of ['flies', 'darts', 'passes', 'hides', 'always']) if (value[name] !== undefined && typeof value[name] !== 'boolean') issues.add(`${path}.${name}`, 'must be a boolean');
   const places = [...HAUNTS_ANYWHERE, ...landmarkIds(scene)];
   for (const name of ['by', 'from']) if (value[name] !== undefined) oneOf(issues, `${path}.${name}`, value[name], places);
+  if (value['home'] !== undefined) oneOf(issues, `${path}.home`, value['home'], landmarkIds(scene));
   // In the water, unless it is water that something here is holding.
   const wet = value['by'] === 'shore' || ((value['on'] === 'water' || value['on'] === 'shallows') && value['by'] === undefined);
   if (wet && isRecord(scene) && scene['water'] === undefined) issues.add(path, 'needs water, and there is none here');

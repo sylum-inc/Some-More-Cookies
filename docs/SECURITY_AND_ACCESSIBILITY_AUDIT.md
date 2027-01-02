@@ -492,8 +492,8 @@ real offset and shows up on the finished sandwich exactly as a dragged one does.
 
 Mostly holds and is well thought through: the roasting heat readout is a word
 before it is a bar, the stone's grip is described in words, sitting gets a line
-because otherwise it is invisible, and the radio dial has text as well as a
-needle. Two gaps: A5 (the SM-01's colour states) and A6 (subtitles are the only
+because otherwise it is invisible, and where the radio's needle is and who is
+coming in is in words as well. Two gaps: A5 (the SM-01's colour states) and A6 (subtitles are the only
 channel for some client-side failure messages, and they are behind a setting
 that can be switched off).
 
@@ -676,6 +676,10 @@ focusable thing in the panel — or to the panel itself, for one with nothing to
 operate, because an empty Passport is still a place a reader should be taken —
 cycles Tab and Shift+Tab within it, and returns focus to the control that opened
 it.
+
+The radio is not one of them any more. It lies along the bottom of a picture that
+is still to be used, so it is not modal and nobody is kept in it: focus goes to it
+and comes back, and Tab goes on from its keys to the buttons that are there.
 
 Two details worth keeping, both of which the first version got wrong:
 

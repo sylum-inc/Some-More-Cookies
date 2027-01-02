@@ -25,8 +25,8 @@
  * and that dependency must not invert.
  */
 
-import { clamp, clamp01, lerp, smoothstep } from './math.js';
-import { Rng, fbm1D, hashString, mixSeeds } from './rng.js';
+import { approach, clamp, clamp01, lerp, smoothstep } from './math.js';
+import { Rng, fbm1D, hashString, hashToUnit, mixSeeds } from './rng.js';
 
 /* -------------------------------------------------------------------------- */
 /* Content-shaped input                                                       */
@@ -83,53 +83,120 @@ export interface RadioWeather {
 /* Band plans                                                                 */
 /* -------------------------------------------------------------------------- */
 
+/** A stretch of a band that there is a scale for, and where on the glass it is, 0..1 from the left. */
+export interface DialPart {
+  readonly from: number;
+  readonly to: number;
+  readonly left: number;
+  readonly right: number;
+}
+
 /**
  * The physical shape of a band.
  *
  * `halfWidth` is the offset in dial units at which a station has fallen to
  * about a third of its strength — the selectivity of the receiver, and the
- * reason the dial has to be turned *carefully*.
+ * reason the dial has to be turned *carefully*. Everything about turning it is
+ * in those, so that it is as easy on one band as on another.
  */
 export interface BandPlan {
   readonly band: RadioBand;
-  min: number;
-  max: number;
-  /** Smallest meaningful movement of the dial. */
-  readonly step: number;
+  /** Both ends of it, with what there is no scale for somewhere in between. */
+  readonly min: number;
+  readonly max: number;
+  /** In order, and next to one another on the glass. */
+  readonly parts: readonly DialPart[];
   readonly halfWidth: number;
   /** 0..1 how noisy this band is when empty. */
   readonly noiseFloor: number;
 }
 
-const DEFAULT_BANDS: Record<RadioBand, BandPlan> = {
-  fm: { band: 'fm', min: 87.5, max: 108, step: 0.1, halfWidth: 0.16, noiseFloor: 0.85 },
-  am: { band: 'am', min: 520, max: 1710, step: 9, halfWidth: 6, noiseFloor: 0.95 },
-  shortwave: { band: 'shortwave', min: 2300, max: 26100, step: 5, halfWidth: 4, noiseFloor: 1 },
+/**
+ * What a band is like, and how much of it a set at home has a scale for.
+ *
+ * `round` is how much there is to either side of a station that is on none of
+ * that, in half-widths.
+ */
+const BANDS: Record<RadioBand, { readonly home: readonly [number, number] | null; readonly round: number; readonly halfWidth: number; readonly noiseFloor: number }> = {
+  fm: { home: [87.5, 108], round: 6, halfWidth: 0.16, noiseFloor: 0.85 },
+  am: { home: [520, 1710], round: 6, halfWidth: 6, noiseFloor: 0.95 },
+  shortwave: { home: null, round: 60, halfWidth: 4, noiseFloor: 1 },
 };
 
 export const RADIO_BANDS: readonly RadioBand[] = ['fm', 'am', 'shortwave'];
 
+/** However little of a band there is somewhere, it is given this much of the glass to begin with, or there would be no room for a number on it. Then all of them are made to fit. */
+const LEAST_GLASS = 0.2;
+
 /**
- * Builds the band plans for a profile, widening each band to cover every
- * station the content actually places on it.
+ * Builds the band plans for a profile: what there is a scale for.
  *
  * Content is allowed to put a weather station at 162.475 "on FM" or a beacon
  * at 310 "on AM"; the receiver simply has more dial than a domestic one, which
  * is true of the sort of radio that ends up at a campsite anyway.
+ *
+ * It has that much more, and not everything in between. The dial went from one
+ * to the other and over the fifty megahertz there is nothing in, and shortwave
+ * from one end of the world to the other for the sake of one station: a hair's
+ * breadth of it was all anybody got for a hand's breadth of turning. So each
+ * band is in parts, as it was on any set with a shortwave on it, and a step
+ * past the end of one is at the beginning of the next.
  */
 export function planBands(profile: RadioProfileSpec): Record<RadioBand, BandPlan> {
-  const plans: Record<RadioBand, BandPlan> = {
-    fm: { ...(DEFAULT_BANDS.fm as BandPlan) },
-    am: { ...(DEFAULT_BANDS.am as BandPlan) },
-    shortwave: { ...(DEFAULT_BANDS.shortwave as BandPlan) },
+  const plan = (band: RadioBand): BandPlan => {
+    const { home, round, halfWidth, noiseFloor } = BANDS[band];
+    const scales: [number, number][] = home ? [[...home]] : [];
+    for (const { dial, id } of profile.stations.filter((station) => station.band === band)) {
+      if (home && dial >= home[0] && dial <= home[1]) continue;
+      // Not in the middle of it, or that is where anybody would look.
+      const lean = home ? 0 : (hashToUnit(hashString(id), 0x1d) * 2 - 1) * 0.6;
+      scales.push([dial - round * (1 + lean) * halfWidth, dial + round * (1 - lean) * halfWidth]);
+    }
+    if (scales.length === 0) scales.push([2300, 26100]);
+    scales.sort((a, b) => a[0] - b[0]);
+    const joined: [number, number][] = [];
+    for (const [from, to] of scales) {
+      const last = joined[joined.length - 1];
+      if (last && from <= last[1]) last[1] = Math.max(last[1], to);
+      else joined.push([from, to]);
+    }
+    const all = joined.reduce((sum, [from, to]) => sum + to - from, 0);
+    const wide = joined.map(([from, to]) => Math.max(LEAST_GLASS, (to - from) / all));
+    const glass = wide.reduce((sum, each) => sum + each, 0);
+    let left = 0;
+    const parts = joined.map(([from, to], i): DialPart => {
+      const right = i === joined.length - 1 ? 1 : left + wide[i]! / glass;
+      const part = { from, to, left, right };
+      left = right;
+      return part;
+    });
+    return { band, min: parts[0]!.from, max: parts[parts.length - 1]!.to, parts, halfWidth, noiseFloor };
   };
-  for (const station of profile.stations) {
-    const plan = plans[station.band];
-    const margin = plan.halfWidth * 6;
-    if (station.dial - margin < plan.min) plan.min = station.dial - margin;
-    if (station.dial + margin > plan.max) plan.max = station.dial + margin;
+  return { fm: plan('fm'), am: plan('am'), shortwave: plan('shortwave') };
+}
+
+/** The nearest there is a scale for. */
+function onTheScale({ parts }: BandPlan, dial: number): number {
+  let best = parts[0]!.from;
+  for (const { from, to } of parts) {
+    const there = clamp(dial, from, to);
+    if (Math.abs(there - dial) < Math.abs(best - dial)) best = there;
   }
-  return plans;
+  return best;
+}
+
+/** Where on the glass that is, 0..1 from the left. */
+export function placeOnDial(plan: BandPlan, dial: number): number {
+  const there = onTheScale(plan, dial);
+  const { from, to, left, right } = plan.parts.find((part) => there <= part.to)!;
+  return lerp(left, right, (there - from) / Math.max(to - from, 1e-9));
+}
+
+/** And what is there, at some place on the glass. */
+export function dialAt(plan: BandPlan, place: number): number {
+  const there = clamp01(place);
+  const { from, to, left, right } = plan.parts.find((part) => there <= part.right) ?? plan.parts[plan.parts.length - 1]!;
+  return lerp(from, to, clamp01((there - left) / Math.max(right - left, 1e-9)));
 }
 
 /** The bands this profile actually uses, in dial order. */
@@ -425,6 +492,8 @@ export interface RadioState {
   elapsed: number;
   /** Analogue thermal drift, in dial units. Small, slow, never annoying. */
   drift: number;
+  /** How long it is since anybody turned it. See `HOLDS_ON`. */
+  untouchedS: number;
   reception: RadioReadout;
   /** The station currently locked, for enter/leave events. */
   lockedStationId: string | null;
@@ -452,6 +521,17 @@ function emptyReadout(): RadioReadout {
   };
 }
 
+/** Where somebody left it: about the middle, and not on anybody, or there would be nothing left to do. */
+function leftAt(plan: BandPlan, { stations }: RadioProfileSpec): number {
+  for (let off = 0; off < 0.5; off += 0.02) {
+    for (const place of [0.5 - off, 0.5 + off]) {
+      const dial = dialAt(plan, place);
+      if (stations.every((station) => station.band !== plan.band || Math.abs(station.dial - dial) > plan.halfWidth * 3)) return dial;
+    }
+  }
+  return dialAt(plan, 0.5);
+}
+
 export function createRadio(profile: RadioProfileSpec, options: RadioOptions): RadioState {
   const seed =
     typeof options.campsiteSeed === 'string' ? hashString(options.campsiteSeed) : options.campsiteSeed >>> 0;
@@ -475,11 +555,10 @@ export function createRadio(profile: RadioProfileSpec, options: RadioOptions): R
   });
 
   const band = options.band ?? (availableBands(profile)[0] ?? 'fm');
-  const plan = bands[band];
   return {
     on: false,
     band,
-    dial: options.dial ?? (plan.min + plan.max) / 2,
+    dial: options.dial ?? leftAt(bands[band], profile),
     volume: 0.6,
     profile,
     bands,
@@ -488,6 +567,7 @@ export function createRadio(profile: RadioProfileSpec, options: RadioOptions): R
     lockThreshold: options.lockThreshold ?? 0.34,
     elapsed: 0,
     drift: 0,
+    untouchedS: 0,
     reception: emptyReadout(),
     lockedStationId: null,
     lastSegmentIndex: -1,
@@ -644,8 +724,10 @@ export function receptionAt(state: RadioState, conditions: RadioConditions = {})
   // Capture effect: a strong signal buries the mush; a weak one drowns in it.
   // The second term keeps a genuinely weak station *listenable* rather than
   // unreachable — a 0.2-reception carrier is atmosphere, not punishment (§8).
-  const capture = best.strength / (best.strength + interference * 0.7 + 0.12);
-  const clarity = clamp01(capture * (0.35 + 0.65 * best.strength) * (1 - crash * 0.7) * (1 - lift * 0.45));
+  // `catalogue.test.ts` holds it to that. It said so here while seven of the
+  // stations could not be had at all, with the dial exactly on them.
+  const capture = best.strength / (best.strength + interference * 0.7 + 0.05);
+  const clarity = clamp01(capture * (0.5 + 0.5 * best.strength) * (1 - crash * 0.7) * (1 - lift * 0.45));
   const hiss = clamp01((1 - best.strength) * plan.noiseFloor * (1 - clarity * 0.55) + crash * 0.6 + lift * 0.4);
 
   const runtime = state.stations.find((candidate) => candidate.spec.id === best.station.id) ?? null;
@@ -678,6 +760,23 @@ function push(state: RadioState, event: RadioEvent): void {
 }
 
 /**
+ * A set that is on to something eases itself the rest of the way, and keeps it.
+ *
+ * Sets that could do that were sold by it. Nobody's finger is as fine as a
+ * tenth of a megahertz, so to have it a little to one side is enough: when it
+ * has been left alone for as long as it takes to hear that there is somebody,
+ * it goes and sits on them. Not from so far off that it does the looking.
+ */
+const HOLDS_ON = { afterS: 0.35, within: 1.5, strength: 0.02, rate: 5 } as const;
+
+function holdOn(state: RadioState, plan: BandPlan, dt: number): void {
+  state.untouchedS += dt;
+  const { strength, detune } = state.reception;
+  if (state.untouchedS < HOLDS_ON.afterS || strength < HOLDS_ON.strength || Math.abs(detune) > HOLDS_ON.within * plan.halfWidth) return;
+  state.dial = onTheScale(plan, approach(state.dial, state.dial - detune, HOLDS_ON.rate, dt));
+}
+
+/**
  * Advances the radio by one fixed timestep.
  *
  * Every station's programming advances whether or not it is tuned — that is
@@ -698,6 +797,7 @@ export function stepRadio(state: RadioState, dt: number, conditions: RadioCondit
     return;
   }
 
+  holdOn(state, plan, dt);
   const before = state.lockedStationId;
   const readout = receptionAt(state, conditions);
   state.reception = readout;
@@ -789,29 +889,42 @@ export function setRadioPower(state: RadioState, on: boolean): void {
   }
 }
 
-/** Sets the dial directly, clamped to the band. */
+/** Sets the dial directly, or as near to that as there is any. */
 export function tuneTo(state: RadioState, dial: number): void {
-  const plan = state.bands[state.band];
-  state.dial = clamp(dial, plan.min, plan.max);
+  state.dial = onTheScale(state.bands[state.band], dial);
+  state.untouchedS = 0;
 }
 
 /**
- * Turns the dial by a fraction of a knob rotation.
+ * Turns the dial.
  *
- * `amount` is in knob turns, not frequency, which is what makes tuning tactile:
- * the same gesture covers a different span on each band.
+ * `amount` is in half-widths of a station, which is what makes it the same
+ * gesture on every band: one and a half of them is a step that goes past
+ * nobody. It was a share of the whole band, twice over, and from one end of
+ * shortwave to the other there was a single press of a key.
  */
 export function turnDial(state: RadioState, amount: number): void {
-  const plan = state.bands[state.band];
-  tuneTo(state, state.dial + amount * (plan.max - plan.min) * 0.08);
+  const { parts, halfWidth } = state.bands[state.band];
+  // How far along all of it that is, one part after the other.
+  let far = amount * halfWidth;
+  for (const { from, to } of parts) far += clamp(state.dial, from, to) - from;
+  let dial = parts[parts.length - 1]!.to;
+  for (const { from, to } of parts) {
+    if (far < to - from) {
+      dial = Math.max(from, from + far);
+      break;
+    }
+    far -= to - from;
+  }
+  tuneTo(state, dial);
 }
 
-/** Switches band, parking the dial in the middle of the new one. */
+/** Another band, and the needle stays where it is: it is the same glass, and the same needle. */
 export function setBand(state: RadioState, band: RadioBand): void {
   if (state.band === band) return;
+  const place = placeOnDial(state.bands[state.band], state.dial);
   state.band = band;
-  const plan = state.bands[band];
-  state.dial = clamp(state.dial, plan.min, plan.max);
+  tuneTo(state, dialAt(state.bands[band], place));
   state.lockedStationId = null;
   state.lastSegmentIndex = -1;
 }

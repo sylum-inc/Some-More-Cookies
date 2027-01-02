@@ -35,6 +35,8 @@
  * have margin to live in and nothing bleeds into the atlas neighbour.
  */
 
+import { radio } from './objects.mjs';
+
 /** Motion is steel. No verb draws a steel object, so nothing else is this colour. */
 const MOTION = 'steel4';
 
@@ -1067,6 +1069,20 @@ export const SPRITES = [
       openBook(pix, 28);
       leafUp(pix, -1);
       arrow(pix, 21, 5, 1, 0, 11);
+      pix.outline();
+    },
+  },
+
+  {
+    // Back where it was, on top of the log.
+    name: 'verb-radio-back',
+    draw(pix) {
+      radio(pix, 3, 1);
+      arrow(pix, 15, 25, 0, 1, 8);
+      pix.rect(2, 27, 28, 4, 'wood2');
+      pix.line(2, 27, 29, 27, 'wood3');
+      pix.line(4, 29, 14, 29, 'wood1');
+      pix.line(18, 30, 27, 30, 'wood1');
       pix.outline();
     },
   },

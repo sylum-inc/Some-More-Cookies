@@ -300,7 +300,7 @@ export const MELTWATER_CIRQUE: EnvironmentManifest = {
       { id: 'kalp_895', dial: 89.5, band: 'fm', name: 'KALP — Valley Public', character: 'ambient', reception: 0.66, note: 'Overnight classical with the volume too low and the announcer half asleep. Arrives over the ridge from a town you can almost see.' },
       { id: 'noaa_alpine', dial: 162.475, band: 'fm', name: 'Mountain Forecast', character: 'weather-service', reception: 0.8, note: 'Ridge-top winds, freezing levels, and avalanche notes for a season that is not now. Reads like poetry when you are cold.' },
       { id: 'repeater_ghost', dial: 146.52, band: 'fm', name: 'The calling frequency', character: 'strange', reception: 0.3, note: 'Empty most of the time. Once in a while somebody says a callsign and a single word, and then it is empty again.' },
-      { id: 'kicy_1122', dial: 112.2, band: 'am', name: 'Aeronautical beacon', character: 'environmental', reception: 0.72, note: 'A three-letter identifier in Morse, forever, from an airfield ninety kilometres away. Weirdly companionable.' },
+      { id: 'kicy_1122', dial: 112.2, band: 'fm', name: 'Aeronautical beacon', character: 'environmental', reception: 0.72, note: 'A three-letter identifier in Morse, forever, from an airfield ninety kilometres away. Weirdly companionable.' },
     ],
     baseReception: 0.55,
     receptionNote: 'Everything arrives across the top of the bowl. Stand on the lip and the dial fills up; sit by the fire and half of it goes away.',

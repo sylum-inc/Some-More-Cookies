@@ -2044,8 +2044,8 @@ export function Campsite({
         would put down something they meant to sit on facing a fire, and the
         fix for the two-metre log that used to run straight out of the pit and
         a foot into the side of the SM-01. Keep this rotation in step with
-        `LAYOUT.logSeat`, `LAYOUT.radio` and `LAYOUT.torch` in `World.tsx`,
-        which is where everything that sits on it is placed.
+        `LAYOUT.logSeat`, `LAYOUT.radio` and `LAYOUT.torch`, which is where
+        everything that is on it is.
       */}
       <mesh
         geometry={logGeometry}

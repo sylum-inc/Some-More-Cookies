@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
+  RADIO_BANDS,
   availableBands,
   createRadio,
   currentSegment,
   describeReception,
+  dialAt,
   drainRadioEvents,
+  placeOnDial,
   planBands,
   programmeSegment,
   receptionAt,
@@ -86,6 +89,133 @@ describe('band plans', () => {
     const before = state.dial;
     turnDial(state, -1);
     expect(state.dial).toBeLessThan(before);
+  });
+});
+
+describe('the dial', () => {
+  const plans = planBands(PROFILE);
+
+  it('has a scale for what there is, and none for what lies between', () => {
+    // The one at home, and a stretch of it round the forecast at 162 megahertz. Not the fifty between them.
+    expect(plans.fm.parts.map(({ from, to }) => [from, to])).toEqual([[87.5, 108], [expect.closeTo(161.515, 3), expect.closeTo(163.435, 3)]]);
+    expect(plans.am.parts.map(({ from, to }) => [from, to])).toEqual([[274, 346], [520, 1710]]);
+    // And shortwave is not from one end of the world to the other.
+    expect(plans.shortwave.max - plans.shortwave.min).toBeLessThan(500);
+    for (const band of RADIO_BANDS) {
+      const { parts, min, max } = plans[band];
+      expect([parts[0]!.left, parts[parts.length - 1]!.right, parts[0]!.from, parts[parts.length - 1]!.to]).toEqual([0, 1, min, max]);
+      // Side by side, and each of them wide enough to have a number on it.
+      parts.forEach(({ left, right }, i) => {
+        expect(right - left).toBeGreaterThan(0.1);
+        if (i > 0) expect(left).toBe(parts[i - 1]!.right);
+      });
+    }
+  });
+
+  it('is one stretch where two of them are close together', () => {
+    const near = { ...PROFILE, stations: [...PROFILE.stations, { ...PROFILE.stations[4]!, id: 'next_door', dial: 162.55 }] };
+    expect(planBands(near).fm.parts).toHaveLength(2);
+  });
+
+  it('knows where on the glass everything is, and what is at each place on it', () => {
+    for (const band of RADIO_BANDS) {
+      for (const { from, to } of plans[band].parts) {
+        for (const dial of [from + 0.001, (from + to) / 2, to]) expect(dialAt(plans[band], placeOnDial(plans[band], dial))).toBeCloseTo(dial, 6);
+      }
+      for (let place = 0; place < 1; place += 0.07) expect(placeOnDial(plans[band], dialAt(plans[band], place))).toBeCloseTo(place, 6);
+    }
+  });
+
+  it('turns as far on one band as on another: by the width of a station', () => {
+    for (const band of RADIO_BANDS) {
+      const state = radio();
+      setBand(state, band);
+      const { halfWidth } = state.bands[band];
+      const before = state.dial;
+      turnDial(state, 1);
+      expect(state.dial - before, band).toBeCloseTo(halfWidth, 6);
+      turnDial(state, -2.5);
+      expect(state.dial - before, band).toBeCloseTo(halfWidth * -1.5, 6);
+    }
+  });
+
+  it('goes from the end of one scale to the beginning of the next, and back', () => {
+    const state = radio();
+    const [home, forecast] = plans.fm.parts;
+    tuneTo(state, 107.9);
+    turnDial(state, 2);
+    expect(state.dial).toBeCloseTo(forecast!.from + 2 * 0.16 - 0.1, 6);
+    turnDial(state, -2);
+    expect(state.dial).toBeCloseTo(107.9, 6);
+    turnDial(state, 1e6);
+    expect(state.dial).toBe(forecast!.to);
+    turnDial(state, -1e6);
+    expect(state.dial).toBe(home!.from);
+    // And nobody can be where there is no scale.
+    tuneTo(state, 130);
+    expect(state.dial).toBe(108);
+    tuneTo(state, 150);
+    expect(state.dial).toBe(forecast!.from);
+  });
+
+  it('leaves the needle where it is when another band is pressed', () => {
+    const state = radio();
+    for (const place of [0.1, 0.5, 0.93]) {
+      tuneTo(state, dialAt(plans.fm, place));
+      for (const band of ['am', 'shortwave', 'fm'] as const) {
+        setBand(state, band);
+        expect(placeOnDial(state.bands[band], state.dial), `${band} at ${place}`).toBeCloseTo(place, 6);
+      }
+    }
+  });
+});
+
+describe('a set that is on to something', () => {
+  const offBy = (state: RadioState, dial: number): number => Math.abs(state.dial + state.drift - dial) / state.bands[state.band].halfWidth;
+
+  it('eases itself the rest of the way, once nobody is turning it', () => {
+    const state = radio();
+    tuneTo(state, 88.7 + 0.18);
+    advance(state, 0.2);
+    expect(offBy(state, 88.7)).toBeGreaterThan(1);
+    advance(state, 2);
+    expect(offBy(state, 88.7)).toBeLessThan(0.02);
+    // And stays with them, though the set wanders.
+    for (let minute = 0; minute < 20; minute++) {
+      advance(state, 60);
+      expect(offBy(state, 88.7)).toBeLessThan(0.05);
+    }
+    expect(state.reception.stationId).toBe('khol_887');
+  });
+
+  it('does not go looking', () => {
+    const state = radio();
+    for (const off of [-2, 2]) {
+      tuneTo(state, 88.7 + off * 0.16);
+      const before = state.dial;
+      advance(state, 10);
+      expect(state.dial).toBe(before);
+    }
+  });
+
+  it('is not in anybody\u2019s way while they are turning it', () => {
+    const state = radio();
+    tuneTo(state, 88.3);
+    for (let i = 0; i < 40; i++) {
+      const before = state.dial;
+      turnDial(state, 0.1);
+      advance(state, 0.1);
+      expect(state.dial - before).toBeCloseTo(0.016, 6);
+    }
+  });
+
+  it('has nobody to hold on to when it is off', () => {
+    const state = radio();
+    tuneTo(state, 88.8);
+    advance(state, 0.1);
+    setRadioPower(state, false);
+    advance(state, 5);
+    expect(state.dial).toBe(88.8);
   });
 });
 

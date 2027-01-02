@@ -573,39 +573,10 @@ export const SPRITES = [
   },
 
   {
-    // Portable radio: speaker, dial, two knobs, whip aerial off the top right.
-    // The aerial is this object's whole silhouette claim, which is why the
-    // machine next door had to stop growing one.
+    // The radio as it stands on the log: slats, a lit scale with its needle, keys and a knob.
     name: 'obj-radio',
     draw(pix) {
-      // Aerial first, so the case covers its root.
-      pix.line(22, 14, 26, 6, 'steel3');
-      pix.line(22, 15, 26, 7, 'steel2');
-      pix.disc(26, 5, 1.4, 1.4, 'steel4');
-
-      block(pix, 6, 12, 20, 13, 'steel1', 'steel2', 'steel3');
-      pix.line(6, 12, 25, 12, 'steel4');
-      ditherIn(pix, 17, 20, 9, 5, 'steel1', 0, ['steel2']);
-
-      // Speaker grille.
-      pix.disc(13, 18, 5.4, 5.4, 'steel1');
-      pix.disc(13, 18, 4.4, 4.4, 'steel3');
-      for (let y = 13; y <= 23; y += 2) {
-        for (let x = 7; x <= 19; x++) if (pix.get(x, y) === 'steel3') pix.set(x, y, 'steel1');
-      }
-      pix.ring(13, 18, 5.4, 5.4, 'steel4');
-      arc(pix, 13, 18, 5.4, 5.4, Math.PI * 0.05, Math.PI * 0.85, 'steel1');
-      ditherIn(pix, 8, 19, 11, 6, 'steel1', 1, ['steel4']);
-
-      // Dial window with a needle, and two knobs.
-      pix.rect(19, 14, 6, 3, 'ink2');
-      pix.rect(19, 14, 6, 1, 'steel4');
-      pix.line(22, 15, 22, 16, 'ember3');
-      pix.disc(20, 21, 1.8, 1.8, 'steel3');
-      pix.set(19, 20, 'steel4');
-      pix.disc(24, 21, 1.8, 1.8, 'steel3');
-      pix.set(23, 20, 'steel4');
-
+      radio(pix, 3, 9);
       pix.outline();
     },
   },
@@ -688,11 +659,9 @@ export const SPRITES = [
     // SM-01. The hero object, so it gets the shape nothing else here has.
     //
     // Drawn as a box with a lever it was, in flat black, the same cut-out as
-    // the radio: wide case, thin stalk off the upper right, one big circle on
-    // the body. So the box is gone. A pot belly, a hopper breaking the top
-    // edge on the *left* — the radio's aerial leaves on the right — and legs
-    // that taper to two feet. The door is the only warm thing in the icon and
-    // it is what your eye lands on.
+    // the radio, which is a box. So the box is gone. A pot belly, a hopper
+    // breaking the top edge on the *left*, and legs that taper to two feet. The
+    // door is the only warm thing in the icon and it is what your eye lands on.
     name: 'obj-machine',
     draw(pix) {
       // Legs, under everything, splaying out as they go down.
@@ -931,3 +900,22 @@ export const SPRITES = [
     },
   },
 ];
+
+/** The camp radio from in front, twenty-six by fifteen: its aerial folded down, slats, a lit scale with a needle, keys and a knob. */
+export function radio(pix, left, top) {
+  const [x, y] = [left, top];
+  pix.line(x + 2, y, x + 21, y, 'steel4');
+  pix.set(x + 22, y, 'cream4');
+  pix.rect(x, y + 1, 26, 14, 'steel1');
+  pix.line(x, y + 1, x + 25, y + 1, 'steel3');
+  pix.line(x, y + 1, x, y + 14, 'steel2');
+  for (let row = 4; row <= 12; row += 2) pix.line(x + 2, y + row, x + 9, y + row, 'steel3');
+  pix.rect(x + 12, y + 3, 12, 5, 'cream4');
+  pix.line(x + 12, y + 7, x + 23, y + 7, 'ember4');
+  pix.line(x + 17, y + 3, x + 17, y + 7, 'ember3');
+  pix.rect(x + 12, y + 10, 2, 3, 'cream3');
+  pix.rect(x + 15, y + 11, 2, 2, 'cream2');
+  pix.rect(x + 18, y + 10, 2, 3, 'cream3');
+  pix.disc(x + 22, y + 11, 1.9, 1.9, 'steel4');
+  pix.set(x + 23, y + 12, 'steel2');
+}

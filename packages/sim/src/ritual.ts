@@ -3435,12 +3435,12 @@ export function toggleRadio(ritual: RitualState, on?: boolean): boolean {
   return ritual.radio.on;
 }
 
-/** Turns the dial by a delta in dial units — the tactile input. */
+/** Turns the dial by so many half-widths of a station, which is a knob being turned: the same on every band. */
 export function turnRadioDial(ritual: RitualState, amount: number): void {
   turnDial(ritual.radio, amount);
 }
 
-/** Sets the dial absolutely. Used by the keyboard path and by replay. */
+/** Puts the needle somewhere, in what the band is counted in: a finger on the scale. */
 export function setRadioDial(ritual: RitualState, dial: number): void {
   tuneTo(ritual.radio, dial);
 }

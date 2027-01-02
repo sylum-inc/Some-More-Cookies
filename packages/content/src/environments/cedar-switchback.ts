@@ -278,7 +278,7 @@ export const CEDAR_SWITCHBACK: EnvironmentManifest = {
     stations: [
       { id: 'kcdr_889', dial: 88.9, band: 'fm', name: 'KCDR — Community', character: 'lofi', reception: 0.3, note: 'A volunteer overnight show from a town down the valley. Somebody’s carefully sequenced two hours of quiet records, on a signal that keeps almost going away.' },
       { id: 'marine_wx_cedar', dial: 162.55, band: 'fm', name: 'Coastal forecast', character: 'weather-service', reception: 0.4, note: 'Inland waters, small craft advisory, and a list of buoys reporting. Comes in only from the bridge, where the slot opens west.' },
-      { id: 'cb_19', dial: 27.185, band: 'shortwave', name: 'Channel 19', character: 'community', reception: 0.5, note: 'Trucks on the highway over the pass, in fragments, mid-conversation, gone.' },
+      { id: 'cb_19', dial: 27185, band: 'shortwave', name: 'Channel 19', character: 'community', reception: 0.5, note: 'Trucks on the highway over the pass, in fragments, mid-conversation, gone.' },
       { id: 'the_slot_signal', dial: 1710, band: 'am', name: 'Something in the slot', character: 'strange', reception: 0.2, note: 'Only receivable standing on the plank bridge. A slow repeated four-note figure on something like a music box, with the creek audible in the background of the transmission — which would mean it is being transmitted from here.' },
     ],
     baseReception: 0.28,

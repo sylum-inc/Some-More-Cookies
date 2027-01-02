@@ -2106,6 +2106,16 @@ in a fog that is thick enough comes to a gap in the heather with nothing in it, 
 then they are told what that was. Nobody ever sees it go or come back. Nothing says that there is anything going on, no tree
 or stone has been moved to make room for it, and it is where it belongs again before anybody can see that far.
 
+**And the radio can be tuned.** It was the last page with words all over it: seven buttons with one on each, how it is
+worked, and who was coming in, with the whole campsite dark behind it and anything that was said meanwhile underneath. And
+it did not work. On AM one press of *fine* was 170 kilohertz, where a station is twelve from side to side, and on shortwave
+it was the whole band. Seven of the fifty-four stations did not come in with the dial exactly on them. The set itself was a
+brown brick and a row of dots, because most of it was down in the log. It is a small dark radio now, on the log with its
+front to the fire and a light in its scale. Put a hand on it and its own face is along the bottom of the picture, with the
+evening going on above: a scale with numbers on it, two knobs, a key for each band and one for off. One step of it goes past
+nobody, on any band, and let go of it close to somebody and they come in by themselves. Look about and the hand stays on it,
+tap anywhere else and it does not, and either way it plays on.
+
 **With less to move, nobody is swung about** (S31). Somebody who had asked for that was spared
 the bob of the walk and the shake, which are the small part of it. They were still carried in
 along the trail, down to the coals, over to the stump, over to the machine and half way round
@@ -2140,6 +2150,12 @@ looks at every picture for two of them.
 
 What turned up on the way:
 
+- **Nobody had ever had a hand on the radio, in any test.** What the dial did was worked out twice, once by the page and
+  once by the rules, and each was right by itself. The tests of the rules turned it once, as far as it goes, and otherwise
+  put it straight on to a station. There is one now that tunes in somebody on every band with a mouse, one with a finger
+  and one with the keys.
+- **Two stations were at 27 on a scale that begins at 2,300**, because it is counted in kilohertz and they were written in
+  megahertz. What each band is counted in is checked now, in a campsite's file and in what the service sends.
 - **A photograph of nothing but fog was one of everything in it.** The cairn counted as taken, and so did a fox that nobody
   could have made out, which then knew them a little better for it.
 - **A gate nineteen metres off stood in the glow of the fire, in a fog that closes at six.** What the fog has in it was
@@ -2307,10 +2323,10 @@ method, and what each tool can and cannot prove, is in
 | --- | --- | --- |
 | Simulation step ≤ 1.5 ms | worst stage (roasting) **0.0156 ms mean, 0.093 ms p99** | ~96× inside |
 | Retained heap growth | **0.264 B/step over 115,200 steps** (32 simulated minutes) | flat, no leak |
-| ≤ 120 draw calls | **90 peak**, at arrival | 75 % |
-| ≤ 75,000 triangles | 50,384, at arrival | 67 % |
-| ≤ 24 MB textures | 7.17 MB, at the reveal | 30 % |
-| ≤ 200 draw calls and 88,000 triangles on the `high` setting | 166 at Loonwater Narrows, and 84,536 at Cedar Switchback | 83 % and 96 % |
+| ≤ 120 draw calls | **87 peak**, at arrival | 73 % |
+| ≤ 75,000 triangles | 50,394, at arrival | 67 % |
+| ≤ 24 MB textures | 7.18 MB, at the reveal | 30 % |
+| ≤ 200 draw calls and 88,000 triangles on the `high` setting | 162 and 84,630, both at Cedar Switchback | 81 % and 96 % |
 | ≤ 6 dynamic lights in the world, ≤ 10 in the anchored close-ups | 5, and 10 in reveal/eating | accepted, and the budget rewritten to say so |
 | Audio: no clipping | **0 clipped samples across 25 sounds**, largest DC offset 0.0064 | pass |
 
@@ -2426,7 +2442,7 @@ Recorded plainly, because a plan that only lists wins is not a plan.
 | S29 | ~~Four campsites promise something you cannot do.~~ **Closed** (Sessions 24 to 26). Every campsite can do what it is for, and so can the smaller things be done that were only described. The last two were words only, and the words were what was wrong with them: nobody at Copperline Halt is told any more that what they left has been taken, when they have left nothing, and at Cedar Switchback what is in the box is told by whoever opens it. | It was a promise in the game's own voice. | — |
 | S30 | ~~At night in the rain half of the floor is a grey sheet.~~ **Closed** (Session 26). What shines is what stands up out of it. | It hid the floors, which are half of every picture, in weather most campsites have. | — |
 | S31 | ~~Nobody has looked at some of it.~~ **Closed** (Session 26). The other people at a shared fire were boxes, and everybody there had everybody's s'more in their hand; with reduced motion everybody was still swung about; and the lighthouse was a dot, shining through a cliff. All of that has been looked at since, and put right. | What had not been looked at had something wrong with it every time. | — |
-| S32 | **Small things.** ~~Open water is knee deep and never deeper, and nobody anywhere has ever left a footprint.~~ (Both done, Session 26.) The oystercatcher never stands on the rock shelf. The part of an arm that is under water is the colour of the part that is not. With their names on the buttons and the text at its largest, a phone held upright has no room for what is said, and the top button of somebody lying back is cut in half. | Each is small, and they are in every visit. | `npm run look`. |
+| S32 | **Small things.** ~~Open water is knee deep and never deeper, and nobody anywhere has ever left a footprint.~~ (Both done, Session 26.) The oystercatcher never stands on the rock shelf. The part of an arm that is under water is the colour of the part that is not. With their names on the buttons and the text at its largest, a phone held upright has no room for what is said, and the top button of somebody lying back is cut in half. On the smallest phone there is, with the text at its largest and a hand on the radio, only the last row of what is said is left. | Each is small, and they are in every visit. | `npm run look`. |
 | S33 | ~~Fifty-two sounds are a caption and nothing else~~, and every animal has a voice made out of the letters of its name. **Closed** (Session 26). All fifty-four are heard, from where they are; each animal says what its own note says it says, or nothing; and the wind, the water, whatever sings and what is underfoot are that campsite's. | Somebody who can hear was told that they had just heard something. | Ears (S7). |
 | S34 | **The frost is the same on all twelve machines.** Each campsite's file says how it comes and goes there (`machine.frostNote`): a very faint gold at Sweetgrass Coulee, because it picks up the dust as it forms; a clean oval at Longlight Shore, where it loses at the corners; thick and gone in running water at Cedar Switchback; still on the panel an hour later at Meltwater Cirque. | It is most of a minute with nothing to do but watch it, at every s'more. | `render/rime.ts` paints when each place on the glass gets some, and `stepMachine` says how fast. What the file says can be said again where it is true, and while the frost is coming rather than over what comes out. |
 | S35 | **At a shared fire one s'more is made at a time.** There is one stick, one stump and one machine, so the second person waits until the first has theirs off the tray, and somebody who has wandered off with the page still open in front of them keeps it. (A page that nobody is looking at lets go after five minutes.) One torch is on the wire, so only one person's light is seen by the others. When a page's world has to be put together again after a lost connection, its own small things begin again: the torch in the hand, the rod, the seat, what the landmarks have said. And a page that is opened again half-way through eating has nothing in its hand; it is in the Passport. | Two to four people are meant to be there, and most of them watch. | More than one needs intents that say which (`hold_component` and `place_component` name nothing), and a ritual that has several. |
@@ -2435,6 +2451,7 @@ Recorded plainly, because a plan that only lists wins is not a plan.
 | S38 | **Three things are told as if they had just happened, and have not.** All three are on the radio. Somebody in a dance band scrapes a chair back, four notes of a music box come out of a creek, a hum has another set playing in it four seconds late: whoever stays tuned for long enough is told so, and hears what they did before. ~~So were fifteen more.~~ (Done, Session 26: twelve happen, and are told after, and three are there to be looked at.) Nor are the two things drawn that belong in the Passport: the permit out of the boot, and the fog's own station. | It is a promise in the game's own voice, as S29 was, and it is the eerie half of what the place is. | A file says how one goes (`secrets[].happens`), and the rest is drawing it (ARCHITECTURE 4.1ap). The list of them is in `happenings.test.ts`. |
 | S39 | ~~The wood is not where the campsite says it is kept.~~ **Closed** (Session 26). All thirty-nine woods are kept by what their campsite's file says, each of them looks like that wood, and there are as many pieces as it says there are. | It is the same as S37, and everybody who feeds the fire sees it. | — |
 | S40 | ~~There are stars in the fog.~~ **Closed** (Session 26). It has the sky in it, and everything that is further off than the campsite's file says, and the fire and the torch light it. | Nine campsites have it, and at Foxglove Fells it is the weather that the place is for. | — |
+| S41 | **What a radio station plays is not what its note says it plays.** ~~And two bands out of three could not be tuned by hand.~~ (Done, Session 26.) Each of the fifty-four is written down: steel guitar with long silences between the records, the height of a river at fourteen named places, nine notes on something like a xylophone for eleven minutes, dead air with a heartbeat under it. What comes out is one of six recipes, by what kind of a station it is, and two stations of a kind could be one and the same. Nor does any of them come and go as its note says, with the fog or the wind, after midnight, or only out on the bridge. | It is most of what there is to hear at a campsite besides the night, and finding out who is there is what the dial is for. | `audio/radio.ts` has the six, and `programmeSegment` says what comes after what. |
 | S7 | **Audio is unheard.** Five hundred and forty tests cover its maths, its loudness, its scheduling and whether it does what the campsites' files say it does; no human has listened to it. | The SM-01's mechanical narrative is carried by sound, and so is most of what a night is like. | Someone with speakers. `npm run audio:soundscape` leaves a WAV of each night and each far-off sound in `artifacts/audio`, and `npm run audio:record` takes them down from the game itself. |
 
 ---

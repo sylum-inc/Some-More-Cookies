@@ -179,7 +179,7 @@ import { weatherLook } from '../render/daylight.js';
 import { QUALITY, type QualityTier } from '../render/ps1.js';
 import { createPs1Material } from '../render/ps1.js';
 import { sideAt } from '../render/smore.js';
-import type { AppState, Store } from '../state/store.js';
+import { isAPage, type AppState, type Store } from '../state/store.js';
 import { applyRoastPose, type RoastController } from '../interaction/roastControl.js';
 
 /**
@@ -1365,7 +1365,7 @@ export function World({
     if (there) putThere(moveBody);
     // What of all that is going on they can see, in the picture that is in front of them. It is not told to somebody who has a page over it.
     const isBehind = (way: THREE.Vector3): boolean => isBehindATrunk(wood?.obstacles ?? [], camera.position, way);
-    const aPageIsUp = store.state.overlay !== 'none';
+    const aPageIsUp = isAPage(store.state.overlay);
     seenBy(camera as THREE.PerspectiveCamera, isBehind, inSightScratch);
     if (aPageIsUp) inSightScratch.length = 0;
     watchedScratch.length = 0;
@@ -1992,7 +1992,7 @@ export function World({
         settings={settings}
         campsiteSeed={state.campsiteSeed}
         position={LAYOUT.radio}
-        rotationY={-0.7}
+        rotationY={LAYOUT.radioTurned}
         onTouch={touchIfInReach}
       />
 

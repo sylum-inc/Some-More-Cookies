@@ -21,7 +21,7 @@ to 26 are this stretch of work, and "Known shortfalls" is the list),
   itself once #4's branch is gone. The public site changes only when the Pages
   workflow is run by hand after that, and that is the owner's too.
 - Nothing is half done and nothing is uncommitted. On 2 January the types, the
-  6,787 unit tests and all twenty-one browser suites passed in the container this was
+  6,815 unit tests and all twenty-one browser suites passed in the container this was
   written in.
 - **GitHub has run none of it.** From 17:34 UTC on 30 December it has started no job
   for this repository, so every check since is red without having looked at anything.
@@ -95,10 +95,13 @@ The S numbers are rows in "Known shortfalls".
    to be looked at. The three that are only told are all on the radio (the list is in
    `happenings.test.ts`). And two belong in the Passport. A campsite's file says how one goes, and the
    rest is drawing it (ARCHITECTURE 4.1ap).
-2. **What is left of the small things (S32).**
-3. **The frost on each campsite's own machine (S34)**, which twelve files describe and nothing
+2. **What each radio station plays (S41).** The dial is done and there are fifty-four stations on it, each
+   with a note of what it plays, and what comes out is one of six recipes. It goes together with the
+   three above, which are on four of them.
+3. **What is left of the small things (S32).**
+4. **The frost on each campsite's own machine (S34)**, which twelve files describe and nothing
    draws.
-4. **Two s'mores at once at a shared fire (S35).** Now each is somebody's, but there is one
+5. **Two s'mores at once at a shared fire (S35).** Now each is somebody's, but there is one
    stick, one stump and one machine. It is the largest thing on the list and changes what the
    place is, so ask the owner first.
 
@@ -129,7 +132,7 @@ Which branches you may push to is theirs to tell you.
 ```bash
 git checkout claude/landmarks-and-coals && npm install
 npm run typecheck && npx tsc -p e2e --noEmit     # a minute
-npx vitest run                                   # two minutes, 6,787 tests
+npx vitest run                                   # two minutes, 6,815 tests
 npm run look:build -- now                        # six seconds
 npm run look -- now sheet "pine_hollow;noon"     # any campsite, hour, weather and place
 npm run look:what -- now "pine_hollow;noon" 0.5,0.8   # what is drawn there
@@ -145,10 +148,10 @@ run the suites it touches, write a line in the plan, commit, push.
 - **GitHub runs everything on every push, and a push cancels the run before it.**
   It is 23 checks and takes 25 to 40 minutes once it starts. Finish the piece and
   then push.
-- **Room to spare.** On the middle setting 90 draw calls of 120 and 50,384
-  triangles of 75,000, both at arrival. On `high` 166 of 200, at Loonwater Narrows,
-  and 84,536 of 88,000, at Cedar Switchback, which is not much: something has to come
-  out of Cedar before a lot more goes in. Three kinds of animal at once are up
+- **Room to spare.** On the middle setting 87 draw calls of 120 and 50,394
+  triangles of 75,000, both at arrival. On `high` 162 of 200 and 84,630 of 88,000, both
+  at Cedar Switchback, which is not much: something has to come out of Cedar before a
+  lot more goes in. Three kinds of animal at once are up
   to eleven more draws and 18,000 more triangles, most at Longlight and Foxglove,
   which have the room. Three other people are seven more and 3,000 more on the middle
   setting, and about sixteen and 7,000 on `high`. `invariants` allows it 18 kinds of

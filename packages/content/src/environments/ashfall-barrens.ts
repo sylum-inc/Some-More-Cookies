@@ -260,7 +260,7 @@ export const ASHFALL_BARRENS: EnvironmentManifest = {
     stations: [
       { id: 'kfla_1029', dial: 102.9, band: 'fm', name: 'Coastal FM, relayed', character: 'ambient', reception: 0.5, note: 'A relay of a station on the coast, two hundred kilometres away, playing whatever a small station plays at two in the morning.' },
       { id: 'geo_obs', dial: 4625, band: 'shortwave', name: 'Geophysical observatory', character: 'environmental', reception: 0.55, note: 'K-index, magnetometer readings, a station name, and a long pause. Read by someone who is also awake at this hour.' },
-      { id: 'aurora_static', dial: 27.185, band: 'shortwave', name: 'The band when the aurora is up', character: 'strange', reception: 0.25, note: 'Not a station. A whistling descending tone — a real atmospheric phenomenon — that arrives at random and cannot be tuned to, only caught.' },
+      { id: 'aurora_static', dial: 27185, band: 'shortwave', name: 'The band when the aurora is up', character: 'strange', reception: 0.25, note: 'Not a station. A whistling descending tone — a real atmospheric phenomenon — that arrives at random and cannot be tuned to, only caught.' },
       { id: 'harbour_relay', dial: 1503, band: 'am', name: 'Harbour and road report', character: 'weather-service', reception: 0.62, note: 'The pass is closed. The pass has been closed for a while. Nobody sounds worried about it.' },
       { id: 'kbex_913', dial: 91.3, band: 'fm', name: 'KBEX — Night Kitchen', character: 'lofi', reception: 0.38, note: 'A three-hour block of warm tape loops that fades out entirely when the wind rises and comes back when it drops.' },
     ],

@@ -76,6 +76,7 @@ Pure, deterministic, framework-free. Fixed-timestep, explicitly advanced by the 
 | `haunts` | Where each of those lives and how it gets about there: on its own branch, round a tree, along the edge of the water |
 | `gift` | The one of them that brings somebody something: when it makes up its mind to, and how many there are by now |
 | `swarm` | What comes in its hundreds: lights that nearly keep time, a column over a vent, a carpet along the water |
+| `radio` | Who is on the air and how well they come in: the bands and what there is on each, what a hand on the dial does, and what every station is in the middle of |
 | `calling` | A pair of hands and a voice: what of it a place sends back and when, how like a wail it was, and whether anybody answers |
 | `familiarity` | What an animal remembers about you, in two layers — a shallow species floor that travels with the player, a deeper individual bond that stays with the campsite |
 | `ritual` | The session state machine binding every stage together, including the night's length and the s'more left on the ground |
@@ -2125,6 +2126,49 @@ The other five are each in the picture of whatever they happen to:
 
 `happenings.test.ts` wants something drawn for everything that a file says happens, and has the list of the three
 that are still only told. Nothing is ever to go on to that list.
+
+### 4.1aq A hand on the radio
+
+It was a page. It dimmed the whole campsite, and it had seven buttons with words on them, a sentence about how it is
+worked, and who was coming in, which took four rows of a telephone. Whatever the campsite had to say meanwhile was
+underneath it. Two of the three bands could not be tuned by hand. And most of the set that it belonged to was down in
+the log that it stands on.
+
+- **It is the set's own face along the bottom of the picture** (`ui/radioFace.ts`), with the campsite as it was above
+  it. It has a place of its own in the HUD's column (`dock`), so what is said goes over it and never behind it. It is
+  not a page (`isAPage`): nothing is dimmed, what is in sight is still in sight, and the evening goes on.
+- **There is no list of stations**, because a radio does not have one. There are numbers on the scale, and a small red
+  cross for whoever comes in well enough to have been marked by somebody. Who that is gets said as they come in, in the
+  one line that there is for what is heard. How well they come in is to be seen as well: the light behind the scale
+  opens out round the needle.
+- **A scale is made of what there is to hear on it** (`planBands`). FM goes from 87.5 to 108, and the weather service is
+  at 162. One scale from the one to the other is mostly nothing, with everybody at either end of it on the same few
+  dots. So a band has parts: its own, and a stretch round whoever is outside that. Each has enough of the glass for a
+  number to be read on it, and the needle goes from the end of one to the beginning of the next.
+- **A dial is turned by half-widths of a station** (`turnDial`), and not by what the band is counted in. That is what
+  makes it the same knob on FM, where a station is a third of a megahertz from side to side, and on AM, where it is
+  twelve kilohertz. It was turned by a share of the band: the page reckoned the width of the band, and the rules did so
+  once more, and on AM one press of a button went past everybody there was.
+- **It holds on to what it has found** (`HOLDS_ON`). Whoever lets go of it close enough to somebody has them come in
+  by themselves, a third of a second later, as they did on any good set. So nobody has to find the very middle of one,
+  and a hand that is still turning has it all to itself.
+- **When it is first switched on it is between stations** (`leftAt`), somewhere about the middle. What there is on it
+  is for them to find.
+- **A press on the scale is for whoever is there** (`meantFor`): within two dots with a mouse, and five with a finger.
+  The big knob goes by a hair at a time when it is turned slowly, and a good deal further in a hurry (`geared`). The
+  arrows turn it and go more finely with shift, and plus and minus are how loud it is. There is a key for each band and
+  one for off, and each of them is as large as the end of a finger.
+- **Its keys are its own, and the rest are the campsite's.** Any other key takes the hand off it and does what it
+  always does. To drag the world about is to look round with a hand on the radio, and it stays. A tap on the world is
+  somewhere else to be.
+- **The one on the log is the same set** (`render/radioSet.ts`). Both of them are given the same seven things (`SetNow`)
+  and have the same marks on the glass (`render/radioDial.ts`), so the needle on the log is where the needle in front of
+  them is. It is one mesh with one small painted sheet, and only the glass, the keys and the knobs are painted again,
+  and only when one of those has changed. It stands on the bark with its front to the fire, and a test drops a line on
+  to the log under each corner of it.
+- **What a band is counted in is held to** (`ON_THE_BAND` in `validate.ts`): megahertz for FM and kilohertz for the other
+  two. Two stations had theirs in the wrong one and a third was on the wrong band. Nothing failed, and nobody could ever
+  have come to them.
 
 ### 4.2 The fidelity bump
 

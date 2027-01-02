@@ -286,10 +286,12 @@ ever seen a real one.
 
 ## 10. The radio (optional, 5 minutes)
 
-Walk to the log by the fire and pick up the radio. Tune it by ear.
+Walk to the log by the fire and put a hand on the radio. Tune it by ear, on every
+band it has.
 
 - Could you find a station without looking at the numbers?
-- Was tuning satisfying or fiddly?
+- Was tuning satisfying or fiddly? Let go of it close to somebody and it goes the
+  rest of the way by itself. Is that a help, or does it take it out of your hand?
 - Is the hiss between stations pleasant enough to leave on?
 - Would you leave it playing while you did something else? That is the bar.
 

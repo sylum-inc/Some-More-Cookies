@@ -59,6 +59,19 @@ const FIRES: readonly [name: string, over: object, says: RegExp][] = [
   ['ash', { flame: 0, emberMass: 0.3, ashCover: 0.9, emberTemp: 300 }, /^There is heat under the ash/],
 ];
 
+describe('with a hand on the radio', () => {
+  const line = (ritual: RitualState, controls: 'pointer' | 'keyboard'): string =>
+    guidanceFor(ritual, 'at-fire', controls, 0, null, ritual.soak, ritual.mothSheet, undefined, true);
+
+  it('is about the dial, whatever else there is to be told', () => {
+    const ritual = at('loonwater_narrows');
+    Object.assign(ritual.fire, FIRES[0]![1]);
+    ritual.torch.held = true;
+    expect(line(ritual, 'keyboard')).toBe('{left and right} turn the dial {E} leave it');
+    expect(line(ritual, 'pointer')).toBe('{drag} turn the dial');
+  });
+});
+
 describe.each(FIRES)('when the fire is %s', (_, fire, says) => {
   let ritual: RitualState;
   const burn = (id: string): RitualState => {

@@ -1,6 +1,22 @@
 import { describe, expect, it } from 'vitest';
 
-import { QUIRK_POOL, VARIATION_ROLES, WOOD_TYPES, isLookedAt, programmeSegment } from '@somemore/sim';
+import {
+  QUIRK_POOL,
+  SIM_DT,
+  VARIATION_ROLES,
+  WOOD_TYPES,
+  createRadio,
+  isLookedAt,
+  programmeSegment,
+  receptionAt,
+  setBand,
+  setRadioPower,
+  stepRadio,
+  tuneTo,
+  tuneToStation,
+  turnDial,
+  type RadioProfileSpec,
+} from '@somemore/sim';
 import {
   DEFAULT_ENVIRONMENT_ID,
   DYNAMIC_LIGHT_BUDGET,
@@ -611,6 +627,67 @@ describe('audio', () => {
     // none of it would be a sound that nobody ever hears.
     for (const { id, weather, ambience } of ENVIRONMENTS) {
       for (const { id: sound, windMs = 0 } of ambience.distantEvents) expect(windMs, `${sound} at ${id}`).toBeLessThan(weather.baseWind * 1.4);
+    }
+  });
+});
+
+describe('the dial of each campsite', () => {
+  const calm = { weather: { precipitation: 0, windSpeed: 0.8, fog: 0.04, cloudCover: 0.1 } };
+  const set = (radio: RadioProfileSpec, seed = 1) => {
+    const state = createRadio(radio, { campsiteSeed: seed });
+    setRadioPower(state, true);
+    return state;
+  };
+
+  it('has every station on it in what that band is counted in', () => {
+    const pine = requireEnvironment('pine_hollow');
+    const wrong = (dial: number, band: string): string[] =>
+      validateEnvironment({ ...pine, radio: { ...pine.radio, stations: [{ ...pine.radio.stations[0]!, dial, band }] } }).map(({ path }) => path.replace(/^.*radio\./, ''));
+    expect(wrong(88.7, 'fm')).toEqual([]);
+    expect(wrong(27_185, 'shortwave')).toEqual([]);
+    // Megahertz on a band that is in kilohertz, and the other way round.
+    for (const [dial, band] of [[27.185, 'shortwave'], [112.2, 'am'], [1290, 'fm'], [9330, 'am']] as const) expect(wrong(dial, band), `${dial} on ${band}`).toEqual(['stations[0].dial']);
+  });
+
+  it('has nobody on it who cannot be had, on the worst night for it', () => {
+    // "0..1 signal quality here. Low is atmosphere, not punishment."
+    for (const { id, radio } of ENVIRONMENTS) {
+      for (const station of radio.stations) {
+        // The baseline is a third less on a bad night: `varyRadioProfile`.
+        const state = set({ ...radio, baseReception: radio.baseReception * 0.68 });
+        tuneToStation(state, station.id);
+        const got = receptionAt(state, calm);
+        expect(got.stationId, `${station.id} at ${id}`).toBe(station.id);
+        // What the three that have something to tell wait for.
+        expect(got.clarity, `${station.id} at ${id}`).toBeGreaterThan(0.4);
+      }
+    }
+  });
+
+  it('is between stations when it is first switched on', () => {
+    for (const { id, radio } of ENVIRONMENTS) expect(receptionAt(set(radio), calm).betweenStations, id).toBe(true);
+  });
+
+  it('comes to every one of them by being turned a step at a time', () => {
+    for (const { id, radio } of ENVIRONMENTS) {
+      for (const station of radio.stations) {
+        const state = set(radio);
+        setBand(state, station.band);
+        tuneTo(state, 0);
+        // A press of an arrow key. All of a band is a hundred and something of them.
+        const wait = (seconds: number): boolean => {
+          for (let t = 0; t < seconds && state.reception.stationId !== station.id; t += SIM_DT) stepRadio(state, SIM_DT, calm);
+          return state.reception.stationId === station.id;
+        };
+        let presses = 0;
+        while (!wait(0.1) && presses < 200) {
+          turnDial(state, 1.5);
+          presses++;
+        }
+        expect(presses, `${station.id} at ${id}`).toBeLessThan(160);
+        for (let t = 0; t < 3; t += SIM_DT) stepRadio(state, SIM_DT, calm);
+        expect(Math.abs(state.dial + state.drift - station.dial), `${station.id} at ${id}`).toBeLessThan(state.bands[station.band].halfWidth * 0.1);
+      }
     }
   });
 });

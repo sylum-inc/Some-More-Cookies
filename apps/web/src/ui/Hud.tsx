@@ -144,6 +144,12 @@ export interface HudProps {
    * itself.
    */
   stick?: React.ReactNode;
+  /**
+   * Something they have a hand on that is along the bottom of the picture: the
+   * face of the radio. Everything else down there is above it, and all there is
+   * to press is what leaves it again.
+   */
+  dock?: React.ReactNode;
   /** At a fire that is not only theirs, how many there are at it, and what that opens: who they are, what to say to them, and how to leave. */
   company?: { readonly text: string; readonly onOpen: () => void } | null;
   onOpenPassport: () => void;
@@ -440,8 +446,10 @@ export function guidanceFor(
   tub: SoakState | null = null,
   sheet: MothSheetState | null = null,
   onFoot = false,
+  atTheRadio = false,
 ): string {
   const keys = controls === 'keyboard';
+  if (atTheRadio) return keys ? '{left and right} turn the dial {E} leave it' : '{drag} turn the dial';
   switch (stage) {
     case 'arriving':
       // Not an instruction: the title card carries the one that can be
@@ -781,6 +789,7 @@ export function Hud(props: HudProps): React.ReactElement {
   const scale = (n: number) => uiPx(n, textScale);
 
   const heat = stage === 'roasting' ? heatAtTheStick(ritual) : 'cold';
+  const atTheRadio = Boolean(props.dock);
 
   /*
    * What is offered, filtered by the stage.
@@ -794,6 +803,7 @@ export function Hud(props: HudProps): React.ReactElement {
    */
   const reach = (() => {
     const offered = props.reach;
+    if (atTheRadio) return { id: 'radio' };
     if (offered === null) return null;
     if (stage === 'assembling') return null;
     if (stage === 'machine') return offered.id === 'machine' && ritual.machine.stage === 'idle' ? offered : null;
@@ -831,7 +841,9 @@ export function Hud(props: HudProps): React.ReactElement {
     held?: boolean;
     testId: string;
   }[] = [];
-  if (props.exploring && isReading(ritual)) {
+  if (atTheRadio) {
+    // Nothing else, until they have left it.
+  } else if (props.exploring && isReading(ritual)) {
     // Both of them at either end of it as well: one that goes when it is pressed leaves something else under the finger.
     acts.push({ label: 'The page before', word: 'before', icon: 'verb-page-back', onClick: () => props.onTurn?.(-1), testId: 'act-page-back' });
     acts.push({ label: 'The page after', word: 'after', icon: 'verb-page-on', onClick: () => props.onTurn?.(1), testId: 'act-page-on' });
@@ -856,7 +868,7 @@ export function Hud(props: HudProps): React.ReactElement {
       });
     }
   }
-  if (props.exploring && !closeUp) {
+  if (props.exploring && !closeUp && !atTheRadio) {
     if (ritual.fishing.phase === 'ready' || ritual.fishing.phase === 'soaking') {
       acts.push({ label: 'Put the rod back', icon: 'verb-rod-back', onClick: props.onStowRod, testId: 'act-stow-rod' });
     }
@@ -892,7 +904,7 @@ export function Hud(props: HudProps): React.ReactElement {
     else if (isFarOut(ritual)) acts.push({ label: 'Walk back to the fire', word: 'back to the fire', icon: 'verb-walk-back', onClick: props.onWalkBack, testId: 'act-walk-back' });
   }
   // And not while they have their nose to one of the things that are.
-  if (props.exploring && (!closeUp || props.survey !== null)) {
+  if (props.exploring && (!closeUp || props.survey !== null) && !atTheRadio) {
     acts.push({
       label: props.survey === null ? 'What is around me?' : 'Enough',
       icon: 'verb-look',
@@ -947,6 +959,7 @@ export function Hud(props: HudProps): React.ReactElement {
    */
   // The one button that is held: a fish is wound in, and not by tapping at it.
   const winds = reach?.id === 'rod' && ritual.fishing.phase === 'playing';
+  const reachWords = reach === null ? '' : atTheRadio ? 'Leave the radio' : reachLabel(reach.id, ritual, props.seated ?? false, props.inspecting ?? null, reach.climbs);
   const reachButton =
     props.exploring && reach !== null ? (
       <button
@@ -968,7 +981,7 @@ export function Hud(props: HudProps): React.ReactElement {
         }}
         onPointerUp={() => setTimeout(() => (wound.current = false), 0)}
         onKeyUp={() => setTimeout(() => (wound.current = false), 0)}
-        aria-label={reachLabel(reach.id, ritual, props.seated ?? false, props.inspecting ?? null, reach.climbs)}
+        aria-label={reachWords}
         style={{
           display: 'flex',
           alignItems: 'center',
@@ -997,12 +1010,13 @@ export function Hud(props: HudProps): React.ReactElement {
             ...(reach.id === registerId(ritual) && isIntroduced(ritual, reach.id) ? { next: 'verb-sign' as const } : {}),
             ...(reach.id === wallId(ritual) && isIntroduced(ritual, reach.id) ? { next: 'verb-listen' as const } : {}),
             ...(reach.id === 'rail' && isUp(ritual.rail) ? { next: 'verb-rail-off' as const } : {}),
+            ...(atTheRadio ? { next: 'verb-radio-back' as const } : {}),
             ...(reach.climbs ? { next: isDownAt(reach.id, props.inspecting) ? ('verb-climb-down' as const) : ('verb-climb' as const) } : {}),
           })}
           scale={2}
         />
         {highContrast ? (
-          <span>{reachLabel(reach.id, ritual, props.seated ?? false, props.inspecting ?? null, reach.climbs)}</span>
+          <span>{reachWords}</span>
         ) : null}
       </button>
     ) : null;
@@ -1084,7 +1098,7 @@ export function Hud(props: HudProps): React.ReactElement {
    */
   const survey = props.survey !== null && props.survey.length > 0 ? props.survey : null;
   const surveyOpen = survey !== null;
-  const guidance = guidanceFor(ritual, stage, props.controls, props.withdraw, props.stickHolder ?? null, props.tub ?? null, props.sheet ?? null, props.onFoot);
+  const guidance = guidanceFor(ritual, stage, props.controls, props.withdraw, props.stickHolder ?? null, props.tub ?? null, props.sheet ?? null, props.onFoot, atTheRadio);
   /*
    * A hint is said once.
    *
@@ -1608,7 +1622,7 @@ export function Hud(props: HudProps): React.ReactElement {
         {/* With their names on they are as wide as they have to be. */}
         <div className={highContrast ? 'sm-hud-small' : 'sm-hud-small sm-hud-pairs'} style={{ gap: scale(8), '--sm-button': `${36 + 2 * Math.round(8 * textScale)}px` } as React.CSSProperties}>
         {actsRow}
-        {(stage === 'reveal' || stage === 'eating' || stage === 'after' || stage === 'at-fire') && !(highContrast && isReading(ritual)) && (
+        {(stage === 'reveal' || stage === 'eating' || stage === 'after' || stage === 'at-fire') && !(highContrast && isReading(ritual)) && !atTheRadio && (
           <div data-testid="photo-control" className="sm-hud-row" style={{ gap: 8, pointerEvents: 'auto' }}>
             {(stage === 'eating' || stage === 'after') && ritual.sandwich && (
               <CornerButton label="Make this real" icon="obj-sandwich" onClick={props.onOpenTerminal} textScale={textScale} highContrast={highContrast} accent />
@@ -1654,6 +1668,9 @@ export function Hud(props: HudProps): React.ReactElement {
       </div>
       </div>
       </div>
+
+      {/* In the column with the rest of it, so that all of that is above it, whatever size either of them is. */}
+      {atTheRadio && <div style={{ flex: 'none', display: 'flex', justifyContent: 'center', pointerEvents: 'none' }}>{props.dock}</div>}
 
       {/* Binoculars. A real optical frame rather than a zoom slider: the field
           narrows and everything outside it is simply not in the eyepieces. */}

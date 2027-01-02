@@ -190,12 +190,12 @@ import { Hud, changesByItself } from './ui/Hud.js';
 import { Passport } from './ui/Passport.js';
 import { Settings } from './ui/Settings.js';
 import { Terminal } from './ui/Terminal.js';
-import { RadioDial } from './ui/RadioDial.js';
+import { RadioDial, isForTheSet } from './ui/RadioDial.js';
 import { GLOBAL_CSS, SR_ONLY, TOKENS, type } from './ui/styles.js';
 import { Title } from './ui/Title.js';
 import { saidOnTheWay, walkMs } from './state/arrival.js';
 import { Asides, goesBy, type GoingBy } from './ui/voice.js';
-import { Store, toldOf } from './state/store.js';
+import { Store, isAPage, toldOf } from './state/store.js';
 import {
   AdaptiveQuality,
   applyRenderSettings,
@@ -364,6 +364,8 @@ export function App({ store }: AppProps): React.ReactElement {
    * posture should cost.
    */
   const inspectingRef = useRef<string | null>(null);
+  /** While the tap that has let go of the radio is still going on, so that one on the set itself does not take hold of it again. */
+  const leftTheRadio = useRef(false);
   /** And where on the page there is nothing over it. */
   const freeRef = useRef<Free | null>(null);
   /** Something they have just put down, and look at once. */
@@ -740,7 +742,8 @@ export function App({ store }: AppProps): React.ReactElement {
       audioRef.current?.placeEmitters({
         fire: [0, 0.2, 0],
         machine: LAYOUT.machine,
-        radio: LAYOUT.radio,
+        // Out of the speaker, and not out of its feet.
+        radio: [LAYOUT.radio[0], LAYOUT.radio[1] + 0.08, LAYOUT.radio[2]],
       });
       store.set({ audioReady: true });
     });
@@ -1383,7 +1386,8 @@ export function App({ store }: AppProps): React.ReactElement {
         handleRod();
         break;
       case 'radio':
-        // Picking it up switches it on. Nobody crouches over a dead radio.
+        if (leftTheRadio.current) break;
+        // A hand on it switches it on. Nobody crouches over a dead radio.
         if (!ritual.radio.on) toggleRadio(ritual, true);
         store.setOverlay('radio');
         audioRef.current?.playFoley('stick');
@@ -1408,9 +1412,14 @@ export function App({ store }: AppProps): React.ReactElement {
 
   /** Acts on whatever is within reach: the reach button and the reach key. */
   const handleUse = useCallback(() => {
+    // With a hand on the radio, that is what the button and the key let go of.
+    if (store.state.overlay === 'radio') {
+      store.setOverlay('none');
+      return;
+    }
     const target = offered(ritual, player, walkable);
     if (target) useReach(target.id);
-  }, [ritual, player, walkable, useReach]);
+  }, [ritual, player, walkable, store, useReach]);
 
   /*
    * The acts that had no way in except a key.
@@ -1545,7 +1554,7 @@ export function App({ store }: AppProps): React.ReactElement {
   const onPointerDown = useCallback(
     (event: React.PointerEvent) => {
       unlockAudio();
-      if (state.overlay !== 'none') return;
+      if (isAPage(state.overlay)) return;
       // By a press on the world, and not by one on a button: with the keys in
       // one hand nearly everybody has a mouse in the other for those. Two of
       // them are on the screen for the keys alone, and went from under the press.
@@ -1890,11 +1899,17 @@ export function App({ store }: AppProps): React.ReactElement {
         store.setOverlay('none');
         return;
       }
-      if (state.overlay !== 'none') return;
+      if (isAPage(state.overlay)) return;
       // Whatever they last used is what the guidance line should describe.
       // Escape is excluded on purpose: dismissing an overlay is not a
       // statement about how somebody intends to play.
       store.setControls('keyboard');
+      // With a hand on the radio, what turns it is the radio's. Anything else is somebody going on to something else.
+      if (state.overlay === 'radio') {
+        if (isForTheSet(event.key) || event.ctrlKey || event.metaKey || event.altKey) return;
+        store.setOverlay('none');
+        if (event.key === 'e') return;
+      }
       /*
        * One key does one thing.
        *
@@ -2546,7 +2561,7 @@ export function App({ store }: AppProps): React.ReactElement {
       if (sight.current === null) store.setSeen(null);
 
       // And then the campsite, if it has something to say and there is nothing else to listen to.
-      const free = here && (r.stage === 'at-fire' || r.stage === 'after') && inspectingRef.current === null && store.state.survey === null && store.state.overlay === 'none';
+      const free = here && (r.stage === 'at-fire' || r.stage === 'after') && inspectingRef.current === null && store.state.survey === null && !isAPage(store.state.overlay);
       const aside = asides.current.next(SIM_DT, !free || speaking.current, r.wildlife.stillnessSeconds, isTakingPlace(r.discovery));
       if (aside?.what === LOOK) {
         // Which way that is by now. Once they have turned to it nobody has to say so.
@@ -2675,6 +2690,12 @@ export function App({ store }: AppProps): React.ReactElement {
     (screenX: number, screenY: number, onMachine: boolean) => {
       const renderer = rendererRef.current;
       if (!renderer) return;
+      // With a hand on the radio they can look about them. A tap is off to something else, and takes the hand off it.
+      if (store.state.overlay === 'radio') {
+        store.setOverlay('none');
+        leftTheRadio.current = true;
+        setTimeout(() => (leftTheRadio.current = false), 0);
+      }
       /*
        * A tap on the machine is on the machine.
        *
@@ -2787,7 +2808,7 @@ export function App({ store }: AppProps): React.ReactElement {
       window.removeEventListener('input', notch, true);
     };
   }, []);
-  const pageUp = state.overlay !== 'none' || state.survey !== null;
+  const pageUp = isAPage(state.overlay) || state.survey !== null;
   const wasUp = useRef(pageUp);
   useEffect(() => {
     if (pageUp !== wasUp.current) audioRef.current?.page(pageUp ? 'open' : 'shut');
@@ -3060,7 +3081,7 @@ export function App({ store }: AppProps): React.ReactElement {
         ritual={ritual}
         // Reachable with `k` as well, because every social act here needs a path that is not a gesture (spec §12).
         company={
-          campfire !== null && state.overlay === 'none'
+          campfire !== null && !isAPage(state.overlay)
             ? {
                 text: campfire.roster.visible.length > 0 ? `${headcount(campfire.roster.visible.length + 1)} at the fire` : campfireStatusWord(campfire.status),
                 onOpen: () => store.setOverlay('campfire'),
@@ -3146,6 +3167,24 @@ export function App({ store }: AppProps): React.ReactElement {
                   onBite={handleBite}
                   finished={ritual.bite.finished}
                   depths={ritual.bite.depths}
+                />
+              ),
+            }
+          : {})}
+        {...(state.overlay === 'radio'
+          ? {
+              dock: (
+                <RadioDial
+                  ritual={ritual}
+                  width={viewport.width - 2 * bezelInset(viewport.width, showFrame)}
+                  height={viewport.height - 2 * bezelInset(viewport.width, showFrame)}
+                  textScale={state.accessibility.textScale}
+                  highContrast={state.accessibility.highContrast}
+                  byFinger={coarsePointer}
+                  byKeys={state.controls === 'keyboard'}
+                  campsiteSeed={state.campsiteSeed}
+                  onNotch={() => audioRef.current?.page('notch')}
+                  onChange={() => store.touch()}
                 />
               ),
             }
@@ -3356,15 +3395,6 @@ export function App({ store }: AppProps): React.ReactElement {
           textScale={state.accessibility.textScale}
           highContrast={state.accessibility.highContrast}
           frameInset={bezelInset(viewport.width, showFrame)}
-          onClose={() => store.setOverlay('none')}
-        />
-      )}
-
-      {state.overlay === 'radio' && (
-        <RadioDial
-          ritual={ritual}
-          textScale={state.accessibility.textScale}
-          onChange={() => store.touch()}
           onClose={() => store.setOverlay('none')}
         />
       )}

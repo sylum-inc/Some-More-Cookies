@@ -507,6 +507,87 @@ test.describe('sitting, stargazing and the rod', () => {
   }
 });
 
+test.describe('the camp radio', () => {
+  test('is switched on, tuned and left by keys, and what is said meanwhile is not under it', async ({ page }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    await openWorld(page, 'camp-activities', 'copperline_halt');
+    await act(page, 'arrive');
+    await waitForWorld(page, "r.stage === 'at-fire'", 'at the fire', 40_000);
+    await holdWeather(page, 'clear', { precipitation: 0, fog: 0.05, cloudCover: 0.05, windSpeed: 1 });
+    await standBeside(page, 'radio', 0.9);
+    await waitForCameraStill(page);
+
+    const set = page.getByTestId('radio');
+    const hears = () =>
+      page.evaluate(() => {
+        const { on, band, dial, volume, reception } = window.__someMore!.store.state.ritual.radio;
+        return { on, band, dial, volume, id: reception.stationId, clarity: reception.clarity };
+      });
+    // Until somebody puts a hand on it there is nothing of it over the campsite.
+    await expect(set).toHaveCount(0);
+    await page.keyboard.press('e');
+    await expect(set).toBeVisible();
+    expect((await hears()).on).toBe(true);
+    await expect(page.getByTestId('radio-scale'), 'the keys are on the dial').toBeFocused();
+    await expect(page.getByTestId('guidance')).toHaveText(/left and right turn the dial, E leave it$/);
+
+    /** As somebody does it: on until there is someone, and then a moment to hear who that is. */
+    const turnUntil = async (key: string, id: string, most: number): Promise<number> => {
+      for (let pressed = 1; pressed <= most; pressed++) {
+        await page.keyboard.press(key);
+        if ((await hears()).id !== id) continue;
+        await expect.poll(async () => (await hears()).clarity, { message: `${id} is to be made out` }).toBeGreaterThan(0.4);
+        return pressed;
+      }
+      throw new Error(`${id} was never there, in ${most} presses of ${key}: ${JSON.stringify(await hears())}`);
+    };
+    await page.keyboard.press('Home');
+    await turnUntil('ArrowRight', 'kgrs_945', 60);
+    await expect(page.getByTestId('radio-scale')).toHaveAttribute('aria-valuetext', /^94\.5 megahertz, Automated country/);
+    await capture(page, 'act-radio-keys');
+
+    // The bands are keys of its own, and every one of them can be got about on.
+    for (const [band, from, towards, id] of [
+      ['am', 'Home', 'ArrowRight', 'the_halt_carrier'],
+      ['am', 'End', 'ArrowLeft', 'dispatch_1608'],
+      ['shortwave', 'Home', 'ArrowRight', 'sw_9330'],
+    ] as const) {
+      await page.getByTestId(`radio-${band}`).focus();
+      await page.keyboard.press('Enter');
+      expect(await hears()).toMatchObject({ on: true, band });
+      await page.keyboard.press(from);
+      await turnUntil(towards, id, 160);
+    }
+
+    // What the campsite has to say while they are at it is over the set, all of it, and not behind it.
+    await page.evaluate(() => window.__someMore!.store.setNotice('The lamp post has a hook on it, and nothing on the hook.'));
+    const notice = page.getByTestId('notice');
+    await expect(notice).toBeVisible();
+    await page.waitForTimeout(400);
+    const [said, face] = [(await notice.boundingBox())!, (await page.locator('[data-testid="radio"] canvas').boundingBox())!];
+    expect(said.y + said.height).toBeLessThanOrEqual(face.y);
+    expect(said.y).toBeGreaterThan(0);
+    await capture(page, 'act-radio-told');
+
+    // Louder, and off, and on again.
+    const { volume } = await hears();
+    await page.keyboard.press('+');
+    expect((await hears()).volume).toBeGreaterThan(volume);
+    await page.getByTestId('radio-scale').focus();
+    await page.keyboard.press(' ');
+    expect((await hears()).on).toBe(false);
+    await page.keyboard.press(' ');
+    expect((await hears()).on).toBe(true);
+
+    // Any other key is somebody going on to something else. It plays on.
+    await page.keyboard.press('w');
+    await expect(set).toHaveCount(0);
+    expect((await hears()).on).toBe(true);
+    expect(errors).toEqual([]);
+  });
+});
+
 test.describe('calling out', () => {
   test('is a key as well: pressed it is a clap, and held it is a voice that the arrows push up', async ({ page }) => {
     await openWorld(page, 'activities', 'loonwater_narrows');

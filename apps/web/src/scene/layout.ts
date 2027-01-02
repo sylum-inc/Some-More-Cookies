@@ -22,9 +22,14 @@ export const LAYOUT = {
    * trail and the pit, and the first thing anybody saw was a burning stump.
    */
   assemblyTable: [0.7, 0.34, 1.81] as [number, number, number],
-  /** The log people sit on, and where the radio has been left. */
+  /** The log people sit on. */
   logSeat: [-1.5, 0, 0.9] as [number, number, number],
-  radio: [-1.72, 0.36, 0.54] as [number, number, number],
+  /**
+   * Where the radio has been left: its feet on top of the log, and its front to
+   * the fire and whoever is round it. The top of the log is that high there.
+   */
+  radio: [-1.72, 0.364, 0.54] as [number, number, number],
+  radioTurned: 1.99,
   /** The torch, lying on the same log. */
   torch: [-1.24, 0.4, 1.33] as [number, number, number],
   machine: [-2.75, 0, 1.75] as [number, number, number],

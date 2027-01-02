@@ -33,6 +33,7 @@ import {
   holdComponent,
   operateMachine,
   placeComponent,
+  setRadioDial,
   setRadioVolume,
   stepRitual,
   tendFire,
@@ -659,13 +660,13 @@ export const SCENES: readonly Scene[] = [
       holdWeather(rig.ritual, WEATHER_HOLDS['clear']!);
       toggleRadio(rig.ritual, true);
       setRadioVolume(rig.ritual, 0.85);
-      rig.ritual.radio.dial = 90.6;
+      setRadioDial(rig.ritual, 90.6);
     },
     drive: (rig, elapsed) => {
       holdWeather(rig.ritual, WEATHER_HOLDS['clear']!);
       // A slow sweep from below KDEL up past WNUM, so both stations and the
       // gap between them are inside one render.
-      rig.ritual.radio.dial = 90.6 + Math.max(0, elapsed) * 0.06;
+      setRadioDial(rig.ritual, 90.6 + Math.max(0, elapsed) * 0.06);
     },
   },
 

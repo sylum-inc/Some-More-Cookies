@@ -118,6 +118,7 @@ export type SpriteName =
   | 'verb-plug'
   | 'verb-poke'
   | 'verb-put-away'
+  | 'verb-radio-back'
   | 'verb-rail'
   | 'verb-rail-off'
   | 'verb-rail-on'
@@ -239,19 +240,20 @@ export const SPRITES: Record<SpriteName, { readonly x: number; readonly y: numbe
   'verb-plug': { x: 160, y: 384 },
   'verb-poke': { x: 192, y: 384 },
   'verb-put-away': { x: 224, y: 384 },
-  'verb-rail': { x: 0, y: 416 },
-  'verb-rail-off': { x: 32, y: 416 },
-  'verb-rail-on': { x: 64, y: 416 },
-  'verb-rake': { x: 96, y: 416 },
-  'verb-rod-back': { x: 128, y: 416 },
-  'verb-shadow': { x: 160, y: 416 },
-  'verb-sign': { x: 192, y: 416 },
-  'verb-sit': { x: 224, y: 416 },
-  'verb-stand': { x: 0, y: 448 },
-  'verb-strike': { x: 32, y: 448 },
-  'verb-take': { x: 64, y: 448 },
-  'verb-touch': { x: 96, y: 448 },
-  'verb-unplug': { x: 128, y: 448 },
-  'verb-walk-back': { x: 160, y: 448 },
-  'verb-whistle': { x: 192, y: 448 },
+  'verb-radio-back': { x: 0, y: 416 },
+  'verb-rail': { x: 32, y: 416 },
+  'verb-rail-off': { x: 64, y: 416 },
+  'verb-rail-on': { x: 96, y: 416 },
+  'verb-rake': { x: 128, y: 416 },
+  'verb-rod-back': { x: 160, y: 416 },
+  'verb-shadow': { x: 192, y: 416 },
+  'verb-sign': { x: 224, y: 416 },
+  'verb-sit': { x: 0, y: 448 },
+  'verb-stand': { x: 32, y: 448 },
+  'verb-strike': { x: 64, y: 448 },
+  'verb-take': { x: 96, y: 448 },
+  'verb-touch': { x: 128, y: 448 },
+  'verb-unplug': { x: 160, y: 448 },
+  'verb-walk-back': { x: 192, y: 448 },
+  'verb-whistle': { x: 224, y: 448 },
 };

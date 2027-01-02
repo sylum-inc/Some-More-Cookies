@@ -202,6 +202,11 @@ const ACTIVITY_IDS = [
 ];
 const ACTIVITY_PROMINENCE = ['available', 'notable', 'signature'];
 const RADIO_BANDS = ['fm', 'am', 'shortwave'];
+/**
+ * How far each goes, in what it is counted in. Two stations were at 27.185 on
+ * shortwave, which is kilohertz: that is not a radio any more but a hum.
+ */
+const ON_THE_BAND: Readonly<Record<string, readonly [number, number]>> = { fm: [30, 300], am: [140, 1800], shortwave: [1800, 30_000] };
 const STATION_CHARACTERS = ['lofi', 'ambient', 'environmental', 'strange', 'community', 'weather-service'];
 const MYSTERY_CHANNELS = [
   'radio',
@@ -900,27 +905,7 @@ function validateRadio(issues: Issues, path: string, value: unknown): void {
   str(issues, `${path}.receptionNote`, value['receptionNote']);
   str(issues, `${path}.betweenStations`, value['betweenStations']);
 
-  const stations = arrayOf(issues, `${path}.stations`, value['stations'], 1, 12);
-  const seen = new Set<string>();
-  stations?.forEach((station, i) => {
-    const sPath = `${path}.stations[${i}]`;
-    if (!isRecord(station)) {
-      issues.add(sPath, 'must be an object');
-      return;
-    }
-    const id = str(issues, `${sPath}.id`, station['id'], 64);
-    if (id !== null) {
-      if (!KEY_PATTERN.test(id)) issues.add(`${sPath}.id`, 'must match ^[a-z0-9_]+$');
-      if (seen.has(id)) issues.add(`${sPath}.id`, `duplicate station id "${id}"`);
-      seen.add(id);
-    }
-    num(issues, `${sPath}.dial`, station['dial'], 0.1, 30_000);
-    oneOf(issues, `${sPath}.band`, station['band'], RADIO_BANDS);
-    str(issues, `${sPath}.name`, station['name']);
-    oneOf(issues, `${sPath}.character`, station['character'], STATION_CHARACTERS);
-    unit(issues, `${sPath}.reception`, station['reception']);
-    str(issues, `${sPath}.note`, station['note']);
-  });
+  validateStationList(issues, `${path}.stations`, value['stations'], 1, 12);
 }
 
 /** How they are found that there is something to look at, and nothing that has to happen first. */
@@ -1377,8 +1362,10 @@ function validateStationList(
       if (seen.has(id)) issues.add(`${sPath}.id`, `duplicate station id "${id}"`);
       seen.add(id);
     }
-    num(issues, `${sPath}.dial`, station['dial'], 0.1, 30_000);
-    oneOf(issues, `${sPath}.band`, station['band'], RADIO_BANDS);
+    const band = station['band'];
+    oneOf(issues, `${sPath}.band`, band, RADIO_BANDS);
+    const [least, most] = (typeof band === 'string' && ON_THE_BAND[band]) || [0.1, 30_000];
+    num(issues, `${sPath}.dial`, station['dial'], least, most);
     str(issues, `${sPath}.name`, station['name']);
     oneOf(issues, `${sPath}.character`, station['character'], STATION_CHARACTERS);
     unit(issues, `${sPath}.reception`, station['reception']);

@@ -280,6 +280,13 @@ export interface ActiveContentEvent {
   effect: string;
 }
 
+/**
+ * Whether what is open is a page over the whole of it. The face of the radio is
+ * not one: it is along the bottom, and the campsite goes on above it, to be
+ * looked at, listened to and walked off into.
+ */
+export const isAPage = (overlay: AppState['overlay']): boolean => overlay !== 'none' && overlay !== 'radio';
+
 export interface AppState {
   ritual: RitualState;
   stage: RitualStage;

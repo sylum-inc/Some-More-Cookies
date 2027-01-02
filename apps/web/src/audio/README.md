@@ -363,6 +363,8 @@ a carrier is arriving) and `beat = 1 − exp(−x²·14)` (a zero-frequency beat
 silence by definition). The level therefore peaks a little off-station and dies
 as you land on it — turn the knob, and if the whistle descends you are getting
 closer. This is why you rock an analogue dial back and forth to find the bottom.
+Let go of it close enough and it finds the bottom by itself (`HOLDS_ON` in
+`packages/sim/src/radio.ts`), and the whistle is heard to run down to nothing.
 
 Programme material is synthesised from `ProgrammeSegment.seed`, which the
 simulation hands over expressly so the same broadcast is the same broadcast on

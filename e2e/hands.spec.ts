@@ -17,8 +17,8 @@
 import { expect, test, type CDPSession, type Page } from '@playwright/test';
 import { CARRIED_UP, stackTop } from '../apps/web/src/scene/bench.js';
 import { LAYOUT, benchToWorld, machineToWorld } from '../apps/web/src/scene/layout.js';
-import { ROOM, SHEET, outOfFrame } from '@somemore/sim';
-import { LONG_NIGHT, act, advanceSeconds, advanceUntil, capture, holdWeather, outOfReach, pinNight, runMachine, waitForWorld } from './helpers.js';
+import { ROOM, SHEET, outOfFrame, placeOnDial } from '@somemore/sim';
+import { LONG_NIGHT, act, advanceSeconds, advanceUntil, capture, holdWeather, outOfReach, pinNight, runMachine, standBeside, waitForWorld } from './helpers.js';
 import { openWorld, waitForCameraStill } from './stages.js';
 import { besideTheFold, onTheStones } from './fold.js';
 import { onTheLine, onTheRail, onTheTop, walkIt } from './line.js';
@@ -1135,6 +1135,116 @@ for (const person of PEOPLE) {
       expect((await where()).going).toBe(true);
       await onTheLine(page, 40, 0.2, 'back');
       await expect(home, 'nobody needs that from here').toHaveCount(0, { timeout: 15_000 });
+    });
+
+    test('the radio is tuned to somebody on every band it has, and a look round does not let go of it', async ({ page }) => {
+      const errors: string[] = [];
+      page.on('pageerror', (error) => errors.push(error.message));
+      await openWorld(page, 'hands', 'copperline_halt', 'low');
+      const hand = person.touch ? await finger(page) : mouse(page);
+      await act(page, 'arrive');
+      await waitForWorld(page, "r.stage === 'at-fire'", 'at the fire', 40_000);
+      await holdWeather(page, 'clear', { precipitation: 0, fog: 0.05, cloudCover: 0.05, windSpeed: 1 });
+      await standBeside(page, 'radio', 0.9);
+      await arrived(page);
+
+      // Pressed where it stands, it is on, and there is a hand on it.
+      const set = page.getByTestId('radio');
+      await tap(page, hand, await onPage(page, 'the radio', 'radio'));
+      await expect(set).toBeVisible();
+      const hears = () =>
+        page.evaluate(() => {
+          const { player, store } = window.__someMore!;
+          const { radio } = store.state.ritual;
+          const { on, band, dial, volume, reception } = radio;
+          return { on, band, dial, volume, id: reception.stationId, clarity: reception.clarity, plan: radio.bands[band], facing: player!.facing };
+        });
+      expect((await hears()).on).toBe(true);
+      await page.waitForTimeout(400);
+      await capture(page, `hands-radio-${person.touch ? 'finger' : 'mouse'}`);
+
+      const middle = async (what: string): Promise<Spot> => {
+        const box = (await page.getByTestId(what).boundingBox())!;
+        return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+      };
+      /** Where on the scale somebody is. It is printed on it, if they come in at all well. */
+      const mark = async (dial: number): Promise<Spot> => {
+        const glass = (await page.getByTestId('radio-scale').boundingBox())!;
+        return { x: glass.x + placeOnDial((await hears()).plan, dial) * glass.width, y: glass.y + glass.height * 0.7 };
+      };
+      const comesIn = async (id: string): Promise<void> => {
+        await expect.poll(async () => (await hears()).id, { message: `${id} comes in` }).toBe(id);
+        await expect.poll(async () => (await hears()).clarity, { message: `${id} is to be made out` }).toBeGreaterThan(0.4);
+      };
+
+      // Pressed on, the needle is there.
+      await tap(page, hand, await mark(107.3));
+      await comesIn('kchl_1073');
+      await expect(page.getByTestId('subtitle'), 'and it says who that is').toContainText('KCHL');
+      const [plate, face] = [(await page.getByTestId('subtitle').boundingBox())!, (await set.boundingBox())!];
+      expect(plate.y + plate.height, 'over the set, and not under it').toBeLessThanOrEqual(face.y + 12);
+      await capture(page, `hands-radio-${person.touch ? 'finger' : 'mouse'}-told`);
+
+      // Run along, the needle goes with them. Nobody could be had on this band at all.
+      await tap(page, hand, await middle('radio-am'));
+      expect((await hears()).band).toBe('am');
+      await drag(page, hand, await mark(700), await mark(1608));
+      await hand.up();
+      await comesIn('dispatch_1608');
+
+      // And the knob, a little at a time, until the needle is on the mark. Nor on this one.
+      await tap(page, hand, await middle('radio-shortwave'));
+      const knob = await middle('radio-tuning');
+      const off = async (): Promise<number> => {
+        const { dial, plan } = await hears();
+        return (placeOnDial(plan, 9330) - placeOnDial(plan, dial)) * 160;
+      };
+      await hand.down(knob);
+      let at = knob.x;
+      for (let i = 0; i < 400 && Math.abs(await off()) > 1; i++) {
+        // As somebody does it: a good deal at a time until they are nearly there.
+        const left = await off();
+        at += Math.sign(left) * (Math.abs(left) > 12 ? 14 : 3);
+        await hand.move({ x: at, y: knob.y });
+      }
+      await hand.up();
+      await comesIn('sw_9330');
+
+      // How loud it is, and off, and on again where it was.
+      const loud = (await hears()).volume;
+      await drag(page, hand, await middle('radio-volume'), { ...(await middle('radio-volume')), x: (await middle('radio-volume')).x + 30 });
+      await hand.up();
+      expect((await hears()).volume).toBeGreaterThan(loud + 0.1);
+      await tap(page, hand, await middle('radio-off'));
+      expect((await hears()).on).toBe(false);
+      await expect(set).toBeVisible();
+      await tap(page, hand, await middle('radio-shortwave'));
+      expect(await hears()).toMatchObject({ on: true, band: 'shortwave' });
+      if (person.touch) expect(await outOfReach(page, '[data-testid="radio"] button')).toEqual({ wrong: [], many: 4 });
+
+      // The campsite is all there above it. Looking about in that is not letting go.
+      const facing = (await hears()).facing;
+      const sky = { x: person.viewport.width / 2, y: person.viewport.height * 0.3 };
+      await drag(page, hand, sky, { x: sky.x - 120, y: sky.y });
+      await hand.up();
+      await page.waitForTimeout(400);
+      expect(Math.abs((await hears()).facing - facing), 'they have looked round').toBeGreaterThan(0.2);
+      await expect(set).toBeVisible();
+
+      // Pressing it is, and that does not pick it up again.
+      await standBeside(page, 'radio', 0.9);
+      await arrived(page);
+      await tap(page, hand, await onPage(page, 'the radio', 'radio'));
+      await expect(set).toBeHidden();
+      await page.waitForTimeout(500);
+      await expect(set).toBeHidden();
+      // It goes on playing. The next time it is pressed there is a hand on it again.
+      expect((await hears()).on).toBe(true);
+      await tap(page, hand, await onPage(page, 'the radio', 'radio'));
+      await expect(set).toBeVisible();
+      await page.getByTestId('reach').click();
+      await expect(set).toBeHidden();
+      expect(errors).toEqual([]);
     });
 
     test('a tap is as long as the finger was down, and not as long as the picture took', async ({ page }) => {

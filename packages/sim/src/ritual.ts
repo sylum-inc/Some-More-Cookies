@@ -1081,8 +1081,14 @@ export interface RitualState {
   /** Seconds the sandwich has been in the hand, for melting cues. */
   sandwichAge: number;
   rng: Rng;
-  /** The campsite's numeric seed. `options.campsiteSeed` may be a string. */
+  /** The campsite's numeric seed. `options.campsiteSeed` may be a string. What belongs to the place goes by this. */
   readonly seed: number;
+  /**
+   * What tonight's chance is drawn from: who comes and when, what is heard from
+   * a long way off, how the weather turns. The campsite's own on a first visit,
+   * and another for each one after it.
+   */
+  readonly night: number;
   /** Per-subsystem random streams, reseeded each step rather than rebuilt. */
   readonly streams: Map<string, Rng>;
   /**
@@ -1216,13 +1222,26 @@ export function createRitual(options: RitualOptions): RitualState {
    * Each variation then draws from a stream named after itself, so a manifest
    * gaining a sixth cannot disturb the five it already had (ADR-0001).
    */
-  const variations = rollVariations(
-    world.variations ?? [],
-    mixSeeds(seed, options.visitIndex ?? 1),
-  );
+  const visit = options.visitIndex ?? 1;
+  const variations = rollVariations(world.variations ?? [], mixSeeds(seed, visit));
+  /*
+   * And what chance goes by for the rest of the evening.
+   *
+   * It went by the campsite's seed alone for as long as there was any, and
+   * every step draws from that and its own number. So the loon came at the
+   * same second after the page was opened on every visit, the fog came down at
+   * the same second, and it always blew from the same side as they walked in:
+   * the evening somebody came back to was the one they had had.
+   *
+   * What belongs to the place (where things stand, which fox it is, what is
+   * wrong with the machine) still goes by `seed`. The first evening goes by it
+   * too, and so does everybody's at a shared fire.
+   */
+  const night = visit > 1 ? mixSeeds(seed, visit) : seed;
+  const tonight = visit > 1 ? new Rng(night) : rng;
   const authoredWeather = options.weatherProfile ?? DEFAULT_WEATHER_PROFILE;
   const weatherProfile = varyWeatherProfile(authoredWeather, variations);
-  const weather = createWeather(weatherProfile, rng.split('weather'));
+  const weather = createWeather(weatherProfile, tonight.split('weather'));
   const walkableRadiusM = options.walkableRadiusM ?? 13;
   const fireConfig = { ambientC: weather.temperatureC, exposure: weatherProfile.exposure };
   /*
@@ -1254,10 +1273,10 @@ export function createRitual(options: RitualOptions): RitualState {
         hours: options.hoursAway ?? 0,
         ambientC: weather.temperatureC,
         wetness: wetnessOf(weatherProfile),
-        rng: rng.split('hearth'),
+        rng: tonight.split('hearth'),
       })
     : null;
-  const returning = (options.visitIndex ?? 1) > 1;
+  const returning = visit > 1;
   const fire = rested
     ? wakeFire(rested, fireConfig)
     : returning
@@ -1304,9 +1323,10 @@ export function createRitual(options: RitualOptions): RitualState {
     dry.dry?.(x, z, room) !== false && landmarks.every((l) => [l.room, ...l.wings].every((ground) => Math.hypot(ground.x - x, ground.z - z) > ground.radius + room));
 
   const discovery = createDiscovery({
-    campsiteSeed: seed,
+    // Which of its ways something takes tonight.
+    campsiteSeed: night,
     secrets: world.secrets ?? [],
-    visitIndex: options.visitIndex ?? 1,
+    visitIndex: visit,
     known: options.knownSecrets,
     ...(options.together ? { together: true } : {}),
   });
@@ -1361,7 +1381,7 @@ export function createRitual(options: RitualOptions): RitualState {
     radio: createRadio(varyRadioProfile(world.radio ?? SILENT_DIAL, variations), {
       campsiteSeed: seed,
       // The stations were on the air before anyone arrived.
-      startOffsetSeconds: rng.split('radio-clock').range(0, 3600),
+      startOffsetSeconds: tonight.split('radio-clock').range(0, 3600),
     }),
     discovery,
     // A dry campsite simply has no water. Every activity that needs it checks
@@ -1371,16 +1391,16 @@ export function createRitual(options: RitualOptions): RitualState {
     torch: createTorch(world.torch?.ultraviolet),
     fishing: createFishing(),
     calling: createCalling(world.calling ?? null),
-    tidepools: shelf ? createTidepools(shelf, lowWater, { place: new Rng(mixSeeds(seed, hashString('tidepools'))), night: rng.split('tidepools') }) : null,
+    tidepools: shelf ? createTidepools(shelf, lowWater, { place: new Rng(mixSeeds(seed, hashString('tidepools'))), night: tonight.split('tidepools') }) : null,
     soak: box ? createSoak(box, variations.rolled.find(({ role }) => role === 'water-heat')?.value) : null,
-    mothSheet: line ? createMothSheet(line, rng.split('moth-sheet')) : null,
+    mothSheet: line ? createMothSheet(line, tonight.split('moth-sheet')) : null,
     shadowPlay: beyond ? createShadowPlay(Math.atan2(beyond.z, beyond.x)) : null,
     register: tin
       ? createRegister(
           world.register!,
           options.register ?? [],
           { now: options.now ?? 0, hoursAway: options.hoursAway ?? null, many: variations.rolled.find(({ role }) => role === 'visitors')?.value ?? 0 },
-          rng.split('register'),
+          tonight.split('register'),
         )
       : null,
     // From the campsite's seed and not the night's: it is the same wall, and somebody comes back to it.
@@ -1447,6 +1467,7 @@ export function createRitual(options: RitualOptions): RitualState {
     sandwichAge: 0,
     rng,
     seed,
+    night,
     streams: new Map(),
     variations,
     options: {
@@ -1455,7 +1476,7 @@ export function createRitual(options: RitualOptions): RitualState {
       assemblyAssist: options.assemblyAssist ?? 0.5,
       autoRotate: options.autoRotate ?? 0,
       now: options.now ?? 0,
-      visitIndex: options.visitIndex ?? 1,
+      visitIndex: visit,
       startWindow: options.startWindow ?? 'early-night',
       latitudeDeg: options.latitudeDeg ?? 44,
       longitudeDeg: options.longitudeDeg ?? -73,
@@ -1488,7 +1509,7 @@ export function createRitual(options: RitualOptions): RitualState {
  */
 function stream(ritual: RitualState, name: string): Rng {
   const cached = ritual.streams.get(name);
-  const seed = mixSeeds(mixSeeds(ritual.seed, hashString(name)), ritual.tick);
+  const seed = mixSeeds(mixSeeds(ritual.night, hashString(name)), ritual.tick);
   if (cached === undefined) {
     const created = new Rng(seed);
     ritual.streams.set(name, created);
@@ -2565,7 +2586,8 @@ function buildSandwich(ritual: RitualState): SandwichRecord {
     assembly: summariseAssembly(ritual.assembly),
     machine: recordRun(ritual.machine),
     environmentId: ritual.options.environmentId,
-    campsiteSeed: ritual.options.campsiteSeed,
+    // Tonight's, or the first one of every evening here would be the same one.
+    campsiteSeed: ritual.night,
     createdAt: ritual.options.now + ritual.elapsed * 1000,
     index: ritual.sandwichCount,
   });

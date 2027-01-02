@@ -66,8 +66,8 @@ function operateFullMachine(ritual: RitualState): void {
 }
 
 /** The whole ritual, start to finish. */
-function completeRitual(seed: string | number = 'camp-1'): RitualState {
-  const ritual = createRitual({ campsiteSeed: seed, environmentId: 'pinewood', now: 1_700_000_000_000 });
+function completeRitual(seed: string | number = 'camp-1', visitIndex = 1): RitualState {
+  const ritual = createRitual({ campsiteSeed: seed, environmentId: 'pinewood', now: 1_700_000_000_000, visitIndex });
   arrive(ritual);
   tendFire(ritual, { type: 'rake' });
   // A player arrives at a lively fire and spends a little time at the
@@ -157,6 +157,12 @@ describe('determinism', () => {
     const a = completeRitual('camp-a').onTray!;
     const b = completeRitual('camp-b').onTray!;
     expect(a.id).not.toBe(b.id);
+  });
+
+  it('so do different evenings at the same one', () => {
+    // The first of every evening used to have the number of the first one ever made there.
+    const ids = [1, 2, 3].map((visit) => completeRitual('camp-a', visit).onTray!.id);
+    expect(new Set(ids).size).toBe(3);
   });
 
   it('replays identically when stepped in different chunk sizes', () => {

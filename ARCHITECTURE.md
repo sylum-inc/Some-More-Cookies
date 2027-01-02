@@ -141,6 +141,27 @@ Because the sky comes round, the ending is a phase rather than a terminus. A
 player who waits out a day gets another night, so a wasted evening costs a turn
 of the sky rather than the session.
 
+### 3.1b The same place, and another evening
+
+All chance in here comes out of a seed, and there are two of them. `ritual.seed`
+is the campsite's and never changes: where everything stands, which fox it is,
+what the machine has got into the habit of. `ritual.night` is this evening's:
+who comes and when, what is heard from a long way off, what the weather is as
+they walk in and how it turns. On a first visit they are the same number, and
+on each one after that the evening's is mixed out of the campsite's and which
+visit it is. At a shared fire everybody has the first.
+
+Each part of it draws from a stream with its own name at every step (`stream`),
+so that one of them asking for one number more changes nothing for the others.
+Those streams went by the campsite's seed and the number of the step, for as
+long as there were any, and so every evening was the first one over again. Out
+of 289 animals that came on a later visit, 253 came within a second of when they
+had come on the first, and so did 148 of 192 turns of the weather. Nobody would
+have said that it repeated. They would have said that the place had no surprises
+in it. `evenings.test.ts` counts that now, at all twelve campsites, and asks too
+that the machine, the animals that live there and the landmarks are the ones
+that somebody remembers.
+
 ### 3.2 The heat model
 
 Two heat sources, deliberately separated because they behave differently and their difference is a gameplay discovery:
@@ -2258,7 +2279,7 @@ A manifest field that is neither is prose in a file nobody opens. This project a
 - **`activities[].prominence`** decides what this campsite is *for* (`packages/sim/src/survey.ts`). Every environment marks exactly one activity `signature`. It comes first on the list of what is around them, however far off it is, and whoever has that read out is told that it is what the campsite is for and what to try there.
 - **`secrets[].channels`** decides how a secret is found — and for `notes`, `strange-objects`, `serial-numbers` and `diagnostics`, `defaultConditions` infers `{ kind: 'inspecting', targetId: secret.id }`, and that is all it takes, whatever else it is about. Thirty of the catalogue's forty-seven carry one of those channels (and one more is the sky in something: `mirroredIn`), and until `packages/sim/src/curios.ts` existed **no code anywhere in the product wrote `presence.inspecting`**: the condition was unsatisfiable, so the secrets were authored, validated, shipped and unreachable. The gap was spatial rather than logical. A condition that says *you are inspecting this secret* only means something if the secret is a thing that is somewhere, and a secret has an id, a title and two pieces of prose but no position. For a while each was given one by lot, and one of four plain shapes to go with it. Now each is on, in or under what its file says it is, and is part of the model of that (4.1am). `finds.test.ts` wants one for every secret of this kind, so a new one without a place fails there and does not turn up somewhere out in the clearing. `stepDiscovery` then treats a deliberate secret differently from a witnessed one: five to twelve seconds of a held look and no rarity roll, against twenty-six seconds and a roll for something you have to be there for. Crouching over a thing is not luck.
 
-- **`procedural.variations`** — sixty authored per-visit differences, five per campsite, each with a range, a unit and a note written as an instruction to whoever implemented it ("Drives fog density, star visibility and how the point light reads"). Nothing had ever rolled one, so every visit to a campsite was the identical visit. `packages/sim/src/variation.ts` rolls each on its own named stream — from the campsite's seed **and which visit this is**, because `campsiteSeed` is stored on the device and reused, so rolling from it alone would have produced the same night every night and changed nothing at all; what stays fixed between visits is `invariants`, which is not rolled — and maps the ids onto eleven *roles*; `packages/sim/src/tonight.ts` applies a role by handing a system an adjusted copy of the content it was going to be built from anyway, so no system knows §5.4 exists. Forty-seven of the sixty turn a dial; the other thirteen are recorded in the same table as driving nothing, because the thing they describe — the shape of a restacked cairn, the candle stubs on the shelf — is not modelled. There is deliberately no readout: a variation reaches a player as the thing it changed, never as a line saying what was rolled.
+- **`procedural.variations`** — sixty authored per-visit differences, five per campsite, each with a range, a unit and a note written as an instruction to whoever implemented it ("Drives fog density, star visibility and how the point light reads"). Nothing had ever rolled one, so every visit to a campsite was the identical visit. `packages/sim/src/variation.ts` rolls each on its own named stream — from the campsite's seed **and which visit this is**, because `campsiteSeed` is stored on the device and reused, so rolling from it alone would have produced the same night every night and changed nothing at all (which is what everything else that is left to chance went on doing for a good while longer: 3.1b); what stays fixed between visits is `invariants`, which is not rolled — and maps the ids onto eleven *roles*; `packages/sim/src/tonight.ts` applies a role by handing a system an adjusted copy of the content it was going to be built from anyway, so no system knows §5.4 exists. Forty-seven of the sixty turn a dial; the other thirteen are recorded in the same table as driving nothing, because the thing they describe — the shape of a restacked cairn, the candle stubs on the shelf — is not modelled. There is deliberately no readout: a variation reaches a player as the thing it changed, never as a line saying what was rolled.
 
 **Two rules keep this from rotting back.**
 

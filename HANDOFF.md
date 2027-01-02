@@ -21,7 +21,7 @@ to 26 are this stretch of work, and "Known shortfalls" is the list),
   itself once #4's branch is gone. The public site changes only when the Pages
   workflow is run by hand after that, and that is the owner's too.
 - Nothing is half done and nothing is uncommitted. On 2 January the types, the
-  6,688 unit tests and all twenty-one browser suites passed in the container this was
+  6,733 unit tests and all twenty-one browser suites passed in the container this was
   written in.
 - **GitHub has run none of it.** From 17:34 UTC on 30 December it has started no job
   for this repository, so every check since is red without having looked at anything.
@@ -83,6 +83,9 @@ These are the ideas that found nearly everything worth fixing.
    into sparkle and stripes at 240 lines.
 7. **A test that wobbles has a cause.** Every one so far had: either the game had
    a fault or the test asked in the wrong way.
+8. **One evening never shows that all of them are the same.** Look at the second and
+   the third. Half the wood had moved by the next evening, and everything that came and
+   went did it at the same second as the time before, and each picture was a good one.
 
 ## What to do next, worst first
 
@@ -126,7 +129,7 @@ Which branches you may push to is theirs to tell you.
 ```bash
 git checkout claude/landmarks-and-coals && npm install
 npm run typecheck && npx tsc -p e2e --noEmit     # a minute
-npx vitest run                                   # two minutes, 6,688 tests
+npx vitest run                                   # two minutes, 6,733 tests
 npm run look:build -- now                        # six seconds
 npm run look -- now sheet "pine_hollow;noon"     # any campsite, hour, weather and place
 npm run look:what -- now "pine_hollow;noon" 0.5,0.8   # what is drawn there
@@ -205,6 +208,9 @@ run the suites it touches, write a line in the plan, commit, push.
 - **`artifacts/look` is thrown away with the machine.** A build called `before` has
   to be made again in a new session, from the commit you want to compare with.
 
+- **What is left to chance goes by the evening or by the place**, `ritual.night` or `ritual.seed`
+  (ARCHITECTURE 3.1b). On a first visit they are one number, so whoever takes the wrong one sees it on
+  the second.
 - **What is at a campsite every evening may not go by anything that is only so tonight**: how wide the
   creek is, how much firewood there is, what has been found already. One thing put clear of that and
   every tree after it stands somewhere else. `campground.test.ts` is what says so, and `inSpate` is the

@@ -999,8 +999,8 @@ export class Store {
    * Saves a sandwich to the Passport, with its stamp.
    *
    * Once for each of them, however often it is asked. When it was made is part
-   * of which one it is: the first of one evening and the first of another at
-   * the same fire go by the same name.
+   * of which one it is: there are Passports in which the first of one evening
+   * and the first of another at the same fire go by the same name.
    */
   saveSandwich(sandwich: SandwichRecord, note?: string, photoId?: string): PassportEntry {
     const had = this.state.passport.entries.find(({ id, sandwich: other }) => id === sandwich.id && other.createdAt === sandwich.createdAt);

@@ -2081,6 +2081,13 @@ could be nineteen metres from where it had been. How wide a creek is goes by the
 how wide that was: one tree more or less in the water, and every tree after it was another. It all goes by the creek at
 its fullest now. The stepping stones and the bridge stay where they are, and the water comes up to them or goes down.
 
+**And the evening is another one.** Every evening at a campsite went the way the one before it had gone. The same animals
+came at the same second after the page was opened, the fog came down when it had come down the last time, and the wind
+always blew from the same side. Chance went by the campsite alone and not by which evening it was there. Out of 289
+animals that came on a later visit 253 were within a second of the first one, and so were 148 of 192 turns of the
+weather. It is one in three hundred now, and two in a hundred and ninety. The fox is the same fox, and the machine has
+the same tricks. What they do tonight is not known.
+
 **With less to move, nobody is swung about** (S31). Somebody who had asked for that was spared
 the bob of the walk and the shake, which are the small part of it. They were still carried in
 along the trail, down to the coals, over to the stump, over to the machine and half way round
@@ -2115,6 +2122,11 @@ looks at every picture for two of them.
 
 What turned up on the way:
 
+- **The fox came at 22.9 minutes on twelve visits running.** That is how it was found that every evening was the first one
+  over again. It had always been so, and nobody had put two evenings side by side.
+- **The first s'more of every evening went by the same name**, which is made out of the campsite and how many there had
+  been that night. The Passport knew them apart by when they were made. What waits to be sent to the service did not, so
+  of two evenings without a connection only the first one's was sent.
 - **Half the wood had moved by the next evening**, and had done for as long as the creeks have been wider on some nights
   than on others. Every campsite is held to where it was on four evenings now, and twenty-five of those hundred and
   twenty tests fail on the version before. It was found by asking where the snag is on a second visit, for a squirrel.
